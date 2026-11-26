@@ -3679,6 +3679,34 @@ hint to the footer. Both are complete native model pickers. The npm-published
 2.1.326 layout is recorded separately so testing a newer native install cannot
 hide a regression in the published CLI.
 
+### Codex 0.172.0 draws rows past 9 without a number (2026-11-26)
+
+Codex 0.169.0 drew its tenth model as `› 10. GPT-5.6-Luna`. Codex 0.172.0
+numbers only rows 1-9, the rows its digit keys select, and draws row 10 blank
+where the number was, selected or not:
+
+```
+  9. GPT-5.6-Terra          Legacy balanced model for agentic coding.
+›     GPT-5.6-Luna          Legacy fast model for simpler tasks.
+```
+
+The label stays where `10. ` would end, one column right of a one-digit row's,
+and the description stays in the window's description column. The window is
+still eight rows between bare `↑`/`↓` markers, with no hidden-row count, at
+120x40, 120x14 and 80x30. The bottom window shows rows 3-10 under `↑` and no `↓`. Down
+from row 10 wraps to row 1, and up from row 1 wraps to row 10. Probes moved the
+cursor off row 10 and back, and checked that no layout numbers it.
+
+Elwood reads an unnumbered row by position, as the row after the one above it,
+and only in those columns. A window with no numbered row above its unnumbered
+rows would place nothing; that needs 17 models in an eight-row window, and
+Elwood does not read it, so the operation fails with `model_automation_failed`.
+Before the fix the parser rejected every window that showed row 10, so the walk
+stalled at row 9 and every real-Codex picker e2e timed out. Fixtures:
+`tests/fixtures/codex-0.172.0/model-picker/`. C-API-23, C-API-24.
+Implementation: `src/core/models/viewport/unnumbered.ts` reads the columns and
+`src/codex/models/grammar.ts` sets `numberedThrough: 9`.
+
 Codex 0.169.0 changes the native composer marker from `›` to `»` at `ultra`
 effort. Ordinary-effort composers, model choices, and approval choices keep
 their `›` caret. The composer prefix still occupies two cells, so readiness,

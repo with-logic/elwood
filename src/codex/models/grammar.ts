@@ -10,6 +10,8 @@ export const codexViewportGrammar: ViewportGrammar = {
   footer: codexModelFooter,
   marker: /^\s*([↑↓])\s*$/,
   countedMarkers: false,
+  // Only rows 1-9, the ones its digit keys select, carry a number (0.172.0).
+  numberedThrough: 9,
   partialMarker: /^\s*([↑↓])(?:\s+\d+(?:\s+(\S*))?)?\s*$/,
   markerSuffix: "more",
   validTail: (lines) => viewportTail(lines).length === 0,

@@ -125,9 +125,15 @@ function nativeFrame(text: string): NativeFrame | undefined {
   const rows: NativeRow[] = [];
   let cursor: number | undefined;
   for (const line of picker.split("\n")) {
-    const match = /^\s*(›)?\s*(\d+)\.\s+(.+)$/.exec(line);
+    // Codex 0.172.0 draws rows past 9 without a number: a label and description columns
+    // straight below the row before.
+    const previous = rows.at(-1)?.number;
+    const unnumbered = previous !== undefined && previous >= 9;
+    const match = unnumbered
+      ? /^\s*(›)?\s+()(\S.*?\s{2,}\S.*)$/.exec(line)
+      : /^\s*(›)?\s*(\d+)\.\s+(.+)$/.exec(line);
     if (!match) continue;
-    const number = Number(match[2]);
+    const number = unnumbered ? previous + 1 : Number(match[2]);
     const label = (match[3] as string)
       .split(/\s{2,}/)[0]
       ?.replace(/\s*\((?:current|default)\)/gi, "");

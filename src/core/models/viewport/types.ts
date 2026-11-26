@@ -9,6 +9,8 @@ export type ViewportGrammar = DialogGrammar & {
   readonly selector?: (label: string) => string | null;
   readonly marker: RegExp;
   readonly countedMarkers: boolean;
+  /** The last row number drawn; later rows are unnumbered and read by position. */
+  readonly numberedThrough?: number;
   readonly partialMarker: RegExp;
   readonly markerSuffix: string;
   readonly disclosure?: {

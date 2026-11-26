@@ -12,6 +12,11 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Codex `listModels` and `setModel` work again with ten or more models. Codex 0.172.0
+  draws picker rows past 9 without a number, and both calls timed out with
+  `model_automation_failed`. Elwood now reads such a row as the one after the row above
+  it. A window whose first row is unnumbered still fails with `model_automation_failed`,
+  because nothing on screen places it.
 - Claude `listModels` and `setModel` work again in panes down to about 12 rows.
   Claude 2.1.332 shows one or two items per window below about 22 rows, and both calls
   timed out there with the picker left open and queued input held. Below that, where
