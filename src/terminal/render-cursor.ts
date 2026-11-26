@@ -1,7 +1,7 @@
 /**
  * Tracks one headless terminal's renders: what has been received, queued and drawn, the
- * cursor mode the parsed output set, and the frame cached for the current render.
- * Implements PRD §4.1 and C-TRUST-01.
+ * cursor mode the parsed output set, the width the CLI last drew at, and the frame cached for
+ * the current render. Implements PRD §4.1, C-TRUST-01 and C-CODEX-26.
  */
 import type { Terminal } from "@xterm/headless";
 import type { TerminalSnapshot } from "./headless.ts";
@@ -31,6 +31,8 @@ export class RenderCursor {
   private arrivals = 0;
   private renderedArrivals = 0;
   private renderedPtyArrival = 0;
+  private drawnCols: number;
+  private receiptCols: number;
   private visible = true;
   private readonly handlers: readonly { dispose(): void }[];
   private readonly terminal: Terminal;
@@ -40,6 +42,8 @@ export class RenderCursor {
   constructor(terminal: Terminal, hasStagedOutput: () => boolean) {
     this.terminal = terminal;
     this.hasStagedOutput = hasStagedOutput;
+    this.drawnCols = terminal.cols; // the CLI draws its first frame at the width it starts at
+    this.receiptCols = terminal.cols;
     tracked.set(terminal, this);
     const reset = () => {
       this.visible = true;
@@ -77,6 +81,15 @@ export class RenderCursor {
     this.arrivals += 1;
     return ++this.receivedRevision;
   }
+  /** PTY output arrived, written for the terminal's width as it stands now. */
+  receivedPty(): void {
+    this.received();
+    this.receiptCols = this.terminal.cols;
+  }
+  /** The width the PTY output received last was written for. */
+  get ptyReceiptCols(): number {
+    return this.receiptCols;
+  }
   /** A staged PTY batch enters the render queue. This advances settlement, not arrivals. */
   queued(): number {
     this.queuedPtyRevision = ++this.receivedRevision;
@@ -85,12 +98,20 @@ export class RenderCursor {
   get arrival(): number {
     return this.arrivals;
   }
-  rendered(revision: number, arrival: number, fromPty: boolean): void {
+  /** `drawnCols`, the width a PTY batch arrived at, marks it the CLI's; host output has none. */
+  rendered(revision: number, arrival: number, drawnCols?: number): void {
     this.renderedRevision = revision;
     this.renderedArrivals = arrival;
-    if (fromPty) this.renderedPtyArrival = arrival;
+    if (drawnCols !== undefined) {
+      this.renderedPtyArrival = arrival;
+      this.drawnCols = drawnCols;
+    }
     this.cachedFrame = undefined;
     for (const listener of this.listeners) listener();
+  }
+  /** The width the last PTY render's output arrived at: a later resize redraws no rows. */
+  get ptyDrawnCols(): number {
+    return this.drawnCols;
   }
   captureProgress(source: RenderSource): () => boolean {
     const before = this.arrivals;

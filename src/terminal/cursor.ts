@@ -51,6 +51,16 @@ function renderIsSettled(terminal: ElwoodTerminal): boolean {
   );
 }
 
+/**
+ * The width the CLI drew the current frame at: the terminal's width when the output of its last
+ * PTY render arrived. A resize the CLI has not repainted since, including one that landed while
+ * that output waited to render, leaves its rows as they were drawn (C-CODEX-26). A disposed
+ * terminal, which tracks no renders, reports its size.
+ */
+export function ptyDrawnCols(terminal: ElwoodTerminal): number {
+  return renderCursorOf(terminal.xterm)?.ptyDrawnCols ?? terminal.size.cols;
+}
+
 /** Received PTY output is staged or not drawn yet. Host output does not count (C-API-28). */
 export function ptyOutputPending(terminal: ElwoodTerminal): boolean {
   return renderCursorOf(terminal.xterm)?.ptyPending === true;

@@ -77,7 +77,7 @@ class HeadlessTerminal implements ElwoodTerminal {
     // Resume at child exit so unread tail output is not stranded behind backpressure.
     terminal.disposers.push(
       pty.onData((data) => {
-        if (data.length > 0) terminal.#cursor.received();
+        if (data.length > 0) terminal.#cursor.receivedPty();
         output.push(data);
       }),
       pty.onExit(() => output.releaseFlowControl()),
@@ -129,9 +129,10 @@ class HeadlessTerminal implements ElwoodTerminal {
     const fromPty = onPtyRendered !== undefined;
     const revision = fromPty ? this.#cursor.queued() : this.#cursor.received();
     const arrival = this.#cursor.arrival;
+    const drawnCols = fromPty ? this.#cursor.ptyReceiptCols : undefined; // a resize can follow
     const dispatch = () =>
       this.renders.enqueue(data, () => {
-        this.#cursor.rendered(revision, arrival, fromPty);
+        this.#cursor.rendered(revision, arrival, drawnCols);
         onPtyRendered?.();
       });
     return fromPty ? this.#cursor.nativeEvidence.withPtyOutputWrite(dispatch) : dispatch();

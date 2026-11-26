@@ -4,6 +4,7 @@ import {
   type CodexSessionApi,
   type ElwoodSessionStatus,
   type ElwoodWarningEvent,
+  type StartCodexOptions,
   startCodex,
 } from "../../src/index.ts";
 import {
@@ -25,9 +26,14 @@ const boot = capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd();
 const wrapped = codexFooterCaptures170.filter((capture) => capture.wrapped);
 
 /** Start a session `cols` wide, queue a prompt, and paint the capture after the boot composer. */
-async function startAt(cols: number, capture: CapturedFooter, resizeTo?: number) {
+async function startAt(
+  cols: number,
+  capture: CapturedFooter,
+  resizeTo?: number,
+  options: Partial<StartCodexOptions> = {},
+) {
   installFakes();
-  const session = await startCodex({ cwd: tempDir(), initialSize: { cols, rows: 12 } });
+  const session = await startCodex({ cwd: tempDir(), initialSize: { cols, rows: 12 }, ...options });
   sessions.push(session);
   const pty: FakePty | undefined = ptys[0];
   if (pty === undefined) throw new Error("The session started no PTY.");
@@ -97,4 +103,14 @@ test("C-CODEX-26 a resize before the deadline preserves the captured footer widt
   expect(statuses).toEqual(["ready", "running"]);
   await sent;
   expect(pty.writes).toEqual(["\u001b[200~queued prompt\u001b[201~", "\r"]);
+});
+
+test("C-CODEX-26 C-ATTN-11 at the deadline, a footer Codex has not repainted since a resize keeps its width", async () => {
+  const capture = wrapped[0]!;
+  // The footer shows `default`, so readiness still waits for the requested effort.
+  const options = { reasoningEffort: "low" } as const;
+  const { statuses, reports } = await startAt(capture.cols, capture, capture.cols * 2, options);
+  // Past the deadline, the footer waiting for the effort is Codex's own startup screen.
+  expect(statuses).toEqual([]);
+  expect(reports).toEqual([]);
 });

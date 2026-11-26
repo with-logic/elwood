@@ -1,11 +1,12 @@
 /**
  * Publish an unrecognized startup screen from the readiness deadline, and the
- * initial-readiness backstop with its last settled screen (PRD §5.4, C-ATTN-06, C-ATTN-11).
+ * initial-readiness backstop with its last settled screen (PRD §5.4, C-ATTN-06, C-ATTN-11,
+ * C-CODEX-26).
  */
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
 import { unrecognizedStartupActivity } from "../../core/activity/startup.ts";
 import type { InitialReadyBackstopWarning } from "../../core/warnings/lifecycle.ts";
-import { cachedLiveSnapshot, settledLiveSnapshot } from "../../terminal/cursor.ts";
+import { cachedLiveSnapshot, ptyDrawnCols, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { initialBackstopMs } from "../readiness/initial-ready.ts";
 import { createReadinessGate, type ReadinessGate, type SettledFrame } from "./readiness.ts";
@@ -69,10 +70,13 @@ export function createStartupReadinessGate(
     if (settled && capture) screen = settled.text;
     return settled;
   };
-  // At the deadline a resize can have reflowed the screen without the CLI repainting it.
+  // At the deadline a resize can have reflowed the screen without the CLI repainting it. Its
+  // rows keep the width the CLI drew them at (C-CODEX-26). `settle` reassigns `terminal`, so
+  // the observed terminal is read once.
   const deadlineFrame = (): SettledFrame | undefined => {
-    const settled = terminal && settle(terminal);
-    return settled && { text: settled.text, cols: settled.cols };
+    const observed = terminal;
+    const settled = observed && settle(observed);
+    return settled && observed && { text: settled.text, cols: ptyDrawnCols(observed) };
   };
   const stopCapture = () => {
     screen = "";
