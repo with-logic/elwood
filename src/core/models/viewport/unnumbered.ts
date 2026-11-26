@@ -13,7 +13,10 @@ export type RowColumns = { readonly number: number; readonly description: number
 
 export type ColumnRow = RowFields & { readonly cursor: boolean; readonly columns: RowColumns };
 
-const unnumbered = /^\s*(❯|›)?\s+(\S.*?)\s{2,}(\S.*?)\s*$/;
+/** `rowPattern` without the number: cursor, label, two or more spaces, description. */
+const unnumberedPattern = /^\s*(❯|›)?\s+(\S.*?)\s{2,}(\S.*?)\s*$/;
+/** Where a line's first cell past the indent and cursor starts. */
+const labelColumn = (line: string) => line.search(/[^\s❯›]/);
 /** The description is the line's last column, so it starts its own length before the end. */
 const descriptionColumn = (line: string, description: string) =>
   line.trimEnd().length - description.length;
@@ -45,15 +48,14 @@ export function readUnnumberedRow(
   if (above === undefined || numberedThrough === undefined) return undefined;
   const number = above.number + 1;
   if (number <= numberedThrough) return undefined;
-  const match = unnumbered.exec(line);
+  const match = unnumberedPattern.exec(line);
   if (match === null) return undefined;
   const { columns } = above;
   const description = match[3] as string;
-  if (
-    line.search(/[^\s❯›]/) !== columns.number + `${number}. `.length ||
-    descriptionColumn(line, description) !== columns.description
-  )
-    return undefined;
+  // The label sits where this row's `N. ` would end; the description, in the column above.
+  const labelPlaced = labelColumn(line) === columns.number + `${number}. `.length;
+  const descriptionPlaced = descriptionColumn(line, description) === columns.description;
+  if (!(labelPlaced && descriptionPlaced)) return undefined;
   return {
     cursor: match[1] !== undefined,
     number,

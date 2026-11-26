@@ -7,6 +7,7 @@
 import { expect, test } from "vitest";
 import { codexModelPicker } from "../../../src/codex/model-picker.ts";
 import { listPickerModels } from "../../../src/core/models/picker.ts";
+import type { ModelViewport } from "../../../src/core/models/viewport/types.ts";
 import { capturedFrame, capturedWalk } from "../../helpers/captured-frames.ts";
 import { down, escapeKey, io, replay } from "../claude-picker-walk-replay.ts";
 
@@ -29,18 +30,36 @@ const catalog = [
   "gpt-5.6-luna",
 ];
 
-test("C-API-24 the unnumbered row 10 is read by position, selected or not", () => {
-  for (const [frame, cursorItemIndex] of [
-    [bottom, 7],
-    [unselected, 6],
-  ] as const) {
-    const viewport = codexModelPicker.parse(frame).viewport;
-    expect(viewport).toMatchObject({ offset: 2, cursorItemIndex });
-    const rows = viewport?.items.flatMap((item) => (item.kind === "model" ? [item.row] : []));
-    expect(rows?.map((row) => row.absoluteRowNumber)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(rows?.at(-1)?.option).toMatchObject({ id: "gpt-5.6-luna", label: "GPT-5.6-Luna" });
-    expect(codexModelPicker.activeDialog(frame, { opened: true })).toBe("picker");
-  }
+const modelRows = (viewport: ModelViewport | undefined) =>
+  viewport?.items.flatMap((item) => (item.kind === "model" ? [item.row] : []));
+
+/** The bottom window scrolled one further: rows 4-11, with `indent` cells before row 11. */
+const elevenRows = (indent: number) =>
+  bottom
+    .replace(/^ {2}3\. .*\n/mu, "")
+    .replace(
+      `${rowTen}\n`,
+      `${rowTen}\n${" ".repeat(indent)}${"GPT-5.6-Nova".padEnd(28 - indent)}Synthetic.\n`,
+    );
+
+test.each([
+  ["selected", bottom, 7],
+  ["unselected", unselected, 6],
+] as const)("C-API-24 the unnumbered row 10 is read by position, %s", (_state, frame, cursorItemIndex) => {
+  const viewport = codexModelPicker.parse(frame).viewport;
+  expect(viewport).toMatchObject({ offset: 2, cursorItemIndex });
+  const rows = modelRows(viewport);
+  expect(rows?.map((row) => row.absoluteRowNumber)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(rows?.at(-1)?.option).toMatchObject({ id: "gpt-5.6-luna", label: "GPT-5.6-Luna" });
+  expect(codexModelPicker.activeDialog(frame, { opened: true })).toBe("picker");
+});
+
+test("C-API-24 a second unnumbered row is read as the row after the first", () => {
+  const viewport = codexModelPicker.parse(elevenRows(6)).viewport;
+  expect(viewport).toMatchObject({ offset: 3, cursorItemIndex: 6 });
+  const rows = modelRows(viewport);
+  expect(rows?.map((row) => row.absoluteRowNumber)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
+  expect(rows?.at(-1)?.option.id).toBe("gpt-5.6-nova");
 });
 
 test("C-API-23 a ten-model Codex picker lists every row, the unnumbered one included", async () => {
@@ -67,8 +86,9 @@ test.each([
     "an unnumbered row with its description out of the window's column",
     (frame: string) => frame.replace("Luna          Legacy", "Luna           Legacy"),
   ],
+  ["an unnumbered row 11 one column right of where `11. ` ends", () => elevenRows(7)],
   [
-    "row 9 drawn without its number, in its own columns,",
+    "row 9 drawn in its own columns without its number",
     (frame: string) => frame.replace("  9. GPT-5.6-Terra", "     GPT-5.6-Terra"),
   ],
   [
