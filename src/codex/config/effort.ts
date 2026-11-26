@@ -1,15 +1,18 @@
 /**
- * Which reasoning effort a Codex launch's own `-c` arguments request in a form Elwood
- * recognizes. Readiness waits for Codex's status footer to show a label other than `default`
- * only for such a request (PRD §5.3, C-API-28).
+ * Which reasoning effort a Codex launch requests: through its own `-c` arguments, else through
+ * the config files a fresh launch reads. Readiness waits for Codex's status footer to show a
+ * label other than `default` only for an effort Elwood recognizes (PRD §5.3, C-API-28).
  */
 
+import { join } from "node:path";
 import {
   type CodexReasoningEffort,
   codexReasoningEfforts,
   knownReasoningEffort,
 } from "../../core/reasoning-effort.ts";
 import type { StartCodexOptions } from "../session/types.ts";
+import { readBoundedTextFile } from "./read.ts";
+import { rootCodexString } from "./toml-keys.ts";
 
 type EffortOptions = Pick<StartCodexOptions, "reasoningEffort" | "configOverrides">;
 
@@ -54,6 +57,11 @@ export function requestedCodexEffort(options: EffortOptions): CodexReasoningEffo
   );
 }
 
+/** Whether the launch's own `-c` arguments set an effort, so no config file decides it. */
+export function codexEffortOverridden(options: EffortOptions): boolean {
+  return options.reasoningEffort !== undefined || lastRootEffortValue(options) !== undefined;
+}
+
 /** Whether the deciding `configOverrides` entry sets an effort Elwood does not recognize. */
 export function hasUnrecognizedDecidingCodexEffortOverride(options: EffortOptions): boolean {
   return (
@@ -61,4 +69,39 @@ export function hasUnrecognizedDecidingCodexEffortOverride(options: EffortOption
     lastRootEffortValue(options) !== undefined &&
     requestedCodexEffort(options) === undefined
   );
+}
+
+/** A config file's effort text, and which file set it. */
+export type ConfiguredCodexEffort = { readonly file: "profile" | "config"; readonly text: string };
+
+// Codex 0.172 refuses a `--profile` that is not a plain name, so no other name is mapped to a file.
+const plainProfileName = /^(?!\.\.?$)[\w.-]+$/;
+
+/**
+ * The effort text a fresh launch's config files in `codexHome` set, read as Codex 0.172 reads
+ * them: the root `model_reasoning_effort` of the `--profile` file, `<profile>.config.toml`,
+ * else of `config.toml`. Codex refuses to start with the older `[profiles.<name>]` table, so
+ * it is never read. A file that cannot be read sets nothing, so a fault holds no wait rather
+ * than a stall. Undefined when nothing sets one, or for a profile name Codex would refuse.
+ */
+export function configuredCodexEffort(
+  codexHome: string,
+  profile: string | undefined,
+): ConfiguredCodexEffort | undefined {
+  if (profile && !plainProfileName.test(profile)) return undefined;
+  const fromProfile = profile
+    ? rootEffortText(join(codexHome, `${profile}.config.toml`))
+    : undefined;
+  if (fromProfile !== undefined) return { file: "profile", text: fromProfile };
+  const fromConfig = rootEffortText(join(codexHome, "config.toml"));
+  return fromConfig === undefined ? undefined : { file: "config", text: fromConfig };
+}
+
+function rootEffortText(path: string): string | undefined {
+  try {
+    const text = readBoundedTextFile(path);
+    return text === undefined ? undefined : rootCodexString(text, "model_reasoning_effort");
+  } catch {
+    return undefined;
+  }
 }

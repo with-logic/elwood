@@ -95,8 +95,13 @@ back each entry are listed in `prd/14-conformance.md`.
   readiness. An effort set by a `model_reasoning_effort` entry in `configOverrides` is
   waited for the same way. If Elwood does not recognize that entry's effort, Codex still
   receives it, but `ready` does not wait, and the session emits a new
-  `codex_effort_unrecognized` warning. With neither, or `none`, `ready` can still come
-  first, including when the effort comes from config.toml or a profile.
+  `codex_effort_unrecognized` warning. With neither, a fresh start waits the same way for
+  the effort its config files set, the `--profile`'s `<name>.config.toml`, else
+  `config.toml`, read when Codex draws its first frame. A resume waits only for
+  `reasoningEffort` or `configOverrides`, because the thread keeps the effort it ran with.
+  With no effort, or `none`, `ready` can still come first. The
+  `codex_effort_unconfirmed` and `codex_effort_unrecognized` messages name what set the
+  effort.
 
 - `startCodex` and `resumeCodex` now reject a `configOverrides` that is not an array of
   strings with the new `codex_invalid_config_overrides` error before preflight runs or

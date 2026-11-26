@@ -69,7 +69,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     await cleanupStartupResources({ bridge });
     throw error;
   });
-  const { pty, resolveConfigPath } = launched;
+  const { pty, resolveConfigPath, reportedCodexHome } = launched;
   const startupOutput = createStartupBuffer({ source: pty, directory: options.launchDirectory });
   const autotrust = options.autotrust ?? false;
   const clearance = liveCodexClearance(() => terminal);
@@ -97,7 +97,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     observers.turn.arm(resumed); // resume arms in settling mode (no phantom replay turn)
     session?.completeInitialReady(); // shared anti-starvation ready boundary (C-API-42)
   };
-  const readiness = createCodexReadinessGate(onReady, input, warnGate, emitter);
+  const readiness = createCodexReadinessGate(onReady, input, warnGate, emitter, reportedCodexHome);
   const observers = codexFrameObservers(emitter, elwoodSessionId, autotrust, clearance, () =>
     cachedLiveSnapshot(terminal),
   );

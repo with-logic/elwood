@@ -68,6 +68,20 @@ function waitEnded(reportPath: string, reason: unknown): unknown {
 }
 
 /**
+ * The `CODEX_HOME` in `reportPath` without waiting, by the rule above: undefined while the
+ * launch shell has not finished the report, which it does before it starts Codex, or when the
+ * report or the directory cannot be read.
+ */
+export function reportedCodexHomeNow(reportPath: string): string | undefined {
+  try {
+    const values = readReport(reportPath);
+    return values && codexHomeDir(reportPath, values);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Whether the launch shell finished its report, which it does before it starts Codex. A report
  * that cannot be read counts as unfinished.
  */

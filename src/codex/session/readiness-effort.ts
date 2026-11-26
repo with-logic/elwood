@@ -1,0 +1,116 @@
+/**
+ * The reasoning effort a Codex launch requests, which initial readiness waits for Codex's
+ * status footer to label, and the content-free warnings about that wait (PRD §5.3, §5.7,
+ * C-API-28). `reasoningEffort` wins, then the last root `model_reasoning_effort` entry in
+ * `configOverrides`. Without either, a fresh start requests the effort its config files set,
+ * read once Codex has drawn a frame, since Codex reads them as it launches. A resumed thread
+ * keeps the effort it ran with, which Elwood does not record, so a resume reads no file.
+ */
+import {
+  type CodexReasoningEffort,
+  codexReasoningEfforts,
+  knownReasoningEffort,
+} from "../../core/reasoning-effort.ts";
+import type {
+  CodexEffortUnconfirmedWarning,
+  CodexEffortUnrecognizedWarning,
+} from "../../core/warnings/lifecycle.ts";
+import {
+  codexEffortOverridden,
+  configuredCodexEffort,
+  hasUnrecognizedDecidingCodexEffortOverride,
+  requestedCodexEffort,
+} from "../config/effort.ts";
+import type { StartCodexOptions } from "./types.ts";
+
+/** The launch facts the requested effort depends on. */
+export type CodexEffortLaunch = {
+  readonly resumed: boolean;
+  readonly record: { readonly elwoodSessionId: string };
+  readonly options: Pick<StartCodexOptions, "reasoningEffort" | "configOverrides" | "profile">;
+};
+
+/** What set the requested effort, as the warnings name it. */
+const sourceNames = {
+  reasoningEffort: "reasoningEffort",
+  configOverrides: "the last model_reasoning_effort entry in configOverrides",
+  profile: "the model_reasoning_effort key of the --profile config file",
+  config: "the model_reasoning_effort key of config.toml",
+} as const;
+
+type EffortSource = keyof typeof sourceNames;
+type Requested = {
+  readonly effort: CodexReasoningEffort | undefined;
+  readonly source: EffortSource;
+};
+
+/**
+ * Reads the launch's requested effort once, the first time it is asked, and reports an effort
+ * Elwood does not recognize then. One set by the launch's own options is read at once; one a
+ * config file sets is read at the first frame's check. `codexHome` is the `CODEX_HOME` the
+ * launch shell reported, undefined when the report cannot be read, which reads no file.
+ */
+export function createRequestedEffortReader(
+  { resumed, record, options }: CodexEffortLaunch,
+  codexHome: () => string | undefined,
+  warn: (warning: CodexEffortUnrecognizedWarning) => void,
+) {
+  let requested: Requested | undefined;
+  const reported = (found: Requested, recognized: boolean): Requested => {
+    if (!recognized) warn(unrecognizedWarning(record.elwoodSessionId, found.source));
+    return found;
+  };
+  const fromOptions = (): Requested =>
+    reported(
+      {
+        effort: requestedCodexEffort(options),
+        source: options.reasoningEffort === undefined ? "configOverrides" : "reasoningEffort",
+      },
+      !hasUnrecognizedDecidingCodexEffortOverride(options),
+    );
+  const fromFiles = (): Requested => {
+    const home = resumed ? undefined : codexHome();
+    const found = home === undefined ? undefined : configuredCodexEffort(home, options.profile);
+    if (found === undefined) return { effort: undefined, source: "config" };
+    const effort = knownReasoningEffort(found.text, codexReasoningEfforts);
+    return reported({ effort, source: found.file }, effort !== undefined);
+  };
+  if (codexEffortOverridden(options)) requested = fromOptions();
+  const read = () => (requested ??= fromFiles());
+  return {
+    effort: () => read().effort,
+    unconfirmedWarning: (waitMs: number) =>
+      unconfirmedWarning(record.elwoodSessionId, read().source, waitMs),
+  };
+}
+
+function unrecognizedWarning(
+  elwoodSessionId: string,
+  source: EffortSource,
+): CodexEffortUnrecognizedWarning {
+  return {
+    elwoodSessionId,
+    agent: "codex",
+    source: "lifecycle",
+    code: "codex_effort_unrecognized",
+    severity: "warning",
+    message: `Elwood did not recognize the reasoning effort that ${sourceNames[source]} sets. Codex receives it unchanged, but readiness does not wait for Codex to apply it, so a mode or model picked before then can be discarded.`,
+    raw: "codex_effort_unrecognized",
+  };
+}
+
+function unconfirmedWarning(
+  elwoodSessionId: string,
+  source: EffortSource,
+  waitMs: number,
+): CodexEffortUnconfirmedWarning {
+  return {
+    elwoodSessionId,
+    agent: "codex",
+    source: "lifecycle",
+    code: "codex_effort_unconfirmed",
+    severity: "warning",
+    message: `Codex did not show the reasoning effort that ${sourceNames[source]} requests within ${waitMs / 1_000} seconds of launch; readiness was released on its status footer, and a mode or model picked before Codex applies its configuration can be discarded.`,
+    raw: "codex_effort_unconfirmed",
+  };
+}

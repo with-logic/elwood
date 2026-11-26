@@ -1,9 +1,9 @@
 /**
  * Scans Codex config.toml text by line rather than parsing TOML, and never reads text inside
  * a multiline string as a key or a header. `configuredCodexString` reads a string key by the
- * rule PRD §5.3 gives for the configured default model (`isDefault`, C-API-23).
- * `withoutRootKeys` drops root assignments for the `setModel` restore's comparison
- * (C-CODEX-14).
+ * rule PRD §5.3 gives for the configured default model (`isDefault`, C-API-23), and
+ * `rootCodexString` a root key alone (C-API-28). `withoutRootKeys` drops root assignments for
+ * the `setModel` restore's comparison (C-CODEX-14).
  */
 
 const tableHeader = /^\s*\[/;
@@ -40,6 +40,16 @@ export function configuredCodexString(
       ? -1
       : lines.findIndex((line) => profileNameFromTableHeader(line) === profile);
   return (selected < 0 ? undefined : read(tableBody(lines, selected), key)) ?? read(root, key);
+}
+
+/** Codex 0.172 reads this key from the root config and from a selected profile file. */
+export type CodexRootStringKey = "model_reasoning_effort";
+
+/** The string value of the root `key` in `configText`, else undefined. */
+export function rootCodexString(configText: string, key: CodexRootStringKey): string | undefined {
+  const raw = configText.split("\n");
+  const lines = keyLines(raw);
+  return stringValue(raw, lines, tableBody(lines, -1), key);
 }
 
 /**

@@ -26,7 +26,7 @@ test.each([
 ] as const)("C-API-28 with effort %s the default footer counts at once", (effort) => {
   vi.useFakeTimers();
   const events = waitEvents();
-  const check = codexConfiguredCheck(effort, events);
+  const check = codexConfiguredCheck(() => effort, events);
   check.arm();
   expect(vi.getTimerCount()).toBe(0);
   expect(check.configured(effortDefault, 140)).toBe(true);
@@ -37,7 +37,7 @@ test.each([
 
 test("C-API-28 once Codex showed the requested effort a default label cannot revoke it", () => {
   const events = waitEvents();
-  const { configured } = codexConfiguredCheck("low", events);
+  const { configured } = codexConfiguredCheck(() => "low", events);
   expect(configured(effortDefault, 140)).toBe(false);
   expect(configured(effortLow, 140)).toBe(true);
   expect(configured(effortDefault, 140)).toBe(true);
@@ -53,7 +53,7 @@ test("C-API-28 the wait for the effort label ends 50 s after launch when the fir
   const onUnconfirmed = vi.fn(() => {
     throw new Error("a throwing warning sink cannot hold readiness");
   });
-  const check = codexConfiguredCheck("low", { onWaitEnded, onUnconfirmed });
+  const check = codexConfiguredCheck(() => "low", { onWaitEnded, onUnconfirmed });
   // Only the first frame arms the timer, but the time before it counts.
   vi.advanceTimersByTime(30_000);
   expect(vi.getTimerCount()).toBe(0);
@@ -75,7 +75,7 @@ test("C-API-28 the wait for the effort label ends 50 s after launch when the fir
 test("C-API-28 a first frame drawn after 40 s ends the wait with the deadline, not before it", () => {
   vi.useFakeTimers();
   const events = waitEvents();
-  const check = codexConfiguredCheck("low", events);
+  const check = codexConfiguredCheck(() => "low", events);
   vi.advanceTimersByTime(45_000);
   check.arm();
   // 50 s after launch the deadline, 10 s after that frame, is still to come.
@@ -91,7 +91,7 @@ test("C-API-28 a first frame drawn after 40 s ends the wait with the deadline, n
 test("C-API-28 a wall-clock step before the first frame cannot move the end of the wait", () => {
   vi.useFakeTimers();
   const events = waitEvents();
-  const check = codexConfiguredCheck("low", events);
+  const check = codexConfiguredCheck(() => "low", events);
   vi.advanceTimersByTime(30_000);
   // The system clock steps back a minute, as an NTP correction or a manual change can.
   vi.setSystemTime(Date.now() - 60_000);
@@ -104,7 +104,7 @@ test("C-API-28 a wall-clock step before the first frame cannot move the end of t
 test("C-API-28 a stopped check never lapses", () => {
   vi.useFakeTimers();
   const events = waitEvents();
-  const check = codexConfiguredCheck("low", events);
+  const check = codexConfiguredCheck(() => "low", events);
   check.arm();
   check.stop();
   check.arm();

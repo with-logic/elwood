@@ -107,7 +107,7 @@ test.each([
       code: "codex_effort_unconfirmed",
       severity: "warning",
       message:
-        "Codex did not show the requested reasoning effort within 50 seconds of launch; readiness was released on its status footer, and a mode or model picked before Codex applies its configuration can be discarded.",
+        "Codex did not show the reasoning effort that reasoningEffort requests within 50 seconds of launch; readiness was released on its status footer, and a mode or model picked before Codex applies its configuration can be discarded.",
       raw: "codex_effort_unconfirmed",
     } as const;
     expect(warnings).toEqual([warning]);

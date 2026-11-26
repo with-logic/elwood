@@ -1,13 +1,15 @@
 /**
  * Real Codex 0.172 behind a slow network paints its status footer seconds before it applies
  * the session's configuration, which discards a mode picked before it. Readiness waits for the
- * requested effort's label, whether `reasoningEffort` or a `configOverrides` entry requests it
- * (PRD §5.3, C-API-28, C-E2E-34).
+ * requested effort's label, whether `reasoningEffort`, a `configOverrides` entry, config.toml
+ * or a `--profile` file requests it (PRD §5.3, C-API-28, C-E2E-34).
  */
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { CodexSession } from "../../src/index.ts";
+import { CodexSession, type CodexSessionOptions } from "../../src/index.ts";
 import { skipIf, skipReason } from "./availability.ts";
 import { startDelayingProxy } from "./delaying-proxy.ts";
 import {
@@ -38,14 +40,40 @@ async function waitForScreen(screen: () => string, check: (text: string) => bool
   }
 }
 
-// `reasoningEffort` and a `configOverrides` entry both reach Codex as a `-c` argument.
-const routes = [
-  { label: "reasoningEffort", options: { reasoningEffort: effort } },
+const effortKey = `model_reasoning_effort = "${effort}"\n`;
+
+type Route = {
+  readonly label: string;
+  readonly options: Partial<CodexSessionOptions>;
+  /** Writes the route's config files into the session's `CODEX_HOME`. */
+  readonly configure: (home: string) => void;
+};
+
+const noFiles = () => undefined;
+
+// `reasoningEffort` and a `configOverrides` entry both reach Codex as a `-c` argument; the
+// config files are read by Codex as it launches. Root keys precede the sandbox's tables.
+const routes: readonly Route[] = [
+  { label: "reasoningEffort", options: { reasoningEffort: effort }, configure: noFiles },
   {
     label: "configOverrides",
     options: { configOverrides: [`model_reasoning_effort="${effort}"`] },
+    configure: noFiles,
   },
-] as const;
+  {
+    label: "config.toml",
+    options: {},
+    configure: (home) => {
+      const config = join(home, "config.toml");
+      writeFileSync(config, effortKey + readFileSync(config, "utf8"));
+    },
+  },
+  {
+    label: "a --profile file",
+    options: { profile: "deep" },
+    configure: (home) => writeFileSync(join(home, "deep.config.toml"), effortKey, { mode: 0o600 }),
+  },
+];
 
 for (const route of routes) {
   test(`C-E2E-34 Codex reaches ready only once it shows the effort requested via ${route.label}, so Plan mode survives`, {
@@ -64,6 +92,7 @@ for (const route of routes) {
     ];
     await runPublicProof(t, cleanups, async () => {
       sandbox = await publicCodexQuestionSandbox();
+      route.configure(sandbox.home);
       session = new CodexSession({
         ...publicCodexSessionOptions(sandbox),
         ...route.options,
