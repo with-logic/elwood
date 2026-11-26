@@ -19,6 +19,12 @@ back each entry are listed in `prd/14-conformance.md`.
   `model_automation_failed`, but the failed operation now sends its own picker an
   Escape, releases queued input once the picker closes, and says the layout could not
   be parsed.
+
+- A Codex session on a model whose name does not start with `gpt-`, such as a custom
+  provider's model, now reaches `ready`. Before, Elwood did not recognize Codex's
+  status footer for that model, so `startCodex()` and resumes stayed `blocked` with
+  `codex-unrecognized-startup` and never typed a queued prompt.
+
 - A `frame_observer_failed` warning for a frame Elwood observed while a session was
   still starting now reaches a `warning` listener attached once `startClaude()`,
   `startCodex()` or a resume returns, as other startup warnings do. Before, Elwood
