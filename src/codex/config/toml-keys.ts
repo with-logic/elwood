@@ -1,14 +1,17 @@
 /**
- * Reads a string key from Codex config.toml text by the rule PRD §5.3 gives for the configured
- * default model (`isDefault`, C-API-23): the value in the profile the root `profile` key
- * selects, else the root value. It scans lines rather than parsing TOML. Text inside a
- * multiline string is never read as a key or a header, and a key's value is read from its
- * first line only, so a key set to a multiline string reads as `""`.
+ * Scans Codex config.toml text by line rather than parsing TOML, and never reads text inside
+ * a multiline string as a key or a header. `configuredCodexString` reads a string key by the
+ * rule PRD §5.3 gives for the configured default model (`isDefault`, C-API-23).
+ * `withoutRootKeys` drops root assignments for the `setModel` restore's comparison
+ * (C-CODEX-14).
  */
 
 const tableHeader = /^\s*\[/;
 const profileTable = /^\s*\[\s*profiles\.(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*\]/;
-const stringKey = /^\s*([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/;
+const assignment = /^\s*([\w-]+)\s*=\s*/;
+
+/** The lines from `start` up to, not including, `end`. */
+type Body = { readonly start: number; readonly end: number };
 
 /**
  * The keys read through `configuredCodexString`. Add one only once the real CLI shows that
@@ -27,29 +30,52 @@ export function configuredCodexString(
   configText: string,
   key: CodexConfigStringKey,
 ): string | undefined {
-  const lines = keyLines(configText);
+  const raw = configText.split("\n");
+  const lines = keyLines(raw);
+  const read = (body: Body, name: string) => stringValue(raw, lines, body, name);
   const root = tableBody(lines, -1);
-  const profile = stringValue(root, "profile");
+  const profile = read(root, "profile");
   const selected =
     profile === undefined
       ? -1
       : lines.findIndex((line) => profileNameFromTableHeader(line) === profile);
-  return (
-    (selected < 0 ? undefined : stringValue(tableBody(lines, selected), key)) ??
-    stringValue(root, key)
-  );
+  return (selected < 0 ? undefined : read(tableBody(lines, selected), key)) ?? read(root, key);
 }
 
 /**
- * The config's lines, with every line that starts inside a multiline string blanked: that
- * text is a value (an instruction quoting `model = "…"`, say), never a key or a header.
+ * `configText` without its root assignments to `keys`, each with the lines its multiline
+ * value runs on to. A header inside a multiline string does not end the root, and an
+ * assignment inside one is value text, so it stays.
  */
-function keyLines(text: string): readonly string[] {
+export function withoutRootKeys(configText: string, keys: readonly string[]): string {
+  const raw = configText.split("\n");
+  const lines = keyLines(raw);
+  const root = tableBody(lines, -1);
+  const kept: string[] = [];
+  let dropping = false;
+  for (const [at, line] of raw.entries()) {
+    const inRoot = at < root.end;
+    const keyText = lines[at];
+    // A line inside a multiline string keeps `dropping` as its key's line set it, so a
+    // dropped key's multiline value goes with it.
+    if (inRoot && keyText !== undefined) {
+      dropping = keys.includes(assignment.exec(keyText)?.[1] ?? "");
+    }
+    if (!(inRoot && dropping)) kept.push(line);
+  }
+  return kept.join("\n");
+}
+
+/**
+ * Each line's text, or undefined for a line that starts inside a multiline string: that text
+ * is a value (an instruction quoting `model = "…"`, say), never a key or a header.
+ */
+function keyLines(raw: readonly string[]): readonly (string | undefined)[] {
   let open: string | undefined;
-  return text.split("\n").map((line) => {
+  return raw.map((line) => {
     const inValue = open !== undefined;
     open = openAtLineEnd(line, open);
-    return inValue ? "" : line;
+    return inValue ? undefined : line;
   });
 }
 
@@ -81,32 +107,58 @@ function stringOpening(line: string, at: number): string | undefined {
 }
 
 /** Where `delimiter` closes, from `from`; basic (`"`) strings skip backslash escapes. */
-function closingIndex(line: string, from: number, delimiter: string): number {
-  for (let at = from; at < line.length; at += 1) {
-    if (delimiter.startsWith('"') && line[at] === "\\") at += 1;
-    else if (line.startsWith(delimiter, at)) return at;
+function closingIndex(text: string, from: number, delimiter: string): number {
+  for (let at = from; at < text.length; at += 1) {
+    if (delimiter.startsWith('"') && text[at] === "\\") at += 1;
+    else if (text.startsWith(delimiter, at)) return at;
   }
   return -1;
 }
 
-/** The key lines after the header at `header` (-1 for the root) up to the next header. */
-function tableBody(lines: readonly string[], header: number): readonly string[] {
-  const rest = lines.slice(header + 1);
-  const end = rest.findIndex((line) => tableHeader.test(line));
-  return end < 0 ? rest : rest.slice(0, end);
+/** The lines after the header at `header` (-1 for the root) up to the next header. */
+function tableBody(lines: readonly (string | undefined)[], header: number): Body {
+  const start = header + 1;
+  const next = lines.findIndex(
+    (line, at) => at >= start && line !== undefined && tableHeader.test(line),
+  );
+  return { start, end: next < 0 ? lines.length : next };
 }
 
 /** The `<name>` of a `[profiles.<name>]` header line, else undefined. */
-function profileNameFromTableHeader(line: string): string | undefined {
-  const match = profileTable.exec(line);
+function profileNameFromTableHeader(line: string | undefined): string | undefined {
+  const match = profileTable.exec(line ?? "");
   return match?.[1] ?? match?.[2] ?? match?.[3];
 }
 
-/** The string the first line setting the bare key `key` in `lines` opens with, else undefined. */
-function stringValue(lines: readonly string[], key: string): string | undefined {
-  for (const line of lines) {
-    const match = stringKey.exec(line);
-    if (match?.[1] === key) return match[2] ?? match[3];
+/** The string the first string assignment to the bare key `key` in `body` sets, else undefined. */
+function stringValue(
+  raw: readonly string[],
+  lines: readonly (string | undefined)[],
+  { start, end }: Body,
+  key: string,
+): string | undefined {
+  for (let at = start; at < end; at += 1) {
+    const match = assignment.exec(lines[at] ?? "");
+    if (match?.[1] !== key) continue;
+    const value = stringAt(raw.slice(at).join("\n"), match[0].length);
+    if (value !== undefined) return value;
   }
   return undefined;
+}
+
+/**
+ * The string opening at `at` in `text`, in any of TOML's four forms. A multiline one can run
+ * on to later lines, and loses the newline right after its opening delimiter, as TOML reads
+ * it (Codex 0.172 measured, docs/cli-behavior.md). Escapes are not decoded. Undefined when no
+ * string opens there or it does not close.
+ */
+function stringAt(text: string, at: number): string | undefined {
+  const delimiter = stringOpening(text, at);
+  if (delimiter === undefined) return undefined;
+  const start = at + delimiter.length;
+  const close = closingIndex(text, start, delimiter);
+  if (close < 0) return undefined;
+  const value = text.slice(start, close);
+  if (delimiter.length === 3) return value.replace(/^\r?\n/, "");
+  return value.includes("\n") ? undefined : value;
 }

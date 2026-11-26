@@ -6,6 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { afterEach, describe, expect, test } from "vitest";
 import { configuredCodexModel } from "../../src/codex/config/default-model.ts";
+import { tripleQuotedModels, valueTextAhead } from "./codex-config-strings.ts";
 import { restoreCodexHome, tempCodexHome } from "./helpers.ts";
 
 afterEach(restoreCodexHome);
@@ -76,20 +77,40 @@ describe("Codex configured default model", () => {
     expect(configuredCodexModel(path)).toBe("gpt-6-luna");
   });
 
-  test.each([
-    ["a multiline basic string", ['notes = """', 'model = "gpt-wrong"', "", '"""']],
-    ["a multiline literal string", ["notes = '''", "[profiles.wrong]", "'''"]],
-    ["an escaped quote in a multiline string", ['notes = """say \\"""', 'model = "x"', '"""']],
-    ["a comment quoting a delimiter", ['# notes = """']],
-    [
-      "single-line strings quoting delimiters",
-      [`a = "'''"`, `b = '"""'`, "c = 'C:\\' # it's \"\"\""],
-    ],
-    ["a multiline string closed on its line", ['notes = """one""" # """']],
-    ["an unterminated single-line string", ['notes = "open']],
-  ])("C-API-23 never reads a key or header from inside %s", (_name, before) => {
+  test.each(
+    valueTextAhead,
+  )("C-API-23 never reads a key or header from inside %s", (_name, before) => {
     const path = tempCodexHome([...before, 'model = "gpt-6.1-sol"', "", "[hooks]"].join("\n"));
     expect(configuredCodexModel(path)).toBe("gpt-6.1-sol");
+  });
+
+  test.each(tripleQuotedModels)("C-API-23 reads a root model set to %s", (_name, model) => {
+    const path = tempCodexHome(`${model}\nmodel_reasoning_effort = "high"\n\n[hooks]\n`);
+    expect(configuredCodexModel(path)).toBe("gpt-6.1-sol");
+  });
+
+  test.each(
+    tripleQuotedModels,
+  )("C-API-23 a selected profile's model set to %s wins", (_name, model) => {
+    const path = tempCodexHome(
+      `model = "gpt-6-astra"\nprofile = "fast"\n\n[profiles.fast]\n${model}\n\n[hooks]\n`,
+    );
+    expect(configuredCodexModel(path)).toBe("gpt-6.1-sol");
+  });
+
+  test("C-API-23 never selects a profile by a header inside a multiline string", () => {
+    const path = tempCodexHome(
+      `profile = "fast"\nnotes = '''\n[profiles.fast]\nmodel = "gpt-wrong"\n'''\nmodel = "gpt-6.1-sol"\n`,
+    );
+    expect(configuredCodexModel(path)).toBe("gpt-6.1-sol");
+  });
+
+  test.each([
+    ["a number", "model = 5"],
+    ["a multiline string that never closes", 'model = """gpt-6.1-sol'],
+    ["a basic string left open on its line", 'model = "gpt-6.1-sol\nnotes = "x"'],
+  ])("C-API-23 a root model set to %s names no model", (_name, model) => {
+    expect(configuredCodexModel(tempCodexHome(`${model}\n`))).toBeUndefined();
   });
 
   test("C-API-23 falls back to the root model when the selected profile sets none", () => {

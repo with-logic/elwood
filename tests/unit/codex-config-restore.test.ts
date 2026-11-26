@@ -20,6 +20,7 @@ import {
   snapshotCodexConfig,
 } from "../../src/codex/config/restore.ts";
 import { elwoodError } from "../../src/core/errors.ts";
+import { tripleQuotedModels, valueTextAhead } from "./codex-config-strings.ts";
 import { restoreCodexHome, tempCodexHome } from "./helpers.ts";
 
 afterEach(restoreCodexHome);
@@ -58,6 +59,35 @@ describe("codex config restore", () => {
     const snapshot = snapshotCodexConfig(path);
     writeFileSync(path, 'model = "gpt-5.4"\n\n[profiles.fast]\nmodel = "changed"\n');
     expect(restoreCodexConfig({ path, snapshot })).toBe("skipped");
+  });
+
+  test.each(valueTextAhead)("C-CODEX-14 restores a root model after %s", (_name, ahead) => {
+    const config = (model: string) =>
+      [...ahead, `model = "${model}"`, "", "[hooks]", ""].join("\n");
+    const path = tempCodexHome(config("gpt-6.1-sol"));
+    const snapshot = snapshotCodexConfig(path);
+    writeFileSync(path, config("gpt-5.4"));
+    expect(restoreCodexConfig({ path, snapshot })).toBe("restored");
+    expect(readFileSync(path, "utf8")).toBe(config("gpt-6.1-sol"));
+  });
+
+  test.each(tripleQuotedModels)("C-CODEX-14 restores a root model set to %s", (_name, model) => {
+    const before = `${model}\nfoo = 1\n\n[hooks]\n`;
+    const path = tempCodexHome(before);
+    const snapshot = snapshotCodexConfig(path);
+    writeFileSync(path, 'model = "gpt-5.4"\nfoo = 1\n\n[hooks]\n');
+    expect(restoreCodexConfig({ path, snapshot })).toBe("restored");
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  test("C-CODEX-14 an edit to model text inside a multiline string is a concurrent edit", () => {
+    const config = (quoted: string, model: string) =>
+      `developer_instructions = '''\nmodel = "${quoted}"\n'''\nmodel = "${model}"\n`;
+    const path = tempCodexHome(config("gpt-6.1-sol", "gpt-6.1-sol"));
+    const snapshot = snapshotCodexConfig(path);
+    writeFileSync(path, config("gpt-6-luna", "gpt-5.4"));
+    expect(restoreCodexConfig({ path, snapshot })).toBe("skipped");
+    expect(readFileSync(path, "utf8")).toBe(config("gpt-6-luna", "gpt-5.4"));
   });
 
   test("C-CODEX-14 a file that vanished during the switch is skipped, never recreated", () => {
