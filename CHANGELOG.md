@@ -97,7 +97,8 @@ back each entry are listed in `prd/14-conformance.md`.
   receives it, but `ready` does not wait, and the session emits a new
   `codex_effort_unrecognized` warning. With neither, a fresh start waits the same way for
   the effort its config files set, the `--profile`'s `<name>.config.toml`, else
-  `config.toml`, read when Codex draws its first frame. A resume waits only for
+  `config.toml`, read at the first frame after the launch shell reports its `CODEX_HOME`,
+  just before it starts Codex. A resume waits only for
   `reasoningEffort` or `configOverrides`, because the thread keeps the effort it ran with.
   With no effort, or `none`, `ready` can still come first. The
   `codex_effort_unconfirmed` and `codex_effort_unrecognized` messages name what set the

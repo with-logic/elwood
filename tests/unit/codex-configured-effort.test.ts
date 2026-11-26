@@ -40,24 +40,31 @@ test("C-API-28 the --profile file's root key wins over config.toml's", () => {
   expect(configuredCodexEffort(home, "fast")).toEqual({ file: "config", text: "low" });
 });
 
-test.each([
-  "",
-  "..",
-  ".",
-  "../deep",
-  "a/b",
-])("C-API-28 --profile %j maps to no profile file", (profile) => {
-  const home = codexHome({
-    "config.toml": 'model_reasoning_effort = "low"\n',
-    "deep.config.toml": 'model_reasoning_effort = "high"\n',
+const profileFiles = {
+  "config.toml": 'model_reasoning_effort = "low"\n',
+  "deep.config.toml": 'model_reasoning_effort = "high"\n',
+};
+
+test("C-API-28 an empty --profile reads config.toml alone, as no --profile is sent", () => {
+  expect(configuredCodexEffort(codexHome(profileFiles), "")).toEqual({
+    file: "config",
+    text: "low",
   });
-  // An empty name sends no `--profile`; Codex refuses the others, so nothing applies.
-  const expected = profile === "" ? { file: "config", text: "low" } : undefined;
-  expect(configuredCodexEffort(home, profile)).toEqual(expected);
+});
+
+// Codex refuses each of these names, so nothing it would read applies.
+test.each(["..", ".", "../deep", "a/b"])("C-API-28 --profile %j maps to no file", (profile) => {
+  expect(configuredCodexEffort(codexHome(profileFiles), profile)).toBeUndefined();
 });
 
 test("C-API-28 a config file that cannot be read sets nothing", () => {
   const home = codexHome({});
   mkdirSync(join(home, "config.toml")); // EISDIR
   expect(configuredCodexEffort(home, undefined)).toBeUndefined();
+});
+
+test("C-API-28 a --profile file that cannot be read sets nothing, not config.toml's effort", () => {
+  const home = codexHome({ "config.toml": 'model_reasoning_effort = "low"\n' });
+  mkdirSync(join(home, "deep.config.toml")); // EISDIR
+  expect(configuredCodexEffort(home, "deep")).toBeUndefined();
 });

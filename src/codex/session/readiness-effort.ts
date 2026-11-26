@@ -3,8 +3,9 @@
  * status footer to label, and the content-free warnings about that wait (PRD §5.3, §5.7,
  * C-API-28). `reasoningEffort` wins, then the last root `model_reasoning_effort` entry in
  * `configOverrides`. Without either, a fresh start requests the effort its config files set,
- * read once Codex has drawn a frame, since Codex reads them as it launches. A resumed thread
- * keeps the effort it ran with, which Elwood does not record, so a resume reads no file.
+ * read at the first frame after the launch shell reported its `CODEX_HOME`, which it does just
+ * before it starts Codex, since Codex reads them as it launches. A resumed thread keeps the
+ * effort it ran with, which Elwood does not record, so a resume reads no file.
  */
 import {
   type CodexReasoningEffort,
@@ -44,11 +45,14 @@ type Requested = {
   readonly source: EffortSource;
 };
 
+const noEffort: Requested = { effort: undefined, source: "config" };
+
 /**
- * Reads the launch's requested effort once, the first time it is asked, and reports an effort
- * Elwood does not recognize then. One set by the launch's own options is read at once; one a
- * config file sets is read at the first frame's check. `codexHome` is the `CODEX_HOME` the
- * launch shell reported, undefined when the report cannot be read, which reads no file.
+ * Reads the launch's requested effort once, and reports an effort Elwood does not recognize
+ * then. One set by the launch's own options is read at once. One a config file sets is read the
+ * first time a frame's check asks with `codexHome` known: the `CODEX_HOME` the launch shell
+ * reported, undefined until the report can be read. A frame before that is the shell's own,
+ * such as a startup file's banner, not Codex's, so it requests nothing and reads again later.
  */
 export function createRequestedEffortReader(
   { resumed, record, options }: CodexEffortLaunch,
@@ -68,15 +72,21 @@ export function createRequestedEffortReader(
       },
       !hasUnrecognizedDecidingCodexEffortOverride(options),
     );
-  const fromFiles = (): Requested => {
-    const home = resumed ? undefined : codexHome();
-    const found = home === undefined ? undefined : configuredCodexEffort(home, options.profile);
-    if (found === undefined) return { effort: undefined, source: "config" };
+  const fromFiles = (home: string): Requested => {
+    const found = configuredCodexEffort(home, options.profile);
+    if (found === undefined) return noEffort;
     const effort = knownReasoningEffort(found.text, codexReasoningEfforts);
     return reported({ effort, source: found.file }, effort !== undefined);
   };
   if (codexEffortOverridden(options)) requested = fromOptions();
-  const read = () => (requested ??= fromFiles());
+  else if (resumed) requested = noEffort;
+  const read = (): Requested => {
+    if (requested !== undefined) return requested;
+    const home = codexHome();
+    if (home === undefined) return noEffort;
+    requested = fromFiles(home);
+    return requested;
+  };
   return {
     effort: () => read().effort,
     unconfirmedWarning: (waitMs: number) =>
