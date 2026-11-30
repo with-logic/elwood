@@ -94,4 +94,8 @@ jobs:
               exit 1
             fi
           done
-          npm test -- --merge-reports="$RUNNER_TEMP/vitest" --reporter=dot
+          npm test -- --merge-reports="$RUNNER_TEMP/vitest" --silent --reporter=json \
+            --outputFile="$RUNNER_TEMP/vitest-results/tests.json" \
+            --coverage.reportsDirectory="$RUNNER_TEMP/vitest-results/coverage" \
+            --coverage.reporter=json-summary
+          node scripts/verify-ci-coverage.mjs "$RUNNER_TEMP/vitest-results"

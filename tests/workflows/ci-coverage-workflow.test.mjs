@@ -13,6 +13,8 @@ const coverageStep = /- name: Enforce full coverage\n {8}run: \|\n((?: {10}[^\n]
   workflow,
 )?.[1];
 const shardCount = Number(/^ {2}TEST_SHARD_COUNT: (\d+)$/mu.exec(workflow)?.[1]);
+const repo = fileURLToPath(new URL("../../", import.meta.url));
+const coverageMetrics = ["statements", "branches", "functions", "lines"];
 
 test("both required checks fail if any shard fails or is skipped", () => {
   assert.match(workflow, /^ {8}os: &platforms \[macos-latest, ubuntu-latest\]$/mu);
@@ -27,7 +29,7 @@ test("both required checks fail if any shard fails or is skipped", () => {
   );
 });
 
-test("the coverage gate rejects missing or empty shard reports before invoking Vitest", (t) => {
+test("the coverage gate requires shard reports and completed aggregate results", (t) => {
   assert.ok(coverageStep);
   assert.ok(shardCount > 1);
   const scratch = mkdtempSync(join(tmpdir(), "elwood-ci-coverage-"));
@@ -39,6 +41,7 @@ test("the coverage gate rejects missing or empty shard reports before invoking V
   }
   const run = () =>
     spawnSync("bash", ["-e", "-c", `npm() { printf '%s\\n' "$@"; }\n${coverageStep}`], {
+      cwd: repo,
       encoding: "utf8",
       env: { ...process.env, RUNNER_TEMP: scratch, TEST_SHARD_COUNT: String(shardCount) },
     });
@@ -50,21 +53,53 @@ test("the coverage gate rejects missing or empty shard reports before invoking V
     assert.equal(result.stdout.trim(), `::error::Missing Vitest results for shard ${shardCount}.`);
   }
   writeFileSync(last, "report");
+  const incomplete = run();
+  assert.equal(incomplete.status, 1);
+  assert.match(incomplete.stderr, /ENOENT:.*tests\.json/u);
+
+  const results = join(scratch, "vitest-results");
+  const coverage = join(results, "coverage");
+  mkdirSync(coverage, { recursive: true });
+  writeFileSync(
+    join(results, "tests.json"),
+    JSON.stringify({
+      success: true,
+      numPassedTests: 1,
+      numTotalTests: 1,
+      numFailedTests: 0,
+      testResults: [{}],
+    }),
+  );
+  const writeCoverage = (covered) => {
+    const total = Object.fromEntries(
+      coverageMetrics.map((metric) => [metric, { total: 1, covered }]),
+    );
+    writeFileSync(join(coverage, "coverage-summary.json"), JSON.stringify({ total }));
+  };
+  writeCoverage(0);
+  assert.match(run().stderr, /The merged Vitest report must cover every statements item/u);
+  writeCoverage(1);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trim().split("\n"), [
     "test",
     "--",
     `--merge-reports=${reports}`,
-    "--reporter=dot",
+    "--silent",
+    "--reporter=json",
+    `--outputFile=${join(results, "tests.json")}`,
+    `--coverage.reportsDirectory=${coverage}`,
+    "--coverage.reporter=json-summary",
+    "1 tests passed (1 total) across 1 files.",
+    ...coverageMetrics.map((metric) => `${metric}: 100% (1/1)`),
   ]);
 });
 
 test("Vitest enforces all four 100% coverage thresholds across reports", (t) => {
   const root = mkdtempSync(join(tmpdir(), "elwood-ci-vitest-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const repo = fileURLToPath(new URL("../../", import.meta.url));
   const reports = join(root, "reports");
+  const results = join(root, "vitest-results");
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"), "dir");
   mkdirSync(join(root, "tests", "helpers"), { recursive: true });
   mkdirSync(join(root, "src"));
@@ -113,7 +148,14 @@ test("Vitest enforces all four 100% coverage thresholds across reports", (t) => 
     assert.equal(result.status, 0, result.output);
   };
   const merge = () =>
-    runVitest(`--merge-reports=${reports}`, "--reporter=dot", "--coverage.reporter=json-summary");
+    runVitest(
+      `--merge-reports=${reports}`,
+      "--silent",
+      "--reporter=json",
+      `--outputFile=${join(results, "tests.json")}`,
+      `--coverage.reportsDirectory=${join(results, "coverage")}`,
+      "--coverage.reporter=json-summary",
+    );
 
   writeTest("ready", true);
   writeTest("waiting", false);
@@ -121,16 +163,20 @@ test("Vitest enforces all four 100% coverage thresholds across reports", (t) => 
   runShard(2);
   const complete = merge();
   assert.equal(complete.status, 0, complete.output);
-  const summary = JSON.parse(readFileSync(join(root, "coverage", "coverage-summary.json"), "utf8"));
-  const metrics = ["branches", "functions", "lines", "statements"];
-  for (const metric of metrics) assert.equal(summary.total[metric].pct, 100);
+  const verified = spawnSync(
+    process.execPath,
+    [join(repo, "scripts", "verify-ci-coverage.mjs"), results],
+    { encoding: "utf8" },
+  );
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.match(verified.stdout, /2 tests passed \(2 total\) across 2 files/u);
 
   writeTest("waiting", true);
   runShard(1);
   runShard(2);
   const uncovered = merge();
   assert.equal(uncovered.status, 1, uncovered.output);
-  for (const metric of metrics) {
+  for (const metric of coverageMetrics) {
     assert.match(
       uncovered.output,
       new RegExp(`Coverage for ${metric} \\([\\d.]+%\\).*global threshold \\(100%\\)`, "u"),
