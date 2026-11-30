@@ -141,7 +141,10 @@ test("C-LIFE-10 a child's confirmed hold cannot restore lost leader-group owners
   const outcome = await reapRecordedSurvivors(record, {
     ...fake.ops,
     listProcesses: (ms) => {
-      if (++reads === 2) record.markLeaderAuthorityLost(LEADER);
+      if (++reads === 2) {
+        const unrelated = hook(10_000_003, { pgid: LEADER });
+        expect(record.unsafeSurvivorGroups([unrelated])).toEqual(new Set([LEADER]));
+      }
       return fake.ops.listProcesses(ms);
     },
   });
