@@ -1,0 +1,159 @@
+/** Recover default Codex e2e homes abandoned by a test worker (PRD §12, C-E2E-03). */
+
+import { spawnSync } from "node:child_process";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { errnoCode } from "../../../src/core/errors.ts";
+import { isNonnegativeSafeInteger, isRecord } from "../../../src/core/predicates.ts";
+import { PS_PATH } from "../../../src/runtime/shutdown/process-table.ts";
+import { writePrivateFileAtomic } from "../../../src/state/files.ts";
+import { currentFileOwner, readPrivateFile } from "../../../src/state/private-read.ts";
+import { stopProcessesUnder } from "../scratch-processes.ts";
+
+export const codexHomePrefix = "elwood_e2e_codex_home-";
+const markerName = ".elwood-owner.json";
+const startTimeFormat = /^\w{3} \w{3} {1,2}\d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/;
+
+function nativeText(command: string, args: readonly string[]): string | undefined {
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    env: { LC_ALL: "C", TZ: "UTC" },
+    timeout: 5_000,
+    maxBuffer: 4_096,
+  });
+  return result.status === 0 ? result.stdout.trim() : undefined;
+}
+
+function processStart(pid: number): string | undefined {
+  const startTime = nativeText(PS_PATH, ["-o", "lstart=", "-p", String(pid)]);
+  return startTime !== undefined && startTimeFormat.test(startTime) ? startTime : undefined;
+}
+
+function localOwner() {
+  const fileOwner = currentFileOwner();
+  if (!fileOwner) return undefined;
+  try {
+    const host = hostname();
+    const boot =
+      process.platform === "linux"
+        ? readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()
+        : nativeText("/usr/sbin/sysctl", ["-n", "kern.boottime"]);
+    const namespace = process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : null;
+    const startTime = processStart(process.pid);
+    if (!(host && boot && startTime)) return undefined;
+    return { fileOwner, host, boot, namespace, startTime };
+  } catch {
+    return undefined;
+  }
+}
+
+const owner = localOwner();
+
+export function markCodexHomeOwner(dir: string): void {
+  if (!owner) return;
+  const { host, boot, namespace, startTime } = owner;
+  const path = realpathSync(dir);
+  const marker = { dir: path, pid: process.pid, host, boot, namespace, startTime };
+  writePrivateFileAtomic(join(path, markerName), JSON.stringify(marker));
+}
+
+function ownerIsGone(pid: number, startTime: string): boolean {
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    return errnoCode(error) === "ESRCH";
+  }
+  // Unknown start time is not evidence of PID reuse.
+  const observedStart = processStart(pid);
+  return observedStart !== undefined && observedStart !== startTime;
+}
+
+function abandoned(dir: string, path: string, current: NonNullable<typeof owner>) {
+  try {
+    const entry = lstatSync(dir, { bigint: true });
+    if (
+      !entry.isDirectory() ||
+      entry.uid !== BigInt(current.fileOwner.uid) ||
+      (entry.mode & 0o077n) !== 0n
+    ) {
+      return undefined;
+    }
+    const text = readPrivateFile(
+      join(dir, markerName),
+      current.fileOwner,
+      (reason) => new Error(reason),
+      4_096,
+    );
+    if (text === undefined) return undefined;
+    const marker: unknown = JSON.parse(text);
+    if (!isRecord(marker)) return undefined;
+    const { dir: recordedPath, pid, host, boot, namespace, startTime } = marker;
+    if (
+      recordedPath !== path ||
+      host !== current.host ||
+      boot !== current.boot ||
+      namespace !== current.namespace ||
+      !isNonnegativeSafeInteger(pid) ||
+      pid <= 1 ||
+      pid > 0x7fffffff ||
+      typeof startTime !== "string" ||
+      !startTimeFormat.test(startTime) ||
+      !ownerIsGone(pid, startTime)
+    )
+      return undefined;
+    return { dev: entry.dev, ino: entry.ino, text };
+  } catch {
+    return undefined;
+  }
+}
+
+function insideOrSame(parent: string, path: string): boolean {
+  const offset = relative(parent, path);
+  return offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
+}
+
+/** Leave unverified homes in place, including those from another host, boot or namespace. */
+export function sweepAbandonedCodexHomes(userHome: string): void {
+  if (!owner) return;
+  const root = resolve(tmpdir());
+  let realRoot: string;
+  let homes: string[];
+  let protectedHome: string | undefined;
+  try {
+    realRoot = realpathSync(root);
+    homes = readdirSync(realRoot);
+    try {
+      protectedHome = realpathSync(userHome);
+    } catch (error) {
+      if (errnoCode(error) !== "ENOENT") return;
+    }
+  } catch {
+    return;
+  }
+
+  for (const home of homes) {
+    if (!home.startsWith(codexHomePrefix)) continue;
+    const path = join(realRoot, home);
+    const dir = join(root, home);
+    if (
+      insideOrSame(dir, resolve(userHome)) ||
+      (protectedHome && insideOrSame(path, protectedHome))
+    ) {
+      continue;
+    }
+    const before = abandoned(dir, path, owner);
+    if (!before) continue;
+    try {
+      // Use tmpdir's original spelling as well as the real path when identifying
+      // processes, since a CLI may have launched through /var rather than /private/var.
+      stopProcessesUnder(dir);
+      const after = abandoned(dir, path, owner);
+      if (after?.dev === before.dev && after.ino === before.ino && after.text === before.text) {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    } catch {
+      process.emitWarning(`Could not reclaim the abandoned e2e Codex home ${JSON.stringify(dir)}`);
+    }
+  }
+}

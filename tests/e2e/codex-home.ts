@@ -1,19 +1,24 @@
 /**
  * The default Codex home for every real-Codex e2e (PRD §12). `npm run test:e2e` loads this
  * module before any test (`--import`), and the shared e2e helpers import it, so a file run
- * on its own gets it too. It points `CODEX_HOME` at a private directory holding only a
- * 0600 copy of the user's `auth.json`, and removes it when the process exits, once whatever
- * still runs from it has stopped (`stopProcessesUnder`). A test that needs its own
- * `config.toml` swaps in another private home (`sandboxedCodexHome`) and restores this one. Whatever Codex persists while the suite drives it, such as the
- * `[projects."<cwd>"]` trust entry for each scratch project, model selections, sessions,
- * and logs, lands in whichever private home is active. The user's own Codex home is read
- * once, for the auth copy, and never written.
+ * on its own gets it too. It points `CODEX_HOME` at a private directory with a 0600 copy
+ * of the user's `auth.json` and a worker ownership marker. It stops any processes running
+ * from that home and removes it at exit. A test that needs its own `config.toml` swaps in
+ * another private home (`sandboxedCodexHome`). Trust entries, model selections, sessions,
+ * and logs land in whichever private home is active. The user's own Codex home is read
+ * once, for the auth copy, and never written. A later worker reclaims marked homes whose
+ * owner is gone and whose remaining processes it can stop.
  */
 
 import { chmodSync, copyFileSync, existsSync, rmSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { privateTempDir } from "../helpers/private-temp.ts";
+import {
+  codexHomePrefix,
+  markCodexHomeOwner,
+  sweepAbandonedCodexHomes,
+} from "./codex-home/ownership.ts";
 import { registerPrivateHome } from "./home-guard.ts";
 import { stopProcessesUnder } from "./scratch-processes.ts";
 
@@ -40,7 +45,7 @@ export function copyCodexAuth(home: string): void {
  * so a failed copy leaves nothing behind. The prefix does not start with `elwood-`,
  * which socket homes use (`src/state/socket-home.ts`).
  */
-export const defaultCodexHome = privateTempDir("elwood_e2e_codex_home-", userCodexHome);
+export const defaultCodexHome = privateTempDir(codexHomePrefix, userCodexHome);
 // Codex may have started an app-server daemon for this home, which outlives the test run.
 // A home that something may still run from is kept, and the run fails. The hook reports
 // that instead of throwing: a throwing `exit` listener skips every listener after it, and
@@ -59,6 +64,8 @@ process.on("exit", () => {
     }
   }
 });
+markCodexHomeOwner(defaultCodexHome);
+sweepAbandonedCodexHomes(userCodexHome);
 if (existsSync(userCodexAuthPath)) copyCodexAuth(defaultCodexHome);
 registerPrivateHome(defaultCodexHome);
 process.env["CODEX_HOME"] = defaultCodexHome;
