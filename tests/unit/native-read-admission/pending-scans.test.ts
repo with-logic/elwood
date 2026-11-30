@@ -97,7 +97,7 @@ test("C-LIFE-10 all expired consumers cancel queued native work", async () => {
   expect(native).not.toHaveBeenCalled();
 });
 
-test("C-LIFE-10 shared reads keep the host alive and zero budget prevents launch", async () => {
+test("C-LIFE-10 shared reads reference scheduling handles and zero budget prevents launch", async () => {
   const immediate = vi.spyOn(globalThis, "setImmediate");
   const timer = vi.spyOn(globalThis, "setTimeout");
   const run = vi.fn(() => Promise.resolve(42));
