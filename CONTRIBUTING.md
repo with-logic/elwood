@@ -59,6 +59,18 @@ The e2e suite skips any test whose agent CLI is not installed. It starts real
 sessions in temporary directories and answers workspace trust prompts for those
 directories automatically.
 
+### First execution of test helpers on macOS
+
+macOS checks newly written executables on their first launch. The initial
+launch took about 200 ms on an idle machine, with later launches at about 5 ms.
+With several processes starting at once, the first launch took 1.2 s. In a
+separate full parallel run, the check exhausted the fake keychain's 5 s login
+budget.
+
+Use [`writeWarmExecutable`](tests/helpers/warm-executable.ts) for a fake
+executable whose first real invocation has a short deadline. It warms up the
+file with an exit-only script and writes the actual body in place afterward.
+
 ## Making a change
 
 1. If the change is observable by a user, an API consumer, or a second
@@ -79,8 +91,9 @@ directories automatically.
 - Use branches in this repository. Fork PRs are not reviewed by automation.
 - After the first automatic review, post exactly `/review` as a new PR
   comment if another review is needed. Only current maintainers can trigger it.
-  The comment adds a review, visible in the PR timeline or with
-  `gh pr view <number> --json reviews`.
+  Find completed reviews in the PR timeline or with
+  `gh pr view <number> --json reviews`. For a skip or failure, read the status
+  comment or find the Code review run in GitHub Actions.
 - The shared AI review can approve a completed review with no blocker or
   major findings. Required CI checks and branch protections still apply; the
   review workflow does not merge PRs. See [.github/PIPELINE.md](.github/PIPELINE.md).
