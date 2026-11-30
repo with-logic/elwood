@@ -66,6 +66,7 @@ export function codexConfiguredCheck(
   { onWaitEnded, onUnconfirmed }: CodexEffortWaitEvents,
 ) {
   const launchedAtMs = deadlineClock.now();
+  let effortDeadlineMs: number | undefined;
   let lapse: ReturnType<typeof setTimeout> | undefined;
   let lapsed = false;
   let stopped = false;
@@ -77,16 +78,20 @@ export function codexConfiguredCheck(
      * launch, or with the deadline when that frame comes more than 40 seconds after launch.
      */
     arm: () => {
+      if (stopped) return;
+      const now = deadlineClock.now();
+      effortDeadlineMs ??= Math.max(
+        now + initialDeadlineMs,
+        launchedAtMs + codexEffortWaitFromLaunchMs,
+      );
       // Without an effort Codex labels, the footer counts as soon as it is drawn.
-      if (stopped || !codexFooterShowsEffort(effort())) return;
-      const remainingEffortWaitMs =
-        launchedAtMs + codexEffortWaitFromLaunchMs - deadlineClock.now();
+      if (!codexFooterShowsEffort(effort())) return;
       lapse ??= setTimeout(
         () => {
           lapsed = true;
           runContained(onWaitEnded);
         },
-        Math.max(initialDeadlineMs, remainingEffortWaitMs),
+        Math.max(0, effortDeadlineMs - now),
       );
     },
     stop: () => {

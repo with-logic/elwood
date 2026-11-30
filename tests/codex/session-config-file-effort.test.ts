@@ -4,8 +4,6 @@
  * file's root key, else config.toml's, read at the first frame once that report exists. A
  * resume reads no file (PRD §5.3, C-API-28).
  */
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { StartCodexOptions } from "../../src/index.ts";
 import { restoreCodexHome } from "../helpers/codex-home.ts";
@@ -77,24 +75,6 @@ test.each<{ readonly route: string; readonly files: Readonly<Record<string, stri
     await queued;
     expect(pty.writes).toContain(paste);
     expect(warnings).toEqual([]);
-  } finally {
-    vi.useRealTimers();
-    await session.teardown();
-  }
-});
-
-test("C-API-28 config.toml's effort is read at the first frame and kept", async () => {
-  const home = codexHomeWith({ "config.toml": effort("low") });
-  const { session, waited, pty } = await deadlineOnDefaultFooter({}, { afterFrameMs: 100 });
-  try {
-    // Another session's `setModel` can hold a picker's selection in the file for a while.
-    writeFileSync(join(home, "config.toml"), effort("none"));
-    await vi.advanceTimersByTimeAsync(10_500);
-    expect(session.status).not.toBe("ready");
-    expect(pty.writes).not.toContain(paste);
-    pty.emitData(paint(effortLow));
-    await vi.advanceTimersByTimeAsync(500);
-    expect(await waited).toBe("ready");
   } finally {
     vi.useRealTimers();
     await session.teardown();

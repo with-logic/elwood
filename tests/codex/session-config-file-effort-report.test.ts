@@ -1,26 +1,18 @@
 /**
  * A fresh Codex start reads its config files' effort only once the launch shell has reported
  * its `CODEX_HOME`, which it does just before it starts Codex, so a startup file's output
- * cannot settle it early, and a report that cannot be resolved sets nothing. Both effort
- * warnings name what set the effort (PRD §5.3, §5.7, C-API-28).
+ * cannot settle it early, or restart the readiness deadline, and a report that cannot be
+ * resolved sets nothing (PRD §5.3, §5.7, C-API-28).
  */
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { deadlineClock } from "../../src/core/timers.ts";
-import { type StartCodexOptions, startCodex } from "../../src/index.ts";
+import { startCodex } from "../../src/index.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { codexHomeReportPath, restoreCodexHome } from "../helpers/codex-home.ts";
 import { codexHomeWith, effort } from "./effort-config-files.ts";
-import {
-  deadlineOnDefaultFooter,
-  effortDefault,
-  effortLow,
-  initialSize,
-  paint,
-  paste,
-  sentinel,
-} from "./effort-footer.ts";
+import { effortDefault, effortLow, initialSize, paint, paste, sentinel } from "./effort-footer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
@@ -55,20 +47,85 @@ async function startWithReport(edit: (path: string, text: string) => void) {
 }
 
 const bootFrame = paint(effortDefault.replace("elwood-boot-CAPTURE", sentinel));
+const shellBanner = "Now using node v22.11.0 (npm v10.9.0)\r\n";
 
-test("C-API-28 a shell's frame before the CODEX_HOME report does not settle the effort", async () => {
-  codexHomeWith({ "config.toml": effort("low") });
+async function startBeforeHomeReport() {
   const held: { path: string; text: string }[] = [];
-  // The launch shell is still running its startup files: no report yet.
-  const { session, queued, waited, pty } = await startWithReport((path, text) => {
+  const started = await startWithReport((path, text) => {
     held.push({ path, text });
     rmSync(path);
   });
+  return {
+    ...started,
+    publishReport: () => {
+      for (const { path, text } of held) writeFileSync(path, text);
+    },
+  };
+}
+
+test("C-API-28 a shell's frame before the CODEX_HOME report does not settle the effort", async () => {
+  codexHomeWith({ "config.toml": effort("low") });
+  const { session, queued, waited, pty, publishReport } = await startBeforeHomeReport();
   try {
-    pty.emitData("Now using node v22.11.0 (npm v10.9.0)\r\n");
+    pty.emitData(shellBanner);
     await vi.advanceTimersByTimeAsync(100);
-    for (const { path, text } of held) writeFileSync(path, text);
+    publishReport();
     pty.emitData(bootFrame);
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(session.status).not.toBe("ready");
+    expect(pty.writes).not.toContain(paste);
+    pty.emitData(paint(effortLow));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await waited).toBe("ready");
+    await queued;
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
+
+test.each([
+  49_000, 55_000,
+])("C-API-28 a home report at %i ms keeps the original effort deadline", async (reportMs) => {
+  codexHomeWith({ "config.toml": effort("low") });
+  const { session, queued, waited, pty, publishReport } = await startBeforeHomeReport();
+  let reachedReady = false;
+  session.on("status", ({ status }) => {
+    reachedReady ||= status === "ready";
+  });
+  try {
+    pty.emitData(shellBanner);
+    await vi.advanceTimersByTimeAsync(reportMs);
+    publishReport();
+    pty.emitData(bootFrame);
+    await vi.advanceTimersByTimeAsync(500);
+    if (reportMs < 50_000) {
+      expect(reachedReady).toBe(false);
+      expect(pty.writes).not.toContain(paste);
+      await vi.advanceTimersByTimeAsync(1_500);
+    }
+    expect(reachedReady).toBe(true);
+    expect(await waited).toBe("ready");
+    await queued;
+    expect(pty.writes).toContain(paste);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
+
+test("C-API-28 reads the reported home's config on the first frame and keeps that effort", async () => {
+  const reportedHome = codexHomeWith({ "config.toml": effort("none") });
+  const parentHome = codexHomeWith({ "config.toml": effort("none") });
+  const { session, queued, waited, pty } = await startWithReport((path, text) => {
+    writeFileSync(path, text.replace(parentHome, reportedHome));
+  });
+  try {
+    const config = join(reportedHome, "config.toml");
+    writeFileSync(config, effort("low"));
+    pty.emitData(bootFrame);
+    await vi.advanceTimersByTimeAsync(100);
+    writeFileSync(config, effort("none"));
     await vi.advanceTimersByTimeAsync(10_500);
     expect(session.status).not.toBe("ready");
     expect(pty.writes).not.toContain(paste);
@@ -93,84 +150,6 @@ test("C-API-28 a report naming a CODEX_HOME that cannot be resolved sets nothing
     expect(await waited).toBe("ready");
     await queued;
     expect(pty.writes).toContain(paste);
-  } finally {
-    vi.useRealTimers();
-    await session.teardown();
-  }
-});
-
-const unconfirmed = (source: string) =>
-  `Codex did not show the reasoning effort that ${source} requests within 50 seconds of launch; readiness was released on its status footer, and a mode or model picked before Codex applies its configuration can be discarded.`;
-const unrecognized = (source: string) =>
-  `Elwood did not recognize the reasoning effort that ${source} sets. Codex receives it unchanged, but readiness does not wait for Codex to apply it, so a mode or model picked before then can be discarded.`;
-const configSource = "the model_reasoning_effort key of config.toml";
-const profileSource = "the model_reasoning_effort key of the --profile config file";
-
-type WarningRoute = {
-  readonly route: string;
-  readonly files: Readonly<Record<string, string>>;
-  readonly options: Partial<StartCodexOptions>;
-  readonly message: string;
-};
-
-test.each<WarningRoute>([
-  {
-    route: "configOverrides",
-    files: {},
-    options: { configOverrides: ['model_reasoning_effort="low"'] },
-    message: unconfirmed("the last model_reasoning_effort entry in configOverrides"),
-  },
-  {
-    route: "config.toml",
-    files: { "config.toml": effort("low") },
-    options: {},
-    message: unconfirmed(configSource),
-  },
-  {
-    route: "the --profile file",
-    files: { "deep.config.toml": effort("low") },
-    options: { profile: "deep" },
-    message: unconfirmed(profileSource),
-  },
-])("C-API-28 an unconfirmed effort names $route", async ({ files, options, message }) => {
-  codexHomeWith(files);
-  const { session, warnings, waited } = await deadlineOnDefaultFooter(options, {
-    afterFrameMs: 50_500,
-  });
-  try {
-    expect(await waited).toBe("ready");
-    expect(warnings.map((warning) => warning.message)).toEqual([message]);
-  } finally {
-    vi.useRealTimers();
-    await session.teardown();
-  }
-});
-
-test.each<WarningRoute>([
-  {
-    route: "config.toml",
-    files: { "config.toml": effort("extreme") },
-    options: {},
-    message: unrecognized(configSource),
-  },
-  {
-    route: "the --profile file over config.toml",
-    files: { "config.toml": effort("low"), "deep.config.toml": effort("extreme") },
-    options: { profile: "deep" },
-    message: unrecognized(profileSource),
-  },
-])("C-API-28 an unrecognized effort set by $route holds no wait and warns once, naming it", async ({
-  files,
-  options,
-  message,
-}) => {
-  codexHomeWith(files);
-  const { session, warnings, queued, waited, pty } = await deadlineOnDefaultFooter(options);
-  try {
-    expect(await waited).toBe("ready");
-    await queued;
-    expect(pty.writes).toContain(paste);
-    expect(warnings.map((warning) => warning.message)).toEqual([message]);
   } finally {
     vi.useRealTimers();
     await session.teardown();

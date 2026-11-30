@@ -4,7 +4,6 @@
  * label other than `default` only for an effort Elwood recognizes (PRD §5.3, C-API-28).
  */
 
-import { join } from "node:path";
 import {
   type CodexReasoningEffort,
   codexReasoningEfforts,
@@ -75,7 +74,7 @@ export function hasUnrecognizedDecidingCodexEffortOverride(options: EffortOption
 export type ConfiguredCodexEffort = { readonly file: "profile" | "config"; readonly text: string };
 
 // Codex 0.172 refuses a `--profile` that is not a plain name, so no other name is mapped to a file.
-const plainProfileName = /^(?!\.\.?$)[\w.-]+$/;
+const invalidProfileCharacter = /[^\w-]/;
 const unreadableFile = Symbol("unreadable");
 
 /**
@@ -91,12 +90,12 @@ export function configuredCodexEffort(
   codexHome: string,
   profile: string | undefined,
 ): ConfiguredCodexEffort | undefined {
-  if (profile && !plainProfileName.test(profile)) return undefined;
-  const profileText = profile ? configText(join(codexHome, `${profile}.config.toml`)) : undefined;
+  if (profile && invalidProfileCharacter.test(profile)) return undefined;
+  const profileText = profile ? configText(`${codexHome}/${profile}.config.toml`) : undefined;
   if (profileText === unreadableFile) return undefined;
   const fromProfile = rootEffort(profileText);
   if (fromProfile !== undefined) return { file: "profile", text: fromProfile };
-  const fromConfig = rootEffort(configText(join(codexHome, "config.toml")));
+  const fromConfig = rootEffort(configText(`${codexHome}/config.toml`));
   return fromConfig === undefined ? undefined : { file: "config", text: fromConfig };
 }
 
