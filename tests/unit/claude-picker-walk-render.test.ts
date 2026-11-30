@@ -8,7 +8,8 @@ import { claudeModelPicker } from "../../src/claude/model-picker.ts";
 import { clearReadingGapMs, clearReadings } from "../../src/core/models/clearance.ts";
 import { listPickerModels } from "../../src/core/models/picker.ts";
 import { closedComposer } from "../helpers/picker-harness.ts";
-import { catalog, escapeKey, fromTop } from "./claude-picker-walk-replay.ts";
+import { catalog, fromTop } from "./claude-picker-walk-replay.ts";
+import { escapeKey } from "./model-picker-walk-replay.ts";
 import { renderedPicker } from "./picker-render-harness.ts";
 import { scripted } from "./scripted-terminal.ts";
 

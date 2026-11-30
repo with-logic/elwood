@@ -17,6 +17,7 @@ export class ViewportBlock {
   cursorItemIndex = -1;
   partial = false;
   nativePartial = false;
+  hasWrappedDescription = false;
   private ended = false;
   /** The last model row read, which places an unnumbered row below it. */
   private lastRow: ColumnRow | undefined;
@@ -36,15 +37,37 @@ export class ViewportBlock {
     if (this.partial) return false;
     const marker = viewportMarker(line, this.grammar);
     if (marker !== undefined) return this.acceptMarker(marker);
+    const { wrappedDescriptionColumns, inferUnnumberedRowsAfter } = this.grammar;
     const row =
-      readNumberedRow(line) ??
-      readUnnumberedRow(line, this.lastRow, this.grammar.inferUnnumberedRowsAfter);
+      readNumberedRow(line, wrappedDescriptionColumns) ??
+      readUnnumberedRow(line, this.lastRow, inferUnnumberedRowsAfter, wrappedDescriptionColumns);
     const disclosure = this.grammar.disclosure?.row.exec(line) ?? null;
     if (row !== undefined || disclosure !== null) return this.acceptItem(line, row, disclosure);
+    if (this.acceptDescriptionContinuation(line)) return true;
     if (this.prefix && this.acceptPartial(line)) return true;
     if (this.items.length === 0) return !foreignViewportRow(line);
     this.ended = true;
     this.tail.push(line);
+    return true;
+  }
+
+  /** The continuation repeats the description column's indent. */
+  private acceptDescriptionContinuation(line: string): boolean {
+    const fields = this.lastRow;
+    if (this.grammar.wrappedDescriptionColumns === undefined || this.ended || fields === undefined)
+      return false;
+    const column = fields.columns.description;
+    const fragment = line.slice(column).trimEnd();
+    if (!(line.startsWith(" ".repeat(column)) && /^\S/u.test(fragment)) || foreignViewportRow(line))
+      return false;
+
+    const previous = this.rows.at(-1)!;
+    const description = `${fields.description} ${fragment}`;
+    const row = { ...previous, option: { ...previous.option, description } };
+    this.rows[this.rows.length - 1] = row;
+    this.items[this.items.length - 1] = { kind: "model", row };
+    this.lastRow = { ...fields, description };
+    this.hasWrappedDescription = true;
     return true;
   }
 

@@ -13,7 +13,10 @@ export function viewportBody(text: string, grammar: ViewportGrammar, prefix: boo
   const start = lines.findLastIndex((line) => header.test(line));
   if (start < 0 || foreignRow.test(lines[start] as string)) return undefined;
   const body = lines.slice(start + 1);
-  const footerIndex = body.findIndex((line) => footerPattern.test(line));
+  const footerIndex =
+    grammar.wrappedDescriptionColumns === undefined
+      ? body.findIndex((line) => footerPattern.test(line))
+      : body.findLastIndex((line) => isModelFooter(line, footerPattern));
   const footer = body[footerIndex];
   if (footer === undefined && prefix) return { lines: body, footer: "" };
   if (

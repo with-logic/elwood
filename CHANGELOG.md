@@ -19,6 +19,10 @@ back each entry are listed in `prd/14-conformance.md`.
 - A model picker command held on an unrecognized startup screen reports that it
   timed out before the command could be submitted, regardless of which deadline fires first.
 
+- Codex `listModels` and `setModel` handle model descriptions that wrap in
+  narrow panes. Listing returns the full description and navigation counts
+  each model once.
+
 - Codex `listModels` and `setModel` work again with ten or more models. Codex 0.172.0
   draws picker rows past 9 without a number, and both calls timed out with
   `model_automation_failed`. Elwood now reads such a row as the one after the row above

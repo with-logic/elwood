@@ -11,6 +11,10 @@ export type ViewportGrammar = DialogGrammar & {
   readonly countedMarkers: boolean;
   /** Rows past this number may be inferred by position or read with an explicit number. */
   readonly inferUnnumberedRowsAfter?: number;
+  /** A terminal column measurement enables descriptions wrapped under the first line. */
+  readonly wrappedDescriptionColumns?: (text: string) => number;
+  /** A closing hint that identifies a complete viewport even without scroll or wrap markers. */
+  readonly isViewportClosingHint?: (footer: string) => boolean;
   readonly partialMarker: RegExp;
   readonly markerSuffix: string;
   readonly disclosure?: {
