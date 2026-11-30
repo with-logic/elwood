@@ -8,6 +8,7 @@ import {
   queuedTurnHangLimitMs,
   unheardInputLimitMs,
 } from "../../src/claude/session/guidance/ledger.ts";
+import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
 import {
   holdReasons,
   lastDecisionReason,
@@ -71,7 +72,7 @@ test("C-HOOK-24 a superseded Stop records nothing, and the turn it leaves still 
   const stopGate = new Promise<undefined>((resolve) => {
     finish = () => resolve(undefined);
   });
-  const { session, submit, stop } = await runningWithGuidance({
+  const { session, submit, stop, guide } = await runningWithGuidance({
     stop: () => {
       entered();
       return stopGate;
@@ -80,11 +81,15 @@ test("C-HOOK-24 a superseded Stop records nothing, and the turn it leaves still 
   try {
     await submit("note");
     const stopping = stop("p1");
-    await stopEntered;
-    await session.sendGuidance("more");
-    const before = session.statusDecisions().length;
-    finish();
-    await stopping;
+    let before: number;
+    try {
+      await stopEntered;
+      await guide("more", claudeWorkingComposer("queued-messages"));
+      before = session.statusDecisions().length;
+    } finally {
+      finish();
+      await stopping;
+    }
     expect(session.status).toBe("running");
     expect(session.statusDecisions().slice(before)).toEqual([]);
     await submit("more");

@@ -5,11 +5,15 @@
  * lazy start stops the resulting session rather than orphaning it.
  */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ElwoodAgentSession, ElwoodCommonEventMap } from "../../src/core/agent-session.ts";
 import { SessionBase } from "../../src/core/simple/session.ts";
 import { defaultBoundarySignal } from "../../src/core/simple/turn.ts";
+import { settleFakeTimers } from "../helpers/settle-fake-timers.ts";
 import { activity, FakeUnderlying, TestSimple } from "./simple-fakes.ts";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 async function first(gen: AsyncGenerator<unknown>): Promise<unknown> {
   for await (const ev of gen) return ev; // take one event, then abandon (break)
@@ -29,11 +33,8 @@ describe("SessionBase turn concurrency (C-API-50)", () => {
     const s = new TestSimple();
     const a = s.stream("first"); // reserves slot 1 synchronously (call order)
     const b = s.stream("second"); // reserves slot 2 synchronously
-    // Consume b FIRST: it must still wait for a's turn, so a's text ("t1") comes before b's.
-    const bText: string[] = [];
-    for await (const ev of b) if (ev.type === "text") bText.push(ev.text);
-    const aText: string[] = [];
-    for await (const ev of a) if (ev.type === "text") aText.push(ev.text);
+    const bText = await settleFakeTimers(collectText(b));
+    const aText = await collectText(a);
     expect(aText).toEqual(["t1"]); // first-called turn produced the first turn's output
     expect(bText).toEqual(["t2"]); // second-called turn produced the second's — no cross-bleed
   });
@@ -52,7 +53,7 @@ describe("SessionBase turn concurrency (C-API-50)", () => {
     }) as typeof s.underlying.sendMessage;
     await expect(collectText(s.stream("first"))).rejects.toThrow(/submit boom/);
     // The failed turn released its slot; turn 2 runs and produces its own (non-empty) output.
-    expect(await collectText(s.stream("second"))).toEqual(["t1"]); // first SUCCESSFUL submit → turn 1
+    expect(await settleFakeTimers(collectText(s.stream("second")))).toEqual(["t1"]);
   });
 
   test("a session START failure surfaces to the stream and frees the slot for a retry", async () => {
@@ -71,7 +72,7 @@ describe("SessionBase turn concurrency (C-API-50)", () => {
     // The first stream's turn cannot start (launch rejects) — the error surfaces to the consumer.
     await expect(collectText(s.stream("first"))).rejects.toThrow(/start boom/);
     // The slot was freed; a second stream retries the launch and runs.
-    expect(await collectText(s.stream("second"))).toEqual(["t1"]); // fresh underlying, turn 1
+    expect(await settleFakeTimers(collectText(s.stream("second")))).toEqual(["t1"]);
   });
 
   test("abandoning a stream mid-turn holds B until A's real boundary; A's trailing UNTAGGED activity never bleeds into B", async () => {
@@ -110,7 +111,7 @@ describe("SessionBase turn concurrency (C-API-50)", () => {
       em.emit("activity", activity({ text: "B-only" }));
       em.emit("status", { elwoodSessionId: "s1", status: "ready" });
     };
-    await bDone;
+    await settleFakeTimers(bDone);
     expect(s.underlying.sends).toBe(2); // B submitted only after A settled
     expect(bText).toEqual(["B-only"]); // B saw ONLY its own text — never A-first or A-trailing
   });
@@ -149,7 +150,7 @@ describe("SessionBase send/stream during in-flight start (C-API-47)", () => {
     expect(s.underlying.sends).toBe(0); // NOTHING submitted before the session exists
     s.resolveLaunch(); // startup completes
     await starting;
-    expect(await streamed).toEqual(["t1"]); // the turn then submits and produces its output
+    expect(await settleFakeTimers(streamed)).toEqual(["t1"]);
     expect(s.launches).toBe(1); // still exactly one launch across start() + stream()
     expect(s.underlying.sends).toBe(1); // exactly one submission, after readiness
   });
@@ -160,7 +161,7 @@ describe("SessionBase send/stream during in-flight start (C-API-47)", () => {
     const closing = s.close(); // immediately after — must join the start `stream()` just triggered
     s.resolveLaunch(); // the launch resolves AFTER both stream() and close() were issued
     await closing;
-    await streamed.catch(() => undefined); // the abandoned/closed turn may reject — that's fine
+    await settleFakeTimers(streamed.catch(() => undefined));
     expect(s.launches).toBe(1); // the synchronous start() from stream() is the one launch
     expect(s.underlying.stops).toBe(1); // close() stopped the eventual session — nothing orphaned
   });

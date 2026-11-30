@@ -1,0 +1,132 @@
+/** Keep the required platform checks dependent on all Vitest tests and reports. */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+const coverageStep = /- name: Enforce full coverage\n {8}run: \|\n((?: {10}[^\n]*\n)+)/u.exec(
+  workflow,
+)?.[1];
+const shardCount = Number(/^ {2}TEST_SHARD_COUNT: (\d+)$/mu.exec(workflow)?.[1]);
+
+test("both required checks fail if any shard fails or is skipped", () => {
+  assert.match(workflow, /^ {8}os: &platforms \[macos-latest, ubuntu-latest\]$/mu);
+  assert.match(
+    workflow,
+    /^ {2}check:\n {4}name: check \(\$\{\{ matrix\.os \}\}\)\n {4}needs: test\n(?: {4}#[^\n]*\n)* {4}if: always\(\)$/mu,
+  );
+  assert.match(workflow, /^ {8}os: \*platforms$/mu);
+  assert.match(
+    workflow,
+    /- name: Require successful test shards\n {8}if: needs\.test\.result != 'success'\n {8}run: exit 1\n/u,
+  );
+});
+
+test("the coverage gate rejects missing or empty shard reports before invoking Vitest", (t) => {
+  assert.ok(coverageStep);
+  assert.ok(shardCount > 1);
+  const scratch = mkdtempSync(join(tmpdir(), "elwood-ci-coverage-"));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const reports = join(scratch, "vitest");
+  mkdirSync(reports);
+  for (let shard = 1; shard < shardCount; shard += 1) {
+    writeFileSync(join(reports, `shard-${shard}.json`), "report");
+  }
+  const run = () =>
+    spawnSync("bash", ["-e", "-c", `npm() { printf '%s\\n' "$@"; }\n${coverageStep}`], {
+      encoding: "utf8",
+      env: { ...process.env, RUNNER_TEMP: scratch, TEST_SHARD_COUNT: String(shardCount) },
+    });
+  const last = join(reports, `shard-${shardCount}.json`);
+  for (const report of [undefined, ""]) {
+    if (report !== undefined) writeFileSync(last, report);
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.trim(), `::error::Missing Vitest results for shard ${shardCount}.`);
+  }
+  writeFileSync(last, "report");
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split("\n"), [
+    "test",
+    "--",
+    `--merge-reports=${reports}`,
+    "--reporter=dot",
+  ]);
+});
+
+test("Vitest enforces all four 100% coverage thresholds across reports", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "elwood-ci-vitest-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const repo = fileURLToPath(new URL("../../", import.meta.url));
+  const reports = join(root, "reports");
+  symlinkSync(join(repo, "node_modules"), join(root, "node_modules"), "dir");
+  mkdirSync(join(root, "tests", "helpers"), { recursive: true });
+  mkdirSync(join(root, "src"));
+  writeFileSync(join(root, "tests", "helpers", "preload.ts"), "export {};");
+  writeFileSync(
+    join(root, "src", "ready.ts"),
+    `function waiting() {
+      return 0;
+    }
+    export const ready = (yes: boolean) => yes ? 1 : waiting();`,
+  );
+
+  const writeTest = (name, value) =>
+    writeFileSync(
+      join(root, "tests", `${name}.test.ts`),
+      `import { expect, test } from "vitest";
+       import { ready } from "../src/ready";
+       test(${JSON.stringify(name)}, () => expect(ready(${value})).toBe(${Number(value)}));`,
+    );
+  const runVitest = (...args) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        join(repo, "node_modules/vitest/vitest.mjs"),
+        "run",
+        "--coverage",
+        "--environment=node",
+        `--config=${join(repo, "vitest.config.ts")}`,
+        ...args,
+      ],
+      { cwd: root, encoding: "utf8", timeout: 15_000 },
+    );
+    if (result.error) throw result.error;
+    return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+  };
+  const runShard = (index) => {
+    const result = runVitest(
+      "--mode=ci-shard",
+      `--shard=${index}/2`,
+      "--reporter=blob",
+      `--outputFile.blob=${join(reports, `shard-${index}.json`)}`,
+    );
+    assert.equal(result.status, 0, result.output);
+  };
+  const merge = () => runVitest(`--merge-reports=${reports}`, "--reporter=dot");
+
+  writeTest("ready", true);
+  writeTest("waiting", false);
+  runShard(1);
+  runShard(2);
+  const complete = merge();
+  assert.equal(complete.status, 0, complete.output);
+  assert.match(complete.output, /Branches\s+: 100%/u);
+
+  writeTest("waiting", true);
+  runShard(1);
+  runShard(2);
+  const uncovered = merge();
+  assert.equal(uncovered.status, 1, uncovered.output);
+  for (const metric of ["branches", "functions", "lines", "statements"]) {
+    assert.match(
+      uncovered.output,
+      new RegExp(`Coverage for ${metric} \\([\\d.]+%\\).*global threshold \\(100%\\)`, "u"),
+    );
+  }
+});

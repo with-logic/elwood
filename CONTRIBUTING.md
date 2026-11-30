@@ -29,7 +29,7 @@ npm install
 npm run check
 ```
 
-`npm run check` is the merge gate. It runs, in order:
+`npm run check` is the local equivalent of the merge gate. It runs, in order:
 
 1. `npm run build` (emits `dist/`, which the CLI tests and `npm link` need),
 2. `tsc --noEmit`,
@@ -38,9 +38,11 @@ npm run check
 5. `vitest run --coverage` with 100% line, branch, function, and statement
    coverage.
 
-CI also runs `node --test tests/workflows/*.test.mjs` to check review triggers,
-secret-scan ranges, and release re-runs. Run it after changing any of those
-workflows. The release checks run offline, against a local registry that
+CI runs the same Vitest suite in four shards per platform. A required check
+merges the four reports for its platform and enforces the same coverage thresholds.
+CI also runs `node --test tests/workflows/*.test.mjs` to check workflow gates,
+review triggers, secret-scan ranges, and release re-runs. Run it after changing
+the workflows. The release tests run offline, against a local registry that
 replays documents recorded from registry.npmjs.org, with the real npm client
 wherever the workflow uses it. `npm run check` does not include these tests.
 
