@@ -12,6 +12,11 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A `send()` or `stream()` turn no longer counts output the host draws with
+  `terminal.writeOutput()` as the CLI's own output after Enter. Before, a host write
+  while the CLI's previous empty composer was still on screen could let the turn
+  complete before the CLI showed it was idle.
+
 - Claude `listModels` and `setModel` work again in panes down to about 12 rows.
   Claude 2.1.332 shows one or two items per window below about 22 rows, and both calls
   timed out there with the picker left open and queued input held. Below that, where

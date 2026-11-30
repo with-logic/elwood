@@ -25,8 +25,10 @@ export class CodexStartupPromptResponder {
   private readonly trust: TrustPromptResponder<"codex">;
   private readonly workspaceTrust: CodexWorkspaceTrustHooks | undefined;
   private readonly lifetime = new AbortController();
+  readonly closingSignal: AbortSignal = this.lifetime.signal;
   private readonly updates: CodexUpdateSkips;
-  // Emit only newly appearing warning banners; clearing re-arms a later occurrence.
+  // Emit only newly appearing warning banners, keyed by semantic identity, independent of
+  // padding and wrapping. Clearing one re-arms a later appearance (C-API-14, §5.7).
   private warnedBanners = new Set<string>();
   private conversationStarted = false;
 
@@ -55,10 +57,6 @@ export class CodexStartupPromptResponder {
 
   observeClearance(frame: string): void {
     this.updates.observeClearance(frame);
-  }
-
-  get closingSignal(): AbortSignal {
-    return this.lifetime.signal;
   }
 
   get blockedPrompt() {
@@ -91,7 +89,8 @@ export class CodexStartupPromptResponder {
    * `write` answers trust. A trust hold withholds `writeAutomation` keys for other prompts.
    * Live adapters must supply `readTrustFrame` from `settledLiveSnapshot`, returning
    * undefined for pending rendering, synchronized output, or render failure.
-   * The `readFrame` fallback is for static callers.
+   * The `readFrame` fallback is for static callers. `drawn: false` lets a current frame
+   * update an existing answer or repaint without starting a new attempt.
    */
   handle(
     screenText: string,
@@ -99,12 +98,13 @@ export class CodexStartupPromptResponder {
     readFrame?: () => string,
     writeAutomation: (input: string) => TrustWriteResult | Promise<AutomationWriteResult> = write,
     readTrustFrame?: () => string | undefined,
+    { drawn = true }: { readonly drawn?: boolean } = {},
   ): CodexStartupPromptResult {
     const outcomes: SettledCodexStartupOutcome[] = [];
     if (this.lifetime.signal.aborted) return { warnings: [], outcomes };
     // Trust prompts are matched against the CURRENT frame only: a stale phrase in
     // an earlier frame must never pair with a different dialog's answer.
-    const trust = this.trust.handle(screenText, write, readTrustFrame ?? readFrame);
+    const trust = this.trust.handle(screenText, write, readTrustFrame ?? readFrame, { drawn });
     if (trust?.kind === "attempted") {
       outcomes.push({
         outcome: { kind: "attempted", ...trust.automation },
@@ -112,6 +112,10 @@ export class CodexStartupPromptResponder {
       });
     } else if (trust?.kind === "option_pending") {
       outcomes.push({ outcome: { kind: "option_pending", prompt: trust.prompt } });
+    }
+    if (!drawn) {
+      this.updates.observeReread(screenText);
+      return { warnings: [], outcomes };
     }
     const update = this.updates.observe(screenText, writeAutomation, readFrame);
     if (update.outcome) outcomes.push(update.outcome);
@@ -122,9 +126,6 @@ export class CodexStartupPromptResponder {
     };
   }
 
-  // Key newly visible warnings by semantic identity, independent of terminal
-  // padding and wrapping. Removing a banner from the current frame re-arms it
-  // for a later appearance (C-API-14, §5.7).
   /** The session is about to write caller input; nothing after this is a startup banner. */
   endStartup(): void {
     this.conversationStarted = true;

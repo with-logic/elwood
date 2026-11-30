@@ -30,8 +30,8 @@ export type UpdateSkipRequest = {
 export type UpdateSkipAttempt = {
   readonly settled: Promise<StartupWriteCompletion>;
   readonly observeClearance: (frame: string) => void;
-  /** Each frame the session renders, before its input hold is classified. */
-  readonly observeFrame: (frame: string) => void;
+  /** Each frame before the input hold is classified. Only drawn frames count toward a retry. */
+  readonly observeFrame: (frame: string, drawn: boolean) => void;
   /** Codex is repainting after this attempt's key: input stays held, and no dialog is reported. */
   readonly ownsRepaint: () => boolean;
   /** Raw caller input owns this appearance: no retry or pending write follows it. */

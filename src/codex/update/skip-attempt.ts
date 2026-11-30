@@ -145,8 +145,8 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
     settled: completion.promise,
     cancel: cancelAndReleaseRepaint,
     ownsRepaint: () => repaint === "owned",
-    observeFrame(frame: string): void {
-      framesDrawn += 1;
+    observeFrame(frame: string, drawn: boolean): void {
+      if (drawn) framesDrawn += 1;
       if (!written || repaint === "released") return;
       // The prompt drawn again is a new appearance, never this key's repaint.
       if (updateScreenBanner.test(frame)) {
