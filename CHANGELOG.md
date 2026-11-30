@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Claude keeps tracking caller IDs after an ordinary send queues during a user
+  `Stop` hook. The queued send has a reused native ID and retains its native
+  prompt activity. Later sends can again carry their own caller IDs.
+
 - A model picker command held on an unrecognized startup screen reports that it
   timed out before the command could be submitted, regardless of which deadline fires first.
 
