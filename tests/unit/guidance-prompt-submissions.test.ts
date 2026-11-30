@@ -8,7 +8,8 @@ import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
 /** A ledger whose running turn `running` already started; `working` is the only empty proof. */
 function runningTurn() {
-  const { terminal } = setupTerminalPty(undefined, () => undefined);
+  const writes: (string | Uint8Array)[] = [];
+  const { terminal } = setupTerminalPty(undefined, (data) => writes.push(data));
   const input = new SessionInputOwnership(terminal);
   const closing = new AbortController();
   const prompts = new PromptSubmissions(input.caller, closing.signal, normalizeCodexPastedPayload);
@@ -21,25 +22,34 @@ function runningTurn() {
     closing.abort();
     terminal.dispose();
   });
-  const write = async (text: string, kind: SubmitKind, sendId: string) => {
+  const write = async (text: string, kind: SubmitKind, sendId?: string) => {
     const scope = guard.observePaste?.(text, undefined);
-    if (!scope) return false;
-    const framed = `\x1b[200~${text}\x1b[201~`;
-    await scope(framed, () => input.automated.sendInput(framed));
-    prompts.captureCaller(text, { sendId }, undefined, kind)(text);
-    await scope("\r", () => input.automated.sendInput("\r"));
-    return true;
+    const dispatch = (data: string) => {
+      const send = () => input.automated.sendInput(data);
+      return scope ? scope(data, send) : send();
+    };
+    await dispatch(`\x1b[200~${text}\x1b[201~`);
+    if (sendId !== undefined) prompts.captureCaller(text, { sendId }, undefined, kind)(text);
+    await dispatch("\r");
   };
   const hook = (nativePrompt: string, turnId = "running") =>
     prompts.observeNativeSubmit({ turnId, nativePrompt });
   hook("the prompt that started the turn");
-  return { write, hook, eligible: () => guard.observePaste?.("next", undefined) !== undefined };
+  const replay = (turnId: string, nativePrompt: string) =>
+    prompts.observeNativeSubmit({ turnId, nativePrompt, replayed: true });
+  return {
+    write,
+    writes,
+    hook,
+    replay,
+    eligible: () => guard.observePaste?.("next", undefined) !== undefined,
+  };
 }
 
 test("C-API-70 C-API-71 guidance claims the hook under the running turn's ID once", async () => {
   const { write, hook, eligible } = runningTurn();
   await write(" note ", "guidance", "guidance-1");
-  expect(hook("note")).toMatchObject({
+  expect(hook("note")).toEqual({
     text: " note ",
     sendId: "guidance-1",
     nativePrompt: "note",
@@ -72,9 +82,32 @@ test("C-API-70 C-API-71 a mismatched hook under the running turn's ID ends track
 });
 
 test("C-API-70 C-API-71 identical guidance written before either hook claims neither", async () => {
-  const { write, hook } = runningTurn();
+  const { write, writes, hook } = runningTurn();
   await write("note", "guidance", "first");
-  expect(await write("note", "guidance", "second")).toBe(false);
+  await write("note", "guidance", "second");
+  expect(writes).toEqual(["\x1b[200~note\x1b[201~", "\r", "\x1b[200~note\x1b[201~", "\r"]);
   expect(hook("note")).toBeUndefined();
   expect(hook("note")).toBeUndefined();
+});
+
+test("C-API-71 a replay records its turn ID without claiming an identical newer send", async () => {
+  const { write, hook, replay } = runningTurn();
+  await write("note", "message", "caller");
+  expect(replay("replayed-turn", "note")).toBeUndefined();
+  expect(hook("note", "replayed-turn")).toBeUndefined();
+  expect(hook("note", "new-turn")).toHaveProperty("sendId", "caller");
+});
+
+test("C-API-71 a replay with an overlong ID leaves tracking available", async () => {
+  const { write, hook, replay } = runningTurn();
+  await write("note", "guidance", "caller");
+  expect(replay("x".repeat(129), "note")).toBeUndefined();
+  expect(hook("note")).toHaveProperty("sendId", "caller");
+});
+
+test("C-API-70 C-API-71 a paste without API submission metadata cannot claim a reused ID", async () => {
+  const { write, hook, eligible } = runningTurn();
+  await write("loop prompt", "message");
+  expect(hook("loop prompt")).toBeUndefined();
+  expect(eligible()).toBe(false);
 });

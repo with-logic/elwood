@@ -29,9 +29,7 @@ type Submission = {
   readonly expectedNormalizedPrompt: string | undefined;
   pasted: boolean;
   entered: boolean;
-  api?: { readonly text: string; readonly sendId?: string };
-  /** Claude and Codex fire guidance's hook under the running turn's existing native ID. */
-  guidance?: boolean;
+  api?: Pick<ApiPromptPresentation, "text" | "sendId"> & { readonly kind: SubmitKind };
 };
 
 export class PromptSubmissions {
@@ -117,8 +115,7 @@ export class PromptSubmissions {
         draft?.expectedNormalizedPrompt !== undefined &&
         text.length <= maxCorrelatedPromptCodeUnits
       ) {
-        draft.api = { text, ...(sendId === undefined ? {} : { sendId }) };
-        draft.guidance = kind === "guidance";
+        draft.api = { kind, text, ...(sendId === undefined ? {} : { sendId }) };
       }
       beforeEnter?.(payload);
     };
@@ -135,25 +132,26 @@ export class PromptSubmissions {
     turnId,
     nativePrompt,
     displayedNativeText,
+    replayed,
   }: {
     readonly turnId: string;
     readonly nativePrompt: string | undefined;
     readonly displayedNativeText?: string | undefined;
+    readonly replayed?: boolean;
   }): ApiPromptPresentation | undefined {
     if (!this.track) return undefined;
-    // An existing ID can name only pending guidance, never another submission.
-    if (this.nativeTurnIds.has(turnId))
-      return this.draft?.guidance
-        ? this.claim(turnId, nativePrompt, displayedNativeText)
-        : undefined;
-    const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
-    const hasHistoryRoom = this.nativeTurnIds.size < maxNativeTurnIds;
-    // Losing the bounded identity history makes later matches ambiguous for this session.
-    if (!(validId && hasHistoryRoom)) {
-      this.revoke();
-      return undefined;
+    const seen = this.nativeTurnIds.has(turnId);
+    if (!seen) {
+      const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
+      const hasHistoryRoom = this.nativeTurnIds.size < maxNativeTurnIds;
+      if (!(validId && hasHistoryRoom)) {
+        if (!replayed) this.revoke();
+        return undefined;
+      }
+      this.nativeTurnIds.add(turnId);
     }
-    this.nativeTurnIds.add(turnId);
+    // A replay can introduce a turn ID without interacting with pending input.
+    if (replayed || (seen && this.draft?.api?.kind !== "guidance")) return undefined;
     return this.claim(turnId, nativePrompt, displayedNativeText);
   }
 
@@ -182,9 +180,11 @@ export class PromptSubmissions {
       return undefined;
     }
     this.draft = undefined;
-    if (!draft.api) return undefined;
+    const api = draft.api;
+    if (!api) return undefined;
     return {
-      ...draft.api,
+      text: api.text,
+      ...(api.sendId === undefined ? {} : { sendId: api.sendId }),
       nativePrompt,
       promptProvenance: { origin: "api", input: "pasted" },
       turnId,

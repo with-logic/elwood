@@ -44,6 +44,43 @@ test("C-API-71 guidance written under Claude's working composer claims its calle
   ]);
 });
 
+test("C-API-71 re-screening held Claude guidance leaves a newer submission pending", async () => {
+  const { session, paint, pty, submit, hook, messages } = await runningTurn();
+  const screening = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<undefined>();
+  session.on("hook:UserPromptSubmit", (event) => {
+    if (event.prompt !== "Note one." || event["prompt_id"] !== "running") return;
+    screening.resolve();
+    return release.promise;
+  });
+  await paint("working-empty");
+  await session.sendGuidance("Note one.", { sendId: "guidance-1" });
+  const first = submit("Note one.", "running");
+  try {
+    await screening.promise;
+    await paint("queued-messages");
+    await session.sendGuidance("Note two.", { sendId: "guidance-2" });
+    const interrupted = session.interrupt();
+    try {
+      expect(pty.writes.slice(-3)).toEqual(["\x1b[200~Note two.\x1b[201~", "\r", "\x1b"]);
+      await submit("Note one.", "after-interrupt");
+      await submit("Note two.", "after-interrupt");
+      expect(messages().map((message) => [message.text, message.sendId, message.turnId])).toEqual([
+        ["Run the tool.", "turn", "running"],
+        ["Note one.", "guidance-1", "running"],
+        ["Note two.", "guidance-2", "after-interrupt"],
+      ]);
+    } finally {
+      // Claude eventually finishes the interrupted turn and the interrupt promise settles.
+      await hook({ hook_event_name: "Stop" });
+      await interrupted;
+    }
+  } finally {
+    release.resolve(undefined);
+    await first;
+  }
+});
+
 test("C-API-71 a message under the running turn's prompt ID claims no caller ID", async () => {
   const { session, paint, submit, messages } = await runningTurn();
   await paint("working-empty");

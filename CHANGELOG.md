@@ -21,7 +21,8 @@ back each entry are listed in `prd/14-conformance.md`.
   existing ID now carries the `sendId` only when its prompt exactly matches the
   one pending guidance. Guidance edited in the composer, two guidance sends
   written before either hook arrives, and any other send under an existing ID
-  stay unassociated.
+  stay unassociated. A Claude hook Elwood recognizes as a replay leaves tracking
+  intact for any newer send.
 - A `frame_observer_failed` warning for a frame Elwood observed while a session was
   still starting now reaches a `warning` listener attached once `startClaude()`,
   `startCodex()` or a resume returns, as other startup warnings do. Before, Elwood
