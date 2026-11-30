@@ -57,6 +57,12 @@ the exact `nativePrompt`, API paste provenance, and the caller ID. It
 can omit these fields when composer ownership or the hook match is uncertain.
 See [the event contract](../prd/05-api/5.4-events.md) for eligibility.
 
+On both adapters, listen for `delivery` to get one receipt for a resolved
+low-level send with a valid `sendId`. A `delivered` receipt carries the native
+turn ID and follows the matching `user_message`. An `unconfirmed` receipt
+means Elwood lacked confirmation. The send promise still resolves when the
+input reaches the PTY. [Delivery receipt contract](../prd/05-api/5.4-events.md#delivery-receipts)
+
 ```ts
 import { startCodex } from "@with-logic/elwood"; // deprecated; prefer `new CodexSession(...)`
 

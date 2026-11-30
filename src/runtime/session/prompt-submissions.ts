@@ -1,12 +1,11 @@
 /**
- * Track one unambiguous live API prompt at a time (PRD §5.4, C-API-70, C-API-71).
+ * Tracks an unambiguous live API prompt and its receipt (PRD §5.4, C-API-70/71/73).
  * Only pending guidance written during a running turn can claim a hook under that turn's ID.
  */
 import type { ApiPromptPresentation } from "../../core/activity/prompt-presentation.ts";
 import { hasPromptText } from "../../core/activity/prompt-text.ts";
-import type { SendOptions } from "../../core/images/types.ts";
+import { type DeliveryReceipt, unconfirmed } from "../../core/delivery/receipt.ts";
 import type { PasteDispatch, PasteGuard } from "../../core/input/paste-guard.ts";
-import { readSendId } from "../../core/input/send-id.ts";
 import {
   nativeRenderEvidenceIntact,
   onNativeRenderEvidenceInvalidated,
@@ -29,7 +28,10 @@ type Submission = {
   readonly expectedNormalizedPrompt: string | undefined;
   pasted: boolean;
   entered: boolean;
-  api?: Pick<ApiPromptPresentation, "text" | "sendId"> & { readonly kind: SubmitKind };
+  api?: Pick<ApiPromptPresentation, "text" | "sendId"> & {
+    readonly kind: SubmitKind;
+    readonly receipt: DeliveryReceipt | undefined;
+  };
 };
 
 export class PromptSubmissions {
@@ -82,7 +84,7 @@ export class PromptSubmissions {
       empty && payload.length <= maxCorrelatedPromptCodeUnits
         ? this.normalizePayload(payload, maxCorrelatedPromptCodeUnits)
         : undefined;
-    const draft = { expectedNormalizedPrompt, pasted: false, entered: false };
+    const draft: Submission = { expectedNormalizedPrompt, pasted: false, entered: false };
     this.draft = draft;
     return (data, dispatch) =>
       observeInputWrite(
@@ -92,6 +94,7 @@ export class PromptSubmissions {
           if (data === "\r")
             return () => {
               draft.entered = draft.pasted;
+              if (draft.entered) draft.api?.receipt?.track();
             };
           return () => {
             draft.pasted = true;
@@ -101,21 +104,21 @@ export class PromptSubmissions {
       );
   }
 
-  /** Capture options at admission. Record the original text just before the first Enter. */
+  /** Retain the caller's text and receipt just before the first Enter. */
   captureCaller(
     text: string,
-    options: SendOptions | undefined,
+    sendId: string | undefined,
     beforeEnter: ((payload: string) => void) | undefined,
     kind: SubmitKind,
+    receipt?: DeliveryReceipt,
   ): (payload: string) => void {
-    const sendId = readSendId(options);
     return (payload) => {
       const draft = this.draft;
       if (
         draft?.expectedNormalizedPrompt !== undefined &&
         text.length <= maxCorrelatedPromptCodeUnits
       ) {
-        draft.api = { kind, text, ...(sendId === undefined ? {} : { sendId }) };
+        draft.api = { kind, text, receipt, ...(sendId === undefined ? {} : { sendId }) };
       }
       beforeEnter?.(payload);
     };
@@ -165,13 +168,14 @@ export class PromptSubmissions {
       if (!reusedOrdinary) this.revoke();
       return undefined;
     }
-    this.draft = undefined;
-    if (reusedOrdinary) {
-      if (!this.history.retirePrompt(expectedNormalizedPrompt)) this.revoke();
+    // A new-ID hook can replay retired text while a later identical send is pending.
+    if (reusedOrdinary || !api || this.history.hasRetiredPrompt(expectedNormalizedPrompt)) {
+      this.retireUnattributed();
+      if (reusedOrdinary && !this.history.retirePrompt(expectedNormalizedPrompt)) this.revoke();
       return undefined;
     }
-    // A new-ID hook can replay a retired prompt while a later identical send is pending.
-    if (!api || this.history.hasRetiredPrompt(expectedNormalizedPrompt)) return undefined;
+    this.draft = undefined;
+    api.receipt?.settle({ outcome: "delivered", turnId });
     return {
       text: api.text,
       ...(api.sendId === undefined ? {} : { sendId: api.sendId }),
@@ -181,9 +185,15 @@ export class PromptSubmissions {
     };
   }
 
+  private retireUnattributed(): void {
+    const draft = this.draft;
+    this.draft = undefined;
+    if (draft?.entered) draft.api?.receipt?.settle(unconfirmed("unattributed"));
+  }
+
   revoke = (): void => {
     this.track = false;
-    this.draft = undefined;
+    this.retireUnattributed();
     this.history.clear();
   };
 }

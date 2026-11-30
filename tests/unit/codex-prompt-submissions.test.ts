@@ -1,7 +1,9 @@
 /** Exercise scoped Codex submission evidence and its bounds (PRD §5.4, C-API-70). */
 import { expect, onTestFinished, test, vi } from "vitest";
 import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
+import { DeliveryReceipt } from "../../src/core/delivery/receipt.ts";
 import { writeQueuedInput } from "../../src/core/input/index.ts";
+import { readSendId } from "../../src/core/input/send-id.ts";
 import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
 import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
@@ -31,7 +33,7 @@ function fixture() {
     if (!scope) throw new Error("Expected an eligible paste.");
     const framed = `\x1b[200~${text}\x1b[201~`;
     await scope(framed, () => input.automated.sendInput(framed));
-    if (options) prompts.captureCaller(text, options, undefined, kind)(text);
+    if (options) prompts.captureCaller(text, readSendId(options), undefined, kind)(text);
     await scope("\r", () => input.automated.sendInput("\r"));
   };
   return { input, prompts, terminal, writes, guard, empty, paste, emit };
@@ -43,6 +45,8 @@ test("C-API-70 a forwarded recovery Enter can match when the first Enter was sup
     vi.useRealTimers();
   });
   const { input, prompts, terminal, writes, guard, emit } = fixture();
+  const published = vi.fn();
+  const receipt = new DeliveryReceipt(published);
   const sent = writeQueuedInput(
     input.automated,
     " text ",
@@ -51,8 +55,9 @@ test("C-API-70 a forwarded recovery Enter can match when the first Enter was sup
     undefined,
     undefined,
     undefined,
-    prompts.captureCaller(" text ", { sendId: "recovery" }, undefined, "message"),
+    prompts.captureCaller(" text ", "recovery", undefined, "message", receipt),
   );
+  receipt.publishAfter(sent);
   await vi.advanceTimersByTimeAsync(0);
   expect(writes).toEqual(["\x1b[200~ text \x1b[201~"]);
   terminal.xterm.options.disableStdin = true;
@@ -63,6 +68,11 @@ test("C-API-70 a forwarded recovery Enter can match when the first Enter was sup
   await vi.advanceTimersByTimeAsync(1);
   await response;
   await sent;
+  await Promise.resolve();
+  expect(published).toHaveBeenCalledExactlyOnceWith({
+    outcome: "unconfirmed",
+    reason: "untracked",
+  });
   expect(writes).toEqual(["\x1b[200~ text \x1b[201~", "\x1b[0n"]);
   expect(prompts.observeNativeSubmit({ turnId: "early", nativePrompt: "text" })).toBeUndefined();
   await vi.advanceTimersByTimeAsync(1_000);
@@ -132,8 +142,26 @@ test("C-API-70 a mismatched forwarding inside the scope cannot stand in for Ente
   await scope?.("\x1b[200~text\x1b[201~", () =>
     input.automated.sendInput("\x1b[200~text\x1b[201~"),
   );
-  prompts.captureCaller("text", { sendId: "candidate" }, undefined, "message")("text");
+  prompts.captureCaller("text", "candidate", undefined, "message")("text");
   await scope?.("\r", () => input.automated.sendInput("unrelated input"));
+  expect(prompts.observeNativeSubmit({ turnId: "native", nativePrompt: "text" })).toBeUndefined();
+});
+
+test("C-API-73 an Enter without a forwarded paste leaves the send untracked", async () => {
+  const { guard, empty, input, prompts } = fixture();
+  const scope = guard.observePaste?.("text", empty);
+  if (!scope) throw new Error("Expected an eligible paste.");
+  const published = vi.fn();
+  const receipt = new DeliveryReceipt(published);
+  prompts.captureCaller("text", "caller", undefined, "message", receipt)("text");
+  await scope("\r", () => input.automated.sendInput("\r"));
+  receipt.publishAfter(Promise.resolve());
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(published).toHaveBeenCalledExactlyOnceWith({
+    outcome: "unconfirmed",
+    reason: "untracked",
+  });
   expect(prompts.observeNativeSubmit({ turnId: "native", nativePrompt: "text" })).toBeUndefined();
 });
 

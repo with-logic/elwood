@@ -27,14 +27,14 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ElwoodScreen, ReadScreenOptions } from "../../terminal/screen.ts";
 import { readTerminalScreen } from "../../terminal/screen.ts";
 import { CommandSurface } from "./commands.ts";
+import { DeliverySessionBase } from "./delivery.ts";
 import { type AttachTask, enqueueSubmission, type SubmitKind } from "./image-attach.ts";
-import { QuestionSessionBase } from "./questions.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 type Timeout = { readonly timeoutMs?: number };
-export abstract class AgentSessionBase extends QuestionSessionBase {
+export abstract class AgentSessionBase extends DeliverySessionBase {
   protected get interruptRetryMs(): number | undefined {
     return undefined;
   }
@@ -178,8 +178,9 @@ export abstract class AgentSessionBase extends QuestionSessionBase {
     }
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;
+    const delivery = this.openDelivery(options);
     const beforeEnter = this.shouldCaptureApiPrompt(options)
-      ? (ledger?.captureCaller(input, options, attempt, kind) ?? attempt)
+      ? (ledger?.captureCaller(input, delivery.sendId, attempt, kind, delivery.receipt) ?? attempt)
       : attempt;
     const control = { ...submissionControlOptions(options), ...(beforeEnter && { beforeEnter }) };
     const driver = (paths: readonly string[], signal: AbortSignal) => {
@@ -191,6 +192,8 @@ export abstract class AgentSessionBase extends QuestionSessionBase {
     // Byte images reach the disk only once the attach could write (C-API-28/44).
     const writable = (signal: AbortSignal) =>
       waitUntilAttachSafe(this.automatedTerminal, () => this.queuedInputBlocked(), signal);
-    return this.inSession(() => enqueueSubmission(options?.images, driver, send, budget, writable));
+    return delivery.follow(
+      this.inSession(() => enqueueSubmission(options?.images, driver, send, budget, writable)),
+    );
   }
 }

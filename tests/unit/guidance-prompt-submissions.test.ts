@@ -31,7 +31,7 @@ function runningTurn(normalize = normalizeCodexPastedPayload) {
       return scope ? scope(data, send) : send();
     };
     await dispatch(`\x1b[200~${text}\x1b[201~`);
-    if (sendId !== undefined) prompts.captureCaller(text, { sendId }, undefined, kind)(text);
+    if (sendId !== undefined) prompts.captureCaller(text, sendId, undefined, kind)(text);
     await dispatch("\r");
   };
   const hook = (nativePrompt: string, turnId = "running") =>

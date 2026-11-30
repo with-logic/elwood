@@ -102,6 +102,11 @@ export type {
   ElwoodCommonEventName,
 } from "./core/agent-session.ts";
 export type {
+  ElwoodDeliveryEvent,
+  ElwoodDeliveryOutcome,
+  ElwoodDeliveryUnconfirmedReason,
+} from "./core/delivery/types.ts";
+export type {
   ElwoodDialogAnswerOptions,
   ElwoodDialogChoice,
   ElwoodDialogEvent,
