@@ -116,7 +116,32 @@ export async function readCodexPicker(session: PickerSession): Promise<{
   }
 }
 
-function nativeFrame(text: string): NativeFrame | undefined {
+/**
+ * Codex 0.172.0 numbers only rows 1-9 and draws later rows without a number. The oracle keeps
+ * its own copy of that rule rather than importing the parser's, so it stays independent.
+ */
+const lastNumberedRow = 9;
+
+/** One native row: its cursor, its number, and the text from its label on. */
+function nativeRow(line: string, previous: number | undefined) {
+  const numbered = /^\s*(›)?\s*(\d+)\.\s+(.+)$/.exec(line);
+  if (numbered !== null)
+    return { cursor: numbered[1] !== undefined, number: Number(numbered[2]), text: numbered[3] };
+  if (previous === undefined || previous < lastNumberedRow) return undefined;
+  // An unnumbered row has label text separated from its description by at least two spaces.
+  const unnumbered = /^\s*(›)?\s+(\S.*?\s{2,}\S.*)$/.exec(line);
+  return unnumbered === null
+    ? undefined
+    : { cursor: unnumbered[1] !== undefined, number: previous + 1, text: unnumbered[2] };
+}
+
+/**
+ * Reads row numbers, labels, the cursor and the down marker after the last picker heading.
+ * Returns undefined if the heading, a supported footer, or a selected row is missing.
+ * For an inferred row, the oracle uses the preceding number and recognizes a label
+ * separated from its description by whitespace.
+ */
+export function nativeFrame(text: string): NativeFrame | undefined {
   const heading = text.lastIndexOf("Select Model and Effort");
   if (heading < 0) return undefined;
   const picker = text.slice(heading);
@@ -125,15 +150,14 @@ function nativeFrame(text: string): NativeFrame | undefined {
   const rows: NativeRow[] = [];
   let cursor: number | undefined;
   for (const line of picker.split("\n")) {
-    const match = /^\s*(›)?\s*(\d+)\.\s+(.+)$/.exec(line);
-    if (!match) continue;
-    const number = Number(match[2]);
-    const label = (match[3] as string)
+    const row = nativeRow(line, rows.at(-1)?.number);
+    if (row === undefined) continue;
+    const label = (row.text as string)
       .split(/\s{2,}/)[0]
       ?.replace(/\s*\((?:current|default)\)/gi, "");
     assert.ok(label, "native Codex model row has a label");
-    rows.push({ number, label });
-    if (match[1]) cursor = number;
+    rows.push({ number: row.number, label });
+    if (row.cursor) cursor = row.number;
   }
   return rows.length > 0 && cursor !== undefined
     ? { rows, cursor, below: /^\s*↓\s*$/m.test(picker) }
