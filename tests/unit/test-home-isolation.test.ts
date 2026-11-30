@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { privateTempDir, removeOrReport, testHomePrefix } from "../helpers/private-temp.ts";
 import { tempDir } from "../helpers/tmp.ts";
@@ -55,7 +56,7 @@ test("Vitest removes a file's private home when its tests are all filtered out",
       timeout: SUBPROCESS_HANG_TIMEOUT_MS,
     },
   );
-  expect(output).toMatch(/Test Files\s+1 skipped/);
+  expect(stripVTControlCharacters(output)).toMatch(/Test Files\s+1 skipped/);
   expect(readdirSync(root).filter((name) => name.startsWith(testHomePrefix))).toEqual([]);
 });
 
