@@ -3712,6 +3712,37 @@ hint to the footer. Both are complete native model pickers. The npm-published
 2.1.326 layout is recorded separately so testing a newer native install cannot
 hide a regression in the published CLI.
 
+### Codex 0.172.0 draws rows past 9 without a number (2026-11-26)
+
+Codex 0.169.0 drew its tenth model as `› 10. GPT-5.6-Luna`. Codex 0.172.0
+numbers only rows 1-9, the rows its digit keys select, and draws row 10 blank
+where the number was, selected or not:
+
+```
+  9. GPT-5.6-Terra          Legacy balanced model for agentic coding.
+›     GPT-5.6-Luna          Legacy fast model for simpler tasks.
+```
+
+Row 10's label starts immediately after the position its `10. ` prefix would
+occupy, one column right of row 9's label start. Row 10's description starts
+in the same column as row 9's description. The window is
+still eight rows between bare `↑`/`↓` markers, with no hidden-row count, at
+120x40, 120x14 and 80x30. The bottom window shows rows 3-10 under `↑` and no `↓`. Down
+from row 10 wraps to row 1, and up from row 1 wraps to row 10. Probes moved the
+cursor off row 10 and back, and checked that no layout numbers it.
+
+Elwood adds one to the preceding row's number to infer an unnumbered row's
+number. It requires the inferred row's label to start after its own implied
+`N. ` prefix, and the description to start in the preceding row's description
+column. Explicitly numbered rows above 9 remain valid. If none of the rows in
+the window has a number, Elwood fails with `model_automation_failed`. This
+requires a catalog of at least 17 models in an eight-row window.
+Before the fix the parser rejected every window that showed row 10, so the walk
+stalled at row 9 and every real-Codex picker e2e timed out. Fixtures:
+`tests/fixtures/codex-0.172.0/model-picker/`. C-API-23, C-API-24.
+Implementation: `src/core/models/viewport/unnumbered.ts` reads the columns and
+`src/codex/models/grammar.ts` sets `inferUnnumberedRowsAfter: 9`.
+
 Codex 0.169.0 changes the native composer marker from `›` to `»` at `ultra`
 effort. Ordinary-effort composers, model choices, and approval choices keep
 their `›` caret. The composer prefix still occupies two cells, so readiness,
