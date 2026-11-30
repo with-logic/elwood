@@ -582,6 +582,18 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   the default from `config.toml`. The cached catalog (`models_cache.json`) carries
   no default flag, so Codex's built-in default in an unconfigured home cannot be
   identified at all.
+- **Codex 0.172 reads `config.toml` strings by TOML's rules, multiline ones included.**
+  Measured 2026-11-26 with `codex exec` in an empty `CODEX_HOME`. Its header prints
+  `model: <value>` before any network call, so no login or quota is needed.
+  - `model = """gpt-6-luna"""`, `model = '''gpt-6-luna'''`, and a value that opens
+    `'''` or `"""` on the key's line and closes on the next all read `gpt-6-luna`. The
+    newline right after the opening delimiter is dropped, CRLF as well as LF.
+  - A root `developer_instructions = '''…'''` whose text has lines opening with `[`
+    (a Markdown link, say) or reading `model = "…"` left a later root `model` in effect.
+    That text is a value, not a table header or a key.
+
+  Elwood's config scanner reads both the same way, for the configured default and for
+  the `setModel` restore's comparison. C-API-23, C-CODEX-14.
 - **Claude scrolls a list longer than ten rows inside the picker (2.1.310, 2026-10-24).**
   An account with 13 models renders a ten-row window. At the top, rows 1–9 are plain,
   row 10 is `↓ 10. Opus 4.8 …`, and `… +3 models` stands directly under it. Moving the

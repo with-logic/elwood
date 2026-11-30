@@ -18,6 +18,34 @@ type LoopbackCodexProvider = {
   readonly config: string;
 };
 
+const catalogFixture = new URL("../fixtures/codex-loopback-models.json", import.meta.url);
+
+/** Builds picker rows with the same provider capabilities and a reasoning step to confirm. */
+export function loopbackPickerCatalog(
+  rows: readonly {
+    readonly slug: string;
+    readonly display_name: string;
+    readonly description: string;
+  }[],
+) {
+  const {
+    models: [template],
+  } = JSON.parse(readFileSync(catalogFixture, "utf8")) as {
+    readonly models: readonly [object];
+  };
+  return {
+    models: rows.map((row, priority) => ({
+      ...template,
+      ...row,
+      priority,
+      supported_reasoning_levels: [
+        { effort: "low", description: "Low effort" },
+        { effort: "medium", description: "Medium effort" },
+      ],
+    })),
+  };
+}
+
 /**
  * Serves `handler` on an ephemeral loopback port until the test ends, and seeds a private Codex
  * home for a new trusted git project whose model provider is that server. The model is the
@@ -45,9 +73,8 @@ export async function loopbackCodexProvider(
   const project = makeProject("codex");
   execFileSync("git", ["init", "-q", project.cwd]);
   const catalogPath = join(project.cwd, "models.json");
-  const catalog = new URL("../fixtures/codex-loopback-models.json", import.meta.url);
   const contents =
-    options.catalog === undefined ? readFileSync(catalog) : JSON.stringify(options.catalog);
+    options.catalog === undefined ? readFileSync(catalogFixture) : JSON.stringify(options.catalog);
   writeFileSync(catalogPath, contents);
   const config = `model_catalog_json = ${JSON.stringify(catalogPath)}
 model = "gpt-6-astra"

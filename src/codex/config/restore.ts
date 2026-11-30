@@ -18,6 +18,10 @@ import {
 import { dirname, join } from "node:path";
 import { ElwoodError, elwoodError, errnoCode } from "../../core/errors.ts";
 import { readBoundedTextFile } from "./read.ts";
+import { withoutRootKeys } from "./toml-keys.ts";
+
+/** The root keys Codex's picker writes its selection to. */
+const pickerKeys: readonly string[] = ["model", "model_reasoning_effort"];
 
 /**
  * `restored`: the snapshot was written back. `unchanged`: the picker wrote nothing.
@@ -79,7 +83,9 @@ export function restoreCodexConfig({
   const current = currentCodexConfig(path);
   if (current === undefined) return "skipped";
   if (current === snapshot) return "unchanged";
-  if (withoutRootModelKeys(current) !== withoutRootModelKeys(snapshot)) return "skipped";
+  if (withoutRootKeys(current, pickerKeys) !== withoutRootKeys(snapshot, pickerKeys)) {
+    return "skipped";
+  }
   writeAtomically(path, snapshot);
   return "restored";
 }
@@ -103,21 +109,4 @@ function writeAtomically(path: string, contents: string): void {
     } catch {} // best-effort cleanup; the original write error is the one that surfaces
     throw error;
   }
-}
-
-/**
- * Strips `model` / `model_reasoning_effort` assignments from the root region
- * only. TOML requires root keys to precede the first table header, so keys of
- * the same name inside tables (for example profiles) are left untouched.
- */
-function withoutRootModelKeys(text: string): string {
-  const lines = text.split("\n");
-  const kept: string[] = [];
-  let inRoot = true;
-  for (const line of lines) {
-    if (inRoot && /^\s*\[/.test(line)) inRoot = false;
-    if (inRoot && /^\s*(model|model_reasoning_effort)\s*=/.test(line)) continue;
-    kept.push(line);
-  }
-  return kept.join("\n");
 }

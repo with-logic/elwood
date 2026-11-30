@@ -1,14 +1,17 @@
 /**
- * Reads a string key from Codex config.toml text by the rule PRD §5.3 gives for the configured
- * default model (`isDefault`, C-API-23): the value in the profile the root `profile` key
- * selects, else the root value. It scans lines rather than parsing TOML. Text inside a
- * multiline string is never read as a key or a header, and a key's value is read from its
- * first line only, so a key set to a multiline string reads as `""`.
+ * Scans Codex config.toml text by line rather than parsing TOML, and never reads text inside
+ * a multiline string as a key or a header. `configuredCodexString` reads a string key by the
+ * rule PRD §5.3 gives for the configured default model (`isDefault`, C-API-23).
+ * `withoutRootKeys` drops root assignments for the `setModel` restore's comparison
+ * (C-CODEX-14).
  */
 
 const tableHeader = /^\s*\[/;
 const profileTable = /^\s*\[\s*profiles\.(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*\]/;
-const stringKey = /^\s*([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/;
+const assignment = /^\s*([\w-]+)\s*=\s*/;
+
+/** The lines from `start` up to, not including, `end`. */
+type Body = { readonly start: number; readonly end: number };
 
 /**
  * The keys read through `configuredCodexString`. Add one only once the real CLI shows that
@@ -27,29 +30,52 @@ export function configuredCodexString(
   configText: string,
   key: CodexConfigStringKey,
 ): string | undefined {
-  const lines = keyLines(configText);
+  const raw = configText.split("\n");
+  const lines = keyLines(raw);
+  const read = (body: Body, name: string) => stringValue(raw, lines, body, name);
   const root = tableBody(lines, -1);
-  const profile = stringValue(root, "profile");
+  const profile = read(root, "profile");
   const selected =
     profile === undefined
       ? -1
       : lines.findIndex((line) => profileNameFromTableHeader(line) === profile);
-  return (
-    (selected < 0 ? undefined : stringValue(tableBody(lines, selected), key)) ??
-    stringValue(root, key)
-  );
+  return (selected < 0 ? undefined : read(tableBody(lines, selected), key)) ?? read(root, key);
 }
 
 /**
- * The config's lines, with every line that starts inside a multiline string blanked: that
- * text is a value (an instruction quoting `model = "…"`, say), never a key or a header.
+ * A comparison of config text with confirmed root string assignments to `keys` omitted.
+ * Keep inline comments distinct from ordinary lines and preserve incomplete edits verbatim.
  */
-function keyLines(text: string): readonly string[] {
+export function withoutRootKeys(configText: string, keys: readonly string[]): string {
+  const raw = configText.split("\n");
+  const lines = keyLines(raw);
+  const root = tableBody(lines, -1);
+  const kept: (string | readonly [key: string, comment: string])[] = [];
+  for (let at = 0; at < raw.length; at += 1) {
+    const match = at < root.end ? assignment.exec(lines[at] ?? "") : null;
+    const key = match?.[1] ?? "";
+    const span =
+      match !== null && keys.includes(key) ? stringSpan(raw, at, match[0].length) : undefined;
+    if (span === undefined || !/^[ \t\r]*(?:#[^\n]*)?$/.test(span.suffix)) {
+      kept.push(raw[at]!);
+      continue;
+    }
+    if (span.suffix.includes("#")) kept.push([key, span.suffix]);
+    at = span.last;
+  }
+  return JSON.stringify(kept);
+}
+
+/**
+ * Each line's text, or undefined for a line that starts inside a multiline string: that text
+ * is a value (an instruction quoting `model = "…"`, say), never a key or a header.
+ */
+function keyLines(raw: readonly string[]): readonly (string | undefined)[] {
   let open: string | undefined;
-  return text.split("\n").map((line) => {
+  return raw.map((line) => {
     const inValue = open !== undefined;
     open = openAtLineEnd(line, open);
-    return inValue ? "" : line;
+    return inValue ? undefined : line;
   });
 }
 
@@ -81,32 +107,82 @@ function stringOpening(line: string, at: number): string | undefined {
 }
 
 /** Where `delimiter` closes, from `from`; basic (`"`) strings skip backslash escapes. */
-function closingIndex(line: string, from: number, delimiter: string): number {
-  for (let at = from; at < line.length; at += 1) {
-    if (delimiter.startsWith('"') && line[at] === "\\") at += 1;
-    else if (line.startsWith(delimiter, at)) return at;
+function closingIndex(text: string, from: number, delimiter: string): number {
+  for (let at = from; at < text.length; at += 1) {
+    if (delimiter.startsWith('"') && text[at] === "\\") at += 1;
+    else if (text.startsWith(delimiter, at)) {
+      // One or two quotes may appear immediately inside a multiline delimiter.
+      if (delimiter.length !== 3 || text[at + 3] !== delimiter[0]) return at;
+      return text[at + 4] === delimiter[0] ? at + 2 : at + 1;
+    }
   }
   return -1;
 }
 
-/** The key lines after the header at `header` (-1 for the root) up to the next header. */
-function tableBody(lines: readonly string[], header: number): readonly string[] {
-  const rest = lines.slice(header + 1);
-  const end = rest.findIndex((line) => tableHeader.test(line));
-  return end < 0 ? rest : rest.slice(0, end);
+/** The lines after the header at `header` (-1 for the root) up to the next header. */
+function tableBody(lines: readonly (string | undefined)[], header: number): Body {
+  const start = header + 1;
+  for (let at = start; at < lines.length; at += 1) {
+    const line = lines[at];
+    if (line !== undefined && tableHeader.test(line)) return { start, end: at };
+  }
+  return { start, end: lines.length };
 }
 
 /** The `<name>` of a `[profiles.<name>]` header line, else undefined. */
-function profileNameFromTableHeader(line: string): string | undefined {
-  const match = profileTable.exec(line);
+function profileNameFromTableHeader(line: string | undefined): string | undefined {
+  const match = profileTable.exec(line ?? "");
   return match?.[1] ?? match?.[2] ?? match?.[3];
 }
 
-/** The string the first line setting the bare key `key` in `lines` opens with, else undefined. */
-function stringValue(lines: readonly string[], key: string): string | undefined {
-  for (const line of lines) {
-    const match = stringKey.exec(line);
-    if (match?.[1] === key) return match[2] ?? match[3];
+/** The string the first string assignment to the bare key `key` in `body` sets, else undefined. */
+function stringValue(
+  raw: readonly string[],
+  lines: readonly (string | undefined)[],
+  { start, end }: Body,
+  key: string,
+): string | undefined {
+  for (let at = start; at < end; at += 1) {
+    const match = assignment.exec(lines[at] ?? "");
+    if (match?.[1] !== key) continue;
+    const span = stringSpan(raw, at, match[0].length);
+    if (span !== undefined) return span.value;
   }
   return undefined;
+}
+
+/**
+ * A string value and the remainder of its closing line. Read only enough lines to find its
+ * delimiter. Multiline values drop the opening newline and basic strings join continued
+ * lines. The scanner leaves other escapes in their source form.
+ */
+function stringSpan(raw: readonly string[], row: number, column: number) {
+  const delimiter = stringOpening(raw[row]!, column);
+  if (delimiter === undefined) return undefined;
+  let start = column + delimiter.length;
+  const parts: string[] = [];
+  for (let last = row; last < raw.length; last += 1) {
+    const line = raw[last]!;
+    const close = closingIndex(line, start, delimiter);
+    if (close >= 0) {
+      parts.push(line.slice(start, close));
+      const text = parts.join("\n");
+      const value = delimiter.length === 3 ? multilineValue(text, delimiter) : text;
+      return { value, last, suffix: line.slice(close + delimiter.length) };
+    }
+    if (delimiter.length !== 3) return undefined;
+    parts.push(line.slice(start));
+    start = 0;
+  }
+  return undefined;
+}
+
+function multilineValue(text: string, delimiter: string): string {
+  const value = text.replace(/^\r?\n/, "");
+  if (delimiter !== '"""') return value;
+  // Consume escaped backslashes before looking for an unescaped line continuation.
+  return value.replace(
+    /(\\\\)|\\[ \t]*\r?\n[ \t\r\n]*/g,
+    (_escape, backslashes?: string) => backslashes ?? "",
+  );
 }

@@ -1,9 +1,8 @@
 /** Real Codex listing and switching with a wrapped model description (C-API-23/24). */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
-import { loopbackCodexProvider } from "./codex-loopback-provider.ts";
+import { loopbackCodexProvider, loopbackPickerCatalog } from "./codex-loopback-provider.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import { skipIf, skipReason } from "./helpers.ts";
 
@@ -30,29 +29,12 @@ test("C-API-23 C-API-24 real Codex lists and switches models in an 80-column pic
   skip: skipIf(skipReason("codex")),
   timeout: 150_000,
 }, async (t) => {
-  const base = new URL("../fixtures/codex-loopback-models.json", import.meta.url);
-  const {
-    models: [template],
-  } = JSON.parse(readFileSync(base, "utf8")) as {
-    readonly models: readonly [object];
-  };
-  const catalog = {
-    models: models.map((model, priority) => ({
-      ...template,
-      ...model,
-      priority,
-      supported_reasoning_levels: [
-        { effort: "low", description: "Low effort" },
-        { effort: "medium", description: "Medium effort" },
-      ],
-    })),
-  };
   const { project, sandbox } = await loopbackCodexProvider(
     t,
     (_request, response) => {
       response.writeHead(404).end();
     },
-    { catalog, login: false },
+    { catalog: loopbackPickerCatalog(models), login: false },
   );
   const launches = codexLaunches();
   let session: CodexSessionApi | undefined;
