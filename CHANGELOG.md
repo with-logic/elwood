@@ -40,7 +40,8 @@ back each entry are listed in `prd/14-conformance.md`.
 - When the Codex readiness deadline passes after a resize, Elwood rereads a
   previously rendered wrapped status footer at its recorded draw width.
   Using the terminal's new width could make Elwood report an unrecognized
-  startup screen.
+  startup screen. Output delivered just after a resize can still match the
+  previous width and defer that diagnostic without releasing queued input.
 
 - A `frame_observer_failed` warning for a frame Elwood observed while a session was
   still starting now reaches a `warning` listener attached once `startClaude()`,

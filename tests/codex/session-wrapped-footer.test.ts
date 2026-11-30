@@ -31,6 +31,7 @@ async function startAt(
   capture: CapturedFooter,
   resizeTo?: number,
   options: Pick<StartCodexOptions, "reasoningEffort"> = {},
+  lateDelivery = false,
 ) {
   installFakes();
   const session = await startCodex({ ...options, cwd: tempDir(), initialSize: { cols, rows: 12 } });
@@ -59,13 +60,14 @@ async function startAt(
   void sent.catch(() => {});
   pty.emitData(codexTty(boot));
   await settle(5_000);
+  if (lateDelivery && resizeTo !== undefined) await session.resize({ cols: resizeTo, rows: 12 });
   pty.emitData(`\u001b[2J\u001b[H${codexTty(capture.rows.join("\n"))}`);
-  if (resizeTo !== undefined) {
+  if (!lateDelivery && resizeTo !== undefined) {
     await settle(0);
     await session.resize({ cols: resizeTo, rows: 12 });
   }
   await settle(5_500);
-  return { pty, warnings, statuses, reports, sent };
+  return { pty, warnings, statuses, reports, sent, settle };
 }
 
 test.each(
@@ -114,4 +116,24 @@ test("C-CODEX-26 C-ATTN-11 at the deadline, a footer Codex has not repainted sin
   // Past the deadline, the footer waiting for the effort is Codex's own startup screen.
   expect(statuses).toEqual([]);
   expect(reports).toEqual([]);
+});
+
+test("C-CODEX-26 C-ATTN-11 old-width output delivered after a resize supplies no input evidence", async () => {
+  const capture = wrapped[0]!;
+  const { pty, statuses, reports, settle } = await startAt(
+    capture.cols,
+    capture,
+    capture.cols * 2,
+    {},
+    true,
+  );
+  expect(statuses).toEqual([]);
+  expect(reports).toEqual([]);
+  expect(pty.writes).toEqual([]);
+
+  pty.emitData("\u001b[2J\u001b[HAn unrecognized setup screen");
+  await settle(0);
+  expect(statuses).toEqual(["blocked"]);
+  expect(reports).toContain("unrecognized_startup initial_ready_deadline");
+  expect(pty.writes).toEqual([]);
 });

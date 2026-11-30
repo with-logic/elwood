@@ -38,6 +38,7 @@ export class RenderCursor {
   private renderedPtyArrival = 0;
   private drawnCols: number;
   private receiptCols: number;
+  private previousCols: number | undefined;
   private visible = true;
   private readonly handlers: readonly { dispose(): void }[];
   private readonly terminal: Terminal;
@@ -57,6 +58,7 @@ export class RenderCursor {
     const invalidate = () => {
       this.cachedFrame = undefined;
     };
+    let currentCols = terminal.cols;
     this.handlers = [
       ...(["h", "l"] as const).map((final) =>
         terminal.parser.registerCsiHandler({ prefix: "?", final }, (params) => {
@@ -66,8 +68,12 @@ export class RenderCursor {
       ),
       terminal.parser.registerEscHandler({ final: "c" }, reset),
       terminal.parser.registerCsiHandler({ intermediates: "!", final: "p" }, reset),
-      terminal.onResize(() => {
+      terminal.onResize(({ cols }) => {
         invalidate();
+        if (cols !== currentCols) {
+          this.previousCols = currentCols;
+          currentCols = cols;
+        }
         // Reflow can add apparent padding to clipped rows. A later PTY batch may
         // repaint only part of the viewport. After output arrives, a size change
         // may require handling the current startup dialog through the terminal.
@@ -117,6 +123,9 @@ export class RenderCursor {
   /** The width the last PTY render's output arrived at: a later resize redraws no rows. */
   get ptyDrawnCols(): number {
     return this.drawnCols;
+  }
+  get colsBeforeResize(): number | undefined {
+    return this.previousCols;
   }
   captureProgress(source: RenderSource): () => boolean {
     const before = this.arrivals;

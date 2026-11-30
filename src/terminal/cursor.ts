@@ -61,6 +61,11 @@ export function ptyDrawnCols(terminal: ElwoodTerminal): number {
   return renderCursorOf(terminal.xterm)?.ptyDrawnCols ?? terminal.size.cols;
 }
 
+/** Width before the last column change, for startup diagnostics about buffered output. */
+export function ptyColsBeforeResize(terminal: ElwoodTerminal): number | undefined {
+  return renderCursorOf(terminal.xterm)?.colsBeforeResize;
+}
+
 /** Received PTY output is staged or not drawn yet. Host output does not count (C-API-28). */
 export function ptyOutputPending(terminal: ElwoodTerminal): boolean {
   return renderCursorOf(terminal.xterm)?.ptyPending === true;
