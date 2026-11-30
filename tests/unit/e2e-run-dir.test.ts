@@ -16,6 +16,8 @@ import { tempDir } from "../helpers/tmp.ts";
 const runDirModule = resolve(import.meta.dirname, "../e2e/run-dir.ts");
 const boundedStepsModule = resolve(import.meta.dirname, "../e2e/bounded-steps.ts");
 const availabilityModule = resolve(import.meta.dirname, "../e2e/availability.ts");
+// Give both workers time to start on CI and terminate a hung runner.
+const runDirTestTimeoutMs = 15_000;
 
 /** The run dir a child process used, given `inherited` in `ELWOOD_E2E_RUN_DIR`. */
 function childRunDir(tmp: string, inherited?: string): string {
@@ -78,10 +80,11 @@ describe("e2e run dir", () => {
     for (const path of workers) writeFileSync(path, worker);
 
     const manifest = readFileSync(resolve(import.meta.dirname, "../../package.json"), "utf8");
-    const preload = /--(?:import|test-global-setup)(?= \.\/tests\/e2e\/run-dir\.ts)/.exec(
+    const runDirOption = /--(?:import|test-global-setup)(?= \.\/tests\/e2e\/run-dir\.ts)/.exec(
       manifest,
     )?.[0];
-    if (preload === undefined) throw new Error("test:e2e must configure the run directory module");
+    if (runDirOption === undefined)
+      throw new Error("test:e2e must configure the run directory module");
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       TMPDIR: tmp,
@@ -96,12 +99,12 @@ describe("e2e run dir", () => {
         "--no-warnings",
         "--test-reporter=tap",
         "--test-concurrency=1",
-        preload,
+        runDirOption,
         runDirModule,
         "--test",
         ...workers,
       ],
-      { env, encoding: "utf8", timeout: 15_000 },
+      { env, encoding: "utf8", timeout: runDirTestTimeoutMs },
     );
     expect(run.status, run.stdout + run.stderr).toBe(0);
     expect(run.stdout).toContain("# pass 2");
