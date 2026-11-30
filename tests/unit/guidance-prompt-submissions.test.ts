@@ -82,12 +82,17 @@ test("C-API-70 C-API-71 a mismatched hook under the running turn's ID ends track
 });
 
 test("C-API-70 C-API-71 identical guidance written before either hook claims neither", async () => {
-  const { write, writes, hook } = runningTurn();
+  const { write, writes, hook, eligible } = runningTurn();
   await write("note", "guidance", "first");
   await write("note", "guidance", "second");
   expect(writes).toEqual(["\x1b[200~note\x1b[201~", "\r", "\x1b[200~note\x1b[201~", "\r"]);
+  expect(eligible()).toBe(false);
+
+  await write("note", "guidance", "later");
+  expect(writes.slice(4)).toEqual(["\x1b[200~note\x1b[201~", "\r"]);
   expect(hook("note")).toBeUndefined();
   expect(hook("note")).toBeUndefined();
+  expect(hook("note", "new-turn")).toBeUndefined();
 });
 
 test("C-API-71 a replay records its turn ID without claiming an identical newer send", async () => {

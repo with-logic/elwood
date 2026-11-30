@@ -1,6 +1,6 @@
 /**
- * Track one unambiguous live API prompt at a time (PRD §5.4, C-API-70, C-API-71). Its hook
- * starts a new native turn, except guidance, whose hook reuses the running turn's ID.
+ * Track one unambiguous live API prompt at a time (PRD §5.4, C-API-70, C-API-71).
+ * Only pending guidance written during a running turn can claim a hook under that turn's ID.
  */
 import type { ApiPromptPresentation } from "../../core/activity/prompt-presentation.ts";
 import { hasPromptText } from "../../core/activity/prompt-text.ts";
@@ -151,7 +151,8 @@ export class PromptSubmissions {
       this.nativeTurnIds.add(turnId);
     }
     // A replay can introduce a turn ID without interacting with pending input.
-    if (replayed || (seen && this.draft?.api?.kind !== "guidance")) return undefined;
+    if (replayed) return undefined;
+    if (seen && this.draft?.api?.kind !== "guidance") return undefined;
     return this.claim(turnId, nativePrompt, displayedNativeText);
   }
 
