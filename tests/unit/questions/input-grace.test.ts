@@ -138,7 +138,7 @@ test("C-QUESTION-03 the public answer deadline includes input grace without reti
     );
     const failed = expect(pending).rejects.toMatchObject({
       code: "question_answer_failed",
-      details: { category: "aborted" },
+      details: { category: "aborted", state: "untouched" },
     });
     await vi.advanceTimersByTimeAsync(1_000);
     await failed;

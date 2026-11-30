@@ -31,6 +31,7 @@ import {
   parentFingerprint,
   userConfigDirSetting,
 } from "./claude-parent.ts";
+import { proofTerminal } from "./proof-terminal.ts";
 
 /** The Anthropic variables a pinned question Claude never sees: its login, and its endpoint. */
 const anthropicVariables = [...anthropicCredentialVariables, "ANTHROPIC_BASE_URL"];
@@ -80,8 +81,7 @@ export async function nativeClaudeQuestionSandbox() {
   const cwd = join(root, "project");
   const stateDir = join(root, "state");
   const bin = join(root, "bin");
-  const writes: string[] = [];
-  let native: { write(data: string): void } | undefined;
+  const terminal = proofTerminal("Claude");
   let unregisterHome = () => {};
   try {
     for (const dir of [home, cwd, stateDir, bin]) mkdirSync(dir, { mode: 0o700 });
@@ -139,28 +139,16 @@ export async function nativeClaudeQuestionSandbox() {
       for (const key of Object.keys(env)) {
         if (isNestedClaudeVariable(key) || anthropicVariables.includes(key)) delete env[key];
       }
-      const pty = nodePtyFactory({ ...options, args: pin(options.args), env });
-      native = pty;
-      return {
-        ...pty,
-        write(data) {
-          writes.push(typeof data === "string" ? data : Buffer.from(data).toString());
-          pty.write(data);
-        },
-      };
+      return terminal.wrap(nodePtyFactory({ ...options, args: pin(options.args), env }));
     });
     return {
       root,
       home,
       cwd,
       stateDir,
-      writes,
-      /** A key pressed at the native terminal: it bypasses Elwood, and `writes` records it as `press:`. */
-      press(input: string) {
-        if (!native) throw new Error("The native Claude terminal has not started");
-        writes.push(`press:${input}`);
-        native.write(input);
-      },
+      writes: terminal.writes,
+      beforeWrite: terminal.beforeWrite,
+      press: terminal.press,
       dispose() {
         unregisterHome();
         resetRuntimeSeamsForTests();

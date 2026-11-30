@@ -74,8 +74,9 @@ The only failure categories are `busy`, `aborted`, `frame`, `terminal_write`,
 and Codex [trust](05-api/5.13-dialogs.md#codex-workspace-trust-answers) and
 [update](05-api/5.13-dialogs.md#codex-update-answers) contracts.
 
-Native question answer failures may include only the fixed `details.category` values
-`frame_wait`, `adapter`, `terminal_write`, `native_acceptance`, or `aborted`
-(§5.10). Raw native exceptions and submitted answer values are never retained.
+A failed native question answer attempt carries one of the fixed `details.category` values
+`frame_wait`, `adapter`, `terminal_write`, `native_acceptance`, or `aborted`, and
+a `details.state` of `untouched`, `staged`, or `submitted` (§5.10). Raw native
+exceptions and submitted answer values are never retained.
 
 `invalid_speed`: an adapter-specific speed option is outside the values in §5.11; rejects before spawn.

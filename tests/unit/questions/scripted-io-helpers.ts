@@ -5,6 +5,8 @@ export function scriptedQuestionIo(initial: QuestionFrame, successors: readonly 
   let current: QuestionFrame | undefined = initial;
   let pending = false;
   const writes: string[] = [];
+  /** Indexes of the writes marked as submitting the answer. */
+  const submits: number[] = [];
   const io: QuestionIo = {
     signal: new AbortController().signal,
     frame: () => current,
@@ -16,14 +18,15 @@ export function scriptedQuestionIo(initial: QuestionFrame, successors: readonly 
       pending = false;
       return rendered;
     },
-    write: (input, expected, onDispatch) => {
+    write: (input, expected, onDispatch, effect) => {
       if (pending) throw new Error("Native write preceded the render barrier");
       if (!(current && expected(current))) throw new Error("Native write was not authorized");
       onDispatch?.();
+      if (effect === "submits") submits.push(writes.length);
       writes.push(input);
       pending = true;
       return Promise.resolve();
     },
   };
-  return { io, writes };
+  return { io, writes, submits };
 }

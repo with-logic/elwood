@@ -10,7 +10,7 @@ export function finishCandidateDisable(
 ): void {
   for (const nativeKey of nativeKeys) {
     const request = registry.find(nativeKey);
-    if (request) notifications.capture(() => registry.close(request.id, "unavailable"));
+    if (request) notifications.capture(() => registry.closeForElwood(request.id, "unavailable"));
   }
   try {
     onDisabled?.();

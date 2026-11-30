@@ -67,12 +67,9 @@ export async function answerQueued(
   const match = (current: QuestionFrame) =>
     matchingView(current, "queued", questionIndex, count, question);
   const stagedAnswerGuard = await stageAnswer(question, answer, io, match, view);
-  await io.write(
-    "\r",
-    (current) =>
-      isAnswerReadyToSubmit(current, match(current), question, answer, stagedAnswerGuard),
-    submitting,
-  );
+  const ready = (current: QuestionFrame) =>
+    isAnswerReadyToSubmit(current, match(current), question, answer, stagedAnswerGuard);
+  await submitAnswer(io, ready, submitting);
 }
 /** Answer the complete ordered blocking batch.
  * submitting runs after final guards, immediately before only the last Enter send attempt. */
@@ -90,20 +87,21 @@ export async function answerBlocking(
       index === 0 ? io.frame() : await io.wait((current) => match(current) !== undefined);
     const initial = frame && match(frame);
     if (!initial) throw questionAnswerFailed();
-    const stagedAnswerGuard = await stageAnswer(question, answers[index]!, io, match, initial);
-    await io.write(
-      "\r",
-      (current) =>
-        isAnswerReadyToSubmit(
-          current,
-          match(current),
-          question,
-          answers[index]!,
-          stagedAnswerGuard,
-        ),
-      index === questions.length - 1 ? submitting : undefined,
-    );
+    const answer = answers[index]!;
+    const stagedAnswerGuard = await stageAnswer(question, answer, io, match, initial);
+    const ready = (current: QuestionFrame) =>
+      isAnswerReadyToSubmit(current, match(current), question, answer, stagedAnswerGuard);
+    if (index === questions.length - 1) await submitAnswer(io, ready, submitting);
+    else await io.write("\r", ready);
   }
+}
+/** The only write of the Enter that submits an answer: it marks the effect and claims ownership. */
+function submitAnswer(
+  io: QuestionIo,
+  ready: (frame: QuestionFrame) => boolean,
+  submitting: () => void,
+): Promise<void> {
+  return io.write("\r", ready, submitting, "submits");
 }
 type StagedAnswerGuard = (frame: QuestionFrame, view: QuestionView) => boolean;
 function isAnswerReadyToSubmit(

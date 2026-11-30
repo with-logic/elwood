@@ -38,8 +38,10 @@ export async function driveClaudeQuestions(
   const { hasSubmitTab } = first;
   for (const entry of bound) {
     const index = entry.questionIndex;
-    await answerOne(request, entry, io, hasSubmitTab);
-    if (index + 1 < request.questions.length) {
+    const isLast = index + 1 === request.questions.length;
+    // Without a Submit tab, the last question's Enter submits the answer.
+    await answerOne(request, entry, io, hasSubmitTab, isLast && !hasSubmitTab);
+    if (!isLast) {
       await io.wait((frame) => {
         const screen = parseClaudeQuestionScreen(frame, request.questions);
         return screen?.kind === "question" && screen.questionIndex === index + 1;
@@ -53,6 +55,7 @@ async function answerOne(
   bound: BoundClaudeQuestionAnswer,
   io: QuestionIo,
   hasSubmitTab: boolean,
+  submits: boolean,
 ): Promise<void> {
   const { question, questionIndex, answer, otherCursorIndex, targetCursorIndex } = bound;
   const navigation = questionNavigation(request, questionIndex, io, hasSubmitTab);
@@ -88,17 +91,24 @@ async function answerOne(
     });
   }
   await navigation.move(targetCursorIndex);
-  await io.write("\r", (frame) => {
-    const current = navigation.at(frame);
-    if (current?.cursor !== targetCursorIndex) return false;
-    const matchesBySelection = {
-      single: () => answerTextIsAbsentOrDrawn(current.other),
-      multiple: () =>
-        current.checked.every((checked, index) => checked === answer.optionIndexes.includes(index)),
-      none: () => answerTextIsAbsentOrDrawn(current.other),
-    } satisfies Readonly<Record<ElwoodQuestion["selection"], () => boolean>>;
-    return matchesBySelection[question.selection]();
-  });
+  await io.write(
+    "\r",
+    (frame) => {
+      const current = navigation.at(frame);
+      if (current?.cursor !== targetCursorIndex) return false;
+      const matchesBySelection = {
+        single: () => answerTextIsAbsentOrDrawn(current.other),
+        multiple: () =>
+          current.checked.every(
+            (checked, index) => checked === answer.optionIndexes.includes(index),
+          ),
+        none: () => answerTextIsAbsentOrDrawn(current.other),
+      } satisfies Readonly<Record<ElwoodQuestion["selection"], () => boolean>>;
+      return matchesBySelection[question.selection]();
+    },
+    undefined,
+    submits ? "submits" : undefined,
+  );
 }
 async function submitReview(
   request: ElwoodQuestionRequest,
@@ -116,5 +126,5 @@ async function submitReview(
     return screen?.kind === "review" && showsAnswers(screen.summary) ? screen : undefined;
   };
   if (!matchingReview(reviewFrame)) throw questionAnswerFailed();
-  await io.write("\r", (frame) => matchingReview(frame)?.cursor === 0);
+  await io.write("\r", (frame) => matchingReview(frame)?.cursor === 0, undefined, "submits");
 }

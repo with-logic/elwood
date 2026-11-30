@@ -65,8 +65,8 @@ export class QuestionTransaction {
       signal,
       () => attempt.assertLive(),
       {
-        started: () => {
-          attempt.writeAttempted = true;
+        started: (submits) => {
+          attempt.dispatched(submits);
           this.reservation = reservation;
           reservation.inFlightWrites++;
         },

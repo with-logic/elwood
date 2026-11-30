@@ -3511,6 +3511,15 @@ that reached those rows stalled until its deadline. Elwood now joins up to
 three rows that end the footer. The captures are the `narrow-*` frames in
 [`claude-2.1.332/questions`](../tests/fixtures/claude-2.1.332/questions/README.md).
 
+### A stopped Claude answer leaves the dialog where its last key left it (2026-11-25)
+
+When a caller stops Elwood's answer right after its first key, Claude 2.1.332
+does not reset the dialog: the single choice stayed on `❯ 2. Detailed` after
+Elwood's Down. A person's Enter then answered natively, and the turn finished
+with that answer. Elwood waits out Claude's dialog input grace before its first
+key, so a 1 ms deadline that starts inside that grace ends first and the request
+stays answerable.
+
 ### Codex question panels, work pulses, and Plan footer (2026-10-20)
 
 Codex 0.163.0's native queued-question UI can coexist with a working status

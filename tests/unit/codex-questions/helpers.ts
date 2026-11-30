@@ -46,6 +46,8 @@ export function scriptedIo(
   let current = initial;
   let index = 0;
   const writes: string[] = [];
+  /** The indexes in `writes` of the writes marked as submitting the answer. */
+  const submits: number[] = [];
   const controller = new AbortController();
   const io: QuestionIo = {
     signal: controller.signal,
@@ -55,16 +57,17 @@ export function scriptedIo(
         throw new Error("Native fixture did not match expected render");
       return await Promise.resolve(current);
     },
-    write: async (input, expected, onDispatch) => {
+    write: async (input, expected, onDispatch, effect) => {
       if (!(current && expected(current))) throw new Error("Unsafe native write");
       const transition = transitions[index++];
       if (!transition || transition.input !== input)
         throw new Error(`Unexpected input ${JSON.stringify(input)}`);
       onDispatch?.();
       writes.push(input);
+      if (effect === "submits") submits.push(writes.length - 1);
       current = transition.next ?? current;
       await Promise.resolve();
     },
   };
-  return { io, writes, controller };
+  return { io, writes, submits, controller };
 }

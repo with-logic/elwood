@@ -100,4 +100,7 @@ test("grouped blocking answers announce only dispatch of the last Enter", async 
   );
   expect(scripted.writes).toEqual(["\t", "\r", "\t", "\r"]);
   expect(announcedAfter).toEqual([["\t", "\r", "\t"]]);
+  // C-QUESTION-02: only the last Enter submits, so an earlier failure reports `staged`.
+  expect(scripted.submits).toEqual([3]);
+  expect(scripted.writes[3]).toBe("\r");
 });

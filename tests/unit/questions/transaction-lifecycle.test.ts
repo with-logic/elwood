@@ -106,7 +106,7 @@ test("native acknowledgement does not stop the deadline while the adapter remain
     expect(outcome).toBe("failed");
     expect(await result).toMatchObject({
       code: "question_answer_failed",
-      details: { category: "aborted" },
+      details: { category: "aborted", state: "staged" },
     });
     expect(h.writes).toEqual(["answer"]);
     expect(h.transaction.busy()).toBe(false);

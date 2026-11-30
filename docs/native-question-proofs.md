@@ -43,7 +43,16 @@ after the same notice. Before Elwood answers Apple and Cherry, the proof checks
 Cherry at the native terminal, as a person might, and the completion must still
 report `Apple, Cherry`. A named session's questionnaire closing rule replaces the
 notice row, so this session requires the notice at the hook, no blank cells and
-the session label under the questionnaire footer. A third session, also named,
+the session label under the questionnaire footer. The same session then asks a
+single choice and stops two of Elwood's attempts at it. One whose deadline ends
+before any key fails with `details.state` `untouched` and leaves the request
+answerable; the proof first checks that it starts inside Claude's input grace,
+the only time a 1 ms deadline ends before Elwood's first key. One whose caller
+aborts at Elwood's first key fails with `staged` and closes the request as
+`unavailable`. With Elwood's Down already drawn, a
+person's native Enter answers it, and the turn finishes.
+
+A third session, also named,
 runs in a 60-column pane with no notice posted and answers the grouped,
 multiline alternative text and standalone checkbox turns. Once the cursor
 reaches the Other row, `Next` or `Submit`, Claude wraps the questionnaire's
@@ -66,7 +75,15 @@ ELWOOD_NATIVE_QUESTIONS_PROOF=1 node --no-warnings --test --test-concurrency=1 t
 The proof pins Codex 0.172.0 and uses `gpt-6-luna` with low effort. The first
 turn asks three queued questions in one asynchronous call. It answers Note,
 Literal, then Color through the public API, checking the other requests remain
-available and the original turn remains running. The second turn submits one
+available and the original turn remains running. An attempt at Note whose
+signal is already aborted fails with `details.state` `untouched` first, and
+Note stays answerable. The Literal attempt's caller aborts as Elwood's
+submitting Enter goes out, so it fails with `submitted` and closes as
+`unavailable` while Codex still records the answer. Until Codex closes Literal,
+a Color call starts no attempt and fails with no details, so the proof retries
+it. The Color attempt's caller aborts at Elwood's first key, so it fails with
+`staged` and closes as `unavailable`; a person's native Enter then submits the
+highlighted Blue. The second turn submits one
 three-question Plan modal, including None of the above and a named choice with
 additional notes.
 

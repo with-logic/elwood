@@ -6,8 +6,29 @@ import type {
   ElwoodQuestionAnswer,
   ElwoodQuestionEvent,
   ElwoodQuestionRequest,
+  QuestionCloseReason,
 } from "../../../src/index.ts";
 import { claudeAnswerTimeoutMs, claudeTurnTimeoutMs } from "./claude-cases.ts";
+
+/** Elwood's direct answer with the round's answers; an extra `signal` or `timeoutMs` narrows it. */
+export type ClaudeElwoodAnswer = (options?: {
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}) => Promise<void>;
+/** A round's request and how it closed. */
+export type ClaudeRoundClosure = {
+  readonly id: string;
+  readonly reason: Extract<QuestionCloseReason, "answered" | "unavailable">;
+};
+/** How a round's request closes, given when it was raised. By default Elwood answers it directly. */
+export type ClaudeRoundSubmit = (
+  elwood: ClaudeElwoodAnswer,
+  raisedAtMs: number,
+) => Promise<ClaudeRoundClosure["reason"]>;
+const answerDirectly: ClaudeRoundSubmit = async (elwood) => {
+  await elwood();
+  return "answered";
+};
 
 export function claudeQuestionRounds(
   facade: ClaudeSession,
@@ -34,8 +55,8 @@ export function claudeQuestionRounds(
     answer: (request: ElwoodQuestionRequest) => readonly ElwoodQuestionAnswer[],
     expectedAnswers: NonNullable<AskUserQuestionInput["answers"]>,
     final: string,
-    beforeAnswer?: () => Promise<void>,
-  ): Promise<string> => {
+    submit = answerDirectly,
+  ): Promise<ClaudeRoundClosure> => {
     signal.throwIfAborted();
     next = Promise.withResolvers<ElwoodQuestionRequest>();
     nativeAnswers = undefined;
@@ -56,27 +77,29 @@ export function claudeQuestionRounds(
         throw new Error("Native turn completed without publishing its question");
       }),
     ]);
+    const raisedAtMs = performance.now();
     context.assert.equal(settled, false, "Question must not finish the caller's turn");
     context.assert.deepEqual(await facade.listQuestions(), [request]);
     context.assert.ok(Object.isFrozen(request));
     context.assert.equal(request.delivery, "blocking");
-    await beforeAnswer?.();
-    signal.throwIfAborted();
-    await facade.answerQuestions(request.id, answer(request), {
-      timeoutMs: claudeAnswerTimeoutMs,
-      signal,
-    });
-    context.assert.deepEqual(nativeAnswers, expectedAnswers);
+    const answers = answer(request);
+    const reason = await submit((options) => {
+      signal.throwIfAborted();
+      return facade.answerQuestions(request.id, answers, {
+        timeoutMs: options?.timeoutMs ?? claudeAnswerTimeoutMs,
+        signal: options?.signal ? AbortSignal.any([signal, options.signal]) : signal,
+      });
+    }, raisedAtMs);
     context.assert.deepEqual(await facade.listQuestions(), []);
     context.assert.ok(
       events.some(
         (event) =>
-          event.phase === "closed" &&
-          event.request.id === request.id &&
-          event.reason === "answered",
+          event.phase === "closed" && event.request.id === request.id && event.reason === reason,
       ),
     );
     const result = await reply;
+    // A person may finish the answer after Elwood's attempt stops; only the ended turn settles it.
+    context.assert.deepEqual(nativeAnswers, expectedAnswers);
     const finalMessage = finalMessages.at(-1);
     context.assert.ok(finalMessage, "Final assistant activity must be captured");
     context.assert.equal(
@@ -87,6 +110,6 @@ export function claudeQuestionRounds(
     context.assert.ok(result.includes(final), "Final reply must contain its sentinel");
     for (const submitted of Object.values(expectedAnswers))
       context.assert.notEqual(result.trim(), submitted);
-    return request.id;
+    return { id: request.id, reason };
   };
 }

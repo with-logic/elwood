@@ -97,7 +97,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
         continue;
       candidate.publishable = false;
       const request = this.registry.find(candidate.nativeKey);
-      if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+      if (request) this.notifications.capture(() => this.registry.closeForElwood(request.id));
     }
   }
   private closeNativeHook(
@@ -138,7 +138,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       // The UI has no native ID: ambiguity cannot grant or retain answer authority.
       for (const { candidate } of matching) {
         const request = this.registry.find(candidate.nativeKey);
-        if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+        if (request) this.notifications.capture(() => this.registry.closeForElwood(request.id));
       }
       return;
     }
@@ -188,12 +188,12 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     const bound = bindClaudeQuestionAnswers(request, answers);
     const expected = claudeExpectedAnswers(bound);
     // Elwood owns the questionnaire from its first guarded write.
+    const own = () => {
+      candidate.expectedAnswers = expected;
+    };
     return driveClaudeQuestions(request, bound, {
       ...io,
-      write: (input, matches) =>
-        io.write(input, matches, () => {
-          candidate.expectedAnswers = expected;
-        }),
+      write: (input, matches, _, effect) => io.write(input, matches, own, effect),
     });
   }
 }

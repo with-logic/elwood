@@ -52,7 +52,10 @@ test("cancellation retires the old API ID; late acknowledgement releases it and 
         signal: caller.signal,
         timeoutMs: 1000,
       }),
-    ).rejects.toMatchObject({ code: "question_answer_failed" });
+    ).rejects.toMatchObject({
+      code: "question_answer_failed",
+      details: { category: "aborted", state: "submitted" },
+    });
     expect(writes).toEqual(["\r"]);
     expect(h.registry.list()).toEqual([]);
     expect(h.registry.hasPending()).toBe(true);

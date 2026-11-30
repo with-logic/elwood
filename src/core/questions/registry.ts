@@ -25,6 +25,7 @@ export class QuestionRegistry {
   private readonly publishingNativeKeys = new Set<string>();
   private readonly dispatch: QuestionDispatch;
   private stopped = false;
+  private elwoodClosing = false;
   readonly agent: ElwoodAgentKind;
   private readonly elwoodSessionId: string;
   constructor(agent: ElwoodAgentKind, elwoodSessionId: string, emitter: QuestionEmitter) {
@@ -174,6 +175,20 @@ export class QuestionRegistry {
     // Closure observers run synchronously; latch first so they cannot repopulate shutdown state.
     this.stopped = true;
     this.clear("unavailable");
+  }
+  /** Whether the close being emitted is one Elwood decided rather than the CLI's (PRD §5.10). */
+  get closingByElwood(): boolean {
+    return this.elwoodClosing;
+  }
+  /** Retire a request, or close it with `reason`, because Elwood decided to rather than the CLI. */
+  closeForElwood(requestId: string, reason?: QuestionCloseReason): void {
+    this.elwoodClosing = true;
+    try {
+      if (reason) this.close(requestId, reason);
+      else this.retireUnconfirmed(requestId);
+    } finally {
+      this.elwoodClosing = false;
+    }
   }
   onEvent(listener: (event: ElwoodQuestionEvent) => void): () => void {
     return this.dispatch.onEvent(listener);

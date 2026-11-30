@@ -26,6 +26,7 @@ import {
   questionCodexModel,
 } from "./codex-sandbox.ts";
 import { committedCodexQuestionRecords, privateQuestionArtifacts } from "./proof-files.ts";
+import { proofTerminal } from "./proof-terminal.ts";
 
 /** An answer choosing `label` in the request's first question only; later questions are ignored. */
 export function publicCodexOptionAnswer(request: ElwoodQuestionRequest, label: string) {
@@ -119,7 +120,7 @@ export async function publicCodexQuestionSandbox() {
   const files = await nativeCodexQuestionFiles();
   try {
     const stateDir = join(files.root, "state");
-    const writes: string[] = [];
+    const terminal = proofTerminal("Codex");
     let spawned: PtyProcess | undefined;
     mkdirSync(stateDir, { mode: 0o700 });
     const pin = (args: readonly string[]) =>
@@ -138,18 +139,14 @@ export async function publicCodexQuestionSandbox() {
         env: { ...options.env, CODEX_HOME: files.home, ZDOTDIR: files.home },
       });
       spawned = pty;
-      return {
-        ...pty,
-        write(data) {
-          writes.push(typeof data === "string" ? data : Buffer.from(data).toString());
-          pty.write(data);
-        },
-      };
+      return terminal.wrap(pty);
     });
     return {
       ...files,
       stateDir,
-      writes,
+      writes: terminal.writes,
+      beforeWrite: terminal.beforeWrite,
+      press: terminal.press,
       /** The PTY the session's Codex runs on: its pid is Codex's, which `exec`s in its shell. */
       spawned: () => spawned,
       dispose() {

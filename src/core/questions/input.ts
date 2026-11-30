@@ -15,7 +15,8 @@ import type { QuestionRegistry } from "./registry.ts";
 import type { ElwoodQuestionRequest } from "./types.ts";
 
 type WriteObserver = {
-  readonly started: () => void;
+  /** `submits` when the write is the key that submits the answer. */
+  readonly started: (submits: boolean) => void;
   readonly settled: () => void;
   readonly failed: () => void;
 };
@@ -75,7 +76,7 @@ export function questionInput(
         wakeup.dispose();
       }
     },
-    write: async (input, matchesBeforeWrite, onDispatch) => {
+    write: async (input, matchesBeforeWrite, onDispatch, effect) => {
       assertOwned();
       let frame = readQuestionFrame(terminal);
       if (!frame) {
@@ -86,7 +87,7 @@ export function questionInput(
       if (!(frame && matchesBeforeWrite(frame))) throw questionAnswerFailed();
       assertOwned();
       hasOutputSinceWrite = captureRenderProgress(terminal);
-      observer.started();
+      observer.started(effect === "submits");
       try {
         const send = async () => {
           try {
