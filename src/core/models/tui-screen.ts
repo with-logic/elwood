@@ -18,7 +18,7 @@ export const defaultModelTimeoutMs = 20_000;
 const pollMs = 100;
 const openNudgeDelayMs = 2_000;
 
-/** The command deadline expired before the CLI received Enter. */
+/** The deadline expired before Elwood finished dispatching the command's Enter. */
 export function commandSubmissionTimeout(label: string) {
   return elwoodError(
     "model_automation_failed",

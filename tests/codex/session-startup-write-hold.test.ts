@@ -83,7 +83,7 @@ test("C-API-28 a picker command held past its deadline reports it was never writ
   const budgetMs = 300;
   const schedule = globalThis.setTimeout;
   let deadlines = 0;
-  // Simulate a scheduling delay between arming the operation and the opening phase.
+  // Let the transaction deadline fire before the picker-opening deadline while /model is held.
   const timeout = vi.spyOn(globalThis, "setTimeout").mockImplementation(((work, ms, ...args) => {
     if (ms === budgetMs && ++deadlines === 2) return schedule(work, ms + 5, ...args);
     return schedule(work, ms, ...args);

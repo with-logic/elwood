@@ -26,6 +26,7 @@ type PickerDeps = {
   /** The adapter's picker spec, for recognizing a dialog nobody here opened. */
   readonly picker: () => ModelPickerSpec;
 };
+type PickerProgress = Progress & { commandAttempted: boolean };
 
 export class PickerTransactions {
   private readonly deps: PickerDeps;
@@ -85,10 +86,10 @@ export class PickerTransactions {
     work: (io: ModelPickerIo, signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
     const deadline = new AbortController();
-    let progress: Progress | undefined;
+    let progress: PickerProgress | undefined;
     const timer = setTimeout(() => {
       const error =
-        progress?.commandSubmitted === false
+        progress?.commandAttempted && !progress.commandSubmitted
           ? commandSubmissionTimeout(`${spec.agent} model picker`)
           : elwoodError("model_automation_failed", "Timed out waiting for model picker operation.");
       deadline.abort(error);
@@ -112,6 +113,7 @@ export class PickerTransactions {
             );
           progress = {
             escapeSentTo: undefined,
+            commandAttempted: false,
             commandSubmitted: false,
             dialogSeen: false,
             keyWritten: false,
@@ -140,7 +142,7 @@ export class PickerTransactions {
     }
   }
 
-  private io(signal: AbortSignal, spec: ModelPickerSpec, progress: Progress): ModelPickerIo {
+  private io(signal: AbortSignal, spec: ModelPickerSpec, progress: PickerProgress): ModelPickerIo {
     const live = abortable(this.deps.terminal, signal);
     // Every key is decided on everything received, like cleanup's Escape (C-API-56).
     const terminal = behindReceivedOutputBarrier(this.deps.terminal, {
@@ -165,6 +167,7 @@ export class PickerTransactions {
       // The slot already owns the queue, so the command is written directly.
       submit: async (command, pending) => {
         signal.throwIfAborted();
+        progress.commandAttempted = true;
         await this.deps.submitDirect(command, AbortSignal.any([signal, pending]));
         progress.commandSubmitted = true;
       },
