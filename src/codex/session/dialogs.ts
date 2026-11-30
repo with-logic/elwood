@@ -30,19 +30,20 @@ export class CodexSessionDialogs {
     this.trust = new CodexWorkspaceTrustDialogs(input);
     const { observeNotifications } = this.trust;
     this.update = new CodexUpdateDialogs({ ...input, observeNotifications });
-    this.updateAnswers = new CodexUpdateAnswers(input.answerUpdate);
+    this.updateAnswers = new CodexUpdateAnswers(input.answerUpdate, input.terminal);
   }
 
   async list(): Promise<readonly ElwoodDialogRequest[]> {
     const trust = await this.trust.discovery.list();
-    const update = this.update.currentRequest();
+    const update = this.update.currentOffer()?.request;
     return update ? [...trust, update] : trust;
   }
 
   /** The listed update request is answered here; any other ID is trust's to answer or refuse. */
   answerDialog(requestId: string, choiceId: string, options?: ElwoodDialogAnswerOptions) {
-    const update = this.update.currentRequest();
-    if (update?.id === requestId) return this.updateAnswers.answer(update, choiceId, options);
+    const update = this.update.currentOffer();
+    if (update?.request.id === requestId)
+      return this.updateAnswers.answer(update, choiceId, options);
     return this.trust.answerDialog(requestId, choiceId, options);
   }
 

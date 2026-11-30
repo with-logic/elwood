@@ -32,6 +32,9 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
   const invalidated = (frame: string) => trustGateVisible(frame, "codex") || request.inputHeld();
   const ownsAttempt = () => !(signal.aborted || tracker.hasSupersedingGeneration(generation));
   const settled = () => retries.signal.aborted;
+  const confirms = (frame: string) => request.confirms?.(frame) !== false;
+  const clearance: typeof request.clearance = (frame) =>
+    confirms(frame) && request.clearance(frame);
   let written = false;
   let cleared = false;
   // Codex's repaint after a fulfilled key: not reached, owned, or no longer owned.
@@ -83,6 +86,7 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
       : request.writeAutomation(input, perWrite);
   /** A frame of Codex's repaint after this attempt's key (C-CODEX-27). */
   const observeRepaint = (frame: string) => {
+    if (!(settled() || confirms(frame))) return;
     if (trustGateVisible(frame, "codex") || codexDialogVisible(frame)) {
       cancelAndReleaseRepaint();
       return;
@@ -109,13 +113,14 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
     current,
     invalidated,
     retrySignal,
-    request.clearance,
+    clearance,
     () => {
       framesAtKey = framesDrawn;
       written = true;
       answerIfCleared();
     },
-    (frame) => request.select(frame, tracker.classify(frame).options),
+    // `current` already verified this frame has a parsed, bounded option block.
+    (frame) => request.select(frame, tracker.classify(frame).options!),
   ).then(
     (result) => {
       // Codex's repaint settles an attempt that owns it (C-CODEX-27).
@@ -158,7 +163,7 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
     },
     observeClearance(frame: string): void {
       if (settled() || readFrame === undefined || !ownsAttempt()) return;
-      if (invalidated(frame) || !request.clearance(frame)) return;
+      if (invalidated(frame) || !clearance(frame)) return;
       // Keep this attempt's native edge before queued input can repaint it. A
       // pending write still has to fulfill; withheld/rejected writes never answer.
       cleared = true;

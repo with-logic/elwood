@@ -11,7 +11,14 @@ import { updateDialogOptions, updateScreenBanner } from "./layout.ts";
 const choicesOnward = /^\s*[›>❯]?\s*\d+[.)]\s[\s\S]*/m;
 
 export type CodexUpdateOffer = Pick<ElwoodUpdateDialogRequest, "text" | "versions"> & {
-  readonly labels: readonly string[];
+  readonly rows: readonly { readonly number: string; readonly label: string }[];
+};
+
+/** The numbered offer that produced the public request and its opaque choice IDs. */
+export type ListedCodexUpdate = {
+  readonly request: ElwoodUpdateDialogRequest;
+  readonly offer: CodexUpdateOffer;
+  readonly key: string;
 };
 
 /** The offer on `frame`, or undefined unless its banner and one valid choice block are drawn. */
@@ -26,7 +33,7 @@ export function readCodexUpdateOffer(frame: string): CodexUpdateOffer | undefine
   return {
     text,
     ...(installed && offered ? { versions: { installed, offered } } : {}),
-    labels: options.map(({ label }) => label),
+    rows: options.map(({ number, label }) => ({ number, label })),
   };
 }
 
@@ -42,6 +49,8 @@ export function createCodexUpdateDialogRequest(
     label: "codex_update",
     ...(offer.versions ? { versions: Object.freeze({ ...offer.versions }) } : {}),
     text: offer.text,
-    choices: Object.freeze(offer.labels.map((label) => Object.freeze({ id: randomUUID(), label }))),
+    choices: Object.freeze(
+      offer.rows.map(({ label }) => Object.freeze({ id: randomUUID(), label })),
+    ),
   });
 }

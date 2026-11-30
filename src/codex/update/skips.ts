@@ -6,6 +6,11 @@
 import type { AnswerFailureCategory } from "../../core/dialogs/trust-answer/io.ts";
 import { trustGateVisible } from "../../core/trust/blocking.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
+import {
+  type CodexUpdateAnswerProof,
+  type DrawnUpdateOffer,
+  guardedHostUpdateAnswer,
+} from "./answer-evidence.ts";
 import { safeUpdateOption, skipRows } from "./selection.ts";
 import { startCodexUpdateSkip } from "./skip-attempt.ts";
 import { CodexUpdatePromptTracker } from "./tracker.ts";
@@ -31,17 +36,7 @@ type CodexUpdateSkipsOptions = {
   readonly onStateChange: (() => void) | undefined;
 };
 
-/** The offer on screen, with the writer and reader the session made for its frame. */
-type OfferOnScreen = {
-  readonly screenText: string;
-  readonly writeAutomation: UpdateSkipRequest["writeAutomation"];
-  readonly readFrame: UpdateSkipRequest["readFrame"];
-};
-
-/**
- * Tracks the session's update offer appearances and starts at most one bounded skip of
- * each, unless raw caller input or a host's answer owns it.
- */
+/** Starts one bounded skip per offer unless the host owns the offer. */
 export class CodexUpdateSkips {
   private readonly tracker: CodexUpdatePromptTracker;
   private readonly clearance: TrustClearance;
@@ -54,7 +49,7 @@ export class CodexUpdateSkips {
   private attempt: UpdateSkipAttempt | undefined;
   // Raw caller input owns an unresolved update until a native composer clears it.
   private callerOwned = false;
-  private latest: OfferOnScreen | undefined;
+  private latest: DrawnUpdateOffer | undefined;
   private revokeAnswer: ((category: AnswerFailureCategory) => void) | undefined;
 
   constructor({ clearance, inputHeld, signal, onStateChange }: CodexUpdateSkipsOptions) {
@@ -88,13 +83,7 @@ export class CodexUpdateSkips {
     return this.attempt?.ownsRepaint() === true;
   }
 
-  /**
-   * Each frame, after trust. One bounded skip belongs to one appearance. Unknown
-   * replacements disable reauthorization immediately; a fresh banner with a valid current
-   * safe-option block or authoritative native clearance can rearm it. The live observer
-   * confirms clearance after this frame's retained hold is classified, before queued input
-   * can repaint it.
-   */
+  /** Observes native draws before queued input can repaint them. */
   observe(
     screenText: string,
     writeAutomation: UpdateSkipRequest["writeAutomation"],
@@ -112,23 +101,25 @@ export class CodexUpdateSkips {
     return { generation, renewAttention, outcome };
   }
 
-  /**
-   * A host's answer with the skip row `label` of the offer on screen. The appearance stays
-   * the host's: Elwood's skip does not restart on it, whatever the answer's outcome.
-   */
-  answer(label: string): CodexUpdateAnswerAttempt | undefined {
+  /** The host keeps ownership on every outcome, so automatic skipping cannot resume. */
+  answer(proof: CodexUpdateAnswerProof): CodexUpdateAnswerAttempt | undefined {
     const latest = this.latest;
-    // The tracker parses each frame's rows as `updateDialogOptions` does.
-    const select: UpdateSkipRequest["select"] = (_frame, rows) =>
-      skipRows(rows ?? []).find((row) => row.label === label);
-    const row =
-      latest && select(latest.screenText, this.tracker.classify(latest.screenText).options);
-    if (!(latest && row) || this.signal.aborted) return undefined;
+    if (!(latest && proof.confirms(latest.screenText) && proof.matchesOffer(latest.screenText)))
+      return undefined;
     let revoked: AnswerFailureCategory | undefined;
-    // The host owns this appearance: Elwood's skip stays out of it, even after a failed
-    // skip of its own released the latch, and the answer never releases it.
-    this.skipGeneration = this.tracker.currentGeneration;
-    const attempt = this.start(latest, row.number, select, () => undefined);
+    const { number, label } = proof.choice;
+    const select: UpdateSkipRequest["select"] = (_frame, rows) =>
+      skipRows(rows).find((row) => row.number === number && row.label === label);
+    const writeAutomation = guardedHostUpdateAnswer(() => this.latest, proof);
+    const generation = this.tracker.currentGeneration;
+    this.skipGeneration = generation;
+    const attempt = this.start(
+      { ...latest, writeAutomation },
+      number,
+      select,
+      () => undefined,
+      proof.confirms,
+    );
     const revoke = (category: AnswerFailureCategory) => {
       revoked ??= category;
       attempt.cancel();
@@ -137,6 +128,7 @@ export class CodexUpdateSkips {
     const declined = (): AnswerFailureCategory => {
       if (revoked) return revoked;
       if (this.signal.aborted) return "aborted";
+      if (this.tracker.hasSupersedingGeneration(generation)) return "frame";
       return attempt.keyWritten() ? "native_acceptance" : "frame";
     };
     const result = attempt.settled
@@ -144,8 +136,7 @@ export class CodexUpdateSkips {
         (completion) => (completion === "answered" ? ("answered" as const) : declined()),
         () => revoked ?? ("terminal_write" as const),
       )
-      // `CodexUpdateAnswers` stays busy until this settles, so no second answer can install
-      // its own `revokeAnswer` before this one is cleared.
+      // The public answer stays busy until this callback clears the old cancel handler.
       .finally(() => {
         this.revokeAnswer = undefined;
       });
@@ -153,7 +144,7 @@ export class CodexUpdateSkips {
   }
 
   /** Elwood's skip of an appearance it has not answered yet, as a startup outcome. */
-  private startSkip(generation: number, offer: OfferOnScreen): UpdateSkipOutcome | undefined {
+  private startSkip(generation: number, offer: DrawnUpdateOffer): UpdateSkipOutcome | undefined {
     const { screenText } = offer;
     // A trust gate (held allowlisted candidate or off-allowlist) is never ELIGIBLE for
     // update-skip automation, even when its rows resemble the update options. This gates
@@ -176,10 +167,11 @@ export class CodexUpdateSkips {
   }
 
   private start(
-    offer: OfferOnScreen,
+    offer: DrawnUpdateOffer,
     option: string,
     select: UpdateSkipRequest["select"],
     releaseLatch: () => void,
+    confirms?: UpdateSkipRequest["confirms"],
   ): UpdateSkipAttempt {
     this.attempt = startCodexUpdateSkip({
       option,
@@ -191,6 +183,7 @@ export class CodexUpdateSkips {
       signal: this.signal,
       clearance: this.clearance,
       inputHeld: this.inputHeld,
+      confirms,
       select,
       releaseLatch,
       repaintExpired: () => this.onStateChange?.(),

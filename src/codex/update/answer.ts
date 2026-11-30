@@ -4,45 +4,65 @@
  */
 import { answerFailure } from "../../core/dialogs/trust-answer/io.ts";
 import { answerOptions } from "../../core/dialogs/trust-answer/options.ts";
-import type {
-  ElwoodDialogAnswerOptions,
-  ElwoodUpdateDialogRequest,
-} from "../../core/dialogs/types.ts";
+import type { ElwoodDialogAnswerOptions } from "../../core/dialogs/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { deadlineClock, scheduleDeadline } from "../../core/timers.ts";
+import {
+  nativeRenderEvidenceIntact,
+  onNativeRenderEvidenceInvalidated,
+  ptyOutputPending,
+  settledNativeSnapshot,
+} from "../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { CodexUpdateAnswerProof } from "./answer-evidence.ts";
+import { type ListedCodexUpdate, readCodexUpdateOffer } from "./dialog-request.ts";
 import { skipRows } from "./selection.ts";
 import type { CodexUpdateAnswerAttempt } from "./types.ts";
 
 /** Starts the host's skip with a row of the offer on screen, or undefined when it cannot. */
-export type StartCodexUpdateAnswer = (label: string) => CodexUpdateAnswerAttempt | undefined;
+export type StartCodexUpdateAnswer = (
+  proof: CodexUpdateAnswerProof,
+) => CodexUpdateAnswerAttempt | undefined;
 
 export class CodexUpdateAnswers {
   private readonly start: StartCodexUpdateAnswer;
+  private readonly terminal: () => ElwoodTerminal;
   private pending = false;
 
-  constructor(start: StartCodexUpdateAnswer) {
+  constructor(start: StartCodexUpdateAnswer, terminal: () => ElwoodTerminal) {
     this.start = start;
+    this.terminal = terminal;
   }
 
   /** Resolves once Codex shows it took the key of `choiceId`, a skip choice of `request`. */
   async answer(
-    request: ElwoodUpdateDialogRequest,
+    { request, offer, key }: ListedCodexUpdate,
     choiceId: string,
     options?: ElwoodDialogAnswerOptions,
   ): Promise<void> {
-    const choice = request.choices.find(({ id }) => id === choiceId);
-    if (!(choice && skipRows(request.choices).includes(choice)))
+    const choice = offer.rows[request.choices.findIndex(({ id }) => id === choiceId)];
+    if (!(choice && skipRows(offer.rows).includes(choice)))
       throw elwoodError("invalid_dialog_answer", "The native dialog choice is invalid.");
     const { signal, timeoutMs } = answerOptions(options);
     if (this.pending) throw answerFailure("busy");
     if (signal.aborted) throw answerFailure("aborted");
-    const attempt = this.start(choice.label);
+    const terminal = this.terminal();
+    const deadlineAtMs = deadlineClock.now() + timeoutMs;
+    const beforeDeadline = () => deadlineClock.now() < deadlineAtMs;
+    const attempt = this.start({
+      choice,
+      matchesOffer: (frame) => JSON.stringify(readCodexUpdateOffer(frame)) === key,
+      confirms: (frame) => beforeDeadline() && settledNativeSnapshot(terminal)?.text === frame,
+      waitingForOutput: () =>
+        beforeDeadline() && nativeRenderEvidenceIntact(terminal) && ptyOutputPending(terminal),
+    });
     if (!attempt) throw answerFailure("frame");
     this.pending = true;
     const abort = () => attempt.cancel("aborted");
     signal.addEventListener("abort", abort, { once: true });
+    const stopWatching = onNativeRenderEvidenceInvalidated(terminal, () => attempt.cancel("frame"));
     const clearDeadline = scheduleDeadline(
-      { deadlineAtMs: deadlineClock.now() + timeoutMs, initialDelayMs: timeoutMs },
+      { deadlineAtMs, initialDelayMs: timeoutMs },
       () => attempt.cancel(attempt.keyWritten() ? "native_acceptance" : "frame"),
       deadlineClock,
     );
@@ -50,6 +70,7 @@ export class CodexUpdateAnswers {
       const result = await attempt.result;
       if (result !== "answered") throw answerFailure(result);
     } finally {
+      stopWatching();
       clearDeadline();
       signal.removeEventListener("abort", abort);
       this.pending = false;

@@ -13,11 +13,11 @@ import {
 import type { StartupWriteCompletion } from "../core/startup/write.ts";
 import type { NumberedOption } from "../core/terminal-options.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
-import type { TrustWriteResult } from "../core/trust/responder.ts";
 import { codexComposerClearance } from "./screen/clearance.ts";
 import { classifyCodexUpdateFrame } from "./update/classification.ts";
 import { updateScreenBanner } from "./update/recognition.ts";
 import { codexUpdateOptionPattern, safeUpdateOption } from "./update/selection.ts";
+import type { UpdateAutomationWrite } from "./update/types.ts";
 import { codexUpdateChoiceIdentity, settledFrameKeepsChoice } from "./update-identity.ts";
 
 const retryIntervalMs = 250;
@@ -90,10 +90,7 @@ export function codexOptionStillSafe(frameText: string, input: string): boolean 
  * offering a "Skip" all fail the guard rather than take this key.
  */
 async function writeChoice(
-  write: (
-    input: string,
-    perWrite?: (frameText: string) => boolean,
-  ) => TrustWriteResult | Promise<AutomationWriteResult>,
+  write: UpdateAutomationWrite,
   eligible: (frameText: string) => boolean,
   frame: string,
   choice: NumberedOption,
@@ -134,10 +131,7 @@ export type CodexUpdateSkipCompletion =
  */
 export async function writeCodexUpdateSkip(
   option: string,
-  write: (
-    input: string,
-    perWrite?: (frameText: string) => boolean,
-  ) => TrustWriteResult | Promise<AutomationWriteResult>,
+  write: UpdateAutomationWrite,
   readFrame?: () => string,
   currentUpdateFrame: (frameText: string) => boolean = (frame) => updateScreenBanner.test(frame),
   invalidated: (frameText: string) => boolean = () => false,

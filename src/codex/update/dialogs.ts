@@ -5,7 +5,7 @@
  * verified, with delivery revisions for the writer, while an offer is read from the
  * settled frame alone. Both deliver through the session's one `observeNotifications`.
  */
-import type { ElwoodDialogEvent, ElwoodUpdateDialogRequest } from "../../core/dialogs/types.ts";
+import type { ElwoodDialogEvent } from "../../core/dialogs/types.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import {
   nativeRenderEvidenceIntact,
@@ -18,6 +18,7 @@ import type { SettledCodexStartupOutcome } from "../startup-prompts.ts";
 import {
   type CodexUpdateOffer,
   createCodexUpdateDialogRequest,
+  type ListedCodexUpdate,
   readCodexUpdateOffer,
 } from "./dialog-request.ts";
 import { updateScreenBanner } from "./layout.ts";
@@ -50,9 +51,7 @@ type CodexUpdateDialogsInput = {
 
 export class CodexUpdateDialogs {
   private readonly input: CodexUpdateDialogsInput;
-  private current:
-    | { readonly request: ElwoodUpdateDialogRequest; readonly key: string }
-    | undefined;
+  private current: ListedCodexUpdate | undefined;
   private announced: ElwoodDialogEvent["request"] | undefined;
   // The settlement of the Elwood skip answering the offer, until it settles.
   private skip: Promise<unknown> | undefined;
@@ -66,9 +65,9 @@ export class CodexUpdateDialogs {
   }
 
   /** The listed request, once the current frame is read; C-ATTN-13 answers it. */
-  currentRequest(): ElwoodUpdateDialogRequest | undefined {
+  currentOffer(): ListedCodexUpdate | undefined {
     this.reconcile();
-    return this.current?.request;
+    return this.current;
   }
 
   /** Each frame: an update skip that starts here owns the offer until it settles. */
@@ -150,7 +149,7 @@ export class CodexUpdateDialogs {
     this.retire(closeReason(offer, frame));
     if (!(offer && key)) return;
     const request = createCodexUpdateDialogRequest(this.input.elwoodSessionId, offer);
-    this.current = { request, key };
+    this.current = { request, key, offer };
     this.queue({ phase: "raised", request });
   }
 

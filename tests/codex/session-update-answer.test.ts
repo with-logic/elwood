@@ -29,10 +29,13 @@ test.each([
 ])("C-ATTN-13 answering %s types its digit and resolves once Codex shows its composer", async (label, digit) => {
   const { session, pty, events, paint, request, answer } = await listedOnFakeTimers();
   await closing(session, async () => {
+    const settled = vi.fn<(result: string) => void>();
     const answered = answer(label);
+    void answered.then(settled);
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
     expect(pty.writes).toEqual([down, digit]);
     // The answer is pending and the request stays listed until the banner leaves.
+    expect(settled).not.toHaveBeenCalled();
     expect(await session.listDialogs()).toEqual([request]);
     await paint(skippedComposer);
     expect(await answered).toBe("answered");

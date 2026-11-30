@@ -7,27 +7,30 @@ import type { AutomationWriteResult } from "../../core/startup/barrier.ts";
 import type { StartupWriteCompletion } from "../../core/startup/write.ts";
 import type { NumberedOption } from "../../core/terminal-options.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
-import type { TrustWriteResult } from "../../core/trust/responder.ts";
 import type { CodexUpdatePromptTracker } from "./tracker.ts";
+
+export type UpdateAutomationWrite = (
+  input: string,
+  perWrite: (frameText: string) => boolean,
+) => void | Promise<void> | Promise<AutomationWriteResult>;
 
 export type UpdateSkipRequest = {
   readonly option: string;
   readonly generation: number;
   readonly screenText: string;
   readonly tracker: CodexUpdatePromptTracker;
-  readonly writeAutomation: (
-    input: string,
-    perWrite?: (frameText: string) => boolean,
-  ) => TrustWriteResult | Promise<AutomationWriteResult>;
+  readonly writeAutomation: UpdateAutomationWrite;
   readonly readFrame: (() => string) | undefined;
   readonly signal: AbortSignal;
   readonly clearance: TrustClearance;
   /** The session's input hold, which includes this attempt's own repaint hold. */
   readonly inputHeld: () => boolean;
+  /** A host answer can record success only against a settled, owned native frame. */
+  readonly confirms?: ((frame: string) => boolean) | undefined;
   /** The row to type on a settled frame, from its parsed choices when it has them. */
   readonly select: (
     frame: string,
-    options: readonly NumberedOption[] | undefined,
+    options: readonly NumberedOption[],
   ) => NumberedOption | undefined;
   readonly releaseLatch: () => void;
   /** A grace or answered bound expired with no frame to follow; the session reads its frame again. */
