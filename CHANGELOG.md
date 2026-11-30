@@ -213,12 +213,16 @@ back each entry are listed in `prd/14-conformance.md`.
   screen, or when the offer has no safe choice. The request carries the banner
   text, the native choices, and the installed and offered versions when the
   banner names them. `dialog` events close it with `cleared` once the offer
-  leaves the screen. Hosts answer it at the terminal: `answerDialog()` rejects
-  an update request ID with `dialog_not_found`. Claude has no update screen, so
-  Claude sessions never report one. **Breaking for TypeScript hosts:**
-  `ElwoodDialogRequest` is now a union discriminated by `kind`; check
-  `kind === "trust"` before reading `targetPath` or `targetScope`.
-  `ElwoodTrustDialogRequest` and `ElwoodUpdateDialogRequest` are exported.
+  leaves the screen. Claude has no update screen, so Claude sessions never
+  report one. **Breaking for TypeScript hosts:** `ElwoodDialogRequest` is now a
+  union discriminated by `kind`; check `kind === "trust"` before reading
+  `targetPath` or `targetScope`. `ElwoodTrustDialogRequest` and
+  `ElwoodUpdateDialogRequest` are exported.
+- Codex `answerDialog()` answers a listed update offer with one of its skip
+  choices, such as `Skip` or `Skip until next version`. Elwood types that
+  choice's digit under the same checks as its own skip and resolves once Codex
+  shows its composer. `Update now` and other non-skip choices reject with
+  `invalid_dialog_answer` and write nothing; to update, answer at the terminal.
 - Claude guidance sent during a running turn now produces its `user_message`
   activity. Claude Code 2.1.332 fires the guidance's `UserPromptSubmit` with the
   running turn's prompt ID, which Elwood had treated as a duplicate. That

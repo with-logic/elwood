@@ -1,8 +1,7 @@
 /**
  * A Codex session's native dialogs: its workspace trust question and its update offer share
- * `listDialogs` and `dialog` events. `answerDialog` answers trust only; an update request ID
- * rejects with `dialog_not_found`, since hosts answer the offer at the terminal (PRD §5.13,
- * C-ATTN-07, C-ATTN-08, C-ATTN-12).
+ * `listDialogs`, `dialog` events, and `answerDialog`, which answers the offer only with a skip
+ * choice (PRD §5.13, C-ATTN-07, C-ATTN-08, C-ATTN-12, C-ATTN-13).
  */
 import type {
   ElwoodDialogAnswerOptions,
@@ -10,6 +9,7 @@ import type {
   ElwoodDialogRequest,
 } from "../../core/dialogs/types.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { CodexUpdateAnswers, type StartCodexUpdateAnswer } from "../update/answer.ts";
 import { CodexUpdateDialogs } from "../update/dialogs.ts";
 import { CodexWorkspaceTrustDialogs } from "../workspace-trust/dialogs.ts";
 
@@ -17,24 +17,32 @@ type DialogListener = (event: ElwoodDialogEvent) => unknown;
 type CodexSessionDialogsInput = ConstructorParameters<typeof CodexWorkspaceTrustDialogs>[0] & {
   /** The session's frame failure report, which update discovery uses (C-API-72). */
   readonly reportFailure: () => void;
+  /** The startup responder's host answer to the update offer on screen. */
+  readonly answerUpdate: StartCodexUpdateAnswer;
 };
 
 export class CodexSessionDialogs {
   readonly trust: CodexWorkspaceTrustDialogs;
   readonly update: CodexUpdateDialogs;
+  private readonly updateAnswers: CodexUpdateAnswers;
 
   constructor(input: CodexSessionDialogsInput) {
     this.trust = new CodexWorkspaceTrustDialogs(input);
     const { observeNotifications } = this.trust;
     this.update = new CodexUpdateDialogs({ ...input, observeNotifications });
+    this.updateAnswers = new CodexUpdateAnswers(input.answerUpdate);
   }
 
   async list(): Promise<readonly ElwoodDialogRequest[]> {
     const trust = await this.trust.discovery.list();
-    return [...trust, ...this.update.list()];
+    const update = this.update.currentRequest();
+    return update ? [...trust, update] : trust;
   }
 
+  /** The listed update request is answered here; any other ID is trust's to answer or refuse. */
   answerDialog(requestId: string, choiceId: string, options?: ElwoodDialogAnswerOptions) {
+    const update = this.update.currentRequest();
+    if (update?.id === requestId) return this.updateAnswers.answer(update, choiceId, options);
     return this.trust.answerDialog(requestId, choiceId, options);
   }
 

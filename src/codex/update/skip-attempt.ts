@@ -1,4 +1,4 @@
-/** Reconcile a bounded update attempt with its owning appearance (PRD §5.5, C-CODEX-12/27). */
+/** Reconcile a bounded update attempt with its owning appearance (PRD §5.5, §5.13, C-CODEX-12/27, C-ATTN-13). */
 import { runContained } from "../../core/contained.ts";
 import type { AutomationWriteResult } from "../../core/startup/barrier.ts";
 import type { StartupWriteCompletion } from "../../core/startup/write.ts";
@@ -6,7 +6,6 @@ import { trustGateVisible } from "../../core/trust/blocking.ts";
 import { writeCodexUpdateSkip } from "../update-prompt.ts";
 import { updateScreenBanner } from "./recognition.ts";
 import { codexDialogVisible, codexUnconfiguredComposerVisible } from "./repaint.ts";
-import { safeUpdateOption } from "./selection.ts";
 import type { UpdateSkipAttempt, UpdateSkipRequest } from "./types.ts";
 
 /**
@@ -116,7 +115,7 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
       written = true;
       answerIfCleared();
     },
-    (frame) => safeUpdateOption(frame, tracker.classify(frame).options),
+    (frame) => request.select(frame, tracker.classify(frame).options),
   ).then(
     (result) => {
       // Codex's repaint settles an attempt that owns it (C-CODEX-27).
@@ -145,6 +144,7 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
     settled: completion.promise,
     cancel: cancelAndReleaseRepaint,
     ownsRepaint: () => repaint === "owned",
+    keyWritten: () => written,
     observeFrame(frame: string, drawn: boolean): void {
       if (drawn) framesDrawn += 1;
       if (!written || repaint === "released") return;

@@ -65,9 +65,10 @@ export class CodexUpdateDialogs {
     this.input = input;
   }
 
-  list(): readonly ElwoodUpdateDialogRequest[] {
+  /** The listed request, once the current frame is read; C-ATTN-13 answers it. */
+  currentRequest(): ElwoodUpdateDialogRequest | undefined {
     this.reconcile();
-    return this.current ? [this.current.request] : [];
+    return this.current?.request;
   }
 
   /** Each frame: an update skip that starts here owns the offer until it settles. */

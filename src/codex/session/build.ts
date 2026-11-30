@@ -92,6 +92,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     write: send,
     isLive: () => session?.closing.signal.aborted === false,
     reportFailure: () => frameObserver.reportFailure(),
+    answerUpdate: (label) => promptResponder.updates.answer(label),
   });
   let observedExit: PtyExit | undefined;
   const terminalReplay = new TerminalReplayBuffer(record.elwoodSessionId);

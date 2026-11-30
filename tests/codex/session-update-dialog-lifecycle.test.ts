@@ -16,11 +16,8 @@ import {
   noSafeChoice,
   offer,
   openOnFakeTimers,
-  required,
   summary,
 } from "./update-dialog-fixture.ts";
-
-const down = "\u001b[B";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -125,23 +122,5 @@ test("C-ATTN-12 an offer with no safe choice is listed with nothing written, unt
       ["raised", request.id],
       ["closed", request.id, "unavailable"],
     ]);
-  });
-});
-
-test("C-ATTN-12 answerDialog does not answer an update request, and writes nothing", async () => {
-  const { session, pty, paintOffer } = await openOnFakeTimers();
-  await closing(session, async () => {
-    await paintOffer();
-    await session.sendKeys(down);
-    const request = await firstListed(session);
-    await expect(
-      session.answerDialog(request.id, required(request.choices[1], "the Skip choice").id),
-    ).rejects.toMatchObject({
-      code: "dialog_not_found",
-    });
-    // Past the first-key wait and every retry, only the caller's own key reached Codex.
-    await vi.advanceTimersByTimeAsync(firstKeyDelayMs + 5_000);
-    expect(pty.writes).toEqual([down]);
-    expect(await session.listDialogs()).toEqual([request]);
   });
 });
