@@ -2,9 +2,8 @@
  * Real Claude readiness across the turn that runs queued guidance (PRD §6.5, C-HOOK-24). Claude
  * queues guidance sent during a turn without tools and, at that turn's `Stop`, runs it at once
  * as a new turn with its own `Stop`. The session must stay `running` until that second `Stop`,
- * including while a caller's handler still screens the guidance past the first. The fake-PTY
- * conformance suite also checks guidance allowed before the first `Stop`. Guidance the handler
- * blocks never runs, so the first `Stop` marks the session ready.
+ * including while a caller's handler still screens the guidance past the first. Guidance the
+ * handler blocks never runs, so the first `Stop` marks the session ready.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -100,6 +99,23 @@ async function finalReady(session: ClaudeSessionApi, seen: Seen, stops: number):
   // A late, wrong `ready` or queued turn would land here.
   await sleep(3_000);
 }
+
+test(
+  "C-HOOK-24 real Claude stays running through the turn that runs queued guidance",
+  options,
+  async () => {
+    const { session, seen } = await turnWithGuidance();
+    try {
+      await finalReady(session, seen, 2);
+      assert.deepEqual(seen.guidanceAfterStops, [0], "the note queued behind the essay");
+      assert.equal(seen.stops, 2, "the essay and the queued turn each stop");
+      assert.deepEqual(seen.readyAfterStops, [2], "ready only after the queued turn's Stop");
+      assert.deepEqual(seen.warnings, []);
+    } finally {
+      await cleanup(session);
+    }
+  },
+);
 
 test("C-HOOK-24 real Claude blocked guidance holds no Stop", options, async () => {
   const block: Screen = async () => ({ decision: "block", reason: "Not now." });

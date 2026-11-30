@@ -55,17 +55,22 @@ export async function runningWithGuidance(handlers: GuidanceHandlers = {}) {
     await session.terminal.settled();
     await session.sendGuidance(prompt);
   };
-  await hook("InstructionsLoaded", {
-    file_path: "/tmp/CLAUDE.md",
-    memory_type: "Project",
-    load_reason: "session_start",
-  });
-  ptys[0]!.emitData(emptyComposer("claude"));
-  await session.terminal.settled();
-  await session.sendMessage("busy");
-  await submit("busy");
-  await guide("note");
-  return { session, hook, submit, stop, guide };
+  try {
+    await hook("InstructionsLoaded", {
+      file_path: "/tmp/CLAUDE.md",
+      memory_type: "Project",
+      load_reason: "session_start",
+    });
+    ptys[0]!.emitData(emptyComposer("claude"));
+    await session.terminal.settled();
+    await session.sendMessage("busy");
+    await submit("busy");
+    await guide("note");
+    return { session, hook, submit, stop, guide };
+  } catch (error) {
+    await session.teardown().catch(() => undefined);
+    throw error;
+  }
 }
 
 /** The full `queued_turn_unconfirmed` warning a session reports at the hang limit. */
