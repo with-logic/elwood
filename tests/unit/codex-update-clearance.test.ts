@@ -45,6 +45,7 @@ test.each([
   "synchronized",
   "pending",
 ])("C-CODEX-12 native %s composer controls update completion", async (state) => {
+  vi.useFakeTimers();
   const terminal = createHeadlessTerminal({ cols: 100, rows: 30 }, () => undefined);
   const clearance = liveCodexClearance(() => terminal);
   const table = codexScreenFactTableForTrustPolicy(false, clearance);
@@ -56,8 +57,13 @@ test.each([
     clearance,
     () => inputHeld,
   );
+  const paint = async (data: string) => {
+    const written = terminal.writeOutput(data);
+    await vi.advanceTimersByTimeAsync(0);
+    await written;
+  };
   try {
-    await terminal.writeOutput(update.replaceAll("\n", "\r\n"));
+    await paint(update.replaceAll("\n", "\r\n"));
     const read = () => terminal.snapshot().text;
     const write = vi.fn();
     const observe = () => {
@@ -75,10 +81,11 @@ test.each([
           : state === "synchronized"
             ? "\u001b[?2026h"
             : "";
-    await terminal.writeOutput(`\u001b[2J\u001b[H${codexTty(codexSmallComposer)}${suffix}`);
+    await paint(`\u001b[2J\u001b[H${codexTty(codexSmallComposer)}${suffix}`);
     const pending = state === "pending" ? terminal.writeOutput("\u001b[?25l") : undefined;
     if (state !== "unobserved-hidden") observe();
-    if (state === "unobserved-recovery") await terminal.writeOutput("\u001b[?25h");
+    if (state === "unobserved-recovery") await paint("\u001b[?25h");
+    await vi.runAllTimersAsync();
     await expect(result.outcomes[0]?.settled).resolves.toBe(
       state === "visible" ? "answered" : "cancelled",
     );

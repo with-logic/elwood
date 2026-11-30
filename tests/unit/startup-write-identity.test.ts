@@ -7,7 +7,7 @@
  * NEVER `HEAD` — once the branch carries an earlier round's fix, reverting only the call
  * sites leaves that protection in place and this passes for the wrong reason.
  */
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { codexUpdatePromptVisible } from "../../src/codex/update/recognition.ts";
 import {
   codexUpdateChoiceIdentity,
@@ -19,7 +19,10 @@ import {
 } from "../../src/codex/update-prompt.ts";
 import { numberedOptions } from "../../src/core/terminal-options.ts";
 
+afterEach(() => vi.useRealTimers());
+
 test("C-CODEX-12 only the dialog the attempt captured can take its key", async () => {
+  vi.useFakeTimers();
   const updateScreen = "Update available! 0.148.0 -> 0.149.1\n\u203a 1. Update now\n  2. Skip";
   const settleInto = async (replacement: string): Promise<number> => {
     const writes: string[] = [];
@@ -39,7 +42,9 @@ test("C-CODEX-12 only the dialog the attempt captured can take its key", async (
       (input: string) => void writes.push(input),
       () => frame,
     );
-    await writeCodexUpdateSkip("2", guarded, () => frame, codexUpdatePromptVisible);
+    const skip = writeCodexUpdateSkip("2", guarded, () => frame, codexUpdatePromptVisible);
+    await vi.runAllTimersAsync();
+    await skip;
     return writes.length;
   };
   // A LATER appearance of the same screen: different version pair, same option text.
@@ -59,10 +64,11 @@ test("C-CODEX-12 only the dialog the attempt captured can take its key", async (
   // The captured option number is simply gone from the settled frame.
   expect(await settleInto("Update available! 0.148.0 -> 0.149.1\n\u203a 1. Update now")).toBe(0);
   // The dialog the attempt actually captured still receives its key.
-  expect(await settleInto(updateScreen)).toBeGreaterThan(0);
+  expect(await settleInto(updateScreen)).toBe(1);
 });
 
 test("C-CODEX-12 the identity closure is what gates the settled frame", async () => {
+  vi.useFakeTimers();
   const updateScreen = "Update available! 0.148.0 -> 0.149.1\n\u203a 1. Update now\n  2. Skip";
   // Drive the barrier directly with the same per-write shape `writeCodexUpdateSkip`
   // builds, so each branch of the identity closure is exercised on its own terms.
@@ -73,7 +79,9 @@ test("C-CODEX-12 the identity closure is what gates the settled frame", async ()
     () => updateScreen,
   );
   // Disowned by the attempt's predicate: withheld even though the frame is unchanged.
-  expect(await guarded("2", () => false)).toBe("withheld");
+  const disowned = guarded("2", () => false);
+  await vi.runAllTimersAsync();
+  await expect(disowned).resolves.toBe("withheld");
   // Owned: the key stands.
   expect(await guarded("2", () => true)).toBe("written");
   // No per-write predicate at all: the option check alone applies.
