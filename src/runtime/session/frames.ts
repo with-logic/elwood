@@ -78,8 +78,10 @@ export function createSessionFrameObserver(
       state.inputBlocking,
     );
     readiness.unrecognizedStartup.classify(rendered.facts, state.inputBlocking, current);
+    const showStartupBlock =
+      readiness.unrecognizedStartup.blocking() && !rendered.facts.blocking_prompt_visible;
     const reading = attentionClearance(
-      readiness.unrecognizedStartup.blocking()
+      showStartupBlock
         ? withBlockingRule(rendered, `${observers.agent}-unrecognized-startup`)
         : rendered,
       current.text,

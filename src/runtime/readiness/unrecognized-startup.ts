@@ -25,8 +25,8 @@ export type UnrecognizedStartupWatch = {
   /** The first readiness: no frame is an unrecognized startup screen after it. */
   readonly end: () => void;
   /**
-   * Whether this frame is an unrecognized startup screen. A blank or incomplete frame is
-   * not, nor does it end a run.
+   * Updates the startup hold and reporting run, then returns whether this frame is
+   * unrecognized. A blank or incomplete frame neither starts nor ends a run.
    */
   readonly classify: (
     facts: ComposerReadyFacts,
@@ -100,8 +100,8 @@ export function createUnrecognizedStartupWatch(
   };
 }
 
-/** Without adapter evidence no frame is an unrecognized startup screen. */
 const doesNotBlock = () => false;
+/** Without adapter evidence no frame is an unrecognized startup screen. */
 export const noUnrecognizedStartup: Pick<
   UnrecognizedStartupWatch,
   "classify" | "blocking" | "report"
