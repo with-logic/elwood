@@ -12,6 +12,11 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A `send()` or `stream()` turn no longer counts output the host draws with
+  `terminal.writeOutput()` as the CLI's own output after Enter. Before, a host write
+  while the CLI's previous empty composer was still on screen could let the turn
+  complete before the CLI showed it was idle.
+
 - Claude `listModels` and `setModel` work again in panes down to about 12 rows.
   Claude 2.1.332 shows one or two items per window below about 22 rows, and both calls
   timed out there with the picker left open and queued input held. Below that, where
@@ -19,6 +24,7 @@ back each entry are listed in `prd/14-conformance.md`.
   `model_automation_failed`, but the failed operation now sends its own picker an
   Escape, releases queued input once the picker closes, and says the layout could not
   be parsed.
+
 - A `frame_observer_failed` warning for a frame Elwood observed while a session was
   still starting now reaches a `warning` listener attached once `startClaude()`,
   `startCodex()` or a resume returns, as other startup warnings do. Before, Elwood
