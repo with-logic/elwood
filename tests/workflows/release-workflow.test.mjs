@@ -72,6 +72,7 @@ test("the npm lookup runs before the build and the tag push", () => {
     "Verify package version matches the release tag",
     "Look up this version on npm",
     "Install dependencies",
+    "Verify the release commit's CI and build",
     "Build, typecheck, lint, line cap, unit and conformance tests",
     "Verify the packed tarball carries a runnable CLI",
     "Create tag",
@@ -82,7 +83,6 @@ test("the npm lookup runs before the build and the tag push", () => {
 
 for (const name of [
   "Install dependencies",
-  "Build, typecheck, lint, line cap, unit and conformance tests",
   "Verify the packed tarball carries a runnable CLI",
   "Publish to npm",
 ]) {
@@ -93,6 +93,23 @@ for (const name of [
     );
   });
 }
+
+test("reuses coverage only for a main push and runs the local gate for other releases", () => {
+  const main = publishStep("Verify the release commit's CI and build");
+  assert.match(
+    main,
+    /^ {8}if: steps\.npm_lookup\.outputs\.should_publish == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'$/mu,
+  );
+  assert.match(main, /RELEASE_COMMIT: \$\{\{ needs\.secret-scan\.outputs\.commit \}\}/u);
+  assert.match(main, /^ {10}node scripts\/wait-for-release-ci\.mjs\n {10}npm run build$/mu);
+
+  const direct = publishStep("Build, typecheck, lint, line cap, unit and conformance tests");
+  assert.match(
+    direct,
+    /^ {8}if: steps\.npm_lookup\.outputs\.should_publish == 'true' && \(github\.event_name != 'push' \|\| github\.ref != 'refs\/heads\/main'\)$/mu,
+  );
+  assert.match(direct, /^ {8}run: npm run check$/mu);
+});
 
 // A re-run with nothing left to publish still reuses the tag, so "Create tag"
 // carries no lookup gate: only the tag-push exclusion, with the implicit

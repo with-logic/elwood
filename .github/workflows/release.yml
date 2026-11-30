@@ -203,6 +203,10 @@ jobs:
     # reject other platforms at startup.
     runs-on: macos-latest
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v6
         with:
@@ -421,10 +425,19 @@ jobs:
         if: steps.npm_lookup.outputs.should_publish == 'true'
         run: npm ci
 
-      # Safety gate: never publish a build that cannot pass the full check.
-      # This also produces `dist/`, which the published tarball ships.
+      # A version bump already runs the complete CI suite on this source.
+      - name: Verify the release commit's CI and build
+        if: steps.npm_lookup.outputs.should_publish == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ needs.secret-scan.outputs.commit }}
+        run: |
+          node scripts/wait-for-release-ci.mjs
+          npm run build
+
+      # Tag pushes and manual runs can release a source without a main-push CI run.
       - name: Build, typecheck, lint, line cap, unit and conformance tests
-        if: steps.npm_lookup.outputs.should_publish == 'true'
+        if: steps.npm_lookup.outputs.should_publish == 'true' && (github.event_name != 'push' || github.ref != 'refs/heads/main')
         run: npm run check
 
       - name: Verify the packed tarball carries a runnable CLI
