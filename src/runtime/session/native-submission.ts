@@ -114,6 +114,7 @@ type IdleSession = Pick<
  * listeners before the PTY render observer classifies the frame (C-API-48). Only the CLI's
  * output after Enter is progress: a host render wakes the read but never supplies it. Unsubscribing
  * also cancels a delivery already queued.
+ * The resize repaint window uses the same delivery path (C-PTY-09).
  */
 export function nativeIdleSource(
   session: IdleSession,

@@ -30,7 +30,7 @@ async function offerSession(responder: ClaudeStartupPromptResponder) {
   const read = () => terminal.snapshot().text;
   return {
     terminal,
-    answer: () => answerClaudeFramePrompts(responder, terminal, read(), read),
+    answer: () => answerClaudeFramePrompts(responder, terminal, read(), read, true),
     escapes: () => keys.filter((key) => key === declineKey).length,
   };
 }

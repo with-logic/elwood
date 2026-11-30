@@ -7,6 +7,7 @@ import {
   type StartCodexOptions,
   startCodex,
 } from "../../src/index.ts";
+import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import {
   type CapturedFooter,
   codexFooterCaptures170,
@@ -32,6 +33,7 @@ async function startAt(
   resizeTo?: number,
   options: Pick<StartCodexOptions, "reasoningEffort"> = {},
   lateDelivery = false,
+  postResizeOutput?: string,
 ) {
   installFakes();
   const session = await startCodex({ ...options, cwd: tempDir(), initialSize: { cols, rows: 12 } });
@@ -65,7 +67,11 @@ async function startAt(
   if (!lateDelivery && resizeTo !== undefined) {
     await settle(0);
     await session.resize({ cols: resizeTo, rows: 12 });
+    if (postResizeOutput !== undefined) pty.emitData(postResizeOutput);
+    // No frame is settled until Codex's repaint has had time to land (C-PTY-09).
+    await vi.advanceTimersByTimeAsync(resizeRepaintMs);
   }
+  if (lateDelivery && resizeTo !== undefined) await vi.advanceTimersByTimeAsync(resizeRepaintMs);
   await settle(5_500);
   return { pty, warnings, statuses, reports, sent, settle };
 }
@@ -136,4 +142,23 @@ test("C-CODEX-26 C-ATTN-11 old-width output delivered after a resize supplies no
   expect(statuses).toEqual(["blocked"]);
   expect(reports).toContain("unrecognized_startup initial_ready_deadline");
   expect(pty.writes).toEqual([]);
+});
+
+test("C-PTY-09 C-CODEX-26 control-only bytes after resize cannot authorize startup input", async () => {
+  const capture = wrapped[0]!;
+  const { pty, statuses, settle, sent } = await startAt(
+    capture.cols * 2,
+    capture,
+    capture.cols,
+    {},
+    false,
+    "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h",
+  );
+  expect(statuses).toEqual(["blocked"]);
+  expect(pty.writes).toEqual([]);
+  pty.emitData(`\x1b[2J\x1b[H${codexTty(capture.rows.join("\n"))}`);
+  await settle(500);
+  await sent;
+  expect(statuses).toEqual(["blocked", "ready", "running"]);
+  expect(pty.writes).toEqual(["\x1b[200~queued prompt\x1b[201~", "\r"]);
 });

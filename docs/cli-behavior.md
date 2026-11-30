@@ -2385,6 +2385,44 @@ ended. One run before the §12A.2 exception failed as `blocked_prompt`. In the
 committed C-CLI-05 run without the exception, the `blocked` status came 20 ms
 after the prompt's `ready`, and the run failed the same way.
 
+### A resize cuts Claude's screen short until Claude repaints (2.1.332, 2026-11-26)
+
+Claude answers every resize in two writes, a drag's resizes too: it does not debounce
+them. About 1 ms after the resize, a 32-byte chunk re-enables mouse tracking
+(`\e[?1000h\e[?1002h\e[?1003h\e[?1006h`). Then, 8–12 ms after it, Claude clears the
+screen and repaints it, about 1.7 KB in three reads, with no synchronized output. In
+drags of 13 resizes 16 ms and 33 ms apart, every resize got its own repaint, the last
+within 27 ms of its resize (load average 20).
+
+Elwood has already resized its own terminal by then. When the resize takes rows away,
+that terminal drops the rows below the cursor, so the frame the mouse-tracking chunk
+renders is cut short. With the auto-mode offer up, the cursor sits on the menu's caret
+row: the frame keeps the offer's rule, title, copy and the menu down to the caret, but
+loses the other options and the key hint, so it is not the offer to Elwood. Its
+`❯ 1. Yes` row matches the composer marker instead. A 12-row shrink cut it short for
+8–11 ms, and that frame was settled each time (3 of 3, load average 20; 4 of 4 earlier,
+at 20–58). At load averages of 7–12, the repaint sometimes arrived before Elwood's frame
+callback had finished, which left the frame unsettled. Resizes that add rows, or take
+one row away at a time, left the offer whole. A drag that narrowed the session reflowed
+it, and cut it short once, for 5 ms, 14 ms after the last resize.
+
+That settled frame flipped a session blocked on the offer to `ready`, ended Elwood's
+decline before its first Esc, and handed a human's offer back to the decline, whose
+next Esc went into it. Now, for 300 ms after a resize that changes the size, and after
+the last resize of a drag, no frame is settled or classified (C-PTY-09). Without a
+resize, no Claude-initiated repaint showed Elwood a settled frame without the offer
+while it stayed up: two runs on the human's offer, each through the turn-end mount, the
+human's Down, eight caret moves 1 s apart, 15 s idle and ten keys 30 ms apart (load
+averages 24–35). Claude repainted nothing while idle.
+
+`tests/e2e/auto-mode-offer-resize-claude.e2e.ts` drags the session from 140x40 to 28,
+32, 28 and 30 rows, 100 ms apart. From the first chunk the drag brings, it holds
+Elwood's view of the CLI for 400 ms, as a loaded machine delays the repaint. Before
+this change, both of its tests failed: the human's offer went from `blocked` to
+`ready` and got Elwood's Esc, and Elwood's own decline ended on the cut-short frame
+and never sent one (load averages 30–61). With the change, both passed (load averages
+42–89).
+
 ### Claude queues a send made while user Stop hooks run (2.1.332, 2026-11-25)
 
 Without the offer, no `sendMessage` was lost. The probes sent a 6-line,

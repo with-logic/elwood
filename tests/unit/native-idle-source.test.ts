@@ -1,18 +1,19 @@
 /**
  * Native idle evidence reads a frame once the session has classified it. A render notifies
  * its listeners before the PTY render observer classifies the frame, so a read on the
- * notification itself would see the previous frame's blocking state (PRD §5.8, C-API-48).
+ * notification itself would see the previous frame's blocking state (PRD §5.8, C-API-48,
+ * C-PTY-09).
  */
 import { expect, test, vi } from "vitest";
 import { captureNativeIdle, registerNativeIdle } from "../../src/core/simple/native-idle.ts";
 import { nativeIdleSource } from "../../src/runtime/session/native-submission.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
-test("C-API-48 native idle reads a frame after the session classifies it", async () => {
+test("C-API-48 C-PTY-09 native idle reads a frame after the session classifies it", async () => {
   let inputBlocking = false;
   // The session's frame observer: a dialog on screen blocks input.
   const { terminal, emit } = setupTerminalPty((data) => {
-    inputBlocking = data.includes("dialog");
+    if (data !== undefined) inputBlocking = data.includes("dialog");
   });
   const session = {
     terminal,

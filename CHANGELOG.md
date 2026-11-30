@@ -12,6 +12,20 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A `resize` while Claude's auto-mode setup offer shows no longer flips the session
+  from `blocked` to `ready`, sends Elwood's Esc into an offer the human has taken, or
+  ends Elwood's own decline of it. A resize that takes rows away cut the offer short in
+  Elwood's terminal until Claude repainted, and on a loaded machine Elwood read that
+  frame as the offer gone. For 300 ms after a resize that changes the size, or after
+  the last resize of a drag, no frame counts as settled and the session classifies
+  none. So `terminal.settled()`, frame-derived status changes and queued input wait up to that long
+  after a resize, in Claude and Codex sessions alike. When the wait ends, Elwood reads
+  the screen again without a `terminal:data` event, so a session whose CLI went idle
+  inside the wait still reaches `ready` or `blocked` and still ends its turn. That read
+  is not output from the CLI, so Elwood never retypes a trust answer or an update skip
+  because of it. The repaint wait breaks a resumed session's run of quiet frames,
+  so hidden replay frames cannot release suppression and produce a phantom turn.
+
 - Codex model listings and configuration restores recognize TOML escapes in
   quoted config keys and model IDs. Readiness applies the same decoding to a
   reasoning effort set in a config file.

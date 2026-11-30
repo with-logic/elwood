@@ -1,5 +1,5 @@
 /** Human-to-automation attention handoff preserves work and labels (C-ATTN-02/03). */
-import { expect, test, vi } from "vitest";
+import { afterAll, expect, test, vi } from "vitest";
 import {
   claudeScreenFactTableForTrustPolicy,
   claudeTrustClearance,
@@ -9,11 +9,16 @@ import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { SessionStatusEngine } from "../../src/runtime/status-evidence.ts";
+import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 
 import { claudeComposer } from "../fixtures/trust-composer.ts";
 
 const approval = "Do you want to create elwood.txt?\n❯ 1. Yes\n  3. No\nEsc to cancel";
 const working = "❯ \n  ⏵⏵ bypass permissions on · esc to interrupt";
+
+/** The fake sessions' terminal: never written or resized, so no frame waits on a repaint. */
+const terminal = createHeadlessTerminal({ cols: 80, rows: 24 }, () => {});
+afterAll(() => terminal.dispose());
 
 function harness(started = true) {
   const ready = vi.fn();
@@ -30,6 +35,7 @@ function harness(started = true) {
   if (started) engine.submit("initial_ready");
   ready.mockClear();
   const active = {
+    terminal,
     closing: new AbortController(),
     inputBlocking: false,
     automationInputBlocking: false,

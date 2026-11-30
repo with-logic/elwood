@@ -122,13 +122,20 @@ export async function buildClaudeSession(
   );
   let latestRenderedText = "";
   const loginExpiring = new LoginExpiringWatcher();
-  const terminal = attachPtyTerminal(startupSize, pty, (data, renderedTerminal) => {
+  const terminal = attachPtyTerminal(startupSize, pty, (data, renderedTerminal, freshPaint) => {
     dialogs.discovery.recordConfirmation(); // A ready listener can clear the native frame.
-    terminalReplay.push(data);
+    // No data: a resize's repaint wait ended, so the frame is read again (C-PTY-09).
+    if (data !== undefined) terminalReplay.push(data);
     const snapshot = readiness.observeStartupFrame(renderedTerminal);
     latestRenderedText = snapshot.text;
     const read = () => latestRenderedText;
-    const autos = answerClaudeFramePrompts(promptResponder, renderedTerminal, snapshot.text, read);
+    const autos = answerClaudeFramePrompts(
+      promptResponder,
+      renderedTerminal,
+      snapshot.text,
+      read,
+      freshPaint,
+    );
     dialogs.reconcile();
     emitSettledStartupOutcomes(emitter, "claude", elwoodSessionId, autos, {
       emitWarnings: (warnings) => warnGate.emitWarnings(warnings),
@@ -136,7 +143,7 @@ export async function buildClaudeSession(
     frameObserver.observe({ text: snapshot.text, title: renderedTerminal.title });
     warnGate.emitWarnings(loginExpiring.observeFrame(snapshot, elwoodSessionId, renderedTerminal));
     session?.noteLoginExpiry(snapshot.text);
-    emitter.emit("terminal:data", { elwoodSessionId, data });
+    if (data !== undefined) emitter.emit("terminal:data", { elwoodSessionId, data });
   });
   session = new ClaudeSessionImpl(
     record,

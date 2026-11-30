@@ -1,5 +1,6 @@
 /** Question waits react only to rendering, resize, or cancellation and remove subscriptions (PRD §4). */
 import { afterEach, expect, test, vi } from "vitest";
+import { resizeRepaintMs } from "../../../src/terminal/resize-repaint.ts";
 import { disposeInputHarnesses, inputHarness as setup } from "./input-helpers.ts";
 
 afterEach(async () => {
@@ -40,6 +41,10 @@ test("an idle wait performs no repeated frame checks and wakes on resize", async
   await vi.advanceTimersByTimeAsync(1_000);
   expect(checks).toBe(1);
   h.terminal.resize({ cols: 141, rows: 45 });
+  // The resized frame is checked once the CLI's repaint has had time to land (C-PTY-09).
+  await vi.advanceTimersByTimeAsync(resizeRepaintMs - 1);
+  expect(checks).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
   await pending;
   expect(checks).toBe(2);
   expect(disposals).toHaveLength(1);

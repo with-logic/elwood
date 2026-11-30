@@ -78,12 +78,3 @@ export async function abortableDelay(ms: number, signal: AbortSignal): Promise<v
 export function pollDelay(signal: AbortSignal): Promise<void> {
   return abortableDelay(pollMs, signal);
 }
-
-/**
- * Hold until the session is not `blocked`, so a login keystroke never lands in a
- * blocking dialog (confirming its highlighted option) — dialog safety (C-API-43).
- * Aborts via the raced signal on timeout/close.
- */
-export async function holdWhileBlocked(blocked: () => boolean, signal: AbortSignal): Promise<void> {
-  while (blocked()) await pollDelay(signal);
-}

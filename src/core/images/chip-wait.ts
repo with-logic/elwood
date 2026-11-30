@@ -9,15 +9,16 @@
  */
 
 import { elwoodError } from "../errors.ts";
-import { type InputTerminal, writeUnsafe } from "../input/abort.ts";
+import { type InputTerminal, resizeWriteGuard, writeUnsafe } from "../input/abort.ts";
 import { stageComposer } from "../input/composer-cleanup.ts";
 import { unsafeWriteRetryMs } from "../input/constants.ts";
 
 /** The terminal surface an attach needs: send bytes and read the rendered screen. */
-export type AttachTerminal = Required<Pick<InputTerminal, "settled" | "renderFailed">> & {
-  sendInput(data: string): void | Promise<void>;
-  snapshot(): { readonly text: string };
-};
+export type AttachTerminal = Required<Pick<InputTerminal, "settled" | "renderFailed">> &
+  Pick<InputTerminal, "xterm"> & {
+    sendInput(data: string): void | Promise<void>;
+    snapshot(): { readonly text: string };
+  };
 
 /** True while a blocking human-decision dialog is on screen (C-API-37 safety). */
 export type BlockedGuard = () => boolean;
@@ -34,11 +35,15 @@ export async function sendObservedImage(
   blocked: BlockedGuard | undefined,
   signal: AbortSignal,
 ): Promise<number> {
-  await waitUntilAttachSafe(terminal, blocked, signal);
-  const before = imageChipCount(terminal.snapshot().text);
-  stageComposer(terminal);
-  await terminal.sendInput(data);
-  return before;
+  for (;;) {
+    const sameResize = resizeWriteGuard(terminal);
+    await waitUntilAttachSafe(terminal, blocked, signal);
+    const before = imageChipCount(terminal.snapshot().text);
+    if (!sameResize()) continue;
+    stageComposer(terminal);
+    await terminal.sendInput(data);
+    return before;
+  }
 }
 
 /**

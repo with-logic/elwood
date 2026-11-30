@@ -1,5 +1,5 @@
 /** Update settlement captures the native edge before queued input repaints (C-CODEX-12/17). */
-import { afterEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 import {
   codexComposerClearance,
   codexReadinessEvidence,
@@ -13,11 +13,15 @@ import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { SessionStatusEngine } from "../../src/runtime/status-evidence.ts";
+import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { codexSmallComposer } from "../fixtures/trust-composer.ts";
 import { noStartupScreens } from "../helpers/startup-screens.ts";
 
 const update = "Update available! 0.153.3 -> 0.153.4\n1. Update now\n2. Skip";
 afterEach(() => vi.useRealTimers());
+/** The fake sessions' terminal: never written or resized, so no frame waits on a repaint. */
+const terminal = createHeadlessTerminal({ cols: 80, rows: 24 }, () => {});
+afterAll(() => terminal.dispose());
 
 function fixture(write: () => TrustWriteResult | Promise<AutomationWriteResult>) {
   vi.useFakeTimers();
@@ -32,6 +36,7 @@ function fixture(write: () => TrustWriteResult | Promise<AutomationWriteResult>)
     cleanup() {},
   });
   const active = {
+    terminal,
     closing: new AbortController(),
     inputBlocking: false,
     automationInputBlocking: false,

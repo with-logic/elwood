@@ -76,6 +76,19 @@ describe("C-TURN-03 resume settling through a CLI-announced load", () => {
     expect(watcher.observe(at(replayed))).toBe("ended");
   });
 
+  test("C-PTY-09 a hidden repaint invalidates a quiet frame seen before arming", () => {
+    const watcher = new TurnStateWatcher();
+    expect(edges(watcher, [at(loading), at(replayed, spinner), at(replayed)])).toEqual(
+      repeat(3, undefined),
+    );
+    watcher.interruptReplayQuietRun();
+    watcher.arm(true);
+    expect(watcher.observe(at(replayed, spinner))).toBeUndefined();
+    // The load is still known. A fresh quiet composer can prove the replay is over.
+    expect(watcher.observe(at(replayed))).toBeUndefined();
+    expect(watcher.observe(at(replayed, spinner))).toBe("started");
+  });
+
   test("work seen before arming without a placeholder keeps the full quiet streak", () => {
     const watcher = new TurnStateWatcher();
     expect(watcher.observe(at(replayed, spinner))).toBeUndefined();

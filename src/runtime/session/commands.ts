@@ -9,7 +9,7 @@
 
 import { compactCommand, sessionCompact } from "../../core/compact.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
-import { holdWhileUnsafe, type ObservedTerminal } from "../../core/input/abort.ts";
+import { type ObservedTerminal, writeWhenSafe } from "../../core/input/abort.ts";
 import { ignoreInputFailure } from "../../core/input/index.ts";
 import { interruptKey, sessionInterrupt } from "../../core/interrupt.ts";
 import {
@@ -110,11 +110,10 @@ export class CommandSurface {
       // is revoked (session shutdown). Waiting only on `pending` would leave the hold and
       // the write running against a dying PTY after the slot was taken away.
       const live = AbortSignal.any([pending.signal, closed]);
-      await holdWhileUnsafe(terminal, { blocked }, live);
-      if (live.aborted) return;
-      if (this.deps.picker().activeDialog(terminal.snapshot().text, anyDialog) !== undefined)
-        return;
-      await terminal.sendInput("\r");
+      await writeWhenSafe(terminal, { blocked }, live, () => {
+        if (this.deps.picker().activeDialog(terminal.snapshot().text, anyDialog) === undefined)
+          return terminal.sendInput("\r");
+      });
     };
     const nudge = () =>
       ignoreInputFailure(this.deps.controlQueue.runExclusive("compact", enter, cancel));

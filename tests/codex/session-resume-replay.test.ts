@@ -7,9 +7,11 @@
  * completion, so the replay ends in "Conversation interrupted".
  */
 import { readFileSync } from "node:fs";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
 import { resumeCodex, startCodex } from "../../src/index.ts";
+import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
+import { codexIdle } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
@@ -28,10 +30,7 @@ function capturedChunks(name: string): readonly string[] {
   });
 }
 
-test.each([
-  "completed-turn",
-  "uncommitted-turn",
-])("C-TURN-03 a replayed Codex 0.164.0 resume (%s) emits no status after ready", async (name) => {
+async function resume() {
   installFakes();
   const cwd = tempDir();
   const original = await startCodex({ cwd });
@@ -46,7 +45,14 @@ test.each([
   } finally {
     await original.stop();
   }
-  const session = await resumeCodex({ cwd, elwoodSessionId: original.elwoodSessionId });
+  return resumeCodex({ cwd, elwoodSessionId: original.elwoodSessionId });
+}
+
+test.each([
+  "completed-turn",
+  "uncommitted-turn",
+])("C-TURN-03 a replayed Codex 0.164.0 resume (%s) emits no status after ready", async (name) => {
+  const session = await resume();
   const statuses: string[] = [];
   session.on("status", (event) => statuses.push(event.status));
   try {
@@ -58,6 +64,51 @@ test.each([
     expect(statuses).toEqual(["ready"]);
     expect(session.terminal.snapshot().text).not.toContain("Resuming session…");
   } finally {
+    await session.stop();
+  }
+});
+
+test.each([
+  { output: "no output", paintsDuringResize: false },
+  { output: "a hidden working frame", paintsDuringResize: true },
+])("C-PTY-09 C-TURN-03 a resize with $output interrupts the resume quiet run", async ({
+  paintsDuringResize,
+}) => {
+  const session = await resume();
+  const pty = ptys[1]!;
+  const working = "\u001b[2J\u001b[H• Working (3s • esc to interrupt)\r\n› ";
+  const paint = async (frame: string) => {
+    pty.emitData(frame);
+    await session.terminal.settled();
+  };
+  try {
+    await paint(codexIdle);
+    await expect.poll(() => session.status).toBe("ready");
+    // Four more quiet frames are one short of releasing replay suppression.
+    for (let frame = 0; frame < 4; frame++) await paint(codexIdle);
+
+    vi.useFakeTimers();
+    await session.resize({
+      cols: session.terminal.size.cols + 10,
+      rows: session.terminal.size.rows,
+    });
+    if (paintsDuringResize) {
+      pty.emitData(working);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(session.terminal.snapshot().text).toContain("esc to interrupt");
+      pty.emitData(codexIdle);
+    }
+    await vi.advanceTimersByTimeAsync(resizeRepaintMs);
+    vi.useRealTimers();
+
+    // The resize wake reads the quiet frame, but the remaining replay is still suppressed.
+    await paint(working);
+    expect(session.status).toBe("ready");
+    for (let frame = 0; frame < 5; frame++) await paint(codexIdle);
+    await paint(working);
+    expect(session.status).toBe("running");
+  } finally {
+    vi.useRealTimers();
     await session.stop();
   }
 });

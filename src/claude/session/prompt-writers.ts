@@ -12,7 +12,7 @@ import {
 } from "../../core/startup/barrier.ts";
 import type { SettledStartupOutcome } from "../../core/startup/write.ts";
 import { withAutomatedInput } from "../../runtime/session/session-input.ts";
-import { settledLiveSnapshot } from "../../terminal/cursor.ts";
+import { repaintGeneration, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
 import {
@@ -50,6 +50,7 @@ export function answerClaudeFramePrompts(
   terminal: ElwoodTerminal,
   frameText: string,
   read: () => string,
+  freshPaint: boolean,
 ): readonly SettledStartupOutcome<"claude">[] {
   const send = (input: string) => withAutomatedInput(terminal, () => terminal.sendInput(input));
   const guarded = guardedClaudeAutomationWrite(
@@ -60,5 +61,8 @@ export function answerClaudeFramePrompts(
     responder.closingSignal,
   );
   const readSettled = () => settledLiveSnapshot(terminal)?.text;
-  return responder.handle(frameText, send, read, guarded, readSettled);
+  return responder.handle(frameText, send, read, guarded, readSettled, {
+    drawn: freshPaint,
+    resizeGeneration: repaintGeneration(terminal),
+  });
 }

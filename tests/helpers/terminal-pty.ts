@@ -1,9 +1,10 @@
 /** Supply PTY bytes to the real terminal renderer in tests (PRD §13 test seams). */
 import type { PtyProcess } from "../../src/pty/types.ts";
-import { attachPtyTerminal, type ElwoodTerminal } from "../../src/terminal/headless.ts";
+import { attachPtyTerminal } from "../../src/terminal/headless.ts";
+import type { PtyRenderObserver } from "../../src/terminal/render-cursor.ts";
 
 export function setupTerminalPty(
-  onRendered: (data: string, terminal: ElwoodTerminal) => void = () => {},
+  onRendered: PtyRenderObserver = () => {},
   write: PtyProcess["write"] = () => {},
 ) {
   let emit = (_data: string) => {};

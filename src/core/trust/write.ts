@@ -117,10 +117,7 @@ export class TrustAttempt {
     return this.completion();
   }
 
-  /**
-   * `view`'s choice settled, or the wait for the next read: false once aborted. Not async,
-   * so a rejected write reaches `run` in as few turns as a direct `send` would.
-   */
+  /** Wait for the next read, or return the outcome. A rejected write reaches `run` directly. */
   private answer(
     write: (input: string) => TrustWriteResult,
     view: TrustView,
@@ -132,8 +129,11 @@ export class TrustAttempt {
   }
 
   private stepFor(option: SelectableOption): TrustStep | undefined {
+    if (this.phase.writeEvidence === "reread") return undefined;
     const retry = option.style === "numbered" && this.phase.confirmationWriteAttempted;
-    return retry ? this.numberedRetry(option, this.phase.renderedSinceWrite) : trustStep(option);
+    return retry
+      ? this.numberedRetry(option, this.phase.writeEvidence === "drawn")
+      : trustStep(option);
   }
 
   /**
@@ -169,7 +169,7 @@ export class TrustAttempt {
   ): Promise<boolean> {
     if (Date.now() >= this.retryAt || step.keys !== this.previousKeys) {
       if (this.controller.signal.aborted) return false;
-      this.phase.renderedSinceWrite = false;
+      this.phase.writeEvidence = "awaiting_draw";
       this.phase.confirmationWriteAttempted ||= step.confirm;
       const result = write(step.keys);
       // A void writer has already fulfilled before an observer can replace the frame.

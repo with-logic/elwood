@@ -4,7 +4,13 @@ import { runContained } from "../contained.ts";
 import type { TrustClearance } from "./clearance.ts";
 import { GateDeadline, gateBudgetMs } from "./deadline.ts";
 import type { TrustPromptId, TrustPromptIdFor } from "./prompts.ts";
-import type { Episode, TrustHooks, TrustPromptResult, TrustWriteResult } from "./types.ts";
+import type {
+  Episode,
+  TrustFrameEvidence,
+  TrustHooks,
+  TrustPromptResult,
+  TrustWriteResult,
+} from "./types.ts";
 import { attempted, leaveFrame, newEpisode, noteFrame } from "./types.ts";
 import { choiceIdentity, readTrustView, type TrustView, trustView } from "./view.ts";
 import { TrustAttempt } from "./write.ts";
@@ -20,7 +26,6 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   private readonly agent: A;
   private readonly autotrust: boolean;
   private readonly hooks: TrustHooks;
-  /** The ADAPTER's clearance grammar; the coordinator never encodes a CLI's layout. */
   private readonly clearance: TrustClearance;
   constructor(agent: A, clearance: TrustClearance, autotrust = false, hooks: TrustHooks = {}) {
     this.agent = agent;
@@ -42,21 +47,19 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     const id = needsHuman ? episode.candidate.spec.id : this.humanPrompt;
     return id as TrustPromptIdFor<A> | undefined;
   }
-  /** Read the latest settled frame; undefined during pending/synchronized/failed rendering
-   * holds input until the deadline. Omit the reader only for static/legacy numbered writes.
-   * No retry counts a frame read again (`drawn: false`, see `noteFrame`). */
+  /** `readFrame` returns current settled text, or undefined while live evidence is unavailable. */
   handle(
     frame: string,
     write: (input: string) => TrustWriteResult,
     readFrame?: () => string | undefined,
-    { drawn = true }: { readonly drawn?: boolean } = {},
+    evidence: TrustFrameEvidence = {},
   ): TrustPromptResult<A> {
     if (this.disposed) return undefined;
     const priorIdentity = this.episode?.lastIdentity;
     const view = trustView(frame, this.agent, this.clearance);
     this.observe(view);
     if (this.hooks.claimCallerOwnership?.(view)) this.callerInput();
-    if (this.episode !== undefined) noteFrame(this.episode, drawn);
+    if (this.episode !== undefined) noteFrame(this.episode, evidence);
     const episode = this.episode;
     if (view.kind !== "candidate" || episode === undefined || view.key !== episode.candidate.key)
       return undefined;
@@ -128,10 +131,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     );
     return attempted(view.spec.id as TrustPromptIdFor<A>, view.option!, settled);
   }
-  /**
-   * Raw caller input owns the gate on screen: its attempt is cancelled before the caller's
-   * keys are written, and automation writes nothing more to that gate (C-TRUST-01).
-   */
+  /** Raw caller input revokes automation for this gate before its keys are written. */
   callerInput(): void {
     if (this.episode === undefined) return;
     this.episode.callerOwned = true;
@@ -151,16 +151,13 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       return;
     }
     if (view.kind === "unknown") {
-      // Unknown/partial replacements retain human ownership until verified clearance.
       if (this.episode) {
         leaveFrame(this.episode, view.gate === true);
-        // No human can act on a gate that left the frame; its budget waits for its return.
         this.deadline.pause();
       }
       return;
     }
     if (!(this.autotrust || view.spec.answerPolicy === "always")) {
-      // Retire the old episode, then synchronously transfer human ownership to this gate.
       this.release(view.valid);
       this.humanPrompt = view.spec.id;
       return;
@@ -172,7 +169,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     }
     const blocked = this.blockedPrompt !== undefined;
     this.release(view.valid);
-    // A cleared-and-reappeared class cannot inherit an old pending success.
+    // A gate that reappears must not inherit an earlier attempt's pending success.
     for (const attempt of this.attempts) {
       if (attempt.candidate.spec.id === view.spec.id) attempt.cancel();
     }

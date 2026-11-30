@@ -15,7 +15,12 @@ import { assertStartupThenRelease, createStartupBuffer } from "../../runtime/sta
 import { cleanupStartupResources, guardStartupRegion } from "../../runtime/startup/cleanup.ts";
 import { secureMkdir } from "../../state/files.ts";
 import { writeSessionRecord } from "../../state/store.ts";
-import { cachedLiveSnapshot, settledLiveSnapshot } from "../../terminal/cursor.ts";
+import {
+  cachedLiveSnapshot,
+  ptyDrawnCols,
+  repaintGeneration,
+  settledLiveSnapshot,
+} from "../../terminal/cursor.ts";
 import { attachPtyTerminal } from "../../terminal/headless.ts";
 import { spawnCodexPty } from "../pty.ts";
 import { liveCodexClearance } from "../screen/live-clearance.ts";
@@ -119,24 +124,23 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   const terminal = attachPtyTerminal(
     options.initialSize ?? defaultTerminalSize,
     pty,
-    (data, rendered) => {
-      // A ready listener can write raw keys, which would revoke an unrecorded answer.
+    (data, rendered, freshPaint) => {
       dialogs.trust.recordConfirmation();
-      terminalReplay.push(data);
-      const { text, cols } = readiness.observeStartupFrame(rendered);
-      const frame = { text, cols, title: rendered.title };
+      if (data !== undefined) terminalReplay.push(data);
+      const { text } = readiness.observeStartupFrame(rendered);
+      const frame = { text, cols: ptyDrawnCols(rendered), title: rendered.title };
       const read = () => cachedLiveSnapshot(rendered).text;
       const { closingSignal } = promptResponder;
-      // Made per frame: an update skip's first-key wait counts from the frame it starts on.
       const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
       const trustRead = () => settledLiveSnapshot(rendered)?.text;
-      const result = promptResponder.handle(frame.text, send, read, guard, trustRead);
+      const paint = { drawn: freshPaint, resizeGeneration: repaintGeneration(rendered) };
+      const result = promptResponder.handle(frame.text, send, read, guard, trustRead, paint);
       warnGate.emitWarnings(result.warnings);
       emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);
       dialogs.trust.reconcileAfter(() => frameObserver.observe(frame));
       dialogs.update.observe(result.outcomes);
       emitUpdateAttention(emitter, record.elwoodSessionId, result.updateGeneration);
-      emitter.emit("terminal:data", { elwoodSessionId: record.elwoodSessionId, data });
+      if (data !== undefined) emitter.emit("terminal:data", { elwoodSessionId, data });
     },
   );
   const callerInput = reportCallerInput(terminal, () => promptResponder.endStartup(), resumed);

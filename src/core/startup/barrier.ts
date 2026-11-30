@@ -21,7 +21,7 @@
  */
 
 import type { ElwoodAgentKind } from "../activity/index.ts";
-import { type InputTerminal, writeUnsafe } from "../input/abort.ts";
+import { type InputTerminal, resizeWriteGuard, writeUnsafe } from "../input/abort.ts";
 import { trustGateVisible } from "../trust/blocking.ts";
 
 /** What a non-trust automation write returns; void writers settle immediately. */
@@ -56,7 +56,11 @@ export function guardedNonTrustAutomationWrite(
     // `writeUnsafe` awaits `terminal.settled()`, so the frame read next reflects every
     // byte received before this write was requested. It fails closed when observation
     // exceeds its budget or a render has failed (C-API-56).
-    if (await writeUnsafe(terminal, undefined, signal)) return "withheld";
+    let sameResize: () => boolean;
+    do {
+      sameResize = resizeWriteGuard(terminal);
+      if (await writeUnsafe(terminal, undefined, signal)) return "withheld";
+    } while (!sameResize());
     if (cancelled()) return "withheld";
     const frame = readFrame();
     if (trustGateVisible(frame, agent)) return "withheld";
@@ -64,6 +68,7 @@ export function guardedNonTrustAutomationWrite(
     // A caller may also pass a predicate CAPTURED for this single write, so a later
     // attempt mutating shared state cannot validate an older key (#42 round 3).
     if (perWrite !== undefined && !perWrite(frame)) return "withheld";
+    if (!sameResize()) return "withheld";
     await write(input);
     return "written";
   };

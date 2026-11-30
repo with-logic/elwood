@@ -1,5 +1,5 @@
 /** Shared native observation/retry engine with background or awaited ownership (PRD §5.3). */
-import { type InputTerminal, throwIfInputAborted, writeUnsafe } from "./abort.ts";
+import { type InputTerminal, resizeWriteGuard, throwIfInputAborted, writeUnsafe } from "./abort.ts";
 import type { EmptyComposerObserver } from "./clear-ack.ts";
 import { pasteNudgeAttempts, pasteObservationLimit } from "./constants.ts";
 import type { PasteGuard } from "./index.ts";
@@ -70,6 +70,7 @@ export function preparePasteNudges(
     return "pending";
   };
   const observe = async (awaitInputConsumption: boolean): Promise<Observation> => {
+    const sameResize = resizeWriteGuard(terminal);
     const unsafe = await writeUnsafe(terminal, guard, signal, awaitInputConsumption);
     if (signal?.aborted) return "cancelled";
     // Hook evidence stops retries, but cannot itself release an awaited image draft.
@@ -81,7 +82,7 @@ export function preparePasteNudges(
     if (recoveryRevoked) return "revoked";
     const fresh = checks.rendered(awaitInputConsumption);
     if (!(fresh && staged())) return guard.emptyFrame ? "pending" : "legacy_done";
-    return retry(awaitInputConsumption);
+    return sameResize() ? retry(awaitInputConsumption) : "pending";
   };
   const schedule = () => {
     const timer = setTimeout(nudge, delayMs);

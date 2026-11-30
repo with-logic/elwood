@@ -2,6 +2,7 @@
 import type { Terminal } from "@xterm/headless";
 import type { ElwoodTerminal, TerminalSnapshot } from "./headless.ts";
 import { type RenderSource, renderCursorOf } from "./render-cursor.ts";
+import type { ResizeRepaint } from "./resize-repaint.ts";
 import { terminalSnapshot } from "./snapshot.ts";
 
 export function settledCursorVisible(terminal: Terminal): boolean {
@@ -49,6 +50,24 @@ function renderIsSettled(terminal: ElwoodTerminal): boolean {
     renderCursorOf(terminal.xterm)?.settled === true &&
     !terminal.xterm.modes.synchronizedOutputMode
   );
+}
+
+/**
+ * Until the CLI's repaint after Elwood's own resize has had time to land, the frame can be cut
+ * short (C-PTY-09). The window's close re-renders through the PTY render observer.
+ */
+export function repaintPending(terminal: ElwoodTerminal): boolean {
+  return renderCursorOf(terminal.xterm)?.repaint.pending === true;
+}
+
+/** Changed sizes since the CLI painted, for readers that retain evidence across frames. */
+export function repaintGeneration(terminal: ElwoodTerminal): number {
+  return renderCursorOf(terminal.xterm)?.repaint.generation ?? 0;
+}
+
+/** Render observation takes its clock from the underlying terminal, including wrapped views. */
+export function repaintClock(xterm?: Terminal): ResizeRepaint | undefined {
+  return xterm === undefined ? undefined : renderCursorOf(xterm)?.repaint;
 }
 
 /**

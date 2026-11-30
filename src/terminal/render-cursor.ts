@@ -1,11 +1,13 @@
 /**
- * Tracks one headless terminal's renders: what has been received, queued and drawn, the
- * cursor mode the parsed output set, the width the CLI last drew at, and the frame cached for
- * the current render. Implements PRD §4.1, C-TRUST-01 and C-CODEX-26.
+ * Tracks received, queued and drawn renders, cursor mode, cached frames and post-resize repaint.
+ * Implements PRD §4.1, §5.3, C-TRUST-01, C-CODEX-26 and C-PTY-09.
  */
 import type { Terminal } from "@xterm/headless";
-import type { TerminalSnapshot } from "./headless.ts";
+import { runContained } from "../core/contained.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "./headless.ts";
+import type { PtyOutput } from "./pty-output.ts";
 import { NativeRenderEvidence, trackRenderMutations } from "./render-mutations.ts";
+import { ResizeRepaint } from "./resize-repaint.ts";
 
 const tracked = new WeakMap<Terminal, RenderCursor>();
 export type RenderSource = "any" | "pty";
@@ -15,6 +17,12 @@ type RenderedOutput = {
   readonly arrival: number;
   readonly drawnCols: number | undefined;
 };
+/** PTY bytes with current paint evidence, or a reread when the resize wait ends (C-PTY-09). */
+export type PtyRenderObserver = (
+  data: string | undefined,
+  terminal: ElwoodTerminal,
+  freshPaint: boolean,
+) => void;
 /** DECTCEM: `CSI ? 25 h` shows the cursor and `CSI ? 25 l` hides it. */
 const cursorVisibilityMode = 25;
 
@@ -26,6 +34,9 @@ export function renderCursorOf(terminal: Terminal): RenderCursor | undefined {
 export class RenderCursor {
   private readonly listeners = new Set<() => void>();
   readonly nativeEvidence = new NativeRenderEvidence();
+  readonly repaint: ResizeRepaint;
+  /** Reads the screen at the repaint window's end, after the render listeners, with no new output. */
+  ptyRenderObserver: (() => void) | undefined;
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
@@ -42,15 +53,21 @@ export class RenderCursor {
   private visible = true;
   private readonly handlers: readonly { dispose(): void }[];
   private readonly terminal: Terminal;
-  private readonly hasStagedOutput: () => boolean;
+  private readonly ptyOutput: () => PtyOutput | undefined;
   private cachedFrame: CachedFrame | undefined;
 
-  constructor(terminal: Terminal, hasStagedOutput: () => boolean) {
+  constructor(terminal: Terminal, ptyOutput: () => PtyOutput | undefined) {
     this.terminal = terminal;
-    this.hasStagedOutput = hasStagedOutput;
+    this.ptyOutput = ptyOutput;
     this.drawnCols = terminal.cols; // the CLI draws its first frame at the width it starts at
     this.receiptCols = terminal.cols;
     tracked.set(terminal, this);
+    // The window's close travels a render's path: what waits on a settled frame reads again.
+    this.repaint = new ResizeRepaint(() => {
+      // The wake has no render promise to contain notification errors.
+      for (const listener of this.listeners) runContained(listener);
+      runContained(() => this.ptyRenderObserver?.());
+    });
     const reset = () => {
       this.visible = true;
       return false;
@@ -74,17 +91,20 @@ export class RenderCursor {
           this.previousCols = currentCols;
           currentCols = cols;
         }
-        // Reflow can add apparent padding to clipped rows. A later PTY batch may
-        // repaint only part of the viewport. After output arrives, a size change
-        // may require handling the current startup dialog through the terminal.
-        // A new session can establish native evidence again.
-        if (this.arrivals > 0) this.nativeEvidence.invalidate();
+        // Host output cannot establish native repaint evidence. A standalone terminal
+        // treats its own output as its display, since it has no CLI attached.
+        const painted = this.ptyOutput()?.hasPrintableOutput ?? this.arrivals > 0;
+        if (painted) {
+          this.nativeEvidence.invalidate();
+          this.repaint.restart();
+        }
       }),
       {
         dispose: trackRenderMutations(terminal, invalidate, () =>
           this.nativeEvidence.observeMutation(),
         ),
       },
+      this.repaint,
     ];
   }
 
@@ -109,7 +129,7 @@ export class RenderCursor {
   get arrival(): number {
     return this.arrivals;
   }
-  /** `drawnCols`, the width a PTY batch arrived at, marks it the CLI's; host output has none. */
+  /** Only a current native paint advances width or native progress after a resize. */
   rendered({ revision, arrival, drawnCols }: RenderedOutput): void {
     this.renderedRevision = revision;
     this.renderedArrivals = arrival;
@@ -118,9 +138,12 @@ export class RenderCursor {
       this.drawnCols = drawnCols;
     }
     this.cachedFrame = undefined;
+    this.notify();
+  }
+  private notify(): void {
     for (const listener of this.listeners) listener();
   }
-  /** The width the last PTY render's output arrived at: a later resize redraws no rows. */
+  /** The width of the last native paint that was current when its render completed. */
   get ptyDrawnCols(): number {
     return this.drawnCols;
   }
@@ -131,11 +154,19 @@ export class RenderCursor {
     const before = this.arrivals;
     return () => (source === "pty" ? this.renderedPtyArrival : this.renderedArrivals) > before;
   }
+  /** Settled once all received bytes are rendered and no resize window is pending. */
   get settled(): boolean {
-    return this.receivedRevision === this.renderedRevision && !this.hasStagedOutput();
+    return (
+      this.receivedRevision === this.renderedRevision &&
+      !this.hasStagedOutput() &&
+      !this.repaint.pending
+    );
   }
   get ptyPending(): boolean {
     return this.hasStagedOutput() || this.renderedRevision < this.queuedPtyRevision;
+  }
+  private hasStagedOutput(): boolean {
+    return this.ptyOutput()?.hasStagedOutput === true;
   }
   get parsedVisible(): boolean {
     return this.visible;

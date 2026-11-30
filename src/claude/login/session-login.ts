@@ -8,16 +8,10 @@
  */
 
 import type { ControlQueue } from "../../core/control-queue/index.ts";
-import type { ObservedTerminal } from "../../core/input/abort.ts";
+import { type ObservedTerminal, resizeWriteGuard, writeWhenSafe } from "../../core/input/abort.ts";
 import { commandEnterDelayMs } from "../../core/input/index.ts";
 import { observeRender } from "../../core/input/render-observation.ts";
-import {
-  abortableDelay,
-  abortError,
-  deadlineSignal,
-  holdWhileBlocked,
-  raceSettle,
-} from "./abort.ts";
+import { abortableDelay, abortError, deadlineSignal, raceSettle } from "./abort.ts";
 import { driveLogin } from "./driver.ts";
 import {
   activeRegion,
@@ -129,16 +123,24 @@ async function submitLoginCommand(
   command: string,
   signal: AbortSignal,
 ): Promise<void> {
-  // Enter would apply the highlighted model if the picker still owned the terminal.
-  await holdWhileBlocked(deps.blocked, signal);
-  deps.beforeCommand?.();
-  await raceSettle(Promise.resolve(deps.terminal.sendInput(command)), signal);
+  const guard = { blocked: deps.blocked };
+  await raceSettle(
+    writeWhenSafe(deps.terminal, guard, signal, () => {
+      deps.beforeCommand?.();
+      return deps.terminal.sendInput(command);
+    }),
+    signal,
+  );
   await abortableDelay(commandEnterDelayMs, signal);
-  await raceSettle(Promise.resolve(deps.terminal.sendInput("\r")), signal);
+  await raceSettle(
+    writeWhenSafe(deps.terminal, guard, signal, () => deps.terminal.sendInput("\r")),
+    signal,
+  );
 }
 
 /** Best-effort cleanup never extends an expired flow to wait for a repaint. */
 async function cancelOwnedLogin(deps: LoginSessionDeps, closed: AbortSignal): Promise<void> {
+  const sameResize = resizeWriteGuard(deps.terminal);
   if (closed.aborted || !(await observeRender(deps.terminal.settled(), undefined, 0))) return;
   if (closed.aborted || deps.terminal.renderFailed) return;
   const text = deps.terminal.snapshot().text;
@@ -154,6 +156,7 @@ async function cancelOwnedLogin(deps: LoginSessionDeps, closed: AbortSignal): Pr
       ))
   )
     return;
+  if (!sameResize()) return;
   try {
     await deps.terminal.sendInput(escapeKey);
   } catch {

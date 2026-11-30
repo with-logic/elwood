@@ -10,6 +10,7 @@ import type { SettledStartupOutcome, StartupWriteCompletion } from "../core/star
 import { trustGateVisible } from "../core/trust/blocking.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
+import type { TrustFrameEvidence } from "../core/trust/types.ts";
 import { type DeclineWriter, declineKey } from "./auto-mode/appearance.ts";
 import { ClaudeAutoModeOfferDecliner } from "./auto-mode/decline.ts";
 import { isClaudeAutoModeOfferMenu } from "./auto-mode/offer.ts";
@@ -95,8 +96,9 @@ export class ClaudeStartupPromptResponder {
    * only when both it and `writeAutomation` are supplied, since only the guarded writer can
    * withhold an Esc after caller input. The fallback to `readFrame` preserves static/direct
    * callers; a snapshot-only reader must not replace the settlement-aware reader in a live
-   * session. Only trust tells a frame read again (`drawn: false`): each decline types once
-   * per appearance, and the auto-mode decline reads settled frames to verify and to rearm.
+   * session. After a resize, trust needs fresh printable PTY output to count a frame as
+   * drawn. Rereads and control-only output can wake it. Each decline types once per
+   * appearance, and the auto-mode decline reads settled frames to verify and to rearm.
    */
   handle(
     screenText: string,
@@ -104,11 +106,11 @@ export class ClaudeStartupPromptResponder {
     readFrame?: () => string,
     writeAutomation?: DeclineWriter,
     readSettledFrame?: () => string | undefined,
-    { drawn = true }: { readonly drawn?: boolean } = {},
+    evidence: TrustFrameEvidence = {},
   ): readonly SettledStartupOutcome<"claude">[] {
     const settled: SettledStartupOutcome<"claude">[] = [];
     if (this.closing) return settled;
-    const trust = this.trust.handle(screenText, write, readSettledFrame ?? readFrame, { drawn });
+    const trust = this.trust.handle(screenText, write, readSettledFrame ?? readFrame, evidence);
     if (trust?.kind === "attempted") {
       settled.push({ outcome: { kind: "attempted", ...trust.automation }, settled: trust.settled });
     } else if (trust?.kind === "option_pending") {

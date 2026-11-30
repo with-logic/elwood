@@ -65,6 +65,12 @@ export class TurnStateWatcher {
     this.quietStreak = 0;
   }
 
+  /** Unclassified repaint frames interrupt any run of quiet replay evidence (C-PTY-09). */
+  interruptReplayQuietRun(): void {
+    this.quietStreak = 0;
+    this.quietAfterResumeLoadBeforeArm = false;
+  }
+
   /** Retire earlier rendered work when a queue-backed physical input is submitted. */
   submitted(hasFreshFrame: () => boolean, ignoreRetainedInterrupt: boolean): void {
     this.running = false;

@@ -7,9 +7,10 @@
  */
 
 import { elwoodError } from "../../core/errors.ts";
+import { writeWhenSafe } from "../../core/input/abort.ts";
 import { arrowDown } from "../../core/input/constants.ts";
 import type { ScreenTerminal } from "../../core/models/tui-screen.ts";
-import { abortError, holdWhileBlocked, pollDelay, raceSettle } from "./abort.ts";
+import { abortError, pollDelay, raceSettle } from "./abort.ts";
 import type { LoginIo } from "./driver.ts";
 import {
   activeRegion,
@@ -153,16 +154,14 @@ async function submitCode(
       "The /login authorization code was empty, oversized, or contained control characters.",
     );
   }
-  // The paste-code prompt must STILL be the current active screen: if it vanished
-  // while `provideCode` was pending, writing the secret now would land it in a
-  // different screen (e.g. the composer), so fail instead of disclosing it.
-  if (!stillPrompted()) {
-    throw elwoodError(
-      "login_failed",
-      "The /login code prompt was gone before the code could be entered.",
-    );
-  }
-  await write(io, code, signal);
+  await write(io, code, signal, () => {
+    if (!stillPrompted()) {
+      throw elwoodError(
+        "login_failed",
+        "The /login code prompt was gone before the code could be entered.",
+      );
+    }
+  });
   await write(io, enter, signal);
 }
 
@@ -179,10 +178,18 @@ async function pollUntil(
   }
 }
 
-// Write a login keystroke: hold while a blocking dialog is on screen (dialog
-// safety — a keystroke there would confirm its option), then write, racing the
-// deadline/lifecycle signal throughout.
-async function write(io: LoginIo, data: string, signal: AbortSignal): Promise<void> {
-  await holdWhileBlocked(io.blocked, signal);
-  await raceSettle(Promise.resolve(io.terminal.sendInput(data)), signal);
+/** Recheck the authorization-code prompt after waiting for a dialog or repaint. */
+async function write(
+  io: LoginIo,
+  data: string,
+  signal: AbortSignal,
+  verify?: () => void,
+): Promise<void> {
+  await raceSettle(
+    writeWhenSafe(io.terminal, io, signal, () => {
+      verify?.();
+      return io.terminal.sendInput(data);
+    }),
+    signal,
+  );
 }

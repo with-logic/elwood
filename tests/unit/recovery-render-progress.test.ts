@@ -13,6 +13,8 @@ test("C-API-31 output already received at Enter and viewport changes cannot auth
     await pending;
     expect(progressed()).toBe(false);
     terminal.resize({ cols: 79, rows: 10 });
+    // Neither the resize nor the render its repaint wait ends with is progress (C-PTY-09).
+    await terminal.settled();
     expect(progressed()).toBe(false);
     await terminal.writeOutput("\u001b[?2026hmore");
     expect(progressed()).toBe(false);

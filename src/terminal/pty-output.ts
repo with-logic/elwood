@@ -7,6 +7,7 @@
 
 import { Buffer } from "node:buffer";
 import type { PtyProcess } from "../pty/types.ts";
+import { PtyPaint } from "./pty-paint.ts";
 
 export const renderHighWaterBytes = 1024 * 1024;
 export const renderLowWaterBytes = renderHighWaterBytes / 2;
@@ -16,8 +17,13 @@ export const renderBatchDelayMs = 4;
 // leaves room for whole surrogate pairs while keeping every piece below 64 KiB.
 const pieceCodeUnits = renderBatchBytes / 4;
 
+type WriteBatch = (data: string, paintedResizeGeneration: number | undefined) => Promise<void>;
+
 export class PtyOutput {
-  private readonly write: (data: string) => Promise<void>;
+  private readonly write: WriteBatch;
+  private readonly paint = new PtyPaint();
+  private hasPainted = false;
+  private paintedResizeGeneration: number | undefined;
   private readonly flow: PtyProcess["flowControl"];
   private paused: PtyProcess["flowControl"];
   private chunks: string[] = [];
@@ -30,7 +36,7 @@ export class PtyOutput {
   /** Cleared at child exit: a pause after that could never be lifted by a producer. */
   private throttled = true;
 
-  constructor(write: (data: string) => Promise<void>, flow: PtyProcess["flowControl"]) {
+  constructor(write: WriteBatch, flow: PtyProcess["flowControl"]) {
     this.write = write;
     this.flow = flow;
   }
@@ -40,7 +46,12 @@ export class PtyOutput {
     return this.bufferedBytes > 0 || this.unstagedUnits > 0;
   }
 
-  push(data: string): void {
+  /** The CLI has sent printable output, whether staged or rendered. */
+  get hasPrintableOutput(): boolean {
+    return this.hasPainted;
+  }
+
+  push(data: string, resizeGeneration = 0): void {
     if (this.disposed) return;
     for (let start = 0; start < data.length; ) {
       this.unstagedUnits = data.length - start;
@@ -53,6 +64,9 @@ export class PtyOutput {
       // xterm can render a flush synchronously, and its observers can dispose the terminal.
       if (this.disposed) return;
       this.chunks.push(chunk);
+      const painted = this.paint.observe(chunk);
+      this.hasPainted ||= painted;
+      if (painted || resizeGeneration === 0) this.paintedResizeGeneration = resizeGeneration;
       this.unstagedUnits = data.length - end;
       this.bufferedBytes += bytes;
       this.pendingBytes += bytes;
@@ -79,11 +93,13 @@ export class PtyOutput {
     if (this.bufferedBytes === 0) return;
     const data = this.chunks.join("");
     const bytes = this.bufferedBytes;
+    const paintedResizeGeneration = this.paintedResizeGeneration;
+    this.paintedResizeGeneration = undefined;
     this.chunks = [];
     this.bufferedBytes = 0;
     // Rendering and public observer failures have no caller on the PTY path.
     // Own both outcomes, and always release their byte reservation.
-    void this.write(data).then(
+    void this.write(data, paintedResizeGeneration).then(
       () => this.release(bytes),
       () => this.release(bytes),
     );

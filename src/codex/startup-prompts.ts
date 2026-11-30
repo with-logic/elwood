@@ -3,6 +3,7 @@ import type { AutomationWriteResult } from "../core/startup/barrier.ts";
 import type { SettledStartupOutcome } from "../core/startup/write.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
+import type { TrustFrameEvidence } from "../core/trust/types.ts";
 import type { ElwoodWarningEvent } from "../core/types.ts";
 import { codexTrustClearance } from "./screen-table.ts";
 import { codexBannerKey, codexWarningsFromText } from "./startup-warnings.ts";
@@ -98,13 +99,13 @@ export class CodexStartupPromptResponder {
     readFrame?: () => string,
     writeAutomation: (input: string) => TrustWriteResult | Promise<AutomationWriteResult> = write,
     readTrustFrame?: () => string | undefined,
-    { drawn = true }: { readonly drawn?: boolean } = {},
+    evidence: TrustFrameEvidence = {},
   ): CodexStartupPromptResult {
     const outcomes: SettledCodexStartupOutcome[] = [];
     if (this.lifetime.signal.aborted) return { warnings: [], outcomes };
     // Trust prompts are matched against the CURRENT frame only: a stale phrase in
     // an earlier frame must never pair with a different dialog's answer.
-    const trust = this.trust.handle(screenText, write, readTrustFrame ?? readFrame, { drawn });
+    const trust = this.trust.handle(screenText, write, readTrustFrame ?? readFrame, evidence);
     if (trust?.kind === "attempted") {
       outcomes.push({
         outcome: { kind: "attempted", ...trust.automation },
@@ -113,7 +114,7 @@ export class CodexStartupPromptResponder {
     } else if (trust?.kind === "option_pending") {
       outcomes.push({ outcome: { kind: "option_pending", prompt: trust.prompt } });
     }
-    if (!drawn) {
+    if (evidence.drawn === false) {
       this.updates.observeReread(screenText);
       return { warnings: [], outcomes };
     }

@@ -16,7 +16,9 @@ test("C-PERF-06 a real PTY burst renders every byte and the final frame before s
   });
   const exited = new Promise((resolve) => pty.onExit(resolve));
   const chunks: string[] = [];
-  const terminal = attachPtyTerminal({ cols: 120, rows: 40 }, pty, (data) => chunks.push(data));
+  const terminal = attachPtyTerminal({ cols: 120, rows: 40 }, pty, (data) => {
+    if (data !== undefined) chunks.push(data);
+  });
   try {
     await expect(exited).resolves.toMatchObject({ exitCode: 0 });
     await terminal.settled();
@@ -63,6 +65,7 @@ test("C-PERF-06 a real PTY pauses while rendering stalls and resumes without los
       },
     },
     (data) => {
+      if (data === undefined) return;
       queuedBytes -= Buffer.byteLength(data);
       chunks.push(data);
     },
