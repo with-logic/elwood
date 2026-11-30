@@ -16,6 +16,7 @@ import { loginShellCommand, userShell } from "../runtime/shell.ts";
 import type { SessionRuntime } from "../state/runtime-paths.ts";
 import type { SessionRecord } from "../state/store.ts";
 import { buildCodexShellCommand } from "./command.ts";
+import type { CodexModelConfig } from "./config/default-model.ts";
 import {
   codexHomeReported,
   reportCodexHomeCommand,
@@ -23,6 +24,7 @@ import {
   reportedCodexHomeNow,
   reportFailedStatus,
 } from "./config/home.ts";
+import { trackCodexStartupProfile } from "./config/startup-profile.ts";
 import * as preflight from "./preflight.ts";
 import type { StartCodexOptions } from "./session/types.ts";
 import {
@@ -34,16 +36,15 @@ import {
 export type CodexLaunchOptions = StartCodexOptions & {
   readonly env: ChildEnvironment;
   readonly launchDirectory: CheckedLaunchDirectory;
+  /** The validated preflight version supports file profiles on a fresh launch. */
+  readonly preflightFileProfiles?: boolean;
 };
 
 export type CodexLaunch = {
   readonly pty: PtyProcess;
   readonly trustEvidence: CodexLaunchTrustEvidence | undefined;
-  /**
-   * The config.toml of the `CODEX_HOME` the launched Codex runs with, from the launch shell's
-   * report: waited for until `signal` aborts, then kept (C-CODEX-24).
-   */
-  readonly resolveConfigPath: (signal: AbortSignal) => Promise<string>;
+  readonly modelConfig: CodexModelConfig;
+  readonly startupProfile: ReturnType<typeof trackCodexStartupProfile>;
   /** That `CODEX_HOME` now, without waiting: undefined until the report can be read. */
   readonly reportedCodexHome: () => string | undefined;
 };
@@ -100,11 +101,18 @@ export async function spawnCodexPty(
     runContained(() => rmSync(reportPath, { force: true }));
   });
   let resolvedConfigPath: string | undefined;
+  const startupProfile = trackCodexStartupProfile(options.profile, options.preflightFileProfiles);
   return {
     pty,
     trustEvidence,
-    resolveConfigPath: async (signal) =>
-      (resolvedConfigPath ??= await reportedCodexConfigPath(reportPath, signal)),
+    startupProfile,
+    modelConfig: {
+      get fileProfile() {
+        return startupProfile.fileProfile();
+      },
+      resolveConfigPath: async (signal) =>
+        (resolvedConfigPath ??= await reportedCodexConfigPath(reportPath, signal)),
+    },
     reportedCodexHome: () => reportedCodexHomeNow(reportPath),
   };
 }

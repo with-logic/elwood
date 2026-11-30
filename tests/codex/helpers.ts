@@ -38,14 +38,15 @@ export const ptys: FakePty[] = [];
 export const reapedGroups: number[] = [];
 
 const versionOk =
-  (supportsHookTrustBypass: boolean) => (_command: string, args: readonly string[]) =>
+  (supportsHookTrustBypass: boolean, version: string) =>
+  (_command: string, args: readonly string[]) =>
     args.join(" ").includes("--help")
       ? {
           status: 0,
           stdout: supportsHookTrustBypass ? "codex --dangerously-bypass-hook-trust\n" : "codex\n",
           stderr: "",
         }
-      : { status: 0, stdout: "codex-cli 0.132.0\n", stderr: "" };
+      : { status: 0, stdout: `codex-cli ${version}\n`, stderr: "" };
 const scratch = createScratchRegistry("elwood_test_codex-");
 
 afterEach(async () => {
@@ -53,10 +54,14 @@ afterEach(async () => {
   scratch.removeAll();
 });
 
-export function installFakes(options: { readonly supportsHookTrustBypass?: boolean } = {}): void {
+export function installFakes(
+  options: { readonly supportsHookTrustBypass?: boolean; readonly version?: string } = {},
+): void {
   setPlatformForTests("darwin");
   isolateFakeSocketHomes();
-  setCommandRunnerForTests(versionOk(options.supportsHookTrustBypass ?? true));
+  setCommandRunnerForTests(
+    versionOk(options.supportsHookTrustBypass ?? true, options.version ?? "0.132.0"),
+  );
   setStartupWaitMsForTests(25);
   setProcessTreeOpsForTests({
     ...quietPtyTree(ptys),

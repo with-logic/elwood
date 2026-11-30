@@ -4,14 +4,15 @@
  * into config.toml. Covers PRD §5.3 `isDefault` and C-API-23.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, test } from "vitest";
 import { enrichCodexModels, markCodexDefault } from "../../src/codex/config/default-model.ts";
 import { restoreCodexConfig, snapshotCodexConfig } from "../../src/codex/config/restore.ts";
 import { runCodexModelSwitch } from "../../src/codex/config/transaction.ts";
 import type { AgentModelOption } from "../../src/index.ts";
-import { restoreCodexHome, tempCodexHome } from "./helpers.ts";
+import { restoreCodexHome, tempCodexHome, tempDirForUnit } from "./helpers.ts";
 
 afterEach(restoreCodexHome);
 
@@ -56,8 +57,53 @@ describe("Codex configured default rows", () => {
 });
 
 describe("Codex configured default under the config lock", () => {
-  test("C-API-23 a listing waits out a concurrent switch's temporary config write", async () => {
+  test.each([
+    ["only a table model", '[unrelated]\nmodel = "gpt-6.1-sol"\n'],
+    ["a malformed model escape", String.raw`model = "gpt\q"`],
+  ])("C-API-23 a profile with %s uses the base file's root model", async (_name, profileText) => {
+    // A legacy selector added after launch does not change the layout of a modern session.
+    const path = tempCodexHome(
+      'model = "gpt-6-astra"\nprofile = "legacy"\n\n[profiles.legacy]\nmodel = "gpt-6-luna"\n',
+    );
+    writeFileSync(join(dirname(path), "fast.config.toml"), profileText);
+    const signal = new AbortController().signal;
+    const resolveConfigPath = async () => path;
+    const options = await enrichCodexModels(rows, signal, {
+      resolveConfigPath,
+      fileProfile: "fast",
+    });
+    expect(defaultIds(options)).toEqual(["gpt-6-astra"]);
+    const invalid = await enrichCodexModels(rows, signal, {
+      resolveConfigPath,
+      fileProfile: "../fast",
+    });
+    expect(defaultIds(invalid)).toEqual([]);
+  });
+
+  test("C-API-23 an unreadable selected profile reports that profile's path", async () => {
+    const path = tempCodexHome('model = "gpt-6.1-sol"\n');
+    const profilePath = join(dirname(path), "fast.config.toml");
+    mkdirSync(profilePath);
+    await expect(
+      enrichCodexModels(rows, new AbortController().signal, {
+        resolveConfigPath: async () => path,
+        fileProfile: "fast",
+      }),
+    ).rejects.toMatchObject({
+      code: "model_automation_failed",
+      details: { path: profilePath, code: "EISDIR" },
+    });
+  });
+
+  test.each([
+    "base config",
+    "symlinked profile",
+    "profile fallback",
+  ])("C-API-23 a listing via %s waits for a concurrent switch to restore the config", async (source) => {
     const path = tempCodexHome('model = "gpt-6-astra"\n');
+    const home = tempDirForUnit();
+    const listingPath = source === "symlinked profile" ? join(home, "config.toml") : path;
+    if (source === "symlinked profile") symlinkSync(path, join(home, "fast.config.toml"));
     let finishApply: () => void = () => undefined;
     const switching = runCodexModelSwitch({
       path,
@@ -74,11 +120,12 @@ describe("Codex configured default under the config lock", () => {
       },
     });
     let settled = false;
-    const listing = enrichCodexModels(rows, new AbortController().signal, async () => path).finally(
-      () => {
-        settled = true;
-      },
-    );
+    const listing = enrichCodexModels(rows, new AbortController().signal, {
+      resolveConfigPath: async () => listingPath,
+      fileProfile: source === "base config" ? undefined : "fast",
+    }).finally(() => {
+      settled = true;
+    });
     try {
       await setImmediate();
       expect(readFileSync(path, "utf8")).toBe('model = "gpt-6-luna"\n');
@@ -105,7 +152,9 @@ describe("Codex configured default under the config lock", () => {
     });
     try {
       const deadline = new AbortController();
-      const listing = enrichCodexModels(rows, deadline.signal, async () => path);
+      const listing = enrichCodexModels(rows, deadline.signal, {
+        resolveConfigPath: async () => path,
+      });
       deadline.abort(new Error("Timed out waiting for model picker operation."));
       await expect(listing).rejects.toThrow("Timed out waiting for model picker operation.");
     } finally {

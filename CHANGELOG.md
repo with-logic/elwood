@@ -30,6 +30,10 @@ back each entry are listed in `prd/14-conformance.md`.
   quoted config keys and model IDs. Readiness applies the same decoding to a
   reasoning effort set in a config file.
 
+- On Codex 0.134 and later, `listModels()` marks the `model` in the session's
+  selected profile file as the default when the picker draws no default marker.
+  A missing profile model falls back to the root `config.toml` model.
+
 - A `default` effort footer keeps input held after an unrecognized Codex
   startup screen while Codex is still applying the configured effort.
 

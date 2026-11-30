@@ -7,31 +7,46 @@
 import { elwoodError, errnoCode } from "../../core/errors.ts";
 import type { AgentModelOption } from "../../core/models/rows.ts";
 import { withCodexConfigLock } from "./lock.ts";
+import { codexProfileConfigPath } from "./profile.ts";
 import { readBoundedTextFile } from "./read.ts";
 import { withCodexServiceTiers } from "./service-tiers.ts";
-import { configuredCodexString } from "./toml-keys.ts";
+import { configuredCodexString, rootCodexString } from "./toml-keys.ts";
+
+export type CodexModelConfig = {
+  /** The launch-reported config.toml path, fixed once it can be read (C-CODEX-24). */
+  readonly resolveConfigPath: (signal: AbortSignal) => Promise<string>;
+  /** The selected profile when this launch supports the file-profile layout. */
+  readonly fileProfile?: string | undefined;
+};
 
 /**
- * Marks the configured default once per listing, under the lock for the session's config. A
- * concurrent `setModel` on that file holds the lock while Codex's picker has written its selection
- * into config.toml, so the temporary selection is never read as the default. A deadline
- * or session close while waiting rejects without reading. `resolveConfigPath` resolves the
- * session's own config (C-CODEX-24), waiting for its launch report if need be. Cached speed
- * capabilities are added after releasing the config lock; that separate file needs no lock.
+ * Marks the configured default once per listing. Lock each config file we read so a concurrent
+ * picker switch's temporary write cannot appear as the default, even through a profile symlink.
+ * A deadline or session close while waiting rejects without reading. Cached speed capabilities
+ * come from a separate file and are added after releasing the config lock.
  */
 export async function enrichCodexModels(
   options: readonly AgentModelOption[],
   signal: AbortSignal,
-  resolveConfigPath: (signal: AbortSignal) => Promise<string>,
+  { resolveConfigPath, fileProfile }: CodexModelConfig,
 ): Promise<readonly AgentModelOption[]> {
   // Resolved first: a report that cannot be read rejects without waiting for the lock.
   const path = await resolveConfigPath(signal);
-  const mark = async () => markCodexDefault(options, configuredCodexModel(path));
-  const marked = await withCodexConfigLock(path, mark, {
-    signal,
-    error: () => signal.reason,
-  });
-  return withCodexServiceTiers(marked, path);
+  const model = await readLockedDefault(path, signal, fileProfile);
+  return withCodexServiceTiers(markCodexDefault(options, model), path);
+}
+
+async function readLockedDefault(path: string, signal: AbortSignal, fileProfile?: string) {
+  const readLocked = (config: string, getModel: (path: string) => string | undefined) =>
+    withCodexConfigLock(config, async () => getModel(config), {
+      signal,
+      error: () => signal.reason,
+    });
+  if (fileProfile === undefined) return readLocked(path, configuredCodexModel);
+  const profilePath = codexProfileConfigPath(path, fileProfile);
+  if (profilePath === undefined) return undefined;
+  const profileModel = await readLocked(profilePath, rootModel);
+  return profileModel ?? readLocked(path, rootModel);
 }
 
 /** A rendered `(default)` marker (older Codex) wins; otherwise the configured row is it. */
@@ -46,14 +61,15 @@ export function markCodexDefault(
   );
 }
 
-/**
- * The model a plain `codex` launch with the config at `path` runs: the `model` of the profile
- * the root `profile` key selects, else the root `model` key. Undefined when the config names no
- * model and Codex falls back to its built-in default.
- */
+/** The default for a plain or legacy Codex launch, including a root-selected legacy profile. */
 export function configuredCodexModel(path: string): string | undefined {
   const text = readConfig(path);
   return text === undefined ? undefined : configuredCodexString(text, "model");
+}
+
+function rootModel(path: string): string | undefined {
+  const text = readConfig(path);
+  return text === undefined ? undefined : (rootCodexString(text, "model") ?? undefined);
 }
 
 /** Only a missing file means "no config"; any other failure must not pass as one. */

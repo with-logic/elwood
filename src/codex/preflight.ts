@@ -28,6 +28,7 @@ import {
   cachedVersionRead,
   maxSettledPreflightDirectoryResults,
 } from "../runtime/update/once.ts";
+import { supportsCodexProfileFiles } from "./config/profile.ts";
 
 // Re-exported for existing importers; the implementation lives in core/versions.ts.
 
@@ -49,6 +50,18 @@ export async function preflightCodex(
   autoupdate = false,
   directory?: ProbeDirectory,
 ): Promise<CodexPreflightWarning | undefined> {
+  return (await preflightCodexLaunch(strictVersionCheck, autoupdate, directory)).warning;
+}
+
+/** Collects launch-time capabilities from the same version result as the compatibility gate. */
+export async function preflightCodexLaunch(
+  strictVersionCheck: boolean,
+  autoupdate: boolean,
+  directory?: ProbeDirectory,
+): Promise<{
+  readonly supportsFileProfiles: boolean;
+  readonly warning: CodexPreflightWarning | undefined;
+}> {
   // Platform check is synchronous and first: unsupported hosts throw before
   // any subprocess is spawned.
   if (currentPlatform() !== "darwin") {
@@ -76,7 +89,7 @@ export async function preflightCodex(
     if (strictVersionCheck) {
       throw elwoodError("codex_version_unsupported", "Could not parse Codex CLI version.");
     }
-    return versionWarning(result.stdout);
+    return { supportsFileProfiles: false, warning: versionWarning(result.stdout) };
   }
   if (compareVersions(version, minimumCodexVersion) < 0) {
     throw elwoodError(
@@ -86,9 +99,13 @@ export async function preflightCodex(
     );
   }
   // Installed CLI is compatible: a failed best-effort update is a warning, not a start failure.
-  return updateOutcome?.ok === false
-    ? buildUpdateWarning("codex", version, updateOutcome.error)
-    : undefined;
+  return {
+    supportsFileProfiles: supportsCodexProfileFiles(version),
+    warning:
+      updateOutcome?.ok === false
+        ? buildUpdateWarning("codex", version, updateOutcome.error)
+        : undefined,
+  };
 }
 
 async function runCodexUpdate(directory: ProbeDirectory): Promise<void> {

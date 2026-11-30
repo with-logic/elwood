@@ -40,8 +40,8 @@ export function configuredCodexString(
   return (selected < 0 ? undefined : read(tableBody(lines, selected), key)) ?? read(root, key);
 }
 
-/** Codex 0.172 reads this key from the root config and from a selected profile file. */
-export type CodexRootStringKey = "model_reasoning_effort";
+/** A selected file profile and config.toml both set these keys at the root. */
+export type CodexRootStringKey = CodexConfigStringKey | "model_reasoning_effort";
 
 /** The root string, null for malformed escapes, or undefined when no string was found. */
 export function rootCodexString(configText: string, key: CodexRootStringKey) {
