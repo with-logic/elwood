@@ -96,3 +96,32 @@ test("C-STATE-15 an unusable locator falls back to authenticated hook discovery"
     await session.teardown();
   }
 });
+
+test("C-CODEX-21 a resume effort keeps the latest verified thread model as a fallback", async () => {
+  const { rollout, ...resume } = await saveRollout();
+  appendFileSync(rollout, line({ type: "turn_context", payload: { model: "gpt-older" } }));
+  appendFileSync(rollout, line({ type: "turn_context", payload: { model: "gpt-thread" } }));
+  const session = await resumeCodex({
+    ...resume,
+    reasoningEffort: "high",
+    configOverrides: ['model="gpt-explicit"'],
+  });
+  try {
+    const launch = ptys[1]!.options.args.join(" ");
+    expect(launch).toContain(`-c 'model="gpt-thread"' -c 'model="gpt-explicit"'`);
+    expect(launch).not.toContain("gpt-older");
+  } finally {
+    await session.teardown();
+  }
+});
+
+test("C-CODEX-21 a bare resume leaves the CLI's model selection alone", async () => {
+  const { rollout, ...resume } = await saveRollout();
+  appendFileSync(rollout, line({ type: "turn_context", payload: { model: "gpt-thread" } }));
+  const session = await resumeCodex(resume);
+  try {
+    expect(ptys[1]!.options.args.join(" ")).not.toContain('model="gpt-thread"');
+  } finally {
+    await session.teardown();
+  }
+});

@@ -69,7 +69,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   );
   await startHookBridge(bridge, runtime.socketPath);
   const launched = await spawnCodexPty(record, runtime, options, () =>
-    wired.seedResume(runtime.sessionDir, record.codex.resumeId, runtime.stateOwnership.readFile),
+    wired.seedResume(runtime, record.codex.resumeId, options.reasoningEffort !== undefined),
   ).catch(async (error: unknown) => {
     await cleanupStartupResources({ bridge });
     throw error;

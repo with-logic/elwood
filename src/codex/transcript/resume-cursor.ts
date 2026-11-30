@@ -4,6 +4,7 @@ import { isRecord } from "../../core/predicates.ts";
 import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import { type RangeRead, readRange, readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
 import { payloadOf } from "./payload.ts";
+import { readCodexResumeModel } from "./resume-model.ts";
 
 const maxHeaderBytes = 256 * 1024;
 const headerReadSize = 16 * 1024;
@@ -15,13 +16,15 @@ type FileIdentity = Readonly<Pick<BigIntStats, "dev" | "ino">>;
 export function seedCodexResumeCursor(
   path: string,
   nativeSessionId: string,
-): BoundedTranscriptCursor | undefined {
+  includeModel = false,
+): CodexResumeCursor | undefined {
   try {
     return withOwnedRollout(path, (fd, stat) => {
       const header = readRolloutHeader(fd);
       if (!isRecord(header) || header["type"] !== "session_meta") return undefined;
       if (payloadOf(header)?.["id"] !== nativeSessionId) return undefined;
-      return new CodexResumeCursor(path, stat);
+      const model = includeModel ? readCodexResumeModel(fd, Number(stat.size)) : undefined;
+      return new CodexResumeCursor(path, stat, model);
     });
   } catch {
     return undefined;
@@ -45,10 +48,12 @@ function readRolloutHeader(fd: number): unknown {
 
 class CodexResumeCursor extends BoundedTranscriptCursor {
   private readonly identity: FileIdentity;
+  readonly model: string | undefined;
 
-  constructor(path: string, stat: BigIntStats) {
+  constructor(path: string, stat: BigIntStats, model: string | undefined) {
     super(path, { size: Number(stat.size) });
     this.identity = { dev: stat.dev, ino: stat.ino };
+    this.model = model;
   }
 
   protected override liveSize(): number {
