@@ -19,6 +19,8 @@ import type { TypedEmitter } from "../../events/emitter.ts";
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { initialDeadlineMs } from "../../runtime/readiness/initial-ready.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { CodexLaunch } from "../pty.ts";
 import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexUnconfiguredComposerVisible } from "../update/repaint.ts";
@@ -123,11 +125,11 @@ export function createCodexReadinessGate(
   launch: CodexReadinessLaunch,
   warnings: { emitWarnings(warnings: readonly InitialReadinessWarning[]): void },
   events: Pick<TypedEmitter<CodexEventMap>, "emit">,
-  codexHome: () => string | undefined,
+  { reportedCodexHome, startupProfile }: Pick<CodexLaunch, "reportedCodexHome" | "startupProfile">,
 ) {
   const { resumed, record } = launch;
   const { elwoodSessionId } = record;
-  const requested = createRequestedEffortReader(launch, codexHome, (warning) =>
+  const requested = createRequestedEffortReader(launch, reportedCodexHome, (warning) =>
     warnings.emitWarnings([warning]),
   );
   const check = codexConfiguredCheck(requested.effort, {
@@ -137,6 +139,7 @@ export function createCodexReadinessGate(
   });
   const gate = createStartupReadinessGate(
     () => {
+      startupProfile.end();
       onReady();
       check.stop();
     },
@@ -156,6 +159,10 @@ export function createCodexReadinessGate(
   const { ready } = gate;
   return {
     ...gate,
+    observeStartupFrame(rendered: ElwoodTerminal, freshPaint: boolean) {
+      if (freshPaint) startupProfile.observe(rendered);
+      return gate.observeStartupFrame(rendered);
+    },
     ready: {
       ...ready,
       armDeadline: () => {
@@ -163,6 +170,7 @@ export function createCodexReadinessGate(
         ready.armDeadline();
       },
       cancel: () => {
+        startupProfile.end();
         check.stop();
         ready.cancel();
       },

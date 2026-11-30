@@ -105,7 +105,7 @@ export async function startCodexWithId(
       {
         ...options,
         launchDirectory: directory,
-        fileProfile: supportsFileProfiles ? options.profile || undefined : undefined,
+        preflightFileProfiles: supportsFileProfiles,
       },
       false,
       warning,

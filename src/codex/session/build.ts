@@ -74,7 +74,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     await cleanupStartupResources({ bridge });
     throw error;
   });
-  const { pty, modelConfig, reportedCodexHome } = launched;
+  const { pty, modelConfig } = launched;
   const startupOutput = createStartupBuffer({ source: pty, directory: options.launchDirectory });
   const autotrust = options.autotrust ?? false;
   const clearance = liveCodexClearance(() => terminal);
@@ -102,7 +102,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     observers.turn.arm(resumed); // resume arms in settling mode (no phantom replay turn)
     session?.completeInitialReady(); // shared anti-starvation ready boundary (C-API-42)
   };
-  const readiness = createCodexReadinessGate(onReady, input, warnGate, emitter, reportedCodexHome);
+  const readiness = createCodexReadinessGate(onReady, input, warnGate, emitter, launched);
   const observers = codexFrameObservers(emitter, elwoodSessionId, autotrust, clearance, () =>
     cachedLiveSnapshot(terminal),
   );
@@ -127,7 +127,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     (data, rendered, freshPaint) => {
       dialogs.trust.recordConfirmation();
       if (data !== undefined) terminalReplay.push(data);
-      const { text } = readiness.observeStartupFrame(rendered);
+      const { text } = readiness.observeStartupFrame(rendered, freshPaint);
       const frame = { text, cols: ptyDrawnCols(rendered), title: rendered.title };
       const read = () => cachedLiveSnapshot(rendered).text;
       const { closingSignal } = promptResponder;

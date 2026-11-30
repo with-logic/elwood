@@ -20,7 +20,7 @@ const profileModel = "gpt-6-luna";
 const currentModel = "gpt-6-sol";
 // This test uses the private catalog on Codex 0.171 and later. The version boundary for
 // selecting a profile file is covered separately in the fake-launch conformance test.
-const testedCodexVersion = "0.171.0";
+const minimumPrivateCatalogCodexVersion = "0.171.0";
 
 test("C-API-23 real Codex reads the model default from a selected profile file", {
   skip: skipIf(skipReason("codex")),
@@ -45,8 +45,11 @@ test("C-API-23 real Codex reads the model default from a selected profile file",
     assert.equal(observed.status, 0, "Codex version probe succeeds");
     const version = parseVersion(observed.stdout);
     assert.ok(version, "Codex reports its native CLI version");
-    if (compareVersions(version, testedCodexVersion) < 0) {
-      skipNow(t, `the private model picker fixture requires Codex ${testedCodexVersion} or newer`);
+    if (compareVersions(version, minimumPrivateCatalogCodexVersion) < 0) {
+      skipNow(
+        t,
+        `the private model picker fixture requires Codex ${minimumPrivateCatalogCodexVersion} or newer`,
+      );
       return;
     }
     const escapedModel = profileModel.replace("-", String.raw`\u002D`);

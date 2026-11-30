@@ -28,12 +28,11 @@ import {
   cachedVersionRead,
   maxSettledPreflightDirectoryResults,
 } from "../runtime/update/once.ts";
+import { supportsCodexProfileFiles } from "./config/profile.ts";
 
 // Re-exported for existing importers; the implementation lives in core/versions.ts.
 
 export const minimumCodexVersion = "0.124.0";
-/** 0.134 switched the native --profile flag from legacy tables to profile files. */
-const codexProfileFileVersion = "0.134.0";
 export type CodexCliCapabilities = { readonly supportsHookTrustBypass: boolean };
 export type CodexPreflightWarning = DistributiveOmit<
   Extract<ElwoodWarningEvent, { readonly code: "version_unparseable" | "agent_update_failed" }>,
@@ -101,7 +100,7 @@ export async function preflightCodexLaunch(
   }
   // Installed CLI is compatible: a failed best-effort update is a warning, not a start failure.
   return {
-    supportsFileProfiles: compareVersions(version, codexProfileFileVersion) >= 0,
+    supportsFileProfiles: supportsCodexProfileFiles(version),
     warning:
       updateOutcome?.ok === false
         ? buildUpdateWarning("codex", version, updateOutcome.error)

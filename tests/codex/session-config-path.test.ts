@@ -1,7 +1,7 @@
 /**
- * A Codex session reads its configured default from, restores, and names in its restore
- * warnings the config.toml fixed at its launch, even after `CODEX_HOME` in Elwood's
- * environment changes. Covers PRD §5.3, C-API-23, and C-CODEX-14.
+ * A Codex model listing reads the selected profile or its base config at the launch's
+ * reported CODEX_HOME. A model switch restores the launch's config.toml and names that
+ * file in restore warnings. Covers PRD §5.3, C-API-23 and C-CODEX-14.
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

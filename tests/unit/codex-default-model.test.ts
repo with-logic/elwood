@@ -96,13 +96,14 @@ describe("Codex configured default under the config lock", () => {
   });
 
   test.each([
-    false,
-    true,
-  ])("C-API-23 a listing waits out a concurrent switch, through a symlinked profile: %s", async (viaProfile) => {
+    "base config",
+    "symlinked profile",
+    "profile fallback",
+  ])("C-API-23 a listing via %s waits for a concurrent switch to restore the config", async (source) => {
     const path = tempCodexHome('model = "gpt-6-astra"\n');
     const home = tempDirForUnit();
-    const listingPath = viaProfile ? join(home, "config.toml") : path;
-    if (viaProfile) symlinkSync(path, join(home, "fast.config.toml"));
+    const listingPath = source === "symlinked profile" ? join(home, "config.toml") : path;
+    if (source === "symlinked profile") symlinkSync(path, join(home, "fast.config.toml"));
     let finishApply: () => void = () => undefined;
     const switching = runCodexModelSwitch({
       path,
@@ -121,7 +122,7 @@ describe("Codex configured default under the config lock", () => {
     let settled = false;
     const listing = enrichCodexModels(rows, new AbortController().signal, {
       resolveConfigPath: async () => listingPath,
-      fileProfile: viaProfile ? "fast" : undefined,
+      fileProfile: source === "base config" ? undefined : "fast",
     }).finally(() => {
       settled = true;
     });

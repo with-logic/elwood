@@ -24,6 +24,7 @@ import {
   reportedCodexHomeNow,
   reportFailedStatus,
 } from "./config/home.ts";
+import { trackCodexStartupProfile } from "./config/startup-profile.ts";
 import * as preflight from "./preflight.ts";
 import type { StartCodexOptions } from "./session/types.ts";
 import {
@@ -35,14 +36,15 @@ import {
 export type CodexLaunchOptions = StartCodexOptions & {
   readonly env: ChildEnvironment;
   readonly launchDirectory: CheckedLaunchDirectory;
-  /** The accepted CLI version treats this selected profile as a file. */
-  readonly fileProfile?: string | undefined;
+  /** The validated preflight version supports file profiles on a fresh launch. */
+  readonly preflightFileProfiles?: boolean;
 };
 
 export type CodexLaunch = {
   readonly pty: PtyProcess;
   readonly trustEvidence: CodexLaunchTrustEvidence | undefined;
   readonly modelConfig: CodexModelConfig;
+  readonly startupProfile: ReturnType<typeof trackCodexStartupProfile>;
   /** That `CODEX_HOME` now, without waiting: undefined until the report can be read. */
   readonly reportedCodexHome: () => string | undefined;
 };
@@ -99,11 +101,15 @@ export async function spawnCodexPty(
     runContained(() => rmSync(reportPath, { force: true }));
   });
   let resolvedConfigPath: string | undefined;
+  const startupProfile = trackCodexStartupProfile(options.profile, options.preflightFileProfiles);
   return {
     pty,
     trustEvidence,
+    startupProfile,
     modelConfig: {
-      fileProfile: options.fileProfile,
+      get fileProfile() {
+        return startupProfile.fileProfile();
+      },
       resolveConfigPath: async (signal) =>
         (resolvedConfigPath ??= await reportedCodexConfigPath(reportPath, signal)),
     },
