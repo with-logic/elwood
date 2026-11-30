@@ -37,12 +37,10 @@ back each entry are listed in `prd/14-conformance.md`.
   Escape, releases queued input once the picker closes, and says the layout could not
   be parsed.
 
-- A Codex session resized before it became ready no longer goes `blocked` on an
-  unrecognized startup screen when the readiness deadline passes before Codex repaints.
-  At the deadline Elwood read Codex's wrapped status footer at the terminal's new width,
-  so a footer that wrapped at the old width no longer read as one. It now reads the
-  footer at the width Codex drew it at, as it does for every other frame.
-
+- When the Codex readiness deadline passes after a resize, Elwood rereads a
+  previously rendered wrapped status footer at its recorded draw width.
+  Using the terminal's new width could make Elwood report an unrecognized
+  startup screen.
 
 - A `frame_observer_failed` warning for a frame Elwood observed while a session was
   still starting now reaches a `warning` listener attached once `startClaude()`,

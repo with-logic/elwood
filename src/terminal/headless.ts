@@ -132,7 +132,7 @@ class HeadlessTerminal implements ElwoodTerminal {
     const drawnCols = fromPty ? this.#cursor.ptyReceiptCols : undefined; // a resize can follow
     const dispatch = () =>
       this.renders.enqueue(data, () => {
-        this.#cursor.rendered(revision, arrival, drawnCols);
+        this.#cursor.rendered({ revision, arrival, drawnCols });
         onPtyRendered?.();
       });
     return fromPty ? this.#cursor.nativeEvidence.withPtyOutputWrite(dispatch) : dispatch();

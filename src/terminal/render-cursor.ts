@@ -10,6 +10,11 @@ import { NativeRenderEvidence, trackRenderMutations } from "./render-mutations.t
 const tracked = new WeakMap<Terminal, RenderCursor>();
 export type RenderSource = "any" | "pty";
 type CachedFrame = { readonly position: string; readonly frame: TerminalSnapshot };
+type RenderedOutput = {
+  readonly revision: number;
+  readonly arrival: number;
+  readonly drawnCols: number | undefined;
+};
 /** DECTCEM: `CSI ? 25 h` shows the cursor and `CSI ? 25 l` hides it. */
 const cursorVisibilityMode = 25;
 
@@ -99,7 +104,7 @@ export class RenderCursor {
     return this.arrivals;
   }
   /** `drawnCols`, the width a PTY batch arrived at, marks it the CLI's; host output has none. */
-  rendered(revision: number, arrival: number, drawnCols?: number): void {
+  rendered({ revision, arrival, drawnCols }: RenderedOutput): void {
     this.renderedRevision = revision;
     this.renderedArrivals = arrival;
     if (drawnCols !== undefined) {

@@ -30,10 +30,10 @@ async function startAt(
   cols: number,
   capture: CapturedFooter,
   resizeTo?: number,
-  options: Partial<StartCodexOptions> = {},
+  options: Pick<StartCodexOptions, "reasoningEffort"> = {},
 ) {
   installFakes();
-  const session = await startCodex({ cwd: tempDir(), initialSize: { cols, rows: 12 }, ...options });
+  const session = await startCodex({ ...options, cwd: tempDir(), initialSize: { cols, rows: 12 } });
   sessions.push(session);
   const pty: FakePty | undefined = ptys[0];
   if (pty === undefined) throw new Error("The session started no PTY.");
@@ -108,8 +108,9 @@ test("C-CODEX-26 a resize before the deadline preserves the captured footer widt
 test("C-CODEX-26 C-ATTN-11 at the deadline, a footer Codex has not repainted since a resize keeps its width", async () => {
   const capture = wrapped[0]!;
   // The footer shows `default`, so readiness still waits for the requested effort.
-  const options = { reasoningEffort: "low" } as const;
-  const { statuses, reports } = await startAt(capture.cols, capture, capture.cols * 2, options);
+  const { statuses, reports } = await startAt(capture.cols, capture, capture.cols * 2, {
+    reasoningEffort: "low",
+  });
   // Past the deadline, the footer waiting for the effort is Codex's own startup screen.
   expect(statuses).toEqual([]);
   expect(reports).toEqual([]);
