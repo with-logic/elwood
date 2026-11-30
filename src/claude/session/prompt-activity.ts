@@ -1,10 +1,11 @@
 /** Associate Claude's authenticated submit with the shared API ledger (C-API-71). */
 import type { activityFromClaudeHook, ElwoodActivityEvent } from "../../core/activity/index.ts";
-import { claudeApiUserActivity } from "../../core/activity/prompt-presentation.ts";
+import { claudeApiUserActivity, claudeHarnessUserActivity } from "../../core/activity/prompt-presentation.ts";
 import { withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
+import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(
@@ -69,4 +70,29 @@ export async function withClaudeStopBoundary<T>(
   } finally {
     resume?.();
   }
+}
+
+/** An unassociated plain native prompt can gain exact transcript authorship. */
+export function publishClaudeHookActivity(
+  event: ClaudeHookEvent,
+  activity: ElwoodActivityEvent,
+  watcher: Pick<ClaudeTranscriptWatcher, "deferTaskPrompt">,
+  publish: (message: ElwoodActivityEvent) => void,
+) {
+  const path = event.transcript_path;
+  if (
+    event.hook_event_name !== "UserPromptSubmit" ||
+    path === undefined ||
+    activity.kind !== "user_message" ||
+    activity.turnId === undefined ||
+    activity.promptProvenance !== undefined
+  ) {
+    publish(activity);
+    return undefined;
+  }
+  const deferred = watcher.deferTaskPrompt(path, activity.turnId, activity.text, (fromHarness) =>
+    publish(fromHarness ? claudeHarnessUserActivity(activity.elwoodSessionId, event) : activity),
+  );
+  if (deferred === undefined) publish(activity);
+  return deferred;
 }

@@ -15,6 +15,7 @@ import {
   claudeFinalReplyIndex,
   summarizeClaudeRecord,
 } from "./summary.ts";
+import { TaskPromptOrigins } from "./task-prompt-origins.ts";
 import { ClaudeTranscriptTurns } from "./turn-identity.ts";
 import { claudeTokenUsage } from "./usage.ts";
 import { claudeUsageLimitWarning } from "./usage-limit.ts";
@@ -67,6 +68,7 @@ export class LineEmitter {
   readonly turns = new ClaudeTranscriptTurns();
   readonly subagentPaths = new Set<string>();
   readonly userPrompts: ClaudeUserPrompts;
+  readonly taskPrompts = new TaskPromptOrigins();
   private readonly elwoodSessionId: string;
   private readonly emit: (event: ClaudeTranscriptEvent) => void;
   private readonly drops: DropReporter;
@@ -90,6 +92,7 @@ export class LineEmitter {
   forget(path: string): void {
     this.turns.forget(path);
     this.userPrompts.forget(path);
+    this.taskPrompts.flush(path);
     this.subagentPaths.delete(path);
   }
 
@@ -105,19 +108,20 @@ export class LineEmitter {
     // An over-length un-terminated record was discarded, not emitted: surface one
     // live drop warning so the truncation is visible rather than silent (§5.4).
     if (startedOversizedDrop) this.drops.drop(path, "oversized");
-    const source = this.liveSource(cursor);
+    const source = this.liveSource(path, cursor);
     for (const line of lines) this.publishLine(path, line, source);
   }
 
   /** Emit one line taken as complete (a transcript's last, un-terminated record at its end). */
   emitLine(path: string, line: string, cursor?: TranscriptCursor): void {
-    this.publishLine(path, line, this.liveSource(cursor));
+    this.publishLine(path, line, this.liveSource(path, cursor));
   }
 
   /** A replayed prefix can repeat old delivery records, so no queued message stays pending. */
-  private liveSource(cursor: TranscriptCursor | undefined): LineSource {
+  private liveSource(path: string, cursor: TranscriptCursor | undefined): LineSource {
     if (!cursor?.lastReadWasReplay) return "forward";
     this.userPrompts.forgetQueued();
+    this.taskPrompts.flush(path);
     return "rewind";
   }
 
@@ -131,6 +135,9 @@ export class LineEmitter {
     const turnId = this.turns.observe(path, item);
     if (this.turns.correlationDisabled) this.userPrompts.clearUnpaired();
     if (source !== "history") this.userPrompts.observeForwardRecord(path, turnId, item);
+    const subagent = this.subagentPaths.has(path);
+    const liveMainConversation = source === "forward" && !subagent;
+    if (liveMainConversation) this.taskPrompts.observe(path, turnId, item);
     const summaries = summarizeClaudeRecord(item);
     const tokenUsage = claudeTokenUsage(item);
     if (summaries.length === 0) {
@@ -142,10 +149,8 @@ export class LineEmitter {
       });
       return;
     }
-    const subagent = this.subagentPaths.has(path);
     const finalReplyIndex = subagent ? -1 : claudeFinalReplyIndex(item, summaries);
     const base = this.eventFields(path, item, turnId);
-    const liveMainConversation = source === "forward" && !subagent;
     if (liveMainConversation && this.onUsageLimit) {
       const usageLimitWarning = claudeUsageLimitWarning(base, summaries);
       if (usageLimitWarning) this.onUsageLimit(usageLimitWarning);

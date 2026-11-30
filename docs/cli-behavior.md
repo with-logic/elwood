@@ -2140,6 +2140,14 @@ Implementation: `src/claude/login/confirmation.ts` guards acknowledgement,
   `queued` user record shows the message delivered. Measured in three sessions on 2026-11-25:
   an interrupt about 100 ms after the hook and one during a 3 s caller hold both re-fired, the late
   one did not (C-API-62, `tests/e2e/guidance-interrupt-claude.e2e.ts`).
+- Claude 2.1.332 uses the same `UserPromptSubmit` fields for a background Bash
+  notification and a human prompt. Its later user record carries
+  `promptSource: "system"` and `origin.kind: "task-notification"`. The record's
+  `promptId` equals the hook's `prompt_id` and its `uuid` identifies the record
+  itself. A caller who enters a literal `<task-notification>` gets a user record
+  with `promptSource: "typed"` and `origin.kind: "human"`. Observed on
+  2026-11-30 through a private Claude session and a loopback provider
+  (C-API-74, `tests/e2e/claude-task-origin.e2e.ts`).
 - A tool-free turn with guidance still queued is followed at once by the queued turn, and
   Claude 2.1.332's hooks name both. Its `Stop` hook carries the turn's `prompt_id`: the essay's
   `Stop` named the essay's ID, and the queued turn's `Stop` named the new one. The screen kept its

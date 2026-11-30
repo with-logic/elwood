@@ -93,6 +93,16 @@ export class ClaudeTranscriptWatcher {
     const canRecover = !(this.finished || this.lines.turns.correlationDisabled);
     return this.lines.userPrompts.observeHook(evidence, canRecover);
   }
+  deferTaskPrompt(
+    path: string,
+    turnId: string,
+    text: string,
+    publish: (fromHarness: boolean) => void,
+  ) {
+    if (this.finished || !this.cursors.has(path) || this.lines.subagentPaths.has(path))
+      return undefined;
+    return this.lines.taskPrompts.stage(path, turnId, text, publish);
+  }
 
   scan(): void {
     if (this.finished) return;
@@ -151,6 +161,7 @@ export class ClaudeTranscriptWatcher {
     try {
       drainToBudget(this.drain, [...this.cursors.values()], this.terminalBudget);
     } finally {
+      this.lines.taskPrompts.flush();
       this.lines.userPrompts.clearUnpaired();
       this.lines.subagentPaths.clear();
       this.stop();
