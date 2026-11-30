@@ -13,7 +13,9 @@ import { down, escapeKey, io, replay } from "../claude-picker-walk-replay.ts";
 
 const walk = capturedWalk("codex-0.172.0/model-picker/walk-down-from-top");
 const unselected = capturedFrame("codex-0.172.0/model-picker/row-ten-unselected");
-const bottom = walk.steps.at(-1)?.frame as string;
+const bottomStep = walk.steps.at(-1);
+if (bottomStep === undefined) throw new Error("Codex picker walk fixture has no bottom step");
+const bottom = bottomStep.frame;
 const rowTen = "›     GPT-5.6-Luna          Legacy fast model for simpler tasks.";
 
 /** The ten models of the captured account, in picker order. */
@@ -34,7 +36,7 @@ const modelRows = (viewport: ModelViewport | undefined) =>
   viewport?.items.flatMap((item) => (item.kind === "model" ? [item.row] : []));
 
 /** The bottom window scrolled one further: rows 4-11, with `indent` cells before row 11. */
-const elevenRows = (indent: number) =>
+const frameWithRowEleven = (indent: number) =>
   bottom
     .replace(/^ {2}3\. .*\n/mu, "")
     .replace(
@@ -50,12 +52,19 @@ test.each([
   expect(viewport).toMatchObject({ offset: 2, cursorItemIndex });
   const rows = modelRows(viewport);
   expect(rows?.map((row) => row.absoluteRowNumber)).toEqual([3, 4, 5, 6, 7, 8, 9, 10]);
-  expect(rows?.at(-1)?.option).toMatchObject({ id: "gpt-5.6-luna", label: "GPT-5.6-Luna" });
+  expect(rows?.at(-1)?.option).toEqual({
+    id: "gpt-5.6-luna",
+    label: "GPT-5.6-Luna",
+    description: "Legacy fast model for simpler tasks.",
+    isCurrent: false,
+    isDefault: false,
+    raw: cursorItemIndex === 7 ? rowTen : rowTen.slice(1).trimStart(),
+  });
   expect(codexModelPicker.activeDialog(frame, { opened: true })).toBe("picker");
 });
 
 test("C-API-24 a second unnumbered row is read as the row after the first", () => {
-  const viewport = codexModelPicker.parse(elevenRows(6)).viewport;
+  const viewport = codexModelPicker.parse(frameWithRowEleven(6)).viewport;
   expect(viewport).toMatchObject({ offset: 3, cursorItemIndex: 6 });
   const rows = modelRows(viewport);
   expect(rows?.map((row) => row.absoluteRowNumber)).toEqual([4, 5, 6, 7, 8, 9, 10, 11]);
@@ -86,7 +95,7 @@ test.each([
     "an unnumbered row with its description out of the window's column",
     (frame: string) => frame.replace("Luna          Legacy", "Luna           Legacy"),
   ],
-  ["an unnumbered row 11 one column right of where `11. ` ends", () => elevenRows(7)],
+  ["an unnumbered row 11 one column right of where `11. ` ends", () => frameWithRowEleven(7)],
   [
     "row 9 drawn in its own columns without its number",
     (frame: string) => frame.replace("  9. GPT-5.6-Terra", "     GPT-5.6-Terra"),

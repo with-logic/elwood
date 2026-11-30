@@ -7,8 +7,9 @@ import { expect, test } from "vitest";
 import { nativeFrame } from "../e2e/codex-picker-oracle.ts";
 import { capturedFrame, capturedWalk } from "../helpers/captured-frames.ts";
 
-const bottom172 = capturedWalk("codex-0.172.0/model-picker/walk-down-from-top").steps.at(-1)
-  ?.frame as string;
+const bottomStep = capturedWalk("codex-0.172.0/model-picker/walk-down-from-top").steps.at(-1);
+if (bottomStep === undefined) throw new Error("Codex picker walk fixture has no bottom step");
+const bottom172 = bottomStep.frame;
 const labels = [
   "GPT-6.1 Terra",
   "GPT-6.1-Sol",

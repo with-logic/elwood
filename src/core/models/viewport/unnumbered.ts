@@ -37,17 +37,17 @@ export function readNumberedRow(line: string): ColumnRow | undefined {
 }
 
 /**
- * The row after `above`, when the grammar stops numbering before it and the line keeps the
- * window's columns: the label where `N. ` would end, the description where it was above.
+ * The row after `above`, when the grammar allows positional inference and the label and
+ * description align with the window's columns.
  */
 export function readUnnumberedRow(
   line: string,
   above: ColumnRow | undefined,
-  numberedThrough: number | undefined,
+  inferUnnumberedRowsAfter: number | undefined,
 ): ColumnRow | undefined {
-  if (above === undefined || numberedThrough === undefined) return undefined;
+  if (above === undefined || inferUnnumberedRowsAfter === undefined) return undefined;
   const number = above.number + 1;
-  if (number <= numberedThrough) return undefined;
+  if (number <= inferUnnumberedRowsAfter) return undefined;
   const match = unnumberedPattern.exec(line);
   if (match === null) return undefined;
   const { columns } = above;

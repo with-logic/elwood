@@ -18,7 +18,6 @@ export class ViewportBlock {
   partial = false;
   nativePartial = false;
   private ended = false;
-  private previousNumber: number | undefined;
   /** The last model row read, which places an unnumbered row below it. */
   private lastRow: ColumnRow | undefined;
   private readonly grammar: ViewportGrammar;
@@ -38,7 +37,8 @@ export class ViewportBlock {
     const marker = viewportMarker(line, this.grammar);
     if (marker !== undefined) return this.acceptMarker(marker);
     const row =
-      readNumberedRow(line) ?? readUnnumberedRow(line, this.lastRow, this.grammar.numberedThrough);
+      readNumberedRow(line) ??
+      readUnnumberedRow(line, this.lastRow, this.grammar.inferUnnumberedRowsAfter);
     const disclosure = this.grammar.disclosure?.row.exec(line) ?? null;
     if (row !== undefined || disclosure !== null) return this.acceptItem(line, row, disclosure);
     if (this.prefix && this.acceptPartial(line)) return true;
@@ -78,12 +78,11 @@ export class ViewportBlock {
   }
 
   private nextPartialModel(number: number): boolean {
+    const previousNumber = this.lastRow?.number;
     return (
       Number.isSafeInteger(number) &&
       number > 0 &&
-      (this.previousNumber === undefined
-        ? this.above || number === 1
-        : number === this.previousNumber + 1)
+      (previousNumber === undefined ? this.above || number === 1 : number === previousNumber + 1)
     );
   }
 
@@ -123,16 +122,16 @@ export class ViewportBlock {
 
   private acceptModel(line: string, fields: ColumnRow): boolean {
     const { number } = fields;
+    const previousNumber = this.lastRow?.number;
     if (
       !Number.isSafeInteger(number) ||
       number < 1 ||
-      (this.previousNumber !== undefined && number !== this.previousNumber + 1)
+      (previousNumber !== undefined && number !== previousNumber + 1)
     )
       return false;
     const row = modelRowOf(fields, line, this.grammar.agent, this.grammar.selector);
     if (fields.cursor) this.cursorOptionIndex = this.rows.length;
     this.rows.push(row);
-    this.previousNumber = number;
     this.lastRow = fields;
     this.items.push({ kind: "model", row });
     return true;
