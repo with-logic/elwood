@@ -17,16 +17,20 @@ export type ColumnRow = RowFields & { readonly cursor: boolean; readonly columns
 const unnumberedPattern = /^\s*(❯|›)?\s+(\S.*?)\s{2,}(\S.*?)\s*$/;
 /** Where a line's first cell past the indent and cursor starts. */
 const labelColumn = (line: string) => line.search(/[^\s❯›]/);
-/** The description is the line's last column, so it starts its own length before the end. */
-const descriptionColumn = (line: string, description: string) =>
-  line.trimEnd().length - description.length;
+const stringLength = (text: string) => text.length;
+/** Find the text offset first, then measure the columns occupied by the prefix. */
+const descriptionColumn = (line: string, description: string, measure: (text: string) => number) =>
+  measure(line.slice(0, line.trimEnd().length - description.length));
 
 /** A numbered row and its columns. */
-export function readNumberedRow(line: string): ColumnRow | undefined {
+export function readNumberedRow(line: string, measure = stringLength): ColumnRow | undefined {
   const match = rowPattern.exec(line);
   if (match === null) return undefined;
   const description = match[4] as string;
-  const columns = { number: line.search(/\d/), description: descriptionColumn(line, description) };
+  const columns = {
+    number: line.search(/\d/),
+    description: descriptionColumn(line, description, measure),
+  };
   return {
     cursor: match[1] !== undefined,
     number: Number(match[2]),
@@ -44,6 +48,7 @@ export function readUnnumberedRow(
   line: string,
   above: ColumnRow | undefined,
   inferUnnumberedRowsAfter: number | undefined,
+  measure = stringLength,
 ): ColumnRow | undefined {
   if (above === undefined || inferUnnumberedRowsAfter === undefined) return undefined;
   const number = above.number + 1;
@@ -54,7 +59,7 @@ export function readUnnumberedRow(
   const description = match[3] as string;
   // The label sits where this row's `N. ` would end; the description, in the column above.
   const labelPlaced = labelColumn(line) === columns.number + `${number}. `.length;
-  const descriptionPlaced = descriptionColumn(line, description) === columns.description;
+  const descriptionPlaced = descriptionColumn(line, description, measure) === columns.description;
   if (!(labelPlaced && descriptionPlaced)) return undefined;
   return {
     cursor: match[1] !== undefined,

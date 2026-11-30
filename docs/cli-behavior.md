@@ -3743,6 +3743,19 @@ stalled at row 9 and every real-Codex picker e2e timed out. Fixtures:
 Implementation: `src/core/models/viewport/unnumbered.ts` reads the columns and
 `src/codex/models/grammar.ts` sets `inferUnnumberedRowsAfter: 9`.
 
+**Codex 0.172.0 wraps model descriptions at 80 columns.** A private local catalog
+with the ten model labels above showed eight selectable rows despite having
+additional text lines. Every continuation began at its description's column
+(column 28, zero-based, in these captures). Wrapping follows the option when
+the cursor moves and the picker scrolls. The same layout applied to an
+unnumbered row 10 and a three-model catalog with no scroll markers. Elwood
+joins contiguous description lines at that column without changing the
+numbering or cursor. A line separated by a blank or marker or carrying a
+foreign row marker cannot extend the description. The picker still requires
+its own closing hint before automation. Captures:
+`tests/fixtures/codex-0.172.0/model-picker/{walk,unscrolled}-wrapped-80-cols.txt`.
+C-API-23, C-API-24.
+
 Codex 0.169.0 changes the native composer marker from `›` to `»` at `ultra`
 effort. Ordinary-effort composers, model choices, and approval choices keep
 their `›` caret. The composer prefix still occupies two cells, so readiness,

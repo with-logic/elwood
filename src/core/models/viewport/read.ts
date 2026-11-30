@@ -16,6 +16,9 @@ export function readViewport(text: string, grammar: ViewportGrammar, prefix = fa
     above ||
     below ||
     block.nativePartial ||
+    block.hasWrappedDescription ||
+    // A resize can unwrap every description while a navigation step is in flight.
+    grammar.unscrolledFooter?.(body.footer) === true ||
     items.some((item) => item.kind === "disclosure") ||
     tail.some((line) => grammar.controlRow?.test(line.trim()) === true);
   const first = rows[0];

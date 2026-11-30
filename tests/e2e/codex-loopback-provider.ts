@@ -27,6 +27,10 @@ type LoopbackCodexProvider = {
 export async function loopbackCodexProvider(
   t: Pick<TestContext, "after">,
   handler: RequestListener,
+  options: {
+    readonly catalog?: { readonly models: readonly object[] };
+    readonly login?: boolean;
+  } = {},
 ): Promise<LoopbackCodexProvider> {
   const server = createServer(handler);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -42,7 +46,9 @@ export async function loopbackCodexProvider(
   execFileSync("git", ["init", "-q", project.cwd]);
   const catalogPath = join(project.cwd, "models.json");
   const catalog = new URL("../fixtures/codex-loopback-models.json", import.meta.url);
-  writeFileSync(catalogPath, readFileSync(catalog));
+  const contents =
+    options.catalog === undefined ? readFileSync(catalog) : JSON.stringify(options.catalog);
+  writeFileSync(catalogPath, contents);
   const config = `model_catalog_json = ${JSON.stringify(catalogPath)}
 model = "gpt-6-astra"
 model_provider = "fixture"
@@ -57,5 +63,6 @@ trust_level = "trusted"
 [tui]
 screen_reader_detection_done = true
 `;
-  return { project, sandbox: sandboxedCodexHome(project, config), config };
+  const sandbox = sandboxedCodexHome(project, config, { login: options.login ?? true });
+  return { project, sandbox, config };
 }

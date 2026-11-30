@@ -101,8 +101,8 @@ test.each([
     (frame: string) => frame.replace("  9. GPT-5.6-Terra", "     GPT-5.6-Terra"),
   ],
   [
-    "a line of one column after row 9",
-    (frame: string) => frame.replace(rowTen, "                            simpler tasks."),
+    "a one-column line out of alignment after row 9",
+    (frame: string) => frame.replace(rowTen, "                           simpler tasks."),
   ],
 ] as const)("C-API-24 %s is not read as a row, so the window fails closed", (_description, edit) => {
   const frame = edit(bottom);
