@@ -3,19 +3,18 @@
  * reads as Claude's own idle composer, by its permission-mode footer alone.
  * Implements C-TRUST-01, C-API-55 and C-API-56.
  *
- * The checks run Elwood's composer predicates on the live session's rendered frames rather
- * than through a held write. On Claude Code 2.1.310 the hand-opened picker is not yet
- * recognized as a foreign dialog (its `● High effort` row and scroll markers fall outside
- * the dialog grammar), so no hold engages on it to stall a queued write. Asserting on the
- * frame proves the footer fix against the real CLI either way.
+ * Check Elwood's composer predicates on the rendered footer and live cursor after closing
+ * the native picker. A final API listing verifies that the session can open the picker again.
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { claudeEmptyInputFrame } from "../../src/claude/composer/empty-input.ts";
+import { liveClaudeIdleComposer } from "../../src/claude/composer/idle.ts";
+import { claudeLastComposerClearance } from "../../src/claude/composer/last.ts";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
-import { claudeTrustClearance, liveClaudeClearance } from "../../src/claude/screen-table.ts";
+import { liveClaudeClearance } from "../../src/claude/screen-table.ts";
 import { type ClaudeSessionApi, startClaude } from "../../src/index.ts";
 import { cleanup, makeProject, skipIf, skipReason, waitFor } from "./helpers.ts";
 
@@ -25,7 +24,7 @@ const bypassFooter = /^\s*(?:-- INSERT -- )?⏵⏵ bypass permissions on \(shift
 test("C-TRUST-01 C-API-55 a bannerless bypass-permissions composer is recognized as idle", {
   skip: skipIf(skipReason("claude")),
   timeout: 240_000,
-}, async () => {
+}, async (t) => {
   const project = makeProject("claude");
   let session: ClaudeSessionApi | undefined;
   try {
@@ -34,7 +33,7 @@ test("C-TRUST-01 C-API-55 a bannerless bypass-permissions composer is recognized
       cwd: project.cwd,
       stateDir: project.stateDir,
       autotrust: true,
-      permissionMode: "bypassPermissions",
+      highTrust: true,
       initialSize: { cols: 100, rows: 30 },
     });
     const live = session;
@@ -46,26 +45,15 @@ test("C-TRUST-01 C-API-55 a bannerless bypass-permissions composer is recognized
           return !banner.test(text) && bypassFooter.test(text) ? text : undefined;
         },
         label,
-        30_000,
-      );
+        10_000,
+      ).catch((error: unknown) => {
+        t.diagnostic(screen());
+        throw error;
+      });
     await waitFor(() => (live.status === "ready" ? true : undefined), "claude ready", 90_000);
 
-    // Eight rows hold only the rules, composer and footer: the banner leaves the viewport.
-    await live.resize({ cols: 100, rows: 8 });
-    const startup = await bannerless("bannerless startup composer");
-    assert.equal(claudeTrustClearance(startup), true, "trust clearance without the banner");
-    await waitFor(
-      () => (liveClaudeClearance(() => live.terminal)(screen()) ? true : undefined),
-      "live trust clearance on the bannerless composer",
-      10_000,
-    );
-    await waitFor(
-      () => (claudeEmptyInputFrame(live.terminal) ? true : undefined),
-      "native empty input on the bannerless composer",
-      10_000,
-    );
-
-    // A human opens the picker through raw keys and closes it with Escape.
+    // Close the native picker in a 12-row pane, then use the smaller viewport
+    // to move the welcome banner above the visible permission footer.
     await live.resize({ cols: 100, rows: 12 });
     await live.sendKeys("/model");
     await delay(400);
@@ -81,7 +69,19 @@ test("C-TRUST-01 C-API-55 a bannerless bypass-permissions composer is recognized
       "model picker closed by Escape",
       30_000,
     );
+    await live.resize({ cols: 100, rows: 10 });
     const closed = await bannerless("bannerless composer after the picker");
+    assert.equal(claudeLastComposerClearance(closed), true, "last composer uses the native footer");
+    await waitFor(
+      () => (liveClaudeIdleComposer(() => live.terminal)(screen()) ? true : undefined),
+      "live idle clearance on the bannerless composer",
+      10_000,
+    );
+    await waitFor(
+      () => (claudeEmptyInputFrame(live.terminal) ? true : undefined),
+      "native empty input on the bannerless composer",
+      10_000,
+    );
     assert.equal(claudeModelPicker.isClear(closed), true, "the picker hold's release evidence");
     await waitFor(
       () =>
@@ -91,6 +91,7 @@ test("C-TRUST-01 C-API-55 a bannerless bypass-permissions composer is recognized
       "live picker clearance on the bannerless composer",
       10_000,
     );
+    await live.resize({ cols: 100, rows: 12 });
     const models = await live.listModels({ timeoutMs: 30_000 });
     assert.ok(models.length >= 1, "listModels runs after the hand-opened picker");
   } finally {

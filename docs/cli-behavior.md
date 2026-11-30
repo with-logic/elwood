@@ -3308,9 +3308,15 @@ between the bottom rule and the footer. Overflow rows and the login-renewal noti
 only ever follow the footer.
 Sanitized 100x8 bannerless frames for every mode are in
 `tests/fixtures/claude-2.1.310/mode-footers/`. `tests/e2e/permission-footer-claude.e2e.ts`
-checks a real bypass-permissions session. C-TRUST-01, C-API-55, C-API-56.
+checks a real bypass-permissions session. Claude 2.1.332 keeps its startup
+banner when resized to eight rows and drops the permission footer. At 12 rows,
+the first `/model` result can fit beside the welcome banner and permission footer.
+Shrinking to ten rows after that command reveals the bannerless footed composer.
+The earlier `❯ /model` echo remains visible, so the e2e checks the last composer
+and its live input cursor.
+C-TRUST-01, C-API-55, C-API-56.
 
-Narrow terminals are not covered. Below roughly 64 to 90 columns, depending on the
+Narrow terminal widths are not covered. Below roughly 64 to 90 columns, depending on the
 mode and layout, Claude cuts the footer mid-hint, sometimes with an ellipsis:
 `⏵⏵ bypass permissions on (shift+tab to`, `(shift+tab to cycle) · ← fo…`,
 or just `⏵⏵ bypass permissions`. It also moves the token count and effort level
