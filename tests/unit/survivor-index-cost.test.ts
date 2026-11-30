@@ -77,11 +77,11 @@ test("C-LIFE-10 restoring many unconfirmed groups reuses the latest read index",
   const fake = scripted([]);
   const anchors = new SurvivorAnchors(state, record, fake.ops);
   state.latest = originals;
-  anchors.afterRead(originals);
+  anchors.afterRead(originals, new Map());
   for (const row of originals) stopGroup(row.pgid, anchors.stoppingOps(), state);
   // A fresh read still shows running originals: restore them without rescanning unrelated rows.
   state.latest = table.rows;
-  anchors.afterRead(table.rows);
+  anchors.afterRead(table.rows, new Map());
   table.resetPgidReads();
   anchors.restoreUnconfirmed();
   expect(fake.calls.filter((call) => call.startsWith("cont"))).toEqual(

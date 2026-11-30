@@ -1,11 +1,17 @@
 /**
  * Publish an unrecognized startup screen from the readiness deadline, and the
- * initial-readiness backstop with its last settled screen (PRD §5.4, C-ATTN-06, C-ATTN-11).
+ * initial-readiness backstop with its last settled screen (PRD §5.4, C-ATTN-06, C-ATTN-11,
+ * C-CODEX-26).
  */
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
 import { unrecognizedStartupActivity } from "../../core/activity/startup.ts";
 import type { InitialReadyBackstopWarning } from "../../core/warnings/lifecycle.ts";
-import { cachedLiveSnapshot, settledLiveSnapshot } from "../../terminal/cursor.ts";
+import {
+  cachedLiveSnapshot,
+  ptyColsBeforeResize,
+  ptyDrawnCols,
+  settledLiveSnapshot,
+} from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { initialBackstopMs } from "../readiness/initial-ready.ts";
 import { createReadinessGate, type ReadinessGate, type SettledFrame } from "./readiness.ts";
@@ -54,6 +60,7 @@ export function createStartupReadinessGate(
   // The live terminal and its last settled text, kept to reject a stale frame at the deadline.
   let terminal: ElwoodTerminal | undefined;
   let completedText: string | undefined;
+  let previousCodexWidth: number | undefined;
   // Read when a frame is classified, which the deadline can do long after it rendered: output
   // since then, or a repaint in progress, makes the frame stale rather than completed.
   const frameCompleted = () =>
@@ -64,15 +71,19 @@ export function createStartupReadinessGate(
   /** Settle on the terminal's current frame, or on no completed frame while it repaints. */
   const settle = (from: ElwoodTerminal): TerminalSnapshot | undefined => {
     terminal = from;
+    if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
     if (settled && capture) screen = settled.text;
     return settled;
   };
-  // At the deadline a resize can have reflowed the screen without the CLI repainting it.
+  // At the deadline a resize can have reflowed the screen without the CLI repainting it. Its
+  // rows keep the width the CLI drew them at (C-CODEX-26). `settle` reassigns `terminal`, so
+  // the observed terminal is read once.
   const deadlineFrame = (): SettledFrame | undefined => {
-    const settled = terminal && settle(terminal);
-    return settled && { text: settled.text, cols: settled.cols };
+    const observed = terminal;
+    const settled = observed && settle(observed);
+    return settled && observed && { text: settled.text, cols: ptyDrawnCols(observed) };
   };
   const stopCapture = () => {
     screen = "";
@@ -90,7 +101,11 @@ export function createStartupReadinessGate(
     resumed,
     {
       configured,
-      nativeStartupScreen,
+      // Codex may have drawn a footer that only reached the host after the resize.
+      // Its previous width is evidence for this diagnostic only.
+      nativeStartupScreen: (frame, cols) =>
+        nativeStartupScreen(frame, cols) ||
+        (previousCodexWidth !== undefined && nativeStartupScreen(frame, previousCodexWidth)),
       completed: frameCompleted,
       // A listener that throws reaches the frame observer, which reports it (C-API-72).
       report: (text) =>

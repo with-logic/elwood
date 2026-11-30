@@ -16,6 +16,9 @@ back each entry are listed in `prd/14-conformance.md`.
   `Stop` hook. The queued send has a reused native ID and retains its native
   prompt activity. Later sends can again carry their own caller IDs.
 
+- A model picker command held on an unrecognized startup screen reports that it
+  timed out before the command could be submitted, regardless of which deadline fires first.
+
 - Codex `listModels` and `setModel` work again with ten or more models. Codex 0.172.0
   draws picker rows past 9 without a number, and both calls timed out with
   `model_automation_failed`. Elwood now reads such a row as the one after the row above
@@ -46,6 +49,22 @@ back each entry are listed in `prd/14-conformance.md`.
   `model_automation_failed`, but the failed operation now sends its own picker an
   Escape, releases queued input once the picker closes, and says the layout could not
   be parsed.
+
+- When the Codex readiness deadline passes after a resize, Elwood rereads a
+  previously rendered wrapped status footer at its recorded draw width.
+  Using the terminal's new width could make Elwood report an unrecognized
+  startup screen. Output delivered just after a resize can still match the
+  previous width and defer that diagnostic without releasing queued input.
+
+- Survivor cleanup can finish reaping a group after finding a recently started child
+  in it. The group must already have received an authorized stop, all live members
+  must appear stopped, and the child's verified parent must match the group's
+  pre-stop read. Otherwise cleanup keeps the ambiguity error.
+
+- A Codex session using a non-GPT model, such as a custom provider's `llama3.2`,
+  can now reach `ready`. Elwood recognizes those names in the status footer when
+  it shows the working directory. Previously `startCodex()` and resumes could
+  stay `blocked` with `codex-unrecognized-startup` and leave queued prompts waiting.
 
 - A `frame_observer_failed` warning for a frame Elwood observed while a session was
   still starting now reaches a `warning` listener attached once `startClaude()`,

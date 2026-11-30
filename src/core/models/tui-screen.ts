@@ -18,6 +18,14 @@ export const defaultModelTimeoutMs = 20_000;
 const pollMs = 100;
 const openNudgeDelayMs = 2_000;
 
+/** The deadline expired before Elwood finished dispatching the command's Enter. */
+export function commandSubmissionTimeout(label: string) {
+  return elwoodError(
+    "model_automation_failed",
+    `Timed out before the command that opens the ${label} could be submitted.`,
+  );
+}
+
 /**
  * Polls until `test` passes, the deadline elapses, or `signal` aborts. A terminal that
  * reports completed renders (`subscribeRender`) is also read on each one, so a frame is
@@ -80,10 +88,9 @@ export async function openCommandScreen(input: {
   let deadline: ReturnType<typeof setTimeout>;
   const expired = new Promise<never>((_resolve, reject) => {
     deadline = setTimeout(() => {
-      const message = written
-        ? `Timed out waiting for ${input.label}.`
-        : `Timed out before the command that opens the ${input.label} could be submitted.`;
-      const error = elwoodError("model_automation_failed", message);
+      const error = written
+        ? elwoodError("model_automation_failed", `Timed out waiting for ${input.label}.`)
+        : commandSubmissionTimeout(input.label);
       pending.abort(error);
       reject(error);
     }, input.timeoutMs);
