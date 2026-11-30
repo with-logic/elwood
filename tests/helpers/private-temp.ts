@@ -9,6 +9,9 @@ import { mkdtempSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
+/** Vitest homes use a prefix distinct from the runtime's `elwood-` socket homes. */
+export const testHomePrefix = "elwood_test_home-";
+
 /**
  * Creates `<tmpdir>/<prefix>XXXXXX`, refusing a temp root at or inside `userHome`, the
  * user's directory that `label` names.

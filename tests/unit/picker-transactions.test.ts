@@ -117,9 +117,9 @@ test("C-API-55 terminating during navigation aborts without further writes", asy
 });
 
 test.each([
-  ["the deadline", false],
-  ["termination", true],
-] as const)("C-API-55 the real opener stops re-submitting /model after %s", async (_name, close) => {
+  ["the deadline", false, "Timed out waiting for model picker operation."],
+  ["termination", true, "closed"],
+] as const)("C-API-55 the real opener stops re-submitting /model after %s", async (_name, close, message) => {
   // The picker never opens, so the opener would re-submit `/model` every two seconds.
   const { queue, picker, writes, attempts } = setup();
   queue.markReady();
@@ -131,7 +131,9 @@ test.each([
   await vi.advanceTimersByTimeAsync(100);
   if (close) queue.close();
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(await failed).toBeInstanceOf(Error);
+  const error = await failed;
+  expect(error).toBeInstanceOf(Error);
+  expect(error).toHaveProperty("message", message);
   expect(writes).toEqual(["/model"]);
   // Not even an attempt: the re-submit timer stops with the operation.
   expect(attempts.count).toBe(1);

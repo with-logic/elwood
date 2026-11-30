@@ -1,18 +1,20 @@
 /** Guidance claims its caller ID through a hook under the running turn's ID (PRD §5.4, C-API-70, C-API-71). */
 import { expect, onTestFinished, test } from "vitest";
+import { normalizeClaudePastedPayload } from "../../src/claude/input-text.ts";
 import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
 import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
 import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
+import { claudePasteEnvelope } from "../fixtures/claude-paste.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
 /** A ledger whose running turn `running` already started; `working` is the only empty proof. */
-function runningTurn() {
+function runningTurn(normalize = normalizeCodexPastedPayload) {
   const writes: (string | Uint8Array)[] = [];
   const { terminal } = setupTerminalPty(undefined, (data) => writes.push(data));
   const input = new SessionInputOwnership(terminal);
   const closing = new AbortController();
-  const prompts = new PromptSubmissions(input.caller, closing.signal, normalizeCodexPastedPayload);
+  const prompts = new PromptSubmissions(input.caller, closing.signal, normalize);
   const working = {};
   const guard = prompts.guard({
     prepareStaged: () => () => true,
@@ -34,6 +36,11 @@ function runningTurn() {
   };
   const hook = (nativePrompt: string, turnId = "running") =>
     prompts.observeNativeSubmit({ turnId, nativePrompt });
+  const claudeHook = (
+    nativePrompt: string,
+    turnId = "running",
+    displayedNativeText = nativePrompt,
+  ) => prompts.observeNativeSubmit({ turnId, nativePrompt, displayedNativeText });
   hook("the prompt that started the turn");
   const replay = (turnId: string, nativePrompt: string) =>
     prompts.observeNativeSubmit({ turnId, nativePrompt, replayed: true });
@@ -41,6 +48,7 @@ function runningTurn() {
     write,
     writes,
     hook,
+    claudeHook,
     replay,
     eligible: () => guard.observePaste?.("next", undefined) !== undefined,
   };
@@ -73,6 +81,50 @@ test.each([
   expect(eligible()).toBe(false);
 });
 
+test("C-API-71 Claude retires an ordinary wrapped paste under a live reused ID", async () => {
+  const { write, claudeHook } = runningTurn(normalizeClaudePastedPayload);
+  const displayedBody = "one\n    two\nthree\nfour";
+  await write("one\r\n\ttwo\nthree\nfour\n", "message", "caller");
+  expect(
+    claudeHook(claudePasteEnvelope(displayedBody, "c26a"), "running", displayedBody),
+  ).toBeUndefined();
+  await write("after", "message", "fresh");
+  expect(claudeHook("after", "new-turn")?.sendId).toBe("fresh");
+});
+
+test("C-API-71 Claude leaves a pending ordinary send during an unrelated reused hook", async () => {
+  const { write, claudeHook } = runningTurn();
+  await write("note", "prompt", "caller");
+  expect(claudeHook("another prompt")).toBeUndefined();
+  expect(claudeHook("note", "new-turn")).toHaveProperty("sendId", "caller");
+});
+
+test("C-API-71 a visible replay cannot claim the ID of a later send with the same text", async () => {
+  const { write, claudeHook } = runningTurn();
+  await write("note", "message", "original");
+  expect(claudeHook("note")).toBeUndefined();
+  await write(" note ", "message", "same-text");
+  // With unavailable transcript correlation, the new-ID replay arrives as a visible hook.
+  expect(claudeHook("note", "replay-under-a-new-id")).toBeUndefined();
+  await write("different", "guidance", "fresh");
+  expect(claudeHook("different", "new-turn")).toHaveProperty("sendId", "fresh");
+});
+
+test("C-API-71 retired-prompt history exhaustion ends tracking without evicting replay evidence", async () => {
+  const { write, claudeHook } = runningTurn();
+  for (let index = 0; index < 64; index += 1) {
+    const prompt = `retired prompt ${index}`;
+    await write(prompt, "message", `send-${index}`);
+    expect(claudeHook(prompt)).toBeUndefined();
+  }
+  await write("after filling the history", "guidance", "fresh");
+  expect(claudeHook("after filling the history", "new-turn")).toHaveProperty("sendId", "fresh");
+  await write("one additional retirement", "message", "overflow");
+  expect(claudeHook("one additional retirement")).toBeUndefined();
+  await write("after exhausting the history", "message", "untracked");
+  expect(claudeHook("after exhausting the history", "another-turn")).toBeUndefined();
+});
+
 test("C-API-70 C-API-71 a mismatched hook under the running turn's ID ends tracking", async () => {
   const { write, hook, eligible } = runningTurn();
   await write("note", "guidance", "caller");
@@ -96,11 +148,11 @@ test("C-API-70 C-API-71 identical guidance written before either hook claims nei
 });
 
 test("C-API-71 a replay records its turn ID without claiming an identical newer send", async () => {
-  const { write, hook, replay } = runningTurn();
+  const { write, claudeHook, replay } = runningTurn();
   await write("note", "message", "caller");
   expect(replay("replayed-turn", "note")).toBeUndefined();
-  expect(hook("note", "replayed-turn")).toBeUndefined();
-  expect(hook("note", "new-turn")).toHaveProperty("sendId", "caller");
+  expect(claudeHook("note", "replayed-turn")).toBeUndefined();
+  expect(claudeHook("note", "new-turn")).toHaveProperty("sendId", "caller");
 });
 
 test("C-API-71 a replay with an overlong ID leaves tracking available", async () => {
@@ -111,8 +163,8 @@ test("C-API-71 a replay with an overlong ID leaves tracking available", async ()
 });
 
 test("C-API-70 C-API-71 a paste without API submission metadata cannot claim a reused ID", async () => {
-  const { write, hook, eligible } = runningTurn();
+  const { write, claudeHook, eligible } = runningTurn();
   await write("loop prompt", "message");
-  expect(hook("loop prompt")).toBeUndefined();
+  expect(claudeHook("loop prompt")).toBeUndefined();
   expect(eligible()).toBe(false);
 });

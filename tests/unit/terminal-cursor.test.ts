@@ -1,8 +1,16 @@
-/** Cursor provenance waits for raw PTY receipt and completed renders (C-TRUST-01). */
+/**
+ * Cursor provenance waits for raw PTY receipt and completed renders (C-TRUST-01). A frame's
+ * drawn width is the terminal's at the CLI's last render (C-CODEX-26).
+ */
 import { expect, test, vi } from "vitest";
 import type { PtyProcess } from "../../src/pty/types.ts";
-import { settledCursorVisible } from "../../src/terminal/cursor.ts";
+import {
+  ptyColsBeforeResize,
+  ptyDrawnCols,
+  settledCursorVisible,
+} from "../../src/terminal/cursor.ts";
 import { attachPtyTerminal, createHeadlessTerminal } from "../../src/terminal/headless.ts";
+import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
 test("C-TRUST-01 visibility follows parsed cursor modes, resets, and disposal", async () => {
   const terminal = createHeadlessTerminal({ cols: 20, rows: 4 }, () => undefined);
@@ -101,4 +109,34 @@ test("C-TRUST-01 staged PTY bytes invalidate cursor proof before batch rendering
   } finally {
     terminal.dispose();
   }
+});
+
+test("C-CODEX-26 a frame's drawn width is the terminal's at the CLI's last render", async () => {
+  const { terminal, emit } = setupTerminalPty();
+  expect(ptyDrawnCols(terminal)).toBe(40); // the width the CLI starts at
+  expect(ptyColsBeforeResize(terminal)).toBeUndefined();
+  emit("painted");
+  await terminal.settled();
+  terminal.resize({ cols: 30, rows: 5 });
+  terminal.resize({ cols: 30, rows: 6 });
+  expect(ptyColsBeforeResize(terminal)).toBe(40);
+  await terminal.writeOutput(" host"); // Elwood's own output is no frame the CLI drew
+  expect(ptyDrawnCols(terminal)).toBe(40); // not repainted since the resize
+  emit(" repainted");
+  await terminal.settled();
+  expect(ptyDrawnCols(terminal)).toBe(30);
+  terminal.resize({ cols: 50, rows: 5 });
+  expect(ptyColsBeforeResize(terminal)).toBe(30);
+  terminal.dispose();
+  expect(ptyColsBeforeResize(terminal)).toBeUndefined();
+  expect(ptyDrawnCols(terminal)).toBe(50); // a disposed terminal tracks no renders
+});
+
+test("C-CODEX-26 output that waits to render keeps the width it arrived at", async () => {
+  const { terminal, emit } = setupTerminalPty();
+  emit("painted"); // staged for its render batch
+  terminal.resize({ cols: 30, rows: 5 });
+  await terminal.settled();
+  expect(ptyDrawnCols(terminal)).toBe(40); // the CLI wrote it for 40 columns
+  terminal.dispose();
 });

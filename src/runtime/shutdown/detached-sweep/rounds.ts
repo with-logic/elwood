@@ -117,10 +117,13 @@ export function stopAnchoredGroups(
   table: readonly ProcessEntry[],
   ops: SweepOps,
   state: SweepState,
+  excludedParentGroups?: ReadonlySet<number>,
 ): void {
   const unreached = new Set(unreachedGroups(state));
   const anchored = [...state.live].filter(
-    ([group, parents]) => unreached.has(group) && [...parents].some((p) => isAnchor(p, state)),
+    ([group, parents]) =>
+      unreached.has(group) &&
+      [...parents].some((p) => !excludedParentGroups?.has(p.pgid) && isAnchor(p, state)),
   );
   state.stoppedPidsLastRead = new Set(
     table
