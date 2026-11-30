@@ -42,7 +42,7 @@ import * as transcript from "./transcript.ts";
 import type { CodexEventMap } from "./types.ts";
 import { emitUpdateAttention } from "./update-attention.ts";
 export async function buildCodexSession(input: BuildCodexSessionInput): Promise<CodexSessionImpl> {
-  const { record, stateDir, runtime, options, resumed, preflightWarning } = input;
+  const { record, stateDir, runtime, options, resumed, preflightWarning: warning } = input;
   const { elwoodSessionId } = record;
   secureMkdir(runtime.sessionDir);
   const publish = runtime.stateOwnership.publishFile;
@@ -193,8 +193,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     },
     { ...sessionCleanup, bridge, terminal, after: () => transcriptWatcher.stop() },
   );
-  if (preflightWarning !== undefined)
-    warnGate.emitWarnings([preflightEvent(elwoodSessionId, preflightWarning)]);
+  if (warning !== undefined) warnGate.emitWarnings([preflightEvent(elwoodSessionId, warning)]);
   warnGate.openAfterReturn();
   terminalReplay.releaseStartupAttentionAfterReturn();
   return session;
