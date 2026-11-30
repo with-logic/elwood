@@ -5,7 +5,6 @@ import { processReadTimeout } from "./read-timeout.ts";
 /** Native capacity is acquired before the batch closes; every consumer owns its deadline. */
 export function coalesceBeforeNativeAdmission<T>(
   run: (timeoutMs: number) => Promise<T>,
-  { ref = true }: { readonly ref?: boolean } = {},
 ): (timeoutMs: number) => Promise<T> {
   type Consumer = {
     until: number;
@@ -48,20 +47,15 @@ export function coalesceBeforeNativeAdmission<T>(
     };
     batch.starting = setImmediate(() => {
       batch.starting = undefined;
-      batch.reservation = reserveNativeProcessRead(
-        batch.until,
-        (remaining) => {
-          open = undefined;
-          return run(remaining);
-        },
-        { ref },
-      );
+      batch.reservation = reserveNativeProcessRead(batch.until, (remaining) => {
+        open = undefined;
+        return run(remaining);
+      });
       void batch.reservation.result.then(
         (value) => finish(batch, (consumer) => consumer.resolve(value)),
         (error) => finish(batch, (consumer) => consumer.reject(error)),
       );
     });
-    if (!ref) batch.starting.unref();
     return batch;
   };
   return (timeoutMs) => {
@@ -81,7 +75,6 @@ export function coalesceBeforeNativeAdmission<T>(
         resolve,
         reject,
       };
-      if (!ref) consumer.timer.unref();
       batch.consumers.add(consumer);
       batch.reservation?.extendUntil(batch.until);
     });

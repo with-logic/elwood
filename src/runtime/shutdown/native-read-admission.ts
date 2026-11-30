@@ -13,15 +13,10 @@ const waiting = new Map<symbol, () => void>();
 let active = 0;
 
 /** Every adapter shares the same admission owner and forwards only its remaining native budget. */
-export function createAdmittedPsRunner(
-  run: PsRunner,
-  options: { readonly ref?: boolean } = {},
-): PsRunner {
+export function createAdmittedPsRunner(run: PsRunner): PsRunner {
   return (file, args, bounds) =>
-    admitNativeProcessRead(
-      bounds.timeout,
-      (remainingMs) => run(file, args, { ...bounds, timeout: remainingMs }),
-      options,
+    admitNativeProcessRead(bounds.timeout, (remainingMs) =>
+      run(file, args, { ...bounds, timeout: remainingMs }),
     );
 }
 
@@ -29,9 +24,8 @@ export function createAdmittedPsRunner(
 export function admitNativeProcessRead<T>(
   timeoutMs: number,
   launch: (remainingMs: number) => Promise<T>,
-  { ref = true }: { readonly ref?: boolean } = {},
 ): Promise<T> {
-  return reserveNativeProcessRead(performance.now() + timeoutMs, launch, { ref }).result;
+  return reserveNativeProcessRead(performance.now() + timeoutMs, launch).result;
 }
 
 /** A pending FIFO position whose still-live consumers may extend its deadline. */
@@ -45,7 +39,6 @@ export type NativeReadReservation<T> = {
 export function reserveNativeProcessRead<T>(
   until: number,
   launch: (remainingMs: number) => Promise<T>,
-  { ref = true }: { readonly ref?: boolean } = {},
 ): NativeReadReservation<T> {
   let deadline = until;
   const key = Symbol();
@@ -57,7 +50,6 @@ export function reserveNativeProcessRead<T>(
   };
   const arm = () => {
     timer = setTimeout(expire, Math.max(0, deadline - performance.now()));
-    if (!ref) timer.unref();
   };
   arm();
   waiting.set(key, () => {
