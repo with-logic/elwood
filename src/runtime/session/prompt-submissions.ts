@@ -34,7 +34,7 @@ type Submission = {
 
 export class PromptSubmissions {
   private draft: Submission | undefined;
-  private readonly nativeTurnIds = new Set<string>();
+  private readonly nativeTurnIds = new Map<string, "live" | "replay">();
   private readonly terminal: ElwoodTerminal;
   private readonly normalizePayload: PromptNormalizer;
   private track = true;
@@ -140,49 +140,29 @@ export class PromptSubmissions {
     readonly replayed?: boolean;
   }): ApiPromptPresentation | undefined {
     if (!this.track) return undefined;
-    const seen = this.nativeTurnIds.has(turnId);
-    if (!seen) {
-      const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
-      const hasHistoryRoom = this.nativeTurnIds.size < maxNativeTurnIds;
-      if (!(validId && hasHistoryRoom)) {
-        if (!replayed) this.revoke();
-        return undefined;
-      }
-      this.nativeTurnIds.add(turnId);
-    }
-    // A replay can introduce a turn ID without interacting with pending input.
-    if (replayed) return undefined;
-    if (seen && this.draft?.api?.kind !== "guidance") return undefined;
-    return this.claim(turnId, nativePrompt, displayedNativeText);
-  }
-
-  /** The pending submission's hook: an exact match claims it once, and a mismatch ends tracking. */
-  private claim(
-    turnId: string,
-    nativePrompt: string | undefined,
-    displayedNativeText: string | undefined,
-  ): ApiPromptPresentation | undefined {
+    const prior = this.recordTurnId(turnId, replayed);
     const draft = this.draft;
-    if (!draft?.entered) return undefined;
-    if (
-      nativePrompt === undefined ||
-      draft.expectedNormalizedPrompt === undefined ||
-      !hasPromptText(nativePrompt)
-    ) {
-      this.revoke();
+    if (prior === undefined || !draft?.entered) return undefined;
+    const api = draft.api;
+    const reusedOrdinary = prior !== "new" && api?.kind !== "guidance";
+    // A visible Claude queue hook can retire an ordinary send under a previously live ID.
+    if (reusedOrdinary && !(prior === "live" && displayedNativeText !== undefined && api))
       return undefined;
-    }
     const comparable =
       displayedNativeText === undefined
         ? nativePrompt
         : this.normalizePayload(displayedNativeText, maxCorrelatedPromptCodeUnits);
-    if (comparable !== draft.expectedNormalizedPrompt) {
-      this.revoke();
+    if (
+      nativePrompt === undefined ||
+      !hasPromptText(nativePrompt) ||
+      draft.expectedNormalizedPrompt === undefined ||
+      comparable !== draft.expectedNormalizedPrompt
+    ) {
+      if (!reusedOrdinary) this.revoke();
       return undefined;
     }
     this.draft = undefined;
-    const api = draft.api;
-    if (!api) return undefined;
+    if (reusedOrdinary || !api) return undefined;
     return {
       text: api.text,
       ...(api.sendId === undefined ? {} : { sendId: api.sendId }),
@@ -190,6 +170,23 @@ export class PromptSubmissions {
       promptProvenance: { origin: "api", input: "pasted" },
       turnId,
     };
+  }
+
+  private recordTurnId(turnId: string, replayed = false) {
+    const prior = this.nativeTurnIds.get(turnId);
+    if (prior === undefined) {
+      const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
+      const hasHistoryRoom = this.nativeTurnIds.size < maxNativeTurnIds;
+      if (!(validId && hasHistoryRoom)) {
+        if (!replayed) this.revoke();
+        return undefined;
+      }
+      if (replayed) this.nativeTurnIds.set(turnId, "replay");
+    }
+    // Replays can introduce IDs without interacting with pending input.
+    if (replayed) return undefined;
+    this.nativeTurnIds.set(turnId, "live");
+    return prior ?? "new";
   }
 
   revoke = (): void => {

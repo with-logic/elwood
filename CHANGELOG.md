@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Claude keeps tracking caller IDs after an ordinary send queues during a user
+  `Stop` hook. The queued send has a reused native ID and retains its native
+  prompt activity. Later sends can again carry their own caller IDs.
+
 - `sendGuidance` written during a running turn now carries its `sendId`, the
   original API `text` and `promptProvenance: { origin: "api", input: "pasted" }`
   on its `user_message`, on both adapters. Claude and Codex fire the guidance's
