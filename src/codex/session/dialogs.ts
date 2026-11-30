@@ -3,6 +3,7 @@
  * `listDialogs`, `dialog` events, and `answerDialog`, which answers the offer only with a skip
  * choice (PRD §5.13, C-ATTN-07, C-ATTN-08, C-ATTN-12, C-ATTN-13).
  */
+import { answerFailure } from "../../core/dialogs/answer-failure.ts";
 import type {
   ElwoodDialogAnswerOptions,
   ElwoodDialogEvent,
@@ -44,6 +45,7 @@ export class CodexSessionDialogs {
     const update = this.update.currentOffer();
     if (update?.request.id === requestId)
       return this.updateAnswers.answer(update, choiceId, options);
+    if (this.updateAnswers.isPending(requestId)) return Promise.reject(answerFailure("busy"));
     return this.trust.answerDialog(requestId, choiceId, options);
   }
 

@@ -27,6 +27,8 @@ export type UpdateSkipRequest = {
   readonly inputHeld: () => boolean;
   /** A host answer can record success only against a settled, owned native frame. */
   readonly confirms?: ((frame: string) => boolean) | undefined;
+  /** A structured answer can retry identical text only after a new native paint. */
+  readonly retrySameText?: (() => boolean) | undefined;
   /** The row to type on a settled frame, from its parsed choices when it has them. */
   readonly select: (
     frame: string,

@@ -1,7 +1,7 @@
 /** Update choices must belong to one native numbered block (PRD §5.5, C-CODEX-12). */
 import { afterEach, expect, test, vi } from "vitest";
 import { CodexStartupPromptResponder } from "../../src/codex/startup-prompts.ts";
-import { safeUpdateOption } from "../../src/codex/update/selection.ts";
+import { safeUpdateOption, skipRows } from "../../src/codex/update/selection.ts";
 import { codexOptionStillSafe } from "../../src/codex/update-prompt.ts";
 
 const banner = "Update available! 0.153.3 -> 0.153.4";
@@ -36,4 +36,16 @@ test.each([
   expect(safeUpdateOption(frame)).toBeUndefined();
   expect(codexOptionStillSafe(frame, "2")).toBe(false);
   responder.dispose();
+});
+
+test("C-ATTN-13 structured choices include every skip row after the native action", () => {
+  const rows = [
+    { number: "1", label: "Skip" },
+    { number: "2", label: "Update now" },
+    { number: "3", label: "Skip" },
+    { number: "4", label: "Show notes" },
+    { number: "5", label: "Skip until next version" },
+    { number: "6", label: "Not now" },
+  ];
+  expect(skipRows(rows).map(({ number }) => number)).toEqual(["3", "5", "6"]);
 });

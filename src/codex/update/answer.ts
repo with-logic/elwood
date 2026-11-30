@@ -31,11 +31,16 @@ export type StartCodexUpdateAnswer = (
 export class CodexUpdateAnswers {
   private readonly start: StartCodexUpdateAnswer;
   private readonly terminal: () => ElwoodTerminal;
-  private pending = false;
+  private pendingRequestId: string | undefined;
 
   constructor(start: StartCodexUpdateAnswer, terminal: () => ElwoodTerminal) {
     this.start = start;
     this.terminal = terminal;
+  }
+
+  /** The list entry may close before Codex confirms a pending key. */
+  isPending(requestId: string): boolean {
+    return this.pendingRequestId !== undefined && this.pendingRequestId === requestId;
   }
 
   /** Resolves once Codex shows it took the key of `choiceId`, a skip choice of `request`. */
@@ -44,11 +49,11 @@ export class CodexUpdateAnswers {
     choiceId: string,
     options?: ElwoodDialogAnswerOptions,
   ): Promise<void> {
+    if (this.pendingRequestId !== undefined) throw answerFailure("busy");
     const choice = offer.rows[request.choices.findIndex(({ id }) => id === choiceId)];
     if (!(choice && skipRows(offer.rows).includes(choice)))
       throw elwoodError("invalid_dialog_answer", "The native dialog choice is invalid.");
     const { signal, timeoutMs } = answerOptions(options);
-    if (this.pending) throw answerFailure("busy");
     if (signal.aborted) throw answerFailure("aborted");
     const terminal = this.terminal();
     const deadlineAtMs = deadlineClock.now() + timeoutMs;
@@ -64,7 +69,7 @@ export class CodexUpdateAnswers {
         beforeDeadline() && nativeRenderEvidenceIntact(terminal) && ptyOutputPending(terminal),
     });
     if (!attempt) throw answerFailure("frame");
-    this.pending = true;
+    this.pendingRequestId = request.id;
     const abort = () => attempt.cancel("aborted");
     signal.addEventListener("abort", abort, { once: true });
     const stopWatching = onNativeRenderEvidenceInvalidated(terminal, () => attempt.cancel("frame"));
@@ -80,7 +85,7 @@ export class CodexUpdateAnswers {
       stopWatching();
       clearDeadline();
       signal.removeEventListener("abort", abort);
-      this.pending = false;
+      this.pendingRequestId = undefined;
     }
   }
 }

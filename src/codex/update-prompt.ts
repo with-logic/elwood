@@ -139,22 +139,24 @@ export async function writeCodexUpdateSkip(
   clearance: TrustClearance = codexComposerClearance,
   onWritten?: () => void,
   selectOption: typeof safeUpdateOption = safeUpdateOption,
+  retrySameText: () => boolean = () => false,
 ): Promise<CodexUpdateSkipCompletion> {
   const eligible = (frame: string) => updateScreenBanner.test(frame) && currentUpdateFrame(frame);
   if (readFrame === undefined) {
     // A fulfilled write alone cannot prove the dialog cleared.
     return (await write(option, eligible)) === "withheld" ? "cancelled" : "unobserved";
   }
-  const completionAfterPromptLeft = (frame: string) =>
-    clearance(frame) && !invalidated(frame) ? "answered" : "left";
   const deadline = Date.now() + retryTimeoutMs;
   // The settled frame the last key went out on; undefined until one has.
   let lastKeyFrame: string | undefined;
+  const completionAfterPromptLeft = (frame: string) => {
+    if (lastKeyFrame === undefined) return "cancelled";
+    return clearance(frame) && !invalidated(frame) ? "answered" : "left";
+  };
   while (Date.now() < deadline) {
     const frame = readFrame();
-    if (!eligible(frame))
-      return lastKeyFrame === undefined ? "cancelled" : completionAfterPromptLeft(frame);
-    if (frame !== lastKeyFrame) {
+    if (!eligible(frame)) return completionAfterPromptLeft(frame);
+    if (frame !== lastKeyFrame || retrySameText()) {
       const safeOption = selectOption(frame);
       if (safeOption === undefined) return "cancelled";
       const keyFrame = await writeChoice(write, eligible, frame, safeOption);

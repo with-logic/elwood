@@ -17,7 +17,8 @@ type RenderedOutput = {
   readonly arrival: number;
   readonly drawnCols: number | undefined;
 };
-/** PTY bytes with current paint evidence, or a reread when the resize wait ends (C-PTY-09). */
+/** `freshPaint` tracks current geometry. `printed` means this PTY batch contained visible
+ * text outside terminal control sequences. A resize-window reread marks both false. */
 export type PtyRenderObserver = (
   data: string | undefined,
   terminal: ElwoodTerminal,

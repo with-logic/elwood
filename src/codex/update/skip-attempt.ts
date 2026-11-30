@@ -121,6 +121,7 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
     },
     // `current` already verified this frame has a parsed, bounded option block.
     (frame) => request.select(frame, tracker.classify(frame).options!),
+    request.retrySameText,
   ).then(
     (result) => {
       // Codex's repaint settles an attempt that owns it (C-CODEX-27).

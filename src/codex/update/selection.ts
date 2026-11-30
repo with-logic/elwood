@@ -6,11 +6,15 @@ export const codexUpdateOptionPattern = /continue\s*without\s*updat|skip|not\s*n
 export const codexUpdateActionPattern = /update\s+now/i;
 
 /**
- * The skip-shaped rows after the update action, in native order: the rows Elwood's skip or
- * a host's answer may type, never one before the action (C-CODEX-12, C-ATTN-13).
+ * Skip choices after the update action, in native order. Only automatic skips support
+ * native layouts without the action row (C-CODEX-12, C-ATTN-13).
  */
-export function skipRows<Row extends { readonly label: string }>(rows: readonly Row[]): Row[] {
+export function skipRows<Row extends { readonly label: string }>(
+  rows: readonly Row[],
+  missingAction?: "allow",
+): Row[] {
   const actionIndex = rows.findIndex((row) => codexUpdateActionPattern.test(row.label));
+  if (actionIndex < 0 && missingAction === undefined) return [];
   const candidates = actionIndex < 0 ? rows : rows.slice(actionIndex + 1);
   return candidates.filter(
     (row) => codexUpdateOptionPattern.test(row.label) && !codexUpdateActionPattern.test(row.label),
@@ -22,5 +26,5 @@ export function safeUpdateOption(
   frameText: string,
   options: readonly NumberedOption[] = updateDialogOptions(frameText) ?? [],
 ): NumberedOption | undefined {
-  return skipRows(options)[0];
+  return skipRows(options, "allow")[0];
 }

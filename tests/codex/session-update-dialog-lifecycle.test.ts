@@ -41,6 +41,27 @@ test("C-ATTN-12 a different offer replaces the listed one with new IDs", async (
   });
 });
 
+test("C-ATTN-12 renumbered choices replace the offer and rotate all IDs", async () => {
+  const { session, events, paintOffer } = await openOnFakeTimers();
+  await closing(session, async () => {
+    await paintOffer();
+    await session.sendKeys("\u001b[B");
+    const first = await firstListed(session);
+    await paintOffer(offer.replace("  2. Skip", "  4. Skip").replace("  3. Skip", "  5. Skip"));
+    const next = await firstListed(session);
+    expect(next.choices.map(({ label }) => label)).toEqual(first.choices.map(({ label }) => label));
+    expect(next.id).not.toBe(first.id);
+    const retiredIds = first.choices.map(({ id }) => id);
+    expect(next.choices.some(({ id }) => retiredIds.includes(id))).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(summary(events)).toEqual([
+      ["raised", first.id],
+      ["closed", first.id, "replaced"],
+      ["raised", next.id],
+    ]);
+  });
+});
+
 test("C-ATTN-12 unsettled output keeps the request, and a settled banner without choices ends it", async () => {
   const { session, events, show, id, pty } = await listed();
   await closing(session, async () => {

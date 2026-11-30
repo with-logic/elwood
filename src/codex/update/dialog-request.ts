@@ -38,7 +38,7 @@ export function readCodexUpdateOffer(frame: string): CodexUpdateOffer | undefine
   };
 }
 
-/** Identity of the offered choices, excluding the native cursor selection. */
+/** Identity of the full native offer, including its numbered rows and excluding cursor selection. */
 export const codexUpdateOfferKey = (offer: CodexUpdateOffer): string => JSON.stringify(offer);
 
 export function createCodexUpdateDialogRequest(

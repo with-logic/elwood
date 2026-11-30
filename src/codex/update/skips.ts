@@ -122,7 +122,7 @@ export class CodexUpdateSkips {
       number,
       select,
       () => undefined,
-      proof.confirms,
+      proof,
     );
     const revoke = (category: CodexUpdateAnswerFailure) => {
       revoked ??= category;
@@ -175,7 +175,7 @@ export class CodexUpdateSkips {
     option: string,
     select: UpdateSkipRequest["select"],
     releaseLatch: () => void,
-    confirms?: UpdateSkipRequest["confirms"],
+    answerProof?: CodexUpdateAnswerProof,
   ): UpdateSkipAttempt {
     this.attempt = startCodexUpdateSkip({
       option,
@@ -187,7 +187,8 @@ export class CodexUpdateSkips {
       signal: this.signal,
       clearance: this.clearance,
       inputHeld: this.inputHeld,
-      confirms,
+      confirms: answerProof?.confirms,
+      retrySameText: answerProof && (() => !this.offerPaint.hostKeyClaimed),
       select,
       releaseLatch,
       repaintExpired: () => this.onStateChange?.(),
