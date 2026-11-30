@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 const coverageStep = /- name: Enforce full coverage\n {8}run: \|\n((?: {10}[^\n]*\n)+)/u.exec(
@@ -97,7 +98,10 @@ test("Vitest enforces all four 100% coverage thresholds across reports", (t) => 
       { cwd: root, encoding: "utf8", timeout: 15_000 },
     );
     if (result.error) throw result.error;
-    return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+    return {
+      status: result.status,
+      output: stripVTControlCharacters(`${result.stdout}\n${result.stderr}`),
+    };
   };
   const runShard = (index) => {
     const result = runVitest(
@@ -108,7 +112,8 @@ test("Vitest enforces all four 100% coverage thresholds across reports", (t) => 
     );
     assert.equal(result.status, 0, result.output);
   };
-  const merge = () => runVitest(`--merge-reports=${reports}`, "--reporter=dot");
+  const merge = () =>
+    runVitest(`--merge-reports=${reports}`, "--reporter=dot", "--coverage.reporter=json-summary");
 
   writeTest("ready", true);
   writeTest("waiting", false);
@@ -116,14 +121,16 @@ test("Vitest enforces all four 100% coverage thresholds across reports", (t) => 
   runShard(2);
   const complete = merge();
   assert.equal(complete.status, 0, complete.output);
-  assert.match(complete.output, /Branches\s+: 100%/u);
+  const summary = JSON.parse(readFileSync(join(root, "coverage", "coverage-summary.json"), "utf8"));
+  const metrics = ["branches", "functions", "lines", "statements"];
+  for (const metric of metrics) assert.equal(summary.total[metric].pct, 100);
 
   writeTest("waiting", true);
   runShard(1);
   runShard(2);
   const uncovered = merge();
   assert.equal(uncovered.status, 1, uncovered.output);
-  for (const metric of ["branches", "functions", "lines", "statements"]) {
+  for (const metric of metrics) {
     assert.match(
       uncovered.output,
       new RegExp(`Coverage for ${metric} \\([\\d.]+%\\).*global threshold \\(100%\\)`, "u"),
