@@ -3,6 +3,7 @@ import type { ControlQueue } from "../../core/control-queue/index.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { behindReceivedOutputBarrier, type ObservedTerminal } from "../../core/input/abort.ts";
 import type { ModelPickerIo, ModelPickerSpec } from "../../core/models/picker.ts";
+import { commandSubmissionTimeout } from "../../core/models/tui-screen.ts";
 import {
   abortable,
   cleanUpDialog,
@@ -84,13 +85,14 @@ export class PickerTransactions {
     work: (io: ModelPickerIo, signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
     const deadline = new AbortController();
-    const timer = setTimeout(
-      () =>
-        deadline.abort(
-          elwoodError("model_automation_failed", "Timed out waiting for model picker operation."),
-        ),
-      timeoutMs,
-    );
+    let progress: Progress | undefined;
+    const timer = setTimeout(() => {
+      const error =
+        progress?.commandSubmitted === false
+          ? commandSubmissionTimeout(`${spec.agent} model picker`)
+          : elwoodError("model_automation_failed", "Timed out waiting for model picker operation.");
+      deadline.abort(error);
+    }, timeoutMs);
     let result!: T;
     try {
       await this.deps.controlQueue.runExclusive(
@@ -108,7 +110,7 @@ export class PickerTransactions {
               "model_automation_failed",
               "Model picker text was already visible before the operation began.",
             );
-          const progress: Progress = {
+          progress = {
             escapeSentTo: undefined,
             commandSubmitted: false,
             dialogSeen: false,

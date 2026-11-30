@@ -4,7 +4,7 @@
  * a startup screen Elwood does not recognize. Covers PRD §5.3 and C-API-28.
  */
 
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { type CodexSessionApi, resumeCodex, startCodex } from "../../src/index.ts";
 import { unrecognizedStartupScreen } from "../fixtures/codex-unrecognized-startup.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
@@ -79,16 +79,28 @@ test.each([
 test("C-API-28 a picker command held past its deadline reports it was never written", async () => {
   installFakes();
   const session = await startCodex({ cwd: tempDir() });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  const budgetMs = 300;
+  const schedule = globalThis.setTimeout;
+  let deadlines = 0;
+  // Simulate a scheduling delay between arming the operation and the opening phase.
+  const timeout = vi.spyOn(globalThis, "setTimeout").mockImplementation(((work, ms, ...args) => {
+    if (ms === budgetMs && ++deadlines === 2) return schedule(work, ms + 5, ...args);
+    return schedule(work, ms, ...args);
+  }) as typeof setTimeout);
   try {
-    const listing = session.listModels({ timeoutMs: 300 });
+    const listing = session.listModels({ timeoutMs: budgetMs });
     const rejected = expect(listing).rejects.toMatchObject({
       code: "model_automation_failed",
       message: "Timed out before the command that opens the codex model picker could be submitted.",
     });
-    await render(session, tty(unrecognizedStartupScreen));
-    await rejected;
+    const painted = render(session, tty(unrecognizedStartupScreen));
+    await Promise.all([rejected, painted, vi.advanceTimersByTimeAsync(500)]);
+    expect(deadlines).toBe(2);
     expect(ptys[0]!.writes).toEqual([]);
   } finally {
+    timeout.mockRestore();
+    vi.useRealTimers();
     await session.stop();
   }
 });

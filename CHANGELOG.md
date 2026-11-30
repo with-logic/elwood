@@ -12,6 +12,9 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A model picker command held on an unrecognized startup screen reports that it
+  timed out before the command could be submitted, regardless of which deadline fires first.
+
 - A `send()` or `stream()` turn no longer counts output the host draws with
   `terminal.writeOutput()` as the CLI's own output after Enter. Before, a host write
   while the CLI's previous empty composer was still on screen could let the turn
