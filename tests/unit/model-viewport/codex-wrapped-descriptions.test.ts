@@ -4,7 +4,7 @@ import { codexModelPicker } from "../../../src/codex/model-picker.ts";
 import { listPickerModels, setPickerModel } from "../../../src/core/models/picker.ts";
 import { capturedFrame, capturedWalk } from "../../helpers/captured-frames.ts";
 import { codexPickerCurrentMarkerOnly, codexReasoningScreen } from "../../helpers/model-pickers.ts";
-import { down, escapeKey, io, replay } from "../claude-picker-walk-replay.ts";
+import { down, escapeKey, io, replay } from "../model-picker-walk-replay.ts";
 import { scripted } from "../scripted-terminal.ts";
 
 const walk = capturedWalk("codex-0.172.0/model-picker/walk-wrapped-80-cols");
@@ -73,6 +73,22 @@ test("C-API-24 a wide label places its continuation in terminal columns", () => 
   const frame = unscrolled.replace("GPT-6.2-Astra          ", "GPT-6.2-界stra         ");
   expect(codexModelPicker.activeDialog(frame, authority)).toBe("picker");
   expect(codexModelPicker.parse(frame).options[1]?.description).toBe(astraDescription);
+});
+
+test("C-API-24 a wide label places the unnumbered tenth row and joins its description", () => {
+  const bottom = walk.steps.at(-1)?.frame;
+  if (bottom === undefined) throw new Error("Codex picker walk fixture has no bottom step.");
+  const frame = bottom.replace("GPT-5.6-Luna          ", "GPT-5.6-界una         ");
+  const parsed = codexModelPicker.parse(frame);
+  expect(parsed.viewport).toMatchObject({ offset: 2, cursorItemIndex: 7 });
+  expect(parsed.rows.at(-1)).toMatchObject({
+    absoluteRowNumber: 10,
+    option: {
+      id: "gpt-5.6-界una",
+      description:
+        "Legacy fast model for simpler tasks that still need a description to wrap in this pane.",
+    },
+  });
 });
 
 test("C-API-24 confirms the target after widening a wrapped Codex picker", async () => {

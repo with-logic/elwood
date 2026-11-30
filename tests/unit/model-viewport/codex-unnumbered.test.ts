@@ -9,7 +9,7 @@ import { codexModelPicker } from "../../../src/codex/model-picker.ts";
 import { listPickerModels } from "../../../src/core/models/picker.ts";
 import type { ModelViewport } from "../../../src/core/models/viewport/types.ts";
 import { capturedFrame, capturedWalk } from "../../helpers/captured-frames.ts";
-import { down, escapeKey, io, replay } from "../claude-picker-walk-replay.ts";
+import { down, escapeKey, io, replay } from "../model-picker-walk-replay.ts";
 
 const walk = capturedWalk("codex-0.172.0/model-picker/walk-down-from-top");
 const unselected = capturedFrame("codex-0.172.0/model-picker/row-ten-unselected");

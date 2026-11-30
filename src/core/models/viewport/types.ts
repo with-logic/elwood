@@ -14,7 +14,7 @@ export type ViewportGrammar = DialogGrammar & {
   /** A terminal column measurement enables descriptions wrapped under the first line. */
   readonly wrappedDescriptionColumns?: (text: string) => number;
   /** A closing hint that identifies a complete viewport even without scroll or wrap markers. */
-  readonly unscrolledFooter?: (footer: string) => boolean;
+  readonly isViewportClosingHint?: (footer: string) => boolean;
   readonly partialMarker: RegExp;
   readonly markerSuffix: string;
   readonly disclosure?: {

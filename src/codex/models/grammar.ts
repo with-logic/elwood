@@ -16,7 +16,7 @@ export const codexViewportGrammar: ViewportGrammar = {
   // Codex 0.172.0 draws later rows without a number; older pickers still number them.
   inferUnnumberedRowsAfter: 9,
   wrappedDescriptionColumns: displayColumns,
-  unscrolledFooter: (footer) => footer.trim().toLowerCase() === selectHint,
+  isViewportClosingHint: (footer) => footer.trim().toLowerCase() === selectHint,
   partialMarker: /^\s*([↑↓])(?:\s+\d+(?:\s+(\S*))?)?\s*$/,
   markerSuffix: "more",
   validTail: (lines) => viewportTail(lines).length === 0,

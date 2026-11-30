@@ -6,17 +6,8 @@
 import { expect, test } from "vitest";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
 import { listPickerModels, setPickerModel } from "../../src/core/models/picker.ts";
-import {
-  catalog,
-  down,
-  escapeKey,
-  fromTop,
-  io,
-  openedScrolled,
-  replay,
-  topWindow,
-  up,
-} from "./claude-picker-walk-replay.ts";
+import { catalog, fromTop, openedScrolled, topWindow } from "./claude-picker-walk-replay.ts";
+import { down, escapeKey, io, replay, up } from "./model-picker-walk-replay.ts";
 import { scripted } from "./scripted-terminal.ts";
 
 test("C-API-23 a picker opened at the top lists all 13 rows, not its ten-row window", async () => {
