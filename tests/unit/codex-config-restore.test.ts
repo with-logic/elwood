@@ -114,6 +114,15 @@ describe("codex config restore", () => {
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 
+  test("C-CODEX-14 skips restore when the user edits an existing model comment", () => {
+    const path = tempCodexHome('model = """\ngpt-6.1-sol""" # pinned\nfoo = 1\n');
+    const snapshot = snapshotCodexConfig(path);
+    const concurrent = 'model = "gpt-5.4" # revised\nfoo = 1\n';
+    writeFileSync(path, concurrent);
+    expect(restoreCodexConfig({ path, snapshot })).toBe("skipped");
+    expect(readFileSync(path, "utf8")).toBe(concurrent);
+  });
+
   test("C-CODEX-14 a file that vanished during the switch is skipped, never recreated", () => {
     const path = tempCodexHome();
     const home = dirname(path);

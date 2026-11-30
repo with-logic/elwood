@@ -122,10 +122,11 @@ function closingIndex(text: string, from: number, delimiter: string): number {
 /** The lines after the header at `header` (-1 for the root) up to the next header. */
 function tableBody(lines: readonly (string | undefined)[], header: number): Body {
   const start = header + 1;
-  const next = lines.findIndex(
-    (line, at) => at >= start && line !== undefined && tableHeader.test(line),
-  );
-  return { start, end: next < 0 ? lines.length : next };
+  for (let at = start; at < lines.length; at += 1) {
+    const line = lines[at];
+    if (line !== undefined && tableHeader.test(line)) return { start, end: at };
+  }
+  return { start, end: lines.length };
 }
 
 /** The `<name>` of a `[profiles.<name>]` header line, else undefined. */
