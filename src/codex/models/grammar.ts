@@ -10,6 +10,8 @@ export const codexViewportGrammar: ViewportGrammar = {
   footer: codexModelFooter,
   marker: /^\s*([↑↓])\s*$/,
   countedMarkers: false,
+  // Codex 0.172.0 draws later rows without a number; older pickers still number them.
+  inferUnnumberedRowsAfter: 9,
   partialMarker: /^\s*([↑↓])(?:\s+\d+(?:\s+(\S*))?)?\s*$/,
   markerSuffix: "more",
   validTail: (lines) => viewportTail(lines).length === 0,
