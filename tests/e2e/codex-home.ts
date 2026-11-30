@@ -7,7 +7,7 @@
  * another private home (`sandboxedCodexHome`). Trust entries, model selections, sessions,
  * and logs land in whichever private home is active. The user's own Codex home is read
  * once, for the auth copy, and never written. A later worker reclaims marked homes whose
- * owner is gone and whose remaining processes it can stop.
+ * owner is gone, with no live references and no changes in the past six hours.
  */
 
 import { chmodSync, copyFileSync, existsSync, rmSync, writeSync } from "node:fs";

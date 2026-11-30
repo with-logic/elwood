@@ -9,7 +9,7 @@ import { isNonnegativeSafeInteger, isRecord } from "../../../src/core/predicates
 import { PS_PATH } from "../../../src/runtime/shutdown/process-table.ts";
 import { writePrivateFileAtomic } from "../../../src/state/files.ts";
 import { currentFileOwner, readPrivateFile } from "../../../src/state/private-read.ts";
-import { stopProcessesUnder } from "../scratch-processes.ts";
+import { homeIsUnused } from "./unused.ts";
 
 export const codexHomePrefix = "elwood_e2e_codex_home-";
 const markerName = ".elwood-owner.json";
@@ -145,9 +145,7 @@ export function sweepAbandonedCodexHomes(userHome: string): void {
     const before = abandoned(dir, path, owner);
     if (!before) continue;
     try {
-      // Use tmpdir's original spelling as well as the real path when identifying
-      // processes, since a CLI may have launched through /var rather than /private/var.
-      stopProcessesUnder(dir);
+      if (!homeIsUnused(dir, path)) continue;
       const after = abandoned(dir, path, owner);
       if (after?.dev === before.dev && after.ino === before.ino && after.text === before.text) {
         rmSync(dir, { recursive: true, force: true });

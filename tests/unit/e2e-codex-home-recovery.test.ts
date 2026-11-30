@@ -1,5 +1,5 @@
 /** Signal-death recovery for a default e2e Codex home (PRD §12, C-E2E-03). */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
   existsSync,
@@ -14,51 +14,19 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import {
+  abandonHome,
+  afterQuietPeriod,
+  childArgs,
+  childEnv,
+  startAndExit,
+} from "../helpers/e2e-codex-owner.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const prefix = "elwood_e2e_codex_home-";
 const markerName = ".elwood-owner.json";
-const homeModule = new URL("../e2e/codex-home.ts", import.meta.url).href;
 
-function childEnv(tmpdir: string, userHome = tempDir("e2e-codex-user-")): NodeJS.ProcessEnv {
-  return { ...process.env, TMPDIR: tmpdir, ELWOOD_E2E_USER_CODEX_HOME: userHome };
-}
-
-function childArgs(body = "", prelude = ""): readonly string[] {
-  return [
-    "--no-warnings",
-    "--input-type=module",
-    "-e",
-    `${prelude}
-     const { defaultCodexHome } = await import(${JSON.stringify(homeModule)});
-     console.log(defaultCodexHome);
-     ${body}`,
-  ];
-}
-
-function startAndExit(env: NodeJS.ProcessEnv, body?: string, prelude?: string) {
-  return spawnSync(process.execPath, childArgs(body, prelude), {
-    env,
-    encoding: "utf8",
-    timeout: 10_000,
-  });
-}
-
-function abandonHome(env: NodeJS.ProcessEnv): string {
-  const dieWithFixture = `
-    const { writeFileSync } = await import("node:fs");
-    writeFileSync(defaultCodexHome + "/synthetic-state", "fixture");
-    process.kill(process.pid, "SIGKILL");
-  `;
-  const owner = startAndExit(env, dieWithFixture);
-  if (owner.error) throw owner.error;
-  if (owner.signal !== "SIGKILL") throw new Error(`owner did not die by SIGKILL: ${owner.stderr}`);
-  const abandoned = owner.stdout.trim();
-  if (!existsSync(join(abandoned, "synthetic-state"))) throw new Error("owner left no fixture");
-  return abandoned;
-}
-
-test("C-E2E-03 recovery keeps a running worker's home until it dies by signal", async () => {
+test("C-E2E-03 recovery keeps a running worker's home and a recently abandoned home", async () => {
   const tmp = tempDir("e2e-codex-live-");
   const env = childEnv(tmp);
   const owner = spawn(process.execPath, childArgs("setInterval(() => {}, 1000);"), {
@@ -74,7 +42,7 @@ test("C-E2E-03 recovery keeps a running worker's home until it dies by signal", 
         throw new Error(`owner exited ${status} before reporting its home`);
       }),
     ]);
-    const next = startAndExit(env);
+    const next = startAndExit(env, "", afterQuietPeriod);
     expect(next.status, next.stderr).toBe(0);
     expect(existsSync(home)).toBe(true);
   } finally {
@@ -84,6 +52,9 @@ test("C-E2E-03 recovery keeps a running worker's home until it dies by signal", 
   expect(readdirSync(tmp)).toHaveLength(1);
   const afterDeath = startAndExit(env);
   expect(afterDeath.status, afterDeath.stderr).toBe(0);
+  expect(readdirSync(tmp)).toHaveLength(1);
+  const afterQuiet = startAndExit(env, "", afterQuietPeriod);
+  expect(afterQuiet.status, afterQuiet.stderr).toBe(0);
   expect(readdirSync(tmp)).toEqual([]);
 });
 
@@ -128,7 +99,7 @@ test("C-E2E-03 recovery keeps ownerless, malformed, foreign, and symlinked homes
   writeFileSync(markerTarget, JSON.stringify({ ...marker, dir: linkedMarker }), { mode: 0o600 });
   symlinkSync(markerTarget, join(linkedMarker, markerName));
 
-  const next = startAndExit(env);
+  const next = startAndExit(env, "", afterQuietPeriod);
   expect(next.status, next.stderr).toBe(0);
   expect(existsSync(abandoned)).toBe(false);
   for (const dir of [...protectedDirs, linkedMarker]) expect(existsSync(dir), dir).toBe(true);
@@ -145,7 +116,7 @@ test("C-E2E-03 recovery distinguishes a reused PID from the original owner", () 
     pid: process.pid,
     startTime: "Sun Jan  1 00:00:00 2023",
   });
-  const next = startAndExit(env);
+  const next = startAndExit(env, "", afterQuietPeriod);
   expect(next.status, next.stderr).toBe(0);
   expect(existsSync(abandoned)).toBe(false);
 });
@@ -155,19 +126,32 @@ test("C-E2E-03 recovery excludes a home configured as the user's home", () => {
   const home = abandonHome(childEnv(tmp));
   const alias = join(tempDir("e2e-codex-user-alias-"), "home");
   symlinkSync(home, alias);
-  const next = startAndExit(childEnv(tmp, alias));
+  const next = startAndExit(childEnv(tmp, alias), "", afterQuietPeriod);
 
   expect(next.status, next.stderr).toBe(0);
   expect(existsSync(join(home, "synthetic-state"))).toBe(true);
 });
 
-test("C-E2E-03 recovery keeps a home when a process from it cannot be stopped", async () => {
+test.each([
+  "command",
+  "descriptor",
+] as const)("C-E2E-03 recovery keeps a home a live process references by %s", async (reference) => {
   const tmp = tempDir("e2e-codex-process-");
   const env = childEnv(tmp);
   const abandoned = abandonHome(env);
-  const program = join(abandoned, "stay.mjs");
-  writeFileSync(program, 'console.log("ready"); setInterval(() => {}, 1000);');
-  const owned = spawn(process.execPath, [program], { stdio: ["ignore", "pipe", "pipe"] });
+  const args = [
+    "--input-type=module",
+    "-e",
+    `import { openSync } from "node:fs";
+     if (process.argv[1] === undefined) openSync(process.env["ELWOOD_FIXTURE_FILE"], "r");
+     console.log("ready");
+     setInterval(() => {}, 1000);`,
+    ...(reference === "command" ? [abandoned] : []),
+  ];
+  const owned = spawn(process.execPath, args, {
+    env: { ...process.env, ELWOOD_FIXTURE_FILE: join(abandoned, "synthetic-state") },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   const closed = once(owned, "close");
   try {
     await Promise.race([
@@ -176,25 +160,15 @@ test("C-E2E-03 recovery keeps a home when a process from it cannot be stopped", 
         throw new Error(`fixture exited ${status} before reaching ready`);
       }),
     ]);
-    expect(owned.pid).toBeDefined();
-    const refuseStop = `
-      const kill = process.kill.bind(process);
-      process.kill = (pid, signal) => {
-        if (pid === ${owned.pid} && signal !== 0) throw new Error("fixture refuses to stop");
-        return kill(pid, signal);
-      };
-      process.on("warning", ({ message }) => console.error(message));
-    `;
-    const refused = startAndExit(env, "", refuseStop);
-    expect(refused.status, refused.stderr).toBe(0);
-    expect(refused.stderr).toContain("Could not reclaim the abandoned e2e Codex home");
+    const next = startAndExit(env, "", afterQuietPeriod);
+    expect(next.status, next.stderr).toBe(0);
     expect(existsSync(abandoned)).toBe(true);
-    const swept = startAndExit(env);
-    expect(swept.status, swept.stderr).toBe(0);
-    expect(existsSync(abandoned)).toBe(false);
-    expect(await closed).toEqual([null, "SIGTERM"]);
+    expect(owned.signalCode).toBeNull();
   } finally {
     if (owned.exitCode === null && owned.signalCode === null) owned.kill("SIGKILL");
     await closed;
   }
+  const swept = startAndExit(env, "", afterQuietPeriod);
+  expect(swept.status, swept.stderr).toBe(0);
+  expect(existsSync(abandoned)).toBe(false);
 });
