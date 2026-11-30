@@ -16,11 +16,10 @@ import {
   offerShown,
   seedOffer,
 } from "./auto-mode-offer.ts";
+import { observeClaudeStops } from "./claude-stop.ts";
 import {
   cleanup,
-  hookNamed,
   makeProject,
-  observeSession,
   skipIf,
   skipNow,
   skipReason,
@@ -42,7 +41,7 @@ test("C-CLAUDE-27 Elwood declines Claude's auto-mode setup offer, unattended", {
   try {
     session = await startClaude(offerSessionOptions(project, "Offer Decline"));
     const live = session;
-    const observed = observeSession(live);
+    const turns = observeClaudeStops(t, live);
     const declines: ElwoodActivityEvent[] = [];
     live.on("activity", (activity) => {
       if (activity.kind === "startup_prompt" && activity.label === "auto_mode_setup")
@@ -50,8 +49,10 @@ test("C-CLAUDE-27 Elwood declines Claude's auto-mode setup offer, unattended", {
     });
     const screen = () => live.terminal.snapshot().text;
     await waitFor(() => (live.status === "ready" ? true : undefined), "initial ready", 120_000);
-    await live.sendMessage("Reply with exactly OK.");
-    await waitFor(() => hookNamed(observed.hooks, "Stop"), "turn Stop", 90_000);
+    turns.markReady();
+    const firstTurn = turns.sendMessage("Reply with exactly OK.");
+    await firstTurn.sent;
+    await firstTurn.waitForStop("turn Stop", 90_000);
     if (!(await offerShown(live))) {
       skipNow(t, `Claude did not offer auto-mode setup:\n${screen()}`);
       return;
@@ -66,7 +67,7 @@ test("C-CLAUDE-27 Elwood declines Claude's auto-mode setup offer, unattended", {
     assert.ok(!isClaudeAutoModeOffer(screen()), `the offer is gone:\n${screen()}`);
     assert.equal(typeof offerSetupState()?.["dismissedAt"], "number", "Esc chose Not now");
     const submissions = () =>
-      observed.hooks.filter(
+      turns.hooks.filter(
         (hook) => hook.hook_event_name === "UserPromptSubmit" && hook.prompt.includes(marker),
       ).length;
     await waitFor(() => (submissions() > 0 ? true : undefined), "the held message", 30_000);
@@ -75,7 +76,6 @@ test("C-CLAUDE-27 Elwood declines Claude's auto-mode setup offer, unattended", {
     assert.equal(declines.length, 1, "one decline is reported");
     assert.equal(actions.yesChosen, false, "the offer's Yes was never chosen");
     assert.equal(actions.setupOpened, false, "no setup step opened");
-    observed.dispose();
   } finally {
     await cleanup(session);
   }
