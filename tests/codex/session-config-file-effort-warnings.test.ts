@@ -1,4 +1,6 @@
 /** Effort warnings name the deciding Codex config source (PRD §5.3, §5.7, C-API-28). */
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import type { StartCodexOptions } from "../../src/index.ts";
 import { restoreCodexHome } from "../helpers/codex-home.ts";
@@ -106,6 +108,37 @@ test.each<WarningRoute>([
     await queued;
     expect(pty.writes).toContain(paste);
     expect(warnings.map((warning) => warning.message)).toEqual([message]);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
+
+test.each([
+  ["config", "config.toml", "config.toml"],
+  ["profile", "deep.config.toml", "the selected --profile config file"],
+] as const)("C-API-28 an unreadable %s warns once and holds no configured effort", async (configSource, file, description) => {
+  const home = codexHomeWith(configSource === "profile" ? { "config.toml": effort("low") } : {});
+  mkdirSync(join(home, file));
+  const options = configSource === "profile" ? { profile: "deep" } : {};
+  const { session, warnings, queued, waited, pty } = await deadlineOnDefaultFooter(options);
+  try {
+    expect(await waited).toBe("ready");
+    await queued;
+    expect(pty.writes).toContain(paste);
+    expect(warnings).toEqual([
+      {
+        agent: "codex",
+        elwoodSessionId: session.elwoodSessionId,
+        source: "lifecycle",
+        code: "codex_effort_config_unreadable",
+        configSource,
+        errorCode: "EISDIR",
+        severity: "warning",
+        message: `Elwood could not read ${description} to determine the Codex reasoning effort.`,
+        raw: "codex_effort_config_unreadable",
+      },
+    ]);
   } finally {
     vi.useRealTimers();
     await session.teardown();

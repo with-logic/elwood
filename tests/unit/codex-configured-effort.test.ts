@@ -98,11 +98,17 @@ test.each([
 test("C-API-28 a config file that cannot be read sets nothing", () => {
   const home = codexHome({});
   mkdirSync(join(home, "config.toml")); // EISDIR
-  expect(configuredCodexEffort(home, undefined)).toBeUndefined();
+  expect(configuredCodexEffort(home, undefined)).toEqual({
+    file: "config",
+    readError: expect.objectContaining({ code: "EISDIR" }),
+  });
 });
 
 test("C-API-28 a --profile file that cannot be read sets nothing, not config.toml's effort", () => {
   const home = codexHome({ "config.toml": 'model_reasoning_effort = "low"\n' });
   mkdirSync(join(home, "deep.config.toml")); // EISDIR
-  expect(configuredCodexEffort(home, "deep")).toBeUndefined();
+  expect(configuredCodexEffort(home, "deep")).toEqual({
+    file: "profile",
+    readError: expect.objectContaining({ code: "EISDIR" }),
+  });
 });

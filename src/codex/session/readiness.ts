@@ -66,7 +66,7 @@ export function codexConfiguredCheck(
   { onWaitEnded, onUnconfirmed }: CodexEffortWaitEvents,
 ) {
   const launchedAtMs = deadlineClock.now();
-  let effortDeadlineMs: number | undefined;
+  let effortDeadlineAtMs: number | undefined;
   let lapse: ReturnType<typeof setTimeout> | undefined;
   let lapsed = false;
   let stopped = false;
@@ -80,7 +80,7 @@ export function codexConfiguredCheck(
     arm: () => {
       if (stopped) return;
       const now = deadlineClock.now();
-      effortDeadlineMs ??= Math.max(
+      effortDeadlineAtMs ??= Math.max(
         now + initialDeadlineMs,
         launchedAtMs + codexEffortWaitFromLaunchMs,
       );
@@ -91,7 +91,7 @@ export function codexConfiguredCheck(
           lapsed = true;
           runContained(onWaitEnded);
         },
-        Math.max(0, effortDeadlineMs - now),
+        Math.max(0, effortDeadlineAtMs - now),
       );
     },
     stop: () => {
@@ -116,7 +116,7 @@ export function codexConfiguredCheck(
 
 /**
  * `codexHome` reads the `CODEX_HOME` the launch shell reported, for the config files a fresh
- * start's effort can come from; undefined when the report cannot be read.
+ * start's effort can come from; undefined while the report is incomplete.
  */
 export function createCodexReadinessGate(
   onReady: () => void,

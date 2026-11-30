@@ -8,7 +8,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { deadlineClock } from "../../src/core/timers.ts";
-import { startCodex } from "../../src/index.ts";
+import { type ElwoodWarningEvent, startCodex } from "../../src/index.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { codexHomeReportPath, restoreCodexHome } from "../helpers/codex-home.ts";
 import { codexHomeWith, effort } from "./effort-config-files.ts";
@@ -37,13 +37,15 @@ async function startWithReport(edit: (path: string, text: string) => void) {
   });
   vi.spyOn(deadlineClock, "now").mockImplementation(() => Date.now());
   const session = await startCodex({ cwd: tempDir(), initialSize });
+  const warnings: ElwoodWarningEvent[] = [];
+  session.on("warning", (warning) => warnings.push(warning));
   const queued = session.sendMessage("after configuration");
   void queued.catch(() => undefined);
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   vi.useFakeTimers();
   const waited = session.waitForStatus((status) => status === "ready");
   void waited.catch(() => undefined);
-  return { session, queued, waited, pty: ptys[0]! };
+  return { session, queued, waited, warnings, pty: ptys[0]! };
 }
 
 const bootFrame = paint(effortDefault.replace("elwood-boot-CAPTURE", sentinel));
@@ -65,10 +67,11 @@ async function startBeforeHomeReport() {
 
 test("C-API-28 a shell's frame before the CODEX_HOME report does not settle the effort", async () => {
   codexHomeWith({ "config.toml": effort("low") });
-  const { session, queued, waited, pty, publishReport } = await startBeforeHomeReport();
+  const { session, queued, waited, warnings, pty, publishReport } = await startBeforeHomeReport();
   try {
     pty.emitData(shellBanner);
     await vi.advanceTimersByTimeAsync(100);
+    expect(warnings).toEqual([]);
     publishReport();
     pty.emitData(bootFrame);
     await vi.advanceTimersByTimeAsync(10_500);
@@ -84,34 +87,51 @@ test("C-API-28 a shell's frame before the CODEX_HOME report does not settle the 
   }
 });
 
-test.each([
-  49_000, 55_000,
-])("C-API-28 a home report at %i ms keeps the original effort deadline", async (reportMs) => {
+async function withLateHomeReport(
+  reportMs: number,
+  check: (started: Awaited<ReturnType<typeof startBeforeHomeReport>>) => Promise<void>,
+) {
   codexHomeWith({ "config.toml": effort("low") });
-  const { session, queued, waited, pty, publishReport } = await startBeforeHomeReport();
-  let reachedReady = false;
-  session.on("status", ({ status }) => {
-    reachedReady ||= status === "ready";
-  });
+  const started = await startBeforeHomeReport();
+  const { session, pty, publishReport } = started;
   try {
     pty.emitData(shellBanner);
     await vi.advanceTimersByTimeAsync(reportMs);
     publishReport();
     pty.emitData(bootFrame);
     await vi.advanceTimersByTimeAsync(500);
-    if (reportMs < 50_000) {
-      expect(reachedReady).toBe(false);
-      expect(pty.writes).not.toContain(paste);
-      await vi.advanceTimersByTimeAsync(1_500);
-    }
-    expect(reachedReady).toBe(true);
-    expect(await waited).toBe("ready");
-    await queued;
-    expect(pty.writes).toContain(paste);
+    await check(started);
   } finally {
     vi.useRealTimers();
     await session.teardown();
   }
+}
+
+test("C-API-28 a home report at 49 seconds waits until the original deadline", async () => {
+  await withLateHomeReport(49_000, async ({ session, pty, warnings, queued, waited }) => {
+    expect(session.status).not.toBe("ready");
+    expect(pty.writes).not.toContain(paste);
+    expect(warnings).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(pty.writes).toContain(paste);
+    expect(await waited).toBe("ready");
+    await queued;
+  });
+});
+
+test("C-API-28 a home report at 55 seconds releases readiness with one config-sourced warning", async () => {
+  await withLateHomeReport(55_000, async ({ pty, warnings, queued, waited }) => {
+    expect(pty.writes).toContain(paste);
+    expect(await waited).toBe("ready");
+    await queued;
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        code: "codex_effort_unconfirmed",
+        message: expect.stringContaining("the model_reasoning_effort key of config.toml"),
+        raw: "codex_effort_unconfirmed",
+      }),
+    ]);
+  });
 });
 
 test("C-API-28 reads the reported home's config on the first frame and keeps that effort", async () => {
@@ -139,10 +159,17 @@ test("C-API-28 reads the reported home's config on the first frame and keeps tha
   }
 });
 
-test("C-API-28 a report naming a CODEX_HOME that cannot be resolved sets nothing: no stall", async () => {
+test.each([
+  [
+    "an unresolved home",
+    (text: string, home: string) => text.replace(home, join(home, "missing")),
+    "ENOENT",
+  ],
+  ["a malformed report", (text: string) => `${text}\0`, "UnknownError"],
+] as const)("C-API-28 %s warns once and holds no configured effort", async (_name, corrupt, errorCode) => {
   const home = codexHomeWith({ "config.toml": effort("low") });
-  const { session, queued, waited, pty } = await startWithReport((path, text) => {
-    writeFileSync(path, text.replace(home, join(home, "missing")));
+  const { session, queued, waited, warnings, pty } = await startWithReport((path, text) => {
+    writeFileSync(path, corrupt(text, home));
   });
   try {
     pty.emitData(bootFrame);
@@ -150,6 +177,20 @@ test("C-API-28 a report naming a CODEX_HOME that cannot be resolved sets nothing
     expect(await waited).toBe("ready");
     await queued;
     expect(pty.writes).toContain(paste);
+    expect(warnings).toEqual([
+      {
+        agent: "codex",
+        elwoodSessionId: session.elwoodSessionId,
+        source: "lifecycle",
+        code: "codex_effort_config_unreadable",
+        configSource: "home_report",
+        errorCode,
+        severity: "warning",
+        message:
+          "Elwood could not read the launch shell's CODEX_HOME report to determine the Codex reasoning effort.",
+        raw: "codex_effort_config_unreadable",
+      },
+    ]);
   } finally {
     vi.useRealTimers();
     await session.teardown();

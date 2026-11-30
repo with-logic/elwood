@@ -69,16 +69,11 @@ function waitEnded(reportPath: string, reason: unknown): unknown {
 
 /**
  * The `CODEX_HOME` in `reportPath` without waiting, by the rule above: undefined while the
- * launch shell has not finished the report, which it does before it starts Codex, or when the
- * report or the directory cannot be read.
+ * launch shell has not finished the report. A read or resolution failure is reported to the caller.
  */
 export function reportedCodexHomeNow(reportPath: string): string | undefined {
-  try {
-    const values = readReport(reportPath);
-    return values && codexHomeDir(reportPath, values);
-  } catch {
-    return undefined;
-  }
+  const values = readReport(reportPath);
+  return values && codexHomeDir(reportPath, values);
 }
 
 /**
@@ -129,18 +124,19 @@ function codexHomeDir(reportPath: string, values: ReportedValues): string {
   const [codexHome, shellHomeDir, codexWorkingDirectory] = values;
   if (!codexHome) {
     const home = shellHomeDir || userInfo().homedir;
-    // Keep symlink-relative segments in HOME so the filesystem resolves them as Codex does.
-    const path = isAbsolute(home) ? home : `${codexWorkingDirectory}/${home}`;
-    return `${path}/.codex`;
+    return `${fromLaunchDirectory(home, codexWorkingDirectory)}/.codex`;
   }
-  // Joined as text, not with `resolve`, which would drop `dir/..` by name: the kernel, and so
-  // Codex's canonicalization, follows `dir` first when it is a symlink, and so does realpath.
-  const path = isAbsolute(codexHome) ? codexHome : `${codexWorkingDirectory}/${codexHome}`;
+  const path = fromLaunchDirectory(codexHome, codexWorkingDirectory);
   try {
     return realpathSync.native(path);
   } catch (error) {
     throw unreadable(reportPath, { codexHome: path, errno: errnoCode(error) });
   }
+}
+
+/** Preserve symlink-relative segments so the filesystem traverses them as Codex does. */
+function fromLaunchDirectory(path: string, directory: string): string {
+  return isAbsolute(path) ? path : `${directory}/${path}`;
 }
 
 function unreadable(path: string, details: Readonly<Record<string, unknown>>) {

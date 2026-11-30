@@ -70,12 +70,15 @@ export function hasUnrecognizedDecidingCodexEffortOverride(options: EffortOption
   );
 }
 
-/** A config file's effort text, and which file set it. */
-export type ConfiguredCodexEffort = { readonly file: "profile" | "config"; readonly text: string };
+type EffortFile = "profile" | "config";
+
+/** A config file's effort text or its read failure. Missing files yield no result. */
+export type ConfiguredCodexEffort =
+  | { readonly file: EffortFile; readonly text: string }
+  | { readonly file: EffortFile; readonly readError: unknown };
 
 // Codex 0.172 refuses a `--profile` that is not a plain name, so no other name is mapped to a file.
 const invalidProfileCharacter = /[^\w-]/;
-const unreadableFile = Symbol("unreadable");
 
 /**
  * The effort text a fresh launch's config files in `codexHome` set, read as Codex 0.172 reads
@@ -91,22 +94,19 @@ export function configuredCodexEffort(
   profile: string | undefined,
 ): ConfiguredCodexEffort | undefined {
   if (profile && invalidProfileCharacter.test(profile)) return undefined;
-  const profileText = profile ? configText(`${codexHome}/${profile}.config.toml`) : undefined;
-  if (profileText === unreadableFile) return undefined;
-  const fromProfile = rootEffort(profileText);
-  if (fromProfile !== undefined) return { file: "profile", text: fromProfile };
-  const fromConfig = rootEffort(configText(`${codexHome}/config.toml`));
-  return fromConfig === undefined ? undefined : { file: "config", text: fromConfig };
+  const fromProfile = profile
+    ? readEffort("profile", `${codexHome}/${profile}.config.toml`)
+    : undefined;
+  return fromProfile ?? readEffort("config", `${codexHome}/config.toml`);
 }
 
-function configText(path: string): string | undefined | typeof unreadableFile {
+function readEffort(file: EffortFile, path: string): ConfiguredCodexEffort | undefined {
   try {
-    return readBoundedTextFile(path);
-  } catch {
-    return unreadableFile;
+    const config = readBoundedTextFile(path);
+    const text =
+      config === undefined ? undefined : rootCodexString(config, "model_reasoning_effort");
+    return text === undefined ? undefined : { file, text };
+  } catch (readError) {
+    return { file, readError };
   }
-}
-
-function rootEffort(text: string | undefined | typeof unreadableFile): string | undefined {
-  return typeof text === "string" ? rootCodexString(text, "model_reasoning_effort") : undefined;
 }

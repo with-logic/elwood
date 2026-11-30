@@ -7,15 +7,18 @@
  * before it starts Codex, since Codex reads them as it launches. A resumed thread keeps the
  * effort it ran with, which Elwood does not record, so a resume reads no file.
  */
+import { isErrnoToken, underlyingErrno } from "../../core/errors.ts";
 import {
   type CodexReasoningEffort,
   codexReasoningEfforts,
   knownReasoningEffort,
 } from "../../core/reasoning-effort.ts";
 import type {
+  CodexEffortConfigUnreadableWarning,
   CodexEffortUnconfirmedWarning,
   CodexEffortUnrecognizedWarning,
 } from "../../core/warnings/lifecycle.ts";
+import { unknownErrorToken } from "../../core/warnings/reasons.ts";
 import {
   codexEffortOverridden,
   configuredCodexEffort,
@@ -46,6 +49,12 @@ type Requested = {
 };
 
 const noEffort: Requested = { effort: undefined, source: "config" };
+const fileSourceNames = {
+  home_report: "the launch shell's CODEX_HOME report",
+  config: "config.toml",
+  profile: "the selected --profile config file",
+} as const;
+type FileSource = keyof typeof fileSourceNames;
 
 /**
  * Reads the launch's requested effort once, and reports an effort Elwood does not recognize
@@ -57,9 +66,34 @@ const noEffort: Requested = { effort: undefined, source: "config" };
 export function createRequestedEffortReader(
   { resumed, record, options }: CodexEffortLaunch,
   codexHome: () => string | undefined,
-  warn: (warning: CodexEffortUnrecognizedWarning) => void,
+  warn: (warning: CodexEffortUnrecognizedWarning | CodexEffortConfigUnreadableWarning) => void,
 ) {
   let requested: Requested | undefined;
+  let warnedReadFailure = false;
+  const warnReadFailure = (configSource: FileSource, error: unknown) => {
+    if (warnedReadFailure) return;
+    warnedReadFailure = true;
+    const errno = underlyingErrno(error);
+    warn({
+      elwoodSessionId: record.elwoodSessionId,
+      agent: "codex",
+      source: "lifecycle",
+      code: "codex_effort_config_unreadable",
+      severity: "warning",
+      message: `Elwood could not read ${fileSourceNames[configSource]} to determine the Codex reasoning effort.`,
+      configSource,
+      errorCode: isErrnoToken(errno) ? errno : unknownErrorToken,
+      raw: "codex_effort_config_unreadable",
+    });
+  };
+  const readHome = () => {
+    try {
+      return codexHome();
+    } catch (error) {
+      warnReadFailure("home_report", error);
+      return undefined;
+    }
+  };
   const reported = (found: Requested, recognized: boolean): Requested => {
     if (!recognized) warn(unrecognizedWarning(record.elwoodSessionId, found.source));
     return found;
@@ -75,6 +109,10 @@ export function createRequestedEffortReader(
   const fromFiles = (home: string): Requested => {
     const found = configuredCodexEffort(home, options.profile);
     if (found === undefined) return noEffort;
+    if ("readError" in found) {
+      warnReadFailure(found.file, found.readError);
+      return noEffort;
+    }
     const effort = knownReasoningEffort(found.text, codexReasoningEfforts);
     return reported({ effort, source: found.file }, effort !== undefined);
   };
@@ -82,7 +120,7 @@ export function createRequestedEffortReader(
   else if (resumed) requested = noEffort;
   const read = (): Requested => {
     if (requested !== undefined) return requested;
-    const home = codexHome();
+    const home = readHome();
     if (home === undefined) return noEffort;
     requested = fromFiles(home);
     return requested;

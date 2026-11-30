@@ -246,7 +246,10 @@ be discarded when Codex applies its configuration. `codex_effort_unrecognized` m
 string with escapes, or one Codex does not know. That is the last such entry in
 `configOverrides`, or, on a fresh start with neither option, the key in the config file
 Codex reads it from, and the message names which. Codex still receives it, but `ready`
-does not wait for Codex to apply it.
+does not wait for Codex to apply it. `codex_effort_config_unreadable` reports the
+first read or resolution failure with `configSource` and a normalized `errorCode`. Its
+message and fields omit the path, profile name, and config contents. A missing config
+file or a home report still being written is silent.
 Recognized update menus are safely skipped or reported as `blocked` with
 `codex-update-prompt` attention. Elwood never chooses `Update now` in the TUI.
 
