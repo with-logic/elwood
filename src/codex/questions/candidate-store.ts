@@ -22,6 +22,7 @@ import type { QuestionCall } from "./records.ts";
 export type { Candidate } from "./candidate.ts";
 
 type Mutable<T> = { -readonly [Key in keyof T]: T[Key] };
+type CloseCause = QuestionCloseReason | "adapter_unavailable";
 
 export class CandidateStore {
   protected readonly expectations = new AnswerExpectations();
@@ -48,7 +49,6 @@ export class CandidateStore {
   batchNotifications<T>(operation: () => T): T {
     return this.notifications.run(operation);
   }
-  /** Includes both opaque holds and parsed native candidates. */
   hasReservation(): boolean {
     return this.opaqueReservation || this.candidates.size > 0;
   }
@@ -70,7 +70,6 @@ export class CandidateStore {
     this.accepted ??= availableAcceptedQueuedSnapshot(this.candidates.values());
     return this.accepted;
   }
-  /** Live readonly membership view; publication and closure remove entries immediately. */
   unpublishedCandidates(): ReadonlySet<Candidate> {
     return this.unpublished;
   }
@@ -124,7 +123,7 @@ export class CandidateStore {
       this.accepted = undefined;
       changed = true;
       const previous = this.registry.find(group.nativeKey);
-      if (previous) this.closeRequest(previous.id, "unavailable");
+      if (previous) this.closeRequest(previous.id, "adapter_unavailable");
     }
     return changed;
   }
@@ -141,10 +140,11 @@ export class CandidateStore {
     const keys = new Set(groups.map((group) => group.nativeKey));
     for (const candidate of this.candidates.values()) {
       if (!this.ownsCall(callId, authority, epoch)) return true;
-      if (candidate.callId === callId && !keys.has(candidate.nativeKey)) {
-        this.close(candidate.nativeKey, "unavailable");
-        changed = true;
-      }
+      const { nativeKey } = candidate;
+      if (candidate.callId !== callId || keys.has(nativeKey) || this.registry.hasWritten(nativeKey))
+        continue;
+      this.close(nativeKey, "adapter_unavailable");
+      changed = true;
     }
     return changed;
   }
@@ -157,10 +157,10 @@ export class CandidateStore {
     });
   }
   /** Tombstone even missing identities to prevent replay; false means no active candidate closed. */
-  close(nativeKey: string, reason: QuestionCloseReason): boolean {
+  close(nativeKey: string, reason: CloseCause): boolean {
     return this.batchNotifications(() => this.closeCandidate(nativeKey, reason));
   }
-  private closeCandidate(nativeKey: string, reason: QuestionCloseReason): boolean {
+  private closeCandidate(nativeKey: string, reason: CloseCause): boolean {
     if (this.disabled) return false;
     try {
       this.budget.retire(nativeKey);
@@ -191,7 +191,10 @@ export class CandidateStore {
     finishCandidateDisable(this.registry, this.notifications, keys, this.onDisabled);
     return true;
   }
-  private closeRequest(id: string, reason: QuestionCloseReason): void {
-    this.notifications.capture(() => this.registry.close(id, reason));
+  private closeRequest(id: string, reason: CloseCause): void {
+    this.notifications.capture(() => {
+      if (reason === "adapter_unavailable") this.registry.closeForElwood(id, "unavailable");
+      else this.registry.close(id, reason);
+    });
   }
 }

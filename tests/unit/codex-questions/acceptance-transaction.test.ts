@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import { queuedKey } from "../../../src/codex/questions/records.ts";
 import { QuestionTransaction } from "../../../src/core/questions/transaction.ts";
+import type { ElwoodQuestionRequest } from "../../../src/core/questions/types.ts";
 import { createHeadlessTerminal } from "../../../src/terminal/headless.ts";
 import { reply } from "./acceptance-helpers.ts";
 import { harness } from "./adapter-helpers.ts";
@@ -93,6 +94,69 @@ test("cancellation retires the old API ID; late acknowledgement releases it and 
       request: nextRequest,
     });
     expect(writes).toEqual(["\r", "\r"]);
+  } finally {
+    closing.abort();
+    h.registry.shutdown();
+    terminal.dispose();
+  }
+});
+
+test.each([
+  { kind: "changed", category: "aborted" },
+  { kind: "unsupported", category: "adapter" },
+] as const)("C-QUESTION-02 $kind Codex metadata cannot reauthorize a staged editor", async ({
+  kind,
+  category,
+}) => {
+  const h = harness();
+  const id = "staged-call";
+  const key = queuedKey(id, 0);
+  const caller = new AbortController();
+  const closing = new AbortController();
+  const writes: string[] = [];
+  const prompt = "ELWOOD_ASYNC_COLOR: Which color?";
+  const mirror = (titles: readonly string[]) => ({
+    payload: {
+      type: "AgentMessage",
+      id,
+      delivery: "async",
+      questions: titles.map((title) => ({ title, options: ["Amber", "Blue"] })),
+    },
+  });
+  let afterMirror: ElwoodQuestionRequest | undefined;
+  const terminal = createHeadlessTerminal({ cols: 140, rows: 60 }, (input) => {
+    writes.push(String(input));
+    if (writes.length !== 1) return;
+    h.observe(mirror(kind === "changed" ? [`${prompt} Updated.`] : []));
+    afterMirror = h.registry.find(key);
+    if (kind === "changed") caller.abort();
+  });
+  const transaction = new QuestionTransaction(
+    h.registry,
+    terminal,
+    () => caller.signal,
+    closing.signal,
+  );
+  const initial = frame(captured("async-editor-first.txt").text.replace(/^ {2}1 of 2\n/m, ""));
+  try {
+    h.observe(mirror([prompt]));
+    h.adapter.render(initial);
+    const request = h.registry.list()[0]!;
+    const question = request.questions[0]!;
+    const answers = [{ questionId: question.id, optionIds: [question.options[1]!.id] }];
+    const cursorRow = initial.lines.findLastIndex((line) => line.trim().length > 0) + 1;
+    await terminal.writeOutput(`${initial.text.replaceAll("\n", "\r\n")}\x1b[${cursorRow + 1};1H`);
+    await expect(
+      transaction.run(h.adapter, request.id, answers, { timeoutMs: 1_000 }),
+    ).rejects.toMatchObject({
+      code: "question_answer_failed",
+      details: { category, state: "staged" },
+    });
+    expect(writes).toEqual(["\x1b[B"]);
+    expect(afterMirror).toBe(kind === "changed" ? request : undefined);
+    h.adapter.render(frame(initial.text.replace(prompt, `${prompt} Updated.`)));
+    expect(h.registry.list()).toEqual([]);
+    expect(h.adapter.blocksInput()).toBe(true);
   } finally {
     closing.abort();
     h.registry.shutdown();

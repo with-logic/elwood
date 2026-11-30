@@ -149,3 +149,30 @@ test("C-QUESTION-03 the public answer deadline includes input grace without reti
     h.dispose();
   }
 });
+
+test("C-QUESTION-03 C-PTY-09 Claude waits out a resize at the end of input grace", async () => {
+  const h = submissionHarness(fixture("freeform-questions"), [composer()], singleQuestionToolInput);
+  try {
+    await h.start();
+    const offsetMs = Math.ceil(performance.now());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    vi.advanceTimersByTime(offsetMs);
+    const request = h.questions.list()[0]!;
+    const question = request.questions[0]!;
+    const pending = h.questions.answer(request.id, [
+      { questionId: question.id, optionIds: [question.options[0]!.id] },
+    ]);
+    void pending.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1_400);
+    h.terminal.resize({ cols: 140, rows: 46 });
+    await vi.advanceTimersByTimeAsync(299);
+    expect(h.writes).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(h.writes).toEqual(["\r"]);
+    await h.final;
+    h.answered({ "Which test note?": "Brief (short)" });
+    await pending;
+  } finally {
+    h.dispose();
+  }
+});

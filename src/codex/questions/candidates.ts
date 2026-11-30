@@ -65,7 +65,7 @@ export class CodexQuestionCandidates extends CandidateStore {
     this.authority.supersede(callId);
     for (const candidate of this.candidates.values()) {
       if (candidate.callId === callId) {
-        this.close(candidate.nativeKey, "unavailable");
+        this.close(candidate.nativeKey, "adapter_unavailable");
         changed = true;
       }
     }

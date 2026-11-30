@@ -32,8 +32,8 @@ export async function driveClaudeQuestions(
   bound: readonly BoundClaudeQuestionAnswer[],
   io: QuestionIo,
 ): Promise<void> {
-  const initial = io.frame();
-  const first = initial && parseClaudeQuestionScreen(initial, request.questions);
+  const initial = io.frame() ?? (await io.wait(() => true));
+  const first = parseClaudeQuestionScreen(initial, request.questions);
   if (first?.kind !== "question" || first.questionIndex !== 0) throw questionLayoutFailed();
   const { hasSubmitTab } = first;
   for (const entry of bound) {

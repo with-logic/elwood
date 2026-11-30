@@ -66,6 +66,43 @@ test.each([
   await expect(run).rejects.toHaveProperty("details", { category: "adapter", state: "submitted" });
 });
 
+test.each([
+  false,
+  true,
+])("C-QUESTION-02 a reentrant Elwood close keeps its cause with later abort=%s", async (abortLater) => {
+  const h = setup(submit);
+  await h.terminal.writeOutput("question");
+  const caller = new AbortController();
+  const run = h.transaction.run(h.adapter, h.request.id, h.answers, { signal: caller.signal });
+  await expect.poll(() => h.writes).toEqual(["enter"]);
+  h.requests.onEvent((event) => {
+    if (event.phase !== "raised") return;
+    h.requests.closeForElwood(h.request.id, "unavailable");
+    if (abortLater) caller.abort();
+  });
+  h.requests.publish("successor", "blocking", [definitions[0]!]);
+  await expect(run).rejects.toHaveProperty("details", { category: "adapter", state: "submitted" });
+});
+
+test("C-QUESTION-02 a public observer cannot abort an already confirmed answer", async () => {
+  const adapterFinished = Promise.withResolvers<void>();
+  const h = setup(async (io) => {
+    await submit(io);
+    adapterFinished.resolve();
+  });
+  await h.terminal.writeOutput("question");
+  const caller = new AbortController();
+  const run = h.transaction.run(h.adapter, h.request.id, h.answers, { signal: caller.signal });
+  h.requests.onEvent((event) => {
+    if (event.phase === "closed" && event.reason === "answered") caller.abort();
+  });
+  await adapterFinished.promise;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  h.requests.close(h.request.id, "answered");
+  await expect(run).resolves.toBeUndefined();
+  expect(caller.signal.aborted).toBe(true);
+});
+
 test("C-QUESTION-02 a call while unconfirmed input reserves the question carries no details", async () => {
   const h = setup(async (io) => {
     await io.write("key", () => true);

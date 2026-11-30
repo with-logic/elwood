@@ -97,9 +97,10 @@ export function claudeQuestionRounds(
           event.phase === "closed" && event.request.id === request.id && event.reason === reason,
       ),
     );
+    if (reason === "answered") context.assert.deepEqual(nativeAnswers, expectedAnswers);
     const result = await reply;
-    // A person may finish the answer after Elwood's attempt stops; only the ended turn settles it.
-    context.assert.deepEqual(nativeAnswers, expectedAnswers);
+    // A person can finish the answer after Elwood's attempt stops.
+    if (reason === "unavailable") context.assert.deepEqual(nativeAnswers, expectedAnswers);
     const finalMessage = finalMessages.at(-1);
     context.assert.ok(finalMessage, "Final assistant activity must be captured");
     context.assert.equal(

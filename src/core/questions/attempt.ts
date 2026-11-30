@@ -20,6 +20,7 @@ export class QuestionAttempt {
   private closedCategory: "native_acceptance" | "adapter" | undefined;
   private nativeAccepted = false;
   private adapterFinished = false;
+  private completed = false;
   private wake: (() => void) | undefined;
   private readonly stopDeadline: () => void;
   private readonly off: () => void;
@@ -39,17 +40,16 @@ export class QuestionAttempt {
     this.signal = signal;
     this.registry = registry;
     this.stopDeadline = questionDeadline(timeoutMs, () => operation.abort(questionAnswerFailed()));
-    this.off = registry.onEvent((event) => {
-      if (event.phase !== "closed" || event.request.id !== request.id) return;
-      if (event.reason === "answered") {
+    this.off = registry.onClose((requestId, reason, byElwood) => {
+      if (requestId !== request.id) return;
+      if (reason === "answered") {
         this.nativeAccepted = true;
-        if (this.adapterFinished) this.stopDeadline();
+        this.finishIfAccepted();
         this.wake?.();
       } else {
         // An earlier stop by the caller, deadline, raw keys, interruption or shutdown keeps its
         // category.
-        if (!signal.aborted)
-          this.closedCategory = registry.closingByElwood ? "adapter" : "native_acceptance";
+        if (!signal.aborted) this.closedCategory = byElwood ? "adapter" : "native_acceptance";
         operation.abort(questionAnswerFailed());
       }
     });
@@ -75,8 +75,9 @@ export class QuestionAttempt {
     await untilQuestionAbort(adapter.answer(this.request, answers, io), this.signal);
     this.adapterFinished = true;
     this.failureCategory = "native_acceptance";
+    this.finishIfAccepted();
     await this.waitForNativeAcceptance();
-    this.assertLive();
+    if (!this.completed) throw questionAnswerFailed();
   }
   failure(): Error {
     const category =
@@ -99,14 +100,17 @@ export class QuestionAttempt {
     this.off();
   }
   private async waitForNativeAcceptance(): Promise<void> {
-    if (this.nativeAccepted) {
-      this.stopDeadline();
-      return;
-    }
+    if (this.nativeAccepted) return;
     await new Promise<void>((resolve) => {
       this.wake = () => resolve();
       this.signal.addEventListener("abort", this.wake, { once: true });
       if (this.signal.aborted) resolve();
     });
+  }
+
+  private finishIfAccepted(): void {
+    if (!(this.nativeAccepted && this.adapterFinished) || this.signal.aborted) return;
+    this.completed = true;
+    this.stopDeadline();
   }
 }

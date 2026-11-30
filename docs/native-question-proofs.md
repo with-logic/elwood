@@ -79,9 +79,10 @@ available and the original turn remains running. An attempt at Note whose
 signal is already aborted fails with `details.state` `untouched` first, and
 Note stays answerable. The Literal attempt's caller aborts as Elwood's
 submitting Enter goes out, so it fails with `submitted` and closes as
-`unavailable` while Codex still records the answer. Until Codex closes Literal,
-a Color call starts no attempt and fails with no details, so the proof retries
-it. The Color attempt's caller aborts at Elwood's first key, so it fails with
+`unavailable` while Codex still records the answer. If the next Color call arrives
+before Codex closes Literal, Elwood refuses it with detail-free
+`question_answer_failed`, and the proof retries it. The Color attempt's caller
+aborts at Elwood's first key, so it fails with
 `staged` and closes as `unavailable`; a person's native Enter then submits the
 highlighted Blue. The second turn submits one
 three-question Plan modal, including None of the above and a named choice with
@@ -97,7 +98,7 @@ The literal answers
 or placeholder rendering is not accepted as proof of the submitted value.
 
 The proof compares complete queued reply envelopes and grouped modal answer
-arrays, requires four answered request closures and final-only ergonomic
+arrays, requires two answered and two unavailable request closures and final-only ergonomic
 replies, and applies the same telemetry/state privacy and parent-state checks
 as the Claude proof. Native transcripts and diagnostic captures stay inside
 private sandbox directories that teardown removes.

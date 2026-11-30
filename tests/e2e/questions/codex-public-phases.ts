@@ -43,8 +43,8 @@ async function untilAttemptStarts(answer: () => Promise<void>, signal: AbortSign
     try {
       return await answer();
     } catch (error) {
-      if (!(error instanceof ElwoodError) || Object.keys(error.details ?? {}).length > 0)
-        throw error;
+      if (!(error instanceof ElwoodError) || error.code !== "question_answer_failed") throw error;
+      if (Object.keys(error.details ?? {}).length > 0) throw error;
     }
     await delay(100, undefined, { signal });
   }
