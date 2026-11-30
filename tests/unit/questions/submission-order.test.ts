@@ -1,6 +1,7 @@
 /** Await correlated Claude completion despite an earlier composer redraw (PRD §4). */
 import assert from "node:assert/strict";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { claudeDialogInputGraceMs } from "../../../src/claude/dialog-input-grace.ts";
 import { disposeTerminals } from "./controller-helpers.ts";
 import { answeredHook } from "./lifecycle-helpers.ts";
 import {
@@ -10,13 +11,19 @@ import {
 } from "./submission-order-driver.ts";
 import { submissionOrderSnapshot } from "./submission-order-snapshot.ts";
 
-afterEach(disposeTerminals);
+afterEach(() => {
+  disposeTerminals();
+  vi.restoreAllMocks();
+});
 async function submit(scenario: SubmissionScenario) {
   const caller = new AbortController();
   const driver = submissionOrderDriver(scenario);
   const { h, observed } = driver;
   try {
     await driver.start();
+    // Let Claude's input grace elapse while leaving xterm's render scheduling live.
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, "now").mockImplementation(() => now() + claudeDialogInputGraceMs);
     const request = h.questions.list()[0];
     if (!request) throw new Error("Matching native questionnaire must publish a request");
     const answers = [
