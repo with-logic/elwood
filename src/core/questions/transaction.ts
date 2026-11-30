@@ -67,7 +67,7 @@ export class QuestionTransaction {
       {
         started: (submits) => {
           attempt.dispatched(submits);
-          this.registry.noteWrite(requestId);
+          this.registry.noteWrite(request);
           this.reservation = reservation;
           reservation.inFlightWrites++;
         },

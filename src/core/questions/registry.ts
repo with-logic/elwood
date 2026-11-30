@@ -15,7 +15,6 @@ export type { QuestionEmitter } from "./dispatch.ts";
 
 type Entry = {
   answerable: boolean;
-  written?: true;
   readonly nativeKey: string;
   readonly signature: string;
   readonly request: ElwoodQuestionRequest;
@@ -24,6 +23,7 @@ type CloseObserver = (requestId: string, reason: QuestionCloseReason, byElwood: 
 export class QuestionRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly byNativeKey = new Map<string, Entry>();
+  private readonly written = new WeakSet<ElwoodQuestionRequest>();
   private readonly publishingNativeKeys = new Set<string>();
   private readonly dispatch: QuestionDispatch;
   private readonly closeObservers = new Set<CloseObserver>();
@@ -55,11 +55,11 @@ export class QuestionRegistry {
     return this.byNativeKey.get(nativeKey)?.answerable === false;
   }
   hasWritten(nativeKey: string): boolean {
-    return this.byNativeKey.get(nativeKey)?.written === true;
+    const request = this.find(nativeKey);
+    return request !== undefined && this.written.has(request);
   }
-  noteWrite(requestId: string): void {
-    const entry = this.entries.get(requestId);
-    if (entry) entry.written = true;
+  noteWrite(request: ElwoodQuestionRequest): void {
+    this.written.add(request);
   }
   keyFor(requestId: string): string | undefined {
     return this.entries.get(requestId)?.nativeKey;
