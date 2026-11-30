@@ -15,11 +15,7 @@ import { attempted, leaveFrame, newEpisode, noteFrame } from "./types.ts";
 import { choiceIdentity, readTrustView, type TrustView, trustView } from "./view.ts";
 import { TrustAttempt } from "./write.ts";
 
-export type {
-  TrustPromptAutomation,
-  TrustPromptResult,
-  TrustWriteResult,
-} from "./types.ts";
+export type { TrustPromptAutomation, TrustPromptResult, TrustWriteResult } from "./types.ts";
 export { trustPromptVisible } from "./view.ts";
 export class TrustPromptResponder<A extends ElwoodAgentKind> {
   private episode: Episode | undefined;
@@ -51,6 +47,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     const id = needsHuman ? episode.candidate.spec.id : this.humanPrompt;
     return id as TrustPromptIdFor<A> | undefined;
   }
+  /** `readFrame` returns current settled text, or undefined while live evidence is unavailable. */
   handle(
     frame: string,
     write: (input: string) => TrustWriteResult,

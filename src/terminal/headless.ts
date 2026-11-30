@@ -24,7 +24,7 @@ export interface ElwoodTerminal {
   sendInput(input: string | Uint8Array): Promise<void>;
   resize(size: TerminalSize): void;
   snapshot(): TerminalSnapshot;
-  /** Waits for received output and Elwood's resize repaints (C-PTY-09). Never rejects. */
+  /** Waits for output, including new arrivals, and for the CLI's post-resize repaint window. Never rejects. */
   settled(): Promise<void>;
   /** True once any render has failed; no later snapshot can be vouched for. */
   readonly renderFailed: boolean;
@@ -87,7 +87,7 @@ class HeadlessTerminal implements ElwoodTerminal {
       rows: size.rows,
     });
     this.onInput = observedInputWriter(this.xterm, onInput);
-    this.#cursor = new RenderCursor(this.xterm, () => this.#ptyOutput?.hasStagedOutput === true);
+    this.#cursor = new RenderCursor(this.xterm, () => this.#ptyOutput);
     this.disposers.push(() => this.#cursor.dispose());
     this.renders = new RenderQueue(
       (data, done) => this.xterm.write(data, done),

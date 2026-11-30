@@ -42,9 +42,9 @@ export type ElwoodScreen = {
 
 export interface ScreenControls {
   /**
-   * Read the live screen as text, whatever viewport the host selected. Waits, with no
-   * timeout, until received output has rendered. Once the terminal is disposed, resolves
-   * from memory with the final screen.
+   * Read the live screen as text at the selected viewport. Waits without a timeout for
+   * output received before and during the wait to render, and for the CLI's post-resize
+   * repaint window to end. After disposal, returns the retained final screen.
    */
   readScreen(options?: ReadScreenOptions): Promise<ElwoodScreen>;
 }

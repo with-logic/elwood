@@ -8,7 +8,7 @@ test.each([
   ["whitespace and protocol replies", ["\r\n\x07\x7f", "\x1b[0n"], [false, false]],
   ["a split mouse mode sequence", ["\x1b", "[?10", "00h", "drawn"], [false, false, false, true]],
   ["C1 CSI followed by a character", ["\x9b", "38;2m●"], [false, true]],
-  ["an interrupted sequence", ["\x1b[1\x1b[", "2J\x9b\x18text"], [false, true]],
+  ["an interrupted sequence", ["\x1b[1\x1b[", "2J\x9b\x18", "text"], [false, false, true]],
   ["single ESC with intermediates", ["\x1b(", "B", "\x1b7\x1b[J"], [false, false, false]],
   ["a bell inside ESC", ["\x1b", "\x07(B", "text"], [false, false, true]],
   ["OSC title terminated by BEL", ["\x1b]0;trust", " title\x07"], [false, false]],

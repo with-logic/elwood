@@ -96,8 +96,9 @@ export class ClaudeStartupPromptResponder {
    * only when both it and `writeAutomation` are supplied, since only the guarded writer can
    * withhold an Esc after caller input. The fallback to `readFrame` preserves static/direct
    * callers; a snapshot-only reader must not replace the settlement-aware reader in a live
-   * session. Only trust tells a frame read again (`drawn: false`): each decline types once
-   * per appearance, and the auto-mode decline reads settled frames to verify and to rearm.
+   * session. After a resize, trust needs fresh printable PTY output to count a frame as
+   * drawn. Rereads and control-only output can wake it. Each decline types once per
+   * appearance, and the auto-mode decline reads settled frames to verify and to rearm.
    */
   handle(
     screenText: string,

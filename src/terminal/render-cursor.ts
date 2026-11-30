@@ -1,11 +1,11 @@
 /**
- * Tracks one headless terminal's renders: what has been received, queued and drawn, the
- * cursor mode, drawn width and cached frame, and the repaint Elwood waits for after its own
- * resize. Implements PRD §4.1, §5.3, C-TRUST-01, C-CODEX-26 and C-PTY-09.
+ * Tracks received, queued and drawn renders, cursor mode, cached frames and post-resize repaint.
+ * Implements PRD §4.1, §5.3, C-TRUST-01, C-CODEX-26 and C-PTY-09.
  */
 import type { Terminal } from "@xterm/headless";
 import { runContained } from "../core/contained.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "./headless.ts";
+import type { PtyOutput } from "./pty-output.ts";
 import { NativeRenderEvidence, trackRenderMutations } from "./render-mutations.ts";
 import { ResizeRepaint } from "./resize-repaint.ts";
 
@@ -35,10 +35,7 @@ export class RenderCursor {
   private readonly listeners = new Set<() => void>();
   readonly nativeEvidence = new NativeRenderEvidence();
   readonly repaint: ResizeRepaint;
-  /**
-   * The PTY render observer. A repaint window's close runs it with no new output, after the
-   * render listeners, as a PTY render does.
-   */
+  /** Reads the screen at the repaint window's end, after the render listeners, with no new output. */
   ptyRenderObserver: (() => void) | undefined;
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -48,7 +45,6 @@ export class RenderCursor {
   private renderedRevision = -1;
   private queuedPtyRevision = -1; // Writes draw in order: the last PTY batch draws last.
   private arrivals = 0;
-  private ptyReceived = false;
   private renderedArrivals = 0;
   private renderedPtyArrival = 0;
   private drawnCols: number;
@@ -57,12 +53,12 @@ export class RenderCursor {
   private visible = true;
   private readonly handlers: readonly { dispose(): void }[];
   private readonly terminal: Terminal;
-  private readonly hasStagedOutput: () => boolean;
+  private readonly ptyOutput: () => PtyOutput | undefined;
   private cachedFrame: CachedFrame | undefined;
 
-  constructor(terminal: Terminal, hasStagedOutput: () => boolean) {
+  constructor(terminal: Terminal, ptyOutput: () => PtyOutput | undefined) {
     this.terminal = terminal;
-    this.hasStagedOutput = hasStagedOutput;
+    this.ptyOutput = ptyOutput;
     this.drawnCols = terminal.cols; // the CLI draws its first frame at the width it starts at
     this.receiptCols = terminal.cols;
     tracked.set(terminal, this);
@@ -97,7 +93,7 @@ export class RenderCursor {
         }
         // Host output cannot establish native repaint evidence. A standalone terminal
         // treats its own output as its display, since it has no CLI attached.
-        const painted = this.ptyRenderObserver === undefined ? this.arrivals > 0 : this.ptyReceived;
+        const painted = this.ptyOutput()?.hasPrintableOutput ?? this.arrivals > 0;
         if (painted) {
           this.nativeEvidence.invalidate();
           this.repaint.restart();
@@ -119,7 +115,6 @@ export class RenderCursor {
   /** PTY output arrived, written for the terminal's width as it stands now. */
   receivedPty(): void {
     this.received();
-    this.ptyReceived = true;
     this.receiptCols = this.terminal.cols;
   }
   /** The width the PTY output received last was written for. */
@@ -169,6 +164,9 @@ export class RenderCursor {
   }
   get ptyPending(): boolean {
     return this.hasStagedOutput() || this.renderedRevision < this.queuedPtyRevision;
+  }
+  private hasStagedOutput(): boolean {
+    return this.ptyOutput()?.hasStagedOutput === true;
   }
   get parsedVisible(): boolean {
     return this.visible;

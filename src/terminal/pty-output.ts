@@ -22,6 +22,7 @@ type WriteBatch = (data: string, paintedResizeGeneration: number | undefined) =>
 export class PtyOutput {
   private readonly write: WriteBatch;
   private readonly paint = new PtyPaint();
+  private hasPainted = false;
   private paintedResizeGeneration: number | undefined;
   private readonly flow: PtyProcess["flowControl"];
   private paused: PtyProcess["flowControl"];
@@ -45,6 +46,11 @@ export class PtyOutput {
     return this.bufferedBytes > 0 || this.unstagedUnits > 0;
   }
 
+  /** The CLI has sent printable output, whether staged or rendered. */
+  get hasPrintableOutput(): boolean {
+    return this.hasPainted;
+  }
+
   push(data: string, resizeGeneration = 0): void {
     if (this.disposed) return;
     for (let start = 0; start < data.length; ) {
@@ -59,6 +65,7 @@ export class PtyOutput {
       if (this.disposed) return;
       this.chunks.push(chunk);
       const painted = this.paint.observe(chunk);
+      this.hasPainted ||= painted;
       if (painted || resizeGeneration === 0) this.paintedResizeGeneration = resizeGeneration;
       this.unstagedUnits = data.length - end;
       this.bufferedBytes += bytes;

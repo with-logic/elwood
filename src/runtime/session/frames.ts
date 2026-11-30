@@ -53,11 +53,10 @@ export function createSessionFrameObserver(
   const attentionClearance = createAttentionClearance(isIdleComposer);
   let frame: RenderedFrame | undefined;
   let lastRepaint = 0;
-  const resizeWaitHasElapsed = (terminal: FrameSession["terminal"]) => {
+  const observeResize = (terminal: FrameSession["terminal"]) => {
     const repaint = repaintGeneration(terminal);
     if (repaint !== lastRepaint) observers.turn.interruptReplayQuietRun();
     lastRepaint = repaint;
-    return !repaintPending(terminal);
   };
   let ruleIds: readonly string[] = [];
   let pendingAutomationClearance = false;
@@ -78,7 +77,8 @@ export function createSessionFrameObserver(
     const active = session();
     const current = frame;
     if (!active || active.closing.signal.aborted || !current) return;
-    if (!resizeWaitHasElapsed(active.terminal)) return;
+    observeResize(active.terminal);
+    if (repaintPending(active.terminal)) return;
     const state = trust();
     const rendered = readRenderedFrame(
       observers,

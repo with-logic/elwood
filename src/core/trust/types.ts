@@ -69,10 +69,9 @@ export function newEpisode(candidate: TrustCandidate, blocked: boolean): Episode
 export type TrustFrameEvidence = { readonly drawn?: boolean; readonly resizeGeneration?: number };
 
 /**
- * A frame the CLI drew is evidence for the gate's next attempt as well as its current one.
- * A frame read again (`drawn: false`) brings no CLI output since the last frame, though a
- * resize or host output can change its text: it only wakes a waiting answer or retry
- * (C-TRUST-01).
+ * After a resize, `drawn` attests to fresh printable PTY output for that resize generation.
+ * A synthetic reread or control-only batch without that evidence (`drawn: false`) can
+ * wake a waiting answer or retry (C-TRUST-01).
  */
 export function noteFrame(
   episode: Episode,

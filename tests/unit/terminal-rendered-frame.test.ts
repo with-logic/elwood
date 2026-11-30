@@ -57,7 +57,7 @@ test("C-TRUST-01 current frame reuses a completed snapshot and invalidates on ou
 test("C-API-15 disposal detaches frame invalidation from retained raw xterm handles", async () => {
   const terminal = new xtermHeadless.Terminal({ allowProposedApi: true });
   const original = { write: terminal.write, writeln: terminal.writeln, reset: terminal.reset };
-  const cursor = new RenderCursor(terminal, () => false);
+  const cursor = new RenderCursor(terminal, () => undefined);
   try {
     expect(renderCursorOf(terminal)).toBe(cursor);
     expect(terminal.write).not.toBe(original.write);

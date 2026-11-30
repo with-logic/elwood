@@ -20,6 +20,28 @@ test("C-PTY-09 host output does not open a repaint window before the CLI paints"
   }
 });
 
+test("C-PTY-09 control-only PTY output leaves the first resize free to settle", async () => {
+  const { terminal, emit } = setupTerminalPty();
+  try {
+    emit("\x1b[?10");
+    emit("00h\x1b]0;title\x07");
+    await terminal.settled();
+    vi.useFakeTimers();
+    terminal.resize({ cols: 48, rows: 8 });
+    expect(repaintPending(terminal)).toBe(false);
+
+    emit("first paint");
+    terminal.resize({ cols: 50, rows: 8 });
+    expect(repaintPending(terminal)).toBe(true);
+    const settled = terminal.settled();
+    await vi.advanceTimersByTimeAsync(300);
+    await settled;
+    expect(repaintPending(terminal)).toBe(false);
+  } finally {
+    terminal.dispose();
+  }
+});
+
 test("C-PTY-09 the resize timer leaves classification to newer undrawn PTY output", async () => {
   const seen: (string | undefined)[] = [];
   const { terminal, emit } = setupTerminalPty((data) => seen.push(data));
