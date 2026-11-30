@@ -122,6 +122,8 @@ test("C-API-73 guidance after an unheld Stop cannot deliver under the ended turn
   await expect
     .poll(() => receipts)
     .toMatchObject([{ sendId: "caller", outcome: "unconfirmed", reason: "unattributed" }]);
+  await submit(" next", "re-screened-after-end");
+  expect(receipts).toHaveLength(1);
   await hook({ hook_event_name: "Stop" });
   await paint();
   await session.sendMessage(" distinct ", { sendId: "next" });
