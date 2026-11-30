@@ -70,14 +70,11 @@ back each entry are listed in `prd/14-conformance.md`.
   it shows the working directory. Previously `startCodex()` and resumes could
   stay `blocked` with `codex-unrecognized-startup` and leave queued prompts waiting.
 
-- Codex `listModels()` now marks the configured default when `config.toml` sets
-  `model` to a triple-quoted or multiline string, which Codex reads as that model.
-  Before, Elwood read the value as an empty string and marked no row. `setModel` now
-  also restores the prior default when a root multiline string, such as
-  `developer_instructions`, has a line that opens with `[`. Before, it skipped the
-  restore with `codex_default_model_persisted` and left the picker's selection in
-  `config.toml`. And an edit to a `model = …` line inside such a string now counts as a
-  concurrent edit, so the restore no longer overwrites it.
+- Codex `listModels()` recognizes a model ID in a triple-quoted `config.toml`
+  value, including basic strings split across continued lines. `setModel()`
+  can restore the prior default when multiline instructions contain a Markdown
+  link or a line that looks like an assignment. Edits to those instructions or
+  to a comment beside a model assignment are preserved.
 
 - A `frame_observer_failed` warning for a frame Elwood observed while a session was
   still starting now reaches a `warning` listener attached once `startClaude()`,

@@ -32,4 +32,8 @@ export const tripleQuotedModels: readonly (readonly [string, string])[] = [
   ["a multiline basic string", 'model = """\ngpt-6.1-sol"""'],
   ["a multiline literal string", "model = '''\ngpt-6.1-sol'''"],
   ["a multiline basic string with CRLF line ends", 'model = """\r\ngpt-6.1-sol"""'],
+  [
+    "a multiline basic string with a continued line",
+    ['model = """gpt-6.1-\\', "", '    sol"""'].join("\r\n"),
+  ],
 ];

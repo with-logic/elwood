@@ -90,6 +90,30 @@ describe("codex config restore", () => {
     expect(readFileSync(path, "utf8")).toBe(config("gpt-6-luna", "gpt-5.4"));
   });
 
+  test.each([
+    ["a comment after the closing delimiter", 'model = """\ngpt-5.4""" # keep this note\n'],
+    ["a comment on a single-line model", 'model = "gpt-5.4" # keep this note\n'],
+    ["an unterminated value being edited", 'model = """\ngpt-5.4\nextra = 2\n'],
+    ["an invalid suffix being edited", 'model = """gpt-5.4""" extra\n'],
+  ])("C-CODEX-14 preserves %s during a restore", (_name, model) => {
+    const before = 'foo = 1\nmodel = "gpt-6.1-sol"';
+    const path = tempCodexHome(before);
+    const snapshot = snapshotCodexConfig(path);
+    const concurrent = `foo = 1\n${model.trimEnd()}`;
+    writeFileSync(path, concurrent);
+    expect(restoreCodexConfig({ path, snapshot })).toBe("skipped");
+    expect(readFileSync(path, "utf8")).toBe(concurrent);
+  });
+
+  test("C-CODEX-14 an unchanged comment beside the model still permits the restore", () => {
+    const before = 'model = """\ngpt-6.1-sol""" # pinned\nfoo = 1\n';
+    const path = tempCodexHome(before);
+    const snapshot = snapshotCodexConfig(path);
+    writeFileSync(path, 'model = "gpt-5.4" # pinned\nfoo = 1\n');
+    expect(restoreCodexConfig({ path, snapshot })).toBe("restored");
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
   test("C-CODEX-14 a file that vanished during the switch is skipped, never recreated", () => {
     const path = tempCodexHome();
     const home = dirname(path);

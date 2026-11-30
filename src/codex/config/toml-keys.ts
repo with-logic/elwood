@@ -43,27 +43,27 @@ export function configuredCodexString(
 }
 
 /**
- * `configText` without its root assignments to `keys`, each with the lines its multiline
- * value runs on to. A header inside a multiline string does not end the root, and an
- * assignment inside one is value text, so it stays.
+ * A comparison of config text with confirmed root string assignments to `keys` omitted.
+ * Keep inline comments distinct from ordinary lines and preserve incomplete edits verbatim.
  */
 export function withoutRootKeys(configText: string, keys: readonly string[]): string {
   const raw = configText.split("\n");
   const lines = keyLines(raw);
   const root = tableBody(lines, -1);
-  const kept: string[] = [];
-  let dropping = false;
-  for (const [at, line] of raw.entries()) {
-    const inRoot = at < root.end;
-    const keyText = lines[at];
-    // A line inside a multiline string keeps `dropping` as its key's line set it, so a
-    // dropped key's multiline value goes with it.
-    if (inRoot && keyText !== undefined) {
-      dropping = keys.includes(assignment.exec(keyText)?.[1] ?? "");
+  const kept: (string | readonly [key: string, comment: string])[] = [];
+  for (let at = 0; at < raw.length; at += 1) {
+    const match = at < root.end ? assignment.exec(lines[at] ?? "") : null;
+    const key = match?.[1] ?? "";
+    const span =
+      match !== null && keys.includes(key) ? stringSpan(raw, at, match[0].length) : undefined;
+    if (span === undefined || !/^[ \t\r]*(?:#[^\n]*)?$/.test(span.suffix)) {
+      kept.push(raw[at]!);
+      continue;
     }
-    if (!(inRoot && dropping)) kept.push(line);
+    if (span.suffix.includes("#")) kept.push([key, span.suffix]);
+    at = span.last;
   }
-  return kept.join("\n");
+  return JSON.stringify(kept);
 }
 
 /**
@@ -140,25 +140,44 @@ function stringValue(
   for (let at = start; at < end; at += 1) {
     const match = assignment.exec(lines[at] ?? "");
     if (match?.[1] !== key) continue;
-    const value = stringAt(raw.slice(at).join("\n"), match[0].length);
-    if (value !== undefined) return value;
+    const span = stringSpan(raw, at, match[0].length);
+    if (span !== undefined) return span.value;
   }
   return undefined;
 }
 
 /**
- * The string opening at `at` in `text`, in any of TOML's four forms. A multiline one can run
- * on to later lines, and loses the newline right after its opening delimiter, as TOML reads
- * it (Codex 0.172 measured, docs/cli-behavior.md). Escapes are not decoded. Undefined when no
- * string opens there or it does not close.
+ * A string value and the remainder of its closing line. Read only enough lines to find its
+ * delimiter. Multiline values drop the opening newline and basic strings join continued
+ * lines. The scanner leaves other escapes in their source form.
  */
-function stringAt(text: string, at: number): string | undefined {
-  const delimiter = stringOpening(text, at);
+function stringSpan(raw: readonly string[], row: number, column: number) {
+  const delimiter = stringOpening(raw[row]!, column);
   if (delimiter === undefined) return undefined;
-  const start = at + delimiter.length;
-  const close = closingIndex(text, start, delimiter);
-  if (close < 0) return undefined;
-  const value = text.slice(start, close);
-  if (delimiter.length === 3) return value.replace(/^\r?\n/, "");
-  return value.includes("\n") ? undefined : value;
+  let start = column + delimiter.length;
+  const parts: string[] = [];
+  for (let last = row; last < raw.length; last += 1) {
+    const line = raw[last]!;
+    const close = closingIndex(line, start, delimiter);
+    if (close >= 0) {
+      parts.push(line.slice(start, close));
+      const text = parts.join("\n");
+      const value = delimiter.length === 3 ? multilineValue(text, delimiter) : text;
+      return { value, last, suffix: line.slice(close + delimiter.length) };
+    }
+    if (delimiter.length !== 3) return undefined;
+    parts.push(line.slice(start));
+    start = 0;
+  }
+  return undefined;
+}
+
+function multilineValue(text: string, delimiter: string): string {
+  const value = text.replace(/^\r?\n/, "");
+  if (delimiter !== '"""') return value;
+  // Consume escaped backslashes before looking for an unescaped line continuation.
+  return value.replace(
+    /(\\\\)|\\[ \t]*\r?\n[ \t\r\n]*/g,
+    (_escape, backslashes?: string) => backslashes ?? "",
+  );
 }

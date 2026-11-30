@@ -113,6 +113,11 @@ describe("Codex configured default model", () => {
     expect(configuredCodexModel(tempCodexHome(`${model}\n`))).toBeUndefined();
   });
 
+  test("C-API-23 a string value can follow non-string model assignments during an edit", () => {
+    const path = tempCodexHome(`${"model = 5\n".repeat(300)}model = "gpt-6.1-sol"\n`);
+    expect(configuredCodexModel(path)).toBe("gpt-6.1-sol");
+  });
+
   test("C-API-23 falls back to the root model when the selected profile sets none", () => {
     const path = tempCodexHome(
       'model = "gpt-6.1-sol"\nprofile = "fast"\n\n[profiles.fast]\nmodel_reasoning_effort = "low"\n[profiles.deep]\nmodel = "gpt-6-astra"\n',
