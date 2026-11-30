@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { isRecord } from "../../src/core/predicates.ts";
 import { type CodexSessionApi, resumeCodex, startCodex } from "../../src/index.ts";
-import { loopbackCodexProvider } from "./codex-loopback-provider.ts";
+import { loopbackCodexProvider, loopbackPickerCatalog } from "./codex-loopback-provider.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import { skipIf, skipReason, waitFor } from "./helpers.ts";
 
@@ -15,25 +15,10 @@ test("C-CODEX-21 a real Codex resume with reasoning effort preserves its recorde
   skip: skipIf(skipReason("codex")),
   timeout: 180_000,
 }, async (t) => {
-  const catalogFile = new URL("../fixtures/codex-loopback-models.json", import.meta.url);
-  const {
-    models: [fallback],
-  } = JSON.parse(readFileSync(catalogFile, "utf8")) as {
-    readonly models: readonly [object];
-  };
-  const configuredDefault = {
-    ...fallback,
-    supported_reasoning_levels: [
-      { effort: "low", description: "Low effort" },
-      { effort: "medium", description: "Medium effort" },
-    ],
-  };
-  const thread = {
-    ...configuredDefault,
-    slug: threadModel,
-    display_name: threadModel,
-    priority: 1,
-  };
+  const catalog = loopbackPickerCatalog([
+    { slug: "gpt-6-astra", display_name: "GPT-6-Astra", description: "Loopback fixture" },
+    { slug: threadModel, display_name: threadModel, description: "Loopback fixture" },
+  ]);
   // A local service rejects the bogus model after Codex commits its turn context.
   const { project, sandbox } = await loopbackCodexProvider(
     t,
@@ -48,7 +33,7 @@ test("C-CODEX-21 a real Codex resume with reasoning effort preserves its recorde
         }),
       );
     },
-    { catalog: { models: [configuredDefault, thread] }, login: false },
+    { catalog, login: false },
   );
   const options = {
     cwd: project.cwd,
@@ -100,8 +85,23 @@ test("C-CODEX-21 a real Codex resume with reasoning effort preserves its recorde
     resumed = await launches.track(
       resumeCodex({ ...options, elwoodSessionId: session.elwoodSessionId, reasoningEffort: "low" }),
     );
-    await resumed.waitForStatus((state) => state === "ready", 60_000);
-    const text = (await resumed.readScreen()).lines.join("\n");
+    const sessionAfterResume = resumed;
+    const screen = async () => (await sessionAfterResume.readScreen()).lines.join("\n");
+    let text: string;
+    try {
+      // Read Codex's selected model directly, even if Elwood is still waiting for readiness.
+      text = await waitFor(
+        async () => {
+          const current = await screen();
+          return /^\s+\S+ low · /mu.test(current) ? current : undefined;
+        },
+        "Codex's resumed model and reasoning effort",
+        20_000,
+      );
+    } catch (cause) {
+      throw new Error(await screen(), { cause });
+    }
     assert.match(text, /^\s+gpt-elwood-resume-thread-model low · /mu, text);
+    await resumed.waitForStatus((state) => state === "ready", 60_000);
   });
 });

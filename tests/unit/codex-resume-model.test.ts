@@ -33,6 +33,15 @@ test("C-CODEX-21 reads a bounded tail and skips a row cut at the read boundary",
   expect(seedCodexResumeCursor(oldOnly, id, true)?.model).toBeUndefined();
 });
 
+test("C-CODEX-21 accepts a complete context that starts exactly at the tail boundary", () => {
+  const model = `${context("at-boundary")}\n`;
+  const body = (padding: string) =>
+    `${JSON.stringify({ type: "response_item", payload: padding })}\n`;
+  const paddingBytes = 1024 * 1024 - Buffer.byteLength(model) - Buffer.byteLength(body(""));
+  const path = rollout(model + body("X".repeat(paddingBytes)));
+  expect(seedCodexResumeCursor(path, id, true)).toMatchObject({ model: "at-boundary" });
+});
+
 test.each([
   ["another non-context record", '{"type":"event_msg","payload":{"type":"task_complete"}}'],
   ["no payload", '{"type":"turn_context"}'],
@@ -45,7 +54,7 @@ test.each([
   ["a record without its native type", "{}"],
   ["a newline-only row", ""],
 ])("C-CODEX-21 does not guess a model with %s", (_case, row) => {
-  expect(seedCodexResumeCursor(rollout(`${row}\n`), id, true)?.model).toBeUndefined();
+  expect(seedCodexResumeCursor(rollout(`${row}\n`), id, true)).toMatchObject({ model: undefined });
 });
 
 test.each([
@@ -53,9 +62,11 @@ test.each([
   '{"type":"event_msg","payload":{"type":"thread_rolled_back","num_turns":1}}',
   '{"type":"turn_context","payload":{}}',
 ])("C-CODEX-21 a later %s prevents using older model evidence", (barrier) => {
-  expect(
-    seedCodexResumeCursor(rollout(`${context("old")}\n${barrier}\n`), id, true)?.model,
-  ).toBeUndefined();
+  expect(seedCodexResumeCursor(rollout(`${context("old")}\n${barrier}\n`), id, true)).toMatchObject(
+    {
+      model: undefined,
+    },
+  );
 });
 
 test("C-CODEX-21 an incomplete or failed read gives no model", () => {

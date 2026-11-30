@@ -13,10 +13,11 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 export function readCodexResumeModel(fd: number, size: number): string | undefined {
   try {
     const start = Math.max(0, size - maxTailBytes);
-    const tail = readTranscriptBytes(fd, start, size - start);
-    if (tail.length !== size - start) return undefined;
+    const boundary = Math.max(0, start - 1);
+    const tail = readTranscriptBytes(fd, boundary, size - boundary);
+    if (tail.length !== size - boundary) return undefined;
     let end = tail.lastIndexOf(newline);
-    // Ignore the row crossing the start of the read and any unfinished row at EOF.
+    // The preceding byte identifies a complete first row but never supplies model data.
     const first = start === 0 ? 0 : tail.indexOf(newline) + 1;
     while (end > first) {
       const lineStart = tail.lastIndexOf(newline, end - 1) + 1;
