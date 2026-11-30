@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { claudeEmptyInputFrame } from "../../src/claude/composer/empty-input.ts";
 import { codexEmptyInputFrame } from "../../src/codex/screen/empty-input.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
+import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import {
@@ -90,6 +91,9 @@ for (const agent of ["claude", "codex"] as const) {
         const before = emptyFrame(session.terminal);
         expect(before).toBeDefined();
         session.terminal.resize({ cols: 199, rows: 35 });
+        // No frame is settled until the CLI's repaint has had time to land (C-PTY-09).
+        expect(emptyFrame(session.terminal)).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(resizeRepaintMs);
         const after = emptyFrame(session.terminal);
         expect(after).toBeDefined();
         expect(after).not.toBe(before);

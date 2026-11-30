@@ -1,11 +1,13 @@
 /**
  * Tracks one headless terminal's renders: what has been received, queued and drawn, the
- * cursor mode the parsed output set, the width the CLI last drew at, and the frame cached for
- * the current render. Implements PRD §4.1, C-TRUST-01 and C-CODEX-26.
+ * cursor mode, drawn width and cached frame, and the repaint Elwood waits for after its own
+ * resize. Implements PRD §4.1, §5.3, C-TRUST-01, C-CODEX-26 and C-PTY-09.
  */
 import type { Terminal } from "@xterm/headless";
-import type { TerminalSnapshot } from "./headless.ts";
+import { runContained } from "../core/contained.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "./headless.ts";
 import { NativeRenderEvidence, trackRenderMutations } from "./render-mutations.ts";
+import { ResizeRepaint } from "./resize-repaint.ts";
 
 const tracked = new WeakMap<Terminal, RenderCursor>();
 export type RenderSource = "any" | "pty";
@@ -15,6 +17,8 @@ type RenderedOutput = {
   readonly arrival: number;
   readonly drawnCols: number | undefined;
 };
+/** Sees each PTY render's data, and no data when a resize's repaint window closes (C-PTY-09). */
+export type PtyRenderObserver = (data: string | undefined, terminal: ElwoodTerminal) => void;
 /** DECTCEM: `CSI ? 25 h` shows the cursor and `CSI ? 25 l` hides it. */
 const cursorVisibilityMode = 25;
 
@@ -26,6 +30,12 @@ export function renderCursorOf(terminal: Terminal): RenderCursor | undefined {
 export class RenderCursor {
   private readonly listeners = new Set<() => void>();
   readonly nativeEvidence = new NativeRenderEvidence();
+  readonly repaint: ResizeRepaint;
+  /**
+   * The PTY render observer. A repaint window's close runs it with no new output, after the
+   * render listeners, as a PTY render does.
+   */
+  ptyRenderObserver: (() => void) | undefined;
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
@@ -51,6 +61,12 @@ export class RenderCursor {
     this.drawnCols = terminal.cols; // the CLI draws its first frame at the width it starts at
     this.receiptCols = terminal.cols;
     tracked.set(terminal, this);
+    // The window's close travels a render's path: what waits on a settled frame reads again.
+    this.repaint = new ResizeRepaint(() => {
+      // The wake has no render promise to contain notification errors.
+      for (const listener of this.listeners) runContained(listener);
+      runContained(() => this.ptyRenderObserver?.());
+    });
     const reset = () => {
       this.visible = true;
       return false;
@@ -77,14 +93,19 @@ export class RenderCursor {
         // Reflow can add apparent padding to clipped rows. A later PTY batch may
         // repaint only part of the viewport. After output arrives, a size change
         // may require handling the current startup dialog through the terminal.
-        // A new session can establish native evidence again.
-        if (this.arrivals > 0) this.nativeEvidence.invalidate();
+        // A new session can establish native evidence again. xterm reports only a change
+        // of size, and nothing is cut short before the CLI paints (C-PTY-09).
+        if (this.arrivals > 0) {
+          this.nativeEvidence.invalidate();
+          this.repaint.restart();
+        }
       }),
       {
         dispose: trackRenderMutations(terminal, invalidate, () =>
           this.nativeEvidence.observeMutation(),
         ),
       },
+      this.repaint,
     ];
   }
 
@@ -118,6 +139,9 @@ export class RenderCursor {
       this.drawnCols = drawnCols;
     }
     this.cachedFrame = undefined;
+    this.notify();
+  }
+  private notify(): void {
     for (const listener of this.listeners) listener();
   }
   /** The width the last PTY render's output arrived at: a later resize redraws no rows. */
@@ -131,8 +155,13 @@ export class RenderCursor {
     const before = this.arrivals;
     return () => (source === "pty" ? this.renderedPtyArrival : this.renderedArrivals) > before;
   }
+  /** Every received byte is drawn, and no resize of Elwood's awaits the CLI's repaint. */
   get settled(): boolean {
-    return this.receivedRevision === this.renderedRevision && !this.hasStagedOutput();
+    return (
+      this.receivedRevision === this.renderedRevision &&
+      !this.hasStagedOutput() &&
+      !this.repaint.pending
+    );
   }
   get ptyPending(): boolean {
     return this.hasStagedOutput() || this.renderedRevision < this.queuedPtyRevision;

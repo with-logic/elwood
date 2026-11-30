@@ -106,6 +106,7 @@ test("C-TRUST-01 replays a consumed human clear edge when automation finally rel
     cleanup() {},
   });
   const active = {
+    terminal: createHeadlessTerminal({ cols: 80, rows: 24 }, () => {}),
     closing: new AbortController(),
     inputBlocking: false,
     automationInputBlocking: false,
@@ -159,4 +160,5 @@ test("C-TRUST-01 replays a consumed human clear edge when automation finally rel
   observer.refresh();
   expect(engine.decisions()).toHaveLength(decisions);
   readiness.ready.cancel();
+  active.terminal.dispose();
 });

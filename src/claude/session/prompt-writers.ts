@@ -50,6 +50,7 @@ export function answerClaudeFramePrompts(
   terminal: ElwoodTerminal,
   frameText: string,
   read: () => string,
+  drawn: boolean,
 ): readonly SettledStartupOutcome<"claude">[] {
   const send = (input: string) => withAutomatedInput(terminal, () => terminal.sendInput(input));
   const guarded = guardedClaudeAutomationWrite(
@@ -60,5 +61,5 @@ export function answerClaudeFramePrompts(
     responder.closingSignal,
   );
   const readSettled = () => settledLiveSnapshot(terminal)?.text;
-  return responder.handle(frameText, send, read, guarded, readSettled);
+  return responder.handle(frameText, send, read, guarded, readSettled, { drawn });
 }

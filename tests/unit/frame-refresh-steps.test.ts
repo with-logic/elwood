@@ -2,7 +2,7 @@
  * Each step of a frame refresh runs even when an earlier one throws, and the refresh
  * reports the failure instead of throwing (PRD §5.4, C-API-72).
  */
-import { afterEach, expect, test, vi } from "vitest";
+import { afterAll, afterEach, expect, test, vi } from "vitest";
 import { claudeScreenFactTable, claudeTrustClearance } from "../../src/claude/screen-table.ts";
 import { AttentionWatcher } from "../../src/core/attention.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
@@ -10,6 +10,7 @@ import type { ElwoodSessionStatus, ElwoodStatusDecision } from "../../src/core/t
 import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts";
 import { createReadinessGate, type ReadinessGate } from "../../src/runtime/session/readiness.ts";
 import type { StatusEvidenceKind } from "../../src/runtime/status-evidence.ts";
+import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { claudeComposer } from "../fixtures/trust-composer.ts";
 
 // Observing a frame arms the readiness deadline, which a failed assertion would leave running.
@@ -18,6 +19,10 @@ afterEach(() => {
   for (const gate of gates.splice(0)) gate.ready.cancel();
 });
 
+/** The fake sessions' terminal: never written or resized, so no frame waits on a repaint. */
+const terminal = createHeadlessTerminal({ cols: 80, rows: 24 }, () => {});
+afterAll(() => terminal.dispose());
+
 const dialog = "Do you want to create elwood.txt?\n ❯ 1. Yes\n   3. No\n Esc to cancel";
 
 /** A session whose first `failing` evidence throws before its status changes. */
@@ -25,6 +30,7 @@ function harness(failing: StatusEvidenceKind, status: ElwoodSessionStatus) {
   const submitted: StatusEvidenceKind[] = [];
   const warnings: unknown[] = [];
   const active = {
+    terminal,
     closing: new AbortController(),
     inputBlocking: false,
     automationInputBlocking: false,

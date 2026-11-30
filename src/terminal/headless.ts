@@ -4,7 +4,7 @@ import type { TerminalSize } from "../core/types.ts";
 import type { PtyProcess } from "../pty/types.ts";
 import { observedInputWriter } from "./forwarded-input.ts";
 import { PtyOutput } from "./pty-output.ts";
-import { RenderCursor } from "./render-cursor.ts";
+import { type PtyRenderObserver, RenderCursor } from "./render-cursor.ts";
 import { reportRenderFailed } from "./render-failure.ts";
 import { RenderQueue } from "./render-queue.ts";
 import { retainFinalScreen } from "./screen.ts";
@@ -12,6 +12,7 @@ import { type TerminalSnapshot, terminalSnapshot } from "./snapshot.ts";
 
 export type { TerminalSnapshot } from "./snapshot.ts";
 export type XtermTerminal = import("@xterm/headless").Terminal;
+type InputWaiter = { readonly resolve: () => void; readonly reject: (error: unknown) => void };
 
 export interface ElwoodTerminal {
   readonly xterm: XtermTerminal;
@@ -24,8 +25,8 @@ export interface ElwoodTerminal {
   resize(size: TerminalSize): void;
   snapshot(): TerminalSnapshot;
   /**
-   * Resolves once all output received so far has rendered and been observed,
-   * including output received while waiting. Never rejects; see `renderFailed`.
+   * Resolves once all output received so far, and while waiting, has rendered and been observed,
+   * and the CLI has had time to repaint from Elwood's resizes (C-PTY-09). Never rejects.
    */
   settled(): Promise<void>;
   /** True once any render has failed: `snapshot()` can no longer be vouched for. */
@@ -43,7 +44,7 @@ export function createHeadlessTerminal(
 export function attachPtyTerminal(
   size: TerminalSize,
   pty: PtyProcess,
-  onRendered: (data: string, terminal: ElwoodTerminal) => void,
+  onRendered: PtyRenderObserver,
 ): ElwoodTerminal {
   return HeadlessTerminal.fromPty(size, pty, onRendered);
 }
@@ -55,10 +56,7 @@ class HeadlessTerminal implements ElwoodTerminal {
   private readonly renders: RenderQueue;
   #ptyOutput?: PtyOutput;
   private readonly onInput: (input: string | Uint8Array) => void;
-  private readonly inputWaiters: Array<{
-    readonly resolve: () => void;
-    readonly reject: (error: unknown) => void;
-  }> = [];
+  private readonly inputWaiters: InputWaiter[] = [];
   private readonly disposers: Array<() => void> = [];
   private disposed = false;
   private currentTitle = "";
@@ -66,7 +64,7 @@ class HeadlessTerminal implements ElwoodTerminal {
   static fromPty(
     size: TerminalSize,
     pty: PtyProcess,
-    onRendered: (data: string, terminal: ElwoodTerminal) => void,
+    onRendered: PtyRenderObserver,
   ): HeadlessTerminal {
     const terminal = new HeadlessTerminal(size, (input) => pty.write(input));
     const output = new PtyOutput(
@@ -74,6 +72,7 @@ class HeadlessTerminal implements ElwoodTerminal {
       pty.flowControl,
     );
     terminal.#ptyOutput = output;
+    terminal.#cursor.ptyRenderObserver = () => onRendered(undefined, terminal);
     // Resume at child exit so unread tail output is not stranded behind backpressure.
     terminal.disposers.push(
       pty.onData((data) => {
@@ -102,6 +101,7 @@ class HeadlessTerminal implements ElwoodTerminal {
         this.#cursor.nativeEvidence.invalidate();
         reportRenderFailed(this.xterm);
       },
+      () => this.#cursor.repaint.whenRepainted(),
     );
     this.xterm.onData((input) => this.forwardInput(input));
     this.xterm.onTitleChange((title) => {

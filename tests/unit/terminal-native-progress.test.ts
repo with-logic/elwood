@@ -56,7 +56,9 @@ test("C-API-31 a split native chunk needs every render before proving fresh outp
 
 test("C-API-31 a direct write follows staged native output and owns fresh progress", async () => {
   const rendered: string[] = [];
-  const { terminal, emit } = setupTerminalPty((data) => rendered.push(data));
+  const { terminal, emit } = setupTerminalPty((data) => {
+    if (data !== undefined) rendered.push(data);
+  });
   try {
     emit("native ");
     const captured = captureRenderProgress(terminal);

@@ -35,7 +35,9 @@ function livePty() {
 test("C-LIFE-12 output received while earlier output drains is rendered before disposal", async () => {
   const { pty, emit, listeners } = livePty();
   const rendered: string[] = [];
-  const terminal = attachPtyTerminal({ cols: 40, rows: 4 }, pty, (data) => rendered.push(data));
+  const terminal = attachPtyTerminal({ cols: 40, rows: 4 }, pty, (data) => {
+    if (data !== undefined) rendered.push(data);
+  });
   emit("FIRST ");
   const drained = drainAndDisposeTerminal(terminal, pty);
   emit("SECOND "); // received while FIRST is still rendering

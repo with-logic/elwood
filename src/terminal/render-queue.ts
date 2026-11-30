@@ -1,7 +1,7 @@
 /**
  * Ordered xterm writes with disposal-safe completion, generation-aware settlement and
  * a permanent render-failure state, so callers can tell whether the screen reflects
- * everything received. Implements PRD §4.1/§5.3, C-PERF-06 and C-API-56.
+ * everything received. Implements PRD §4.1/§5.3, C-PERF-06, C-API-56 and C-PTY-09.
  */
 
 type PendingWrite = {
@@ -25,16 +25,22 @@ export class RenderQueue {
   private readonly write: XtermWrite;
   private readonly submitStaged: () => void;
   private readonly onFailure: (() => void) | undefined;
+  private readonly repainted: () => Promise<void> | undefined;
 
-  /** `submitStaged` hands over any output a batching layer still holds back. */
+  /**
+   * `submitStaged` hands over any output a batching layer still holds back. `repainted` is
+   * the wait for the CLI's repaint after Elwood's resize, which settling waits out too.
+   */
   constructor(
     write: XtermWrite,
     submitStaged: () => void = () => undefined,
     onFailure?: () => void,
+    repainted: () => Promise<void> | undefined = () => undefined,
   ) {
     this.write = write;
     this.submitStaged = submitStaged;
     this.onFailure = onFailure;
+    this.repainted = repainted;
   }
 
   /** True while a submitted write has not been drawn. One whose observers are running has. */
@@ -89,14 +95,19 @@ export class RenderQueue {
   private async settle(): Promise<void> {
     // Output received while waiting is staged or submitted behind this pass, so submit
     // and drain again until a pass finds nothing. Observers run inside each write's
-    // render callback, so every one of them has run by the time this resumes.
+    // render callback, so every one of them has run by the time this resumes. A resize
+    // can open a wait for the CLI's repaint at any point, so the pass waits that out too.
     this.submitStaged();
-    while (this.pending.size > 0) {
-      await this.drained;
+    for (let wait = this.nextWait(); wait !== undefined; wait = this.nextWait()) {
+      await wait;
       this.submitStaged();
     }
     this.settlePassDone = true;
     this.settling = undefined;
+  }
+
+  private nextWait(): Promise<void> | undefined {
+    return this.pending.size > 0 ? this.drained : this.repainted();
   }
 
   private complete(pending: PendingWrite, onRendered: (() => void) | undefined): void {

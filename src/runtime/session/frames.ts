@@ -1,6 +1,6 @@
 /**
  * Session-owned frame and trust-deadline observation, and the block on an unrecognized
- * startup screen (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11).
+ * startup screen (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11, C-PTY-09).
  */
 import { activityFromAttention, blockingRuleIds } from "../../core/attention.ts";
 import { runEach } from "../../core/contained.ts";
@@ -14,6 +14,7 @@ import type { RenderedFrame, ScreenFacts } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { createFrameObserverFailureReporter } from "../../core/warnings/frames.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
+import { repaintPending } from "../../terminal/cursor.ts";
 import { createAttentionClearance } from "./attention-clearance.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import type { ReadinessGate } from "./readiness.ts";
@@ -21,7 +22,7 @@ import { onCallerInput } from "./session-input.ts";
 
 type FrameSession = Pick<
   SessionLifecycle,
-  "closing" | "inputBlocking" | "automationInputBlocking" | "submitEvidence" | "status"
+  "closing" | "inputBlocking" | "automationInputBlocking" | "submitEvidence" | "status" | "terminal"
 >;
 
 /** The startup prompt responder: trust automation and Codex's update-skip repaint (C-CODEX-27). */
@@ -70,6 +71,12 @@ export function createSessionFrameObserver(
     const active = session();
     const current = frame;
     if (active === undefined || active.closing.signal.aborted || current === undefined) return;
+    // A frame Elwood's own resize may have cut short is classified on the render the wait
+    // for the CLI's repaint ends with.
+    if (repaintPending(active.terminal)) {
+      observers.turn.interruptReplayQuietRun();
+      return;
+    }
     const state = trust();
     const rendered = readRenderedFrame(
       observers,
@@ -144,8 +151,10 @@ export function createSessionFrameObserver(
     refresh,
     /** Frame processing outside `refresh`, such as update discovery after a skip, reports here. */
     reportFailure,
-    observe: (current: RenderedFrame) => {
+    observe: (current: RenderedFrame, drawn = true) => {
       frame = current;
+      // A wake also interrupts the run when the CLI drew nothing during the resize.
+      if (!drawn) observers.turn.interruptReplayQuietRun();
       refresh();
     },
     /**

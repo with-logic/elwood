@@ -28,6 +28,9 @@ test("C-TRUST-01 current frame reuses a completed snapshot and invalidates on ou
     expect(second?.text).toContain("first second");
     expect(second).not.toBe(first);
     terminal.resize({ cols: 30, rows: 5 });
+    // Nothing is settled until the repaint Elwood's own resize awaits has had time to land.
+    expect(settledLiveSnapshot(terminal)).toBeUndefined();
+    await terminal.settled();
     const resized = settledLiveSnapshot(terminal);
     expect(resized?.cols).toBe(30);
     expect(resized?.rows).toBe(5);
@@ -188,6 +191,7 @@ test("a resize round trip invalidates cached live rows without manufacturing ren
     terminal.xterm.resize(80, 2);
     terminal.xterm.resize(80, 4);
     expect(cachedLiveSnapshot(terminal).text).not.toContain("Select model");
+    await terminal.settled(); // the render the repaint wait ends with is no progress either
     expect(advanced()).toBe(false);
   } finally {
     terminal.dispose();

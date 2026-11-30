@@ -1,5 +1,6 @@
 /** Completed native frames guard question input, independent of transactions (PRD §4). */
 import { afterEach, expect, test, vi } from "vitest";
+import { resizeRepaintMs } from "../../../src/terminal/resize-repaint.ts";
 import { disposeInputHarnesses, inputHarness as setup } from "./input-helpers.ts";
 
 afterEach(async () => {
@@ -33,7 +34,8 @@ test("post-write waits require a later completed render", async () => {
   await vi.advanceTimersByTimeAsync(100);
   expect(observed).toBe(false);
   h.terminal.resize({ cols: 139, rows: 44 });
-  await vi.advanceTimersByTimeAsync(0);
+  // Neither the resize nor the render its repaint wait ends with is a later render (C-PTY-09).
+  await vi.advanceTimersByTimeAsync(resizeRepaintMs);
   expect(observed).toBe(false);
   const rendering = h.terminal.writeOutput(" accepted");
   await vi.advanceTimersByTimeAsync(0);

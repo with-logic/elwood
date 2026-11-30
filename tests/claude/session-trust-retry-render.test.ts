@@ -1,6 +1,10 @@
-/** Trust retry never authorizes bytes from a stale render (C-TRUST-01). */
+/**
+ * Trust retry never authorizes bytes from a stale render, nor from the frame read again when
+ * the wait for Claude's repaint after a resize ends (C-TRUST-01, C-PTY-09).
+ */
 import { afterEach, expect, test, vi } from "vitest";
 import { type ClaudeSessionApi, startClaude } from "../../src/index.ts";
+import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { claudeTrust, tty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
@@ -39,4 +43,23 @@ test.each([
     await vi.advanceTimersByTimeAsync(1);
   }
   expect(ptys[0]!.writes).toEqual(["1\r"]);
+});
+
+test("C-PTY-09 C-TRUST-01 a resize after the answer, before Claude's next screen, retypes nothing", async () => {
+  installFakes();
+  const session = await startClaude({ cwd: tempDir(), autotrust: true });
+  sessions.push(session);
+  vi.useFakeTimers();
+  const gate = `${tty(claudeTrust)}\r\n❯ 1. Yes, I trust this folder`;
+  ptys[0]!.emitData(gate);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(ptys[0]!.writes).toEqual(["1\r"]);
+  // Elwood's frame changes, and the wait for Claude's repaint ends, but Claude draws nothing.
+  await session.resize({ cols: 100, rows: 30 });
+  await vi.advanceTimersByTimeAsync(resizeRepaintMs + 1_000);
+  expect(ptys[0]!.writes).toEqual(["1\r"]);
+  // Output that still shows the gate is what a retype needs.
+  ptys[0]!.emitData(`\u001b[2J\u001b[H${gate}`);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ptys[0]!.writes).toEqual(["1\r", "1\r"]);
 });

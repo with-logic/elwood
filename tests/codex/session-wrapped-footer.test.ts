@@ -7,6 +7,7 @@ import {
   type StartCodexOptions,
   startCodex,
 } from "../../src/index.ts";
+import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import {
   type CapturedFooter,
   codexFooterCaptures170,
@@ -65,7 +66,10 @@ async function startAt(
   if (!lateDelivery && resizeTo !== undefined) {
     await settle(0);
     await session.resize({ cols: resizeTo, rows: 12 });
+    // No frame is settled until Codex's repaint has had time to land (C-PTY-09).
+    await vi.advanceTimersByTimeAsync(resizeRepaintMs);
   }
+  if (lateDelivery && resizeTo !== undefined) await vi.advanceTimersByTimeAsync(resizeRepaintMs);
   await settle(5_500);
   return { pty, warnings, statuses, reports, sent, settle };
 }

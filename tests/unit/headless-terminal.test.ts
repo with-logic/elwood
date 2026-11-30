@@ -147,7 +147,9 @@ describe("headless terminal", () => {
   test("C-API-56 settled() resumes after the observer of every chunk, including one received while waiting", async () => {
     const { pty, emit } = fakePty();
     const observed: string[] = [];
-    const terminal = attachPtyTerminal({ cols: 10, rows: 3 }, pty, (data) => observed.push(data));
+    const terminal = attachPtyTerminal({ cols: 10, rows: 3 }, pty, (data) => {
+      if (data !== undefined) observed.push(data);
+    });
     emit("first");
     const settled = terminal.settled().then(() => [...observed]);
     await Promise.resolve();

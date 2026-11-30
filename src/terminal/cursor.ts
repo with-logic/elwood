@@ -52,6 +52,14 @@ function renderIsSettled(terminal: ElwoodTerminal): boolean {
 }
 
 /**
+ * Until the CLI's repaint after Elwood's own resize has had time to land, the frame can be cut
+ * short (C-PTY-09). The window's close re-renders through the PTY render observer.
+ */
+export function repaintPending(terminal: ElwoodTerminal): boolean {
+  return renderCursorOf(terminal.xterm)?.repaint.pending === true;
+}
+
+/**
  * The width the CLI drew the current frame at: the terminal's width when the output of its last
  * PTY render arrived. A resize the CLI has not repainted since, including one that landed while
  * that output waited to render, leaves its rows as they were drawn (C-CODEX-26). A disposed

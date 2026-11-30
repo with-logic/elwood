@@ -138,6 +138,7 @@ async function renderSession(sessionIndex: number, mibPerSession: number) {
     });
   });
   const terminal = attachPtyTerminal(ptySize, pty, (data, terminal) => {
+    if (data === undefined) return; // A resize's repaint wait ended, with no new output.
     renderBatches++;
     const bytes = Buffer.byteLength(data);
     queuedBytes -= bytes;
