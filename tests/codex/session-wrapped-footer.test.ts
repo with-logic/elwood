@@ -4,6 +4,7 @@ import {
   type CodexSessionApi,
   type ElwoodSessionStatus,
   type ElwoodWarningEvent,
+  type StartCodexOptions,
   startCodex,
 } from "../../src/index.ts";
 import {
@@ -25,9 +26,15 @@ const boot = capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd();
 const wrapped = codexFooterCaptures170.filter((capture) => capture.wrapped);
 
 /** Start a session `cols` wide, queue a prompt, and paint the capture after the boot composer. */
-async function startAt(cols: number, capture: CapturedFooter, resizeTo?: number) {
+async function startAt(
+  cols: number,
+  capture: CapturedFooter,
+  resizeTo?: number,
+  options: Pick<StartCodexOptions, "reasoningEffort"> = {},
+  lateDelivery = false,
+) {
   installFakes();
-  const session = await startCodex({ cwd: tempDir(), initialSize: { cols, rows: 12 } });
+  const session = await startCodex({ ...options, cwd: tempDir(), initialSize: { cols, rows: 12 } });
   sessions.push(session);
   const pty: FakePty | undefined = ptys[0];
   if (pty === undefined) throw new Error("The session started no PTY.");
@@ -53,13 +60,14 @@ async function startAt(cols: number, capture: CapturedFooter, resizeTo?: number)
   void sent.catch(() => {});
   pty.emitData(codexTty(boot));
   await settle(5_000);
+  if (lateDelivery && resizeTo !== undefined) await session.resize({ cols: resizeTo, rows: 12 });
   pty.emitData(`\u001b[2J\u001b[H${codexTty(capture.rows.join("\n"))}`);
-  if (resizeTo !== undefined) {
+  if (!lateDelivery && resizeTo !== undefined) {
     await settle(0);
     await session.resize({ cols: resizeTo, rows: 12 });
   }
   await settle(5_500);
-  return { pty, warnings, statuses, reports, sent };
+  return { pty, warnings, statuses, reports, sent, settle };
 }
 
 test.each(
@@ -97,4 +105,35 @@ test("C-CODEX-26 a resize before the deadline preserves the captured footer widt
   expect(statuses).toEqual(["ready", "running"]);
   await sent;
   expect(pty.writes).toEqual(["\u001b[200~queued prompt\u001b[201~", "\r"]);
+});
+
+test("C-CODEX-26 C-ATTN-11 at the deadline, a footer Codex has not repainted since a resize keeps its width", async () => {
+  const capture = wrapped[0]!;
+  // The footer shows `default`, so readiness still waits for the requested effort.
+  const { statuses, reports } = await startAt(capture.cols, capture, capture.cols * 2, {
+    reasoningEffort: "low",
+  });
+  // Past the deadline, the footer waiting for the effort is Codex's own startup screen.
+  expect(statuses).toEqual([]);
+  expect(reports).toEqual([]);
+});
+
+test("C-CODEX-26 C-ATTN-11 old-width output delivered after a resize supplies no input evidence", async () => {
+  const capture = wrapped[0]!;
+  const { pty, statuses, reports, settle } = await startAt(
+    capture.cols,
+    capture,
+    capture.cols * 2,
+    {},
+    true,
+  );
+  expect(statuses).toEqual([]);
+  expect(reports).toEqual([]);
+  expect(pty.writes).toEqual([]);
+
+  pty.emitData("\u001b[2J\u001b[HAn unrecognized setup screen");
+  await settle(0);
+  expect(statuses).toEqual(["blocked"]);
+  expect(reports).toContain("unrecognized_startup initial_ready_deadline");
+  expect(pty.writes).toEqual([]);
 });
