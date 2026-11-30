@@ -35,6 +35,8 @@ import {
 export type CodexLaunchOptions = StartCodexOptions & {
   readonly env: ChildEnvironment;
   readonly launchDirectory: CheckedLaunchDirectory;
+  /** The accepted CLI version treats this selected profile as a file. */
+  readonly fileProfile?: string | undefined;
 };
 
 export type CodexLaunch = {
@@ -62,11 +64,9 @@ export async function spawnCodexPty(
   options: CodexLaunchOptions,
   beforeSpawn: () => void,
 ): Promise<CodexLaunch> {
-  const probeDirectory = { ...options.launchDirectory, env: options.env };
-  const [capabilities, trustEvidence, fileProfile] = await Promise.all([
-    preflight.detectCodexCliCapabilities(probeDirectory),
+  const [capabilities, trustEvidence] = await Promise.all([
+    preflight.detectCodexCliCapabilities({ ...options.launchDirectory, env: options.env }),
     captureStartupTrustEvidence(options.launchDirectory),
-    preflight.codexFileProfile(options.profile, probeDirectory),
   ]);
   const reportPath = codexHomeReportPath(runtime);
   const launch = buildCodexShellCommand(
@@ -103,7 +103,7 @@ export async function spawnCodexPty(
     pty,
     trustEvidence,
     modelConfig: {
-      fileProfile,
+      fileProfile: options.fileProfile,
       resolveConfigPath: async (signal) =>
         (resolvedConfigPath ??= await reportedCodexConfigPath(reportPath, signal)),
     },

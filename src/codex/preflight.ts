@@ -51,6 +51,18 @@ export async function preflightCodex(
   autoupdate = false,
   directory?: ProbeDirectory,
 ): Promise<CodexPreflightWarning | undefined> {
+  return (await preflightCodexLaunch(strictVersionCheck, autoupdate, directory)).warning;
+}
+
+/** Collects launch-time capabilities from the same version result as the compatibility gate. */
+export async function preflightCodexLaunch(
+  strictVersionCheck: boolean,
+  autoupdate: boolean,
+  directory?: ProbeDirectory,
+): Promise<{
+  readonly supportsFileProfiles: boolean;
+  readonly warning: CodexPreflightWarning | undefined;
+}> {
   // Platform check is synchronous and first: unsupported hosts throw before
   // any subprocess is spawned.
   if (currentPlatform() !== "darwin") {
@@ -78,7 +90,7 @@ export async function preflightCodex(
     if (strictVersionCheck) {
       throw elwoodError("codex_version_unsupported", "Could not parse Codex CLI version.");
     }
-    return versionWarning(result.stdout);
+    return { supportsFileProfiles: false, warning: versionWarning(result.stdout) };
   }
   if (compareVersions(version, minimumCodexVersion) < 0) {
     throw elwoodError(
@@ -88,9 +100,13 @@ export async function preflightCodex(
     );
   }
   // Installed CLI is compatible: a failed best-effort update is a warning, not a start failure.
-  return updateOutcome?.ok === false
-    ? buildUpdateWarning("codex", version, updateOutcome.error)
-    : undefined;
+  return {
+    supportsFileProfiles: compareVersions(version, codexProfileFileVersion) >= 0,
+    warning:
+      updateOutcome?.ok === false
+        ? buildUpdateWarning("codex", version, updateOutcome.error)
+        : undefined,
+  };
 }
 
 async function runCodexUpdate(directory: ProbeDirectory): Promise<void> {
@@ -132,18 +148,6 @@ async function readCodexVersion(directory: ProbeDirectory): Promise<CommandResul
     );
   }
   return result;
-}
-
-/** Reuse the launch's version probe to distinguish the supported profile layouts. */
-export async function codexFileProfile(
-  profile: string | undefined,
-  directory: ProbeDirectory,
-): Promise<string | undefined> {
-  if (!profile) return undefined;
-  const version = parseVersion((await readCodexVersion(directory)).stdout);
-  return version !== null && compareVersions(version, codexProfileFileVersion) >= 0
-    ? profile
-    : undefined;
 }
 
 export function detectCodexCliCapabilities(

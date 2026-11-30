@@ -76,11 +76,15 @@ export async function startCodexWithId(
   assertCwdUnchanged();
   validateSpeed("codex", options.serviceTier);
   const stateDir = canonicalStatePath(stateDirPath);
-  const warning = await recheckLaunchDirectoryOnFailure(directory, () =>
-    preflight.preflightCodex(options.strictVersionCheck ?? false, options.autoupdate ?? false, {
-      ...directory,
-      env: options.env,
-    }),
+  const { warning, supportsFileProfiles } = await recheckLaunchDirectoryOnFailure(directory, () =>
+    preflight.preflightCodexLaunch(
+      options.strictVersionCheck ?? false,
+      options.autoupdate ?? false,
+      {
+        ...directory,
+        env: options.env,
+      },
+    ),
   );
   const session = await recheckLaunchDirectoryOnFailure(directory, () => {
     prepareLaunchState("codex", stateDir, {
@@ -98,7 +102,11 @@ export async function startCodexWithId(
     return startCodexFromRecord(
       record,
       stateDir,
-      { ...options, launchDirectory: directory },
+      {
+        ...options,
+        launchDirectory: directory,
+        fileProfile: supportsFileProfiles ? options.profile || undefined : undefined,
+      },
       false,
       warning,
     );

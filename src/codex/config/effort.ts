@@ -10,6 +10,7 @@ import {
   knownReasoningEffort,
 } from "../../core/reasoning-effort.ts";
 import type { StartCodexOptions } from "../session/types.ts";
+import { codexProfileConfigPath } from "./profile.ts";
 import { readBoundedTextFile } from "./read.ts";
 import { rootCodexString } from "./toml-keys.ts";
 
@@ -77,9 +78,6 @@ export type ConfiguredCodexEffort =
   | { readonly file: EffortFile; readonly text: string | null }
   | { readonly file: EffortFile; readonly readError: unknown };
 
-// Codex 0.172 refuses a `--profile` that is not a plain name, so no other name is mapped to a file.
-const invalidProfileCharacter = /[^\w-]/;
-
 /**
  * The effort text a fresh launch's config files in `codexHome` set, read as Codex 0.172 reads
  * them: the root `model_reasoning_effort` of the `--profile` file, `<profile>.config.toml`,
@@ -93,11 +91,14 @@ export function configuredCodexEffort(
   codexHome: string,
   profile: string | undefined,
 ): ConfiguredCodexEffort | undefined {
-  if (profile && invalidProfileCharacter.test(profile)) return undefined;
-  const fromProfile = profile
-    ? readEffort("profile", `${codexHome}/${profile}.config.toml`)
-    : undefined;
-  return fromProfile ?? readEffort("config", `${codexHome}/config.toml`);
+  const configPath = `${codexHome}/config.toml`;
+  if (profile) {
+    const profilePath = codexProfileConfigPath(configPath, profile);
+    if (profilePath === undefined) return undefined;
+    const fromProfile = readEffort("profile", profilePath);
+    if (fromProfile !== undefined) return fromProfile;
+  }
+  return readEffort("config", configPath);
 }
 
 function readEffort(file: EffortFile, path: string): ConfiguredCodexEffort | undefined {

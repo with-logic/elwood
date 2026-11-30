@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
+import { setCommandRunnerForTests } from "../../src/runtime/seams.ts";
 import { useCodexHome } from "../helpers/codex-home.ts";
 import { asScreen, codexPickerCurrentMarkerOnly } from "../helpers/model-pickers.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -27,6 +28,24 @@ afterEach(() => {
 
 const laterConfigText = 'model = "gpt-5.4"\n\n[hooks]\n';
 
+test("C-API-23 profiles reuse a successful version probe that was too large for the cache", async () => {
+  installFakes();
+  let versions = 0;
+  setCommandRunnerForTests((_command, args) => {
+    if (!args.join(" ").includes("--version")) return { status: 0, stdout: "codex", stderr: "" };
+    versions += 1;
+    return versions === 1
+      ? { status: 0, stdout: "codex-cli 0.172.0\n", stderr: " ".repeat(65_537) }
+      : { status: 17, stdout: "", stderr: "second probe failed" };
+  });
+  const session = await startCodex({ cwd: tempDir(), profile: "fast" });
+  try {
+    expect(versions).toBe(1);
+  } finally {
+    await session.stop();
+  }
+});
+
 /** Launches under `<cwd>/codex-home` (configured `gpt-5.5`), then repoints `CODEX_HOME`. */
 async function startThenRepoint(
   options: { readonly profile?: string; readonly version?: string } = {},
@@ -36,6 +55,12 @@ async function startThenRepoint(
   const { profile, version } = options;
   if (profile !== undefined)
     writeFileSync(join(dirname(launchConfig), "fast.config.toml"), 'model = "gpt-5.4"\n');
+  if (version === "0.133.0" || version === "unparseable") {
+    writeFileSync(
+      launchConfig,
+      'model = "gpt-5.5"\nprofile = "fast"\n\n[profiles.fast]\nmodel = "gpt-5.3-codex-spark"\n',
+    );
+  }
   installFakes(version === undefined ? {} : { version });
   const session = await startCodex({ cwd, ...(profile === undefined ? {} : { profile }) });
   const warnings: unknown[] = [];
@@ -45,6 +70,8 @@ async function startThenRepoint(
   mkdirSync(join(cwd, "later-home"));
   const laterConfig = useCodexHome(join(cwd, "later-home"));
   writeFileSync(laterConfig, laterConfigText);
+  if (profile === "fast")
+    writeFileSync(join(dirname(laterConfig), "fast.config.toml"), 'model = "gpt-5.4-mini"\n');
   return { session, launchConfig, laterConfig, warnings };
 }
 
@@ -52,8 +79,8 @@ test.each([
   [undefined, undefined, "gpt-5.5"],
   ["fast", "0.172.0", "gpt-5.4"],
   ["fast", "0.134.0", "gpt-5.4"],
-  ["fast", "0.133.0", "gpt-5.5"],
-  ["fast", "unparseable", "gpt-5.5"],
+  ["fast", "0.133.0", "gpt-5.3-codex-spark"],
+  ["fast", "unparseable", "gpt-5.3-codex-spark"],
   ["missing", "0.172.0", "gpt-5.5"],
 ])("C-API-23 listModels reads the launch config for profile %s on version %s", async (profile, version, defaultId) => {
   const { session } = await startThenRepoint({

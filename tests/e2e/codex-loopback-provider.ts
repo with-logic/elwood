@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
+import { isRecord } from "../../src/core/predicates.ts";
 import { type CodexSandbox, type E2eProject, makeProject, sandboxedCodexHome } from "./helpers.ts";
 
 type LoopbackCodexProvider = {
@@ -28,11 +29,12 @@ export function loopbackPickerCatalog(
     readonly description: string;
   }[],
 ) {
-  const {
-    models: [template],
-  } = JSON.parse(readFileSync(catalogFixture, "utf8")) as {
-    readonly models: readonly [object];
-  };
+  const fixture: unknown = JSON.parse(readFileSync(catalogFixture, "utf8"));
+  assert(isRecord(fixture), "the loopback catalog fixture must be an object");
+  const models = fixture["models"];
+  assert(Array.isArray(models), "the loopback catalog requires a models array");
+  const template: unknown = models[0];
+  assert(isRecord(template), "the loopback catalog needs a model row");
   return {
     models: rows.map((row, priority) => ({
       ...template,
