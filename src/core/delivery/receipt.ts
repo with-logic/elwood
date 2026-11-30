@@ -1,5 +1,6 @@
 /** Settle one send's delivery receipt and publish it once the send resolves (PRD §5.4, C-API-73). */
 import { runContained } from "../contained.ts";
+import { outsideStopInput } from "../stop-input.ts";
 import type { ElwoodDeliveryOutcome, ElwoodDeliveryUnconfirmedReason } from "./types.ts";
 
 /** How long a tracked send waits for its native submit hook after it resolves. */
@@ -21,8 +22,9 @@ export class DeliveryReceipt {
   private readonly publish: (outcome: ElwoodDeliveryOutcome) => void;
   private readonly timeoutMs: number;
   private outcome: ElwoodDeliveryOutcome | undefined;
-  private tracked = false;
+  private tracking: "unavailable" | "awaiting-enter" | "tracked" = "unavailable";
   private phase: "sending" | "sent" | "finished" = "sending";
+  private deadlineAtMs: number | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(publish: (outcome: ElwoodDeliveryOutcome) => void, timeoutMs = deliveryTimeoutMs) {
@@ -30,34 +32,61 @@ export class DeliveryReceipt {
     this.timeoutMs = timeoutMs;
   }
 
-  /** The ledger tracks this send's paste from its Enter on, so a hook can settle it. */
+  /** A forwarded paste can still get its first physical Enter from recovery. */
+  expectEnter(): void {
+    this.tracking = "awaiting-enter";
+  }
+
+  /** Once an owned Enter reaches the PTY, a matching hook can settle the receipt. */
   track(): void {
-    this.tracked = true;
+    if (this.expired()) {
+      this.settle(this.deadlineOutcome());
+      return;
+    }
+    this.tracking = "tracked";
+  }
+
+  /** The ledger lost this draft, so no later hook can claim it. */
+  retire(): void {
+    this.settle(unconfirmed(this.tracking === "tracked" ? "unattributed" : "untracked"));
   }
 
   /** Record the send's outcome unless one is already recorded; it publishes once `sent`. */
   settle(outcome: ElwoodDeliveryOutcome): void {
-    this.outcome ??= outcome;
+    if (this.phase === "finished") return;
+    this.outcome ??= this.expired() ? this.deadlineOutcome() : outcome;
     this.flush();
   }
 
-  /** Publish after `sent` resolves. A rejection is the send's outcome, so it publishes nothing. */
-  publishAfter(sent: Promise<void>): void {
-    sent.then(
-      () => this.resolved(),
-      () => this.finish(),
+  /** Follow the original send result and publish only after the returned promise resolves. */
+  publishAfter(sent: Promise<void>): Promise<void> {
+    return sent.then(
+      () => queueMicrotask(() => this.resolved()),
+      (error: unknown) => {
+        this.finish();
+        throw error;
+      },
     );
   }
 
   private resolved(): void {
     this.phase = "sent";
-    if (!this.tracked) this.outcome ??= unconfirmed("untracked");
+    if (this.tracking === "unavailable") this.outcome ??= unconfirmed("untracked");
     if (this.outcome) {
       this.flush();
       return;
     }
-    this.timer = setTimeout(() => this.settle(unconfirmed("timeout")), this.timeoutMs);
+    this.deadlineAtMs = performance.now() + this.timeoutMs;
+    this.timer = setTimeout(() => this.settle(this.deadlineOutcome()), this.timeoutMs);
     this.timer.unref();
+  }
+
+  private expired(): boolean {
+    return this.deadlineAtMs !== undefined && performance.now() >= this.deadlineAtMs;
+  }
+
+  private deadlineOutcome(): ElwoodDeliveryOutcome {
+    return unconfirmed(this.tracking === "tracked" ? "timeout" : "untracked");
   }
 
   private flush(): void {
@@ -66,7 +95,7 @@ export class DeliveryReceipt {
     this.finish();
     // A hook settles the receipt while it associates the send, before it publishes that
     // send's user_message. Publishing a microtask later keeps the receipt after the activity.
-    queueMicrotask(() => runContained(() => this.publish(outcome)));
+    outsideStopInput(() => queueMicrotask(() => runContained(() => this.publish(outcome))));
   }
 
   private finish(): void {

@@ -69,10 +69,7 @@ test("C-API-70 a forwarded recovery Enter can match when the first Enter was sup
   await response;
   await sent;
   await Promise.resolve();
-  expect(published).toHaveBeenCalledExactlyOnceWith({
-    outcome: "unconfirmed",
-    reason: "untracked",
-  });
+  expect(published).not.toHaveBeenCalled();
   expect(writes).toEqual(["\x1b[200~ text \x1b[201~", "\x1b[0n"]);
   expect(prompts.observeNativeSubmit({ turnId: "early", nativePrompt: "text" })).toBeUndefined();
   await vi.advanceTimersByTimeAsync(1_000);
@@ -81,6 +78,8 @@ test("C-API-70 a forwarded recovery Enter can match when the first Enter was sup
     text: " text ",
     sendId: "recovery",
   });
+  await Promise.resolve();
+  expect(published).toHaveBeenCalledExactlyOnceWith({ outcome: "delivered", turnId: "native" });
 });
 
 test("C-API-70 native history keeps the exact bound and omits invalid caller IDs", async () => {
@@ -148,15 +147,15 @@ test("C-API-70 a mismatched forwarding inside the scope cannot stand in for Ente
 });
 
 test("C-API-73 an Enter without a forwarded paste leaves the send untracked", async () => {
-  const { guard, empty, input, prompts } = fixture();
+  const { guard, empty, input, prompts, writes } = fixture();
   const scope = guard.observePaste?.("text", empty);
   if (!scope) throw new Error("Expected an eligible paste.");
   const published = vi.fn();
   const receipt = new DeliveryReceipt(published);
   prompts.captureCaller("text", "caller", undefined, "message", receipt)("text");
   await scope("\r", () => input.automated.sendInput("\r"));
-  receipt.publishAfter(Promise.resolve());
-  await Promise.resolve();
+  expect(writes).toEqual(["\r"]);
+  await receipt.publishAfter(Promise.resolve());
   await Promise.resolve();
   expect(published).toHaveBeenCalledExactlyOnceWith({
     outcome: "unconfirmed",

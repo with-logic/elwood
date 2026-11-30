@@ -57,10 +57,7 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
     return {
       sendId,
       receipt,
-      follow: (sent) => {
-        receipt.publishAfter(sent);
-        return sent;
-      },
+      follow: (sent) => receipt.publishAfter(sent),
     };
   }
 }

@@ -2,6 +2,8 @@
 import { expect, onTestFinished, test } from "vitest";
 import { normalizeClaudePastedPayload } from "../../src/claude/input-text.ts";
 import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
+import { DeliveryReceipt, unconfirmed } from "../../src/core/delivery/receipt.ts";
+import type { ElwoodDeliveryOutcome } from "../../src/core/delivery/types.ts";
 import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
 import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
@@ -24,14 +26,19 @@ function runningTurn(normalize = normalizeCodexPastedPayload) {
     closing.abort();
     terminal.dispose();
   });
-  const write = async (text: string, kind: SubmitKind, sendId?: string) => {
+  const write = async (
+    text: string,
+    kind: SubmitKind,
+    sendId?: string,
+    receipt?: DeliveryReceipt,
+  ) => {
     const scope = guard.observePaste?.(text, undefined);
     const dispatch = (data: string) => {
       const send = () => input.automated.sendInput(data);
       return scope ? scope(data, send) : send();
     };
     await dispatch(`\x1b[200~${text}\x1b[201~`);
-    if (sendId !== undefined) prompts.captureCaller(text, sendId, undefined, kind)(text);
+    if (sendId !== undefined) prompts.captureCaller(text, sendId, undefined, kind, receipt)(text);
     await dispatch("\r");
   };
   const hook = (nativePrompt: string, turnId = "running") =>
@@ -103,9 +110,14 @@ test("C-API-71 a visible replay cannot claim the ID of a later send with the sam
   const { write, claudeHook } = runningTurn();
   await write("note", "message", "original");
   expect(claudeHook("note")).toBeUndefined();
-  await write(" note ", "message", "same-text");
+  const published: ElwoodDeliveryOutcome[] = [];
+  const receipt = new DeliveryReceipt((outcome) => published.push(outcome));
+  await write(" note ", "message", "same-text", receipt);
+  await receipt.publishAfter(Promise.resolve());
   // With unavailable transcript correlation, the new-ID replay arrives as a visible hook.
   expect(claudeHook("note", "replay-under-a-new-id")).toBeUndefined();
+  await Promise.resolve();
+  expect(published).toEqual([unconfirmed("unattributed")]);
   await write("different", "guidance", "fresh");
   expect(claudeHook("different", "new-turn")).toHaveProperty("sendId", "fresh");
 });

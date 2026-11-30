@@ -101,6 +101,7 @@ export abstract class SessionLifecycle {
       loops: this.loops,
       markReady: () => {
         this.everReady = true;
+        this.promptSubmissions?.endTurn();
       },
       cleanup: () => this.cleanupLatch.float(),
     });

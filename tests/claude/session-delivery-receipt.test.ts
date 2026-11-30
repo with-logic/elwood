@@ -110,6 +110,27 @@ test("C-API-73 an ordinary Claude send under an existing ID remains unconfirmed"
     .toMatchObject([{ sendId: "caller", outcome: "unconfirmed", reason: "unattributed" }]);
 });
 
+test("C-API-73 guidance after an unheld Stop cannot deliver under the ended turn", async () => {
+  const { session, hook, paint, submit, receipts } = await setup();
+  await session.sendMessage(" first ");
+  await submit(" first", "ended");
+  await hook({ hook_event_name: "Stop", prompt_id: "ended" });
+  await paint();
+  expect(session.status).toBe("ready");
+  await session.sendGuidance(" next ", { sendId: "caller" });
+  await submit(" next", "ended");
+  await expect
+    .poll(() => receipts)
+    .toMatchObject([{ sendId: "caller", outcome: "unconfirmed", reason: "unattributed" }]);
+  await hook({ hook_event_name: "Stop" });
+  await paint();
+  await session.sendMessage(" distinct ", { sendId: "next" });
+  await submit(" distinct", "new-turn");
+  await expect
+    .poll(() => receipts.at(-1))
+    .toMatchObject({ sendId: "next", outcome: "delivered", turnId: "new-turn" });
+});
+
 test("C-API-73 a closing session leaves an entered send unattributed", async () => {
   const { session, receipts } = await setup();
   await session.sendMessage(" pending ", { sendId: "pending" });

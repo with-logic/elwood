@@ -63,7 +63,8 @@ export class ClaudeUserPrompts {
     const { path, turnId, pasteEnvelopeId } = evidence;
     if (Buffer.byteLength(turnId) > maxIdentifierBytes) return evidence.hasText;
     const identity = promptLocation(canRecover ? path : undefined, turnId);
-    if (evidence.hasText) return this.showsTextHook(turnId, evidence.prompt, identity);
+    if (evidence.hasText)
+      return this.showsTextHook(turnId, evidence.prompt, identity, evidence.onQueuedReplay);
     if (this.shownTurnIds.has(turnId) || !identity) return false;
     const { key } = identity;
     const known = this.entries.get(key);
@@ -78,6 +79,7 @@ export class ClaudeUserPrompts {
     turnId: string,
     prompt: string,
     identity: ReturnType<typeof promptLocation>,
+    onQueuedReplay?: (runningTurnId: string) => void,
   ) {
     let digest: string | undefined;
     const promptDigest = () => (digest ??= textDigest(prompt));
@@ -88,10 +90,14 @@ export class ClaudeUserPrompts {
     // A reused ID is a message queued during that running turn. Under a new ID, an interrupt
     // made Claude screen a still-queued message again as it runs it: it was already shown.
     if (identity && (textlessPending || this.shownTurnIds.has(turnId)))
-      this.queued.queued(promptDigest());
-    else if (identity && !this.queued.isEmpty && this.queued.claim(promptDigest())) {
-      addBounded(this.shownTurnIds, turnId);
-      return false;
+      this.queued.queued(promptDigest(), turnId);
+    else if (identity && !this.queued.isEmpty) {
+      const queuedFrom = this.queued.claim(promptDigest());
+      if (queuedFrom !== undefined) {
+        addBounded(this.shownTurnIds, turnId);
+        onQueuedReplay?.(queuedFrom);
+        return false;
+      }
     }
     // A textless submission under this ID still waits for its record; queued input keeps it.
     if (textlessPending) return true;

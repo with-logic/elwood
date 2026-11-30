@@ -14,14 +14,14 @@ import { userPromptRecord } from "./user-record.ts";
 const maxQueuedPrompts = 64;
 
 export class ClaudeQueuedPrompts {
-  private readonly pending: string[] = [];
+  private readonly pending: { readonly digest: string; readonly turnId: string }[] = [];
 
   get isEmpty(): boolean {
     return this.pending.length === 0;
   }
 
-  queued(digest: string): void {
-    this.pending.push(digest);
+  queued(digest: string, turnId: string): void {
+    this.pending.push({ digest, turnId });
     if (this.pending.length > maxQueuedPrompts) this.pending.shift();
   }
 
@@ -38,10 +38,12 @@ export class ClaudeQueuedPrompts {
     this.pending.length = 0;
   }
 
-  /** Whether a message with this text digest is pending, which this claims. */
-  claim(digest: string): boolean {
-    const index = this.pending.indexOf(digest);
-    if (index >= 0) this.pending.splice(index, 1);
-    return index >= 0;
+  /** Claim one queued message and return the turn ID its hook first used. */
+  claim(digest: string): string | undefined {
+    const index = this.pending.findIndex((entry) => entry.digest === digest);
+    const matched = this.pending[index];
+    if (matched === undefined) return undefined;
+    this.pending.splice(index, 1);
+    return matched.turnId;
   }
 }

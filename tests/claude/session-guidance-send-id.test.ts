@@ -42,6 +42,10 @@ test("C-API-71 re-screening held Claude guidance leaves a newer submission pendi
   const { session, paint, pty, submit, hook, messages } = await runningTurn();
   const screening = Promise.withResolvers<void>();
   const release = Promise.withResolvers<undefined>();
+  const received: string[] = [];
+  session.on("delivery", (event) => {
+    if (event.outcome === "delivered") received.push(`${event.sendId} ${event.turnId}`);
+  });
   session.on("hook:UserPromptSubmit", (event) => {
     if (event.prompt !== "Note one." || event["prompt_id"] !== "running") return;
     screening.resolve();
@@ -64,6 +68,7 @@ test("C-API-71 re-screening held Claude guidance leaves a newer submission pendi
         ["Note one.", "guidance-1", "running"],
         ["Note two.", "guidance-2", "after-interrupt"],
       ]);
+      expect(received).toEqual(["guidance-1 running", "guidance-2 after-interrupt"]);
     } finally {
       // Claude eventually finishes the interrupted turn and the interrupt promise settles.
       await hook({ hook_event_name: "Stop" });

@@ -73,3 +73,11 @@ test("C-API-73 a resumed Codex session cannot track a send, so its receipt is un
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(receipts).toHaveLength(1);
 });
+
+test("C-API-73 a blank Codex send cannot be attributed to a native prompt", async () => {
+  const { session, receipts } = await setup();
+  await session.sendMessage("  ", { sendId: "blank" });
+  await expect
+    .poll(() => receipts)
+    .toMatchObject([{ sendId: "blank", outcome: "unconfirmed", reason: "untracked" }]);
+});

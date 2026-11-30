@@ -10,13 +10,16 @@ export function associateClaudePrompt(
   event: ClaudeHookEventFor<"UserPromptSubmit">,
   displayed: ReturnType<typeof activityFromClaudeHook>,
   visible: boolean,
+  queuedFrom: string | undefined,
 ): ElwoodActivityEvent {
   const body = displayed.kind === "user_message" ? displayed.text : undefined;
+  const turnId = displayed.turnId ?? "";
   const prompt = ledger?.observeNativeSubmit({
-    turnId: displayed.turnId ?? "",
+    turnId,
     nativePrompt: body === undefined ? undefined : event.prompt,
     displayedNativeText: body,
     replayed: !visible,
   });
+  if (queuedFrom !== undefined) ledger?.continueQueuedTurn(queuedFrom, turnId);
   return prompt ? claudeApiUserActivity(displayed.elwoodSessionId, event, prompt) : displayed;
 }

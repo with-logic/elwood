@@ -70,6 +70,7 @@ export function buildClaudeHookHandler(
     const hasText = projected.kind === "user_message";
     const turnId = projected.turnId;
     let show = true;
+    let queuedFrom: string | undefined;
     const note = () =>
       observation.run("transcript", () => {
         if (submit && turnId !== undefined) {
@@ -79,6 +80,9 @@ export function buildClaudeHookHandler(
             hasText,
             prompt: event.prompt,
             pasteEnvelopeId,
+            onQueuedReplay: (runningTurnId) => {
+              queuedFrom = runningTurnId;
+            },
           });
           if (hasText) show = emitHookMessage;
         }
@@ -88,7 +92,13 @@ export function buildClaudeHookHandler(
     const recoverAfterHook = submit && !hasText;
     if (!recoverAfterHook) note();
     const output = submit
-      ? associateClaudePrompt(deps.getSession()?.promptSubmissions, event, projected, show)
+      ? associateClaudePrompt(
+          deps.getSession()?.promptSubmissions,
+          event,
+          projected,
+          show,
+          queuedFrom,
+        )
       : projected;
     // Transcript scans can notify the host synchronously. Associate before it can take input.
     if (!recoverAfterHook) observe();
