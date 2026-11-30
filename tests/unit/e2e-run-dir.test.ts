@@ -8,13 +8,14 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "../helpers/tmp.ts";
 
 const runDirModule = resolve(import.meta.dirname, "../e2e/run-dir.ts");
 const boundedStepsModule = resolve(import.meta.dirname, "../e2e/bounded-steps.ts");
+const availabilityModule = resolve(import.meta.dirname, "../e2e/availability.ts");
 
 /** The run dir a child process used, given `inherited` in `ELWOOD_E2E_RUN_DIR`. */
 function childRunDir(tmp: string, inherited?: string): string {
@@ -45,6 +46,66 @@ describe("e2e run dir", () => {
     writeFileSync(join(runner, "availability.json"), "{}");
     expect(childRunDir(tmp, runner)).toBe(runner);
     expect(readdirSync(runner)).toEqual(["availability.json"]);
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
+  test("the e2e runner shares one CLI availability probe across test files", () => {
+    const tmp = tempDir("run-dir-suite-");
+    const fixture = tempDir("run-dir-fixture-");
+    const probes = join(fixture, "probes");
+    const shell = join(fixture, "login-shell");
+    const codex = join(fixture, "codex");
+    writeFileSync(
+      shell,
+      '#!/bin/sh\nprintf "probe\\n" >> "$ELWOOD_TEST_LOGIN_PROBES"\nexec /bin/sh -c "$4"\n',
+      { mode: 0o700 },
+    );
+    writeFileSync(codex, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    const worker = `
+      import { equal } from "node:assert/strict";
+      import { syncBuiltinESMExports } from "node:module";
+      import os from "node:os";
+      import { test } from "node:test";
+      const user = os.userInfo();
+      os.userInfo = () => ({ ...user, shell: ${JSON.stringify(shell)} });
+      syncBuiltinESMExports();
+      const { resolvedAgentProgramPath } = await import(${JSON.stringify(availabilityModule)});
+      test("resolves the fixture CLI", () => {
+        equal(resolvedAgentProgramPath("codex"), ${JSON.stringify(codex)});
+      });
+    `;
+    const workers = [join(fixture, "first.test.mjs"), join(fixture, "second.test.mjs")];
+    for (const path of workers) writeFileSync(path, worker);
+
+    const manifest = readFileSync(resolve(import.meta.dirname, "../../package.json"), "utf8");
+    const preload = /--(?:import|test-global-setup)(?= \.\/tests\/e2e\/run-dir\.ts)/.exec(
+      manifest,
+    )?.[0];
+    if (preload === undefined) throw new Error("test:e2e must configure the run directory module");
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      TMPDIR: tmp,
+      PATH: `${fixture}${delimiter}${process.env["PATH"] ?? ""}`,
+      ELWOOD_TEST_LOGIN_PROBES: probes,
+    };
+    delete env["ELWOOD_E2E_RUN_DIR"];
+    delete env["ELWOOD_E2E_PRIVATE_HOMES"];
+    const run = spawnSync(
+      process.execPath,
+      [
+        "--no-warnings",
+        "--test-reporter=tap",
+        "--test-concurrency=1",
+        preload,
+        runDirModule,
+        "--test",
+        ...workers,
+      ],
+      { env, encoding: "utf8", timeout: 15_000 },
+    );
+    expect(run.status, run.stdout + run.stderr).toBe(0);
+    expect(run.stdout).toContain("# pass 2");
+    expect(readFileSync(probes, "utf8")).toBe("probe\n");
     expect(readdirSync(tmp)).toEqual([]);
   });
 
