@@ -8,21 +8,49 @@
  * `privateTempDir` created.
  */
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { privateTempDir, removeOrReport } from "../helpers/private-temp.ts";
+import { tempDir } from "../helpers/tmp.ts";
 
 const realHome = userInfo().homedir;
 
 test("HOME is a private directory, not the developer's home", () => {
+  expect(existsSync(homedir())).toBe(true);
   expect(homedir()).not.toBe(realHome);
   expect(homedir().startsWith(`${realHome}/`)).toBe(false);
 });
 
 test("CODEX_HOME is the private home's .codex, so unsetting it falls back to the same place", () => {
   expect(process.env["CODEX_HOME"]).toBe(join(homedir(), ".codex"));
+  expect(existsSync(join(homedir(), ".codex"))).toBe(true);
+});
+
+test("Vitest removes a file's private home when its tests are all filtered out", () => {
+  const root = tempDir("vitest-home-cleanup-");
+  const output = execFileSync(
+    process.execPath,
+    [
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "tests/unit/update-coordinator-preload.test.ts",
+      "--testNamePattern=^$",
+    ],
+    { encoding: "utf8", env: { ...process.env, TMPDIR: root }, timeout: 10_000 },
+  );
+  expect(output).toMatch(/Test Files\s+1 skipped/);
+  expect(readdirSync(root).filter((name) => name.startsWith("elwood_test_home-"))).toEqual([]);
 });
 
 describe("privateTempDir", () => {
