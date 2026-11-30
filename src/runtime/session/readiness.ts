@@ -68,7 +68,7 @@ export type ReadinessGate = InitialReadinessHold & {
     cols?: number,
   ) => void;
   /** Unrecognized startup screens; without adapter evidence none is classified (C-ATTN-11). */
-  readonly unrecognizedStartup: Pick<UnrecognizedStartupWatch, "classify" | "report">;
+  readonly unrecognizedStartup: Pick<UnrecognizedStartupWatch, "classify" | "blocking" | "report">;
   /**
    * Re-read the current frame when the deadline passes, and when the startup gate's
    * `rereadFrame` asks (Codex's effort wait): an idle CLI does not repaint. The listener gets

@@ -101,7 +101,12 @@ export function createUnrecognizedStartupWatch(
 }
 
 /** Without adapter evidence no frame is an unrecognized startup screen. */
-export const noUnrecognizedStartup: Pick<UnrecognizedStartupWatch, "classify" | "report"> = {
-  classify: () => false,
+const doesNotBlock = () => false;
+export const noUnrecognizedStartup: Pick<
+  UnrecognizedStartupWatch,
+  "classify" | "blocking" | "report"
+> = {
+  classify: doesNotBlock,
+  blocking: doesNotBlock,
   report: () => undefined,
 };
