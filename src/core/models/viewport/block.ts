@@ -1,8 +1,9 @@
 /** The contiguous selectable block inside a modern native picker (PRD §5.3, C-API-24). */
-import { modelRow, rowPattern } from "../model-row.ts";
+import { modelRowOf } from "../model-row.ts";
 import type { PickerRow } from "../rows.ts";
 import { blankOrRule, foreignViewportRow, viewportMarker } from "./syntax.ts";
 import type { ViewportGrammar, ViewportItem } from "./types.ts";
+import { type ColumnRow, readNumberedRow, readUnnumberedRow } from "./unnumbered.ts";
 
 export class ViewportBlock {
   readonly items: ViewportItem[] = [];
@@ -17,7 +18,8 @@ export class ViewportBlock {
   partial = false;
   nativePartial = false;
   private ended = false;
-  private previousNumber: number | undefined;
+  /** The last model row read, which places an unnumbered row below it. */
+  private lastRow: ColumnRow | undefined;
   private readonly grammar: ViewportGrammar;
   private readonly prefix: boolean;
 
@@ -34,9 +36,11 @@ export class ViewportBlock {
     if (this.partial) return false;
     const marker = viewportMarker(line, this.grammar);
     if (marker !== undefined) return this.acceptMarker(marker);
-    const match = rowPattern.exec(line);
+    const row =
+      readNumberedRow(line) ??
+      readUnnumberedRow(line, this.lastRow, this.grammar.inferUnnumberedRowsAfter);
     const disclosure = this.grammar.disclosure?.row.exec(line) ?? null;
-    if (match !== null || disclosure !== null) return this.acceptItem(line, match, disclosure);
+    if (row !== undefined || disclosure !== null) return this.acceptItem(line, row, disclosure);
     if (this.prefix && this.acceptPartial(line)) return true;
     if (this.items.length === 0) return !foreignViewportRow(line);
     this.ended = true;
@@ -74,12 +78,11 @@ export class ViewportBlock {
   }
 
   private nextPartialModel(number: number): boolean {
+    const previousNumber = this.lastRow?.number;
     return (
       Number.isSafeInteger(number) &&
       number > 0 &&
-      (this.previousNumber === undefined
-        ? this.above || number === 1
-        : number === this.previousNumber + 1)
+      (previousNumber === undefined ? this.above || number === 1 : number === previousNumber + 1)
     );
   }
 
@@ -102,33 +105,34 @@ export class ViewportBlock {
 
   private acceptItem(
     line: string,
-    match: RegExpExecArray | null,
+    row: ColumnRow | undefined,
     disclosure: RegExpExecArray | null,
   ): boolean {
     if (this.ended) return false;
-    const highlighted = match?.[1] ?? disclosure?.[1];
+    const highlighted = row === undefined ? disclosure?.[1] : row.cursor;
     if (highlighted) {
       if (this.cursorItemIndex >= 0) return false;
       this.cursorItemIndex = this.items.length;
     }
-    if (match !== null) return this.acceptModel(line, match);
+    if (row !== undefined) return this.acceptModel(line, row);
     if (this.items.some((item) => item.kind === "disclosure")) return false;
     this.items.push({ kind: "disclosure", expanded: disclosure?.[2] === "▾" });
     return true;
   }
 
-  private acceptModel(line: string, match: RegExpExecArray): boolean {
-    const number = Number(match[2]);
+  private acceptModel(line: string, fields: ColumnRow): boolean {
+    const { number } = fields;
+    const previousNumber = this.lastRow?.number;
     if (
       !Number.isSafeInteger(number) ||
       number < 1 ||
-      (this.previousNumber !== undefined && number !== this.previousNumber + 1)
+      (previousNumber !== undefined && number !== previousNumber + 1)
     )
       return false;
-    const row = modelRow(match, line, this.grammar.agent, this.grammar.selector);
-    if (match[1]) this.cursorOptionIndex = this.rows.length;
+    const row = modelRowOf(fields, line, this.grammar.agent, this.grammar.selector);
+    if (fields.cursor) this.cursorOptionIndex = this.rows.length;
     this.rows.push(row);
-    this.previousNumber = number;
+    this.lastRow = fields;
     this.items.push({ kind: "model", row });
     return true;
   }
