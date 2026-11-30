@@ -9,13 +9,10 @@ import {
   claudeWorkingEmptyInputFrame,
 } from "../../src/claude/composer/empty-input.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
-import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
+import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 
-type Frame = ReturnType<typeof readNativeInputFrame>;
-const capture = (name: string): Frame =>
-  readNativeInputFrame(
-    new URL(`../fixtures/claude-2.1.332/working-composer/${name}.json`, import.meta.url),
-  );
+type Frame = ReturnType<typeof claudeWorkingComposer>;
 
 /** Both readers on the capture, with its row at `offset` from the composer replaced. */
 async function observe(frame: Frame, offset = 0, row?: string) {
@@ -34,7 +31,7 @@ test.each([
   "working-empty",
   "queued-messages",
 ])("C-API-71 the captured %s composer is empty only to prompt association", async (name) => {
-  expect(await observe(capture(name))).toEqual([true, undefined]);
+  expect(await observe(claudeWorkingComposer(name))).toEqual([true, undefined]);
 });
 
 test.each([
@@ -47,16 +44,19 @@ test.each([
   ],
   ["a missing bottom rule", 1, ""],
 ])("C-API-71 a working composer with %s is not empty", async (_label, offset, row) => {
-  expect(await observe(capture("queued-messages"), offset, row)).toEqual([false, undefined]);
+  expect(await observe(claudeWorkingComposer("queued-messages"), offset, row)).toEqual([
+    false,
+    undefined,
+  ]);
 });
 
 test("C-API-71 the working reader also sees the idle composer", async () => {
   const idle = "  \u23f5\u23f5 bypass permissions on (shift+tab to cycle)";
-  const [working, empty] = await observe(capture("working-empty"), 2, idle);
+  const [working, empty] = await observe(claudeWorkingComposer("working-empty"), 2, idle);
   expect([working, empty !== undefined]).toEqual([true, true]);
 });
 
 test("C-API-71 the working reader needs Claude's input cursor", async () => {
-  const frame = capture("working-empty");
+  const frame = claudeWorkingComposer("working-empty");
   expect(await observe({ ...frame, cursorX: 4 })).toEqual([false, undefined]);
 });

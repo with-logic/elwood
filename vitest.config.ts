@@ -6,7 +6,7 @@
 import { defineConfig } from "vitest/config";
 
 // biome-ignore lint/style/noDefaultExport: Vitest config files use default exports.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   test: {
     coverage: {
       all: true,
@@ -17,13 +17,14 @@ export default defineConfig({
       include: ["src/**/*.ts"],
       exclude: ["tests/**"],
       provider: "istanbul",
-      reporter: ["text", "lcov"],
-      thresholds: {
-        branches: 100,
-        functions: 100,
-        lines: 100,
-        statements: 100,
-      },
+      // A CI shard records partial coverage in its blob. The platform check
+      // merges the blobs in the default mode, where these thresholds apply.
+      ...(mode === "ci-shard"
+        ? { reporter: [] }
+        : {
+            reporter: ["text", "lcov"],
+            thresholds: { branches: 100, functions: 100, lines: 100, statements: 100 },
+          }),
     },
     exclude: ["tests/e2e/**", "node_modules/**"],
     environment: "./tests/helpers/test-environment.ts",
@@ -36,4 +37,4 @@ export default defineConfig({
     // masking a genuine hang, which still fails fast relative to the suite runtime.
     testTimeout: 15_000,
   },
-});
+}));

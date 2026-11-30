@@ -147,9 +147,10 @@ test(
     const { session, seen } = await turnWithGuidance(allowLate);
     try {
       await finalReady(session, seen, 2);
+      assert.deepEqual(seen.guidanceAfterStops, [0], "the note queued behind the essay");
       assert.deepEqual(screened, [1], "the handler answered after the essay's Stop");
-      assert.equal(seen.stops, 2);
-      assert.deepEqual(seen.readyAfterStops, [2], "no ready while the handler screened");
+      assert.equal(seen.stops, 2, "the essay and the queued turn each stop");
+      assert.deepEqual(seen.readyAfterStops, [2], "ready only after the queued turn's Stop");
       assert.deepEqual(seen.warnings, []);
     } finally {
       await cleanup(session);

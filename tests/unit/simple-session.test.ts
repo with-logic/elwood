@@ -4,15 +4,19 @@
  * thinking/tools, turns serialize, and close() falls back to kill / is a safe no-op.
  */
 
-import { describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { settleFakeTimers } from "../helpers/settle-fake-timers.ts";
 import { activity, TestSimple } from "./simple-fakes.ts";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 describe("SessionBase turns (C-API-47/49/50)", () => {
   test("does not start at construction; starts lazily on the first send", async () => {
     const s = new TestSimple();
     expect(s.launches).toBe(0);
     expect(s.session).toBeUndefined();
-    await s.send("hi");
+    await settleFakeTimers(s.send("hi"));
     expect(s.launches).toBe(1);
     expect(s.session).toBe(s.underlying as unknown);
   });
@@ -21,7 +25,7 @@ describe("SessionBase turns (C-API-47/49/50)", () => {
     const s = new TestSimple();
     const [a, b] = await Promise.all([s.start(), s.start()]); // concurrent
     expect(a).toBe(b);
-    await s.send("again");
+    await settleFakeTimers(s.send("again"));
     expect(s.launches).toBe(1);
   });
 
@@ -38,7 +42,7 @@ describe("SessionBase turns (C-API-47/49/50)", () => {
       emitter.emit("activity", activity({ text: "line two", turnId }));
       emitter.emit("status", { elwoodSessionId: "s1", status: "ready" });
     };
-    expect(await s.send("go")).toBe("line one\n\nline two"); // no thinking, no tool text
+    expect(await settleFakeTimers(s.send("go"))).toBe("line one\n\nline two");
   });
 
   test("a turn with no assistant text resolves to the empty string", async () => {
@@ -51,25 +55,25 @@ describe("SessionBase turns (C-API-47/49/50)", () => {
       );
       emitter.emit("status", { elwoodSessionId: "s1", status: "ready" });
     };
-    expect(await s.send("go")).toBe("");
+    expect(await settleFakeTimers(s.send("go"))).toBe("");
   });
 
   test("two sequential sends each return their OWN turn's text (serialized)", async () => {
     const s = new TestSimple();
-    expect(await s.send("first")).toBe("t1");
-    expect(await s.send("second")).toBe("t2");
+    expect(await settleFakeTimers(s.send("first"))).toBe("t1");
+    expect(await settleFakeTimers(s.send("second"))).toBe("t2");
   });
 
   test("close() stops the underlying session; falls back to kill on stop failure", async () => {
     const s = new TestSimple();
-    await s.send("hi");
+    await settleFakeTimers(s.send("hi"));
     await s.close();
     expect(s.underlying.stops).toBe(1);
     expect(s.underlying.kills).toBe(0);
     // A second facade whose stop() rejects falls back to kill.
     const s2 = new TestSimple();
     s2.underlying.stop = () => Promise.reject(new Error("stop failed"));
-    await s2.send("hi");
+    await settleFakeTimers(s2.send("hi"));
     await s2.close();
     expect(s2.underlying.kills).toBe(1);
   });

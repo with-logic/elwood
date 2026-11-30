@@ -4,18 +4,12 @@
  * (PRD §5.4, C-API-71). Replays the 2.1.332 captures through the real session wiring.
  */
 import { afterEach, expect, onTestFinished, test } from "vitest";
-import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
+import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
 afterEach(resetFakes);
-
-const working = (name: string) =>
-  nativeFrameOutput(
-    readNativeInputFrame(
-      new URL(`../fixtures/claude-2.1.332/working-composer/${name}.json`, import.meta.url),
-    ),
-  );
 
 async function runningTurn() {
   const activity = await startPromptActivitySession();
@@ -23,7 +17,7 @@ async function runningTurn() {
   await activity.session.sendMessage("Run the tool.", { sendId: "turn" });
   await activity.submit("Run the tool.", "running");
   const paint = async (name: string) => {
-    activity.pty.emitData(working(name));
+    activity.pty.emitData(nativeFrameOutput(claudeWorkingComposer(name)));
     await activity.session.terminal.settled();
   };
   return { ...activity, paint };

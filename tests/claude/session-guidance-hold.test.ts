@@ -98,14 +98,17 @@ test("C-HOOK-24 the idle composer cannot end the turn while a handler screens gu
   });
   try {
     const screened = submit("note");
-    await handlerEntered;
-    await stop("p1");
-    expect(lastDecisionReason(session)).toBe(holdReasons.screening);
-    await paintTurnEnd(session);
-    expect(session.status).toBe("running");
-    expect(lastDecisionReason(session)).toBe(holdReasons.screening);
-    answer({ decision: "block", reason: "Not now." });
-    await screened;
+    try {
+      await handlerEntered;
+      await stop("p1");
+      expect(lastDecisionReason(session)).toBe(holdReasons.screening);
+      await paintTurnEnd(session);
+      expect(session.status).toBe("running");
+      expect(lastDecisionReason(session)).toBe(holdReasons.screening);
+    } finally {
+      answer({ decision: "block", reason: "Not now." });
+      await screened;
+    }
     expect(session.status).toBe("ready");
     expect(lastDecisionReason(session)).toBe(
       "applied: running became ready; the guidance held at the Stop was blocked",

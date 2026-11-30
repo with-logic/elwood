@@ -4,8 +4,10 @@
  */
 import type { ClaudeHookEventFor, ClaudeHookResultForEvent } from "../../src/index.ts";
 import { startClaude } from "../../src/index.ts";
-import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
-import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
+import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
+import { installFakes, ptys, tempDir } from "./helpers.ts";
 
 export type SubmitResult =
   | ClaudeHookResultForEvent<ClaudeHookEventFor<"UserPromptSubmit">>
@@ -29,6 +31,7 @@ type GuidanceHandlers = {
 export async function runningWithGuidance(handlers: GuidanceHandlers = {}) {
   installFakes();
   const cwd = tempDir();
+  const working = claudeWorkingComposer("working-empty");
   const session = await startClaude({
     cwd,
     ...(handlers.hookTimeoutMs === undefined ? {} : { hookTimeoutMs: handlers.hookTimeoutMs }),
@@ -47,11 +50,27 @@ export async function runningWithGuidance(handlers: GuidanceHandlers = {}) {
     });
   const submit = (prompt: string) => hook("UserPromptSubmit", { prompt_id: "p1", prompt });
   const stop = (promptId: string) => hook("Stop", { prompt_id: promptId, stop_hook_active: false });
-  showComposer();
-  await session.sendPrompt("busy");
-  await submit("busy");
-  await session.sendGuidance("note");
-  return { session, hook, submit, stop };
+  const guide = async (prompt: string, composer = working) => {
+    ptys[0]!.emitData(nativeFrameOutput(composer));
+    await session.terminal.settled();
+    await session.sendGuidance(prompt);
+  };
+  try {
+    await hook("InstructionsLoaded", {
+      file_path: "/tmp/CLAUDE.md",
+      memory_type: "Project",
+      load_reason: "session_start",
+    });
+    ptys[0]!.emitData(emptyComposer("claude"));
+    await session.terminal.settled();
+    await session.sendMessage("busy");
+    await submit("busy");
+    await guide("note");
+    return { session, hook, submit, stop, guide };
+  } catch (error) {
+    await session.teardown().catch(() => undefined);
+    throw error;
+  }
 }
 
 /** The full `queued_turn_unconfirmed` warning a session reports at the hang limit. */
@@ -72,7 +91,7 @@ const frame = (text: string) => `\u001b[2J\u001b[H${text}`;
 export async function paintTurnEnd(session: { terminal: { settled(): Promise<void> } }) {
   ptys[0]!.emitData(frame("esc to interrupt"));
   await session.terminal.settled();
-  ptys[0]!.emitData(frame(claudeTty(claudeComposer)));
+  ptys[0]!.emitData(`${emptyComposer("claude")}\u001b]0;✳ Claude Code\u0007`);
   await session.terminal.settled();
 }
 
