@@ -1,7 +1,7 @@
 /**
  * Tracks one headless terminal's renders: what has been received, queued and drawn, the
- * cursor mode the parsed output set, and the frame cached for the current render.
- * Implements PRD §4.1 and C-TRUST-01.
+ * cursor mode the parsed output set, the width the CLI last drew at, and the frame cached for
+ * the current render. Implements PRD §4.1, C-TRUST-01 and C-CODEX-26.
  */
 import type { Terminal } from "@xterm/headless";
 import type { TerminalSnapshot } from "./headless.ts";
@@ -10,6 +10,11 @@ import { NativeRenderEvidence, trackRenderMutations } from "./render-mutations.t
 const tracked = new WeakMap<Terminal, RenderCursor>();
 export type RenderSource = "any" | "pty";
 type CachedFrame = { readonly position: string; readonly frame: TerminalSnapshot };
+type RenderedOutput = {
+  readonly revision: number;
+  readonly arrival: number;
+  readonly drawnCols: number | undefined;
+};
 /** DECTCEM: `CSI ? 25 h` shows the cursor and `CSI ? 25 l` hides it. */
 const cursorVisibilityMode = 25;
 
@@ -31,6 +36,9 @@ export class RenderCursor {
   private arrivals = 0;
   private renderedArrivals = 0;
   private renderedPtyArrival = 0;
+  private drawnCols: number;
+  private receiptCols: number;
+  private previousCols: number | undefined;
   private visible = true;
   private readonly handlers: readonly { dispose(): void }[];
   private readonly terminal: Terminal;
@@ -40,6 +48,8 @@ export class RenderCursor {
   constructor(terminal: Terminal, hasStagedOutput: () => boolean) {
     this.terminal = terminal;
     this.hasStagedOutput = hasStagedOutput;
+    this.drawnCols = terminal.cols; // the CLI draws its first frame at the width it starts at
+    this.receiptCols = terminal.cols;
     tracked.set(terminal, this);
     const reset = () => {
       this.visible = true;
@@ -48,6 +58,7 @@ export class RenderCursor {
     const invalidate = () => {
       this.cachedFrame = undefined;
     };
+    let currentCols = terminal.cols;
     this.handlers = [
       ...(["h", "l"] as const).map((final) =>
         terminal.parser.registerCsiHandler({ prefix: "?", final }, (params) => {
@@ -57,8 +68,12 @@ export class RenderCursor {
       ),
       terminal.parser.registerEscHandler({ final: "c" }, reset),
       terminal.parser.registerCsiHandler({ intermediates: "!", final: "p" }, reset),
-      terminal.onResize(() => {
+      terminal.onResize(({ cols }) => {
         invalidate();
+        if (cols !== currentCols) {
+          this.previousCols = currentCols;
+          currentCols = cols;
+        }
         // Reflow can add apparent padding to clipped rows. A later PTY batch may
         // repaint only part of the viewport. After output arrives, a size change
         // may require handling the current startup dialog through the terminal.
@@ -77,6 +92,15 @@ export class RenderCursor {
     this.arrivals += 1;
     return ++this.receivedRevision;
   }
+  /** PTY output arrived, written for the terminal's width as it stands now. */
+  receivedPty(): void {
+    this.received();
+    this.receiptCols = this.terminal.cols;
+  }
+  /** The width the PTY output received last was written for. */
+  get ptyReceiptCols(): number {
+    return this.receiptCols;
+  }
   /** A staged PTY batch enters the render queue. This advances settlement, not arrivals. */
   queued(): number {
     this.queuedPtyRevision = ++this.receivedRevision;
@@ -85,12 +109,23 @@ export class RenderCursor {
   get arrival(): number {
     return this.arrivals;
   }
-  rendered(revision: number, arrival: number, fromPty: boolean): void {
+  /** `drawnCols`, the width a PTY batch arrived at, marks it the CLI's; host output has none. */
+  rendered({ revision, arrival, drawnCols }: RenderedOutput): void {
     this.renderedRevision = revision;
     this.renderedArrivals = arrival;
-    if (fromPty) this.renderedPtyArrival = arrival;
+    if (drawnCols !== undefined) {
+      this.renderedPtyArrival = arrival;
+      this.drawnCols = drawnCols;
+    }
     this.cachedFrame = undefined;
     for (const listener of this.listeners) listener();
+  }
+  /** The width the last PTY render's output arrived at: a later resize redraws no rows. */
+  get ptyDrawnCols(): number {
+    return this.drawnCols;
+  }
+  get colsBeforeResize(): number | undefined {
+    return this.previousCols;
   }
   captureProgress(source: RenderSource): () => boolean {
     const before = this.arrivals;

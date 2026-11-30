@@ -104,8 +104,11 @@ export class DescendantRecord {
     this.unknownLeaderGroup = leaderPid;
   }
 
-  /** Ambiguous identities and unattributable original-group members cannot authorize cleanup. */
-  unsafeSurvivorGroups(table: readonly ProcessEntry[]): ReadonlySet<number> {
+  /** Ambiguity prevents signaling unless an existing hold already proves the child's group. */
+  unsafeSurvivorGroups(
+    table: readonly ProcessEntry[],
+    confirmsHeldChild?: (row: ProcessEntry) => boolean,
+  ): ReadonlySet<number> {
     if (this.leaderGroup !== undefined) {
       const members = table.filter((row) => !row.zombie && row.pgid === this.leaderGroup);
       if (members.length > 0 && !members.some((row) => this.identities.has(identity(row))))
@@ -113,7 +116,7 @@ export class DescendantRecord {
     }
     const unsafe = new Set(
       this.survivors(table)
-        .filter((row) => this.ambiguous.has(identity(row)))
+        .filter((row) => this.ambiguous.has(identity(row)) && !confirmsHeldChild?.(row))
         .map((row) => row.pgid),
     );
     if (this.unknownLeaderGroup !== undefined) unsafe.add(this.unknownLeaderGroup);
@@ -172,11 +175,8 @@ export class DescendantRecord {
 
   /** The pid of each process recorded, whatever it runs now. */
   get pids(): readonly number[] {
-    return [
-      ...new Set(
-        [...this.identities].map((id) => Number.parseInt(id, 10)).concat(this.resumes.pids),
-      ),
-    ];
+    const recorded = [...this.identities].map((id) => Number.parseInt(id, 10));
+    return [...new Set(recorded.concat(this.resumes.pids))];
   }
 
   /** Original unambiguous members, including shared processes whose holds need restoration. */

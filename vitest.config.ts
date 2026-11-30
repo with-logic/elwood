@@ -26,6 +26,7 @@ export default defineConfig({
       },
     },
     exclude: ["tests/e2e/**", "node_modules/**"],
+    environment: "./tests/helpers/test-environment.ts",
     globals: false,
     include: ["tests/**/*.test.ts"],
     setupFiles: ["./tests/helpers/preload.ts"],
