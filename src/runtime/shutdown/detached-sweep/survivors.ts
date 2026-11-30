@@ -117,7 +117,7 @@ async function stopSurvivorGroups(
       );
       // Retain owned children before another group's failed anchor can lose their parent link.
       record.observeGroups(table, discovered, readStartedAtEpochMs);
-      const { unsafe, heldWithAmbiguousChildren } = anchors.afterRead(table, discovered);
+      const { unsafe, ambiguityDependentGroups } = anchors.afterRead(table, discovered);
       recordAmbiguousGroups(unsafe, state);
       state.live = new Map(
         [...discovered].filter(([group]) => !(unsafe.has(group) || anchors.rejected.has(group))),
@@ -125,7 +125,7 @@ async function stopSurvivorGroups(
       state.unheld = unheldGroups(table, state);
       if (unreachedGroups(state).length === 0 && state.unheld.length === 0) return;
       restopEscapedGroups(table, ops, state);
-      stopAnchoredGroups(table, ops, state, heldWithAmbiguousChildren);
+      stopAnchoredGroups(table, ops, state, ambiguityDependentGroups);
       for (const group of unreachedGroups(state)) {
         if (roots.has(group)) stopGroup(group, ops, state);
       }

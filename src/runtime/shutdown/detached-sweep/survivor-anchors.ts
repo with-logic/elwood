@@ -4,7 +4,7 @@
  * then require a fresh read to confirm a live, stopped anchor in that same group.
  */
 import { errnoCode } from "../../../core/errors.ts";
-import { type ProcessEntry, processIdentity } from "../process-table.ts";
+import { childrenByParent, type ProcessEntry, processIdentity } from "../process-table.ts";
 import type { DescendantRecord } from "./record.ts";
 import type { SweepOps, SweepState } from "./rounds.ts";
 
@@ -44,7 +44,8 @@ export class SurvivorAnchors {
     discovered: ReadonlyMap<number, ReadonlySet<ProcessEntry>>,
   ): {
     readonly unsafe: ReadonlySet<number>;
-    readonly heldWithAmbiguousChildren: ReadonlySet<number>;
+    /** Groups that have relied on ambiguity confirmation in any read of this sweep. */
+    readonly ambiguityDependentGroups: ReadonlySet<number>;
   } {
     this.byGroup = new Map();
     for (const row of table) {
@@ -53,18 +54,18 @@ export class SurvivorAnchors {
       members.set(processIdentity(row), row);
       this.byGroup.set(row.pgid, members);
     }
-    const parentsByGroup = new Map<number, ReadonlySet<number>>();
-    const heldWithAmbiguousChildren = new Set<number>();
+    const parentCandidatesByGroup = new Map<number, ReadonlySet<number>>();
+    const confirmedAmbiguousChildGroups = new Set<number>();
     const unsafe = this.record.unsafeSurvivorGroups(table, (child) => {
       const beforeStop = this.members.get(child.pgid);
       if (beforeStop === undefined || beforeStop.has(processIdentity(child))) return false;
-      let parents = parentsByGroup.get(child.pgid);
-      if (parents === undefined) {
-        parents = this.stoppedParents(child.pgid, beforeStop);
-        parentsByGroup.set(child.pgid, parents);
+      let parentCandidatePids = parentCandidatesByGroup.get(child.pgid);
+      if (parentCandidatePids === undefined) {
+        parentCandidatePids = this.stoppedParentCandidatePids(child.pgid, beforeStop);
+        parentCandidatesByGroup.set(child.pgid, parentCandidatePids);
       }
-      if (!parents.has(child.ppid)) return false;
-      heldWithAmbiguousChildren.add(child.pgid);
+      if (!parentCandidatePids.has(child.ppid)) return false;
+      confirmedAmbiguousChildGroups.add(child.pgid);
       return true;
     });
     for (const [group, identities] of this.members) {
@@ -80,13 +81,13 @@ export class SurvivorAnchors {
       ) {
         this.restore(group);
       } else {
-        if (heldWithAmbiguousChildren.has(group) && originalScope === undefined)
+        if (confirmedAmbiguousChildGroups.has(group) && originalScope === undefined)
           this.exceptionMembers.set(group, new Set(current.keys()));
         if (anchors.some((row) => row.stopped)) this.groupsWithStoppedOriginalAnchor.add(group);
         else this.groupsWithStoppedOriginalAnchor.delete(group);
       }
     }
-    return { unsafe, heldWithAmbiguousChildren: new Set(this.exceptionMembers.keys()) };
+    return { unsafe, ambiguityDependentGroups: new Set(this.exceptionMembers.keys()) };
   }
 
   /** A hold dependent on ambiguity cannot expand or supply new stop authority on later reads. */
@@ -96,24 +97,24 @@ export class SurvivorAnchors {
     table: readonly ProcessEntry[],
     discovered: ReadonlyMap<number, ReadonlySet<ProcessEntry>>,
   ): boolean {
-    const pids = new Set<number>();
     for (const [identity, row] of current) {
       if (!(originalScope.has(identity) && row.stopped)) return false;
-      pids.add(row.pid);
     }
     // Strict discovery can exclude this group after an ambiguous child is recorded.
     // A previously unseen detached descendant cannot silently disappear from cleanup.
-    return !table.some(
-      (row) =>
-        !(row.zombie || row.shared) &&
-        pids.has(row.ppid) &&
-        !current.has(processIdentity(row)) &&
-        !discovered.has(row.pgid),
-    );
+    const children = childrenByParent(table);
+    const isUntrackedDetachedChild = (child: ProcessEntry) => {
+      if (child.zombie || child.shared) return false;
+      return !(current.has(processIdentity(child)) || discovered.has(child.pgid));
+    };
+    for (const row of current.values()) {
+      if (children.get(row.pid)?.some(isUntrackedDetachedChild)) return false;
+    }
+    return true;
   }
 
-  /** A new child may share an existing hold only through a verified pre-stop parent. */
-  private stoppedParents(
+  /** Original, attributable members eligible to confirm a child through its parent PID. */
+  private stoppedParentCandidatePids(
     group: number,
     beforeStop: ReadonlyMap<string, ProcessEntry>,
   ): ReadonlySet<number> {

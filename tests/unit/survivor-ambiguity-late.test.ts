@@ -1,39 +1,25 @@
 /** Confirmation of an already stopped group across late reads (PRD §5.3, C-LIFE-10). */
 import { afterEach, expect, test, vi } from "vitest";
-import { DescendantRecord } from "../../src/runtime/shutdown/detached-sweep/record.ts";
 import { reapRecordedSurvivors } from "../../src/runtime/shutdown/detached-sweep/survivors.ts";
+import { hook, scripted, useScriptedHost } from "../helpers/scripted-process-tree.ts";
 import {
-  hook,
-  LEADER,
-  leaderRow,
-  STARTED_AT,
-  scripted,
-  useScriptedHost,
-} from "../helpers/scripted-process-tree.ts";
+  ambiguousChild,
+  ambiguousReadEpochMs,
+  leader,
+  parent,
+  recordSurvivorParent,
+} from "../helpers/survivor-ambiguity.ts";
 
 useScriptedHost();
-const EPOCH = Date.parse(`${STARTED_AT} UTC`) + 500;
-const leader = { ...leaderRow, startedAt: "Sun Oct 25 21:59:00 2026" };
 afterEach(() => vi.restoreAllMocks());
 
-const parent = hook(10_000_001, { startedAt: leader.startedAt });
-const born = hook(10_000_002, { pgid: parent.pgid, ppid: parent.pid });
-
-function recorded(...known: readonly (typeof leader)[]): DescendantRecord {
-  vi.spyOn(Date, "now").mockReturnValue(EPOCH);
-  const record = new DescendantRecord();
-  record.observeFirst([leader], LEADER, EPOCH);
-  record.observe([leader, parent, ...known], LEADER, EPOCH);
-  return record;
-}
-
 test.each([
-  ["same-group member", hook(10_000_003, { pgid: parent.pgid, ppid: born.pid })],
-  ["detached descendant", hook(10_000_003, { ppid: born.pid })],
+  ["same-group member", hook(10_000_003, { pgid: parent.pgid, ppid: ambiguousChild.pid })],
+  ["detached descendant", hook(10_000_003, { ppid: ambiguousChild.pid })],
 ])("C-LIFE-10 a confirmed ambiguous hold does not cover a later %s", async (_name, later) => {
-  const lateRead = [parent, born, later];
-  const fake = scripted([[parent], [parent, born], lateRead, lateRead]);
-  const outcome = await reapRecordedSurvivors(recorded(), fake.ops);
+  const lateRead = [parent, ambiguousChild, later];
+  const fake = scripted([[parent], [parent, ambiguousChild], lateRead, lateRead]);
+  const outcome = await reapRecordedSurvivors(recordSurvivorParent(), fake.ops);
   expect(outcome?.processGroupIds).toEqual([parent.pgid]);
   expect(fake.calls).toEqual([
     "list",
@@ -41,6 +27,24 @@ test.each([
     "list",
     "list",
     `cont ${parent.pgid}`,
+  ]);
+});
+
+test("C-LIFE-10 detached zombies and shared processes do not revoke a confirmed hold", async () => {
+  const zombie = hook(10_000_003, { ppid: ambiguousChild.pid, zombie: true });
+  const shared = hook(10_000_004, { ppid: ambiguousChild.pid, shared: true });
+  const fake = scripted([
+    [parent],
+    [parent, ambiguousChild],
+    [parent, ambiguousChild, zombie, shared],
+  ]);
+  expect(await reapRecordedSurvivors(recordSurvivorParent(), fake.ops)).toBeUndefined();
+  expect(fake.calls).toEqual([
+    "list",
+    `stop ${parent.pgid}`,
+    "list",
+    "list",
+    `kill ${parent.pgid}`,
   ]);
 });
 
@@ -48,10 +52,10 @@ test("C-LIFE-10 a held child still needs its verified parent when another anchor
   const peer = hook(10_000_003, { pgid: parent.pgid, startedAt: leader.startedAt });
   const fake = scripted([
     [parent, peer],
-    [parent, peer, born],
-    [peer, { ...born, ppid: 1 }],
+    [parent, peer, ambiguousChild],
+    [peer, { ...ambiguousChild, ppid: 1 }],
   ]);
-  const outcome = await reapRecordedSurvivors(recorded(peer), fake.ops);
+  const outcome = await reapRecordedSurvivors(recordSurvivorParent(peer), fake.ops);
   expect(outcome?.processGroupIds).toEqual([parent.pgid]);
   expect(fake.calls).toEqual([
     "list",
@@ -62,11 +66,31 @@ test("C-LIFE-10 a held child still needs its verified parent when another anchor
   ]);
 });
 
+test("C-LIFE-10 a reused parent PID cannot confirm a child while another original anchor survives", async () => {
+  const peer = hook(10_000_003, { pgid: parent.pgid, startedAt: leader.startedAt });
+  const replacement = { ...parent, startedAt: "Sun Oct 25 22:00:01 2026" };
+  const child = { ...ambiguousChild, startedAt: "Sun Oct 25 22:00:03 2026" };
+  const fake = scripted([
+    [parent, peer],
+    [replacement, peer, child],
+  ]);
+  const outcome = await reapRecordedSurvivors(recordSurvivorParent(peer), {
+    ...fake.ops,
+    stopGroup(group) {
+      fake.ops.stopGroup(group);
+      // The first post-stop read sees a timestamp-distinguishable replacement and a young child.
+      vi.mocked(Date.now).mockReturnValue(ambiguousReadEpochMs + 3_000);
+    },
+  });
+  expect(fake.calls).toEqual(["list", `stop ${parent.pgid}`, "list", `cont ${parent.pgid}`]);
+  expect(outcome?.processGroupIds).toEqual([parent.pgid]);
+});
+
 test("C-LIFE-10 a hold that relied on an ambiguous child never authorizes a re-stop", async () => {
-  const fake = scripted([[parent], [parent, born], [parent]]);
+  const fake = scripted([[parent], [parent, ambiguousChild], [parent]]);
   const initiallyStopped = fake.ops.listProcesses;
   let reads = 0;
-  const outcome = await reapRecordedSurvivors(recorded(), {
+  const outcome = await reapRecordedSurvivors(recordSurvivorParent(), {
     ...fake.ops,
     listProcesses: async (ms) => {
       const rows = await initiallyStopped(ms);
