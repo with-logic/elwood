@@ -68,6 +68,11 @@ export class CodexUpdateSkips {
     this.tracker = new CodexUpdatePromptTracker(clearance, inputHeld !== undefined);
   }
 
+  /** A reread can end an existing repaint without counting as new Codex output. */
+  observeReread(frame: string): void {
+    this.attempt?.observeFrame(frame, false);
+  }
+
   observeClearance(frame: string): void {
     if (this.tracker.needsClearance)
       this.tracker.observeClearance(!this.inputHeld() && this.clearance(frame));
@@ -100,7 +105,7 @@ export class CodexUpdateSkips {
     this.callerOwned &&= this.tracker.unresolved; // a later appearance is new
     const renewAttention = this.tracker.renewsAttention(screenText);
     const onUpdateScreen = this.tracker.observe(screenText);
-    this.attempt?.observeFrame(screenText);
+    this.attempt?.observeFrame(screenText, true);
     const generation = this.tracker.currentGeneration;
     const automatable = onUpdateScreen && !this.callerOwned;
     const outcome = automatable
