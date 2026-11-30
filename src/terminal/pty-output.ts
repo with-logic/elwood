@@ -17,12 +17,12 @@ export const renderBatchDelayMs = 4;
 // leaves room for whole surrogate pairs while keeping every piece below 64 KiB.
 const pieceCodeUnits = renderBatchBytes / 4;
 
-type WriteBatch = (data: string, paintedAt: number | undefined) => Promise<void>;
+type WriteBatch = (data: string, paintedResizeGeneration: number | undefined) => Promise<void>;
 
 export class PtyOutput {
   private readonly write: WriteBatch;
   private readonly paint = new PtyPaint();
-  private paintedAt: number | undefined;
+  private paintedResizeGeneration: number | undefined;
   private readonly flow: PtyProcess["flowControl"];
   private paused: PtyProcess["flowControl"];
   private chunks: string[] = [];
@@ -59,7 +59,7 @@ export class PtyOutput {
       if (this.disposed) return;
       this.chunks.push(chunk);
       const painted = this.paint.observe(chunk);
-      if (painted || resizeGeneration === 0) this.paintedAt = resizeGeneration;
+      if (painted || resizeGeneration === 0) this.paintedResizeGeneration = resizeGeneration;
       this.unstagedUnits = data.length - end;
       this.bufferedBytes += bytes;
       this.pendingBytes += bytes;
@@ -86,13 +86,13 @@ export class PtyOutput {
     if (this.bufferedBytes === 0) return;
     const data = this.chunks.join("");
     const bytes = this.bufferedBytes;
-    const paintedAt = this.paintedAt;
-    this.paintedAt = undefined;
+    const paintedResizeGeneration = this.paintedResizeGeneration;
+    this.paintedResizeGeneration = undefined;
     this.chunks = [];
     this.bufferedBytes = 0;
     // Rendering and public observer failures have no caller on the PTY path.
     // Own both outcomes, and always release their byte reservation.
-    void this.write(data, paintedAt).then(
+    void this.write(data, paintedResizeGeneration).then(
       () => this.release(bytes),
       () => this.release(bytes),
     );

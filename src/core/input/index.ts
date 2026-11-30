@@ -153,9 +153,7 @@ export async function writeQueuedInput(
       onSubmitted,
       beforeEnter,
     );
-  // Dispatch through a Record keyed by ControlSubmitMode: a new mode must add an
-  // pasted-input behavior. The map has no unreachable default arm, so 100%
-  // coverage holds (all entries are exercised).
+  // Each ControlSubmitMode needs its own submitter for this record to type-check.
   const submitters: Readonly<Record<ControlSubmitMode, () => Promise<void>>> = {
     // Resolve only after the input's submitting Enter has dispatched, so the next
     // queued operation cannot write into the composer first (FIFO).

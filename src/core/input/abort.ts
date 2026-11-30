@@ -77,7 +77,9 @@ export async function writeWhenSafe<T>(
 ): Promise<T> {
   for (;;) {
     const sameResize = resizeWriteGuard(terminal);
-    if (terminal.settled || guard?.blocked?.() || !sameResize())
+    // A terminal with a settlement method must observe received output before dispatch.
+    const observesOutput = terminal.settled !== undefined;
+    if (observesOutput || guard?.blocked?.() || !sameResize())
       while (!signal?.aborted && (await writeUnsafe(terminal, guard, signal)))
         await delayUnref(unsafeWriteRetryMs);
     throwIfInputAborted(signal);

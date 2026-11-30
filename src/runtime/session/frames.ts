@@ -53,7 +53,7 @@ export function createSessionFrameObserver(
   const attentionClearance = createAttentionClearance(isIdleComposer);
   let frame: RenderedFrame | undefined;
   let lastRepaint = 0;
-  const afterRepaint = (terminal: FrameSession["terminal"]) => {
+  const resizeWaitHasElapsed = (terminal: FrameSession["terminal"]) => {
     const repaint = repaintGeneration(terminal);
     if (repaint !== lastRepaint) observers.turn.interruptReplayQuietRun();
     lastRepaint = repaint;
@@ -77,8 +77,8 @@ export function createSessionFrameObserver(
   const refreshUncontained = () => {
     const active = session();
     const current = frame;
-    if (!active || active.closing.signal.aborted || !current || !afterRepaint(active.terminal))
-      return;
+    if (!active || active.closing.signal.aborted || !current) return;
+    if (!resizeWaitHasElapsed(active.terminal)) return;
     const state = trust();
     const rendered = readRenderedFrame(
       observers,

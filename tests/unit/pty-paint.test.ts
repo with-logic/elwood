@@ -4,6 +4,7 @@ import { PtyPaint } from "../../src/terminal/pty-paint.ts";
 
 test.each([
   ["plain text", ["a", "❯"], [true, true]],
+  ["isolated zero-width formatting", ["\u200B\u200D\uFE0F", "❯\uFE0F"], [false, true]],
   ["whitespace and protocol replies", ["\r\n\x07\x7f", "\x1b[0n"], [false, false]],
   ["a split mouse mode sequence", ["\x1b", "[?10", "00h", "drawn"], [false, false, false, true]],
   ["C1 CSI followed by a character", ["\x9b", "38;2m●"], [false, true]],

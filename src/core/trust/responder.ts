@@ -51,7 +51,6 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     const id = needsHuman ? episode.candidate.spec.id : this.humanPrompt;
     return id as TrustPromptIdFor<A> | undefined;
   }
-  /** Live retries use the settled frame reader and the last native draw. */
   handle(
     frame: string,
     write: (input: string) => TrustWriteResult,
@@ -173,6 +172,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     }
     const blocked = this.blockedPrompt !== undefined;
     this.release(view.valid);
+    // A gate that reappears must not inherit an earlier attempt's pending success.
     for (const attempt of this.attempts) {
       if (attempt.candidate.spec.id === view.spec.id) attempt.cancel();
     }

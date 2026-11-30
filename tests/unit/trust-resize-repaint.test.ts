@@ -14,7 +14,7 @@ import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
 afterEach(() => vi.useRealTimers());
 
-test.each([
+const trustGates = [
   {
     agent: "claude",
     frame: `${claudeTrust}\n❯ Yes, I trust this folder\n  No, exit`,
@@ -27,16 +27,26 @@ test.each([
     repeats: "\r",
     before: ["1\r"],
   },
-] as const)("C-PTY-09 $agent does not repeat a trust key after resize control bytes", async ({
+] as const;
+
+test.each(
+  trustGates.flatMap((gate) => [
+    { ...gate, output: "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h", kind: "mouse modes" },
+    { ...gate, output: "\u200B", kind: "zero-width formatting" },
+  ]),
+)("C-PTY-09 $agent does not repeat a trust key after resize $kind", async ({
   agent,
   frame,
   before,
   repeats,
+  output,
 }) => {
   const write = vi.fn<(input: string) => void>();
+  const evidence: boolean[] = [];
   const hooks = agent === "codex" ? { numberedRetry: codexNumberedRetry } : {};
   const responder = new TrustPromptResponder(agent, clearanceFor(agent), true, hooks);
-  const { terminal, emit } = setupTerminalPty((_data, terminal, drawn) => {
+  const { terminal, emit } = setupTerminalPty((data, terminal, drawn) => {
+    if (output === data) evidence.push(drawn);
     responder.handle(
       cachedLiveSnapshot(terminal).text,
       write,
@@ -57,10 +67,10 @@ test.each([
     await vi.advanceTimersByTimeAsync(1);
     expect(write.mock.calls.flat()).toEqual(before);
     terminal.resize({ cols: 100, rows: 41 });
-    // Claude's first resize batch re-enables mouse tracking without repainting.
-    emit("\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h");
+    emit(output);
     await vi.advanceTimersByTimeAsync(600);
     expect(write.mock.calls.flat()).toEqual(before);
+    expect(evidence).toEqual([false]);
     await paint();
     expect(write.mock.calls.flat()).toEqual([...before, repeats]);
   } finally {

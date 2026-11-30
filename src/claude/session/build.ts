@@ -122,7 +122,7 @@ export async function buildClaudeSession(
   );
   let latestRenderedText = "";
   const loginExpiring = new LoginExpiringWatcher();
-  const terminal = attachPtyTerminal(startupSize, pty, (data, renderedTerminal, drawn) => {
+  const terminal = attachPtyTerminal(startupSize, pty, (data, renderedTerminal, freshPaint) => {
     dialogs.discovery.recordConfirmation(); // A ready listener can clear the native frame.
     // No data: a resize's repaint wait ended, so the frame is read again (C-PTY-09).
     if (data !== undefined) terminalReplay.push(data);
@@ -134,7 +134,7 @@ export async function buildClaudeSession(
       renderedTerminal,
       snapshot.text,
       read,
-      drawn,
+      freshPaint,
     );
     dialogs.reconcile();
     emitSettledStartupOutcomes(emitter, "claude", elwoodSessionId, autos, {

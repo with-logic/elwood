@@ -20,7 +20,7 @@ test("C-API-56 an undrawn PTY spends the remaining one-second budget after a lon
       terminal.resize({ cols: 48, rows });
       await vi.advanceTimersByTimeAsync(200);
     }
-    await vi.advanceTimersByTimeAsync(199); // 299 ms since the last resize, then 100 ms budget
+    await vi.advanceTimersByTimeAsync(199); // 399 ms since resize, 99 ms into the remaining budget
     expect(finished).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(finished).toHaveBeenCalledExactlyOnceWith(true);

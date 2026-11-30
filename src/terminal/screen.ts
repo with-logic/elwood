@@ -3,7 +3,7 @@
  * terminal, and keeps the final screen in memory once that terminal is disposed.
  * Implements PRD §5.14 and C-SCREEN-01 through C-SCREEN-03.
  */
-import { parsedCursorVisible } from "./cursor.ts";
+import { parsedCursorVisible, repaintClock } from "./cursor.ts";
 import type { ElwoodTerminal, XtermTerminal } from "./headless.ts";
 import { bufferRows } from "./snapshot.ts";
 
@@ -74,7 +74,12 @@ export async function readTerminalScreen(
   options: ReadScreenOptions = {},
 ): Promise<ElwoodScreen> {
   const limit = scrollbackLimit(options.scrollback);
-  await terminal.settled();
+  const repaint = repaintClock(terminal.xterm);
+  let generation: number | undefined;
+  do {
+    generation = repaint?.generation;
+    await terminal.settled();
+  } while (repaint?.pending === true || repaint?.generation !== generation);
   // Disposal also ends a pending settle, so look for the final screen only after the wait.
   const final = finalScreens.get(terminal.xterm);
   if (final === undefined) return capture(terminal, limit);

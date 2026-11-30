@@ -58,19 +58,12 @@ class HeadlessTerminal implements ElwoodTerminal {
   private disposed = false;
   private currentTitle = "";
 
-  static fromPty(
-    size: TerminalSize,
-    pty: PtyProcess,
-    onRendered: PtyRenderObserver,
-  ): HeadlessTerminal {
+  static fromPty(size: TerminalSize, pty: PtyProcess, onRendered: PtyRenderObserver) {
     const terminal = new HeadlessTerminal(size, (input) => pty.write(input));
-    const output = new PtyOutput(
-      (data, paintedAt) =>
-        terminal.#enqueueOutput(data, () =>
-          onRendered(data, terminal, paintedAt === terminal.#cursor.repaint.generation),
-        ),
-      pty.flowControl,
-    );
+    const output = new PtyOutput((data, paintedResizeGeneration) => {
+      const notify = (freshPaint: boolean) => onRendered(data, terminal, freshPaint);
+      return terminal.#enqueueOutput(data, paintedResizeGeneration, notify);
+    }, pty.flowControl);
     terminal.#ptyOutput = output;
     terminal.#cursor.ptyRenderObserver = () => {
       const drawing = terminal.#cursor.ptyPending || terminal.xterm.modes.synchronizedOutputMode;
@@ -119,22 +112,30 @@ class HeadlessTerminal implements ElwoodTerminal {
   get renderFailed(): boolean {
     return this.renders.renderFailed;
   }
-
   writeOutput(data: string | Uint8Array): Promise<void> {
     return this.#enqueueOutput(data);
   }
-
-  #enqueueOutput(data: string | Uint8Array, onPtyRendered?: () => void): Promise<void> {
+  #enqueueOutput(
+    data: string | Uint8Array,
+    paintedResizeGeneration?: number,
+    onPtyRendered?: (freshPaint: boolean) => void,
+  ): Promise<void> {
     if (this.disposed) return Promise.resolve();
     this.#ptyOutput?.flush(); // keep a direct write ordered after PTY output already received
     const fromPty = onPtyRendered !== undefined;
     const revision = fromPty ? this.#cursor.queued() : this.#cursor.received();
     const arrival = this.#cursor.arrival;
     const drawnCols = fromPty ? this.#cursor.ptyReceiptCols : undefined; // a resize can follow
+    const freshPaint = () => paintedResizeGeneration === this.#cursor.repaint.generation;
     const dispatch = () =>
       this.renders.enqueue(data, () => {
-        this.#cursor.rendered({ revision, arrival, drawnCols });
-        onPtyRendered?.();
+        this.#cursor.rendered({
+          revision,
+          arrival,
+          drawnCols: freshPaint() ? drawnCols : undefined,
+        });
+        // Render listeners can resize synchronously before the adapter observes the frame.
+        onPtyRendered?.(freshPaint());
       });
     return fromPty ? this.#cursor.nativeEvidence.withPtyOutputWrite(dispatch) : dispatch();
   }
@@ -146,7 +147,6 @@ class HeadlessTerminal implements ElwoodTerminal {
       this.xterm.input(input);
     });
   }
-
   resize(size: TerminalSize): void {
     this.currentSize = size;
     this.xterm.resize(size.cols, size.rows);

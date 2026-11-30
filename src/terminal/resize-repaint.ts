@@ -6,9 +6,9 @@
  */
 
 /**
- * How long after each resize that changes the size no frame is settled. Claude 2.1.332
- * repaints 8–12 ms after each resize, each one of a drag's too, so this leaves room for a
- * loaded machine. A drag keeps the window open until this long after its last resize.
+ * No frame is settled this long after a size change. Claude 2.1.332 repaints 8–12 ms
+ * after each resize, including each resize in a drag. The window allows for a loaded
+ * machine and stays open until 300 ms after the last resize.
  */
 export const resizeRepaintMs = 300;
 
@@ -26,7 +26,7 @@ export class ResizeRepaint {
     this.ended = ended;
   }
 
-  /** Opens the window after a resize, or keeps a drag's open until this resize's repaint. */
+  /** Opens or extends the resize window until 300 ms after this resize. */
   restart(): void {
     const now = performance.now();
     this.openedAtMs ??= now;

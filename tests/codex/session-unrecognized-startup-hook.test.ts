@@ -93,14 +93,23 @@ test("C-PTY-09 C-API-28 a readiness hook waits for the resize repaint", async ()
 });
 
 test("C-PTY-09 the readiness backstop describes the frame after a resize settles", async () => {
-  const { session, warnings, paint } = await startSignInSession();
+  const { session, activities, warnings, paint } = await startSignInSession();
   await paint(tty(signIn));
   await vi.advanceTimersByTimeAsync(59_900);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(100);
   expect(warnings.map(({ code }) => code)).not.toContain("initial_ready_backstop");
+  const replacement = "Waiting on startup configuration";
+  ptys[0]!.emitData(`\x1b[2J\x1b[H${replacement}`);
   await vi.advanceTimersByTimeAsync(200);
   expect(warnings.filter(({ code }) => code === "initial_ready_backstop")).toHaveLength(1);
+  expect(activities).toContainEqual(
+    expect.objectContaining({
+      kind: "unrecognized_startup",
+      label: "initial_ready_backstop",
+      text: replacement,
+    }),
+  );
 });
 
 test("C-PTY-09 a drag of more than one second does not strand the first Codex update key", async () => {

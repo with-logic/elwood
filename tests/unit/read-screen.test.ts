@@ -1,6 +1,7 @@
 /** The live screen as text, read from the headless terminal (PRD §5.14, C-SCREEN-01/02). */
 import { expect, test, vi } from "vitest";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
+import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { readTerminalScreen } from "../../src/terminal/screen.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
@@ -31,6 +32,29 @@ test("C-SCREEN-01 a read waits for PTY output that is still staged", async () =>
     });
   } finally {
     terminal.dispose();
+  }
+});
+
+test("C-SCREEN-01 C-PTY-09 a read rechecks a resize that started after initial settlement", async () => {
+  const { terminal, emit } = setupTerminalPty();
+  try {
+    emit("initial paint");
+    await terminal.settled();
+    vi.useFakeTimers();
+    const completed = vi.fn();
+    const reading = readTerminalScreen(terminal).then(completed);
+    terminal.resize({ cols: 32, rows: 6 });
+    await vi.advanceTimersByTimeAsync(resizeRepaintMs - 1);
+    expect(completed).not.toHaveBeenCalled();
+    emit(`${ESC}[2J${ESC}[Hfresh paint`);
+    await vi.advanceTimersByTimeAsync(10);
+    await reading;
+    expect(completed).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ cols: 32, lines: ["fresh paint", "", "", "", "", ""] }),
+    );
+  } finally {
+    terminal.dispose();
+    vi.useRealTimers();
   }
 });
 

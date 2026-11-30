@@ -17,11 +17,11 @@ type RenderedOutput = {
   readonly arrival: number;
   readonly drawnCols: number | undefined;
 };
-/** PTY bytes and paint evidence, or an observation when the repaint wait ends (C-PTY-09). */
+/** PTY bytes with current paint evidence, or a reread when the resize wait ends (C-PTY-09). */
 export type PtyRenderObserver = (
   data: string | undefined,
   terminal: ElwoodTerminal,
-  drawn: boolean,
+  freshPaint: boolean,
 ) => void;
 /** DECTCEM: `CSI ? 25 h` shows the cursor and `CSI ? 25 l` hides it. */
 const cursorVisibilityMode = 25;
@@ -134,7 +134,7 @@ export class RenderCursor {
   get arrival(): number {
     return this.arrivals;
   }
-  /** `drawnCols`, the width a PTY batch arrived at, marks it the CLI's; host output has none. */
+  /** Only a current native paint advances width or native progress after a resize. */
   rendered({ revision, arrival, drawnCols }: RenderedOutput): void {
     this.renderedRevision = revision;
     this.renderedArrivals = arrival;
@@ -148,7 +148,7 @@ export class RenderCursor {
   private notify(): void {
     for (const listener of this.listeners) listener();
   }
-  /** The width the last PTY render's output arrived at: a later resize redraws no rows. */
+  /** The width of the last native paint that was current when its render completed. */
   get ptyDrawnCols(): number {
     return this.drawnCols;
   }
@@ -159,7 +159,7 @@ export class RenderCursor {
     const before = this.arrivals;
     return () => (source === "pty" ? this.renderedPtyArrival : this.renderedArrivals) > before;
   }
-  /** Every received byte is drawn, and no resize of Elwood's awaits the CLI's repaint. */
+  /** Settled once all received bytes are rendered and no resize window is pending. */
   get settled(): boolean {
     return (
       this.receivedRevision === this.renderedRevision &&
