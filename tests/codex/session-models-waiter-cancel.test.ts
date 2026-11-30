@@ -70,7 +70,10 @@ test("C-API-55 a setModel deadline cancels a config-lock waiter and releases its
     });
     await expect
       .poll(() => failure, { timeout: 2_000 })
-      .toMatchObject({ code: "model_automation_failed" });
+      .toMatchObject({
+        code: "model_automation_failed",
+        message: "Timed out waiting for model picker operation.",
+      });
     await setting;
     expect(ptys[0]!.writes).toEqual([]);
     expect(readFileSync(configPath, "utf8")).toBe(userConfig);
