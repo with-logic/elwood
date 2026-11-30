@@ -96,6 +96,19 @@ Not captured here, so their tests use constructed frames: the agent label
 with no badge, and a badge on the last status row with no hint row beneath it. Windows and
 Linux were not captured. C-API-28, C-CODEX-26.
 
+**Codex 0.172 names a model no catalog lists as it was given (2026-11-26).** Started with
+`--model elwood-bogus-resume-a`, a private `CODEX_HOME` holding a ChatGPT login, and no
+turn, Codex painted the footer `elwood-bogus-resume-a default · <cwd>` beneath its composer
+and warned that the ChatGPT model list does not include the name. `gpt-elwood-bogus-9` got
+the same warning and footer. Elwood's footer grammar knew only names that start with `gpt-`
+or `GPT-`, so the first session never showed readiness evidence: it reported `blocked` with
+`codex-unrecognized-startup` from the readiness deadline and stayed there, while the second
+reached `ready` 17.9 s after launch. Any other name now counts on a row that also carries the
+directory, as a bare effort word does, so an indented composer row such as `  priority high`
+still proves nothing. A wrapped first row in the 0.170 captures always kept the start of its
+directory, since Codex fills a row before it breaks. C-E2E-38 starts Codex on
+`elwood-footer-model` with no turn, which uses no model quota. C-CODEX-28.
+
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
 invalid and will conclude the hook "never fires". (This once produced a false

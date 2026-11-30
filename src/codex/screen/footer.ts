@@ -1,7 +1,7 @@
 /**
  * Codex's native footer beneath the composer: the status footer (which Codex wraps onto
  * continuation rows when it does not fit the terminal) and the shortcuts hint.
- * Implements PRD §5.3/§5.4, C-API-28/C-TRUST-01/C-CODEX-26.
+ * Implements PRD §5.3/§5.4, C-API-28/C-TRUST-01/C-CODEX-26/C-CODEX-28.
  */
 
 import { type CodexReasoningEffort, codexReasoningEfforts } from "../../core/reasoning-effort.ts";
@@ -42,17 +42,23 @@ const tierBadges = codexServiceTierChoices
   .map((tier) => tier.replace(/^./, (first) => `[${first.toUpperCase()}${first}]`))
   .join("|");
 const directory = String.raw` · (?:~?\/|[A-Z]:[\\/])[^\n]*`;
+/** A GPT model's name or display name, such as `gpt-6-luna` or `GPT-6.2-Sol`. */
+const gptModel = String.raw`(?:gpt|GPT)-[\w.-]+(?: Terra)?`;
+/** Any other model's name, as Codex shows it: a custom provider's `llama3.2` or `qwen2.5:7b`. */
+const otherModel = String.raw`[A-Za-z0-9][\w.:/@+-]*`;
+// Only a GPT name is captured: it alone proves the row without a directory (`statusEffortLabel`).
 const statusFooter = new RegExp(
-  String.raw`^ {2}(?<model>(?:gpt|GPT)-[\w.-]+(?: Terra)? )?(?<effort>${codexFooterEffortLabels.join("|")})(?: (?:${tierBadges}))?(?<directory>${directory})?(?: {2,}Plan mode \(⇧tab to cycle\))?$`,
+  String.raw`^ {2}(?:(?<gptModel>${gptModel}) |${otherModel} )?(?<effort>${codexFooterEffortLabels.join("|")})(?: (?:${tierBadges}))?(?<directory>${directory})?(?: {2,}Plan mode \(⇧tab to cycle\))?$`,
 );
 
 /**
- * The effort label of a status row, or undefined when `row` is not one. An effort-only row
- * needs its directory: a bare effort word cannot prove the row is Codex's status footer.
+ * The effort label of a status row, or undefined when `row` is not one. A GPT model's name
+ * proves the row is Codex's status footer. Any other model's name, like a bare effort word,
+ * needs its directory: an indented row such as a composer's `  priority high` proves nothing.
  */
 function statusEffortLabel(row: string): CodexFooterEffortLabel | undefined {
   const groups = statusFooter.exec(row)?.groups ?? {};
-  const anchored = groups["model"] !== undefined || groups["directory"] !== undefined;
+  const anchored = groups["gptModel"] !== undefined || groups["directory"] !== undefined;
   return anchored ? codexFooterEffortLabels.find((label) => label === groups["effort"]) : undefined;
 }
 
