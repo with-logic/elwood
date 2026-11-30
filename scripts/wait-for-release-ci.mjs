@@ -4,22 +4,31 @@ import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const ciPath = ".github/workflows/ci.yml";
-const timeoutMs = 15 * 60_000;
+// The shard and coverage jobs have separate 15- and 5-minute limits.
+const timeoutMs = 25 * 60_000;
 const pollMs = 10_000;
 const coverageJobs = ["check (macos-latest)", "check (ubuntu-latest)"];
 
 function readGitHub(endpoint, fields) {
   const args = ["api", "--method", "GET", endpoint];
   for (const [key, value] of Object.entries(fields)) args.push("-f", `${key}=${value}`);
+  const stage = endpoint.endsWith("/jobs") ? "coverage jobs" : "the CI run";
+  let response;
   try {
-    const response = execFileSync("gh", args, {
+    response = execFileSync("gh", args, {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
       timeout: 10_000,
     });
+  } catch (error) {
+    if (error.code === "ETIMEDOUT" || /\(HTTP (?:429|5\d\d)\)\s*$/mu.test(error.stderr ?? ""))
+      return undefined;
+    throw new Error(`GitHub CLI could not read ${stage}.`);
+  }
+  try {
     return JSON.parse(response);
   } catch {
-    throw new Error("Could not read release CI from GitHub.");
+    throw new Error(`GitHub returned invalid JSON for ${stage}.`);
   }
 }
 
@@ -36,24 +45,39 @@ function matchingRun(runs, repository, commit) {
   return matches[0];
 }
 
-function passedCoverage(jobs, name, runId, commit) {
-  const matches = jobs.filter((job) => job.name === name);
+function passedCoverage(job, runId, commit) {
   return (
-    matches.length === 1 &&
-    matches.every(
-      (job) =>
-        job.run_id === runId &&
-        job.head_sha === commit &&
-        job.status === "completed" &&
-        job.conclusion === "success" &&
-        job.steps?.some(
-          (step) =>
-            step.name === "Enforce full coverage" &&
-            step.status === "completed" &&
-            step.conclusion === "success",
-        ),
+    job.run_id === runId &&
+    job.head_sha === commit &&
+    job.status === "completed" &&
+    job.conclusion === "success" &&
+    job.steps?.some(
+      (step) =>
+        step.name === "Enforce full coverage" &&
+        step.status === "completed" &&
+        step.conclusion === "success",
     )
   );
+}
+
+async function verifyCoverage(read, base, run, commit) {
+  const missing = new Set(coverageJobs);
+  for (let attempt = run.run_attempt; attempt > 0; attempt--) {
+    const results = await read(`${base}/runs/${run.id}/attempts/${attempt}/jobs`, {
+      per_page: "100",
+    });
+    if (results === undefined) return false;
+    // A selective rerun may omit a platform whose previous job already passed.
+    for (const name of missing) {
+      const matches = results.jobs.filter((job) => job.name === name);
+      if (matches.length === 0) continue;
+      if (matches.length !== 1 || !passedCoverage(matches[0], run.id, commit))
+        throw new Error(`Release CI did not complete coverage on ${name}.`);
+      missing.delete(name);
+    }
+    if (missing.size === 0) return true;
+  }
+  throw new Error(`Release CI did not complete coverage on ${[...missing].join(", ")}.`);
 }
 
 export async function waitForReleaseCi(
@@ -66,24 +90,22 @@ export async function waitForReleaseCi(
   const base = `repos/${repository}/actions`;
   const deadline = now() + timeoutMs;
   while (now() < deadline) {
-    const { workflow_runs } = await read(`${base}/workflows/ci.yml/runs`, {
+    const results = await read(`${base}/workflows/ci.yml/runs`, {
       event: "push",
       branch: "main",
       head_sha: commit,
     });
-    const run = matchingRun(workflow_runs, repository, commit);
+    const run = results && matchingRun(results.workflow_runs, repository, commit);
     if (run?.status === "completed") {
-      if (run.conclusion !== "success" || !Number.isSafeInteger(run.id) || run.id <= 0)
+      if (
+        run.conclusion !== "success" ||
+        !Number.isSafeInteger(run.id) ||
+        run.id <= 0 ||
+        !Number.isSafeInteger(run.run_attempt) ||
+        run.run_attempt <= 0
+      )
         throw new Error("CI did not succeed for the release commit.");
-      const { jobs } = await read(`${base}/runs/${run.id}/jobs`, {
-        filter: "latest",
-        per_page: "100",
-      });
-      for (const name of coverageJobs) {
-        if (!passedCoverage(jobs, name, run.id, commit))
-          throw new Error(`Release CI did not complete coverage on ${name}.`);
-      }
-      return run.id;
+      if (await verifyCoverage(read, base, run, commit)) return run.id;
     }
     await wait(Math.max(0, Math.min(pollMs, deadline - now())));
   }

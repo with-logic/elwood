@@ -101,7 +101,8 @@ test("reuses coverage only for a main push and runs the local gate for other rel
     /^ {8}if: steps\.npm_lookup\.outputs\.should_publish == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'$/mu,
   );
   assert.match(main, /RELEASE_COMMIT: \$\{\{ needs\.secret-scan\.outputs\.commit \}\}/u);
-  assert.match(main, /^ {10}node scripts\/wait-for-release-ci\.mjs\n {10}npm run build$/mu);
+  assert.match(main, /COVERED_COMMIT: \$\{\{ needs\.verify-ci\.outputs\.commit \}\}/u);
+  assert.match(main, /^ {10}npm run build$/mu);
 
   const direct = publishStep("Build, typecheck, lint, line cap, unit and conformance tests");
   assert.match(

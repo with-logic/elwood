@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { waitForReleaseCi } from "../../scripts/wait-for-release-ci.mjs";
-import { runStep } from "./release-fixture.mjs";
 
 const repository = "fixture/elwood";
 const sha = "a".repeat(40);
@@ -11,6 +10,7 @@ const id = 123;
 const ok = { status: "completed", conclusion: "success" };
 const exact = {
   id,
+  run_attempt: 1,
   path: ".github/workflows/ci.yml",
   event: "push",
   head_branch: "main",
@@ -28,15 +28,28 @@ const check = (platform) => ({
 const mac = check("macos");
 const ubuntu = check("ubuntu");
 
-function fixture({ runs = [[exact]], jobs = [mac, ubuntu] } = {}) {
+function fixture({
+  runs = [[exact]],
+  jobs = [mac, ubuntu],
+  byAttempt = [jobs],
+  jobsUnavailable = false,
+} = {}) {
   let time = 0;
   const calls = [];
   const waits = [];
   const result = waitForReleaseCi(repository, sha, {
     read(endpoint, fields) {
       calls.push([endpoint, fields]);
-      if (endpoint.endsWith("ci.yml/runs")) return { workflow_runs: runs.shift() ?? [] };
-      return { jobs };
+      if (endpoint.endsWith("ci.yml/runs")) {
+        const list = runs.length ? runs.shift() : [];
+        return list === undefined ? undefined : { workflow_runs: list };
+      }
+      if (jobsUnavailable) {
+        jobsUnavailable = false;
+        return undefined;
+      }
+      const attempt = Number(/\/attempts\/(\d+)\/jobs$/u.exec(endpoint)?.[1]);
+      return { jobs: byAttempt[attempt - 1] };
     },
     now: () => time,
     wait(ms) {
@@ -70,8 +83,8 @@ test("waits for the exact version-bump source and verifies both of its coverage 
     ]);
   }
   assert.deepEqual(calls[3], [
-    "repos/fixture/elwood/actions/runs/123/jobs",
-    { filter: "latest", per_page: "100" },
+    "repos/fixture/elwood/actions/runs/123/attempts/1/jobs",
+    { per_page: "100" },
   ]);
 });
 
@@ -80,7 +93,7 @@ test("times out with no exact source run", async () => {
   await assert.rejects(result, /Timed out waiting for CI/u);
   assert.equal(
     waits.reduce((elapsed, delay) => elapsed + delay, 0),
-    15 * 60_000,
+    25 * 60_000,
   );
 });
 
@@ -104,6 +117,10 @@ for (const [name, jobs] of [
   ["from another run", [mac, { ...ubuntu, run_id: id + 1 }]],
   ["without completed coverage", [mac, { ...ubuntu, steps: [] }]],
   [
+    "with a different successful step",
+    [mac, { ...ubuntu, steps: [{ name: "Set up job", ...ok }] }],
+  ],
+  [
     "with a skipped coverage step",
     [mac, { ...ubuntu, steps: [{ ...ubuntu.steps[0], conclusion: "skipped" }] }],
   ],
@@ -113,15 +130,36 @@ for (const [name, jobs] of [
   });
 }
 
-test("the release job stops before building if the CI verification fails", () => {
-  const run = runStep("name: Verify the release commit's CI and build", {
-    cwd: process.cwd(),
-    expressions: { "github.token": "fixture", "needs.secret-scan.outputs.commit": sha },
-    prelude: [
-      'node() { [ "$*" = "scripts/wait-for-release-ci.mjs" ] && return 37; }',
-      'npm() { echo "unexpected build"; }',
-    ].join("\n"),
+test("a selective rerun uses the latest result for each platform", async () => {
+  const previousMac = { ...mac, conclusion: "failure" };
+  const { result, calls } = fixture({
+    runs: [[{ ...exact, run_attempt: 2 }]],
+    byAttempt: [[previousMac, ubuntu], [mac]],
   });
-  assert.equal(run.status, 37, run.stderr);
-  assert.equal(run.stdout, "");
+  assert.equal(await result, id);
+  assert.deepEqual(
+    calls.slice(1).map(([endpoint]) => endpoint),
+    [
+      "repos/fixture/elwood/actions/runs/123/attempts/2/jobs",
+      "repos/fixture/elwood/actions/runs/123/attempts/1/jobs",
+    ],
+  );
+});
+
+test("a newer failing platform cannot fall back to an earlier success", async () => {
+  const laterMac = { ...mac, conclusion: "failure" };
+  const { result } = fixture({
+    runs: [[{ ...exact, run_attempt: 2 }]],
+    byAttempt: [[mac, ubuntu], [laterMac]],
+  });
+  await assert.rejects(result, /did not complete coverage on check \(macos-latest\)/u);
+});
+
+test("the verifier retries transient GitHub failures at both lookup stages", async () => {
+  const { result, waits } = fixture({
+    runs: [undefined, [exact], [exact]],
+    jobsUnavailable: true,
+  });
+  assert.equal(await result, id);
+  assert.deepEqual(waits, [10_000, 10_000]);
 });
