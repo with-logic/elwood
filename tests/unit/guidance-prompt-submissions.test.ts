@@ -91,6 +91,32 @@ test("C-API-71 Claude leaves a pending ordinary send during an unrelated reused 
   expect(claudeHook("note", "new-turn")).toHaveProperty("sendId", "caller");
 });
 
+test("C-API-71 a visible replay cannot claim the ID of a later send with the same text", async () => {
+  const { write, claudeHook } = runningTurn();
+  await write("note", "message", "original");
+  expect(claudeHook("note")).toBeUndefined();
+  await write(" note ", "message", "same-text");
+  // With unavailable transcript correlation, the new-ID replay arrives as a visible hook.
+  expect(claudeHook("note", "replay-under-a-new-id")).toBeUndefined();
+  await write("different", "guidance", "fresh");
+  expect(claudeHook("different", "new-turn")).toHaveProperty("sendId", "fresh");
+});
+
+test("C-API-71 retired-prompt history exhaustion ends tracking without evicting replay evidence", async () => {
+  const { write, claudeHook } = runningTurn();
+  for (let index = 0; index < 64; index += 1) {
+    const prompt = `retired prompt ${index}`;
+    await write(prompt, "message", `send-${index}`);
+    expect(claudeHook(prompt)).toBeUndefined();
+  }
+  await write("after filling the history", "guidance", "fresh");
+  expect(claudeHook("after filling the history", "new-turn")).toHaveProperty("sendId", "fresh");
+  await write("one additional retirement", "message", "overflow");
+  expect(claudeHook("one additional retirement")).toBeUndefined();
+  await write("after exhausting the history", "message", "untracked");
+  expect(claudeHook("after exhausting the history", "another-turn")).toBeUndefined();
+});
+
 test("C-API-70 C-API-71 a mismatched hook under the running turn's ID ends tracking", async () => {
   const { write, hook, eligible } = runningTurn();
   await write("note", "guidance", "caller");

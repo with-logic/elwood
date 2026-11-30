@@ -14,11 +14,10 @@ import {
 import { observeInputWrite } from "../../terminal/forwarded-input.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { SubmitKind } from "./image-attach.ts";
+import { PromptSubmissionHistory } from "./prompt-submission-history.ts";
 import { onCallerInput } from "./session-input.ts";
 
 const maxCorrelatedPromptCodeUnits = 65_536;
-const maxNativeTurnIds = 1_024;
-const maxNativeTurnIdCodeUnits = 128;
 
 export type PromptNormalizer = (
   payload: string,
@@ -34,7 +33,7 @@ type Submission = {
 
 export class PromptSubmissions {
   private draft: Submission | undefined;
-  private readonly nativeTurnIds = new Map<string, "live" | "replay">();
+  private readonly history = new PromptSubmissionHistory();
   private readonly terminal: ElwoodTerminal;
   private readonly normalizePayload: PromptNormalizer;
   private track = true;
@@ -140,7 +139,11 @@ export class PromptSubmissions {
     readonly replayed?: boolean;
   }): ApiPromptPresentation | undefined {
     if (!this.track) return undefined;
-    const prior = this.recordTurnId(turnId, replayed);
+    const prior = this.history.recordTurnId(turnId, replayed);
+    if (prior === "invalid") {
+      this.revoke();
+      return undefined;
+    }
     const draft = this.draft;
     if (prior === undefined || !draft?.entered) return undefined;
     const api = draft.api;
@@ -162,7 +165,12 @@ export class PromptSubmissions {
       return undefined;
     }
     this.draft = undefined;
-    if (reusedOrdinary || !api) return undefined;
+    if (reusedOrdinary) {
+      if (!this.history.retirePrompt(draft.expectedNormalizedPrompt)) this.revoke();
+      return undefined;
+    }
+    // A new-ID hook can replay a retired prompt while a later identical send is pending.
+    if (!api || this.history.hasRetiredPrompt(draft.expectedNormalizedPrompt)) return undefined;
     return {
       text: api.text,
       ...(api.sendId === undefined ? {} : { sendId: api.sendId }),
@@ -172,26 +180,9 @@ export class PromptSubmissions {
     };
   }
 
-  private recordTurnId(turnId: string, replayed = false) {
-    const prior = this.nativeTurnIds.get(turnId);
-    if (prior === undefined) {
-      const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
-      const hasHistoryRoom = this.nativeTurnIds.size < maxNativeTurnIds;
-      if (!(validId && hasHistoryRoom)) {
-        if (!replayed) this.revoke();
-        return undefined;
-      }
-      if (replayed) this.nativeTurnIds.set(turnId, "replay");
-    }
-    // Replays can introduce IDs without interacting with pending input.
-    if (replayed) return undefined;
-    this.nativeTurnIds.set(turnId, "live");
-    return prior ?? "new";
-  }
-
   revoke = (): void => {
     this.track = false;
     this.draft = undefined;
-    this.nativeTurnIds.clear();
+    this.history.clear();
   };
 }

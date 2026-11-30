@@ -5,14 +5,14 @@
  * starts a new turn, not guidance for the turn that ended, so its `Stop` must not be held.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { claudeLastComposerClearance } from "../../src/claude/composer/last.ts";
 import { type ElwoodActivityEvent, type ElwoodWarningEvent, startClaude } from "../../src/index.ts";
 import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
 
 const options = { skip: skipIf(skipReason("claude"), skipTurns), timeout: 240_000 };
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test(
   "C-HOOK-24 C-API-71 real Claude keeps later tracking after a send made during a user Stop hook",
@@ -20,7 +20,18 @@ test(
   async () => {
     const project = makeProject("claude");
     mkdirSync(join(project.cwd, ".claude"), { recursive: true });
-    const stopHook = [{ hooks: [{ type: "command", command: "sleep 4", timeout: 60 }] }];
+    const donePath = join(project.cwd, ".elwood-user-stop-done");
+    const stopHook = [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: "sleep 4 && echo done >> .elwood-user-stop-done",
+            timeout: 60,
+          },
+        ],
+      },
+    ];
     writeFileSync(
       join(project.cwd, ".claude", "settings.json"),
       JSON.stringify({ hooks: { Stop: stopHook } }),
@@ -60,7 +71,16 @@ test(
       await waitFor(readyAt(1), "ready after the first Stop", 90_000);
       await session.sendMessage(queued, { sendId: "two" });
       await waitFor(readyAt(2), "ready after the second Stop", 120_000);
-      await sleep(5_000); // Let the second 4-second Stop hook finish before the fresh send.
+      await waitFor(
+        () =>
+          existsSync(donePath) &&
+          readFileSync(donePath, "utf8").trimEnd().split("\n").length === 2 &&
+          claudeLastComposerClearance(session.terminal.snapshot().text)
+            ? true
+            : undefined,
+        "the second user Stop hook to finish and the idle composer to return",
+        20_000,
+      );
       assert.equal(submitIds.length, 2, "one submit per send");
       assert.equal(submitIds[1], submitIds[0], "the second send reuses the first turn's prompt ID");
       assert.equal(stops, 2, "each send runs its own turn");
@@ -71,7 +91,11 @@ test(
       assert.deepEqual(held, [], "the second send started a new turn, so no Stop was held");
       assert.deepEqual(warnings, []);
       assert.equal(messages.find((message) => message.text === first)?.sendId, "one");
-      assert.equal(messages.find((message) => message.text === queued)?.sendId, undefined);
+      const queuedActivity = messages.find((message) => message.text === queued);
+      assert.ok(queuedActivity, "the queued submit emits its native user message");
+      assert.equal(queuedActivity.source, "hook");
+      assert.equal(queuedActivity.turnId, submitIds[0]);
+      assert.equal(queuedActivity.sendId, undefined);
       await session.sendMessage(later, { sendId: "three" });
       const fresh = await waitFor(
         () => messages.find((message) => message.text === later),
