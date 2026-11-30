@@ -3,7 +3,7 @@
  * model and restores it after a `setModel` the way Codex 0.172 reads that file. Implements
  * PRD §5.3 `isDefault` and `setModel` restore, C-API-23 and C-CODEX-14.
  *
- * The config sets the default model in a triple-quoted string, after instructions whose
+ * The config sets the default model in a continued basic string, after instructions whose
  * multiline string holds a Markdown link line that opens with `[`. That line is text, not a
  * table header, so the model is still a root key.
  */
@@ -12,40 +12,47 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import type { CodexSessionApi, ElwoodWarningEvent } from "../../src/index.ts";
-import { defaultIds, drawnCodexDefault } from "./codex-default.ts";
-import { nativeCodexTarget } from "./codex-picker-oracle.ts";
+import { defaultIds } from "./codex-default.ts";
+import { loopbackCodexProvider, loopbackPickerCatalog } from "./codex-loopback-provider.ts";
 import { startReadyCodex } from "./codex-ready.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
-import {
-  codexAuthMissing,
-  makeProject,
-  sandboxedCodexHome,
-  skipIf,
-  skipReason,
-} from "./helpers.ts";
+import { skipIf, skipReason } from "./helpers.ts";
 
-// Launch, readiness, three picker listings and one switch.
-const testTimeoutMs = 150_000;
+const catalog = loopbackPickerCatalog([
+  { slug: "gpt-6-astra", display_name: "GPT-6-Astra", description: "Initial model" },
+  { slug: "gpt-6-luna", display_name: "GPT-6-Luna", description: "Configured default" },
+  { slug: "gpt-6-sol", display_name: "GPT-6-Sol", description: "Switch target" },
+]);
 
-/** Instructions and a default model in multiline-string forms, ahead of Codex's own config. */
-function withStringDefaults(configPath: string, modelId: string): string {
-  const config = [
-    "developer_instructions = '''",
-    "[The setup guide](https://example.com/setup) comes first.",
-    "'''",
-    `model = '''${modelId}'''`,
-    readFileSync(configPath, "utf8"),
-  ].join("\n");
+/** Installs multiline instructions and a continued model ID in the live config. */
+function withStringDefaults(configPath: string): string {
+  const previous = readFileSync(configPath, "utf8");
+  const config = previous.replace(
+    /^model = "gpt-6-astra"$/m,
+    [
+      "developer_instructions = '''",
+      "[The setup guide](https://example.com/setup) comes first.",
+      "'''",
+      'model = """gpt-6-\\',
+      '  luna"""',
+    ].join("\n"),
+  );
+  if (config === previous) throw new Error("Could not replace the starting model in the fixture.");
   writeFileSync(configPath, config);
   return config;
 }
 
 test("C-API-23 C-CODEX-14 real Codex reads and restores a default model set among multiline strings", {
-  skip: skipIf(skipReason("codex"), codexAuthMissing()),
-  timeout: testTimeoutMs,
-}, async () => {
-  const project = makeProject("codex");
-  const sandbox = sandboxedCodexHome(project, 'model_reasoning_effort = "medium"\n');
+  skip: skipIf(skipReason("codex")),
+  timeout: 150_000,
+}, async (t) => {
+  const { project, sandbox } = await loopbackCodexProvider(
+    t,
+    (_request, response) => {
+      response.writeHead(404).end();
+    },
+    { catalog, login: false },
+  );
   const launches = codexLaunches();
   const started: CodexSessionApi[] = [];
   await runCodexTest({ sessions: () => started, sandbox, launches }, async () => {
@@ -55,27 +62,23 @@ test("C-API-23 C-CODEX-14 real Codex reads and restores a default model set amon
     });
     const warnings: ElwoodWarningEvent[] = [];
     session.on("warning", (warning) => warnings.push(warning));
-    const models = await session.listModels();
-    const target = await nativeCodexTarget(session, models);
-    // The config names no model yet, so a default here is one Codex drew (none on 0.164).
-    const drawn = drawnCodexDefault(models);
-    const configured = models.find(
-      (model) => !model.isCurrent && model.id !== drawn && model.id !== target.id,
-    );
-    assert.ok(configured?.id, "a different configured default is listed");
-    const config = withStringDefaults(sandbox.configPath, configured.id);
-    // A marker Codex draws outranks the config, so only the markerless layout (0.164 and
-    // later) proves the triple-quoted read here; the restore below is proven either way.
-    assert.deepEqual(defaultIds(await session.listModels()), [drawn ?? configured.id]);
-    await session.setModel(target.id);
+    const config = withStringDefaults(sandbox.configPath);
+    const listed = await session.listModels();
+    assert.equal(listed.find((model) => model.isCurrent)?.id, "gpt-6-astra");
+    assert.deepEqual(defaultIds(listed), ["gpt-6-luna"]);
+    await session.setModel("gpt-6-sol");
     const after = await session.listModels();
-    assert.equal(after.find((model) => model.isCurrent)?.id, target.id, "session keeps the switch");
+    assert.equal(
+      after.find((model) => model.isCurrent)?.id,
+      "gpt-6-sol",
+      "session keeps the switch",
+    );
     assert.deepEqual(
       warnings.map(({ code }) => code),
       [],
       "the restore reports nothing",
     );
     assert.equal(readFileSync(sandbox.configPath, "utf8"), config, "setModel restored the file");
-    assert.deepEqual(defaultIds(after), [drawn ?? configured.id], "the default is unchanged");
+    assert.deepEqual(defaultIds(after), ["gpt-6-luna"], "the configured default is unchanged");
   });
 });

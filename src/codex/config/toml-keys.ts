@@ -110,7 +110,11 @@ function stringOpening(line: string, at: number): string | undefined {
 function closingIndex(text: string, from: number, delimiter: string): number {
   for (let at = from; at < text.length; at += 1) {
     if (delimiter.startsWith('"') && text[at] === "\\") at += 1;
-    else if (text.startsWith(delimiter, at)) return at;
+    else if (text.startsWith(delimiter, at)) {
+      // One or two quotes may appear immediately inside a multiline delimiter.
+      if (delimiter.length !== 3 || text[at + 3] !== delimiter[0]) return at;
+      return text[at + 4] === delimiter[0] ? at + 2 : at + 1;
+    }
   }
   return -1;
 }

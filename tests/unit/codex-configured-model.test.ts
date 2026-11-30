@@ -118,6 +118,19 @@ describe("Codex configured default model", () => {
     expect(configuredCodexModel(path)).toBe("gpt-6.1-sol");
   });
 
+  test.each([
+    ['model = """gpt-6.1-sol""""', 'gpt-6.1-sol"'],
+    ["model = '''gpt-6.1-sol'''''", "gpt-6.1-sol''"],
+  ])("C-API-23 retains quotes at the end of %s", (model, expected) => {
+    expect(configuredCodexModel(tempCodexHome(model))).toBe(expected);
+  });
+
+  test("C-API-23 an escaped backslash does not join a following line", () => {
+    const value = ["gpt-6.1-\\\\", "sol"].join("\n");
+    const path = tempCodexHome(`model = """${value}"""`);
+    expect(configuredCodexModel(path)).toBe(value);
+  });
+
   test("C-API-23 falls back to the root model when the selected profile sets none", () => {
     const path = tempCodexHome(
       'model = "gpt-6.1-sol"\nprofile = "fast"\n\n[profiles.fast]\nmodel_reasoning_effort = "low"\n[profiles.deep]\nmodel = "gpt-6-astra"\n',
