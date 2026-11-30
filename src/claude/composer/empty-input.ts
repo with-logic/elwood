@@ -1,5 +1,5 @@
 /** Observe native empty Claude input without requiring an idle turn (PRD §5.3, C-API-56). */
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { loginRenewalNotice } from "../login/notice.ts";
 import { claudeNamedBorder } from "./border.ts";
 import { readClaudeInputCursor } from "./cursor.ts";
@@ -17,7 +17,25 @@ const rule = /^[─━]{3,}\s*$/;
 export function claudeEmptyInputFrame(terminal: ElwoodTerminal) {
   const frame = readClaudeInputCursor(terminal)?.frame;
   if (!frame) return undefined;
-  return claudeEmptyInputRows(frame.lines, frame.cursorY) ? frame : undefined;
+  return claudeEmptyInputRows(frame.lines, frame.cursorY) || claudeFooterlessInput(frame)
+    ? frame
+    : undefined;
+}
+
+/** With a verified input cursor, the last visible row can prove the short composer. */
+export function claudeFooterlessInput(frame: TerminalSnapshot): boolean {
+  const { cols, rows, cursorY, lines } = frame;
+  if (rows > 9 || cursorY < 1 || cursorY + 2 !== rows) return false;
+  const top = lines[cursorY - 1]!;
+  const composer = lines[cursorY]!;
+  const bottom = lines[cursorY + 1]!;
+  return (
+    ((top.length === cols && rule.test(top)) || claudeNamedBorder.test(top)) &&
+    composer.startsWith("❯") &&
+    claudeComposerRow.test(composer) &&
+    bottom.length === cols &&
+    rule.test(bottom)
+  );
 }
 
 /**

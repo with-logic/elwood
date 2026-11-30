@@ -1,6 +1,6 @@
 /**
  * A real bypass-permissions Claude session whose version banner has scrolled away still
- * reads as Claude's own idle composer, by its permission-mode footer alone.
+ * reads as Claude's own idle composer, with its permission footer or both visible rules.
  * Implements C-TRUST-01, C-API-55 and C-API-56.
  *
  * Check Elwood's composer predicates on the rendered footer and live cursor after closing
@@ -91,6 +91,27 @@ test("C-TRUST-01 C-API-55 a bannerless bypass-permissions composer is recognized
       "live picker clearance on the bannerless composer",
       10_000,
     );
+    for (const rows of [9, 8]) {
+      await live.resize({ cols: 100, rows });
+      const current = await waitFor(
+        () => {
+          const text = screen();
+          const lower = text.split("\n").at(-1);
+          return !(banner.test(text) || bypassFooter.test(text)) && lower === "─".repeat(100)
+            ? text
+            : undefined;
+        },
+        `bannerless footerless composer at ${rows} rows`,
+        10_000,
+      );
+      await live.terminal.settled();
+      assert.equal(liveClaudeIdleComposer(() => live.terminal)(current), true);
+      assert.equal(
+        liveClaudeClearance(() => live.terminal, claudeModelPicker.isClear)(current),
+        true,
+      );
+      assert.ok(claudeEmptyInputFrame(live.terminal), "empty input at the viewport's lower edge");
+    }
     await live.resize({ cols: 100, rows: 12 });
     const models = await live.listModels({ timeoutMs: 30_000 });
     assert.ok(models.length >= 1, "listModels runs after the hand-opened picker");

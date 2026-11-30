@@ -3314,6 +3314,11 @@ the first `/model` result can fit beside the welcome banner and permission foote
 Shrinking to ten rows after that command reveals the bannerless footed composer.
 The earlier `❯ /model` echo remains visible, so the e2e checks the last composer
 and its live input cursor.
+At nine and eight rows after the picker closes, 2.1.332 can retain the echo and
+both composer rules while omitting the banner and permission footer. The
+hardware cursor stays at column two. The full-width lower rule occupies the
+last visible row. At seven rows the same sequence can clip the lower rule too,
+leaving insufficient evidence for clearance.
 C-TRUST-01, C-API-55, C-API-56.
 
 Narrow terminal widths are not covered. Below roughly 64 to 90 columns, depending on the
