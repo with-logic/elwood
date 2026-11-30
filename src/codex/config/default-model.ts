@@ -7,9 +7,17 @@
 import { elwoodError, errnoCode } from "../../core/errors.ts";
 import type { AgentModelOption } from "../../core/models/rows.ts";
 import { withCodexConfigLock } from "./lock.ts";
+import { configuredCodexFileString } from "./profile.ts";
 import { readBoundedTextFile } from "./read.ts";
 import { withCodexServiceTiers } from "./service-tiers.ts";
 import { configuredCodexString } from "./toml-keys.ts";
+
+export type CodexModelConfig = {
+  /** The launch-reported config.toml path, fixed once it can be read (C-CODEX-24). */
+  readonly resolveConfigPath: (signal: AbortSignal) => Promise<string>;
+  /** The selected profile when this launch supports the file-profile layout. */
+  readonly fileProfile?: string | undefined;
+};
 
 /**
  * Marks the configured default once per listing, under the lock for the session's config. A
@@ -22,11 +30,11 @@ import { configuredCodexString } from "./toml-keys.ts";
 export async function enrichCodexModels(
   options: readonly AgentModelOption[],
   signal: AbortSignal,
-  resolveConfigPath: (signal: AbortSignal) => Promise<string>,
+  { resolveConfigPath, fileProfile }: CodexModelConfig,
 ): Promise<readonly AgentModelOption[]> {
   // Resolved first: a report that cannot be read rejects without waiting for the lock.
   const path = await resolveConfigPath(signal);
-  const mark = async () => markCodexDefault(options, configuredCodexModel(path));
+  const mark = async () => markCodexDefault(options, configuredCodexModel(path, fileProfile));
   const marked = await withCodexConfigLock(path, mark, {
     signal,
     error: () => signal.reason,
@@ -46,12 +54,10 @@ export function markCodexDefault(
   );
 }
 
-/**
- * The model a plain `codex` launch with the config at `path` runs: the `model` of the profile
- * the root `profile` key selects, else the root `model` key. Undefined when the config names no
- * model and Codex falls back to its built-in default.
- */
-export function configuredCodexModel(path: string): string | undefined {
+/** A selected modern profile layers its model over config.toml's root model. */
+export function configuredCodexModel(path: string, fileProfile?: string): string | undefined {
+  if (fileProfile !== undefined)
+    return configuredCodexFileString(path, fileProfile, "model", readConfig)?.text;
   const text = readConfig(path);
   return text === undefined ? undefined : configuredCodexString(text, "model");
 }

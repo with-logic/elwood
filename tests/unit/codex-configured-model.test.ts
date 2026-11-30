@@ -3,7 +3,8 @@
  * Covers PRD §5.3 `isDefault` and C-API-23.
  */
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { configuredCodexModel } from "../../src/codex/config/default-model.ts";
 import { tripleQuotedModels, valueTextAhead } from "./codex-config-strings.ts";
@@ -156,6 +157,28 @@ describe("Codex configured default model", () => {
       'model = "gpt-6.1-sol"\nprofile = "fast"\n\n[profiles.fast]\nmodel = """\ngpt-6-luna"""\n',
     );
     expect(configuredCodexModel(path)).toBe("gpt-6-luna");
+  });
+
+  test("C-API-23 a selected file profile needs a root model to override config.toml", () => {
+    const path = tempCodexHome('model = "gpt-6.1-sol"\n');
+    writeFileSync(
+      join(dirname(path), "fast.config.toml"),
+      '[profiles.fast]\nmodel = "gpt-6-luna"\n',
+    );
+    expect(configuredCodexModel(path, "fast")).toBe("gpt-6.1-sol");
+    expect(configuredCodexModel(path, "../fast")).toBeUndefined();
+  });
+
+  test("C-API-23 an unreadable selected profile identifies the profile file", () => {
+    const path = tempCodexHome('model = "gpt-6.1-sol"\n');
+    const profilePath = join(dirname(path), "fast.config.toml");
+    mkdirSync(profilePath);
+    expect(() => configuredCodexModel(path, "fast")).toThrow(
+      expect.objectContaining({
+        code: "model_automation_failed",
+        details: { path: profilePath, code: "EISDIR" },
+      }),
+    );
   });
 
   test("C-API-23 falls back to the root model when the selected profile is missing", () => {

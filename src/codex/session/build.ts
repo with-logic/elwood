@@ -74,7 +74,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     await cleanupStartupResources({ bridge });
     throw error;
   });
-  const { pty, resolveConfigPath, reportedCodexHome } = launched;
+  const { pty, modelConfig, reportedCodexHome } = launched;
   const startupOutput = createStartupBuffer({ source: pty, directory: options.launchDirectory });
   const autotrust = options.autotrust ?? false;
   const clearance = liveCodexClearance(() => terminal);
@@ -155,7 +155,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     terminalReplay,
     transcriptWatcher,
     loopDefinitions,
-    resolveConfigPath,
+    modelConfig,
     dialogs,
   );
   bindCodexQuotaStats(session, emitter);

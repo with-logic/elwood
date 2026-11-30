@@ -42,7 +42,7 @@ test("C-SPEED-02 public model-list decorator reads this session's catalog and pr
     const result = await enrichCodexModels(
       [row, { ...row, id: "unmatched" }],
       new AbortController().signal,
-      async () => config,
+      { resolveConfigPath: async () => config },
     );
     expect(result[0]).toMatchObject({
       codexServiceTiers: { fetchedAt: fetched_at, values: ["default", "fast", "ultrafast"] },

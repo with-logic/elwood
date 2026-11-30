@@ -17,7 +17,7 @@ import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexTurnIdentity } from "../accepted-turn.ts";
-import { enrichCodexModels } from "../config/default-model.ts";
+import { type CodexModelConfig, enrichCodexModels } from "../config/default-model.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
@@ -49,7 +49,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
   protected readonly picker: ModelPickerSpec = {
     ...codexModelPicker,
     isClear: liveCodexClearance(() => this.terminal),
-    enrichOptions: (options, signal) => enrichCodexModels(options, signal, this.resolveConfigPath),
+    enrichOptions: (options, signal) => enrichCodexModels(options, signal, this.modelConfig),
   };
   private readonly bridge: CodexHookBridge;
   private readonly emitter: TypedEmitter<CodexEventMap>;
@@ -58,7 +58,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
   private onInitialReady: (() => void) | undefined;
   private hookReadyObservation: HookObservation | undefined;
   private readonly cliExit = new PtyExitLatch(this.pty);
-  private readonly resolveConfigPath: (signal: AbortSignal) => Promise<string>;
+  private readonly modelConfig: CodexModelConfig;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
   constructor(
@@ -72,7 +72,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
     terminalReplay: TerminalReplayBuffer,
     transcriptWatcher: CodexTranscriptWatcher | undefined,
     loopDefinitions: readonly PersistedLoopDefinition[],
-    resolveConfigPath: (signal: AbortSignal) => Promise<string>,
+    modelConfig: CodexModelConfig,
     dialogs: CodexSessionDialogs,
   ) {
     super(
@@ -98,7 +98,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
       runtime.stateOwnership,
     );
     this.turnCommit = new CodexTurnCommit(() => transcriptWatcher?.poll(), this.cliExit, this);
-    this.resolveConfigPath = resolveConfigPath;
+    this.modelConfig = modelConfig;
     this.dialogs = dialogs;
     emitter.on("codex:transcript", ({ item }) => confirmCodexRejection(this, item));
     emitter.on("codex:transcript", (event) => this.turnCommit.observe(event.item));
@@ -117,7 +117,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
     // Reserve the queue slot first so later sends use the new model.
     const session = {
       elwoodSessionId: this.elwoodSessionId,
-      resolveConfigPath: this.resolveConfigPath,
+      resolveConfigPath: this.modelConfig.resolveConfigPath,
       waitForCliExit: () => this.waitForCliExit(),
       emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => this.emitWarnings(warnings),
     };

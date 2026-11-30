@@ -4367,6 +4367,15 @@ spellings and gives `reasoningEffort` precedence. With neither on a fresh launch
 reads the profile file’s root key or `config.toml` (C-API-28). A failed file read or
 home-report resolution adds one `codex_effort_config_unreadable` warning.
 
+**Profile model defaults.** Codex 0.134.0 moved the native `--profile` flag
+to the layered `<name>.config.toml` layout. A private, unauthenticated
+`--profile fast mcp list --json` probe on 0.171.0 and 0.172.0 saw an MCP
+entry defined only in the file profile, and both rejected a matching legacy
+table. Elwood reads the selected file profile's root model before the base
+config's root model for `listModels()`. A session's explicit model override can
+still make a different picker row current (C-API-23).
+[Codex 0.134.0 release notes](https://github.com/openai/codex/releases/tag/rust-v0.134.0).
+
 **Every requested effort but `none` gets a label once configured.** On `gpt-6-luna`, which
 lists `low` to `max`: `minimal`, `xhigh` and `max` read as themselves, and `ultra`, which it
 does not list, read `medium`, the model's default effort. A resumed thread, with no effort

@@ -74,11 +74,11 @@ describe("Codex configured default under the config lock", () => {
       },
     });
     let settled = false;
-    const listing = enrichCodexModels(rows, new AbortController().signal, async () => path).finally(
-      () => {
-        settled = true;
-      },
-    );
+    const listing = enrichCodexModels(rows, new AbortController().signal, {
+      resolveConfigPath: async () => path,
+    }).finally(() => {
+      settled = true;
+    });
     try {
       await setImmediate();
       expect(readFileSync(path, "utf8")).toBe('model = "gpt-6-luna"\n');
@@ -105,7 +105,9 @@ describe("Codex configured default under the config lock", () => {
     });
     try {
       const deadline = new AbortController();
-      const listing = enrichCodexModels(rows, deadline.signal, async () => path);
+      const listing = enrichCodexModels(rows, deadline.signal, {
+        resolveConfigPath: async () => path,
+      });
       deadline.abort(new Error("Timed out waiting for model picker operation."));
       await expect(listing).rejects.toThrow("Timed out waiting for model picker operation.");
     } finally {

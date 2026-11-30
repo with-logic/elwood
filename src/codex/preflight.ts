@@ -32,6 +32,8 @@ import {
 // Re-exported for existing importers; the implementation lives in core/versions.ts.
 
 export const minimumCodexVersion = "0.124.0";
+/** 0.134 switched the native --profile flag from legacy tables to profile files. */
+const codexProfileFileVersion = "0.134.0";
 export type CodexCliCapabilities = { readonly supportsHookTrustBypass: boolean };
 export type CodexPreflightWarning = DistributiveOmit<
   Extract<ElwoodWarningEvent, { readonly code: "version_unparseable" | "agent_update_failed" }>,
@@ -130,6 +132,18 @@ async function readCodexVersion(directory: ProbeDirectory): Promise<CommandResul
     );
   }
   return result;
+}
+
+/** Reuse the launch's version probe to distinguish the supported profile layouts. */
+export async function codexFileProfile(
+  profile: string | undefined,
+  directory: ProbeDirectory,
+): Promise<string | undefined> {
+  if (!profile) return undefined;
+  const version = parseVersion((await readCodexVersion(directory)).stdout);
+  return version !== null && compareVersions(version, codexProfileFileVersion) >= 0
+    ? profile
+    : undefined;
 }
 
 export function detectCodexCliCapabilities(

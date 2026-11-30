@@ -5,7 +5,7 @@
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
 import { useCodexHome } from "../helpers/codex-home.ts";
@@ -28,11 +28,16 @@ afterEach(() => {
 const laterConfigText = 'model = "gpt-5.4"\n\n[hooks]\n';
 
 /** Launches under `<cwd>/codex-home` (configured `gpt-5.5`), then repoints `CODEX_HOME`. */
-async function startThenRepoint() {
+async function startThenRepoint(
+  options: { readonly profile?: string; readonly version?: string } = {},
+) {
   const cwd = tempDir();
   const launchConfig = sandboxCodexHome(cwd);
-  installFakes();
-  const session = await startCodex({ cwd });
+  const { profile, version } = options;
+  if (profile !== undefined)
+    writeFileSync(join(dirname(launchConfig), "fast.config.toml"), 'model = "gpt-5.4"\n');
+  installFakes(version === undefined ? {} : { version });
+  const session = await startCodex({ cwd, ...(profile === undefined ? {} : { profile }) });
   const warnings: unknown[] = [];
   session.on("warning", (event) => warnings.push(event));
   await becomeReady(session.elwoodSessionId, cwd);
@@ -43,15 +48,30 @@ async function startThenRepoint() {
   return { session, launchConfig, laterConfig, warnings };
 }
 
-test("C-API-23 listModels reads the default from the config fixed at launch", async () => {
-  const { session } = await startThenRepoint();
+test.each([
+  [undefined, undefined, "gpt-5.5"],
+  ["fast", "0.172.0", "gpt-5.4"],
+  ["fast", "0.134.0", "gpt-5.4"],
+  ["fast", "0.133.0", "gpt-5.5"],
+  ["fast", "unparseable", "gpt-5.5"],
+  ["missing", "0.172.0", "gpt-5.5"],
+])("C-API-23 listModels reads the launch config for profile %s on version %s", async (profile, version, defaultId) => {
+  const { session } = await startThenRepoint({
+    ...(profile === undefined ? {} : { profile }),
+    ...(version === undefined ? {} : { version }),
+  });
   const listing = session.listModels({ timeoutMs: 30_000 });
   await expect.poll(() => ptys[0]!.writes.join("").includes("/model\r")).toBe(true);
   ptys[0]!.emitData(asScreen(codexPickerCurrentMarkerOnly));
   await expect.poll(() => ptys[0]!.writes.includes("\u001b")).toBe(true);
   ptys[0]!.emitData(asScreen("› "));
-  const defaults = (await listing).filter((option) => option.isDefault).map((option) => option.id);
-  expect(defaults).toEqual(["gpt-5.5"]);
+  const models = await listing;
+  expect(models.filter((option) => option.isDefault).map((option) => option.id)).toEqual([
+    defaultId,
+  ]);
+  expect(models.filter((option) => option.isCurrent).map((option) => option.id)).toEqual([
+    "gpt-5.5",
+  ]);
 });
 
 test("C-CODEX-14 setModel restores the config fixed at launch, not the current env's", async () => {

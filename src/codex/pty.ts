@@ -16,6 +16,7 @@ import { loginShellCommand, userShell } from "../runtime/shell.ts";
 import type { SessionRuntime } from "../state/runtime-paths.ts";
 import type { SessionRecord } from "../state/store.ts";
 import { buildCodexShellCommand } from "./command.ts";
+import type { CodexModelConfig } from "./config/default-model.ts";
 import {
   codexHomeReported,
   reportCodexHomeCommand,
@@ -39,11 +40,7 @@ export type CodexLaunchOptions = StartCodexOptions & {
 export type CodexLaunch = {
   readonly pty: PtyProcess;
   readonly trustEvidence: CodexLaunchTrustEvidence | undefined;
-  /**
-   * The config.toml of the `CODEX_HOME` the launched Codex runs with, from the launch shell's
-   * report: waited for until `signal` aborts, then kept (C-CODEX-24).
-   */
-  readonly resolveConfigPath: (signal: AbortSignal) => Promise<string>;
+  readonly modelConfig: CodexModelConfig;
   /** That `CODEX_HOME` now, without waiting: undefined until the report can be read. */
   readonly reportedCodexHome: () => string | undefined;
 };
@@ -65,9 +62,11 @@ export async function spawnCodexPty(
   options: CodexLaunchOptions,
   beforeSpawn: () => void,
 ): Promise<CodexLaunch> {
-  const [capabilities, trustEvidence] = await Promise.all([
-    preflight.detectCodexCliCapabilities({ ...options.launchDirectory, env: options.env }),
+  const probeDirectory = { ...options.launchDirectory, env: options.env };
+  const [capabilities, trustEvidence, fileProfile] = await Promise.all([
+    preflight.detectCodexCliCapabilities(probeDirectory),
     captureStartupTrustEvidence(options.launchDirectory),
+    preflight.codexFileProfile(options.profile, probeDirectory),
   ]);
   const reportPath = codexHomeReportPath(runtime);
   const launch = buildCodexShellCommand(
@@ -103,8 +102,11 @@ export async function spawnCodexPty(
   return {
     pty,
     trustEvidence,
-    resolveConfigPath: async (signal) =>
-      (resolvedConfigPath ??= await reportedCodexConfigPath(reportPath, signal)),
+    modelConfig: {
+      fileProfile,
+      resolveConfigPath: async (signal) =>
+        (resolvedConfigPath ??= await reportedCodexConfigPath(reportPath, signal)),
+    },
     reportedCodexHome: () => reportedCodexHomeNow(reportPath),
   };
 }
