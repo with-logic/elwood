@@ -71,16 +71,23 @@ export function readRenderedFrame(
       : undefined,
   );
   if (trustBlock === undefined || reading.facts.blocking_prompt_visible) return reading;
-  return withBlockingRule(reading, `${observers.agent}-${trustBlock}-prompt`);
+  return withBlockingRules(reading, [`${observers.agent}-${trustBlock}-prompt`]);
 }
 
-/** A reading that a hold Elwood owns makes blocking, under that hold's rule id. */
-export function withBlockingRule(reading: ScreenFactReading, id: string): ScreenFactReading {
+/** A reading made blocking under the given attention rules. */
+export function withBlockingRules(
+  reading: ScreenFactReading,
+  ruleIds: readonly string[],
+): ScreenFactReading {
   return {
     facts: { ...reading.facts, blocking_prompt_visible: true },
     matched: [
       ...reading.matched,
-      { id, fact: "blocking_prompt_visible" as const, region: "screen" as const },
+      ...ruleIds.map((id) => ({
+        id,
+        fact: "blocking_prompt_visible" as const,
+        region: "screen" as const,
+      })),
     ],
   };
 }

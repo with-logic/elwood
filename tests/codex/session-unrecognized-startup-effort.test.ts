@@ -12,6 +12,7 @@ test("C-ATTN-11 the default footer cannot clear an existing startup block", asyn
   const queued = session.sendMessage("after configuration");
   void queued.catch(() => undefined);
   try {
+    // The startup warning gate opens on a real timer before this test takes over the clock.
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     vi.useFakeTimers();
     const ready = session.waitForStatus((status) => status === "ready");

@@ -8,7 +8,7 @@ import {
   observeRenderedReading,
   type RenderedObservers,
   readRenderedFrame,
-  withBlockingRule,
+  withBlockingRules,
 } from "../../core/rendered-observers.ts";
 import type { RenderedFrame, ScreenFacts } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
@@ -82,7 +82,12 @@ export function createSessionFrameObserver(
       readiness.unrecognizedStartup.blocking() && !rendered.facts.blocking_prompt_visible;
     const reading = attentionClearance(
       showStartupBlock
-        ? withBlockingRule(rendered, `${observers.agent}-unrecognized-startup`)
+        ? withBlockingRules(
+            rendered,
+            readiness.unrecognizedStartup.framePending()
+              ? ruleIds
+              : [`${observers.agent}-unrecognized-startup`],
+          )
         : rendered,
       current.text,
       state.inputBlocking,
