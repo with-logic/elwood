@@ -100,7 +100,7 @@ export class CodexStartupPromptResponder {
     readFrame?: () => string,
     writeAutomation: (input: string) => TrustWriteResult | Promise<AutomationWriteResult> = write,
     readTrustFrame?: () => string | undefined,
-    evidence: TrustFrameEvidence = {},
+    evidence: TrustFrameEvidence & { readonly printed?: boolean } = {},
   ): CodexStartupPromptResult {
     const outcomes: SettledCodexStartupOutcome[] = [];
     if (this.lifetime.signal.aborted) return { warnings: [], outcomes };
@@ -119,7 +119,7 @@ export class CodexStartupPromptResponder {
       this.updates.observeReread(screenText);
       return { warnings: [], outcomes };
     }
-    const update = this.updates.observe(screenText, writeAutomation, readFrame);
+    const update = this.updates.observe(screenText, writeAutomation, readFrame, evidence.printed);
     if (update.outcome) outcomes.push(update.outcome);
     return {
       warnings: this.newWarnings(screenText),

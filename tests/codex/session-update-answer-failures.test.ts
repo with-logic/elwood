@@ -8,7 +8,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { resetFakes } from "./helpers.ts";
-import { choice, down, listedOnFakeTimers, outcome } from "./update-answer-fixture.ts";
+import {
+  answerFailed,
+  choice,
+  down,
+  listedOnFakeTimers,
+  outcome,
+} from "./update-answer-fixture.ts";
 import {
   closing,
   firstListed,
@@ -28,7 +34,7 @@ test("C-ATTN-13 a deadline before the key is a frame failure, and Elwood's skip 
   await closing(session, async () => {
     const answered = answer("Skip", { timeoutMs: 100 });
     await vi.advanceTimersByTimeAsync(100);
-    expect(await answered).toBe("frame");
+    expect(await answered).toEqual(answerFailed("frame"));
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs + 5_000);
     expect(pty.writes).toEqual([down]);
     expect(await session.listDialogs()).toEqual([request]);
@@ -44,7 +50,7 @@ test.each([
   await closing(session, async () => {
     const answered = answer("Skip", options);
     await vi.advanceTimersByTimeAsync(ms);
-    expect(await answered).toBe("native_acceptance");
+    expect(await answered).toEqual(answerFailed("native_acceptance"));
     expect(pty.writes).toEqual([down, "2"]);
     expect(await session.listDialogs()).toEqual([request]);
   });
@@ -56,7 +62,7 @@ test("C-ATTN-13 a different offer before the key is a frame failure", async () =
     const answered = answer("Skip");
     await paintOffer(newerOffer);
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
-    expect(await answered).toBe("frame");
+    expect(await answered).toEqual(answerFailed("frame"));
     expect(pty.writes).toEqual([down]);
   });
 });
@@ -69,7 +75,7 @@ test("C-ATTN-13 a key write that fails is a terminal write failure", async () =>
     });
     const answered = answer("Skip");
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
-    expect(await answered).toBe("terminal_write");
+    expect(await answered).toEqual(answerFailed("terminal_write"));
   });
 });
 
@@ -85,7 +91,7 @@ test("C-ATTN-13 after a failed answer, Elwood's skip does not resume on that app
     });
     const answered = outcome(session.answerDialog(request.id, choice(request, "Skip").id));
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
-    expect(await answered).toBe("terminal_write");
+    expect(await answered).toEqual(answerFailed("terminal_write"));
     write.mockRestore();
     // Codex draws the same offer again: the appearance is still the host's.
     await paintOffer();
@@ -127,7 +133,9 @@ test("C-ATTN-13 a choice the drawn offer no longer shows cannot be answered", as
     // Refused at once: no attempt waits out the first-key delay for a choice not drawn.
     const answered = answer("Skip until next version");
     await vi.advanceTimersByTimeAsync(0);
-    expect(await Promise.race([answered, Promise.resolve("pending")])).toBe("frame");
+    expect(await Promise.race([answered, Promise.resolve("pending")])).toEqual(
+      answerFailed("frame"),
+    );
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
     expect(pty.writes).toEqual([down]);
   });
@@ -140,7 +148,7 @@ test("C-ATTN-13 a frame that no longer draws the offer's choices cannot be answe
     pty.emitData(`\u001b[?2026h\u001b[2J\u001b[H${offer.split("\n").slice(0, 3).join("\r\n")}`);
     await vi.advanceTimersByTimeAsync(50);
     expect(await session.listDialogs()).toEqual([request]);
-    expect(await answer("Skip")).toBe("frame");
+    expect(await answer("Skip")).toEqual(answerFailed("frame"));
     expect(pty.writes).toEqual([down]);
   });
 });
@@ -156,7 +164,9 @@ test("C-ATTN-13 an offer whose choices cannot be read cannot be answered", async
     // Refused at once, not after the first-key delay finds no row it can type.
     const answered = answer("Skip");
     await vi.advanceTimersByTimeAsync(0);
-    expect(await Promise.race([answered, Promise.resolve("pending")])).toBe("frame");
+    expect(await Promise.race([answered, Promise.resolve("pending")])).toEqual(
+      answerFailed("frame"),
+    );
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
     expect(pty.writes).toEqual([down]);
   });

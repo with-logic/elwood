@@ -77,8 +77,8 @@ export const skippedComposer = codexTty(
 );
 
 /** A session on fake timers, so the skip's delays pass without waiting for them. */
-export async function openOnFakeTimers() {
-  const opened = await openCodex();
+export async function openOnFakeTimers(options?: Parameters<typeof openCodex>[0]) {
+  const opened = await openCodex(options);
   vi.useFakeTimers();
   const paint = async (frame: string) => {
     opened.pty.emitData(`\u001b[2J\u001b[H${frame}`);

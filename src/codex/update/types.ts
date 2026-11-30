@@ -2,7 +2,7 @@
  * What one bounded skip of a Codex update appearance needs and offers, whether Elwood
  * starts it or a host's answer does (PRD §5.5, §5.13; C-CODEX-12, C-CODEX-27, C-ATTN-13).
  */
-import type { AnswerFailureCategory } from "../../core/dialogs/trust-answer/io.ts";
+import type { AnswerFailureCategory } from "../../core/dialogs/answer-failure.ts";
 import type { AutomationWriteResult } from "../../core/startup/barrier.ts";
 import type { StartupWriteCompletion } from "../../core/startup/write.ts";
 import type { NumberedOption } from "../../core/terminal-options.ts";
@@ -69,9 +69,11 @@ export type CodexUpdateObservation = {
   readonly outcome: UpdateSkipOutcome | undefined;
 };
 
+export type CodexUpdateAnswerFailure = Exclude<AnswerFailureCategory, "busy" | "terminal_exit">;
+
 /** A host's answer: its one outcome, and how to end it before Codex takes the key. */
 export type CodexUpdateAnswerAttempt = {
-  readonly result: Promise<"answered" | AnswerFailureCategory>;
-  readonly cancel: (category: AnswerFailureCategory) => void;
+  readonly result: Promise<"answered" | CodexUpdateAnswerFailure>;
+  readonly cancel: (category: CodexUpdateAnswerFailure) => void;
   readonly keyWritten: () => boolean;
 };

@@ -5,13 +5,14 @@
  */
 import { randomUUID } from "node:crypto";
 import type { ElwoodUpdateDialogRequest } from "../../core/dialogs/types.ts";
+import type { NumberedOption } from "../../core/terminal-options.ts";
 import { updateDialogOptions, updateScreenBanner } from "./layout.ts";
 
 /** The first choice row and everything after it. */
 const choicesOnward = /^\s*[›>❯]?\s*\d+[.)]\s[\s\S]*/m;
 
 export type CodexUpdateOffer = Pick<ElwoodUpdateDialogRequest, "text" | "versions"> & {
-  readonly rows: readonly { readonly number: string; readonly label: string }[];
+  readonly rows: readonly Pick<NumberedOption, "number" | "label">[];
 };
 
 /** The numbered offer that produced the public request and its opaque choice IDs. */
@@ -36,6 +37,9 @@ export function readCodexUpdateOffer(frame: string): CodexUpdateOffer | undefine
     rows: options.map(({ number, label }) => ({ number, label })),
   };
 }
+
+/** Identity of the offered choices, excluding the native cursor selection. */
+export const codexUpdateOfferKey = (offer: CodexUpdateOffer): string => JSON.stringify(offer);
 
 export function createCodexUpdateDialogRequest(
   elwoodSessionId: string,

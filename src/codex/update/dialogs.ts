@@ -17,6 +17,7 @@ import type { CodexEventMap } from "../session/types.ts";
 import type { SettledCodexStartupOutcome } from "../startup-prompts.ts";
 import {
   type CodexUpdateOffer,
+  codexUpdateOfferKey,
   createCodexUpdateDialogRequest,
   type ListedCodexUpdate,
   readCodexUpdateOffer,
@@ -144,7 +145,7 @@ export class CodexUpdateDialogs {
     const frame = settledLiveSnapshot(terminal)?.text;
     if (frame === undefined) return; // an unsettled repaint keeps the request
     const offer = this.skip ? undefined : readCodexUpdateOffer(frame);
-    const key = offer && JSON.stringify(offer);
+    const key = offer && codexUpdateOfferKey(offer);
     if (key === this.current?.key) return;
     this.retire(closeReason(offer, frame));
     if (!(offer && key)) return;

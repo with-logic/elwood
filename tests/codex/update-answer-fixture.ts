@@ -3,18 +3,26 @@
  * answers", C-ATTN-13).
  */
 
+import type { AnswerFailureCategory } from "../../src/core/dialogs/answer-failure.ts";
 import type { CodexSessionApi, ElwoodDialogRequest } from "../../src/index.ts";
 import { firstListed, openOnFakeTimers, required } from "./update-dialog-fixture.ts";
 
 export const down = "\u001b[B";
 
-/** The answer's outcome: `answered`, or its failure category or error code. */
+/** The answer's outcome, retaining the public code and failure category. */
 export const outcome = (answer: Promise<void>) =>
   answer.then(
-    () => "answered",
-    (error: { code: string; details: { category?: string } }) =>
-      error.details.category ?? error.code,
+    () => "answered" as const,
+    (error: { code: string; details: { category?: string } }) => ({
+      code: error.code,
+      category: error.details.category,
+    }),
   );
+
+export const answerFailed = (category: AnswerFailureCategory) => ({
+  code: "dialog_answer_failed",
+  category,
+});
 
 export const choice = (request: ElwoodDialogRequest, label: string) =>
   required(

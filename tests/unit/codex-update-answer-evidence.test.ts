@@ -10,6 +10,7 @@ test("C-ATTN-13 a disappeared offer supplies no writer for the deferred same-off
   const physicalWrite = vi.fn();
   draw = {
     screenText: "the listed update offer",
+    paint: { hostKeyClaimed: false },
     readFrame: undefined,
     async writeAutomation(digit, guard) {
       // The first barrier's observation is now stale. While its completion is delivered,
@@ -36,6 +37,7 @@ test("C-ATTN-13 a settled replacement needs its own listed choice", async () => 
   const physicalWrite = vi.fn();
   const draw: DrawnUpdateOffer = {
     screenText: "a newer native offer",
+    paint: { hostKeyClaimed: false },
     readFrame: undefined,
     writeAutomation(digit, guard) {
       if (!guard(this.screenText)) return Promise.resolve("withheld" as const);

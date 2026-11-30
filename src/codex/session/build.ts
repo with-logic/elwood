@@ -125,7 +125,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   const terminal = attachPtyTerminal(
     options.initialSize ?? defaultTerminalSize,
     pty,
-    (data, rendered, freshPaint) => {
+    (data, rendered, freshPaint, printed) => {
       dialogs.trust.recordConfirmation();
       if (data !== undefined) terminalReplay.push(data);
       const { text } = readiness.observeStartupFrame(rendered, freshPaint);
@@ -134,7 +134,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
       const { closingSignal } = promptResponder;
       const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
       const trustRead = () => settledLiveSnapshot(rendered)?.text;
-      const paint = { drawn: freshPaint, resizeGeneration: repaintGeneration(rendered) };
+      const paint = { drawn: freshPaint, resizeGeneration: repaintGeneration(rendered), printed };
       const result = promptResponder.handle(frame.text, send, read, guard, trustRead, paint);
       warnGate.emitWarnings(result.warnings);
       emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);

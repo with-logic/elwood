@@ -14,7 +14,10 @@ export type CodexUpdateAnswerProof = {
 export type DrawnUpdateOffer = Pick<
   UpdateSkipRequest,
   "screenText" | "writeAutomation" | "readFrame"
->;
+> & {
+  /** Same token across control-only rereads of this printable native paint. */
+  readonly paint: { hostKeyClaimed: boolean };
+};
 
 /** Waits with the latest draw's writer if the same offer repaints before dispatch. */
 export function guardedHostUpdateAnswer(
@@ -32,7 +35,10 @@ export function guardedHostUpdateAnswer(
         }
         if (!proof.matchesOffer(frame)) return false;
         observeAgain = readDraw() !== draw;
-        return !observeAgain;
+        if (observeAgain || draw.paint.hostKeyClaimed) return false;
+        // Reserve at dispatch, even if the subsequent write cannot report fulfillment.
+        draw.paint.hostKeyClaimed = true;
+        return true;
       });
       if (!observeAgain) return result === "withheld" ? "withheld" : "written";
     }

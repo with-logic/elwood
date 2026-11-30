@@ -5,7 +5,7 @@ import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
 import { codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { resetFakes } from "./helpers.ts";
-import { down, listedOnFakeTimers, outcome } from "./update-answer-fixture.ts";
+import { answerFailed, down, listedOnFakeTimers, outcome } from "./update-answer-fixture.ts";
 import {
   closing,
   firstListed,
@@ -30,7 +30,7 @@ test("C-ATTN-13 an old request cannot skip a replacement drawn before synchroniz
     pty.emitData("\u001b[?2026l");
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs * 2);
     expect(pty.writes).toEqual([down]);
-    expect(await answered).toBe("frame");
+    expect(await answered).toEqual(answerFailed("frame"));
   });
 });
 
@@ -50,18 +50,42 @@ test("C-ATTN-13 a choice ID selects its original digit even if labels repeat", a
   });
 });
 
-test.each([
-  "host write",
-  "synchronized draw",
-] as const)("C-ATTN-13 a %s that leaves the text intact cannot authorize a pending key", async (change) => {
-  const { session, pty, answer } = await listedOnFakeTimers();
+type AnswerSession = Awaited<ReturnType<typeof listedOnFakeTimers>>;
+
+const evidenceChanges: readonly {
+  readonly name: string;
+  readonly run: (opening: AnswerSession) => Promise<void>;
+}[] = [
+  {
+    name: "host write",
+    async run({ session }) {
+      await Promise.all([
+        session.terminal.writeOutput("\u001b[?25l"),
+        vi.advanceTimersByTimeAsync(firstKeyDelayMs),
+      ]);
+    },
+  },
+  {
+    name: "synchronized draw",
+    async run({ pty }) {
+      pty.emitData("\u001b[?2026h");
+      await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
+    },
+  },
+];
+
+test.each(
+  evidenceChanges,
+)("C-ATTN-13 a $name that leaves the text intact cannot authorize a pending key", async ({
+  run,
+}) => {
+  const opened = await listedOnFakeTimers();
+  const { session, pty, answer } = opened;
   await closing(session, async () => {
     const answered = answer("Skip");
-    if (change === "synchronized draw") pty.emitData("\u001b[?2026h");
-    else void session.terminal.writeOutput("\u001b[?25l");
-    await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
+    await run(opened);
     expect(pty.writes).toEqual([down]);
-    expect(await answered).toBe("frame");
+    expect(await answered).toEqual(answerFailed("frame"));
   });
 });
 
@@ -106,7 +130,7 @@ test("C-ATTN-13 an overdue deadline vetoes the key even while its timer is waiti
       // Let the earlier first-key timer run before the overdue deadline timer.
       await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
       expect(pty.writes).toEqual([down]);
-      expect(await answered).toBe("frame");
+      expect(await answered).toEqual(answerFailed("frame"));
     } finally {
       clock.mockRestore();
     }
@@ -121,7 +145,7 @@ test("C-ATTN-13 a replacement after a key is a frame failure and receives no ret
     expect(pty.writes).toEqual([down, "2"]);
     await paintOffer(newerOffer);
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
-    expect(await answered).toBe("frame");
+    expect(await answered).toEqual(answerFailed("frame"));
     expect(pty.writes).toEqual([down, "2"]);
   });
 });
@@ -133,7 +157,7 @@ test("C-ATTN-13 changes to the listed offer text veto a pending key with the sam
     const withoutNotes = offer.split("\n").filter((line) => !line.includes("Release notes:"));
     await paintOffer(withoutNotes.join("\n"));
     await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
-    expect(await answered).toBe("frame");
+    expect(await answered).toEqual(answerFailed("frame"));
     expect(pty.writes).toEqual([down]);
   });
 });

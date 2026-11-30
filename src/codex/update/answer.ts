@@ -2,8 +2,8 @@
  * Answers a listed Codex update request with one of its skip choices, and never with
  * `Update now` (PRD §5.13 "Codex update answers", C-ATTN-13).
  */
-import { answerFailure } from "../../core/dialogs/trust-answer/io.ts";
-import { answerOptions } from "../../core/dialogs/trust-answer/options.ts";
+import { answerFailure } from "../../core/dialogs/answer-failure.ts";
+import { answerOptions } from "../../core/dialogs/answer-options.ts";
 import type { ElwoodDialogAnswerOptions } from "../../core/dialogs/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { deadlineClock, scheduleDeadline } from "../../core/timers.ts";
@@ -15,7 +15,11 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { CodexUpdateAnswerProof } from "./answer-evidence.ts";
-import { type ListedCodexUpdate, readCodexUpdateOffer } from "./dialog-request.ts";
+import {
+  codexUpdateOfferKey,
+  type ListedCodexUpdate,
+  readCodexUpdateOffer,
+} from "./dialog-request.ts";
 import { skipRows } from "./selection.ts";
 import type { CodexUpdateAnswerAttempt } from "./types.ts";
 
@@ -51,7 +55,10 @@ export class CodexUpdateAnswers {
     const beforeDeadline = () => deadlineClock.now() < deadlineAtMs;
     const attempt = this.start({
       choice,
-      matchesOffer: (frame) => JSON.stringify(readCodexUpdateOffer(frame)) === key,
+      matchesOffer: (frame) => {
+        const current = readCodexUpdateOffer(frame);
+        return current !== undefined && codexUpdateOfferKey(current) === key;
+      },
       confirms: (frame) => beforeDeadline() && settledNativeSnapshot(terminal)?.text === frame,
       waitingForOutput: () =>
         beforeDeadline() && nativeRenderEvidenceIntact(terminal) && ptyOutputPending(terminal),

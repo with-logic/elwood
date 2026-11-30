@@ -220,8 +220,9 @@ back each entry are listed in `prd/14-conformance.md`.
   `ElwoodUpdateDialogRequest` are exported.
 - Codex `answerDialog()` answers a listed update offer with one of its skip
   choices, such as `Skip` or `Skip until next version`. Elwood types that
-  choice's digit under the same checks as its own skip and resolves once Codex
-  shows its composer. `Update now` and other non-skip choices reject with
+  choice's digit under the same checks as its own skip and resolves when Codex
+  visibly accepts the key. Queued input waits for the configured composer.
+  `Update now` and other non-skip choices reject with
   `invalid_dialog_answer` and write nothing; to update, answer at the terminal.
 - Claude guidance sent during a running turn now produces its `user_message`
   activity. Claude Code 2.1.332 fires the guidance's `UserPromptSubmit` with the

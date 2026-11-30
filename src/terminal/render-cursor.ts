@@ -22,6 +22,7 @@ export type PtyRenderObserver = (
   data: string | undefined,
   terminal: ElwoodTerminal,
   freshPaint: boolean,
+  printed: boolean,
 ) => void;
 /** DECTCEM: `CSI ? 25 h` shows the cursor and `CSI ? 25 l` hides it. */
 const cursorVisibilityMode = 25;

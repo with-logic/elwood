@@ -2,14 +2,11 @@
 import { elwoodError } from "../../errors.ts";
 import type { SelectableOption } from "../../terminal-options.ts";
 import { deadlineClock, scheduleDeadline } from "../../timers.ts";
+import { type AnswerFailureCategory, answerFailure } from "../answer-failure.ts";
+import { answerOptions } from "../answer-options.ts";
 import type { ElwoodDialogAnswerOptions } from "../types.ts";
-import {
-  type AnswerFailureCategory,
-  type AnswerIo,
-  answerFailure,
-  type WorkspaceTrustOutcome,
-} from "./io.ts";
-import { answerOptions, scheduleInputGrace } from "./options.ts";
+import { scheduleInputGrace } from "./input-grace.ts";
+import type { AnswerIo, WorkspaceTrustOutcome } from "./io.ts";
 
 export type { ReadChoice } from "./io.ts";
 

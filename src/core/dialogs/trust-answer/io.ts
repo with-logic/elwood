@@ -1,24 +1,6 @@
-/**
- * Provider choice and terminal proof contracts for structured dialog answers, and the error
- * a failed answer rejects with (PRD §10, C-ATTN-07, C-ATTN-13).
- */
-import { elwoodError } from "../../errors.ts";
+/** Choice and terminal proof contracts for structured workspace trust answers (C-ATTN-07). */
 import type { SelectableOption } from "../../terminal-options.ts";
 import type { TrustStep } from "../../trust/step.ts";
-
-export type AnswerFailureCategory =
-  | "busy"
-  | "aborted"
-  | "frame"
-  | "terminal_write"
-  | "terminal_exit"
-  | "native_acceptance";
-
-/** The `dialog_answer_failed` error an answer rejects with, carrying only its category. */
-export const answerFailure = (category: AnswerFailureCategory) =>
-  elwoodError("dialog_answer_failed", "Elwood could not verify the native dialog answer.", {
-    category,
-  });
 
 export type WorkspaceTrustOutcome = "affirmative" | "back" | "exit";
 type AnswerRequest<ChoiceIndex> = {

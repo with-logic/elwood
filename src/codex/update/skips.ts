@@ -3,7 +3,6 @@
  * caller input, or a host's structured answer (PRD §5.5, §5.13; C-CODEX-12, C-CODEX-17,
  * C-CODEX-27, C-ATTN-13).
  */
-import type { AnswerFailureCategory } from "../../core/dialogs/trust-answer/io.ts";
 import { trustGateVisible } from "../../core/trust/blocking.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import {
@@ -16,6 +15,7 @@ import { startCodexUpdateSkip } from "./skip-attempt.ts";
 import { CodexUpdatePromptTracker } from "./tracker.ts";
 import type {
   CodexUpdateAnswerAttempt,
+  CodexUpdateAnswerFailure,
   CodexUpdateObservation,
   UpdateSkipAttempt,
   UpdateSkipOutcome,
@@ -50,7 +50,8 @@ export class CodexUpdateSkips {
   // Raw caller input owns an unresolved update until a native composer clears it.
   private callerOwned = false;
   private latest: DrawnUpdateOffer | undefined;
-  private revokeAnswer: ((category: AnswerFailureCategory) => void) | undefined;
+  private offerPaint = { hostKeyClaimed: false };
+  private revokeAnswer: ((category: CodexUpdateAnswerFailure) => void) | undefined;
 
   constructor({ clearance, inputHeld, signal, onStateChange }: CodexUpdateSkipsOptions) {
     this.clearance = clearance;
@@ -88,16 +89,19 @@ export class CodexUpdateSkips {
     screenText: string,
     writeAutomation: UpdateSkipRequest["writeAutomation"],
     readFrame: UpdateSkipRequest["readFrame"],
+    printed = true,
   ): CodexUpdateObservation {
     this.callerOwned &&= this.tracker.unresolved; // a later appearance is new
     const renewAttention = this.tracker.renewsAttention(screenText);
     const onUpdateScreen = this.tracker.observe(screenText);
     this.attempt?.observeFrame(screenText, true);
-    const offer = { screenText, writeAutomation, readFrame };
-    this.latest = onUpdateScreen ? offer : undefined;
+    if (onUpdateScreen && printed) this.offerPaint = { hostKeyClaimed: false };
+    const offer = onUpdateScreen
+      ? { screenText, writeAutomation, readFrame, paint: this.offerPaint }
+      : undefined;
+    this.latest = offer;
     const generation = this.tracker.currentGeneration;
-    const automatable = onUpdateScreen && !this.callerOwned;
-    const outcome = automatable ? this.startSkip(generation, offer) : undefined;
+    const outcome = offer && !this.callerOwned ? this.startSkip(generation, offer) : undefined;
     return { generation, renewAttention, outcome };
   }
 
@@ -106,7 +110,7 @@ export class CodexUpdateSkips {
     const latest = this.latest;
     if (!(latest && proof.confirms(latest.screenText) && proof.matchesOffer(latest.screenText)))
       return undefined;
-    let revoked: AnswerFailureCategory | undefined;
+    let revoked: CodexUpdateAnswerFailure | undefined;
     const { number, label } = proof.choice;
     const select: UpdateSkipRequest["select"] = (_frame, rows) =>
       skipRows(rows).find((row) => row.number === number && row.label === label);
@@ -120,12 +124,12 @@ export class CodexUpdateSkips {
       () => undefined,
       proof.confirms,
     );
-    const revoke = (category: AnswerFailureCategory) => {
+    const revoke = (category: CodexUpdateAnswerFailure) => {
       revoked ??= category;
       attempt.cancel();
     };
     this.revokeAnswer = revoke;
-    const declined = (): AnswerFailureCategory => {
+    const declined = (): CodexUpdateAnswerFailure => {
       if (revoked) return revoked;
       if (this.signal.aborted) return "aborted";
       if (this.tracker.hasSupersedingGeneration(generation)) return "frame";
