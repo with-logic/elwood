@@ -5,33 +5,54 @@
  * start line under test is the one `probeShellCommand` writes, without loading a profile.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { setImmediate as nextIoTurn } from "node:timers/promises";
+import { afterEach, expect, test, vi } from "vitest";
 import {
   resetProbeTimeoutsForTests,
   runProbe,
   setProbeTimeoutsForTests,
 } from "../../src/runtime/probe/index.ts";
 import { probeCommandStartLine } from "../../src/runtime/probe/start.ts";
+import type { CommandOptions } from "../../src/runtime/seams.ts";
 import { probeShellCommand, shellQuote } from "../../src/runtime/shell.ts";
 import { pollGone } from "../helpers/process-liveness.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 /** A probe shell whose "profile" takes `profile` before the production probe command runs. */
-function probe(profile: string, command: string) {
-  return runProbe("/bin/sh", [
-    "-c",
-    `${profile}; ${probeShellCommand(`/bin/sh -c ${shellQuote(command)}`)[3]}`,
-  ]);
+function probe(profile: string, command: string, options?: CommandOptions) {
+  const script = `${profile}; ${probeShellCommand(`/bin/sh -c ${shellQuote(command)}`)[3]}`;
+  return runProbe("/bin/sh", ["-c", script], options);
 }
 
-afterEach(() => resetProbeTimeoutsForTests());
+afterEach(() => {
+  vi.useRealTimers();
+  resetProbeTimeoutsForTests();
+});
 
 test("C-PERF-05 a profile slower than the command bound does not fail a fast command", async () => {
   setProbeTimeoutsForTests({ commandMs: 150, launchMs: 10_000 });
-  const result = await probe("sleep 0.6", "echo 2.1.310");
-  expect(result).toEqual({ status: 0, stdout: "2.1.310\n", stderr: "" });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const dir = tempDir("elwood-probe-profile-");
+  const readyPath = join(dir, "profile-ready");
+  const releasePath = join(dir, "finish-profile");
+  const deadline = AbortSignal.timeout(5_000);
+  const stop = new AbortController();
+  const signal = AbortSignal.any([deadline, stop.signal]);
+  const profile = `: > ${shellQuote(readyPath)}; until test -f ${shellQuote(releasePath)}; do sleep 0.01; done`;
+  const result = probe(profile, "echo 2.1.310", { signal });
+  void result.catch(() => undefined);
+  try {
+    while (!existsSync(readyPath)) await nextIoTurn(undefined, { signal });
+    await vi.advanceTimersByTimeAsync(600);
+    writeFileSync(releasePath, "");
+    expect(await result).toEqual({ status: 0, stdout: "2.1.310\n", stderr: "" });
+  } finally {
+    stop.abort();
+    vi.useRealTimers();
+    await result.catch(() => undefined);
+  }
 });
 
 test("C-PERF-05 a shell that never writes the start line is killed at the launch bound", async () => {

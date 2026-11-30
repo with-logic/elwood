@@ -1,9 +1,14 @@
 /** Capture image ownership at every facade call (PRD §5.8, C-API-44). */
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SendOptions } from "../../src/core/images/types.ts";
+import { settleFakeTimers } from "../helpers/settle-fake-timers.ts";
 import { defaultScript, TestSimple } from "./simple-fakes.ts";
 
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 test.each([
   "sendPrompt",
@@ -21,10 +26,13 @@ test.each([
   data[0] = 9;
   cwd.mockReturnValue("/second");
   if (method === "stream") {
-    for await (const _event of pending as AsyncGenerator<unknown>) {
-      /* Drain the turn. */
-    }
-  } else await pending;
+    const turn = (async () => {
+      for await (const _event of pending as AsyncGenerator<unknown>) {
+        /* Drain the turn. */
+      }
+    })();
+    await settleFakeTimers(turn);
+  } else await settleFakeTimers(Promise.resolve<unknown>(pending));
   const options = session.underlying.args[
     method === "send" || method === "stream" ? "sendMessage" : method
   ]?.[1] as SendOptions;
@@ -76,7 +84,7 @@ test("C-API-44 a queued turn on a started facade owns its image bytes at the cal
   data.fill(9);
   expect(session.underlying.sends).toBe(1);
   finishFirst();
-  await Promise.all([first, second]);
+  await settleFakeTimers(Promise.all([first, second]));
   const options = session.underlying.args["sendMessage"]?.[1] as SendOptions;
   expect(options.images).toEqual([{ data: new Uint8Array([4, 5]), format: "png" }]);
   await session.close();

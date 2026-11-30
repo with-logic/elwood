@@ -16,10 +16,12 @@ import {
 } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 
-afterEach(resetAdapters);
+afterEach(() => {
+  vi.useRealTimers();
+  resetAdapters();
+});
 
 const paste = "\u001b[200~queued\u001b[201~";
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Waits for `ready()` without asserting, so that helpers can share it. */
 const until = (ready: () => boolean, timeoutMs = 1_000) =>
   vi.waitFor(
@@ -49,6 +51,7 @@ async function endedWithQueued() {
   live.on("activity", ({ kind, label }) => {
     if (kind === "warning" && label !== undefined) labels.push(label);
   });
+  vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout"] });
   const sending = live.sendMessage("queued");
   void sending.catch(() => undefined);
   await hooks.stop("turn-1", "OK");
@@ -63,10 +66,11 @@ test("C-ATTN-10 the limit reports input it releases from a screen that never set
     for (let tick = 0; pty.writes.length === 0; tick += 1) {
       expect(Date.now() - stopped).toBeLessThan(turnEndPaintLimitMs + 2_000);
       pty.emitData(offerScreen(idleText.replace(/^.*$/m, `tick ${tick}`)));
-      await wait(100);
+      await vi.advanceTimersByTimeAsync(100);
     }
     expect(Date.now() - stopped).toBeGreaterThanOrEqual(turnEndPaintLimitMs - 100);
-    await expect.poll(() => pty.writes, { timeout: 3_000 }).toEqual([paste, "\r"]);
+    await until(() => pty.writes.includes("\r"), 3_000);
+    expect(pty.writes).toEqual([paste, "\r"]);
     await sending;
     expect(warnings).toEqual([
       {
@@ -82,6 +86,7 @@ test("C-ATTN-10 the limit reports input it releases from a screen that never set
     ]);
     expect(labels).toEqual(["turn_end_hold_expired"]);
   } finally {
+    vi.useRealTimers();
     await facade.teardown();
   }
 });
@@ -91,15 +96,18 @@ test("C-ATTN-10 a dialog that held the input past the limit is not reported", as
   try {
     // The hold reads an idle screen that has not settled yet, then the offer paints and stays.
     pty.emitData(idleScreen);
-    await wait(300);
+    await vi.advanceTimersByTimeAsync(300);
     pty.emitData(offerOnScreen);
-    await wait(turnEndPaintLimitMs + 500);
+    await vi.advanceTimersByTimeAsync(turnEndPaintLimitMs + 500);
+    expect(pty.writes).not.toContain(paste);
     pty.emitData(idleScreen);
-    await expect.poll(() => pty.writes.includes(paste), { timeout: 3_000 }).toBe(true);
+    await until(() => pty.writes.includes("\r"), 3_000);
+    expect(pty.writes.slice(-2)).toEqual([paste, "\r"]);
     await sending;
-    await wait(100);
+    await vi.advanceTimersByTimeAsync(100);
     expect(warnings).toEqual([]);
   } finally {
+    vi.useRealTimers();
     await facade.teardown();
   }
 });

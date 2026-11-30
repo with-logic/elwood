@@ -51,6 +51,7 @@ export async function cleanupModelSessions(): Promise<void> {
 }
 
 export const userConfig = 'model = "gpt-5.5"\nmodel_reasoning_effort = "high"\n\n[hooks]\n';
+export const switchedConfig = 'model = "gpt-5.4"\nmodel_reasoning_effort = "medium"\n\n[hooks]\n';
 
 export function sandboxCodexHome(cwd: string): string {
   const home = join(cwd, "codex-home");
@@ -100,4 +101,14 @@ export function becomeReadyFor(elwoodSessionId: string, cwd: string, ptyIndex: n
     model: "gpt-5.3-codex",
     source: "startup",
   });
+}
+
+/** Collect live `warning` events (warnings are emit-only, never persisted). */
+type SeenWarning = { code: string; message?: string; raw?: string };
+export function collectWarnings(session: {
+  on: (event: "warning", handler: (event: SeenWarning) => void) => unknown;
+}): SeenWarning[] {
+  const warnings: SeenWarning[] = [];
+  session.on("warning", (event) => warnings.push(event));
+  return warnings;
 }

@@ -5,14 +5,17 @@
 
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, expect, test } from "vitest";
+import { withCodexConfigLock } from "../../src/codex/config/lock.ts";
 import { startCodex } from "../../src/index.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import {
   becomeReadyFor,
+  collectWarnings,
   driveSetModel,
   driveUntilConfigWritten,
   restoreCodexHome,
   sandboxCodexHome,
+  switchedConfig,
   until,
   userConfig,
 } from "./session-models-helpers.ts";
@@ -32,10 +35,7 @@ describe("CodexSessionApi setModel", () => {
     await becomeReady(session.elwoodSessionId, cwd);
     await expect.poll(() => session.status).toBe("ready");
     const setting = session.setModel("gpt-5.4", { timeoutMs: 30_000 });
-    await driveSetModel(
-      configPath,
-      'model = "gpt-5.4"\nmodel_reasoning_effort = "medium"\n\n[hooks]\n',
-    );
+    await driveSetModel(configPath, switchedConfig);
     await setting;
     expect(readFileSync(configPath, "utf8")).toBe(userConfig);
     expect(warnings).toEqual([]);
@@ -67,11 +67,10 @@ describe("CodexSessionApi setModel", () => {
     const session = await startCodex({ cwd });
     await becomeReady(session.elwoodSessionId, cwd);
     await expect.poll(() => session.status).toBe("ready");
-    const persisted = 'model = "gpt-5.4"\nmodel_reasoning_effort = "medium"\n\n[hooks]\n';
     // Long enough to reach the config write and the final confirmation wait, then
     // that wait times out because no "Model changed" screen ever arrives.
     const setting = session.setModel("gpt-5.4", { timeoutMs: 1_000 });
-    await driveUntilConfigWritten(configPath, persisted);
+    await driveUntilConfigWritten(configPath, switchedConfig);
     // The automation times out (no confirmation screen) and rejects.
     await expect(setting).rejects.toMatchObject({ code: "model_automation_failed" });
     // Restore still ran in the finally: the user's default is back on disk.
@@ -90,9 +89,8 @@ describe("CodexSessionApi setModel", () => {
     const warnings = collectWarnings(session);
     await becomeReady(session.elwoodSessionId, cwd);
     await expect.poll(() => session.status).toBe("ready");
-    const persisted = 'model = "gpt-5.4"\nmodel_reasoning_effort = "medium"\n\n[hooks]\n';
     const setting = session.setModel("gpt-5.4", { timeoutMs: 1_000 });
-    await driveUntilConfigWritten(configPath, persisted);
+    await driveUntilConfigWritten(configPath, switchedConfig);
     rmSync(configPath);
     mkdirSync(configPath); // the restore's read now throws EISDIR
     await expect(setting).rejects.toMatchObject({ code: "model_automation_failed" });
@@ -147,31 +145,53 @@ describe("CodexSessionApi setModel", () => {
     await becomeReadyFor(b.elwoodSessionId, cwd, ptyB);
     await expect.poll(() => a.status === "ready" && b.status === "ready").toBe(true);
 
-    const persisted = 'model = "gpt-5.4"\nmodel_reasoning_effort = "medium"\n\n[hooks]\n';
     const settingA = a.setModel("gpt-5.4", { timeoutMs: 30_000 });
     const settingB = b.setModel("gpt-5.4", { timeoutMs: 30_000 });
     // Only A holds the lock: B must NOT have written /model yet.
     await until(() => ptys[ptyA]!.writes.includes("/model"));
     expect(ptys[ptyB]!.writes.includes("/model")).toBe(false);
-    await driveSetModel(configPath, persisted, ptyA);
+    await driveSetModel(configPath, switchedConfig, ptyA);
     await settingA;
     // A released the lock and restored the user default before B started.
     expect(readFileSync(configPath, "utf8")).toBe(userConfig);
-    await driveSetModel(configPath, persisted, ptyB);
+    await driveSetModel(configPath, switchedConfig, ptyB);
     await settingB;
     // B snapshotted the RESTORED default (not A's transient model) and restored
     // it, so the final on-disk default is the user's original, not gpt-5.4.
     expect(readFileSync(configPath, "utf8")).toBe(userConfig);
     expect([...warningsA, ...warningsB]).toEqual([]);
   });
-});
 
-/** Collect live `warning` events (warnings are emit-only, never persisted). */
-type SeenWarning = { code: string; message?: string; raw?: string };
-function collectWarnings(session: {
-  on: (event: "warning", handler: (event: SeenWarning) => void) => unknown;
-}): SeenWarning[] {
-  const warnings: SeenWarning[] = [];
-  session.on("warning", (event) => warnings.push(event));
-  return warnings;
-}
+  // The session slot is claimed before the config lock, so the next send cannot pass it.
+  test("C-API-55 a message cannot overtake a setModel waiting for the config lock", async () => {
+    const cwd = tempDir();
+    const configPath = sandboxCodexHome(cwd);
+    installFakes();
+    const session = await startCodex({ cwd });
+    await becomeReady(session.elwoodSessionId, cwd);
+    await expect.poll(() => session.status).toBe("ready");
+    // A competing holder in this process, standing in for another session, holds the lock.
+    const held = Promise.withResolvers<void>();
+    const acquired = Promise.withResolvers<void>();
+    const lock = withCodexConfigLock(configPath, () => {
+      acquired.resolve();
+      return held.promise;
+    });
+    await acquired.promise;
+    const setting = session.setModel("gpt-5.4");
+    const message = session.sendMessage("hello");
+    void setting.catch(() => undefined);
+    void message.catch(() => undefined);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(ptys[0]!.writes).toEqual([]);
+    } finally {
+      held.resolve();
+      await lock;
+    }
+    await driveSetModel(configPath, switchedConfig);
+    await expect(setting).resolves.toBeUndefined();
+    await expect(message).resolves.toBeUndefined();
+    expect(ptys[0]!.writes).toContain("\u001b[200~hello\u001b[201~");
+  }, 30_000);
+});
