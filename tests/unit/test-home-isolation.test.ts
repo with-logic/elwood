@@ -1,7 +1,7 @@
 /**
- * The Vitest preload gives each test file a private `HOME` and `CODEX_HOME` (PRD §12), so
- * code that resolves the user's Codex home from them cannot reach the developer's own
- * `~/.codex`, even after a test unsets `CODEX_HOME`. `userInfo()` reads the account
+ * The Vitest Node environment gives each test file a private `HOME` and `CODEX_HOME`
+ * (PRD §12). Code that resolves the Codex home from them stays inside the test's
+ * home even after a test unsets `CODEX_HOME`. `userInfo()` reads the account
  * database, not `HOME`, so it still names the developer's real home. Both suites create
  * those homes with `privateTempDir`, which refuses a `TMPDIR` inside the user's Codex home.
  * The e2e suite removes them at exit with `removeOrReport`, which removes only a directory
@@ -21,10 +21,12 @@ import {
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { privateTempDir, removeOrReport } from "../helpers/private-temp.ts";
+import { privateTempDir, removeOrReport, testHomePrefix } from "../helpers/private-temp.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const realHome = userInfo().homedir;
+// Bound a hung nested Vitest process before the enclosing test times out.
+const SUBPROCESS_HANG_TIMEOUT_MS = 10_000;
 
 test("HOME is a private directory, not the developer's home", () => {
   expect(existsSync(homedir())).toBe(true);
@@ -47,10 +49,14 @@ test("Vitest removes a file's private home when its tests are all filtered out",
       "tests/unit/update-coordinator-preload.test.ts",
       "--testNamePattern=^$",
     ],
-    { encoding: "utf8", env: { ...process.env, TMPDIR: root }, timeout: 10_000 },
+    {
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: root },
+      timeout: SUBPROCESS_HANG_TIMEOUT_MS,
+    },
   );
   expect(output).toMatch(/Test Files\s+1 skipped/);
-  expect(readdirSync(root).filter((name) => name.startsWith("elwood_test_home-"))).toEqual([]);
+  expect(readdirSync(root).filter((name) => name.startsWith(testHomePrefix))).toEqual([]);
 });
 
 describe("privateTempDir", () => {

@@ -8,28 +8,36 @@ import { mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { builtinEnvironments, type Environment } from "vitest/runtime";
-import { privateTempDir } from "./private-temp.ts";
+import { privateTempDir, testHomePrefix } from "./private-temp.ts";
+
+// A fork can reuse its environment variables across isolated test files.
+const userCodexHomeKey = "ELWOOD_TEST_USER_CODEX_HOME";
 
 export default {
   name: "node",
   viteEnvironment: "ssr",
   async setup(global, options) {
     const nodeEnvironment = await builtinEnvironments.node.setup(global, options);
-    const userCodexHome = process.env["CODEX_HOME"] ?? join(homedir(), ".codex");
-    // Socket homes use the distinct "elwood-" prefix.
-    const home = privateTempDir("elwood_test_home-", userCodexHome);
-    const codexHome = join(home, ".codex");
-    mkdirSync(codexHome);
-    process.env["HOME"] = home;
-    process.env["CODEX_HOME"] = codexHome;
-    return {
-      async teardown(global) {
-        try {
-          rmSync(home, { recursive: true, force: true });
-        } finally {
-          await nodeEnvironment.teardown(global);
-        }
-      },
+    let home: string | undefined;
+    const teardown = async () => {
+      try {
+        if (home !== undefined) rmSync(home, { recursive: true, force: true });
+      } finally {
+        await nodeEnvironment.teardown(global);
+      }
     };
+    try {
+      process.env[userCodexHomeKey] ??= process.env["CODEX_HOME"] ?? join(homedir(), ".codex");
+      home = privateTempDir(testHomePrefix, process.env[userCodexHomeKey]);
+      const codexHome = join(home, ".codex");
+      mkdirSync(codexHome);
+      process.env["HOME"] = home;
+      process.env["CODEX_HOME"] = codexHome;
+    } catch (error) {
+      // A cleanup failure must leave the original setup error visible.
+      await teardown().catch(() => undefined);
+      throw error;
+    }
+    return { teardown };
   },
 } satisfies Environment;
