@@ -15,6 +15,7 @@ import {
   startClaude,
   startCodex,
 } from "../../src/index.ts";
+import { observeClaudeStops } from "./claude-stop.ts";
 import {
   cleanup,
   e2eTimeoutMs,
@@ -33,7 +34,7 @@ import {
 test("C-E2E-02 real Claude session supports core public flows", {
   skip: skipIf(skipReason("claude"), skipTurns),
   timeout: e2eTimeoutMs + 30_000,
-}, async () => {
+}, async (t) => {
   const project = makeProject("claude");
   let session: ClaudeSessionApi | undefined;
   let resumed: ClaudeSessionApi | undefined;
@@ -59,16 +60,19 @@ test("C-E2E-02 real Claude session supports core public flows", {
       autotrust: true,
       hooks,
     });
+    const turns = observeClaudeStops(t, session);
     const observed = observeSession(session);
     await prepareInteractivePrompt(session, observed, "claude");
+    turns.markTestReadyToSend();
     await session.resize({ cols: 101, rows: 31 });
     assert.equal(session.terminal.size.cols, 101);
     assert.equal(session.terminal.size.rows, 31);
     assert.ok(session.elwoodSessionId);
     assert.equal(session.cwd, project.cwd);
-    await session.sendMessage("Reply exactly: ELWOOD_E2E_CLAUDE_OK. Do not use tools.");
+    const turn = turns.sendMessage("Reply exactly: ELWOOD_E2E_CLAUDE_OK. Do not use tools.");
+    await turn.sent;
     await waitFor(() => hookNamed(observed.hooks, "UserPromptSubmit"), "Claude UserPromptSubmit");
-    await waitFor(() => hookNamed(observed.hooks, "Stop"), "Claude Stop hook");
+    await turn.waitForStop("Claude Stop hook");
     await waitFor(() => (hasActivity(observed.activities) ? true : undefined), "Claude activity");
     await waitFor(
       () => (hooksSeen.includes("SessionStart") ? true : undefined),

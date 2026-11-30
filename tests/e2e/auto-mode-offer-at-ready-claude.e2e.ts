@@ -18,11 +18,10 @@ import {
   offerShown,
   seedOffer,
 } from "./auto-mode-offer.ts";
+import { observeClaudeStops } from "./claude-stop.ts";
 import {
   cleanup,
-  hookNamed,
   makeProject,
-  observeSession,
   skipIf,
   skipNow,
   skipReason,
@@ -62,42 +61,44 @@ for (const run of runs) {
     try {
       session = await startClaude(offerSessionOptions(project, "Offer At Ready"));
       const live = session;
-      const observed = observeSession(live);
+      const turns = observeClaudeStops(t, live);
       await waitFor(() => (live.status === "ready" ? true : undefined), "initial ready", 120_000);
+      turns.markTestReadyToSend();
       if (run.lag)
         live.on("hook", (hook) => {
           if (hook.hook_event_name === "Stop") held?.hold(lagMs);
         });
-      await live.sendMessage("Reply with exactly OK.");
+      const firstTurn = turns.sendMessage("Reply with exactly OK.");
+      await firstTurn.sent;
       await waitFor(() => (live.status === "running" ? true : undefined), "turn running", 30_000);
       if (run.observerThrows)
         live.on("status", ({ status }) => {
           if (status === "ready") throw new Error("status observer failed");
         });
       const marker = `zq${Date.now().toString(36)}`;
-      let sending: Promise<void> | undefined;
+      let followUp: ReturnType<typeof turns.sendMessage> | undefined;
       const stopSending = live.on("status", ({ status }) => {
-        if (status !== "ready" || sending) return;
-        sending = live.sendMessage(`Check ${marker}.\nReply with exactly OK. Do not use tools.`);
+        if (status !== "ready" || followUp) return;
+        followUp = turns.sendMessage(`Check ${marker}.\nReply with exactly OK. Do not use tools.`);
         // Teardown rejects a still-held send if an assertion below fails first.
-        void sending.catch(() => undefined);
+        void followUp.sent.catch(() => undefined);
       });
-      await waitFor(() => hookNamed(observed.hooks, "Stop"), "turn Stop", 90_000);
+      await firstTurn.waitForStop("turn Stop", { timeoutMs: 90_000 });
       stopSending();
-      assert.ok(sending, "the message was sent at the turn's ready");
+      assert.ok(followUp, "the message was sent at the turn's ready");
       if (!(await offerShown(live))) {
         skipNow(t, `Claude did not offer auto-mode setup:\n${live.terminal.snapshot().text}`);
         return;
       }
-      const hooksBefore = observed.hooks.length;
+      const startHookIndex = turns.hooks.length;
 
       const submissions = () =>
-        observed.hooks.filter(
+        turns.hooks.filter(
           (hook) => hook.hook_event_name === "UserPromptSubmit" && hook.prompt.includes(marker),
         ).length;
       await waitFor(() => (submissions() > 0 ? true : undefined), "the sent message", 30_000);
-      await waitFor(() => hookNamed(observed.hooks.slice(hooksBefore), "Stop"), "its Stop", 90_000);
-      await sending;
+      await followUp.waitForStop("its Stop", { timeoutMs: 90_000, startHookIndex });
+      await followUp.sent;
       await delay(settleMs);
       assert.equal(submissions(), 1, "the message is submitted exactly once");
       assert.equal(actions.yesChosen, false, "the offer's Yes was never chosen");
@@ -107,7 +108,6 @@ for (const run of runs) {
         "number",
         "Elwood's Esc declined the offer",
       );
-      observed.dispose();
     } finally {
       await cleanup(session);
     }

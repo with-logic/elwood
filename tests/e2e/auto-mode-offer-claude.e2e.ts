@@ -16,11 +16,11 @@ import { isRecord } from "../../src/core/predicates.ts";
 import { allStatusList } from "../../src/core/status-categories.ts";
 import { type ClaudeSessionApi, startClaude } from "../../src/index.ts";
 import { offerSessionOptions, offerShown, seedOffer } from "./auto-mode-offer.ts";
+import { observeClaudeStops } from "./claude-stop.ts";
 import { invoke } from "./cli-commands-helpers.ts";
 import {
   cleanup,
   e2eTimeoutMs,
-  hookNamed,
   makeProject,
   observeSession,
   skipIf,
@@ -64,11 +64,14 @@ test("C-ATTN-09 a sendMessage made while Claude's auto-mode offer shows is held,
   try {
     session = await startClaude(offerSessionOptions(project, "Offer Check"));
     const live = session;
+    const turns = observeClaudeStops(t, live);
     const observed = observeSession(live);
     const screen = () => live.terminal.snapshot().text;
     await waitFor(() => (live.status === "ready" ? true : undefined), "initial ready", 120_000);
-    await live.sendMessage("Reply with exactly OK.");
-    await waitFor(() => hookNamed(observed.hooks, "Stop"), "first turn Stop", 90_000);
+    turns.markTestReadyToSend();
+    const firstTurn = turns.sendMessage("Reply with exactly OK.");
+    await firstTurn.sent;
+    await firstTurn.waitForStop("first turn Stop", { timeoutMs: 90_000 });
     if (!(await offerShown(live))) {
       skipNow(t, `Claude did not offer auto-mode setup on this account:\n${screen()}`);
       return;
@@ -77,16 +80,17 @@ test("C-ATTN-09 a sendMessage made while Claude's auto-mode offer shows is held,
     await live.sendKeys("\u001b[B");
 
     const marker = `zq${Date.now().toString(36)}`;
-    const hooksBefore = observed.hooks.length;
+    const startHookIndex = turns.hooks.length;
     const submitted = () =>
-      observed.hooks
-        .slice(hooksBefore)
+      turns.hooks
+        .slice(startHookIndex)
         .some(
           (hook) => hook.hook_event_name === "UserPromptSubmit" && hook.prompt.includes(marker),
         );
     const writesBefore = writes.length;
     let resolved = false;
-    const sending = live.sendMessage(reportShapedPrompt(marker)).then(() => {
+    const followUp = turns.sendMessage(reportShapedPrompt(marker));
+    const sending = followUp.sent.then(() => {
       resolved = true;
     });
     // Teardown rejects a still-held send if an assertion below fails first.
@@ -115,14 +119,10 @@ test("C-ATTN-09 a sendMessage made while Claude's auto-mode offer shows is held,
     await live.sendKeys("\u001b");
     await sending;
     await waitFor(() => (submitted() ? true : undefined), "held message submitted", 30_000);
-    await waitFor(
-      () => hookNamed(observed.hooks.slice(hooksBefore), "Stop"),
-      "held message turn Stop",
-      90_000,
-    );
+    await followUp.waitForStop("held message turn Stop", { timeoutMs: 90_000, startHookIndex });
     const pastes = writes.slice(writesBefore).filter((data) => data.includes(marker));
-    const prompts = observed.hooks
-      .slice(hooksBefore)
+    const prompts = turns.hooks
+      .slice(startHookIndex)
       .filter((hook) => hook.hook_event_name === "UserPromptSubmit");
     assert.equal(pastes.length, 1, "the message was pasted once, after the offer closed");
     assert.equal(prompts.length, 1, "the message was submitted once");
