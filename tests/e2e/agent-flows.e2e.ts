@@ -63,7 +63,7 @@ test("C-E2E-02 real Claude session supports core public flows", {
     const turns = observeClaudeStops(t, session);
     const observed = observeSession(session);
     await prepareInteractivePrompt(session, observed, "claude");
-    turns.markReady();
+    turns.markTestReadyToSend();
     await session.resize({ cols: 101, rows: 31 });
     assert.equal(session.terminal.size.cols, 101);
     assert.equal(session.terminal.size.rows, 31);

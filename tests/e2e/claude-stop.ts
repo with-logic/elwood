@@ -30,7 +30,7 @@ export function observeClaudeStops(
 
   return {
     hooks,
-    markReady: () => mark("ready"),
+    markTestReadyToSend: () => mark("test-ready-to-send"),
     sendMessage(message: string) {
       const beforeSend = hooks.length;
       mark("send");
@@ -41,12 +41,22 @@ export function observeClaudeStops(
       );
       return {
         sent,
-        async waitForStop(label: string, timeoutMs?: number, afterHook = beforeSend) {
+        async waitForStop(
+          label: string,
+          {
+            timeoutMs,
+            startHookIndex = beforeSend,
+          }: {
+            readonly timeoutMs?: number;
+            /** First eligible index in the observed hook array, inclusive. */
+            readonly startHookIndex?: number;
+          } = {},
+        ) {
           try {
             return await waitFor(
               () =>
                 hooks.find(
-                  (event, index) => index >= afterHook && event.hook_event_name === "Stop",
+                  (event, index) => index >= startHookIndex && event.hook_event_name === "Stop",
                 ),
               label,
               timeoutMs,

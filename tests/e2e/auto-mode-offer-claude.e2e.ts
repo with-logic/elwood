@@ -68,10 +68,10 @@ test("C-ATTN-09 a sendMessage made while Claude's auto-mode offer shows is held,
     const observed = observeSession(live);
     const screen = () => live.terminal.snapshot().text;
     await waitFor(() => (live.status === "ready" ? true : undefined), "initial ready", 120_000);
-    turns.markReady();
+    turns.markTestReadyToSend();
     const firstTurn = turns.sendMessage("Reply with exactly OK.");
     await firstTurn.sent;
-    await firstTurn.waitForStop("first turn Stop", 90_000);
+    await firstTurn.waitForStop("first turn Stop", { timeoutMs: 90_000 });
     if (!(await offerShown(live))) {
       skipNow(t, `Claude did not offer auto-mode setup on this account:\n${screen()}`);
       return;
@@ -80,10 +80,10 @@ test("C-ATTN-09 a sendMessage made while Claude's auto-mode offer shows is held,
     await live.sendKeys("\u001b[B");
 
     const marker = `zq${Date.now().toString(36)}`;
-    const hooksBefore = turns.hooks.length;
+    const startHookIndex = turns.hooks.length;
     const submitted = () =>
       turns.hooks
-        .slice(hooksBefore)
+        .slice(startHookIndex)
         .some(
           (hook) => hook.hook_event_name === "UserPromptSubmit" && hook.prompt.includes(marker),
         );
@@ -119,10 +119,10 @@ test("C-ATTN-09 a sendMessage made while Claude's auto-mode offer shows is held,
     await live.sendKeys("\u001b");
     await sending;
     await waitFor(() => (submitted() ? true : undefined), "held message submitted", 30_000);
-    await followUp.waitForStop("held message turn Stop", 90_000, hooksBefore);
+    await followUp.waitForStop("held message turn Stop", { timeoutMs: 90_000, startHookIndex });
     const pastes = writes.slice(writesBefore).filter((data) => data.includes(marker));
     const prompts = turns.hooks
-      .slice(hooksBefore)
+      .slice(startHookIndex)
       .filter((hook) => hook.hook_event_name === "UserPromptSubmit");
     assert.equal(pastes.length, 1, "the message was pasted once, after the offer closed");
     assert.equal(prompts.length, 1, "the message was submitted once");

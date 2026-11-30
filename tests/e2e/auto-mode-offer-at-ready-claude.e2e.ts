@@ -63,7 +63,7 @@ for (const run of runs) {
       const live = session;
       const turns = observeClaudeStops(t, live);
       await waitFor(() => (live.status === "ready" ? true : undefined), "initial ready", 120_000);
-      turns.markReady();
+      turns.markTestReadyToSend();
       if (run.lag)
         live.on("hook", (hook) => {
           if (hook.hook_event_name === "Stop") held?.hold(lagMs);
@@ -83,21 +83,21 @@ for (const run of runs) {
         // Teardown rejects a still-held send if an assertion below fails first.
         void followUp.sent.catch(() => undefined);
       });
-      await firstTurn.waitForStop("turn Stop", 90_000);
+      await firstTurn.waitForStop("turn Stop", { timeoutMs: 90_000 });
       stopSending();
       assert.ok(followUp, "the message was sent at the turn's ready");
       if (!(await offerShown(live))) {
         skipNow(t, `Claude did not offer auto-mode setup:\n${live.terminal.snapshot().text}`);
         return;
       }
-      const hooksBefore = turns.hooks.length;
+      const startHookIndex = turns.hooks.length;
 
       const submissions = () =>
         turns.hooks.filter(
           (hook) => hook.hook_event_name === "UserPromptSubmit" && hook.prompt.includes(marker),
         ).length;
       await waitFor(() => (submissions() > 0 ? true : undefined), "the sent message", 30_000);
-      await followUp.waitForStop("its Stop", 90_000, hooksBefore);
+      await followUp.waitForStop("its Stop", { timeoutMs: 90_000, startHookIndex });
       await followUp.sent;
       await delay(settleMs);
       assert.equal(submissions(), 1, "the message is submitted exactly once");

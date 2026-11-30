@@ -49,10 +49,10 @@ test("C-CLAUDE-27 Elwood declines Claude's auto-mode setup offer, unattended", {
     });
     const screen = () => live.terminal.snapshot().text;
     await waitFor(() => (live.status === "ready" ? true : undefined), "initial ready", 120_000);
-    turns.markReady();
+    turns.markTestReadyToSend();
     const firstTurn = turns.sendMessage("Reply with exactly OK.");
     await firstTurn.sent;
-    await firstTurn.waitForStop("turn Stop", 90_000);
+    await firstTurn.waitForStop("turn Stop", { timeoutMs: 90_000 });
     if (!(await offerShown(live))) {
       skipNow(t, `Claude did not offer auto-mode setup:\n${screen()}`);
       return;

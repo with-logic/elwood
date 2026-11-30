@@ -29,10 +29,10 @@ function setup() {
   });
   emitter.emit("hook", { ...commonHook, hook_event_name: "SessionStart", source: "startup" });
   setStatus("ready");
-  turns.markReady();
+  turns.markTestReadyToSend();
   const turn = turns.sendMessage(message);
   setStatus("running");
-  return { diagnostics, emitter, turn };
+  return { diagnostics, emitter, turn, hooks: turns.hooks };
 }
 
 test.each([
@@ -46,11 +46,13 @@ test.each([
   await turn.sent;
   emitter.emit("hook", { ...commonHook, hook_event_name: "UserPromptSubmit", prompt });
 
-  await expect(turn.waitForStop("turn Stop", 1)).rejects.toThrow("Timed out waiting for turn Stop");
+  await expect(turn.waitForStop("turn Stop", { timeoutMs: 1 })).rejects.toThrow(
+    "Timed out waiting for turn Stop",
+  );
   expect(diagnostics).toHaveLength(1);
   expect(diagnostics[0]).toContain(`status=running; UserPromptSubmit for this send=${expected}`);
   expect(diagnostics[0]).toMatch(
-    /SessionStart@\d+ status:ready@\d+ ready@\d+ .*sent@\d+ UserPromptSubmit@\d+/u,
+    /SessionStart@\d+ status:ready@\d+ test-ready-to-send@\d+ .*sent@\d+ UserPromptSubmit@\d+/u,
   );
   expect(diagnostics[0]).toContain("Claude's current screen");
 });
@@ -61,5 +63,25 @@ test("a received Stop completes without a timeout diagnostic", async () => {
   const stop = { ...commonHook, hook_event_name: "Stop", stop_hook_active: false } as const;
   emitter.emit("hook", stop);
   await expect(turn.waitForStop("turn Stop")).resolves.toEqual(stop);
+  expect(diagnostics).toEqual([]);
+});
+
+test("the Stop wait ignores earlier hooks and includes the first eligible index", async () => {
+  const { diagnostics, emitter, hooks, turn } = setup();
+  await turn.sent;
+  const earlier = {
+    ...commonHook,
+    hook_event_name: "Stop",
+    stop_hook_active: false,
+    last_assistant_message: "Previous turn",
+  } as const;
+  emitter.emit("hook", earlier);
+  const startHookIndex = hooks.length;
+  const later = { ...earlier, last_assistant_message: "Current turn" };
+  emitter.emit("hook", later);
+
+  await expect(
+    turn.waitForStop("turn Stop", { startHookIndex, timeoutMs: 1_000 }),
+  ).resolves.toEqual(later);
   expect(diagnostics).toEqual([]);
 });

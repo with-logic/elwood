@@ -37,7 +37,7 @@ test("C-ATTN-09 Claude keeps a draft the offer painted over in the composer shap
     const turns = observeClaudeStops(t, live);
     const screen = () => live.terminal.snapshot().text;
     await waitFor(() => (live.status === "ready" ? true : undefined), "initial ready", 120_000);
-    turns.markReady();
+    turns.markTestReadyToSend();
     const firstTurn = turns.sendMessage("Count from 1 to 40, one number per line. No tools.");
     await firstTurn.sent;
     // `sendMessage` resolves once its Enter is written, while Claude can still show the prompt
@@ -53,7 +53,7 @@ test("C-ATTN-09 Claude keeps a draft the offer painted over in the composer shap
     const marker = `zq${Date.now().toString(36)}`;
     const draft = [`Check ${marker}: line one.`, "Line two.", "Line three.", "Reply with OK."];
     await live.sendKeys(`\u001b[200~${draft.join("\n")}\u001b[201~`);
-    await firstTurn.waitForStop("turn Stop", 90_000);
+    await firstTurn.waitForStop("turn Stop", { timeoutMs: 90_000 });
     if (!(await offerShown(live))) {
       skipNow(t, `Claude did not offer auto-mode setup over the draft:\n${screen()}`);
       return;
