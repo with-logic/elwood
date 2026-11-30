@@ -51,16 +51,122 @@ test("C-LIFE-10 a slow first record uses its native read-start epoch", async () 
   expect(fake.calls).toEqual(["list"]);
 });
 
-test("C-LIFE-10 a newly ambiguous member revokes its held group's authority", async () => {
+const parent = hook(10_000_001, { startedAt: leader.startedAt });
+const born = hook(10_000_002, { pgid: parent.pgid, ppid: parent.pid });
+
+function recorded(...known: readonly (typeof leader)[]): DescendantRecord {
   vi.spyOn(Date, "now").mockReturnValue(EPOCH);
-  const parent = hook(10_000_001, { startedAt: leader.startedAt });
-  const born = hook(10_000_002, { pgid: parent.pgid });
   const record = new DescendantRecord();
   record.observeFirst([leader], LEADER, EPOCH);
-  record.observe([leader, parent], LEADER, EPOCH);
-  const fake = scripted([[parent], [parent, born]]);
-  expect(await reapRecordedSurvivors(record, fake.ops)).toBeDefined();
-  expect(fake.calls).toContain(`cont ${parent.pgid}`);
-  expect(fake.calls).not.toContain(`kill ${parent.pgid}`);
-  expect(record.pids).toContain(born.pid);
+  record.observe([leader, parent, ...known], LEADER, EPOCH);
+  return record;
+}
+
+test("C-LIFE-10 a stopped survivor group can finish reaping newly discovered children", async () => {
+  const nextChild = hook(10_000_003, { pgid: parent.pgid, ppid: parent.pid });
+  const fake = scripted([[parent], [parent, born, nextChild], [parent, born, nextChild]]);
+  expect(await reapRecordedSurvivors(recorded(), fake.ops)).toBeUndefined();
+  expect(fake.calls).toEqual([
+    "list",
+    `stop ${parent.pgid}`,
+    "list",
+    "list",
+    `kill ${parent.pgid}`,
+  ]);
+});
+
+test("C-LIFE-10 a known ambiguous child still blocks the first group stop", async () => {
+  const fake = scripted([[parent, born]]);
+  const outcome = await reapRecordedSurvivors(recorded(born), fake.ops);
+  expect(outcome?.processGroupIds).toEqual([parent.pgid]);
+  expect(fake.calls).toEqual(["list"]);
+});
+
+test("C-LIFE-10 an ambiguous child that missed the stop cannot authorize more signals", async () => {
+  const fake = scripted([[parent], [parent, born]], {}, new Set([born.pid]));
+  const outcome = await reapRecordedSurvivors(recorded(), fake.ops);
+  expect(outcome?.processGroupIds).toEqual([parent.pgid]);
+  expect(fake.calls).toEqual(["list", `stop ${parent.pgid}`, "list", `cont ${parent.pgid}`]);
+});
+
+test("C-LIFE-10 a stopped group loses kill authority when the original anchor disappears", async () => {
+  const replacement = hook(parent.pid, { ppid: 1 });
+  const fake = scripted([[parent], [parent, born], [replacement]]);
+  const outcome = await reapRecordedSurvivors(recorded(), fake.ops);
+  expect(outcome?.processGroupIds).toEqual([parent.pgid]);
+  expect(fake.calls).toEqual(["list", `stop ${parent.pgid}`, "list", "list"]);
+});
+
+test("C-LIFE-10 one verified parent cannot account for an unrelated ambiguous row", async () => {
+  const unrelated = hook(10_000_003, { pgid: parent.pgid, ppid: 1 });
+  const record = recorded();
+  const fake = scripted([[parent], [parent, born, unrelated]]);
+  const outcome = await reapRecordedSurvivors(record, fake.ops);
+  expect(outcome?.processGroupIds).toEqual([parent.pgid]);
+  expect(fake.calls).toEqual(["list", `stop ${parent.pgid}`, "list", `cont ${parent.pgid}`]);
+  expect(record.pids).toContain(unrelated.pid);
+});
+
+test("C-LIFE-10 a pre-stop row cannot become a newly discovered child", async () => {
+  const spared = { ...born, shared: true };
+  const fake = scripted([
+    [parent, spared],
+    [parent, born],
+  ]);
+  const outcome = await reapRecordedSurvivors(recorded(spared), fake.ops);
+  expect(outcome?.processGroupIds).toEqual([parent.pgid]);
+  expect(fake.calls).toEqual(["list", `stop ${parent.pgid}`, "list", `cont ${parent.pgid}`]);
+});
+
+test.each([
+  [false, true],
+  [true, false],
+])("C-LIFE-10 a shared parent cannot verify a held child (%s before stop, %s after)", async (wasShared, isShared) => {
+  const peer = hook(10_000_003, { pgid: parent.pgid, startedAt: leader.startedAt });
+  const before = { ...parent, shared: wasShared };
+  const after = { ...parent, shared: isShared };
+  const fake = scripted([
+    [before, peer],
+    [after, peer, born],
+  ]);
+  const outcome = await reapRecordedSurvivors(recorded(peer), fake.ops);
+  expect(outcome?.processGroupIds).toEqual([parent.pgid]);
+  expect(fake.calls).toEqual(["list", `stop ${parent.pgid}`, "list", `cont ${parent.pgid}`]);
+});
+
+test("C-LIFE-10 a child's confirmed hold cannot restore lost leader-group ownership", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(EPOCH);
+  const young = hook(born.pid);
+  const moved = { ...young, pgid: LEADER };
+  const record = new DescendantRecord();
+  record.observeFirst([leader], LEADER, EPOCH);
+  record.observe([leader, young], LEADER, EPOCH);
+  record.observeLeaderGroup([leader], LEADER, EPOCH);
+  const fake = scripted([[leader], [leader, moved]]);
+  let reads = 0;
+  const outcome = await reapRecordedSurvivors(record, {
+    ...fake.ops,
+    listProcesses: (ms) => {
+      if (++reads === 2) record.markLeaderAuthorityLost(LEADER);
+      return fake.ops.listProcesses(ms);
+    },
+  });
+  expect(outcome?.processGroupIds).toEqual([LEADER]);
+  expect(fake.calls).toEqual(["list", `stop ${LEADER}`, "list", `cont ${LEADER}`]);
+});
+
+test("C-LIFE-10 a held group with an ambiguous child cannot authorize another group's first stop", async () => {
+  const detached = hook(10_000_003, { ppid: parent.pid, startedAt: leader.startedAt });
+  const after = [parent, born, detached];
+  const fake = scripted([[parent], [parent], after, after, after, after]);
+  expect(await reapRecordedSurvivors(recorded(), fake.ops)).toBeUndefined();
+  expect(fake.calls.slice(0, 7)).toEqual([
+    "list",
+    `stop ${parent.pgid}`,
+    "list",
+    "list",
+    "list",
+    `stop ${detached.pgid}`,
+    "list",
+  ]);
 });

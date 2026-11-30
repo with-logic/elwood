@@ -13,6 +13,7 @@ export class SurvivorAnchors {
   private readonly readAfterStop = new Set<number>();
   private readonly groupsWithStoppedOriginalAnchor = new Set<number>();
   private readonly rejectedGroups = new Set<number>();
+  private readonly exceptionMembers = new Map<number, ReadonlySet<string>>();
 
   private readonly state: SweepState;
   private readonly record: DescendantRecord;
@@ -38,7 +39,13 @@ export class SurvivorAnchors {
   }
 
   /** Reject unowned holds; restore only a freshly identified original member’s group. */
-  afterRead(table: readonly ProcessEntry[]): void {
+  afterRead(
+    table: readonly ProcessEntry[],
+    discovered: ReadonlyMap<number, ReadonlySet<ProcessEntry>>,
+  ): {
+    readonly unsafe: ReadonlySet<number>;
+    readonly heldWithAmbiguousChildren: ReadonlySet<number>;
+  } {
     this.byGroup = new Map();
     for (const row of table) {
       if (row.zombie) continue;
@@ -46,18 +53,78 @@ export class SurvivorAnchors {
       members.set(processIdentity(row), row);
       this.byGroup.set(row.pgid, members);
     }
-    const unsafe = this.record.unsafeSurvivorGroups(table);
+    const parentsByGroup = new Map<number, ReadonlySet<number>>();
+    const heldWithAmbiguousChildren = new Set<number>();
+    const unsafe = this.record.unsafeSurvivorGroups(table, (child) => {
+      const beforeStop = this.members.get(child.pgid);
+      if (beforeStop === undefined || beforeStop.has(processIdentity(child))) return false;
+      let parents = parentsByGroup.get(child.pgid);
+      if (parents === undefined) {
+        parents = this.stoppedParents(child.pgid, beforeStop);
+        parentsByGroup.set(child.pgid, parents);
+      }
+      if (!parents.has(child.ppid)) return false;
+      heldWithAmbiguousChildren.add(child.pgid);
+      return true;
+    });
     for (const [group, identities] of this.members) {
       this.readAfterStop.add(group);
-      const anchors = [
-        ...(this.byGroup.get(group) ?? new Map<string, ProcessEntry>()).values(),
-      ].filter((row) => identities.has(processIdentity(row)));
-      if (anchors.length === 0 || unsafe.has(group)) {
+      const current = this.byGroup.get(group) ?? new Map<string, ProcessEntry>();
+      const anchors = [...current.values()].filter((row) => identities.has(processIdentity(row)));
+      const originalScope = this.exceptionMembers.get(group);
+      if (
+        anchors.length === 0 ||
+        unsafe.has(group) ||
+        (originalScope !== undefined &&
+          !this.scopeStayedHeld(current, originalScope, table, discovered))
+      ) {
         this.restore(group);
-      } else if (anchors.some((row) => row.stopped))
-        this.groupsWithStoppedOriginalAnchor.add(group);
-      else this.groupsWithStoppedOriginalAnchor.delete(group);
+      } else {
+        if (heldWithAmbiguousChildren.has(group) && originalScope === undefined)
+          this.exceptionMembers.set(group, new Set(current.keys()));
+        if (anchors.some((row) => row.stopped)) this.groupsWithStoppedOriginalAnchor.add(group);
+        else this.groupsWithStoppedOriginalAnchor.delete(group);
+      }
     }
+    return { unsafe, heldWithAmbiguousChildren: new Set(this.exceptionMembers.keys()) };
+  }
+
+  /** A hold dependent on ambiguity cannot expand or supply new stop authority on later reads. */
+  private scopeStayedHeld(
+    current: ReadonlyMap<string, ProcessEntry>,
+    originalScope: ReadonlySet<string>,
+    table: readonly ProcessEntry[],
+    discovered: ReadonlyMap<number, ReadonlySet<ProcessEntry>>,
+  ): boolean {
+    const pids = new Set<number>();
+    for (const [identity, row] of current) {
+      if (!(originalScope.has(identity) && row.stopped)) return false;
+      pids.add(row.pid);
+    }
+    // Strict discovery can exclude this group after an ambiguous child is recorded.
+    // A previously unseen detached descendant cannot silently disappear from cleanup.
+    return !table.some(
+      (row) =>
+        !(row.zombie || row.shared) &&
+        pids.has(row.ppid) &&
+        !current.has(processIdentity(row)) &&
+        !discovered.has(row.pgid),
+    );
+  }
+
+  /** A new child may share an existing hold only through a verified pre-stop parent. */
+  private stoppedParents(
+    group: number,
+    beforeStop: ReadonlyMap<string, ProcessEntry>,
+  ): ReadonlySet<number> {
+    // unsafeSurvivorGroups calls us only for live rows already indexed in this read.
+    const rows = [...this.byGroup.get(group)!.values()];
+    const originals = rows.filter(
+      (row) => !row.shared && beforeStop.get(processIdentity(row))?.shared === false,
+    );
+    return rows.some((row) => !row.stopped)
+      ? new Set()
+      : new Set(this.record.restorableMembers(originals).map((row) => row.pid));
   }
 
   /** A failed read or deadline cannot turn an unconfirmed SIGSTOP into authority to kill. */
