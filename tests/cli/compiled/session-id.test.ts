@@ -28,74 +28,64 @@ function invoke(root: string, args: readonly string[]) {
   return result;
 }
 
+/** Each machine protocol must carry exactly one terminal result. */
+function resultRecords(stdout: string, output: "json" | "jsonl") {
+  const lines = output === "json" ? [stdout] : stdout.trim().split("\n");
+  const records = lines.map((line) => JSON.parse(line) as { type: string; sessionId?: string });
+  return records.filter((record) => record.type === "result");
+}
+
 describe("C-CLI-27 compiled CLI output", () => {
   test.each(["claude", "codex"] as const)("new and resumed %s output protocols", (agent) => {
     const root = mkdtempSync(join(tmpdir(), "elwood-compiled-cli-"));
     const common = ["--no-defaults", `--state-dir=${join(root, "state")}`];
     try {
-      for (const show of [false, true]) {
-        const flags = show ? ["--show-session-id"] : [];
-        for (const output of ["text", "json", "jsonl"]) {
-          const options = [...common, ...flags, `--output=${output}`];
-          const first = invoke(root, [`--agent=${agent}`, ...options, "reply"]);
-          const listing = JSON.parse(
-            invoke(root, ["sessions", ...common, "--output=json"]).stdout,
-          ) as {
-            readonly sessions: readonly { readonly id: string }[];
-          };
-          const id = listing.sessions[0]!.id;
-          const resumed = invoke(root, ["resume", id, ...options, "reply"]);
-          for (const [result, phase] of [
-            [first, "new"],
-            [resumed, "resumed"],
-          ] as const) {
-            const answer = `${agent} ${phase} answer`;
-            const value = result.stdout;
-            expect(result.stderr).toBe(show && output === "text" ? `elwood: session ${id}\n` : "");
-            if (output === "text") expect(value).toBe(`${answer}\n`);
-            else {
-              const records =
-                output === "json"
-                  ? [JSON.parse(value)]
-                  : value
-                      .trim()
-                      .split("\n")
-                      .map((line) => JSON.parse(line));
-              expect(records.filter((record) => record.type === "result")).toEqual([
-                expect.objectContaining({
-                  schemaVersion: 1,
-                  type: "result",
-                  agent,
-                  response: answer,
-                  sessionId: id,
-                }),
-              ]);
-              expect(value).not.toContain("elwood: session");
-            }
-          }
-          const ephemeral = invoke(root, [
-            "resume",
-            id,
-            ...common,
-            "--ephemeral",
-            "--show-session-id",
-            "reply",
+      const text = invoke(root, [`--agent=${agent}`, ...common, "reply"]);
+      expect(text.stdout).toBe(`${agent} new answer\n`);
+      expect(text.stderr).toBe("");
+      const listing = JSON.parse(invoke(root, ["sessions", ...common, "--output=json"]).stdout) as {
+        readonly sessions: readonly { readonly id: string }[];
+      };
+      expect(listing.sessions).toHaveLength(1);
+      const id = listing.sessions[0]!.id;
+      const resumed = invoke(root, ["resume", id, ...common, "--show-session-id", "reply"]);
+      expect(resumed.stdout).toBe(`${agent} resumed answer\n`);
+      expect(resumed.stderr).toBe(`elwood: session ${id}\n`);
+      const ephemeral = invoke(root, [
+        "resume",
+        id,
+        ...common,
+        "--ephemeral",
+        "--show-session-id",
+        "reply",
+      ]);
+      expect(ephemeral.stdout).toBe(`${agent} resumed answer\n`);
+      expect(ephemeral.stderr).toBe("");
+
+      for (const output of ["json", "jsonl"] as const) {
+        const options = [...common, "--show-session-id", `--output=${output}`];
+        const first = invoke(root, [`--agent=${agent}`, ...options, "reply"]);
+        const retained = resultRecords(first.stdout, output)[0]?.sessionId;
+        if (typeof retained !== "string") throw new Error(`Missing ${output} session ID`);
+        const replayed = invoke(root, ["resume", retained, ...options, "reply"]);
+        for (const [result, phase] of [
+          [first, "new"],
+          [replayed, "resumed"],
+        ] as const) {
+          expect(result.stderr).toBe("");
+          expect(resultRecords(result.stdout, output)).toEqual([
+            expect.objectContaining({
+              schemaVersion: 1,
+              type: "result",
+              agent,
+              response: `${agent} ${phase} answer`,
+              sessionId: retained,
+            }),
           ]);
-          expect(ephemeral.stdout).toBe(`${agent} resumed answer\n`);
-          expect(ephemeral.stderr).toBe("");
         }
       }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
-    // Each `test.each` case spawns TWENTY-FOUR compiled-CLI processes: six option
-    // combinations (`--show-session-id` off/on × text/json/jsonl), each running FOUR
-    // invocations — `reply`, the `sessions` listing, `resume`, and the ephemeral run.
-    // Measured per case on a lightly loaded machine: ~29s, because every process pays the
-    // compiled entry's module-load cost (~670ms even for `--help`) rather than doing test
-    // work. Against the former 60s budget that is under 2x headroom, so the case timed out
-    // whenever the machine was busy — a load-sensitive failure that reads exactly like a
-    // flake (#56). The budget is sized for the measured cost plus room for contention; a
-    // genuine hang still fails well inside the suite runtime.
-  }, 180_000);
+  }, 60_000);
 });

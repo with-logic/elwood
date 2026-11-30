@@ -1,14 +1,13 @@
 /**
- * A Codex session skips the update offer that Codex 0.171 and later draw at start or on
- * resume, holds input through the screen Codex repaints after the skip, and only then
- * writes onto the configured composer. Codex 0.172 repaints its boot composer on a start
- * and its `Resuming session…` placeholder on a resume; no 0.171 start was captured after a
- * skip, so its rows repaint the resume placeholder. The frames are real npm 0.171.0 and
- * standalone 0.172.0 captures (PRD §5.3, §5.5, C-API-28, C-CODEX-27).
+ * Native Codex update replays hold input through the repaint after a skip (C-API-28, C-CODEX-27).
+ * Standalone 0.172.0 repaints its boot composer on start and its resume placeholder on resume.
+ * No npm 0.171.0 start was captured after a skip, so that case reuses the native resume repaint.
  */
 
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
+import { unsafeWriteRetryMs } from "../../src/core/input/constants.ts";
+import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import {
   type CodexSessionApi,
   type ElwoodActivityEvent,
@@ -18,7 +17,7 @@ import {
 } from "../../src/index.ts";
 import { codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { becomeReady, installFakes, ptys, render, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, type FakePty, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -61,40 +60,38 @@ async function open(launch: "start" | "resume", size = initialSize) {
   session.on("activity", (event) => {
     activity.push({ kind: event.kind, label: event.label });
   });
+  vi.useFakeTimers();
   return { session, pty: ptys.at(-1)!, activity };
 }
 
-/** Enough for the first-key wait under a loaded parallel run. */
-const firstKey = { timeout: firstKeyDelayMs + 4_500 };
+/** Let the terminal finish the replayed frame and input observe the result. */
+async function paint(pty: FakePty, frame: string): Promise<void> {
+  pty.emitData(`\u001b[2J\u001b[H${frame}`);
+  await vi.advanceTimersByTimeAsync(unsafeWriteRetryMs * 2);
+}
 
 /** Codex hides the cursor on the offer and shows it again in its composer. */
-const showOffer = (session: CodexSessionApi, capture: string) =>
-  render(session, `${tty(capturedFrame(capture))}\u001b[?25l`);
+async function showOffer(pty: FakePty, capture: string): Promise<void> {
+  await paint(pty, `${tty(capturedFrame(capture))}\u001b[?25l`);
+  await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
+}
 
-/**
- * Paints Codex's screens after the skip, then its configured composer. Returns the writes
- * as they stood before the configured composer.
- */
-async function writesBeforeConfiguredComposer(
-  session: CodexSessionApi,
-  key: keyof typeof repaintsAfterSkip,
-  writes: string[],
-) {
+/** Replays the skip and returns writes from before the configured composer. */
+async function writesBeforeConfiguredComposer(pty: FakePty, key: keyof typeof repaintsAfterSkip) {
   const [screens, configured] = repaintsAfterSkip[key];
-  for (const screen of screens) await render(session, codexTty(frame(screen)));
-  const beforeComposer = [...writes];
-  await render(session, codexTty(frame(configured)));
+  for (const screen of screens) await paint(pty, codexTty(frame(screen)));
+  const beforeComposer = [...pty.writes];
+  await paint(pty, codexTty(frame(configured)));
+  await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
   return beforeComposer;
 }
 
-/** The attention and startup_prompt labels a session announced. */
 function announced(activity: readonly Pick<ElwoodActivityEvent, "kind" | "label">[]) {
   const labels = (kind: ElwoodActivityKind) =>
     activity.filter((event) => event.kind === kind).map((event) => event.label);
   return { attention: labels("attention"), startup_prompt: labels("startup_prompt") };
 }
 
-/** The offer is announced; Codex's repaint after it is the skip's, never an unknown dialog. */
 const oneSkip = { attention: ["codex-update-prompt"], startup_prompt: ["update"] };
 
 test.each([
@@ -107,13 +104,14 @@ test.each([
   try {
     const sent = session.sendMessage("queued at launch");
     sent.catch(() => {});
-    await showOffer(session, capture);
-    await expect.poll(() => pty.writes, firstKey).toEqual(["2"]);
-    expect(await writesBeforeConfiguredComposer(session, key, pty.writes)).toEqual(["2"]);
-    await sent;
+    await showOffer(pty, capture);
+    expect(pty.writes).toEqual(["2"]);
+    expect(await writesBeforeConfiguredComposer(pty, key)).toEqual(["2"]);
     expect(pty.writes).toEqual(["2", "\u001b[200~queued at launch\u001b[201~", "\r"]);
+    await sent;
     expect(announced(activity)).toEqual(oneSkip);
   } finally {
+    vi.useRealTimers();
     await session.stop();
   }
 });
@@ -131,13 +129,14 @@ test.each([
   try {
     const writing = run(session);
     writing.catch(() => {});
-    await showOffer(session, offer172);
-    await expect.poll(() => pty.writes, firstKey).toEqual(["2"]);
-    expect(await writesBeforeConfiguredComposer(session, "0.172 start", pty.writes)).toEqual(["2"]);
-    await expect.poll(() => pty.writes.slice(1).join("")).toContain(typed);
+    await showOffer(pty, offer172);
+    expect(pty.writes).toEqual(["2"]);
+    expect(await writesBeforeConfiguredComposer(pty, "0.172 start")).toEqual(["2"]);
+    expect(pty.writes.slice(1).join("")).toContain(typed);
     expect(pty.writes[0]).toBe("2");
     expect(announced(activity)).toEqual(oneSkip);
   } finally {
+    vi.useRealTimers();
     await session.stop();
   }
 });
@@ -150,18 +149,17 @@ test.each([
   try {
     const sent = session.sendMessage("queued at launch");
     sent.catch(() => {});
-    await showOffer(session, offer172);
-    await expect.poll(() => pty.writes, firstKey).toEqual(["2"]);
-    // Codex took the key at once; its output reaches Elwood a second later.
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await showOffer(pty, offer172);
     expect(pty.writes).toEqual(["2"]);
-    expect(await writesBeforeConfiguredComposer(session, `0.172 ${launch}`, pty.writes)).toEqual([
-      "2",
-    ]);
-    await sent;
+    // Codex took the key at once; its output reaches Elwood a second later.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(pty.writes).toEqual(["2"]);
+    expect(await writesBeforeConfiguredComposer(pty, `0.172 ${launch}`)).toEqual(["2"]);
     expect(pty.writes).toEqual(["2", "\u001b[200~queued at launch\u001b[201~", "\r"]);
+    await sent;
     expect(announced(activity)).toEqual(oneSkip);
   } finally {
+    vi.useRealTimers();
     await session.stop();
   }
 });
@@ -175,12 +173,13 @@ test.each([
   try {
     const sent = session.sendMessage("queued at launch");
     sent.catch(() => {});
-    await showOffer(session, capture);
-    await expect.poll(() => pty.writes, firstKey).toEqual(["2"]);
+    await showOffer(pty, capture);
+    expect(pty.writes).toEqual(["2"]);
     // Four retry intervals after the key, with the offer still on Elwood's screen.
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(pty.writes).toEqual(["2"]);
   } finally {
+    vi.useRealTimers();
     await session.stop();
   }
 });
@@ -188,13 +187,14 @@ test.each([
 test("C-CODEX-12 a resize after the key, before Codex's next screen reaches Elwood, types no second key", async () => {
   const { session, pty } = await open("start");
   try {
-    await showOffer(session, offer172);
-    await expect.poll(() => pty.writes, firstKey).toEqual(["2"]);
+    await showOffer(pty, offer172);
+    expect(pty.writes).toEqual(["2"]);
     // Elwood's frame changes, but Codex has drawn nothing since the key.
     await session.resize({ cols: 100, rows: 32 });
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(pty.writes).toEqual(["2"]);
   } finally {
+    vi.useRealTimers();
     await session.stop();
   }
 });
