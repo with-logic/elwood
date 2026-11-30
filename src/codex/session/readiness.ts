@@ -1,11 +1,11 @@
 /**
  * Codex's initial-readiness gate. Its deadline needs the configured composer: Codex's native
- * status footer. When the session requests an effort Codex labels (`reasoningEffort`, else a
- * `configOverrides` entry), the footer counts only once its label is not `default`, or once
- * the wait for that label ends: 50 seconds after launch, or at the deadline, 10 seconds after
- * the first frame, when that is later. A deciding `configOverrides` entry whose effort Elwood
- * does not recognize holds no wait. It is reported once, as is missing evidence at the separate
- * 60-second backstop, as a content-free warning (PRD §5.3, §5.7, C-API-28).
+ * status footer. When the session requests an effort Codex labels (`readiness-effort.ts`),
+ * the footer counts only once its label is not `default`, or once the wait for that label
+ * ends: 50 seconds after launch, or at the deadline, 10 seconds after the first frame, when
+ * that is later. An effort Elwood does not recognize holds no wait. It is reported once, as is
+ * missing evidence at the separate 60-second backstop, as a content-free warning (PRD §5.3,
+ * §5.7, C-API-28).
  * Its header drawn alone, its boot composer, its resume placeholder and its footer before it
  * shows the requested effort are startup screens Codex draws before that composer, not
  * unrecognized ones (§5.4, C-ATTN-11).
@@ -19,24 +19,17 @@ import type { TypedEmitter } from "../../events/emitter.ts";
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { initialDeadlineMs } from "../../runtime/readiness/initial-ready.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
-import {
-  hasUnrecognizedDecidingCodexEffortOverride,
-  requestedCodexEffort,
-} from "../config/effort.ts";
 import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexUnconfiguredComposerVisible } from "../update/repaint.ts";
-import type { CodexEventMap, StartCodexOptions } from "./types.ts";
+import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
+import type { CodexEventMap } from "./types.ts";
 
 /** Codex's header drawn alone while it loads (C-ATTN-11). */
 export const isCodexBootFrame = createNativeBootFrameMatcher(/>_ OpenAI Codex \(v\d+\.\d+\.\d+/);
 
 /** The launch facts the gate reads: a resume, the session id and the options that set an effort. */
-export type CodexReadinessLaunch = {
-  readonly resumed: boolean;
-  readonly record: { readonly elwoodSessionId: string };
-  readonly options: Pick<StartCodexOptions, "reasoningEffort" | "configOverrides">;
-};
+export type CodexReadinessLaunch = CodexEffortLaunch;
 
 /** Room left for a render still in flight before a default host wait can expire. */
 const hostWaitHeadroomMs = 10_000;
@@ -59,7 +52,8 @@ export type CodexEffortWaitEvents = {
 };
 
 /**
- * The configured-composer check for a session that requested `effort`. Make it at launch: the
+ * The configured-composer check for a session that requests `effort()`, which it reads on the
+ * first frame it judges or arms on, and not before. Make it at launch: the
  * wait's bound counts from this call, on the monotonic clock. Once a footer shows the effort,
  * Codex has applied its configuration: a later label, such as a pre-ready `setModel` to an
  * effort labelled `default`, cannot revoke that. The wait for the label ends
@@ -68,10 +62,11 @@ export type CodexEffortWaitEvents = {
  * write hold and readiness release on it together.
  */
 export function codexConfiguredCheck(
-  effort: CodexReasoningEffort | undefined,
+  effort: () => CodexReasoningEffort | undefined,
   { onWaitEnded, onUnconfirmed }: CodexEffortWaitEvents,
 ) {
   const launchedAtMs = deadlineClock.now();
+  let effortDeadlineAtMs: number | undefined;
   let lapse: ReturnType<typeof setTimeout> | undefined;
   let lapsed = false;
   let stopped = false;
@@ -83,16 +78,20 @@ export function codexConfiguredCheck(
      * launch, or with the deadline when that frame comes more than 40 seconds after launch.
      */
     arm: () => {
+      if (stopped) return;
+      const now = deadlineClock.now();
+      effortDeadlineAtMs ??= Math.max(
+        now + initialDeadlineMs,
+        launchedAtMs + codexEffortWaitFromLaunchMs,
+      );
       // Without an effort Codex labels, the footer counts as soon as it is drawn.
-      if (stopped || !codexFooterShowsEffort(effort)) return;
-      const remainingEffortWaitMs =
-        launchedAtMs + codexEffortWaitFromLaunchMs - deadlineClock.now();
+      if (!codexFooterShowsEffort(effort())) return;
       lapse ??= setTimeout(
         () => {
           lapsed = true;
           runContained(onWaitEnded);
         },
-        Math.max(initialDeadlineMs, remainingEffortWaitMs),
+        Math.max(0, effortDeadlineAtMs - now),
       );
     },
     stop: () => {
@@ -102,8 +101,9 @@ export function codexConfiguredCheck(
     configured: (frame: string, cols?: number): boolean => {
       const painted = codexReadinessEvidence(frame, cols);
       if (waitOver || !painted) return painted;
-      if (codexReadinessEvidence(frame, cols, effort)) {
-        waitOver = codexFooterShowsEffort(effort);
+      const requested = effort();
+      if (codexReadinessEvidence(frame, cols, requested)) {
+        waitOver = codexFooterShowsEffort(requested);
         return true;
       }
       if (!lapsed) return false;
@@ -114,42 +114,27 @@ export function codexConfiguredCheck(
   };
 }
 
+/**
+ * `codexHome` reads the `CODEX_HOME` the launch shell reported, for the config files a fresh
+ * start's effort can come from; undefined while the report is incomplete.
+ */
 export function createCodexReadinessGate(
   onReady: () => void,
-  { resumed, record, options }: CodexReadinessLaunch,
+  launch: CodexReadinessLaunch,
   warnings: { emitWarnings(warnings: readonly InitialReadinessWarning[]): void },
   events: Pick<TypedEmitter<CodexEventMap>, "emit">,
+  codexHome: () => string | undefined,
 ) {
+  const { resumed, record } = launch;
   const { elwoodSessionId } = record;
-  const emitEffortUnconfirmed = () =>
-    warnings.emitWarnings([
-      {
-        elwoodSessionId,
-        agent: "codex",
-        source: "lifecycle",
-        code: "codex_effort_unconfirmed",
-        severity: "warning",
-        message: `Codex did not show the requested reasoning effort within ${codexEffortWaitFromLaunchMs / 1_000} seconds of launch; readiness was released on its status footer, and a mode or model picked before Codex applies its configuration can be discarded.`,
-        raw: "codex_effort_unconfirmed",
-      },
-    ]);
-  const check = codexConfiguredCheck(requestedCodexEffort(options), {
-    onUnconfirmed: emitEffortUnconfirmed,
+  const requested = createRequestedEffortReader(launch, codexHome, (warning) =>
+    warnings.emitWarnings([warning]),
+  );
+  const check = codexConfiguredCheck(requested.effort, {
+    onUnconfirmed: () =>
+      warnings.emitWarnings([requested.unconfirmedWarning(codexEffortWaitFromLaunchMs)]),
     onWaitEnded: () => gate.rereadFrame(),
   });
-  if (hasUnrecognizedDecidingCodexEffortOverride(options))
-    warnings.emitWarnings([
-      {
-        elwoodSessionId,
-        agent: "codex",
-        source: "lifecycle",
-        code: "codex_effort_unrecognized",
-        severity: "warning",
-        message:
-          "Elwood did not recognize the reasoning effort that the last model_reasoning_effort entry in configOverrides sets. Codex receives it unchanged, but readiness does not wait for Codex to apply it, so a mode or model picked before then can be discarded.",
-        raw: "codex_effort_unrecognized",
-      },
-    ]);
   const gate = createStartupReadinessGate(
     () => {
       onReady();

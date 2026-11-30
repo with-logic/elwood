@@ -4286,10 +4286,12 @@ at the first turn, not at `thread/start`, so no transcript appears, and its `Ses
 hook is lazy too. The only file written as the configuration lands is
 `tui-thread-reference-capabilities/<thread id>` in `CODEX_HOME`, about 20 ms before it.
 Elwood does not read that file, and a resumed thread already has one. So readiness waits
-for a label other than `default` only when the session's own `-c` arguments request an
-effort other than `none`: `reasoningEffort`, else a root `model_reasoning_effort` entry in
-`configOverrides`, which reaches Codex the same way. Without one, `ready` can still precede
-the configuration (§5.3), including when the effort comes from config.toml or a profile.
+for a label other than `default` when the request is an effort other than `none`.
+`reasoningEffort` wins, followed by the last root `model_reasoning_effort` entry in
+`configOverrides`. With neither on a fresh start, Elwood reads the root effort from the
+selected profile file, followed by `config.toml` in the reported `CODEX_HOME`. A resume
+uses the thread’s saved effort and reads no config file for this wait (§5.3). Without a
+recognized request, `ready` can precede configuration.
 
 **Which `-c` effort Codex 0.172 applies, and where it reads a profile.** With the pinned
 0.172.0 binary in the public question sandbox (`gpt-6-luna`), on 2026-11-26 at load averages
@@ -4322,8 +4324,10 @@ the configuration (§5.3), including when the effort comes from config.toml or a
   `profile = "deep"` or `[profiles.deep]` config; move those settings into
   …/deep.config.toml and remove the legacy profile selector/table".
 
-So readiness reads only the last root `model_reasoning_effort` entry, in those spellings,
-and `reasoningEffort` over it (C-API-28).
+For CLI overrides, Elwood reads the last root `model_reasoning_effort` entry in those
+spellings and gives `reasoningEffort` precedence. With neither on a fresh launch, it
+reads the profile file’s root key or `config.toml` (C-API-28). A failed file read or
+home-report resolution adds one `codex_effort_config_unreadable` warning.
 
 **Every requested effort but `none` gets a label once configured.** On `gpt-6-luna`, which
 lists `low` to `max`: `minimal`, `xhigh` and `max` read as themselves, and `ultra`, which it

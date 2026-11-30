@@ -20,6 +20,7 @@ import {
   codexHomeReported,
   reportCodexHomeCommand,
   reportedCodexConfigPath,
+  reportedCodexHomeNow,
   reportFailedStatus,
 } from "./config/home.ts";
 import * as preflight from "./preflight.ts";
@@ -43,6 +44,8 @@ export type CodexLaunch = {
    * report: waited for until `signal` aborts, then kept (C-CODEX-24).
    */
   readonly resolveConfigPath: (signal: AbortSignal) => Promise<string>;
+  /** That `CODEX_HOME` now, without waiting: undefined until the report can be read. */
+  readonly reportedCodexHome: () => string | undefined;
 };
 
 /**
@@ -102,6 +105,7 @@ export async function spawnCodexPty(
     trustEvidence,
     resolveConfigPath: async (signal) =>
       (resolvedConfigPath ??= await reportedCodexConfigPath(reportPath, signal)),
+    reportedCodexHome: () => reportedCodexHomeNow(reportPath),
   };
 }
 

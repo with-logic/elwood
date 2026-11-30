@@ -1,14 +1,14 @@
 /**
  * Scans Codex config.toml text by line rather than parsing TOML, and never reads text inside
  * a multiline string as a key or a header. `configuredCodexString` reads a string key by the
- * rule PRD §5.3 gives for the configured default model (`isDefault`, C-API-23).
- * `withoutRootKeys` drops root assignments for the `setModel` restore's comparison
- * (C-CODEX-14).
+ * rule PRD §5.3 gives for the configured default model (`isDefault`, C-API-23), and
+ * `rootCodexString` a root key alone (C-API-28). `withoutRootKeys` drops root assignments for
+ * the `setModel` restore's comparison (C-CODEX-14).
  */
 
 const tableHeader = /^\s*\[/;
 const profileTable = /^\s*\[\s*profiles\.(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*\]/;
-const assignment = /^\s*([\w-]+)\s*=\s*/;
+const assignment = /^\s*(["']?)([\w-]+)\1\s*=\s*/;
 
 /** The lines from `start` up to, not including, `end`. */
 type Body = { readonly start: number; readonly end: number };
@@ -42,6 +42,16 @@ export function configuredCodexString(
   return (selected < 0 ? undefined : read(tableBody(lines, selected), key)) ?? read(root, key);
 }
 
+/** Codex 0.172 reads this key from the root config and from a selected profile file. */
+export type CodexRootStringKey = "model_reasoning_effort";
+
+/** The string value of the root `key` in `configText`, else undefined. */
+export function rootCodexString(configText: string, key: CodexRootStringKey): string | undefined {
+  const raw = configText.split("\n");
+  const lines = keyLines(raw);
+  return stringValue(raw, lines, tableBody(lines, -1), key);
+}
+
 /**
  * A comparison of config text with confirmed root string assignments to `keys` omitted.
  * Keep inline comments distinct from ordinary lines and preserve incomplete edits verbatim.
@@ -53,7 +63,7 @@ export function withoutRootKeys(configText: string, keys: readonly string[]): st
   const kept: (string | readonly [key: string, comment: string])[] = [];
   for (let at = 0; at < raw.length; at += 1) {
     const match = at < root.end ? assignment.exec(lines[at] ?? "") : null;
-    const key = match?.[1] ?? "";
+    const key = match?.[2] ?? "";
     const span =
       match !== null && keys.includes(key) ? stringSpan(raw, at, match[0].length) : undefined;
     if (span === undefined || !/^[ \t\r]*(?:#[^\n]*)?$/.test(span.suffix)) {
@@ -135,7 +145,7 @@ function profileNameFromTableHeader(line: string | undefined): string | undefine
   return match?.[1] ?? match?.[2] ?? match?.[3];
 }
 
-/** The string the first string assignment to the bare key `key` in `body` sets, else undefined. */
+/** The string the first assignment to `key` in `body` sets, else undefined. */
 function stringValue(
   raw: readonly string[],
   lines: readonly (string | undefined)[],
@@ -144,7 +154,7 @@ function stringValue(
 ): string | undefined {
   for (let at = start; at < end; at += 1) {
     const match = assignment.exec(lines[at] ?? "");
-    if (match?.[1] !== key) continue;
+    if (match?.[2] !== key) continue;
     const span = stringSpan(raw, at, match[0].length);
     if (span !== undefined) return span.value;
   }

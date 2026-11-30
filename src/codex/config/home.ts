@@ -10,7 +10,7 @@
 
 import { readFileSync, realpathSync } from "node:fs";
 import { userInfo } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { ElwoodError, elwoodError, errnoCode } from "../../core/errors.ts";
 import { abortableDelay } from "../../core/trust/abortable.ts";
 import { shellQuote } from "../../runtime/shell.ts";
@@ -53,7 +53,7 @@ export async function reportedCodexConfigPath(
 ): Promise<string> {
   for (;;) {
     const values = readReport(reportPath);
-    if (values !== undefined) return join(codexHomeDir(reportPath, values), "config.toml");
+    if (values !== undefined) return `${codexHomeDir(reportPath, values)}/config.toml`;
     if (!(await abortableDelay(signal, reportPollMs))) throw waitEnded(reportPath, signal.reason);
   }
 }
@@ -65,6 +65,15 @@ export async function reportedCodexConfigPath(
 function waitEnded(reportPath: string, reason: unknown): unknown {
   if (!(reason instanceof ElwoodError)) return reason;
   return elwoodError(reason.code, reason.message, { ...reason.details, path: reportPath });
+}
+
+/**
+ * The `CODEX_HOME` in `reportPath` without waiting, by the rule above: undefined while the
+ * launch shell has not finished the report. A read or resolution failure is reported to the caller.
+ */
+export function reportedCodexHomeNow(reportPath: string): string | undefined {
+  const values = readReport(reportPath);
+  return values && codexHomeDir(reportPath, values);
 }
 
 /**
@@ -115,17 +124,19 @@ function codexHomeDir(reportPath: string, values: ReportedValues): string {
   const [codexHome, shellHomeDir, codexWorkingDirectory] = values;
   if (!codexHome) {
     const home = shellHomeDir || userInfo().homedir;
-    // Codex uses `HOME` as given, so a relative one names a path from where Codex runs.
-    return isAbsolute(home) ? join(home, ".codex") : `${codexWorkingDirectory}/${home}/.codex`;
+    return `${fromLaunchDirectory(home, codexWorkingDirectory)}/.codex`;
   }
-  // Joined as text, not with `resolve`, which would drop `dir/..` by name: the kernel, and so
-  // Codex's canonicalization, follows `dir` first when it is a symlink, and so does realpath.
-  const path = isAbsolute(codexHome) ? codexHome : `${codexWorkingDirectory}/${codexHome}`;
+  const path = fromLaunchDirectory(codexHome, codexWorkingDirectory);
   try {
     return realpathSync.native(path);
   } catch (error) {
     throw unreadable(reportPath, { codexHome: path, errno: errnoCode(error) });
   }
+}
+
+/** Preserve symlink-relative segments so the filesystem traverses them as Codex does. */
+function fromLaunchDirectory(path: string, directory: string): string {
+  return isAbsolute(path) ? path : `${directory}/${path}`;
 }
 
 function unreadable(path: string, details: Readonly<Record<string, unknown>>) {

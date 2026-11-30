@@ -4,6 +4,8 @@
  */
 
 import type { ElwoodAgentKind } from "../activity/index.ts";
+import type { ErrnoToken } from "../errors.ts";
+import type { unknownErrorToken } from "./reasons.ts";
 
 /**
  * Best-effort `claude update` / `codex update` failed but the INSTALLED CLI still meets the
@@ -116,11 +118,25 @@ export type CodexEffortUnrecognizedWarning = {
   readonly raw: "codex_effort_unrecognized";
 };
 
+/** The first actual read or resolution failure while looking for config effort (C-API-28). */
+export type CodexEffortConfigUnreadableWarning = {
+  readonly elwoodSessionId: string;
+  readonly agent: "codex";
+  readonly source: "lifecycle";
+  readonly code: "codex_effort_config_unreadable";
+  readonly severity: "warning";
+  readonly message: string;
+  readonly configSource: "home_report" | "config" | "profile";
+  readonly errorCode: ErrnoToken | typeof unknownErrorToken;
+  readonly raw: "codex_effort_config_unreadable";
+};
+
 /** The warnings the initial-readiness gate emits. */
 export type InitialReadinessWarning =
   | InitialReadyBackstopWarning
   | CodexEffortUnconfirmedWarning
-  | CodexEffortUnrecognizedWarning;
+  | CodexEffortUnrecognizedWarning
+  | CodexEffortConfigUnreadableWarning;
 
 /** One content-free diagnostic for a failed rendered-frame notification (§5.4, C-API-72). */
 export type FrameObserverFailedWarning = {
