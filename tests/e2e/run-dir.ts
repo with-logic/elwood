@@ -1,8 +1,8 @@
 /**
  * A private directory one e2e run shares between its `node --test` runner and the test-file
- * workers it starts (PRD §12). `npm run test:e2e` loads this module in the runner first
- * (`--import`), which hands the directory to its workers in `ELWOOD_E2E_RUN_DIR`. The process
- * that made the directory removes it when it exits, so a run leaves nothing in the temp dir.
+ * workers it starts (PRD §12). `--test-global-setup` loads this module in the runner, which
+ * passes its `ELWOOD_E2E_RUN_DIR` to the workers. The process that made the directory removes
+ * it when it exits, so a run leaves nothing in the temp dir.
  * A process started without one, such as a file run on its own, makes its own.
  */
 
