@@ -1,18 +1,20 @@
 /** Guidance claims its caller ID through a hook under the running turn's ID (PRD §5.4, C-API-70, C-API-71). */
 import { expect, onTestFinished, test } from "vitest";
+import { normalizeClaudePastedPayload } from "../../src/claude/input-text.ts";
 import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
 import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
 import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
+import { claudePasteEnvelope } from "../fixtures/claude-paste.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
 /** A ledger whose running turn `running` already started; `working` is the only empty proof. */
-function runningTurn() {
+function runningTurn(normalize = normalizeCodexPastedPayload) {
   const writes: (string | Uint8Array)[] = [];
   const { terminal } = setupTerminalPty(undefined, (data) => writes.push(data));
   const input = new SessionInputOwnership(terminal);
   const closing = new AbortController();
-  const prompts = new PromptSubmissions(input.caller, closing.signal, normalizeCodexPastedPayload);
+  const prompts = new PromptSubmissions(input.caller, closing.signal, normalize);
   const working = {};
   const guard = prompts.guard({
     prepareStaged: () => () => true,
@@ -34,8 +36,11 @@ function runningTurn() {
   };
   const hook = (nativePrompt: string, turnId = "running") =>
     prompts.observeNativeSubmit({ turnId, nativePrompt });
-  const claudeHook = (nativePrompt: string, turnId = "running") =>
-    prompts.observeNativeSubmit({ turnId, nativePrompt, displayedNativeText: nativePrompt });
+  const claudeHook = (
+    nativePrompt: string,
+    turnId = "running",
+    displayedNativeText = nativePrompt,
+  ) => prompts.observeNativeSubmit({ turnId, nativePrompt, displayedNativeText });
   hook("the prompt that started the turn");
   const replay = (turnId: string, nativePrompt: string) =>
     prompts.observeNativeSubmit({ turnId, nativePrompt, replayed: true });
@@ -76,12 +81,15 @@ test.each([
   expect(eligible()).toBe(false);
 });
 
-test("C-API-71 Claude retires a matching ordinary send under a live reused ID", async () => {
-  const { write, claudeHook } = runningTurn();
-  await write("note", "message", "caller");
-  expect(claudeHook("note")).toBeUndefined();
+test("C-API-71 Claude retires an ordinary wrapped paste under a live reused ID", async () => {
+  const { write, claudeHook } = runningTurn(normalizeClaudePastedPayload);
+  const displayedBody = "one\n    two\nthree\nfour";
+  await write("one\r\n\ttwo\nthree\nfour\n", "message", "caller");
+  expect(
+    claudeHook(claudePasteEnvelope(displayedBody, "c26a"), "running", displayedBody),
+  ).toBeUndefined();
   await write("after", "message", "fresh");
-  expect(claudeHook("after", "new-turn")).toHaveProperty("sendId", "fresh");
+  expect(claudeHook("after", "new-turn")?.sendId).toBe("fresh");
 });
 
 test("C-API-71 Claude leaves a pending ordinary send during an unrelated reused hook", async () => {

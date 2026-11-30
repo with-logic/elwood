@@ -5,16 +5,23 @@ const maxNativeTurnIds = 1_024;
 const maxNativeTurnIdCodeUnits = 128;
 const maxRetiredPrompts = 64;
 
+type TurnIdRecordResult = "new" | "live" | "replay" | "untrackable" | undefined;
+
 export class PromptSubmissionHistory {
   private readonly turnIds = new Map<string, "live" | "replay">();
-  private readonly retired = new Set<string>();
+  private readonly retiredPromptDigests = new Set<string>();
 
-  recordTurnId(turnId: string, replayed = false) {
+  /**
+   * Records a live ID and reports whether it is new or was seen live or as a replay.
+   * An untrackable live ID is malformed or exceeds capacity. Replay observations return
+   * undefined and record unseen, well-formed IDs when capacity remains.
+   */
+  recordTurnId(turnId: string, replayed = false): TurnIdRecordResult {
     const prior = this.turnIds.get(turnId);
     if (prior === undefined) {
       const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
       if (!validId || this.turnIds.size >= maxNativeTurnIds)
-        return replayed ? undefined : "invalid";
+        return replayed ? undefined : "untrackable";
       if (replayed) this.turnIds.set(turnId, "replay");
     }
     if (replayed) return undefined;
@@ -24,18 +31,20 @@ export class PromptSubmissionHistory {
   }
 
   /** Retain replay evidence for the session. An overflow ends association instead of evicting it. */
-  retirePrompt(text: string): boolean {
-    this.retired.add(digest(text));
-    return this.retired.size <= maxRetiredPrompts;
+  retirePrompt(normalizedPrompt: string): boolean {
+    this.retiredPromptDigests.add(digest(normalizedPrompt));
+    return this.retiredPromptDigests.size <= maxRetiredPrompts;
   }
 
-  hasRetiredPrompt(text: string): boolean {
-    return this.retired.size > 0 && this.retired.has(digest(text));
+  hasRetiredPrompt(normalizedPrompt: string): boolean {
+    return (
+      this.retiredPromptDigests.size > 0 && this.retiredPromptDigests.has(digest(normalizedPrompt))
+    );
   }
 
   clear(): void {
     this.turnIds.clear();
-    this.retired.clear();
+    this.retiredPromptDigests.clear();
   }
 }
 
