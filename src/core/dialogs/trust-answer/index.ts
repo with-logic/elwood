@@ -2,9 +2,11 @@
 import { elwoodError } from "../../errors.ts";
 import type { SelectableOption } from "../../terminal-options.ts";
 import { deadlineClock, scheduleDeadline } from "../../timers.ts";
+import { type AnswerFailureCategory, answerFailure } from "../answer-failure.ts";
+import { answerOptions } from "../answer-options.ts";
 import type { ElwoodDialogAnswerOptions } from "../types.ts";
-import type { AnswerFailureCategory, AnswerIo, WorkspaceTrustOutcome } from "./io.ts";
-import { answerOptions, scheduleInputGrace } from "./options.ts";
+import { scheduleInputGrace } from "./input-grace.ts";
+import type { AnswerIo, WorkspaceTrustOutcome } from "./io.ts";
 
 export type { ReadChoice } from "./io.ts";
 
@@ -23,11 +25,6 @@ type Active<ChoiceIndex> = {
   phase: "selecting" | "writing" | "writingConfirmation" | "awaitingNativeOutcome";
 };
 
-const failure = (category: AnswerFailureCategory) =>
-  elwoodError("dialog_answer_failed", "Elwood could not verify the native dialog answer.", {
-    category,
-  });
-
 export class WorkspaceTrustAnswers<
   Option extends SelectableOption = SelectableOption,
   ChoiceIndex extends number = number,
@@ -44,8 +41,8 @@ export class WorkspaceTrustAnswers<
     const choice = current.choices.find(({ id }) => id === choiceId);
     if (!choice) throw elwoodError("invalid_dialog_answer", "The native dialog choice is invalid.");
     const { signal, timeoutMs } = answerOptions(options);
-    if (this.active) throw failure("busy");
-    if (signal.aborted) throw failure("aborted");
+    if (this.active) throw answerFailure("busy");
+    if (signal.aborted) throw answerFailure("aborted");
     const now = deadlineClock.now();
     const deadlineAtMs = now + timeoutMs;
     const result = Promise.withResolvers<void>();
@@ -194,7 +191,7 @@ export class WorkspaceTrustAnswers<
     active.cleanup();
     if (category) {
       if (active.lastFrame) this.io.relinquish(active.gateIdentity);
-      active.result.reject(failure(category));
+      active.result.reject(answerFailure(category));
     } else active.result.resolve();
   }
 }

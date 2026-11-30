@@ -16,11 +16,8 @@ import {
   noSafeChoice,
   offer,
   openOnFakeTimers,
-  required,
   summary,
 } from "./update-dialog-fixture.ts";
-
-const down = "\u001b[B";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -41,6 +38,27 @@ test("C-ATTN-12 a different offer replaces the listed one with new IDs", async (
         ["closed", id, "replaced"],
         ["raised", next.id],
       ]);
+  });
+});
+
+test("C-ATTN-12 renumbered choices replace the offer and rotate all IDs", async () => {
+  const { session, events, paintOffer } = await openOnFakeTimers();
+  await closing(session, async () => {
+    await paintOffer();
+    await session.sendKeys("\u001b[B");
+    const first = await firstListed(session);
+    await paintOffer(offer.replace("  2. Skip", "  4. Skip").replace("  3. Skip", "  5. Skip"));
+    const next = await firstListed(session);
+    expect(next.choices.map(({ label }) => label)).toEqual(first.choices.map(({ label }) => label));
+    expect(next.id).not.toBe(first.id);
+    const retiredIds = first.choices.map(({ id }) => id);
+    expect(next.choices.some(({ id }) => retiredIds.includes(id))).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(summary(events)).toEqual([
+      ["raised", first.id],
+      ["closed", first.id, "replaced"],
+      ["raised", next.id],
+    ]);
   });
 });
 
@@ -125,23 +143,5 @@ test("C-ATTN-12 an offer with no safe choice is listed with nothing written, unt
       ["raised", request.id],
       ["closed", request.id, "unavailable"],
     ]);
-  });
-});
-
-test("C-ATTN-12 answerDialog does not answer an update request, and writes nothing", async () => {
-  const { session, pty, paintOffer } = await openOnFakeTimers();
-  await closing(session, async () => {
-    await paintOffer();
-    await session.sendKeys(down);
-    const request = await firstListed(session);
-    await expect(
-      session.answerDialog(request.id, required(request.choices[1], "the Skip choice").id),
-    ).rejects.toMatchObject({
-      code: "dialog_not_found",
-    });
-    // Past the first-key wait and every retry, only the caller's own key reached Codex.
-    await vi.advanceTimersByTimeAsync(firstKeyDelayMs + 5_000);
-    expect(pty.writes).toEqual([down]);
-    expect(await session.listDialogs()).toEqual([request]);
   });
 });

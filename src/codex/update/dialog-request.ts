@@ -5,13 +5,21 @@
  */
 import { randomUUID } from "node:crypto";
 import type { ElwoodUpdateDialogRequest } from "../../core/dialogs/types.ts";
+import type { NumberedOption } from "../../core/terminal-options.ts";
 import { updateDialogOptions, updateScreenBanner } from "./layout.ts";
 
 /** The first choice row and everything after it. */
 const choicesOnward = /^\s*[›>❯]?\s*\d+[.)]\s[\s\S]*/m;
 
 export type CodexUpdateOffer = Pick<ElwoodUpdateDialogRequest, "text" | "versions"> & {
-  readonly labels: readonly string[];
+  readonly rows: readonly Pick<NumberedOption, "number" | "label">[];
+};
+
+/** The numbered offer that produced the public request and its opaque choice IDs. */
+export type ListedCodexUpdate = {
+  readonly request: ElwoodUpdateDialogRequest;
+  readonly offer: CodexUpdateOffer;
+  readonly key: string;
 };
 
 /** The offer on `frame`, or undefined unless its banner and one valid choice block are drawn. */
@@ -26,9 +34,12 @@ export function readCodexUpdateOffer(frame: string): CodexUpdateOffer | undefine
   return {
     text,
     ...(installed && offered ? { versions: { installed, offered } } : {}),
-    labels: options.map(({ label }) => label),
+    rows: options.map(({ number, label }) => ({ number, label })),
   };
 }
+
+/** Identity of the full native offer, including its numbered rows and excluding cursor selection. */
+export const codexUpdateOfferKey = (offer: CodexUpdateOffer): string => JSON.stringify(offer);
 
 export function createCodexUpdateDialogRequest(
   elwoodSessionId: string,
@@ -42,6 +53,8 @@ export function createCodexUpdateDialogRequest(
     label: "codex_update",
     ...(offer.versions ? { versions: Object.freeze({ ...offer.versions }) } : {}),
     text: offer.text,
-    choices: Object.freeze(offer.labels.map((label) => Object.freeze({ id: randomUUID(), label }))),
+    choices: Object.freeze(
+      offer.rows.map(({ label }) => Object.freeze({ id: randomUUID(), label })),
+    ),
   });
 }

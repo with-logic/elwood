@@ -33,7 +33,13 @@ function failOfferKeys() {
   const stringify = JSON.stringify;
   vi.spyOn(JSON, "stringify").mockImplementation((...args: Parameters<typeof stringify>) => {
     const [value] = args;
-    if (failing.now && typeof value === "object" && value !== null && "labels" in value)
+    if (
+      failing.now &&
+      typeof value === "object" &&
+      value !== null &&
+      "rows" in value &&
+      "text" in value
+    )
       throw new Error("the offer cannot be keyed");
     return stringify(...args);
   });

@@ -60,14 +60,14 @@ class HeadlessTerminal implements ElwoodTerminal {
 
   static fromPty(size: TerminalSize, pty: PtyProcess, onRendered: PtyRenderObserver) {
     const terminal = new HeadlessTerminal(size, (input) => pty.write(input));
-    const output = new PtyOutput((data, paintedResizeGeneration) => {
-      const notify = (freshPaint: boolean) => onRendered(data, terminal, freshPaint);
+    const output = new PtyOutput((data, paintedResizeGeneration, printed) => {
+      const notify = (freshPaint: boolean) => onRendered(data, terminal, freshPaint, printed);
       return terminal.#enqueueOutput(data, paintedResizeGeneration, notify);
     }, pty.flowControl);
     terminal.#ptyOutput = output;
     terminal.#cursor.ptyRenderObserver = () => {
       const drawing = terminal.#cursor.ptyPending || terminal.xterm.modes.synchronizedOutputMode;
-      if (!drawing || terminal.renderFailed) onRendered(undefined, terminal, false);
+      if (!drawing || terminal.renderFailed) onRendered(undefined, terminal, false, false);
     };
     terminal.disposers.push(
       pty.onData((data) => {

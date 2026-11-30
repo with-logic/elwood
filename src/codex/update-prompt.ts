@@ -13,11 +13,11 @@ import {
 import type { StartupWriteCompletion } from "../core/startup/write.ts";
 import type { NumberedOption } from "../core/terminal-options.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
-import type { TrustWriteResult } from "../core/trust/responder.ts";
 import { codexComposerClearance } from "./screen/clearance.ts";
 import { classifyCodexUpdateFrame } from "./update/classification.ts";
 import { updateScreenBanner } from "./update/recognition.ts";
 import { codexUpdateOptionPattern, safeUpdateOption } from "./update/selection.ts";
+import type { UpdateAutomationWrite } from "./update/types.ts";
 import { codexUpdateChoiceIdentity, settledFrameKeepsChoice } from "./update-identity.ts";
 
 const retryIntervalMs = 250;
@@ -90,10 +90,7 @@ export function codexOptionStillSafe(frameText: string, input: string): boolean 
  * offering a "Skip" all fail the guard rather than take this key.
  */
 async function writeChoice(
-  write: (
-    input: string,
-    perWrite?: (frameText: string) => boolean,
-  ) => TrustWriteResult | Promise<AutomationWriteResult>,
+  write: UpdateAutomationWrite,
   eligible: (frameText: string) => boolean,
   frame: string,
   choice: NumberedOption,
@@ -134,10 +131,7 @@ export type CodexUpdateSkipCompletion =
  */
 export async function writeCodexUpdateSkip(
   option: string,
-  write: (
-    input: string,
-    perWrite?: (frameText: string) => boolean,
-  ) => TrustWriteResult | Promise<AutomationWriteResult>,
+  write: UpdateAutomationWrite,
   readFrame?: () => string,
   currentUpdateFrame: (frameText: string) => boolean = (frame) => updateScreenBanner.test(frame),
   invalidated: (frameText: string) => boolean = () => false,
@@ -145,22 +139,24 @@ export async function writeCodexUpdateSkip(
   clearance: TrustClearance = codexComposerClearance,
   onWritten?: () => void,
   selectOption: typeof safeUpdateOption = safeUpdateOption,
+  retrySameText: () => boolean = () => false,
 ): Promise<CodexUpdateSkipCompletion> {
   const eligible = (frame: string) => updateScreenBanner.test(frame) && currentUpdateFrame(frame);
   if (readFrame === undefined) {
     // A fulfilled write alone cannot prove the dialog cleared.
     return (await write(option, eligible)) === "withheld" ? "cancelled" : "unobserved";
   }
-  const completionAfterPromptLeft = (frame: string) =>
-    clearance(frame) && !invalidated(frame) ? "answered" : "left";
   const deadline = Date.now() + retryTimeoutMs;
   // The settled frame the last key went out on; undefined until one has.
   let lastKeyFrame: string | undefined;
+  const completionAfterPromptLeft = (frame: string) => {
+    if (lastKeyFrame === undefined) return "cancelled";
+    return clearance(frame) && !invalidated(frame) ? "answered" : "left";
+  };
   while (Date.now() < deadline) {
     const frame = readFrame();
-    if (!eligible(frame))
-      return lastKeyFrame === undefined ? "cancelled" : completionAfterPromptLeft(frame);
-    if (frame !== lastKeyFrame) {
+    if (!eligible(frame)) return completionAfterPromptLeft(frame);
+    if (frame !== lastKeyFrame || retrySameText()) {
       const safeOption = selectOption(frame);
       if (safeOption === undefined) return "cancelled";
       const keyFrame = await writeChoice(write, eligible, frame, safeOption);

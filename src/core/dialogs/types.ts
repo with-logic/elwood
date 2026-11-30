@@ -66,8 +66,8 @@ export type ElwoodUpdateDialogRequest = {
 };
 
 /**
- * A native dialog request, discriminated by `kind`. Only Codex sessions list and announce
- * updates, which hosts answer at the terminal rather than with `answerDialog()`.
+ * A native dialog request, discriminated by `kind`. Only Codex sessions report updates,
+ * which hosts answer with a skip choice through `answerDialog()` or at the terminal.
  */
 export type ElwoodDialogRequest<Agent extends ElwoodAgentKind = "codex"> =
   | ElwoodTrustDialogRequest<Agent>

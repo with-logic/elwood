@@ -1,7 +1,7 @@
 /** Verify guarded writes, bounded cancellation, and outcome categories (C-ATTN-07). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { AnswerFailureCategory } from "../../src/core/dialogs/answer-failure.ts";
 import { WorkspaceTrustAnswers } from "../../src/core/dialogs/trust-answer/index.ts";
-import type { AnswerFailureCategory } from "../../src/core/dialogs/trust-answer/io.ts";
 import type { SelectableOption } from "../../src/core/terminal-options.ts";
 
 afterEach(() => vi.useRealTimers());

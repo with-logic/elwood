@@ -120,8 +120,8 @@ export interface CodexSessionApi
   /** List the verified workspace trust prompt and the update offer Elwood does not skip. */
   listDialogs(): Promise<readonly ElwoodDialogRequest[]>;
   /**
-   * Answer trust with `autotrust: false`; raw startup input revokes the answer. An update
-   * request ID rejects with `dialog_not_found`: answer the offer at the terminal.
+   * Answer trust with `autotrust: false`, or the update offer with a skip choice. Raw startup
+   * input during a pending answer cancels it. Earlier input can leave an offer listed to answer.
    */
   answerDialog(
     requestId: string,

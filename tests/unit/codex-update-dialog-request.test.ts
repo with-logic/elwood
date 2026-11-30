@@ -21,10 +21,14 @@ test("C-ATTN-12 the 0.155 offer gives its versions, banner text and choices", ()
   expect(readCodexUpdateOffer(capturedFrame("codex-0.155.1/update-100x30"))).toEqual({
     text: "✨ Update available! 0.155.1 -> 0.156.1 Release notes: https://github.com/openai/codex/releases/latest",
     versions: { installed: "0.155.1", offered: "0.156.1" },
-    labels: [
-      "Update now (runs `sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh'`)",
-      "Skip",
-      "Skip until next version",
+    rows: [
+      {
+        number: "1",
+        label:
+          "Update now (runs `sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh'`)",
+      },
+      { number: "2", label: "Skip" },
+      { number: "3", label: "Skip until next version" },
     ],
   });
 });
@@ -35,13 +39,19 @@ test("C-ATTN-12 a 40-column offer folds its wrapped link into the text", () => {
   expect(offer?.text).toBe(
     "Update available · 0.172.0 → 99.0.0 Release notes: https://github.com/openai/codex/rele ases/latest",
   );
-  expect(offer?.labels.slice(1)).toEqual(["Skip", "Skip until next version"]);
+  expect(offer?.rows.slice(1)).toEqual([
+    { number: "2", label: "Skip" },
+    { number: "3", label: "Skip until next version" },
+  ]);
 });
 
 test("C-ATTN-12 a banner without versions gives no versions", () => {
   expect(readCodexUpdateOffer(`A new version of Codex is available.\n${choices}`)).toEqual({
     text: "A new version of Codex is available.",
-    labels: ["Update now", "Skip"],
+    rows: [
+      { number: "1", label: "Update now" },
+      { number: "2", label: "Skip" },
+    ],
   });
 });
 

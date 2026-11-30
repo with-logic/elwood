@@ -27,7 +27,8 @@ export class CodexStartupPromptResponder {
   private readonly workspaceTrust: CodexWorkspaceTrustHooks | undefined;
   private readonly lifetime = new AbortController();
   readonly closingSignal: AbortSignal = this.lifetime.signal;
-  private readonly updates: CodexUpdateSkips;
+  /** Elwood's skips of Codex's update offer, and a host's answers to it. */
+  readonly updates: CodexUpdateSkips;
   // Emit only newly appearing warning banners, keyed by semantic identity, independent of
   // padding and wrapping. Clearing one re-arms a later appearance (C-API-14, §5.7).
   private warnedBanners = new Set<string>();
@@ -99,7 +100,7 @@ export class CodexStartupPromptResponder {
     readFrame?: () => string,
     writeAutomation: (input: string) => TrustWriteResult | Promise<AutomationWriteResult> = write,
     readTrustFrame?: () => string | undefined,
-    evidence: TrustFrameEvidence = {},
+    evidence: TrustFrameEvidence & { readonly printed?: boolean } = {},
   ): CodexStartupPromptResult {
     const outcomes: SettledCodexStartupOutcome[] = [];
     if (this.lifetime.signal.aborted) return { warnings: [], outcomes };
@@ -118,7 +119,7 @@ export class CodexStartupPromptResponder {
       this.updates.observeReread(screenText);
       return { warnings: [], outcomes };
     }
-    const update = this.updates.observe(screenText, writeAutomation, readFrame);
+    const update = this.updates.observe(screenText, writeAutomation, readFrame, evidence.printed);
     if (update.outcome) outcomes.push(update.outcome);
     return {
       warnings: this.newWarnings(screenText),

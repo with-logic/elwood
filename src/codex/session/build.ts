@@ -42,7 +42,7 @@ import * as transcript from "./transcript.ts";
 import type { CodexEventMap } from "./types.ts";
 import { emitUpdateAttention } from "./update-attention.ts";
 export async function buildCodexSession(input: BuildCodexSessionInput): Promise<CodexSessionImpl> {
-  const { record, stateDir, runtime, options, resumed, preflightWarning } = input;
+  const { record, stateDir, runtime, options, resumed, preflightWarning: warning } = input;
   const { elwoodSessionId } = record;
   secureMkdir(runtime.sessionDir);
   const publish = runtime.stateOwnership.publishFile;
@@ -92,6 +92,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     write: send,
     isLive: () => session?.closing.signal.aborted === false,
     reportFailure: () => frameObserver.reportFailure(),
+    answerUpdate: (proof) => promptResponder.updates.answer(proof),
   });
   let observedExit: PtyExit | undefined;
   const terminalReplay = new TerminalReplayBuffer(record.elwoodSessionId);
@@ -124,7 +125,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   const terminal = attachPtyTerminal(
     options.initialSize ?? defaultTerminalSize,
     pty,
-    (data, rendered, freshPaint) => {
+    (data, rendered, freshPaint, printed) => {
       dialogs.trust.recordConfirmation();
       if (data !== undefined) terminalReplay.push(data);
       const { text } = readiness.observeStartupFrame(rendered, freshPaint);
@@ -133,7 +134,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
       const { closingSignal } = promptResponder;
       const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
       const trustRead = () => settledLiveSnapshot(rendered)?.text;
-      const paint = { drawn: freshPaint, resizeGeneration: repaintGeneration(rendered) };
+      const paint = { drawn: freshPaint, resizeGeneration: repaintGeneration(rendered), printed };
       const result = promptResponder.handle(frame.text, send, read, guard, trustRead, paint);
       warnGate.emitWarnings(result.warnings);
       emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);
@@ -192,8 +193,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     },
     { ...sessionCleanup, bridge, terminal, after: () => transcriptWatcher.stop() },
   );
-  if (preflightWarning !== undefined)
-    warnGate.emitWarnings([preflightEvent(elwoodSessionId, preflightWarning)]);
+  if (warning !== undefined) warnGate.emitWarnings([preflightEvent(elwoodSessionId, warning)]);
   warnGate.openAfterReturn();
   terminalReplay.releaseStartupAttentionAfterReturn();
   return session;

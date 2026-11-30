@@ -1,14 +1,6 @@
-/** Provider choice and terminal proof contracts for structured trust answers (C-ATTN-07). */
+/** Choice and terminal proof contracts for structured workspace trust answers (C-ATTN-07). */
 import type { SelectableOption } from "../../terminal-options.ts";
 import type { TrustStep } from "../../trust/step.ts";
-
-export type AnswerFailureCategory =
-  | "busy"
-  | "aborted"
-  | "frame"
-  | "terminal_write"
-  | "terminal_exit"
-  | "native_acceptance";
 
 export type WorkspaceTrustOutcome = "affirmative" | "back" | "exit";
 type AnswerRequest<ChoiceIndex> = {
