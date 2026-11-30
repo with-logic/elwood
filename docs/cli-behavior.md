@@ -4306,7 +4306,7 @@ recognized request, `ready` can precede configuration.
   needs no login, so an empty `CODEX_HOME` checks a spelling without quota. Every spelling
   above read the same there, and with no effort set the header read `none`. Two more results
   from the same check:
-  - `"low"` read `low`. Codex decodes TOML escapes, which Elwood does not read.
+  - `"low"` read `low`. Codex decodes TOML escapes. Elwood decodes them in config files and leaves them unread in `configOverrides`.
   - `"extreme"` read `extreme`. Codex launches with an effort it does not know.
 
   Elwood waits for neither and warns `codex_effort_unrecognized`.

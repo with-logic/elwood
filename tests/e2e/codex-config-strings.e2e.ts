@@ -3,7 +3,7 @@
  * model and restores it after a `setModel` the way Codex 0.172 reads that file. Implements
  * PRD §5.3 `isDefault` and `setModel` restore, C-API-23 and C-CODEX-14.
  *
- * The config sets the default model in a continued basic string, after instructions whose
+ * The config sets the model through an escaped key and a continued basic string, after instructions whose
  * multiline string holds a Markdown link line that opens with `[`. That line is text, not a
  * table header, so the model is still a root key.
  */
@@ -33,7 +33,7 @@ function withStringDefaults(configPath: string): string {
       "developer_instructions = '''",
       "[The setup guide](https://example.com/setup) comes first.",
       "'''",
-      'model = """gpt-6-\\',
+      '"m\\u006fdel" = """gpt\\u002D6-\\',
       '  luna"""',
     ].join("\n"),
   );
@@ -42,7 +42,7 @@ function withStringDefaults(configPath: string): string {
   return config;
 }
 
-test("C-API-23 C-CODEX-14 real Codex reads and restores a default model set among multiline strings", {
+test("C-API-23 C-CODEX-14 real Codex reads and restores an escaped model among multiline strings", {
   skip: skipIf(skipReason("codex")),
   timeout: 150_000,
 }, async (t) => {

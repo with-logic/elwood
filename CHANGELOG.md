@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Codex model listings and configuration restores recognize TOML escapes in
+  quoted config keys and model IDs. Readiness applies the same decoding to a
+  reasoning effort set in a config file.
+
 - A `default` effort footer keeps input held after an unrecognized Codex
   startup screen while Codex is still applying the configured effort.
 

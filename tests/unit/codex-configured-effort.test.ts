@@ -22,6 +22,11 @@ test.each([
   ["a root key", 'model_reasoning_effort = "low"\n', { file: "config", text: "low" }],
   ["a quoted root key", '"model_reasoning_effort" = "low"\n', { file: "config", text: "low" }],
   [
+    "a root key and value with TOML escapes",
+    String.raw`"model_reas\u006Fning_effort" = "l\u006Fw"`,
+    { file: "config", text: "low" },
+  ],
+  [
     "a triple-quoted root key",
     "model_reasoning_effort = '''high'''\n",
     { file: "config", text: "high" },

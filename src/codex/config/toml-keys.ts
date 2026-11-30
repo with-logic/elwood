@@ -6,9 +6,11 @@
  * the `setModel` restore's comparison (C-CODEX-14).
  */
 
+import { decodeBasicTomlString } from "./toml-strings.ts";
+
 const tableHeader = /^\s*\[/;
-const profileTable = /^\s*\[\s*profiles\.(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*\]/;
-const assignment = /^\s*(["']?)([\w-]+)\1\s*=\s*/;
+const profileTable = /^\s*\[\s*profiles\.(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([\w-]+))\s*\]/;
+const assignment = /^\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([\w-]+))\s*=\s*/;
 
 /** The lines from `start` up to, not including, `end`. */
 type Body = { readonly start: number; readonly end: number };
@@ -63,7 +65,7 @@ export function withoutRootKeys(configText: string, keys: readonly string[]): st
   const kept: (string | readonly [key: string, comment: string])[] = [];
   for (let at = 0; at < raw.length; at += 1) {
     const match = at < root.end ? assignment.exec(lines[at] ?? "") : null;
-    const key = match?.[2] ?? "";
+    const key = keyFromMatch(match) ?? "";
     const span =
       match !== null && keys.includes(key) ? stringSpan(raw, at, match[0].length) : undefined;
     if (span === undefined || !/^[ \t\r]*(?:#[^\n]*)?$/.test(span.suffix)) {
@@ -141,8 +143,13 @@ function tableBody(lines: readonly (string | undefined)[], header: number): Body
 
 /** The `<name>` of a `[profiles.<name>]` header line, else undefined. */
 function profileNameFromTableHeader(line: string | undefined): string | undefined {
-  const match = profileTable.exec(line ?? "");
-  return match?.[1] ?? match?.[2] ?? match?.[3];
+  return keyFromMatch(profileTable.exec(line ?? ""));
+}
+
+/** Both key patterns capture a basic, literal, or bare key, in that order. */
+function keyFromMatch(match: RegExpExecArray | null): string | undefined {
+  const basic = match?.[1];
+  return basic === undefined ? (match?.[2] ?? match?.[3]) : decodeBasicTomlString(basic);
 }
 
 /** The string the first assignment to `key` in `body` sets, else undefined. */
@@ -154,7 +161,7 @@ function stringValue(
 ): string | undefined {
   for (let at = start; at < end; at += 1) {
     const match = assignment.exec(lines[at] ?? "");
-    if (match?.[2] !== key) continue;
+    if (match === null || keyFromMatch(match) !== key) continue;
     const span = stringSpan(raw, at, match[0].length);
     if (span !== undefined) return span.value;
   }
@@ -163,8 +170,7 @@ function stringValue(
 
 /**
  * A string value and the remainder of its closing line. Read only enough lines to find its
- * delimiter. Multiline values drop the opening newline and basic strings join continued
- * lines. The scanner leaves other escapes in their source form.
+ * delimiter. Multiline values drop the opening newline. Basic strings decode escapes.
  */
 function stringSpan(raw: readonly string[], row: number, column: number) {
   const delimiter = stringOpening(raw[row]!, column);
@@ -177,22 +183,15 @@ function stringSpan(raw: readonly string[], row: number, column: number) {
     if (close >= 0) {
       parts.push(line.slice(start, close));
       const text = parts.join("\n");
-      const value = delimiter.length === 3 ? multilineValue(text, delimiter) : text;
-      return { value, last, suffix: line.slice(close + delimiter.length) };
+      const content = delimiter.length === 3 ? text.replace(/^\r?\n/, "") : text;
+      const value = delimiter[0] === '"' ? decodeBasicTomlString(content) : content;
+      return value === undefined
+        ? undefined
+        : { value, last, suffix: line.slice(close + delimiter.length) };
     }
     if (delimiter.length !== 3) return undefined;
     parts.push(line.slice(start));
     start = 0;
   }
   return undefined;
-}
-
-function multilineValue(text: string, delimiter: string): string {
-  const value = text.replace(/^\r?\n/, "");
-  if (delimiter !== '"""') return value;
-  // Consume escaped backslashes before looking for an unescaped line continuation.
-  return value.replace(
-    /(\\\\)|\\[ \t]*\r?\n[ \t\r\n]*/g,
-    (_escape, backslashes?: string) => backslashes ?? "",
-  );
 }
