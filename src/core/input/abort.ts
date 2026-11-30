@@ -1,5 +1,7 @@
 /** Abort-aware timing, dialog holds, and composer cleanup for queued input (PRD §5.3/§5.9, C-API-56). */
 
+import { repaintClock } from "../../terminal/cursor.ts";
+import type { XtermTerminal } from "../../terminal/headless.ts";
 import { elwoodError } from "../errors.ts";
 import { isCallerInputIntervention } from "../models/intervention.ts";
 import type { ScreenTerminal } from "../models/tui-screen.ts";
@@ -15,16 +17,18 @@ export type InputTerminal = {
   sendInput(data: string | Uint8Array): void | Promise<void>;
   settled?(): Promise<void>;
   readonly renderFailed?: boolean;
+  readonly xterm?: XtermTerminal | undefined;
 };
 
 /**
  * A terminal whose received output can be observed before a write. Model-picker keys
  * require it, so no caller can drive the picker without the barrier (C-API-56).
  */
-export type ObservedTerminal = ScreenTerminal & {
-  settled(): Promise<void>;
-  readonly renderFailed: boolean;
-};
+export type ObservedTerminal = ScreenTerminal &
+  Pick<InputTerminal, "xterm"> & {
+    settled(): Promise<void>;
+    readonly renderFailed: boolean;
+  };
 
 export function waitForInput(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal === undefined) return delayUnref(ms);
@@ -91,7 +95,12 @@ export async function writeUnsafe(
   if (signal?.aborted) return true; // an abort listener added now would never fire
   if (
     terminal.settled &&
-    !(await observeRender(terminal.settled(), signal, waitForRender ? undefined : observeBudgetMs))
+    !(await observeRender(
+      terminal.settled(),
+      signal,
+      waitForRender ? undefined : observeBudgetMs,
+      repaintClock(terminal.xterm),
+    ))
   )
     return true;
   return terminal.renderFailed === true || guard?.blocked?.() === true;
@@ -107,6 +116,7 @@ export function behindReceivedOutputBarrier(
   view: ScreenTerminal,
 ): ObservedTerminal {
   return {
+    xterm: source.xterm,
     snapshot: () => view.snapshot(),
     sendInput: (input) => view.sendInput(input),
     subscribeRender: view.subscribeRender,

@@ -1,4 +1,5 @@
 /** Coalesced, abortable render settlement without retained timed-out callers (PRD §5.3, C-API-56). */
+type ObservationClock = { readonly activeTime: number; readonly remainingPauseMs: number };
 type Observation = { done: boolean; readonly listeners: Set<() => void> };
 const observations = new WeakMap<Promise<void>, Observation>();
 
@@ -7,6 +8,7 @@ export function observeRender(
   settled: Promise<void>,
   signal: AbortSignal | undefined,
   budgetMs?: number,
+  clock?: ObservationClock,
 ): Promise<boolean> {
   if (signal?.aborted) return Promise.resolve(false);
   let observation = observations.get(settled);
@@ -32,8 +34,21 @@ export function observeRender(
     const ready = () => finish(true);
     const giveUp = () => finish(false);
     if (budgetMs !== undefined) {
-      budget = setTimeout(giveUp, budgetMs);
-      budget.unref?.();
+      const deadline = clock === undefined ? 0 : clock.activeTime + budgetMs;
+      const schedule = (delay: number) => {
+        budget = setTimeout(() => {
+          if (clock !== undefined) {
+            const remaining = deadline - clock.activeTime;
+            if (remaining > 0) {
+              schedule(Math.ceil(remaining + clock.remainingPauseMs));
+              return;
+            }
+          }
+          giveUp();
+        }, delay);
+        budget.unref?.();
+      };
+      schedule(budgetMs);
     }
     listeners.add(ready);
     signal?.addEventListener("abort", giveUp, { once: true });

@@ -73,7 +73,8 @@ export function newEpisode(candidate: TrustCandidate, blocked: boolean): Episode
  * (C-TRUST-01).
  */
 export function noteFrame(episode: Episode, drawn: boolean): void {
-  if (drawn) episode.phase.renderedSinceWrite = true;
+  if (drawn) episode.phase.writeEvidence = "drawn";
+  else if (episode.phase.writeEvidence === "awaiting_draw") episode.phase.writeEvidence = "reread";
   episode.attempt?.wake();
 }
 

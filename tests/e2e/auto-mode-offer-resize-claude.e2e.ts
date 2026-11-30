@@ -96,11 +96,17 @@ async function sessionUnderOffer(name: string) {
     if (menuSeenAt === undefined && isClaudeAutoModeOfferMenu(session.terminal.snapshot().text))
       menuSeenAt = performance.now();
   });
-  await waitFor(() => (session.status === "ready" ? true : undefined), "initial ready", 120_000);
-  await session.sendMessage("Reply with exactly OK.");
-  await waitFor(() => hookNamed(observed.hooks, "Stop"), "turn Stop", 90_000);
-  const shown = await offerShown(session);
-  return { session, observed, declines, statuses, shown, menuSeenAt: () => menuSeenAt };
+  try {
+    await waitFor(() => (session.status === "ready" ? true : undefined), "initial ready", 120_000);
+    await session.sendMessage("Reply with exactly OK.");
+    await waitFor(() => hookNamed(observed.hooks, "Stop"), "turn Stop", 90_000);
+    const shown = await offerShown(session);
+    return { session, observed, declines, statuses, shown, menuSeenAt: () => menuSeenAt };
+  } catch (error) {
+    observed.dispose();
+    await cleanup(session);
+    throw error;
+  }
 }
 
 test("C-PTY-09 a drag neither unblocks the human's auto-mode offer nor declines it", {

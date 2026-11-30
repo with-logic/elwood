@@ -135,7 +135,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
       const result = promptResponder.handle(frame.text, send, read, guard, trustRead, { drawn });
       warnGate.emitWarnings(result.warnings);
       emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);
-      dialogs.trust.reconcileAfter(() => frameObserver.observe(frame, drawn));
+      dialogs.trust.reconcileAfter(() => frameObserver.observe(frame));
       dialogs.update.observe(result.outcomes);
       emitUpdateAttention(emitter, record.elwoodSessionId, result.updateGeneration);
       if (drawn) emitter.emit("terminal:data", { elwoodSessionId: record.elwoodSessionId, data });

@@ -59,6 +59,18 @@ export function repaintPending(terminal: ElwoodTerminal): boolean {
   return renderCursorOf(terminal.xterm)?.repaint.pending === true;
 }
 
+/** Changed sizes since the CLI painted, for readers that retain evidence across frames. */
+export function repaintGeneration(terminal: ElwoodTerminal): number {
+  return renderCursorOf(terminal.xterm)?.repaint.generation ?? 0;
+}
+
+/** Render observation takes its clock from the underlying terminal, including wrapped views. */
+export function repaintClock(
+  xterm?: Terminal,
+): { readonly activeTime: number; readonly remainingPauseMs: number } | undefined {
+  return xterm === undefined ? undefined : renderCursorOf(xterm)?.repaint;
+}
+
 /**
  * The width the CLI drew the current frame at: the terminal's width when the output of its last
  * PTY render arrived. A resize the CLI has not repainted since, including one that landed while

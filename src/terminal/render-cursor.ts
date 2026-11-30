@@ -44,6 +44,7 @@ export class RenderCursor {
   private renderedRevision = -1;
   private queuedPtyRevision = -1; // Writes draw in order: the last PTY batch draws last.
   private arrivals = 0;
+  private ptyReceived = false;
   private renderedArrivals = 0;
   private renderedPtyArrival = 0;
   private drawnCols: number;
@@ -90,12 +91,10 @@ export class RenderCursor {
           this.previousCols = currentCols;
           currentCols = cols;
         }
-        // Reflow can add apparent padding to clipped rows. A later PTY batch may
-        // repaint only part of the viewport. After output arrives, a size change
-        // may require handling the current startup dialog through the terminal.
-        // A new session can establish native evidence again. xterm reports only a change
-        // of size, and nothing is cut short before the CLI paints (C-PTY-09).
-        if (this.arrivals > 0) {
+        // Host output cannot establish native repaint evidence. A standalone terminal
+        // treats its own output as its display, since it has no CLI attached.
+        const painted = this.ptyRenderObserver === undefined ? this.arrivals > 0 : this.ptyReceived;
+        if (painted) {
           this.nativeEvidence.invalidate();
           this.repaint.restart();
         }
@@ -116,6 +115,7 @@ export class RenderCursor {
   /** PTY output arrived, written for the terminal's width as it stands now. */
   receivedPty(): void {
     this.received();
+    this.ptyReceived = true;
     this.receiptCols = this.terminal.cols;
   }
   /** The width the PTY output received last was written for. */

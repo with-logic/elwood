@@ -44,8 +44,8 @@ export type TrustPhase = {
   confirmationWriteAttempted: boolean;
   /** A confirming write fulfilled. That is not clearance, which only a frame verifies. */
   confirmationWriteFulfilled: boolean;
-  /** A frame the CLI drew (`drawn`) after the last write: only it can show the write ignored. */
-  renderedSinceWrite: boolean;
+  /** Native draw evidence after a write. A resize reread alone cannot authorize a retry. */
+  writeEvidence: "initial" | "drawn" | "awaiting_draw" | "reread";
 };
 
 /** The phase of a gate the CLI drew afresh: nothing written to it yet. */
@@ -53,7 +53,7 @@ export function freshPhase(): TrustPhase {
   return {
     confirmationWriteAttempted: false,
     confirmationWriteFulfilled: false,
-    renderedSinceWrite: false,
+    writeEvidence: "initial",
   };
 }
 

@@ -24,12 +24,9 @@ export interface ElwoodTerminal {
   sendInput(input: string | Uint8Array): Promise<void>;
   resize(size: TerminalSize): void;
   snapshot(): TerminalSnapshot;
-  /**
-   * Resolves once all output received so far, and while waiting, has rendered and been observed,
-   * and the CLI has had time to repaint from Elwood's resizes (C-PTY-09). Never rejects.
-   */
+  /** Waits for received output and Elwood's resize repaints (C-PTY-09). Never rejects. */
   settled(): Promise<void>;
-  /** True once any render has failed: `snapshot()` can no longer be vouched for. */
+  /** True once any render has failed; no later snapshot can be vouched for. */
   readonly renderFailed: boolean;
   dispose(): void;
 }
@@ -72,8 +69,11 @@ class HeadlessTerminal implements ElwoodTerminal {
       pty.flowControl,
     );
     terminal.#ptyOutput = output;
-    terminal.#cursor.ptyRenderObserver = () => onRendered(undefined, terminal);
-    // Resume at child exit so unread tail output is not stranded behind backpressure.
+    terminal.#cursor.ptyRenderObserver = () => {
+      const drawing = terminal.#cursor.ptyPending || terminal.xterm.modes.synchronizedOutputMode;
+      // Newer PTY output will notify on its own. After a failure only the last frame remains.
+      if (!drawing || terminal.renderFailed) onRendered(undefined, terminal);
+    };
     terminal.disposers.push(
       pty.onData((data) => {
         if (data.length > 0) terminal.#cursor.receivedPty();

@@ -21,7 +21,6 @@ const mouseTracking = "\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h";
 const short = { cols: 140, rows: 30 };
 /** Longer than a render batch, so that the terminal shows and settles each frame on its own. */
 const frameMs = 50;
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A 140x40 Claude session blocked on the human's offer, and the statuses it reports next. */
 async function blockedOnHumansOffer() {
@@ -42,7 +41,7 @@ async function blockedOnHumansOffer() {
   const cutShort = async () => {
     await live.resize(short);
     pty.emitData(mouseTracking);
-    await wait(frameMs);
+    await vi.advanceTimersByTimeAsync(frameMs);
     return live.terminal.snapshot().text;
   };
   return { facade, live, pty, statuses, cutShort };
@@ -50,16 +49,18 @@ async function blockedOnHumansOffer() {
 
 test("C-PTY-09 a resize that cuts the auto-mode offer short leaves the session blocked", async () => {
   const { facade, live, pty, statuses, cutShort } = await blockedOnHumansOffer();
+  vi.useFakeTimers();
   try {
     expect(isClaudeAutoModeOffer(await cutShort())).toBe(false);
     expect(live.status).toBe("blocked");
     // Claude repaints the offer at the new size before the wait ends.
     pty.emitData(offerOnScreen);
-    await wait(resizeRepaintMs + frameMs);
+    await vi.advanceTimersByTimeAsync(resizeRepaintMs);
     expect(isClaudeAutoModeOffer(live.terminal.snapshot().text)).toBe(true);
     expect(statuses, "the offer stayed blocked").toEqual([]);
     expect(pty.writes).toEqual([down]);
   } finally {
+    vi.useRealTimers();
     await facade.teardown();
   }
 });
@@ -69,23 +70,22 @@ test("C-PTY-09 a frame shown while the session waits for the repaint is classifi
   const data: string[] = [];
   live.on("terminal:data", (event) => data.push(event.data));
   const replayed = data.length; // a new subscriber is sent what the session showed so far
+  vi.useFakeTimers();
   try {
-    const resizedAt = performance.now();
     // Any change of size waits for the repaint; a wider one keeps the 40-row screens whole.
     await live.resize({ cols: 150, rows: 40 });
     // The human's offer closes, and Claude repaints its idle screen at the new size.
     pty.emitData(mouseTracking);
-    await wait(frameMs);
+    await vi.advanceTimersByTimeAsync(frameMs);
     pty.emitData(idleScreen);
-    await wait(frameMs);
+    await vi.advanceTimersByTimeAsync(resizeRepaintMs - frameMs - 1);
     expect(live.status, "no frame is classified until the repaint has had time").toBe("blocked");
-    await vi.waitUntil(() => statuses.length > 0, { timeout: 2_000 });
-    // Node timers can fire a millisecond early, so allow a few.
-    expect(performance.now() - resizedAt).toBeGreaterThanOrEqual(resizeRepaintMs - 25);
+    await vi.advanceTimersByTimeAsync(1);
     expect(statuses).toEqual(["ready"]);
     // The render the wait ends with reads the screen again, with no terminal:data of its own.
     expect(data.slice(replayed)).toEqual([mouseTracking, idleScreen]);
   } finally {
+    vi.useRealTimers();
     await facade.teardown();
   }
 });

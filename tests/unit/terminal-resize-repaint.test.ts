@@ -6,6 +6,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   ptyDrawnCols,
+  repaintGeneration,
   repaintPending,
   settledLiveSnapshot,
   subscribeRender,
@@ -40,7 +41,7 @@ test("C-PTY-09 a resize leaves no frame settled until the CLI's repaint has had 
   try {
     terminal.resize({ cols: 30, rows: 5 });
     const done = settling(terminal);
-    await vi.advanceTimersByTimeAsync(resizeRepaintMs - 1);
+    await vi.advanceTimersByTimeAsync(299);
     expect(settledLiveSnapshot(terminal)).toBeUndefined();
     expect(done()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
@@ -136,6 +137,7 @@ test("C-PTY-09 disposing the terminal releases what waits for its repaint", asyn
   expect(repaintPending(terminal)).toBe(true);
   terminal.dispose();
   await settled;
+  expect(repaintGeneration(terminal)).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
   expect(observer).toHaveBeenCalledTimes(1); // the paint, and no wake after disposal
 });

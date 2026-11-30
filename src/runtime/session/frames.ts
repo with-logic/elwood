@@ -14,7 +14,7 @@ import type { RenderedFrame, ScreenFacts } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { createFrameObserverFailureReporter } from "../../core/warnings/frames.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
-import { repaintPending } from "../../terminal/cursor.ts";
+import { repaintGeneration, repaintPending } from "../../terminal/cursor.ts";
 import { createAttentionClearance } from "./attention-clearance.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import type { ReadinessGate } from "./readiness.ts";
@@ -52,6 +52,13 @@ export function createSessionFrameObserver(
   );
   const attentionClearance = createAttentionClearance(isIdleComposer);
   let frame: RenderedFrame | undefined;
+  let lastRepaint = 0;
+  const afterRepaint = (terminal: FrameSession["terminal"]) => {
+    const repaint = repaintGeneration(terminal);
+    if (repaint !== lastRepaint) observers.turn.interruptReplayQuietRun();
+    lastRepaint = repaint;
+    return !repaintPending(terminal);
+  };
   let ruleIds: readonly string[] = [];
   let pendingAutomationClearance = false;
   const replayAutomationClearance = (active: FrameSession, facts: ScreenFacts) => {
@@ -70,13 +77,8 @@ export function createSessionFrameObserver(
   const refreshUncontained = () => {
     const active = session();
     const current = frame;
-    if (active === undefined || active.closing.signal.aborted || current === undefined) return;
-    // A frame Elwood's own resize may have cut short is classified on the render the wait
-    // for the CLI's repaint ends with.
-    if (repaintPending(active.terminal)) {
-      observers.turn.interruptReplayQuietRun();
+    if (!active || active.closing.signal.aborted || !current || !afterRepaint(active.terminal))
       return;
-    }
     const state = trust();
     const rendered = readRenderedFrame(
       observers,
@@ -151,10 +153,8 @@ export function createSessionFrameObserver(
     refresh,
     /** Frame processing outside `refresh`, such as update discovery after a skip, reports here. */
     reportFailure,
-    observe: (current: RenderedFrame, drawn = true) => {
+    observe: (current: RenderedFrame) => {
       frame = current;
-      // A wake also interrupts the run when the CLI drew nothing during the resize.
-      if (!drawn) observers.turn.interruptReplayQuietRun();
       refresh();
     },
     /**

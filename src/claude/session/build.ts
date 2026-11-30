@@ -141,7 +141,7 @@ export async function buildClaudeSession(
     emitSettledStartupOutcomes(emitter, "claude", elwoodSessionId, autos, {
       emitWarnings: (warnings) => warnGate.emitWarnings(warnings),
     });
-    frameObserver.observe({ text: snapshot.text, title: renderedTerminal.title }, drawn);
+    frameObserver.observe({ text: snapshot.text, title: renderedTerminal.title });
     warnGate.emitWarnings(loginExpiring.observeFrame(snapshot, elwoodSessionId, renderedTerminal));
     session?.noteLoginExpiry(snapshot.text);
     if (drawn) emitter.emit("terminal:data", { elwoodSessionId, data });
