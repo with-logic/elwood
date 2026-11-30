@@ -89,6 +89,22 @@ exercise failure paths end to end.
 Conformance tests should name the matching criterion ID in the test title, for
 example `C-EXAMPLE-01 describes the initial project contract`.
 
+## Parallel maintainer work
+
+- Use a separate Git worktree for each task and keep one pull request open per
+  agent. Keep unfinished edits in their worktree or save them to that branch.
+  `git stash` is shared across worktrees and can mix unrelated tasks.
+- When agents add conformance criteria in parallel, claim each ID in their
+  shared workstream notes before editing `prd/14-conformance.md`. The uniqueness
+  test catches collisions after edits land.
+- Coordinate full `npm run check` runs so only one runs on a machine at a time.
+  Run real-CLI e2e files one at a time. Both suites spawn PTYs and child processes
+  whose timeouts depend on available resources.
+- Use isolated Claude and Codex test homes. Keep `~/.claude.json`, `~/.codex`,
+  and the shared Codex app-server daemon outside test setup and cleanup. When
+  a test process needs manual cleanup, verify its identity and signal only the
+  exact PID the test started.
+
 ## Real CLI Behavior
 
 Elwood drives the real Claude and Codex CLIs, which have undocumented,
