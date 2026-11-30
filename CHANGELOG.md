@@ -12,6 +12,9 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A `default` effort footer keeps input held after an unrecognized Codex
+  startup screen while Codex is still applying the configured effort.
+
 - Claude keeps tracking caller IDs after an ordinary send queues during a user
   `Stop` hook. The queued send has a reused native ID and retains its native
   prompt activity. Later sends can again carry their own caller IDs.

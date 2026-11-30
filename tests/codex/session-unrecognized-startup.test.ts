@@ -124,6 +124,21 @@ test("C-ATTN-11 a recognized dialog keeps the session blocked under its own labe
   expect(ptys[0]!.writes).toEqual([]);
 });
 
+test("C-ATTN-11 a recognized dialog uses its own label during synchronized output", async () => {
+  const { statuses, paint, reports } = await start();
+  await paint(tty(signIn));
+  await vi.advanceTimersByTimeAsync(10_000);
+  const approval = "Allow command?\r\nPress enter to confirm or esc to cancel";
+  await paint(`\u001b[?2026h${approval}`);
+  expect(statuses).toEqual(["blocked"]);
+  expect(reports().at(-1)).toBe("attention codex-approval-dialog");
+  await paint("\r\n");
+  await paint(approval);
+  ptys[0]!.emitData("\u001b[?2026l");
+  await vi.advanceTimersByTimeAsync(100);
+  expect(reports().slice(2)).toEqual(["attention codex-approval-dialog"]);
+});
+
 test("C-ATTN-11 work on screen clears the block to running", async () => {
   const { statuses, paint } = await start();
   await paint(tty(signIn));

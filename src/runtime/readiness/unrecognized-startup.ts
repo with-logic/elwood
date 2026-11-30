@@ -25,8 +25,8 @@ export type UnrecognizedStartupWatch = {
   /** The first readiness: no frame is an unrecognized startup screen after it. */
   readonly end: () => void;
   /**
-   * Whether this frame is an unrecognized startup screen. A blank or incomplete frame is
-   * not, nor does it end a run.
+   * Updates the startup hold and reporting run, then returns whether this frame is
+   * unrecognized. A blank or incomplete frame neither starts nor ends a run.
    */
   readonly classify: (
     facts: ComposerReadyFacts,
@@ -39,6 +39,8 @@ export type UnrecognizedStartupWatch = {
    * native startup frames leave it as it was.
    */
   readonly blocking: () => boolean;
+  /** Whether the last classified frame was blank or still painting. */
+  readonly framePending: () => boolean;
   /** Report the current run once, with the text of a frame in it. */
   readonly report: (text: string) => void;
 };
@@ -54,6 +56,7 @@ export function createUnrecognizedStartupWatch(
   let ended = false;
   let current = false;
   let blocking = false;
+  let pending = false;
   let reported = false;
   /** A recognized dialog or automation hold, visible work, or the configured composer. */
   const hasRecognizedStartupEvidence = (
@@ -73,11 +76,12 @@ export function createUnrecognizedStartupWatch(
       ended = true;
       current = false;
       blocking = false;
+      pending = false;
     },
     classify: (facts, automationInputBlocking, frame) => {
       // Before the deadline and after readiness `current` and `blocking` are already false.
       if (!deadline || ended) return false;
-      const pending = frame.text.trim() === "" || !evidence.completed();
+      pending = frame.text.trim() === "" || !evidence.completed();
       const recognizedEvidence =
         !pending && hasRecognizedStartupEvidence(facts, automationInputBlocking, frame);
       current = !(
@@ -92,6 +96,7 @@ export function createUnrecognizedStartupWatch(
       return current;
     },
     blocking: () => blocking,
+    framePending: () => pending,
     report: (text) => {
       if (!current || reported) return;
       reported = true;
@@ -100,8 +105,14 @@ export function createUnrecognizedStartupWatch(
   };
 }
 
+const doesNotBlock = () => false;
 /** Without adapter evidence no frame is an unrecognized startup screen. */
-export const noUnrecognizedStartup: Pick<UnrecognizedStartupWatch, "classify" | "report"> = {
-  classify: () => false,
+export const noUnrecognizedStartup: Pick<
+  UnrecognizedStartupWatch,
+  "classify" | "blocking" | "framePending" | "report"
+> = {
+  classify: doesNotBlock,
+  blocking: doesNotBlock,
+  framePending: doesNotBlock,
   report: () => undefined,
 };
