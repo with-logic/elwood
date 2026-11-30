@@ -1,4 +1,7 @@
-/** Track one unambiguous live API prompt at a time (PRD §5.4, C-API-70). */
+/**
+ * Track one unambiguous live API prompt at a time (PRD §5.4, C-API-70, C-API-71).
+ * Only pending guidance written during a running turn can claim a hook under that turn's ID.
+ */
 import type { ApiPromptPresentation } from "../../core/activity/prompt-presentation.ts";
 import { hasPromptText } from "../../core/activity/prompt-text.ts";
 import type { SendOptions } from "../../core/images/types.ts";
@@ -10,6 +13,7 @@ import {
 } from "../../terminal/cursor.ts";
 import { observeInputWrite } from "../../terminal/forwarded-input.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { SubmitKind } from "./image-attach.ts";
 import { onCallerInput } from "./session-input.ts";
 
 const maxCorrelatedPromptCodeUnits = 65_536;
@@ -25,7 +29,7 @@ type Submission = {
   readonly expectedNormalizedPrompt: string | undefined;
   pasted: boolean;
   entered: boolean;
-  api?: { readonly text: string; readonly sendId?: string };
+  api?: Pick<ApiPromptPresentation, "text" | "sendId"> & { readonly kind: SubmitKind };
 };
 
 export class PromptSubmissions {
@@ -54,8 +58,14 @@ export class PromptSubmissions {
   guard(guard: PasteGuard): PasteGuard {
     return {
       ...guard,
+      // Claude's working composer is empty to every send; only guidance can claim a reused ID.
       observePaste: (payload, empty) =>
-        this.prepare(payload, nativeRenderEvidenceIntact(this.terminal) ? empty : undefined),
+        this.prepare(
+          payload,
+          nativeRenderEvidenceIntact(this.terminal)
+            ? (empty ?? guard.workingEmptyFrame?.())
+            : undefined,
+        ),
       beforeCommand: () => {
         if (this.draft?.pasted) this.revoke();
       },
@@ -96,6 +106,7 @@ export class PromptSubmissions {
     text: string,
     options: SendOptions | undefined,
     beforeEnter: ((payload: string) => void) | undefined,
+    kind: SubmitKind,
   ): (payload: string) => void {
     const sendId = readSendId(options);
     return (payload) => {
@@ -103,8 +114,9 @@ export class PromptSubmissions {
       if (
         draft?.expectedNormalizedPrompt !== undefined &&
         text.length <= maxCorrelatedPromptCodeUnits
-      )
-        draft.api = { text, ...(sendId === undefined ? {} : { sendId }) };
+      ) {
+        draft.api = { kind, text, ...(sendId === undefined ? {} : { sendId }) };
+      }
       beforeEnter?.(payload);
     };
   }
@@ -120,20 +132,36 @@ export class PromptSubmissions {
     turnId,
     nativePrompt,
     displayedNativeText,
+    replayed,
   }: {
     readonly turnId: string;
     readonly nativePrompt: string | undefined;
     readonly displayedNativeText?: string | undefined;
+    readonly replayed?: boolean;
   }): ApiPromptPresentation | undefined {
-    if (!this.track || this.nativeTurnIds.has(turnId)) return undefined;
-    const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
-    const hasHistoryRoom = this.nativeTurnIds.size < maxNativeTurnIds;
-    // Losing the bounded identity history makes later matches ambiguous for this session.
-    if (!(validId && hasHistoryRoom)) {
-      this.revoke();
-      return undefined;
+    if (!this.track) return undefined;
+    const seen = this.nativeTurnIds.has(turnId);
+    if (!seen) {
+      const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
+      const hasHistoryRoom = this.nativeTurnIds.size < maxNativeTurnIds;
+      if (!(validId && hasHistoryRoom)) {
+        if (!replayed) this.revoke();
+        return undefined;
+      }
+      this.nativeTurnIds.add(turnId);
     }
-    this.nativeTurnIds.add(turnId);
+    // A replay can introduce a turn ID without interacting with pending input.
+    if (replayed) return undefined;
+    if (seen && this.draft?.api?.kind !== "guidance") return undefined;
+    return this.claim(turnId, nativePrompt, displayedNativeText);
+  }
+
+  /** The pending submission's hook: an exact match claims it once, and a mismatch ends tracking. */
+  private claim(
+    turnId: string,
+    nativePrompt: string | undefined,
+    displayedNativeText: string | undefined,
+  ): ApiPromptPresentation | undefined {
     const draft = this.draft;
     if (!draft?.entered) return undefined;
     if (
@@ -153,9 +181,11 @@ export class PromptSubmissions {
       return undefined;
     }
     this.draft = undefined;
-    if (!draft.api) return undefined;
+    const api = draft.api;
+    if (!api) return undefined;
     return {
-      ...draft.api,
+      text: api.text,
+      ...(api.sendId === undefined ? {} : { sendId: api.sendId }),
       nativePrompt,
       promptProvenance: { origin: "api", input: "pasted" },
       turnId,
