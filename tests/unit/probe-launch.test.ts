@@ -39,11 +39,12 @@ test("C-PERF-05 a profile slower than the command bound does not fail a fast com
   const releasePath = join(dir, "finish-profile");
   const deadline = AbortSignal.timeout(5_000);
   const stop = new AbortController();
+  const signal = AbortSignal.any([deadline, stop.signal]);
   const profile = `: > ${shellQuote(readyPath)}; until test -f ${shellQuote(releasePath)}; do sleep 0.01; done`;
-  const result = probe(profile, "echo 2.1.310", { signal: stop.signal });
+  const result = probe(profile, "echo 2.1.310", { signal });
   void result.catch(() => undefined);
   try {
-    while (!existsSync(readyPath)) await nextIoTurn(undefined, { signal: deadline });
+    while (!existsSync(readyPath)) await nextIoTurn(undefined, { signal });
     await vi.advanceTimersByTimeAsync(600);
     writeFileSync(releasePath, "");
     expect(await result).toEqual({ status: 0, stdout: "2.1.310\n", stderr: "" });
