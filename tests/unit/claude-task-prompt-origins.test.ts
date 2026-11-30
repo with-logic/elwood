@@ -11,7 +11,10 @@ const task = {
   promptSource: "system",
   origin: { kind: "task-notification" },
 };
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 test("C-API-74 only a committed exact match proves harness authorship", () => {
   vi.useFakeTimers();
@@ -63,6 +66,17 @@ test("C-API-74 the confirmation budget starts when the hook completes", async ()
   expect(publish.mock.calls).toEqual([[false]]);
 });
 
+test("C-API-74 late data cannot confirm while the deadline callback is still waiting", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const origins = new TaskPromptOrigins();
+  const publish = vi.fn();
+  origins.stage(path, turnId, text, publish)!(false);
+  clock.mockReturnValue(1_001);
+  origins.observe(path, turnId, task);
+  expect(publish.mock.calls).toEqual([[false]]);
+});
+
 test.each([true, false])("C-API-74 early confirmation respects blocked=%s", (blocked) => {
   const origins = new TaskPromptOrigins();
   const publish = vi.fn();
@@ -83,6 +97,25 @@ test("C-API-74 repeated prompt identity preserves both ordinary presentations", 
   origins.observe(path, turnId, task);
   expect(first.mock.calls).toEqual([[false]]);
   expect(duplicate).not.toHaveBeenCalled();
+});
+
+test("C-API-74 distinct prompts can be pending under the same native ID", () => {
+  vi.useFakeTimers();
+  const origins = new TaskPromptOrigins();
+  const genuine = vi.fn();
+  const human = vi.fn();
+  const lookalike = "<task-notification>caller text</task-notification>";
+  origins.stage(path, turnId, text, genuine)!(false);
+  origins.stage(path, turnId, lookalike, human)!(false);
+  expect(genuine).not.toHaveBeenCalled();
+  origins.observe(path, turnId, {
+    ...nativeUser(turnId, lookalike),
+    promptSource: "typed",
+    origin: { kind: "human" },
+  });
+  origins.observe(path, turnId, task);
+  expect(human.mock.calls).toEqual([[false]]);
+  expect(genuine.mock.calls).toEqual([[true]]);
 });
 
 test("C-API-74 only bounded notification candidates are retained", () => {

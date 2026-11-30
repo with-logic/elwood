@@ -1,5 +1,6 @@
 /** Authenticated hook and native transcript authorship through the real session (PRD §5.4). */
-import { afterEach, expect, test } from "vitest";
+import { renameSync } from "node:fs";
+import { afterEach, expect, test, vi } from "vitest";
 import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
 import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
@@ -74,4 +75,26 @@ test("C-API-74 subagent and closed transcripts cannot stage main prompt activity
     watcher.finish();
   }
   expect(watcher.deferTaskPrompt(file, turnId, text, publish)).toBeUndefined();
+});
+
+test("C-API-74 a larger replacement at the same transcript path cannot prove authorship", () => {
+  const file = tmpFile();
+  const earlier = nativeUser("earlier", "first message");
+  writeRecords(file, earlier);
+  const watcher = new ClaudeTranscriptWatcher("session", () => undefined);
+  const publish = vi.fn();
+  try {
+    watcher.observe(file);
+    watcher.deferTaskPrompt(file, turnId, text, publish)!(false);
+    renameSync(file, `${file}.previous`);
+    writeRecords(file, earlier, {
+      ...nativeUser(turnId, text),
+      promptSource: "system",
+      origin: { kind: "task-notification" },
+    });
+    watcher.scan();
+    expect(publish.mock.calls).toEqual([[false]]);
+  } finally {
+    watcher.finish();
+  }
 });

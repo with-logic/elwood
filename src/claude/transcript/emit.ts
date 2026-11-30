@@ -109,7 +109,9 @@ export class LineEmitter {
     // live drop warning so the truncation is visible rather than silent (§5.4).
     if (startedOversizedDrop) this.drops.drop(path, "oversized");
     const source = this.liveSource(path, cursor);
-    for (const line of lines) this.publishLine(path, line, source);
+    const hasTaskProof = cursor.lastReadHasTaskProof;
+    if (!hasTaskProof) this.taskPrompts.flush(path);
+    for (const line of lines) this.publishLine(path, line, source, hasTaskProof);
   }
 
   /** Emit one line taken as complete (a transcript's last, un-terminated record at its end). */
@@ -125,7 +127,7 @@ export class LineEmitter {
     return "rewind";
   }
 
-  private publishLine(path: string, line: string, source: LineSource): void {
+  private publishLine(path: string, line: string, source: LineSource, hasTaskProof = false): void {
     if (!line.trim()) return;
     const item = parseLine(line);
     if (item === undefined) {
@@ -137,7 +139,7 @@ export class LineEmitter {
     if (source !== "history") this.userPrompts.observeForwardRecord(path, turnId, item);
     const subagent = this.subagentPaths.has(path);
     const liveMainConversation = source === "forward" && !subagent;
-    if (liveMainConversation) this.taskPrompts.observe(path, turnId, item);
+    if (liveMainConversation) this.taskPrompts.observe(path, turnId, item, hasTaskProof);
     const summaries = summarizeClaudeRecord(item);
     const tokenUsage = claudeTokenUsage(item);
     if (summaries.length === 0) {

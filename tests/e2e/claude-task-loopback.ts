@@ -13,14 +13,20 @@ export function fixtureTaskGateway() {
       response.writeHead(404).end();
       return;
     }
-    let input = "";
-    for await (const chunk of request) input += chunk;
+    let body: unknown;
+    try {
+      let input = "";
+      for await (const chunk of request) input += chunk;
+      body = JSON.parse(input);
+    } catch {
+      if (!response.destroyed) response.writeHead(400).end();
+      return;
+    }
     if (request.url.startsWith("/v1/messages/count_tokens")) {
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ input_tokens: 20 }));
       return;
     }
-    const body: unknown = JSON.parse(input);
     if (!isRecord(body)) {
       response.writeHead(400).end();
       return;

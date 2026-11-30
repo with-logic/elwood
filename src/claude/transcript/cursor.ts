@@ -5,15 +5,18 @@
  * lookup against the registered file version, and an async idle gate.
  */
 
+import type { Stats } from "node:fs";
 import { stat } from "node:fs/promises";
 import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
-import { statIfPresent } from "../../core/transcript/cursor-io.ts";
+import { readRange, statIfPresent } from "../../core/transcript/cursor-io.ts";
 import type { ChunkBudget } from "../../core/transcript/drain.ts";
 import { type BaselinePrompt, scanBaselineTail } from "./baseline.ts";
 import { InitialClaudePrompt } from "./initial-prompt.ts";
 
 export type { ChunkRead, TakenLines } from "../../core/transcript/cursor.ts";
 export { resetByteReaderForTests, setByteReaderForTests } from "./cursor-io.ts";
+
+const fileIdentity = ({ dev, ino, birthtimeMs }: Stats) => `${dev}:${ino}:${birthtimeMs}`;
 
 /**
  * Forward observation starts at the file's current end. Claude uses the baseline
@@ -23,10 +26,32 @@ export { resetByteReaderForTests, setByteReaderForTests } from "./cursor-io.ts";
 export class TranscriptCursor extends BoundedTranscriptCursor {
   private readonly initial: InitialClaudePrompt;
   private retryInitial: (() => void) | undefined;
+  private taskProofIdentity: string | undefined;
+  private taskProofLost = false;
+  private verifiedRead = false;
   constructor(path: string) {
     const registration = statIfPresent(path);
     super(path, { size: registration?.size });
     this.initial = new InitialClaudePrompt(registration);
+    this.taskProofIdentity = registration && fileIdentity(registration);
+  }
+
+  get canVerifyTaskPrompt(): boolean {
+    return !this.taskProofLost && this.taskProofIdentity !== undefined;
+  }
+
+  get lastReadHasTaskProof(): boolean {
+    return this.verifiedRead;
+  }
+
+  protected override readRange(start: number, length: number) {
+    this.verifiedRead = false;
+    return readRange(this.path, start, length, undefined, (status) => {
+      const observed = fileIdentity(status);
+      this.taskProofIdentity ??= observed;
+      this.taskProofLost ||= observed !== this.taskProofIdentity;
+      this.verifiedRead = !this.taskProofLost;
+    });
   }
 
   takeLatestInitialPrompt(pendingToken: object) {

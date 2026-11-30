@@ -1,8 +1,6 @@
 /**
- * Best-effort live observation of Claude transcript JSONL files.
- * Implements PRD §5.4 (C-CLAUDE-15): committed assistant text, tool calls, and
- * tool results come from the CLI transcript. Forward observation uses bounded
- * reads and supplements them with current-turn replay and initial prompt recovery.
+ * Follows committed Claude JSONL records with bounded reads and initial prompt recovery.
+ * Implements PRD §5.4, C-CLAUDE-15 and C-API-74.
  */
 
 import { outsideStopInput } from "../../core/stop-input.ts";
@@ -20,6 +18,7 @@ import {
 import { type ClaudeTranscriptEvent, LineEmitter } from "./emit.ts";
 import { TranscriptFsGuard } from "./fs-guard.ts";
 import { observeTranscriptBaseline } from "./observe-initial.ts";
+import type { TaskPromptPublisher } from "./task-prompt-origins.ts";
 import type { UserPromptHookEvidence } from "./user-prompt-types.ts";
 import type { TranscriptNoticeHandlers } from "./watcher-config.ts";
 
@@ -41,6 +40,7 @@ export class ClaudeTranscriptWatcher {
   private readonly drops: DropReporter;
   private readonly guard: TranscriptFsGuard;
   private readonly onPollError: ((error: unknown) => void) | undefined;
+  private readonly taskPromptDelivery: (work: () => void) => void;
   private readonly pollIntervalMs: number;
   private readonly lines: LineEmitter;
   private readonly drain: DrainContext<TranscriptCursor>;
@@ -61,6 +61,7 @@ export class ClaudeTranscriptWatcher {
     const readErrors = new ReadErrorReporter(elwoodSessionId, notices.onReadError);
     this.guard = new TranscriptFsGuard(readErrors, () => this.finished);
     this.onPollError = notices.onPollError;
+    this.taskPromptDelivery = notices.taskPromptDelivery ?? ((work) => work());
     this.pollIntervalMs = notices.pollIntervalMs ?? pollMs;
     this.lines = new LineEmitter(elwoodSessionId, emit, this.drops, notices.onUsageLimit);
     this.drain = buildDrainContext({
@@ -93,15 +94,16 @@ export class ClaudeTranscriptWatcher {
     const canRecover = !(this.finished || this.lines.turns.correlationDisabled);
     return this.lines.userPrompts.observeHook(evidence, canRecover);
   }
-  deferTaskPrompt(
-    path: string,
-    turnId: string,
-    text: string,
-    publish: (fromHarness: boolean) => void,
-  ) {
-    if (this.finished || !this.cursors.has(path) || this.lines.subagentPaths.has(path))
+  deferTaskPrompt(path: string, turnId: string, text: string, publish: TaskPromptPublisher) {
+    if (
+      this.finished ||
+      !this.cursors.get(path)?.canVerifyTaskPrompt ||
+      this.lines.subagentPaths.has(path)
+    )
       return undefined;
-    return this.lines.taskPrompts.stage(path, turnId, text, publish);
+    return this.lines.taskPrompts.stage(path, turnId, text, (fromHarness) =>
+      this.taskPromptDelivery(() => publish(fromHarness)),
+    );
   }
 
   scan(): void {
