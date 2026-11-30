@@ -43,6 +43,11 @@ back each entry are listed in `prd/14-conformance.md`.
   Escape, releases queued input once the picker closes, and says the layout could not
   be parsed.
 
+- Survivor cleanup can finish reaping a group after finding a recently started child
+  in it. The group must already have received an authorized stop, all live members
+  must appear stopped, and the child's verified parent must match the group's
+  pre-stop read. Otherwise cleanup keeps the ambiguity error.
+
 - A Codex session using a non-GPT model, such as a custom provider's `llama3.2`,
   can now reach `ready`. Elwood recognizes those names in the status footer when
   it shows the working directory. Previously `startCodex()` and resumes could
