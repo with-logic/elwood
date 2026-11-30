@@ -6,7 +6,6 @@
 
 import { afterEach, expect, test, vi } from "vitest";
 import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
-import { unsafeWriteRetryMs } from "../../src/core/input/constants.ts";
 import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import {
   type CodexSessionApi,
@@ -17,7 +16,8 @@ import {
 } from "../../src/index.ts";
 import { codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { becomeReady, type FakePty, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import type { FakePty } from "../helpers/fake-pty.ts";
+import { becomeReady, installFakes, ptys, resetFakes, settleMs, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -67,7 +67,7 @@ async function open(launch: "start" | "resume", size = initialSize) {
 /** Let the terminal finish the replayed frame and input observe the result. */
 async function paint(pty: FakePty, frame: string): Promise<void> {
   pty.emitData(`\u001b[2J\u001b[H${frame}`);
-  await vi.advanceTimersByTimeAsync(unsafeWriteRetryMs * 2);
+  await vi.advanceTimersByTimeAsync(settleMs);
 }
 
 /** Codex hides the cursor on the offer and shows it again in its composer. */
@@ -76,7 +76,7 @@ async function showOffer(pty: FakePty, capture: string): Promise<void> {
   await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
 }
 
-/** Replays the skip and returns writes from before the configured composer. */
+/** Replays Codex's post-skip screens and returns writes from before the configured composer. */
 async function writesBeforeConfiguredComposer(pty: FakePty, key: keyof typeof repaintsAfterSkip) {
   const [screens, configured] = repaintsAfterSkip[key];
   for (const screen of screens) await paint(pty, codexTty(frame(screen)));

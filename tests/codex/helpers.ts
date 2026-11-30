@@ -118,7 +118,7 @@ export function showComposer(pty = ptys[0]!): void {
 }
 
 /** Two write retries: a writer the input hold had released would have written by then. */
-const settleMs = unsafeWriteRetryMs * 2;
+export const settleMs = unsafeWriteRetryMs * 2;
 
 /** Paints `frame` on a cleared screen and gives any released writer time to write. */
 export async function render(
