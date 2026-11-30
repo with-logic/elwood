@@ -32,8 +32,11 @@ test.each<{
 }>([
   { route: "config.toml", files: { "config.toml": effort("low") }, options: {} },
   {
-    route: "the --profile file over config.toml",
-    files: { "config.toml": effort("none"), "deep.config.toml": effort("low") },
+    route: "an escaped key and value in the --profile file over config.toml",
+    files: {
+      "config.toml": effort("none"),
+      "deep.config.toml": String.raw`"model_reas\u006Fning_effort" = "l\u006Fw"`,
+    },
     options: { profile: "deep" },
   },
   {

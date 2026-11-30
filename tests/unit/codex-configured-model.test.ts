@@ -28,6 +28,7 @@ describe("Codex configured default model", () => {
     [String.raw`model = "gpt\u002D6-luna"`, "gpt-6-luna"],
     [String.raw`"m\u006fdel" = "gpt-6-luna"`, "gpt-6-luna"],
     [String.raw`model = "gpt-6-\U0000006Cuna"`, "gpt-6-luna"],
+    [String.raw`model = "model-\U0001F680"`, "model-🚀"],
     [String.raw`model = "say \"hi\"\b\t\n\f\r\\"`, 'say "hi"\b\t\n\f\r\\'],
     [String.raw`model = 'gpt\u002D6-luna'`, String.raw`gpt\u002D6-luna`],
     [String.raw`model = "invalid\U00110000\uD800"`, undefined],

@@ -15,11 +15,7 @@ const assignment = /^\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([\w-]+))\s*=\s*/;
 /** The lines from `start` up to, not including, `end`. */
 type Body = { readonly start: number; readonly end: number };
 
-/**
- * The keys read through `configuredCodexString`. Add one only once the real CLI shows that
- * Codex resolves it by the same rule: profiles do not set every key, and Codex 0.172 reads a
- * profile from its own file instead (docs/cli-behavior.md).
- */
+/** Legacy in-file profile lookup is only verified for the default model. */
 export type CodexConfigStringKey = "model";
 
 /**
@@ -34,7 +30,7 @@ export function configuredCodexString(
 ): string | undefined {
   const raw = configText.split("\n");
   const lines = keyLines(raw);
-  const read = (body: Body, name: string) => stringValue(raw, lines, body, name);
+  const read = (body: Body, name: string) => matchingString(raw, lines, body, name)?.value;
   const root = tableBody(lines, -1);
   const profile = read(root, "profile");
   const selected =
@@ -47,11 +43,12 @@ export function configuredCodexString(
 /** Codex 0.172 reads this key from the root config and from a selected profile file. */
 export type CodexRootStringKey = "model_reasoning_effort";
 
-/** The string value of the root `key` in `configText`, else undefined. */
-export function rootCodexString(configText: string, key: CodexRootStringKey): string | undefined {
+/** The root string, null for malformed escapes, or undefined when no string was found. */
+export function rootCodexString(configText: string, key: CodexRootStringKey) {
   const raw = configText.split("\n");
   const lines = keyLines(raw);
-  return stringValue(raw, lines, tableBody(lines, -1), key);
+  const found = matchingString(raw, lines, tableBody(lines, -1), key);
+  return found === undefined ? undefined : (found.value ?? null);
 }
 
 /**
@@ -68,7 +65,7 @@ export function withoutRootKeys(configText: string, keys: readonly string[]): st
     const key = keyFromMatch(match) ?? "";
     const span =
       match !== null && keys.includes(key) ? stringSpan(raw, at, match[0].length) : undefined;
-    if (span === undefined || !/^[ \t\r]*(?:#[^\n]*)?$/.test(span.suffix)) {
+    if (span?.value === undefined || !/^[ \t\r]*(?:#[^\n]*)?$/.test(span.suffix)) {
       kept.push(raw[at]!);
       continue;
     }
@@ -152,20 +149,23 @@ function keyFromMatch(match: RegExpExecArray | null): string | undefined {
   return basic === undefined ? (match?.[2] ?? match?.[3]) : decodeBasicTomlString(basic);
 }
 
-/** The string the first assignment to `key` in `body` sets, else undefined. */
-function stringValue(
+/** Prefer a decoded string. Keep an undecodable span to distinguish it from no assignment. */
+function matchingString(
   raw: readonly string[],
   lines: readonly (string | undefined)[],
   { start, end }: Body,
   key: string,
-): string | undefined {
+) {
+  let malformed: ReturnType<typeof stringSpan>;
   for (let at = start; at < end; at += 1) {
     const match = assignment.exec(lines[at] ?? "");
     if (match === null || keyFromMatch(match) !== key) continue;
     const span = stringSpan(raw, at, match[0].length);
-    if (span !== undefined) return span.value;
+    if (span === undefined) continue;
+    if (span.value !== undefined) return span;
+    malformed = span;
   }
-  return undefined;
+  return malformed;
 }
 
 /**
@@ -185,9 +185,7 @@ function stringSpan(raw: readonly string[], row: number, column: number) {
       const text = parts.join("\n");
       const content = delimiter.length === 3 ? text.replace(/^\r?\n/, "") : text;
       const value = delimiter[0] === '"' ? decodeBasicTomlString(content) : content;
-      return value === undefined
-        ? undefined
-        : { value, last, suffix: line.slice(close + delimiter.length) };
+      return { value, last, suffix: line.slice(close + delimiter.length) };
     }
     if (delimiter.length !== 3) return undefined;
     parts.push(line.slice(start));

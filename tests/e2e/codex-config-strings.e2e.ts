@@ -3,9 +3,9 @@
  * model and restores it after a `setModel` the way Codex 0.172 reads that file. Implements
  * PRD §5.3 `isDefault` and `setModel` restore, C-API-23 and C-CODEX-14.
  *
- * The config sets the model through an escaped key and a continued basic string, after instructions whose
- * multiline string holds a Markdown link line that opens with `[`. That line is text, not a
- * table header, so the model is still a root key.
+ * The launch config sets the model through an escaped key and a continued basic string.
+ * Above them, multiline instructions hold a Markdown link beginning with `[`. That line
+ * is inside the string value, so the model is still a root key.
  */
 
 import assert from "node:assert/strict";
@@ -24,7 +24,7 @@ const catalog = loopbackPickerCatalog([
   { slug: "gpt-6-sol", display_name: "GPT-6-Sol", description: "Switch target" },
 ]);
 
-/** Installs multiline instructions and a continued model ID in the live config. */
+/** Installs multiline instructions and a continued model ID before Codex starts. */
 function withStringDefaults(configPath: string): string {
   const previous = readFileSync(configPath, "utf8");
   const config = previous.replace(
@@ -56,15 +56,19 @@ test("C-API-23 C-CODEX-14 real Codex reads and restores an escaped model among m
   const launches = codexLaunches();
   const started: CodexSessionApi[] = [];
   await runCodexTest({ sessions: () => started, sandbox, launches }, async () => {
+    const config = withStringDefaults(sandbox.configPath);
     const session = await startReadyCodex(project, {
       launches,
       onStarted: (launched) => started.push(launched),
     });
     const warnings: ElwoodWarningEvent[] = [];
     session.on("warning", (warning) => warnings.push(warning));
-    const config = withStringDefaults(sandbox.configPath);
     const listed = await session.listModels();
-    assert.equal(listed.find((model) => model.isCurrent)?.id, "gpt-6-astra");
+    assert.equal(
+      listed.find((model) => model.isCurrent)?.id,
+      "gpt-6-luna",
+      "Codex launched on the escaped model",
+    );
     assert.deepEqual(defaultIds(listed), ["gpt-6-luna"]);
     await session.setModel("gpt-6-sol");
     const after = await session.listModels();

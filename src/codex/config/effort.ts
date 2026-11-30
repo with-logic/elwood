@@ -72,9 +72,9 @@ export function hasUnrecognizedDecidingCodexEffortOverride(options: EffortOption
 
 type EffortFile = "profile" | "config";
 
-/** A config file's effort text or its read failure. Missing files yield no result. */
+/** A file's effort text (null if undecodable) or read failure. Missing files yield no result. */
 export type ConfiguredCodexEffort =
-  | { readonly file: EffortFile; readonly text: string }
+  | { readonly file: EffortFile; readonly text: string | null }
   | { readonly file: EffortFile; readonly readError: unknown };
 
 // Codex 0.172 refuses a `--profile` that is not a plain name, so no other name is mapped to a file.
