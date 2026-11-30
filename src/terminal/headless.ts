@@ -65,19 +65,21 @@ class HeadlessTerminal implements ElwoodTerminal {
   ): HeadlessTerminal {
     const terminal = new HeadlessTerminal(size, (input) => pty.write(input));
     const output = new PtyOutput(
-      (data) => terminal.#enqueueOutput(data, () => onRendered(data, terminal)),
+      (data, paintedAt) =>
+        terminal.#enqueueOutput(data, () =>
+          onRendered(data, terminal, paintedAt === terminal.#cursor.repaint.generation),
+        ),
       pty.flowControl,
     );
     terminal.#ptyOutput = output;
     terminal.#cursor.ptyRenderObserver = () => {
       const drawing = terminal.#cursor.ptyPending || terminal.xterm.modes.synchronizedOutputMode;
-      // Newer PTY output will notify on its own. After a failure only the last frame remains.
-      if (!drawing || terminal.renderFailed) onRendered(undefined, terminal);
+      if (!drawing || terminal.renderFailed) onRendered(undefined, terminal, false);
     };
     terminal.disposers.push(
       pty.onData((data) => {
         if (data.length > 0) terminal.#cursor.receivedPty();
-        output.push(data);
+        output.push(data, terminal.#cursor.repaint.generation);
       }),
       pty.onExit(() => output.releaseFlowControl()),
     );
@@ -101,7 +103,7 @@ class HeadlessTerminal implements ElwoodTerminal {
         this.#cursor.nativeEvidence.invalidate();
         reportRenderFailed(this.xterm);
       },
-      () => this.#cursor.repaint.whenRepainted(),
+      () => this.#cursor.repaint.whenResizeWindowEnds(),
     );
     this.xterm.onData((input) => this.forwardInput(input));
     this.xterm.onTitleChange((title) => {
@@ -122,7 +124,6 @@ class HeadlessTerminal implements ElwoodTerminal {
     return this.#enqueueOutput(data);
   }
 
-  // Only the PTY callback can tag a render as native. Its bytes were counted on receipt.
   #enqueueOutput(data: string | Uint8Array, onPtyRendered?: () => void): Promise<void> {
     if (this.disposed) return Promise.resolve();
     this.#ptyOutput?.flush(); // keep a direct write ordered after PTY output already received
@@ -162,7 +163,6 @@ class HeadlessTerminal implements ElwoodTerminal {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    // Captured before the cursor tracker goes. Output still queued or staged is never drawn.
     const hasUndrawnOutput = this.renders.hasUndrawnWrites || this.#ptyOutput?.hasStagedOutput;
     retainFinalScreen(this, hasUndrawnOutput === true);
     for (const dispose of this.disposers.splice(0)) dispose();

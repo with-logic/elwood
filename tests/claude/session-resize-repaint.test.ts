@@ -5,8 +5,10 @@
  * repaint has had time to land, so the offer's `blocked` status holds, and then classifies
  * the frame it shows (C-PTY-09, PRD §5.3).
  */
+
 import { afterEach, expect, test, vi } from "vitest";
 import { isClaudeAutoModeOffer } from "../../src/claude/auto-mode/offer.ts";
+import type { ElwoodSessionStatus } from "../../src/index.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { idleScreen, offerOnScreen, permissionScreen } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
@@ -35,7 +37,7 @@ async function blockedOnHumansOffer() {
   await vi.waitUntil(() => live.status === "blocked");
   // A key on the menu hands the offer to the human, so no decline of Elwood's touches it.
   await facade.sendKeys(down);
-  const statuses: string[] = [];
+  const statuses: ElwoodSessionStatus[] = [];
   live.on("status", (event) => statuses.push(event.status));
   /** Resizes the session to `short`, and returns the frame Claude's first output renders. */
   const cutShort = async () => {

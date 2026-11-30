@@ -25,22 +25,22 @@ export class RenderQueue {
   private readonly write: XtermWrite;
   private readonly submitStaged: () => void;
   private readonly onFailure: (() => void) | undefined;
-  private readonly repainted: () => Promise<void> | undefined;
+  private readonly resizeWindowEnd: () => Promise<void> | undefined;
 
   /**
-   * `submitStaged` hands over any output a batching layer still holds back. `repainted` is
+   * `submitStaged` hands over any output a batching layer still holds back. `resizeWindowEnd` is
    * the wait for the CLI's repaint after Elwood's resize, which settling waits out too.
    */
   constructor(
     write: XtermWrite,
     submitStaged: () => void = () => undefined,
     onFailure?: () => void,
-    repainted: () => Promise<void> | undefined = () => undefined,
+    resizeWindowEnd: () => Promise<void> | undefined = () => undefined,
   ) {
     this.write = write;
     this.submitStaged = submitStaged;
     this.onFailure = onFailure;
-    this.repainted = repainted;
+    this.resizeWindowEnd = resizeWindowEnd;
   }
 
   /** True while a submitted write has not been drawn. One whose observers are running has. */
@@ -107,7 +107,7 @@ export class RenderQueue {
   }
 
   private nextWait(): Promise<void> | undefined {
-    return this.pending.size > 0 ? this.drained : this.repainted();
+    return this.pending.size > 0 ? this.drained : this.resizeWindowEnd();
   }
 
   private complete(pending: PendingWrite, onRendered: (() => void) | undefined): void {

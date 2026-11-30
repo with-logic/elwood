@@ -15,6 +15,7 @@ import {
   isClaudeAutoModeOffer,
   isClaudeAutoModeOfferMenu,
 } from "../../src/claude/auto-mode/offer.ts";
+import type { ElwoodSessionStatus } from "../../src/index.ts";
 import {
   type ClaudeSessionApi,
   type ElwoodActivityEvent,
@@ -84,7 +85,7 @@ async function sessionUnderOffer(name: string) {
   const session = await startClaude(offerSessionOptions(project, name));
   const observed = observeSession(session);
   const declines: ElwoodActivityEvent[] = [];
-  const statuses: { readonly at: number; readonly status: string }[] = [];
+  const statuses: { readonly at: number; readonly status: ElwoodSessionStatus }[] = [];
   let menuSeenAt: number | undefined;
   session.on("activity", (activity) => {
     if (activity.kind === "startup_prompt" && activity.label === "auto_mode_setup")

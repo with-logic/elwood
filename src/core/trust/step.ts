@@ -46,6 +46,7 @@ export type TrustPhase = {
   confirmationWriteFulfilled: boolean;
   /** Native draw evidence after a write. A resize reread alone cannot authorize a retry. */
   writeEvidence: "initial" | "drawn" | "awaiting_draw" | "reread";
+  resizeGeneration: number;
 };
 
 /** The phase of a gate the CLI drew afresh: nothing written to it yet. */
@@ -54,6 +55,7 @@ export function freshPhase(): TrustPhase {
     confirmationWriteAttempted: false,
     confirmationWriteFulfilled: false,
     writeEvidence: "initial",
+    resizeGeneration: 0,
   };
 }
 

@@ -5,6 +5,7 @@ import { elwoodError } from "../errors.ts";
 import {
   clearStagedComposer,
   type InputTerminal,
+  resizeWriteGuard,
   throwIfInputAborted,
   waitForInput,
   writeUnsafe,
@@ -34,18 +35,15 @@ export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProo
   owners.get(terminal)?.entered(consumed);
 }
 
-/**
- * Registered session cleanup is deferred beyond attachment finalizers, including
- * clipboard restoration. Unregistered direct callers instead attempt an immediate,
- * observed, unblocked best-effort clear; they have no retained ownership token.
- */
+/** Session cleanup waits for finalizers. Direct callers can only attempt a best-effort clear. */
 export async function requestComposerCleanup(
   terminal: InputTerminal,
   blocked?: () => boolean,
 ): Promise<void> {
   const owner = owners.get(terminal);
-  if (owner) owner.defer();
-  else if (!(await writeUnsafe(terminal, { blocked: () => blocked?.() === true })))
+  if (owner) return owner.defer();
+  const sameResize = resizeWriteGuard(terminal);
+  if (!(await writeUnsafe(terminal, { blocked: () => blocked?.() === true })) && sameResize())
     await clearStagedComposer(terminal);
 }
 
@@ -89,10 +87,7 @@ export class ComposerCleanup {
     );
   }
 
-  /**
-   * Input this owner staged still awaits its Enter and is not abandoned, whoever owns the
-   * draft now. A dialog painted over it can hold that Enter (C-ATTN-09).
-   */
+  /** A dialog can hold staged input until its Enter or abandonment (C-ATTN-09). */
   get holdsUnsubmittedInput(): boolean {
     return this.staged;
   }
@@ -128,10 +123,11 @@ export class ComposerCleanup {
       await work();
     } catch (error) {
       this.defer();
-      // Never wait for a dialog in a failed operation or retain the clipboard lock for it.
+      const sameResize = resizeWriteGuard(this.terminal);
       if (
         this.reconcileDraftOwnership() &&
-        !(await writeUnsafe(this.terminal, { blocked: this.blocked }, this.closing))
+        !(await writeUnsafe(this.terminal, { blocked: this.blocked }, this.closing)) &&
+        sameResize()
       ) {
         try {
           await this.releaseOrClear();
@@ -152,7 +148,11 @@ export class ComposerCleanup {
     while (this.reconcileDraftOwnership() && this.draft!.pending) {
       const observe = AbortSignal.any([signal, this.closing, this.draft!.rawInputSignal]);
       try {
-        if (!(await writeUnsafe(this.terminal, { blocked: this.blocked }, observe))) {
+        const sameResize = resizeWriteGuard(this.terminal);
+        if (
+          !(await writeUnsafe(this.terminal, { blocked: this.blocked }, observe)) &&
+          sameResize()
+        ) {
           await this.releaseOrClear(observe);
           break;
         }

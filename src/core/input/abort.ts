@@ -61,18 +61,27 @@ function delayUnref(ms: number): Promise<void> {
 /** One bounded attempt to observe received output: sustained output or a render backlog can exceed it. */
 export const observeBudgetMs = 1_000;
 
-/**
- * Hold a queued write while it is unsafe (see `writeUnsafe`). The caller writes in the
- * same turn this resolves, before any further PTY output can be delivered (C-API-56).
- * Cancellation interrupts the wait; the caller then rejects instead of writing.
- */
-export async function holdWhileUnsafe(
+/** A physical key can only use an observation from the current resize generation. */
+export function resizeWriteGuard(terminal: InputTerminal): () => boolean {
+  const repaint = repaintClock(terminal.xterm);
+  const generation = repaint?.generation;
+  return () => repaint?.pending !== true && repaint?.generation === generation;
+}
+
+/** Recheck resize authority in the same continuation that dispatches the queued write. */
+export async function writeWhenSafe<T>(
   terminal: InputTerminal,
-  guard?: { readonly blocked?: () => boolean },
-  signal?: AbortSignal,
-): Promise<void> {
-  while (!signal?.aborted && (await writeUnsafe(terminal, guard, signal))) {
-    await delayUnref(unsafeWriteRetryMs);
+  guard: { readonly blocked?: () => boolean } | undefined,
+  signal: AbortSignal | undefined,
+  dispatch: () => T | Promise<T>,
+): Promise<T> {
+  for (;;) {
+    const sameResize = resizeWriteGuard(terminal);
+    if (terminal.settled || guard?.blocked?.() || !sameResize())
+      while (!signal?.aborted && (await writeUnsafe(terminal, guard, signal)))
+        await delayUnref(unsafeWriteRetryMs);
+    throwIfInputAborted(signal);
+    if (sameResize()) return dispatch();
   }
 }
 
@@ -93,17 +102,18 @@ export async function writeUnsafe(
   waitForRender = false,
 ): Promise<boolean> {
   if (signal?.aborted) return true; // an abort listener added now would never fire
+  const repaint = repaintClock(terminal.xterm);
   if (
     terminal.settled &&
     !(await observeRender(
       terminal.settled(),
       signal,
       waitForRender ? undefined : observeBudgetMs,
-      repaintClock(terminal.xterm),
+      repaint,
     ))
   )
     return true;
-  return terminal.renderFailed === true || guard?.blocked?.() === true;
+  return repaint?.pending === true || terminal.renderFailed === true || guard?.blocked?.() === true;
 }
 
 /**

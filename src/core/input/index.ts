@@ -7,11 +7,11 @@ import type { ControlSubmitMode } from "../control-queue/index.ts";
 import type { ControlSubmitter } from "../control-queue/types.ts";
 import { elwoodError } from "../errors.ts";
 import {
-  holdWhileUnsafe,
   type InputTerminal,
   submissionError,
   throwIfInputAborted,
   waitForInput,
+  writeWhenSafe,
 } from "./abort.ts";
 import {
   enteredComposer,
@@ -64,35 +64,40 @@ async function writePastedPrompt(
   onSubmitted?: () => void,
   beforeEnter?: (payload: string) => void,
 ): Promise<void> {
-  // Hold paste and Enter until observed dialog clearance (C-API-37).
-  if (terminal.settled || guard?.blocked?.()) await holdWhileUnsafe(terminal, guard, signal);
-  throwIfInputAborted(signal);
-  // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
-  const payload = sanitizePasteText(prompt);
-  const recovery = guard?.captureRecovery?.();
-  const priorEmptyFrame = guard?.emptyFrame?.();
-  const observe = guard?.observePaste?.(payload, priorEmptyFrame);
-  const write = (data: string) => {
-    const dispatch = () => terminal.sendInput(data);
-    return observe ? observe(data, dispatch) : dispatch();
-  };
-  const writeEnter = () => write("\r");
-  const rawInputSignal = stageComposer(terminal);
-  const nudgeSignal =
-    rawInputSignal && signal
-      ? AbortSignal.any([rawInputSignal, signal])
-      : (rawInputSignal ?? signal);
-  const nudges = preparePasteNudges(
+  const { payload, nudges, nudgeSignal, writeEnter } = await writeWhenSafe(
     terminal,
     guard,
-    payload,
-    nudgeSignal,
-    nudgeDelayMs,
-    priorEmptyFrame,
-    recovery?.revoked,
-    writeEnter,
+    signal,
+    async () => {
+      // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
+      const payload = sanitizePasteText(prompt);
+      const recovery = guard?.captureRecovery?.();
+      const priorEmptyFrame = guard?.emptyFrame?.();
+      const observe = guard?.observePaste?.(payload, priorEmptyFrame);
+      const write = (data: string) => {
+        const dispatch = () => terminal.sendInput(data);
+        return observe ? observe(data, dispatch) : dispatch();
+      };
+      const writeEnter = () => write("\r");
+      const rawInputSignal = stageComposer(terminal);
+      const nudgeSignal =
+        rawInputSignal && signal
+          ? AbortSignal.any([rawInputSignal, signal])
+          : (rawInputSignal ?? signal);
+      const nudges = preparePasteNudges(
+        terminal,
+        guard,
+        payload,
+        nudgeSignal,
+        nudgeDelayMs,
+        priorEmptyFrame,
+        recovery?.revoked,
+        writeEnter,
+      );
+      await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
+      return { payload, nudges, nudgeSignal, writeEnter };
+    },
   );
-  await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
   try {
     await waitForInput(settleDelayMs, signal);
     // Hold the submitting Enter while a blocking dialog is on screen: firing it
@@ -101,12 +106,12 @@ async function writePastedPrompt(
     // dialog and submits once it clears. Raw input takes over awaited input, even with
     // the dialog still open: it ends the hold and rejects before the Enter (C-API-56).
     const entering = awaitInputConsumption ? nudgeSignal : signal;
-    await holdWhileUnsafe(terminal, guard, entering);
-    throwIfInputAborted(entering);
-    nudges?.beforeEnter();
-    guard?.beforeEnter?.();
-    beforeEnter?.(payload);
-    await writeEnter();
+    await writeWhenSafe(terminal, guard, entering, () => {
+      nudges?.beforeEnter();
+      guard?.beforeEnter?.();
+      beforeEnter?.(payload);
+      return writeEnter();
+    });
     // Physical submission is observable in both modes; only ordinary sends release here.
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);
@@ -149,7 +154,6 @@ export async function writeQueuedInput(
       beforeEnter,
     );
   // Dispatch through a Record keyed by ControlSubmitMode: a new mode must add an
-  // entry here or the object fails to type-check, so it can never silently reuse
   // pasted-input behavior. The map has no unreachable default arm, so 100%
   // coverage holds (all entries are exercised).
   const submitters: Readonly<Record<ControlSubmitMode, () => Promise<void>>> = {
@@ -162,16 +166,14 @@ export async function writeQueuedInput(
     // returned promise resolves only after that Enter is dispatched, so a queued
     // command's Enter always lands before the next operation writes.
     command: async () => {
-      if (terminal.settled || guard?.blocked?.()) await holdWhileUnsafe(terminal, guard, signal);
-      throwIfInputAborted(signal);
-      guard?.beforeCommand?.();
-      stageComposer(terminal);
-      await terminal.sendInput(input);
+      await writeWhenSafe(terminal, guard, signal, () => {
+        guard?.beforeCommand?.();
+        stageComposer(terminal);
+        return terminal.sendInput(input);
+      });
       try {
         await waitForInput(enterDelayMs, signal);
-        await holdWhileUnsafe(terminal, guard, signal);
-        throwIfInputAborted(signal);
-        await terminal.sendInput("\r");
+        await writeWhenSafe(terminal, guard, signal, () => terminal.sendInput("\r"));
         submittedComposer(terminal);
       } catch (error) {
         if (signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);

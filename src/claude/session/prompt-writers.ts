@@ -12,7 +12,7 @@ import {
 } from "../../core/startup/barrier.ts";
 import type { SettledStartupOutcome } from "../../core/startup/write.ts";
 import { withAutomatedInput } from "../../runtime/session/session-input.ts";
-import { settledLiveSnapshot } from "../../terminal/cursor.ts";
+import { repaintGeneration, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
 import {
@@ -61,5 +61,8 @@ export function answerClaudeFramePrompts(
     responder.closingSignal,
   );
   const readSettled = () => settledLiveSnapshot(terminal)?.text;
-  return responder.handle(frameText, send, read, guarded, readSettled, { drawn });
+  return responder.handle(frameText, send, read, guarded, readSettled, {
+    drawn,
+    resizeGeneration: repaintGeneration(terminal),
+  });
 }

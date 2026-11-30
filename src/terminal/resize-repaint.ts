@@ -17,9 +17,9 @@ export class ResizeRepaint {
   private waiters: (() => void)[] = [];
   private readonly ended: () => void;
   private changes = 0;
-  private openedAt: number | undefined;
+  private openedAtMs: number | undefined;
   private pausedMs = 0;
-  private repaintAt = 0;
+  private repaintDeadlineAtMs = 0;
 
   /** `ended` runs when a window closes, before the waiters it releases resume. */
   constructor(ended: () => void) {
@@ -29,8 +29,8 @@ export class ResizeRepaint {
   /** Opens the window after a resize, or keeps a drag's open until this resize's repaint. */
   restart(): void {
     const now = performance.now();
-    this.openedAt ??= now;
-    this.repaintAt = now + resizeRepaintMs;
+    this.openedAtMs ??= now;
+    this.repaintDeadlineAtMs = now + resizeRepaintMs;
     this.changes += 1;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.end(), resizeRepaintMs);
@@ -47,20 +47,20 @@ export class ResizeRepaint {
   }
 
   /** The observation budget advances only outside a resize repaint window (C-API-56). */
-  get activeTime(): number {
-    return (this.openedAt ?? performance.now()) - this.pausedMs;
+  get activeTimeMs(): number {
+    return (this.openedAtMs ?? performance.now()) - this.pausedMs;
   }
 
   /** Earliest expected end of this pause. A drag can extend it. */
   get remainingPauseMs(): number {
-    return Math.max(0, this.repaintAt - performance.now());
+    return Math.max(0, this.repaintDeadlineAtMs - performance.now());
   }
 
   /**
    * Resolves once the CLI's repaint after Elwood's last resize has had time to land, or is
    * undefined when no repaint is pending.
    */
-  whenRepainted(): Promise<void> | undefined {
+  whenResizeWindowEnds(): Promise<void> | undefined {
     if (!this.pending) return undefined;
     return new Promise((resolve) => this.waiters.push(resolve));
   }
@@ -79,10 +79,10 @@ export class ResizeRepaint {
   }
 
   private release(): void {
-    if (this.openedAt !== undefined) {
-      this.pausedMs += performance.now() - this.openedAt;
-      this.openedAt = undefined;
-      this.repaintAt = 0;
+    if (this.openedAtMs !== undefined) {
+      this.pausedMs += performance.now() - this.openedAtMs;
+      this.openedAtMs = undefined;
+      this.repaintDeadlineAtMs = 0;
     }
     const waiters = this.waiters;
     this.waiters = [];

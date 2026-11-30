@@ -66,15 +66,26 @@ export function newEpisode(candidate: TrustCandidate, blocked: boolean): Episode
   };
 }
 
+export type TrustFrameEvidence = { readonly drawn?: boolean; readonly resizeGeneration?: number };
+
 /**
  * A frame the CLI drew is evidence for the gate's next attempt as well as its current one.
  * A frame read again (`drawn: false`) brings no CLI output since the last frame, though a
  * resize or host output can change its text: it only wakes a waiting answer or retry
  * (C-TRUST-01).
  */
-export function noteFrame(episode: Episode, drawn: boolean): void {
-  if (drawn) episode.phase.writeEvidence = "drawn";
-  else if (episode.phase.writeEvidence === "awaiting_draw") episode.phase.writeEvidence = "reread";
+export function noteFrame(
+  episode: Episode,
+  { drawn = true, resizeGeneration = 0 }: TrustFrameEvidence,
+): void {
+  const phase = episode.phase;
+  if (drawn) phase.writeEvidence = "drawn";
+  else if (
+    phase.writeEvidence === "awaiting_draw" ||
+    (phase.writeEvidence === "drawn" && phase.resizeGeneration !== resizeGeneration)
+  )
+    phase.writeEvidence = "reread";
+  phase.resizeGeneration = resizeGeneration;
   episode.attempt?.wake();
 }
 

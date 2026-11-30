@@ -10,6 +10,7 @@ import type { SettledStartupOutcome, StartupWriteCompletion } from "../core/star
 import { trustGateVisible } from "../core/trust/blocking.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
+import type { TrustFrameEvidence } from "../core/trust/types.ts";
 import { type DeclineWriter, declineKey } from "./auto-mode/appearance.ts";
 import { ClaudeAutoModeOfferDecliner } from "./auto-mode/decline.ts";
 import { isClaudeAutoModeOfferMenu } from "./auto-mode/offer.ts";
@@ -104,11 +105,11 @@ export class ClaudeStartupPromptResponder {
     readFrame?: () => string,
     writeAutomation?: DeclineWriter,
     readSettledFrame?: () => string | undefined,
-    { drawn = true }: { readonly drawn?: boolean } = {},
+    evidence: TrustFrameEvidence = {},
   ): readonly SettledStartupOutcome<"claude">[] {
     const settled: SettledStartupOutcome<"claude">[] = [];
     if (this.closing) return settled;
-    const trust = this.trust.handle(screenText, write, readSettledFrame ?? readFrame, { drawn });
+    const trust = this.trust.handle(screenText, write, readSettledFrame ?? readFrame, evidence);
     if (trust?.kind === "attempted") {
       settled.push({ outcome: { kind: "attempted", ...trust.automation }, settled: trust.settled });
     } else if (trust?.kind === "option_pending") {

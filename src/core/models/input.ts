@@ -1,7 +1,7 @@
 /** Revalidate the active picker immediately before automation writes (PRD §5.3, C-API-23/24/56). */
 
 import { elwoodError } from "../errors.ts";
-import { writeUnsafe } from "../input/abort.ts";
+import { resizeWriteGuard, writeUnsafe } from "../input/abort.ts";
 import type { ModelPickerIo } from "./picker.ts";
 
 /**
@@ -18,18 +18,25 @@ export async function sendPickerInput(
   expected: (text: string) => boolean,
   ownsBlockingDialog = false,
 ): Promise<void> {
-  if (await writeUnsafe(io.terminal, undefined, io.signal)) {
-    io.signal?.throwIfAborted();
-    throw elwoodError(
-      "model_automation_failed",
-      "The model picker screen could not be verified before input could be sent.",
-    );
+  const { terminal, signal } = io;
+  for (;;) {
+    const sameResize = resizeWriteGuard(terminal);
+    const unsafe = await writeUnsafe(terminal, undefined, signal);
+    signal?.throwIfAborted();
+    if (!sameResize()) continue;
+    if (unsafe) {
+      throw elwoodError(
+        "model_automation_failed",
+        "The model picker screen could not be verified before input could be sent.",
+      );
+    }
+    const matches = (ownsBlockingDialog || !io.blocked?.()) && expected(terminal.snapshot().text);
+    if (!sameResize()) continue;
+    if (!matches)
+      throw elwoodError(
+        "model_automation_failed",
+        "The model picker was replaced before input could be sent.",
+      );
+    return terminal.sendInput(input);
   }
-  if ((!ownsBlockingDialog && io.blocked?.()) || !expected(io.terminal.snapshot().text)) {
-    throw elwoodError(
-      "model_automation_failed",
-      "The model picker was replaced before input could be sent.",
-    );
-  }
-  return io.terminal.sendInput(input);
 }

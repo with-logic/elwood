@@ -18,7 +18,7 @@ back each entry are listed in `prd/14-conformance.md`.
   Elwood's terminal until Claude repainted, and on a loaded machine Elwood read that
   frame as the offer gone. For 300 ms after a resize that changes the size, or after
   the last resize of a drag, no frame counts as settled and the session classifies
-  none. So `terminal.settled()`, status changes and queued input wait up to that long
+  none. So `terminal.settled()`, frame-derived status changes and queued input wait up to that long
   after a resize, in Claude and Codex sessions alike. When the wait ends, Elwood reads
   the screen again without a `terminal:data` event, so a session whose CLI went idle
   inside the wait still reaches `ready` or `blocked` and still ends its turn. That read

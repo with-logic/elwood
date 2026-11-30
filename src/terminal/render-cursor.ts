@@ -17,8 +17,12 @@ type RenderedOutput = {
   readonly arrival: number;
   readonly drawnCols: number | undefined;
 };
-/** Sees each PTY render's data, and no data when a resize's repaint window closes (C-PTY-09). */
-export type PtyRenderObserver = (data: string | undefined, terminal: ElwoodTerminal) => void;
+/** PTY bytes and paint evidence, or an observation when the repaint wait ends (C-PTY-09). */
+export type PtyRenderObserver = (
+  data: string | undefined,
+  terminal: ElwoodTerminal,
+  drawn: boolean,
+) => void;
 /** DECTCEM: `CSI ? 25 h` shows the cursor and `CSI ? 25 l` hides it. */
 const cursorVisibilityMode = 25;
 

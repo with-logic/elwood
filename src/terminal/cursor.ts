@@ -2,6 +2,7 @@
 import type { Terminal } from "@xterm/headless";
 import type { ElwoodTerminal, TerminalSnapshot } from "./headless.ts";
 import { type RenderSource, renderCursorOf } from "./render-cursor.ts";
+import type { ResizeRepaint } from "./resize-repaint.ts";
 import { terminalSnapshot } from "./snapshot.ts";
 
 export function settledCursorVisible(terminal: Terminal): boolean {
@@ -65,9 +66,7 @@ export function repaintGeneration(terminal: ElwoodTerminal): number {
 }
 
 /** Render observation takes its clock from the underlying terminal, including wrapped views. */
-export function repaintClock(
-  xterm?: Terminal,
-): { readonly activeTime: number; readonly remainingPauseMs: number } | undefined {
+export function repaintClock(xterm?: Terminal): ResizeRepaint | undefined {
   return xterm === undefined ? undefined : renderCursorOf(xterm)?.repaint;
 }
 
