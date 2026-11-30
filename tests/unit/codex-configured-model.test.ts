@@ -24,6 +24,18 @@ describe("Codex configured default model", () => {
     expect(configuredCodexModel(path)).toBe("gpt-6-luna");
   });
 
+  test.each([
+    [String.raw`model = "gpt\u002D6-luna"`, "gpt-6-luna"],
+    [String.raw`"m\u006fdel" = "gpt-6-luna"`, "gpt-6-luna"],
+    [String.raw`model = "gpt-6-\U0000006Cuna"`, "gpt-6-luna"],
+    [String.raw`model = "model-\U0001F680"`, "model-🚀"],
+    [String.raw`model = "say \"hi\"\b\t\n\f\r\\"`, 'say "hi"\b\t\n\f\r\\'],
+    [String.raw`model = 'gpt\u002D6-luna'`, String.raw`gpt\u002D6-luna`],
+    [String.raw`model = "invalid\U00110000\uD800"`, undefined],
+  ])("C-API-23 reads the TOML value of %s", (assignment, expected) => {
+    expect(configuredCodexModel(tempCodexHome(assignment))).toBe(expected);
+  });
+
   test("C-API-23 ignores a model key that belongs to a table", () => {
     const path = tempCodexHome(
       'model_reasoning_effort = "medium"\n\n[profiles.fast]\nmodel = "gpt-6-luna"\n',
@@ -50,6 +62,7 @@ describe("Codex configured default model", () => {
   test.each([
     ["bare", "[profiles.fast]"],
     ["double-quoted", '[profiles."fast"]'],
+    ["escape in a quoted name", String.raw`[profiles."f\u0061st"]`],
     ["single-quoted", "[ profiles.'fast' ]"],
   ])("C-API-23 prefers the model of the root-selected %s profile", (_name, header) => {
     const path = tempCodexHome(
@@ -128,7 +141,7 @@ describe("Codex configured default model", () => {
   test("C-API-23 an escaped backslash does not join a following line", () => {
     const value = ["gpt-6.1-\\\\", "sol"].join("\n");
     const path = tempCodexHome(`model = """${value}"""`);
-    expect(configuredCodexModel(path)).toBe(value);
+    expect(configuredCodexModel(path)).toBe("gpt-6.1-\\\nsol");
   });
 
   test("C-API-23 falls back to the root model when the selected profile sets none", () => {

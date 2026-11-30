@@ -113,7 +113,7 @@ export function createRequestedEffortReader(
       warnReadFailure(found.file, found.readError);
       return noEffort;
     }
-    const effort = knownReasoningEffort(found.text, codexReasoningEfforts);
+    const effort = knownReasoningEffort(found.text ?? undefined, codexReasoningEfforts);
     return reported({ effort, source: found.file }, effort !== undefined);
   };
   if (codexEffortOverridden(options)) requested = fromOptions();

@@ -28,6 +28,7 @@ export const valueTextAhead: readonly (readonly [string, readonly string[]])[] =
  */
 export const tripleQuotedModels: readonly (readonly [string, string])[] = [
   ["a triple-quoted basic string", 'model = """gpt-6.1-sol"""'],
+  ["a triple-quoted string under an escaped key", String.raw`"m\u006fdel" = """gpt-6.1-sol"""`],
   ["a triple-quoted literal string", "model = '''gpt-6.1-sol'''"],
   ["a multiline basic string", 'model = """\ngpt-6.1-sol"""'],
   ["a multiline literal string", "model = '''\ngpt-6.1-sol'''"],

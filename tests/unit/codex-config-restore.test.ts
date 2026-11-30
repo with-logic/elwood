@@ -95,6 +95,7 @@ describe("codex config restore", () => {
     ["a comment on a single-line model", 'model = "gpt-5.4" # keep this note\n'],
     ["an unterminated value being edited", 'model = """\ngpt-5.4\nextra = 2\n'],
     ["an invalid suffix being edited", 'model = """gpt-5.4""" extra\n'],
+    ["a malformed escape under a quoted model key", String.raw`"m\u006fdel" = "editing\q"`],
   ])("C-CODEX-14 preserves %s during a restore", (_name, model) => {
     const before = 'foo = 1\nmodel = "gpt-6.1-sol"';
     const path = tempCodexHome(before);

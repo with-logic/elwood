@@ -22,6 +22,11 @@ test.each([
   ["a root key", 'model_reasoning_effort = "low"\n', { file: "config", text: "low" }],
   ["a quoted root key", '"model_reasoning_effort" = "low"\n', { file: "config", text: "low" }],
   [
+    "a root key and value with TOML escapes",
+    String.raw`"model_reas\u006Fning_effort" = "l\u006Fw"`,
+    { file: "config", text: "low" },
+  ],
+  [
     "a triple-quoted root key",
     "model_reasoning_effort = '''high'''\n",
     { file: "config", text: "high" },
@@ -40,6 +45,14 @@ test("C-API-28 the --profile file's root key wins over config.toml's", () => {
   });
   expect(configuredCodexEffort(home, "deep")).toEqual({ file: "profile", text: "none" });
   expect(configuredCodexEffort(home, "fast")).toEqual({ file: "config", text: "low" });
+});
+
+test("C-API-28 a present but malformed profile effort prevents falling back to config.toml", () => {
+  const home = codexHome({
+    "config.toml": 'model_reasoning_effort = "low"\n',
+    "deep.config.toml": String.raw`model_reasoning_effort = "\q"`,
+  });
+  expect(configuredCodexEffort(home, "deep")).toEqual({ file: "profile", text: null });
 });
 
 const profileFiles = {

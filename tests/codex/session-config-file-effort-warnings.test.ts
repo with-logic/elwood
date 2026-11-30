@@ -96,6 +96,14 @@ test.each<WarningRoute>([
     options: { profile: "deep" },
     message: unrecognized(profileSource),
   },
+  {
+    route: "a malformed escape",
+    files: {
+      "config.toml": String.raw`model_reasoning_effort = "l\qw"`,
+    },
+    options: {},
+    message: unrecognized(configSource),
+  },
 ])("C-API-28 an unrecognized effort set by $route holds no wait and warns once, naming it", async ({
   files,
   options,
