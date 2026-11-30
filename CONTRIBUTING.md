@@ -78,7 +78,9 @@ directories automatically.
 
 - Use branches in this repository. Fork PRs are not reviewed by automation.
 - After the first automatic review, post exactly `/review` as a new PR
-  comment to request another. Only current maintainers can trigger it.
+  comment if another review is needed. Only current maintainers can trigger it.
+  The comment adds a review, visible in the PR timeline or with
+  `gh pr view <number> --json reviews`.
 - The shared AI review can approve a completed review with no blocker or
   major findings. Required CI checks and branch protections still apply; the
   review workflow does not merge PRs. See [.github/PIPELINE.md](.github/PIPELINE.md).
@@ -88,6 +90,15 @@ directories automatically.
 - Describe what changed and why. If the change touches readiness, turn
   detection, trust prompts, resume, or input paths, say how you verified it
   against the real CLI.
+
+Before every push, fetch `origin/main` and check signatures with
+`git log --format='%h %G?' origin/main..HEAD`. Every commit in the range must
+show `G`. Use an explicit base commit SHA when rebasing or preparing a squash.
+
+Merge one pull request at a time. GitHub requires the branch to include the
+current `main`. After each merge, fetch again and update the next approved
+branch before queuing it. If Vercel has provided no required status after its
+preview run, push an empty signed commit to retrigger it.
 
 ## Local test apps
 

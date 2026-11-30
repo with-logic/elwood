@@ -20,6 +20,19 @@ When a fact drives an implementation decision, the code and the matching PRD
 conformance criterion are cited. If you change behavior here, update `prd/`
 first (see `CLAUDE.md` / `AGENTS.md`), then this file.
 
+## First execution of test helpers on macOS
+
+macOS checks a newly written executable on its first launch. A test helper
+measured about 200 ms for the first launch on an idle machine and about 5 ms
+for later launches. Under parallel load, that first launch took 1.2 s and
+once exhausted the fake keychain's 5 s login budget.
+
+Use [`writeWarmExecutable`](../tests/helpers/warm-executable.ts) for a fake
+executable whose first real invocation has a short deadline. It warms up the
+file with an exit-only script and writes the actual body in place afterward.
+The test can then measure the fake's work without recording the warm-up as a
+fake invocation.
+
 ## Approval policy compatibility
 
 Codex 0.155.1 rejects `--ask-for-approval untrusted`; its accepted values are
