@@ -1,0 +1,118 @@
+/** Guidance claims its caller ID through a hook under the running turn's ID (PRD §5.4, C-API-70, C-API-71). */
+import { expect, onTestFinished, test } from "vitest";
+import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
+import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
+import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
+import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
+import { setupTerminalPty } from "../helpers/terminal-pty.ts";
+
+/** A ledger whose running turn `running` already started; `working` is the only empty proof. */
+function runningTurn() {
+  const writes: (string | Uint8Array)[] = [];
+  const { terminal } = setupTerminalPty(undefined, (data) => writes.push(data));
+  const input = new SessionInputOwnership(terminal);
+  const closing = new AbortController();
+  const prompts = new PromptSubmissions(input.caller, closing.signal, normalizeCodexPastedPayload);
+  const working = {};
+  const guard = prompts.guard({
+    prepareStaged: () => () => true,
+    workingEmptyFrame: () => working,
+  });
+  onTestFinished(() => {
+    closing.abort();
+    terminal.dispose();
+  });
+  const write = async (text: string, kind: SubmitKind, sendId?: string) => {
+    const scope = guard.observePaste?.(text, undefined);
+    const dispatch = (data: string) => {
+      const send = () => input.automated.sendInput(data);
+      return scope ? scope(data, send) : send();
+    };
+    await dispatch(`\x1b[200~${text}\x1b[201~`);
+    if (sendId !== undefined) prompts.captureCaller(text, { sendId }, undefined, kind)(text);
+    await dispatch("\r");
+  };
+  const hook = (nativePrompt: string, turnId = "running") =>
+    prompts.observeNativeSubmit({ turnId, nativePrompt });
+  hook("the prompt that started the turn");
+  const replay = (turnId: string, nativePrompt: string) =>
+    prompts.observeNativeSubmit({ turnId, nativePrompt, replayed: true });
+  return {
+    write,
+    writes,
+    hook,
+    replay,
+    eligible: () => guard.observePaste?.("next", undefined) !== undefined,
+  };
+}
+
+test("C-API-70 C-API-71 guidance claims the hook under the running turn's ID once", async () => {
+  const { write, hook, eligible } = runningTurn();
+  await write(" note ", "guidance", "guidance-1");
+  expect(hook("note")).toEqual({
+    text: " note ",
+    sendId: "guidance-1",
+    nativePrompt: "note",
+    turnId: "running",
+    promptProvenance: { origin: "api", input: "pasted" },
+  });
+  expect(hook("note")).toBeUndefined();
+  await write(" note ", "guidance", "guidance-2");
+  expect(hook("note")).toHaveProperty("sendId", "guidance-2");
+  expect(eligible()).toBe(true);
+});
+
+test.each([
+  "message",
+  "prompt",
+] as const)("C-API-70 C-API-71 a %s cannot claim a hook under an existing ID", async (kind) => {
+  const { write, hook, eligible } = runningTurn();
+  await write("note", kind, "caller");
+  expect(hook("note")).toBeUndefined();
+  // The send stays unresolved, so a later paste ends tracking.
+  expect(eligible()).toBe(false);
+});
+
+test("C-API-70 C-API-71 a mismatched hook under the running turn's ID ends tracking", async () => {
+  const { write, hook, eligible } = runningTurn();
+  await write("note", "guidance", "caller");
+  expect(hook("Edited. note")).toBeUndefined();
+  expect(hook("note")).toBeUndefined();
+  expect(eligible()).toBe(false);
+});
+
+test("C-API-70 C-API-71 identical guidance written before either hook claims neither", async () => {
+  const { write, writes, hook, eligible } = runningTurn();
+  await write("note", "guidance", "first");
+  await write("note", "guidance", "second");
+  expect(writes).toEqual(["\x1b[200~note\x1b[201~", "\r", "\x1b[200~note\x1b[201~", "\r"]);
+  expect(eligible()).toBe(false);
+
+  await write("note", "guidance", "later");
+  expect(writes.slice(4)).toEqual(["\x1b[200~note\x1b[201~", "\r"]);
+  expect(hook("note")).toBeUndefined();
+  expect(hook("note")).toBeUndefined();
+  expect(hook("note", "new-turn")).toBeUndefined();
+});
+
+test("C-API-71 a replay records its turn ID without claiming an identical newer send", async () => {
+  const { write, hook, replay } = runningTurn();
+  await write("note", "message", "caller");
+  expect(replay("replayed-turn", "note")).toBeUndefined();
+  expect(hook("note", "replayed-turn")).toBeUndefined();
+  expect(hook("note", "new-turn")).toHaveProperty("sendId", "caller");
+});
+
+test("C-API-71 a replay with an overlong ID leaves tracking available", async () => {
+  const { write, hook, replay } = runningTurn();
+  await write("note", "guidance", "caller");
+  expect(replay("x".repeat(129), "note")).toBeUndefined();
+  expect(hook("note")).toHaveProperty("sendId", "caller");
+});
+
+test("C-API-70 C-API-71 a paste without API submission metadata cannot claim a reused ID", async () => {
+  const { write, hook, eligible } = runningTurn();
+  await write("loop prompt", "message");
+  expect(hook("loop prompt")).toBeUndefined();
+  expect(eligible()).toBe(false);
+});
