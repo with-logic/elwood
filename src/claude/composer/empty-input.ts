@@ -1,4 +1,5 @@
 /** Observe native empty Claude input without requiring an idle turn (PRD §5.3, C-API-56). */
+import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { loginRenewalNotice } from "../login/notice.ts";
 import { claudeNamedBorder } from "./border.ts";
@@ -14,28 +15,44 @@ const claudeWorkingComposerRow = new RegExp(
 );
 
 const rule = /^[─━]{3,}\s*$/;
+const ruleCell = /^[─━]$/;
+/** Native permission keys and hints use one leading space. Submitted prompts have none. */
+const nativePermissionRow = /^ (?:❯ +\d+[.)] +\S|Esc to (?:cancel|reject)\b)/i;
 export function claudeEmptyInputFrame(terminal: ElwoodTerminal) {
   const frame = readClaudeInputCursor(terminal)?.frame;
   if (!frame) return undefined;
-  return claudeEmptyInputRows(frame.lines, frame.cursorY) || claudeFooterlessInput(frame)
+  return claudeEmptyInputRows(frame.lines, frame.cursorY) || claudeFooterlessInput(terminal, frame)
     ? frame
     : undefined;
 }
 
 /** With a verified input cursor, the last visible row can prove the short composer. */
-export function claudeFooterlessInput(frame: TerminalSnapshot): boolean {
+export function claudeFooterlessInput(terminal: ElwoodTerminal, frame: TerminalSnapshot): boolean {
   const { cols, rows, cursorY, lines } = frame;
   if (rows > 9 || cursorY < 1 || cursorY + 2 !== rows) return false;
   const top = lines[cursorY - 1]!;
   const composer = lines[cursorY]!;
   const bottom = lines[cursorY + 1]!;
+  if (!(rule.test(top) || claudeNamedBorder.test(top))) return false;
+  const live = terminal.xterm.buffer.active;
+  // The last cell proves the upper rule reaches the edge even with a wide-character name.
+  const upperEdge = live
+    .getLine(live.baseY + cursorY - 1)
+    ?.getCell(cols - 1)
+    ?.getChars();
   return (
-    ((top.length === cols && rule.test(top)) || claudeNamedBorder.test(top)) &&
+    ruleCell.test(upperEdge ?? "") &&
     composer.startsWith("❯") &&
     claudeComposerRow.test(composer) &&
     bottom.length === cols &&
-    rule.test(bottom)
+    rule.test(bottom) &&
+    !lines.some(isPartialNativeGate)
   );
+}
+
+/** A new gate may paint its header or selected option over a previous composer. */
+function isPartialNativeGate(row: string): boolean {
+  return nativePermissionRow.test(row) || (/^ ?\S/.test(row) && isTrustDialogHeader(row));
 }
 
 /**

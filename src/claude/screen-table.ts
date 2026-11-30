@@ -56,7 +56,7 @@ export function liveClaudeClearance(
     const cursor = readClaudeInputCursor(terminal);
     if (!cursor || cursor.frame.text !== text) return false;
     if (verifiesClaudeComposer(cursor.kind, cursor.frame) && textClearance(text)) return true;
-    if (!claudeFooterlessInput(cursor.frame)) return false;
+    if (!claudeFooterlessInput(terminal, cursor.frame)) return false;
     const { facts } = readScreenFacts(claudeScreenFactTable, { text, title: terminal.title });
     return !(facts.working_visible || facts.blocking_prompt_visible);
   };

@@ -91,26 +91,25 @@ test("C-TRUST-01 C-API-55 a bannerless bypass-permissions composer is recognized
       "live picker clearance on the bannerless composer",
       10_000,
     );
+    const idle = liveClaudeIdleComposer(() => live.terminal);
+    const pickerClear = liveClaudeClearance(() => live.terminal, claudeModelPicker.isClear);
     for (const rows of [9, 8]) {
       await live.resize({ cols: 100, rows });
-      const current = await waitFor(
+      await waitFor(
         () => {
           const text = screen();
           const lower = text.split("\n").at(-1);
-          return !(banner.test(text) || bypassFooter.test(text)) && lower === "─".repeat(100)
-            ? text
+          return !(banner.test(text) || bypassFooter.test(text)) &&
+            lower === "─".repeat(100) &&
+            idle(text) &&
+            pickerClear(text) &&
+            claudeEmptyInputFrame(live.terminal) !== undefined
+            ? true
             : undefined;
         },
-        `bannerless footerless composer at ${rows} rows`,
+        `verified footerless composer at ${rows} rows`,
         10_000,
       );
-      await live.terminal.settled();
-      assert.equal(liveClaudeIdleComposer(() => live.terminal)(current), true);
-      assert.equal(
-        liveClaudeClearance(() => live.terminal, claudeModelPicker.isClear)(current),
-        true,
-      );
-      assert.ok(claudeEmptyInputFrame(live.terminal), "empty input at the viewport's lower edge");
     }
     await live.resize({ cols: 100, rows: 12 });
     const models = await live.listModels({ timeoutMs: 30_000 });
