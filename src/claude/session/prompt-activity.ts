@@ -11,11 +11,12 @@ export function associateClaudePrompt(
   displayed: ReturnType<typeof activityFromClaudeHook>,
   visible: boolean,
 ): ElwoodActivityEvent {
-  const body = visible && displayed.kind === "user_message" ? displayed.text : undefined;
+  const body = displayed.kind === "user_message" ? displayed.text : undefined;
   const prompt = ledger?.observeNativeSubmit({
     turnId: displayed.turnId ?? "",
     nativePrompt: body === undefined ? undefined : event.prompt,
     displayedNativeText: body,
+    replayed: !visible,
   });
   return prompt ? claudeApiUserActivity(displayed.elwoodSessionId, event, prompt) : displayed;
 }

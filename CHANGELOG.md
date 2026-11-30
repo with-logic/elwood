@@ -15,6 +15,18 @@ back each entry are listed in `prd/14-conformance.md`.
 - A model picker command held on an unrecognized startup screen reports that it
   timed out before the command could be submitted, regardless of which deadline fires first.
 
+- `sendGuidance` written during a running turn now carries its `sendId`, the
+  original API `text` and `promptProvenance: { origin: "api", input: "pasted" }`
+  on its `user_message`, on both adapters. Claude and Codex fire the guidance's
+  `UserPromptSubmit` under the running turn's existing ID, and Elwood used to
+  treat that hook as unattributable. It also ended `sendId` tracking for the rest
+  of the session, so every later send lost its `sendId` too. A hook under an
+  existing ID now carries the `sendId` only when its prompt exactly matches the
+  one pending guidance. Guidance edited in the composer, two guidance sends
+  written before either hook arrives, and any other send under an existing ID
+  stay unassociated. A Claude hook Elwood recognizes as a replay leaves tracking
+  intact for any newer send.
+
 - A `send()` or `stream()` turn no longer counts output the host draws with
   `terminal.writeOutput()` as the CLI's own output after Enter. Before, a host write
   while the CLI's previous empty composer was still on screen could let the turn
