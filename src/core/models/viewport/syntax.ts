@@ -5,7 +5,7 @@ import type { ViewportGrammar } from "./types.ts";
 export const blankOrRule = /^\s*(?:[─━▔]{3,})?\s*$/;
 const foreignRow = /^\s*(?:[❯›»●•⏺↑↓]|\d+[.)]\s)/;
 
-/** Only a closing hint row, followed by blank/rule rows, completes the region. */
+/** A closing hint ends the region, or a known native notice at the physical bottom row. */
 export function viewportBody(text: string, grammar: ViewportGrammar, prefix: boolean) {
   const { header, footer: footerPattern } = grammar;
   if (!header.test(text)) return undefined;
@@ -18,14 +18,18 @@ export function viewportBody(text: string, grammar: ViewportGrammar, prefix: boo
       ? body.findIndex((line) => footerPattern.test(line))
       : body.findLastIndex((line) => isModelFooter(line, footerPattern));
   const footer = body[footerIndex];
-  if (footer === undefined && prefix) return { lines: body, footer: "" };
+  if (footer === undefined) {
+    const edge = body.at(-1);
+    if (edge !== undefined && grammar.clippedFooter?.test(edge))
+      return { lines: body.slice(0, -1), footer: edge, clipped: true };
+    return prefix ? { lines: body, footer: "", clipped: false } : undefined;
+  }
   if (
-    footer === undefined ||
     !isModelFooter(footer, footerPattern) ||
     body.slice(footerIndex + 1).some((line) => !blankOrRule.test(line))
   )
     return undefined;
-  return { lines: body.slice(0, footerIndex), footer };
+  return { lines: body.slice(0, footerIndex), footer, clipped: false };
 }
 
 /** A malformed or misplaced marker is never treated as ordinary dialog prose. */

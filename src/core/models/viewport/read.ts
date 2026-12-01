@@ -32,7 +32,15 @@ export function readViewport(text: string, grammar: ViewportGrammar, prefix = fa
     cursorOptionIndex,
     hiddenRowCountBelow: 0,
   };
-  return { parsed, block, footer: body.footer, modern, offset, selectedDisclosureExpanded };
+  return {
+    parsed,
+    block,
+    footer: body.footer,
+    clipped: body.clipped,
+    modern,
+    offset,
+    selectedDisclosureExpanded,
+  };
 }
 
 export type ViewportRead = NonNullable<ReturnType<typeof readViewport>>;
@@ -42,6 +50,7 @@ export type ViewportRead = NonNullable<ReturnType<typeof readViewport>>;
  * below about 22 rows), vouch for a window. Codex's bare arrows count nothing, so never vouch.
  */
 export function windowVouched(read: ViewportRead, grammar: ViewportGrammar): boolean {
-  const { above, below } = read.block;
+  const { above, below, cursorItemIndex } = read.block;
+  if (read.clipped) return (above || below) && cursorItemIndex >= 0;
   return read.parsed.rows.length >= 2 || (grammar.countedMarkers && (above || below));
 }

@@ -15,6 +15,8 @@ export type ViewportGrammar = DialogGrammar & {
   readonly wrappedDescriptionColumns?: (text: string) => number;
   /** A closing hint that identifies a complete viewport even without scroll or wrap markers. */
   readonly isViewportClosingHint?: (footer: string) => boolean;
+  /** A native notice at the last visible row, when the usual closing hint is clipped. */
+  readonly clippedFooter?: RegExp;
   readonly partialMarker: RegExp;
   readonly markerSuffix: string;
   readonly disclosure?: {
