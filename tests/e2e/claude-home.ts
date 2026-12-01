@@ -2,7 +2,8 @@
  * The default Claude config dir for every real-Claude e2e (PRD §12, C-E2E-23). Like
  * `codex-home.ts`, `npm run test:e2e` loads this module before any test (`--import`), and
  * the shared e2e helpers import it, so a file run on its own gets it too. It points
- * `CLAUDE_CONFIG_DIR` at a private directory and removes it when the process exits. What
+ * `CLAUDE_CONFIG_DIR` at a private directory and removes it when the process exits.
+ * A later worker can reclaim a marked, unused config dir after its owner dies. What
  * Claude persists while the suite drives it — the global config's entry for each scratch
  * project, transcripts under `projects/`, prompt history, shell snapshots — lands there,
  * never in the user's `~/.claude.json` or `~/.claude/`, which are only read. It also points
@@ -36,6 +37,11 @@ import {
 } from "./claude-login.ts";
 import { claudeTempKey } from "./claude-temp.ts";
 import { registerPrivateHome } from "./home-guard.ts";
+import {
+  markScratchOwner,
+  ownedScratchPrefixes,
+  sweepAbandonedScratch,
+} from "./scratch-ownership/index.ts";
 
 /**
  * Carries the user's own `CLAUDE_CONFIG_DIR` ("" when unset) into `node --test` workers,
@@ -101,11 +107,13 @@ function seededGlobalConfig(): string {
  * (`src/state/socket-home.ts`).
  */
 export const defaultClaudeConfigDir = privateTempDir(
-  "elwood_e2e_claude_config-",
+  ownedScratchPrefixes.claudeConfig,
   userConfigDir,
   "Claude config dir",
 );
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
+markScratchOwner(defaultClaudeConfigDir);
+sweepAbandonedScratch(ownedScratchPrefixes.claudeConfig, userConfigDir);
 const login = userCredentials();
 const access = login === undefined ? undefined : accessOnlyLogin(login, "The user's Claude login");
 if (access !== undefined)

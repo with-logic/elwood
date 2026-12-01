@@ -1,0 +1,32 @@
+/** Reclaim a private Claude login copy after its e2e worker dies (PRD §12, C-E2E-23). */
+
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { parseSeen, runChild, tree, userConfig } from "../helpers/claude-home-child.ts";
+import { tempDir } from "../helpers/tmp.ts";
+
+test("C-E2E-23 a later worker reclaims an abandoned private Claude login", () => {
+  const user = tempDir("claude-home-recovery-user-");
+  userConfig(user);
+  const before = tree(user);
+  const env = {
+    HOME: tempDir("claude-home-recovery-home-"),
+    TMPDIR: tempDir("claude-home-recovery-tmp-"),
+    CLAUDE_CONFIG_DIR: user,
+  };
+  const abandoned = runChild(env, "abandoned");
+  expect(abandoned.signal, abandoned.stderr).toBe("SIGKILL");
+  const configDir = parseSeen(abandoned.stdout).dir;
+  const login = join(configDir, ".credentials.json");
+  expect(existsSync(login)).toBe(true);
+
+  const recent = runChild(env);
+  expect(recent.status, recent.stderr).toBe(0);
+  expect(existsSync(login)).toBe(true);
+
+  const later = runChild(env, "after-quiet-period");
+  expect(later.status, later.stderr).toBe(0);
+  expect(existsSync(configDir)).toBe(false);
+  expect(tree(user)).toEqual(before);
+});

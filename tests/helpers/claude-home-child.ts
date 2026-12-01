@@ -32,13 +32,13 @@ export type Seen = {
 };
 
 const script = `
-  import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+  import { existsSync, readdirSync, readFileSync, statSync, writeSync } from "node:fs";
   import { join } from "node:path";
   const m = await import(${JSON.stringify(claudeHomeModule)});
   const dir = m.defaultClaudeConfigDir;
   const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : null);
   const login = join(dir, ".credentials.json");
-  console.log(JSON.stringify({
+  writeSync(1, JSON.stringify({
     dir, env: process.env.CLAUDE_CONFIG_DIR, user: m.userConfigDir, global: m.userGlobalConfig,
     entries: readdirSync(dir).sort(),
     credentials: read(".credentials.json"),
@@ -49,13 +49,16 @@ const script = `
     claudeTemp: m.defaultClaudeTempDir,
     claudeTempEnv: process.env.CLAUDE_CODE_TMPDIR ?? null,
     claudeTempEmpty: existsSync(m.defaultClaudeTempDir) && readdirSync(m.defaultClaudeTempDir).length === 0,
-  }));`;
+  }) + "\\n");`;
 
 /**
  * A child process that loads the module with `env` over a clean Claude environment. Its
  * keychain is an empty fake one unless `env` names another (`fake-keychain.ts`).
  */
-export function runChild(env: Readonly<Record<string, string>>) {
+export function runChild(
+  env: Readonly<Record<string, string>>,
+  timing?: "abandoned" | "after-quiet-period",
+) {
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   delete childEnv["ELWOOD_E2E_USER_CLAUDE_CONFIG_DIR"];
   delete childEnv["CLAUDE_CONFIG_DIR"];
@@ -64,9 +67,16 @@ export function runChild(env: Readonly<Record<string, string>>) {
   delete childEnv["CLAUDE_CODE_TMPDIR"];
   const securityBin = env["ELWOOD_E2E_SECURITY_BIN"] ?? fakeKeychain().bin;
   Object.assign(childEnv, env, { ELWOOD_E2E_SECURITY_BIN: securityBin });
-  return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", script], {
+  const clock =
+    timing === "after-quiet-period"
+      ? "Date.now = () => new Date().getTime() + 7 * 60 * 60 * 1_000;"
+      : "";
+  const exit = timing === "abandoned" ? 'process.kill(process.pid, "SIGKILL");' : "";
+  const code = [clock, script, exit].join("\n");
+  return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], {
     env: childEnv,
     encoding: "utf8",
+    timeout: 10_000,
   });
 }
 

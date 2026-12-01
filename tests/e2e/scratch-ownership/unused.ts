@@ -1,4 +1,4 @@
-/** Inspect a private Codex fixture home before reclaiming it (PRD §12, C-E2E-03). */
+/** Inspect a private fixture home before reclaiming it (PRD §12, C-E2E-03/23). */
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ function quietSince(path: string, cutoff: number): boolean {
 }
 
 /** Accept only complete scans with neither command-line mentions nor open files. */
-export function homeIsUnused(dir: string, resolvedPath: string): boolean {
+export function scratchIsUnused(dir: string, resolvedPath: string): boolean {
   const cutoff = Date.now() - quietMs;
   if (!quietSince(dir, cutoff)) return false;
   const referenced = processRows(scanTimeoutMs).some(

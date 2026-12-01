@@ -39,7 +39,12 @@ describe("e2e Claude config dir (C-E2E-23)", () => {
     expect(seen.credentialsMode).toBe(0o600);
     expect(JSON.parse(seen.config ?? "")).toEqual(seeded);
     expect(seen.catalog).toBe("[]");
-    expect(seen.entries).toEqual([".claude.json", ".credentials.json", "cache"]); // no settings
+    expect(seen.entries).toEqual([
+      ".claude.json",
+      ".credentials.json",
+      ".elwood-owner.json",
+      "cache",
+    ]);
     expect(seen.claudeTemp.startsWith(join(tmp, "elwood_e2e_ctmp-"))).toBe(true);
     expect(seen).toMatchObject({ claudeTempEnv: seen.claudeTemp, claudeTempEmpty: true });
     expect(readdirSync(tmp)).toEqual([]); // both private dirs removed at exit
