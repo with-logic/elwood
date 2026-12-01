@@ -9,6 +9,7 @@ import { isNonnegativeSafeInteger, isRecord } from "../../../src/core/predicates
 import { PS_PATH } from "../../../src/runtime/shutdown/process-table.ts";
 import { writePrivateFileAtomic } from "../../../src/state/files.ts";
 import { currentFileOwner, readPrivateFile } from "../../../src/state/private-read.ts";
+import { developerCliPaths } from "./developer-paths.ts";
 import { scratchIsUnused } from "./unused.ts";
 
 export const ownedScratchPrefixes = {
@@ -117,32 +118,38 @@ function insideOrSame(parent: string, path: string): boolean {
   return offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
 }
 
+function pathsOverlap(left: string, right: string): boolean {
+  return insideOrSame(left, right) || insideOrSame(right, left);
+}
+
 /** Leave unverified homes in place, including those from another host, boot or namespace. */
-export function sweepAbandonedScratch(prefix: OwnedScratchPrefix, userHome: string): void {
+export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): void {
   if (!owner) return;
   const root = resolve(tmpdir());
   let realRoot: string;
   let homes: string[];
-  let protectedHome: string | undefined;
+  const protectedPaths: string[] = [];
   try {
     realRoot = realpathSync(root);
     homes = readdirSync(realRoot);
-    try {
-      protectedHome = realpathSync(userHome);
-    } catch (error) {
-      if (errnoCode(error) !== "ENOENT") return;
+    for (const userPath of developerCliPaths()) {
+      protectedPaths.push(resolve(userPath));
+      try {
+        protectedPaths.push(realpathSync(userPath));
+      } catch (error) {
+        if (errnoCode(error) !== "ENOENT") return;
+      }
     }
   } catch {
     return;
   }
 
   for (const home of homes) {
-    if (!home.startsWith(prefix)) continue;
+    if (!prefixes.some((prefix) => home.startsWith(prefix))) continue;
     const path = join(realRoot, home);
     const dir = join(root, home);
     if (
-      insideOrSame(dir, resolve(userHome)) ||
-      (protectedHome && insideOrSame(path, protectedHome))
+      protectedPaths.some((userPath) => pathsOverlap(dir, userPath) || pathsOverlap(path, userPath))
     ) {
       continue;
     }

@@ -65,7 +65,7 @@ process.on("exit", () => {
   }
 });
 markScratchOwner(defaultCodexHome);
-sweepAbandonedScratch(ownedScratchPrefixes.codexHome, userCodexHome);
+sweepAbandonedScratch([ownedScratchPrefixes.codexHome]);
 if (existsSync(userCodexAuthPath)) copyCodexAuth(defaultCodexHome);
 registerPrivateHome(defaultCodexHome);
 process.env["CODEX_HOME"] = defaultCodexHome;

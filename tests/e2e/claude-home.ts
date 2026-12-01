@@ -113,7 +113,7 @@ export const defaultClaudeConfigDir = privateTempDir(
 );
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
 markScratchOwner(defaultClaudeConfigDir);
-sweepAbandonedScratch(ownedScratchPrefixes.claudeConfig, userConfigDir);
+sweepAbandonedScratch([ownedScratchPrefixes.claudeConfig]);
 const login = userCredentials();
 const access = login === undefined ? undefined : accessOnlyLogin(login, "The user's Claude login");
 if (access !== undefined)

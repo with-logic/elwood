@@ -133,6 +133,19 @@ test("C-E2E-03 recovery excludes a home configured as the user's home", () => {
 });
 
 test.each([
+  ".codex",
+  ".claude",
+])("C-E2E-22 C-E2E-23 recovery keeps the default %s alias with a configured Codex home", (defaultHome) => {
+  const tmp = tempDir("e2e-codex-default-alias-");
+  const home = abandonHome(childEnv(tmp));
+  const parentHome = tempDir("e2e-codex-user-parent-");
+  symlinkSync(home, join(parentHome, defaultHome));
+  const next = startAndExit({ ...childEnv(tmp), HOME: parentHome }, "", afterQuietPeriod);
+  expect(next.status, next.stderr).toBe(0);
+  expect(existsSync(join(home, "synthetic-state"))).toBe(true);
+});
+
+test.each([
   "command",
   "descriptor",
 ] as const)("C-E2E-03 recovery keeps a home a live process references by %s", async (reference) => {
