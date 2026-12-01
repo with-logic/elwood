@@ -39,7 +39,7 @@ function fixture() {
   return { input, prompts, terminal, writes, guard, empty, paste, emit };
 }
 
-test("C-API-70 a forwarded recovery Enter can match when the first Enter was suppressed", async () => {
+test("C-API-70 C-API-73 a forwarded recovery Enter can match when the first Enter was suppressed", async () => {
   vi.useFakeTimers();
   onTestFinished(() => {
     vi.useRealTimers();

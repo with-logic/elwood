@@ -8,14 +8,31 @@ const maxRetiredPrompts = 64;
 type ObservedTurn = "new" | "live" | "replay";
 type TurnIdRecordResult = ObservedTurn | "untrackable" | undefined;
 
+/** Native IDs for a Claude guidance prompt that was screened again after an interrupt. */
+export type ReplayedQueuedTurn = { readonly originTurnId: string; readonly replayTurnId: string };
+
 export class PromptSubmissionHistory {
   private readonly turnIds = new Map<string, "live" | "replay">();
   private readonly retiredPromptDigests = new Set<string>();
   private activeTurnId: string | undefined;
+  private readonly stoppingTurns = new Set<{ readonly turnId: string | undefined }>();
 
   get runningTurnId(): string | undefined {
-    return this.activeTurnId;
+    const active = this.activeTurnId;
+    for (const stop of this.stoppingTurns) {
+      if (stop.turnId === active) return undefined;
+    }
+    return active;
   }
+
+  /** Claude can repeat the ending ID for new input while its Stop callback is still running. */
+  readonly pauseGuidanceForStop = (turnId: string | undefined): (() => void) => {
+    const stop = { turnId: turnId ?? this.activeTurnId };
+    this.stoppingTurns.add(stop);
+    return () => {
+      this.stoppingTurns.delete(stop);
+    };
+  };
 
   endTurn(): void {
     this.activeTurnId = undefined;
@@ -26,9 +43,10 @@ export class PromptSubmissionHistory {
     return turnId === sentDuring && turnId === this.activeTurnId;
   }
 
-  moveQueuedTurn(from: string, to: string): boolean {
-    if (this.activeTurnId !== from || this.turnIds.get(to) !== "replay") return false;
-    this.activeTurnId = to;
+  moveQueuedTurn({ originTurnId, replayTurnId }: ReplayedQueuedTurn): boolean {
+    if (this.activeTurnId !== originTurnId || this.turnIds.get(replayTurnId) !== "replay")
+      return false;
+    this.activeTurnId = replayTurnId;
     return true;
   }
 

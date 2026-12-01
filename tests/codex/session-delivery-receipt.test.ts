@@ -2,28 +2,15 @@
  * Codex low-level sends with a caller ID publish one `delivery` receipt, through the native
  * submit hook and FakePty writes (PRD §5.4, C-API-73).
  */
-import { afterEach, expect, onTestFinished, test } from "vitest";
-import { type ElwoodDeliveryEvent, resumeCodex, startCodex } from "../../src/index.ts";
-import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { afterEach, expect, test } from "vitest";
+import type { ElwoodDeliveryEvent } from "../../src/index.ts";
+import { resetFakes } from "./helpers.ts";
+import { startCodexPromptSession } from "./session-prompt-fixture.ts";
 
 afterEach(resetFakes);
 
-async function setup({ resumed = false } = {}) {
-  installFakes();
-  const cwd = tempDir();
-  const initial = await startCodex({ cwd });
-  onTestFinished(() => initial.teardown());
-  await becomeReady(initial.elwoodSessionId, cwd, { session_id: "codex-id" });
-  if (resumed) await initial.stop();
-  const session = resumed
-    ? await resumeCodex({ cwd, elwoodSessionId: initial.elwoodSessionId })
-    : initial;
-  if (resumed) onTestFinished(() => session.teardown());
-  const pty = ptys.at(-1)!;
-  pty.emitData(`\x1b[2J\x1b[H${codexTty(codexSmallComposer)}`);
-  await session.terminal.settled();
-  await session.waitForStatus((status) => status === "ready");
+async function setup(options?: { readonly resumed?: boolean }) {
+  const { session, trySubmit: submit } = await startCodexPromptSession(options);
   const order: string[] = [];
   const receipts: ElwoodDeliveryEvent[] = [];
   session.on("activity", (event) => {
@@ -33,14 +20,6 @@ async function setup({ resumed = false } = {}) {
     order.push(`delivery ${event.sendId}`);
     receipts.push(event);
   });
-  const submit = (prompt: string) =>
-    pty.dispatchHook(session.elwoodSessionId, {
-      cwd,
-      session_id: "codex-id",
-      hook_event_name: "UserPromptSubmit",
-      prompt,
-      turn_id: "native-turn",
-    });
   return { session, order, receipts, submit };
 }
 

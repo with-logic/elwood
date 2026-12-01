@@ -2,37 +2,22 @@
  * Claude low-level sends with a caller ID publish one `delivery` receipt, through authenticated
  * bridge hooks and FakePty writes (PRD §5.4, C-API-73).
  */
-import { afterEach, expect, onTestFinished, test } from "vitest";
-import type { ElwoodDeliveryEvent } from "../../src/index.ts";
+import { afterEach, expect, test } from "vitest";
+import type { ElwoodWarningEvent } from "../../src/index.ts";
 import { resetFakes } from "./helpers.ts";
-import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
+import { setupClaudeReceipt } from "./session-delivery-fixture.ts";
 
 afterEach(resetFakes);
 
 /** A turn of the event loop: a receipt publishes in a microtask after it settles. */
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function setup() {
-  const activity = await startPromptActivitySession();
-  onTestFinished(() => activity.session.teardown());
-  const order: string[] = [];
-  const receipts: ElwoodDeliveryEvent[] = [];
-  activity.session.on("activity", (event) => {
-    if (event.kind === "user_message") order.push(`user_message ${event.turnId}`);
-  });
-  activity.session.on("delivery", (event) => {
-    order.push(`delivery ${event.sendId}`);
-    receipts.push(event);
-  });
-  return { ...activity, order, receipts };
-}
-
 test.each([
   "sendMessage",
   "sendPrompt",
   "sendGuidance",
 ] as const)("C-API-73 %s is delivered under its hook's turn ID, after its user_message", async (method) => {
-  const { session, submit, receipts, order } = await setup();
+  const { session, submit, receipts, order } = await setupClaudeReceipt();
   await session[method](" hello ", { sendId: "caller-1" });
   await tick();
   expect(receipts).toEqual([]);
@@ -52,7 +37,7 @@ test.each([
 });
 
 test("C-API-73 a send without a caller ID publishes no receipt", async () => {
-  const { session, submit, receipts, messages } = await setup();
+  const { session, submit, receipts, messages } = await setupClaudeReceipt();
   await session.sendMessage(" hello ");
   await submit(" hello", "native-1");
   await tick();
@@ -61,7 +46,7 @@ test("C-API-73 a send without a caller ID publishes no receipt", async () => {
 });
 
 test("C-API-73 caller input ends tracking: the entered send is unattributed, a later one untracked", async () => {
-  const { session, hook, paint, receipts } = await setup();
+  const { session, hook, paint, receipts } = await setupClaudeReceipt();
   await session.sendMessage(" first ", { sendId: "first" });
   await session.sendKeys("x");
   // A queued send waits for the dispatched turn to end.
@@ -76,7 +61,7 @@ test("C-API-73 caller input ends tracking: the entered send is unattributed, a l
 });
 
 test("C-API-73 a native submission of a different prompt leaves the send unattributed", async () => {
-  const { session, submit, receipts } = await setup();
+  const { session, submit, receipts } = await setupClaudeReceipt();
   await session.sendPrompt(" prompt ", { sendId: "caller" });
   await submit("different", "native-id");
   await expect
@@ -85,7 +70,7 @@ test("C-API-73 a native submission of a different prompt leaves the send unattri
 });
 
 test("C-API-73 guidance Claude takes into a running turn is delivered under that turn's ID", async () => {
-  const { session, paint, submit, receipts, messages } = await setup();
+  const { session, paint, submit, receipts, messages } = await setupClaudeReceipt();
   await session.sendMessage(" first ", { sendId: "one" });
   await submit(" first", "running");
   await paint();
@@ -98,7 +83,7 @@ test("C-API-73 guidance Claude takes into a running turn is delivered under that
 });
 
 test("C-API-73 an ordinary Claude send under an existing ID remains unconfirmed", async () => {
-  const { session, hook, paint, submit, receipts } = await setup();
+  const { session, hook, paint, submit, receipts } = await setupClaudeReceipt();
   await session.sendMessage(" first ");
   await submit(" first", "running");
   await hook({ hook_event_name: "Stop" });
@@ -110,31 +95,8 @@ test("C-API-73 an ordinary Claude send under an existing ID remains unconfirmed"
     .toMatchObject([{ sendId: "caller", outcome: "unconfirmed", reason: "unattributed" }]);
 });
 
-test("C-API-73 guidance after an unheld Stop cannot deliver under the ended turn", async () => {
-  const { session, hook, paint, submit, receipts } = await setup();
-  await session.sendMessage(" first ");
-  await submit(" first", "ended");
-  await hook({ hook_event_name: "Stop", prompt_id: "ended" });
-  await paint();
-  expect(session.status).toBe("ready");
-  await session.sendGuidance(" next ", { sendId: "caller" });
-  await submit(" next", "ended");
-  await expect
-    .poll(() => receipts)
-    .toMatchObject([{ sendId: "caller", outcome: "unconfirmed", reason: "unattributed" }]);
-  await submit(" next", "re-screened-after-end");
-  expect(receipts).toHaveLength(1);
-  await hook({ hook_event_name: "Stop" });
-  await paint();
-  await session.sendMessage(" distinct ", { sendId: "next" });
-  await submit(" distinct", "new-turn");
-  await expect
-    .poll(() => receipts.at(-1))
-    .toMatchObject({ sendId: "next", outcome: "delivered", turnId: "new-turn" });
-});
-
 test("C-API-73 a closing session leaves an entered send unattributed", async () => {
-  const { session, receipts } = await setup();
+  const { session, receipts } = await setupClaudeReceipt();
   await session.sendMessage(" pending ", { sendId: "pending" });
   await session.stop();
   await expect
@@ -142,12 +104,22 @@ test("C-API-73 a closing session leaves an entered send unattributed", async () 
     .toMatchObject([{ sendId: "pending", outcome: "unconfirmed", reason: "unattributed" }]);
 });
 
-test("C-API-73 delivery listeners that throw or reject change nothing", async () => {
-  const { session, hook, paint, submit, receipts } = await setup();
-  session.on("delivery", () => {
-    throw new Error("listener failed");
+test.each([
+  "throws",
+  "rejects",
+])("C-API-73 a delivery listener that %s warns once without interrupting receipts", async (failure) => {
+  const { session, hook, paint, submit, receipts } = await setupClaudeReceipt();
+  const warnings: ElwoodWarningEvent[] = [];
+  const activities: unknown[] = [];
+  session.on("warning", (event) => warnings.push(event));
+  session.on("activity", (event) => {
+    if (event.kind === "warning") activities.push(event.raw);
   });
-  session.on("delivery", () => Promise.reject(new Error("late listener failure")));
+  session.on("delivery", () => {
+    const error = new Error("private callback context");
+    if (failure === "throws") throw error;
+    return Promise.reject(error);
+  });
   const after: string[] = [];
   session.on("delivery", (event) => after.push(event.sendId));
   await session.sendMessage(" one ", { sendId: "one" });
@@ -158,4 +130,18 @@ test("C-API-73 delivery listeners that throw or reject change nothing", async ()
   await session.sendMessage(" two ", { sendId: "two" });
   await submit(" two", "native-2");
   await expect.poll(() => receipts.map((receipt) => receipt.sendId)).toEqual(["one", "two"]);
+  await expect
+    .poll(() => warnings)
+    .toEqual([
+      {
+        elwoodSessionId: session.elwoodSessionId,
+        agent: "claude",
+        source: "lifecycle",
+        code: "delivery_observer_failed",
+        severity: "warning",
+        message: "A delivery receipt listener failed.",
+        raw: "delivery_observer_failed",
+      },
+    ]);
+  expect(activities).toEqual(warnings);
 });

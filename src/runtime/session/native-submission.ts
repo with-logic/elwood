@@ -11,7 +11,8 @@ import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { notRunningError } from "./not-running.ts";
 import { PasteRecoveryRevocation } from "./paste-recovery.ts";
-import { type PromptNormalizer, PromptSubmissions } from "./prompt-submissions.ts";
+import type { PromptNormalizer } from "./prompt-submission-draft.ts";
+import { PromptSubmissions } from "./prompt-submissions.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 

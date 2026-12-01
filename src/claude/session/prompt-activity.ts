@@ -1,8 +1,10 @@
 /** Associate Claude's authenticated submit with the shared API ledger (C-API-71). */
 import type { activityFromClaudeHook, ElwoodActivityEvent } from "../../core/activity/index.ts";
 import { claudeApiUserActivity } from "../../core/activity/prompt-presentation.ts";
+import { withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions.ts";
-import type { ClaudeHookEventFor } from "../hooks/index.ts";
+import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
+import { claudePromptId } from "../hooks/prompt-id.ts";
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(
@@ -20,6 +22,27 @@ export function associateClaudePrompt(
     displayedNativeText: body,
     replayed: !visible,
   });
-  if (queuedFrom !== undefined) ledger?.continueQueuedTurn(queuedFrom, turnId);
+  if (queuedFrom !== undefined)
+    ledger?.continueQueuedTurn({ originTurnId: queuedFrom, replayTurnId: turnId });
   return prompt ? claudeApiUserActivity(displayed.elwoodSessionId, event, prompt) : displayed;
+}
+
+/** Keep writes during an authenticated Stop from using its ending turn as guidance evidence. */
+export async function withClaudeStopBoundary<T>(
+  event: ClaudeHookEvent,
+  session: {
+    readonly elwoodSessionId: string;
+    readonly promptSubmissions?: PromptSubmissions | undefined;
+  },
+  dispatch: () => Promise<T>,
+): Promise<T> {
+  const resume =
+    event.hook_event_name === "Stop"
+      ? session.promptSubmissions?.pauseGuidanceForStop(claudePromptId(event["prompt_id"]))
+      : undefined;
+  try {
+    return await withStopInput({ hookName: event.hook_event_name, session }, dispatch);
+  } finally {
+    resume?.();
+  }
 }

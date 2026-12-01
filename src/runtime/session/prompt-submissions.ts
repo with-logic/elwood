@@ -1,6 +1,5 @@
 /**
  * Tracks an unambiguous live API prompt and its receipt (PRD §5.4, C-API-70/71/73).
- * Only pending guidance written during a running turn can claim a hook under that turn's ID.
  */
 import type { ApiPromptPresentation } from "../../core/activity/prompt-presentation.ts";
 import { hasPromptText } from "../../core/activity/prompt-text.ts";
@@ -12,21 +11,20 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { SubmitKind } from "./image-attach.ts";
-import { PromptSubmissionDraft } from "./prompt-submission-draft.ts";
-import { PromptSubmissionHistory } from "./prompt-submission-history.ts";
+import {
+  matchesForwardedPrompt,
+  maxCorrelatedPromptCodeUnits,
+  type PromptNormalizer,
+  PromptSubmissionDraft,
+} from "./prompt-submission-draft.ts";
+import { PromptSubmissionHistory, type ReplayedQueuedTurn } from "./prompt-submission-history.ts";
 import { onCallerInput } from "./session-input.ts";
 
-const maxCorrelatedPromptCodeUnits = 65_536;
-const reusedTurnId = { new: false, live: true, replay: true } as const;
-
-export type PromptNormalizer = (
-  payload: string,
-  maxNormalizedCodeUnits: number,
-) => string | undefined;
-
+export type { PromptNormalizer } from "./prompt-submission-draft.ts";
 export class PromptSubmissions {
   private draft: PromptSubmissionDraft | undefined;
   private readonly history = new PromptSubmissionHistory();
+  readonly pauseGuidanceForStop = this.history.pauseGuidanceForStop;
   private readonly terminal: ElwoodTerminal;
   private readonly normalizePayload: PromptNormalizer;
   private track = true;
@@ -117,13 +115,12 @@ export class PromptSubmissions {
   }
 
   /** Claude can re-screen queued guidance under the ID of its next turn after interrupt. */
-  continueQueuedTurn(from: string, to: string): void {
-    if (this.history.moveQueuedTurn(from, to) && this.draft?.guidanceTurnId === from)
-      this.draft.guidanceTurnId = to;
+  continueQueuedTurn(turn: ReplayedQueuedTurn): void {
+    if (this.history.moveQueuedTurn(turn) && this.draft?.guidanceTurnId === turn.originTurnId)
+      this.draft.guidanceTurnId = turn.replayTurnId;
   }
 
-  /** Associate before publishing the hook activity. Claude supplies displayed text to normalize.
-   * Codex supplies its canonical hook prompt directly. */
+  /** Associate before publishing. Normalize Claude's displayed text, or use Codex's hook prompt. */
   observeNativeSubmit({
     turnId,
     nativePrompt,
@@ -144,25 +141,30 @@ export class PromptSubmissions {
     const draft = this.draft;
     if (prior === undefined || !draft?.entered) return undefined;
     const { api, expectedNormalizedPrompt } = draft;
-    const reusedOrdinary = reusedTurnId[prior] && !this.ownsGuidanceTurn(draft, turnId);
+    const reusedOrdinary = prior !== "new" && !this.ownsGuidanceTurn(draft, turnId);
     // A visible Claude queue hook can retire an ordinary send under a previously live ID.
     const canRetireOrdinarySend =
       prior === "live" && displayedNativeText !== undefined && api !== undefined;
     if (reusedOrdinary && !canRetireOrdinarySend) return undefined;
     if (
       nativePrompt === undefined ||
-      !hasPromptText(nativePrompt) ||
       expectedNormalizedPrompt === undefined ||
-      (displayedNativeText === undefined
-        ? nativePrompt
-        : this.normalizePayload(displayedNativeText, maxCorrelatedPromptCodeUnits)) !==
-        expectedNormalizedPrompt
+      !matchesForwardedPrompt(
+        nativePrompt,
+        displayedNativeText,
+        expectedNormalizedPrompt,
+        this.normalizePayload,
+      )
     ) {
       if (!reusedOrdinary) this.revoke();
       return undefined;
     }
     // A new-ID hook can replay retired text while a later identical send is pending.
-    if (reusedOrdinary || !api || this.history.hasRetiredPrompt(expectedNormalizedPrompt)) {
+    const missingPresentation = api === undefined;
+    const replaysRetiredPrompt =
+      !(reusedOrdinary || missingPresentation) &&
+      this.history.hasRetiredPrompt(expectedNormalizedPrompt);
+    if (reusedOrdinary || missingPresentation || replaysRetiredPrompt) {
       this.discardDraft();
       if (reusedOrdinary && !this.history.retirePrompt(expectedNormalizedPrompt)) this.revoke();
       return undefined;

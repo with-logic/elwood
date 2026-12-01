@@ -106,7 +106,7 @@ test("C-API-71 Claude leaves a pending ordinary send during an unrelated reused 
   expect(claudeHook("note", "new-turn")).toHaveProperty("sendId", "caller");
 });
 
-test("C-API-71 a visible replay cannot claim the ID of a later send with the same text", async () => {
+test("C-API-71 C-API-73 a visible replay cannot claim the ID of a later send with the same text", async () => {
   const { write, claudeHook } = runningTurn();
   await write("note", "message", "original");
   expect(claudeHook("note")).toBeUndefined();

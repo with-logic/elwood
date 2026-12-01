@@ -13,10 +13,10 @@ back each entry are listed in `prd/14-conformance.md`.
 ## [Unreleased]
 
 - A new `delivery` event reports, for each `sendMessage`, `sendPrompt` or
-  `sendGuidance` call that passes a `sendId` and resolves, whether Elwood saw
+  `sendGuidance` call that passes a valid `sendId` and resolves, whether Elwood saw
   the CLI take it: `delivered` with the native turn ID, or `unconfirmed` with
-  `untracked`, `unattributed` or `timeout` (15 s). Guidance that Claude or
-  Codex takes into a running turn is `delivered` under that turn's ID.
+  `untracked`, `unattributed` or `timeout` (15 s). A failing receipt listener
+  emits one content-free `delivery_observer_failed` warning per live session.
 
 - A Codex resume with `reasoningEffort` keeps the recorded thread model
   when Elwood can verify it from the rollout. Codex 0.172 otherwise uses

@@ -54,11 +54,17 @@ function fakeTimeout(): number {
   return 1_000;
 }
 
-test("C-API-73 a tracked send that no hook settles times out", async () => {
-  const timeoutMs = fakeTimeout();
-  const { published, receipt: tracked } = receipt(timeoutMs);
+test("C-API-73 the default deadline is 15 seconds after send resolution", async () => {
+  fakeTimeout();
+  const timeoutMs = 15_000;
+  const { published, receipt: tracked } = receipt();
   tracked.track();
-  tracked.publishAfter(Promise.resolve());
+  const send = Promise.withResolvers<void>();
+  const followed = tracked.publishAfter(send.promise);
+  await vi.advanceTimersByTimeAsync(timeoutMs);
+  expect(published).toEqual([]);
+  send.resolve();
+  await followed;
   await vi.advanceTimersByTimeAsync(timeoutMs - 1);
   expect(published).toEqual([]);
   await vi.advanceTimersByTimeAsync(1);
@@ -69,8 +75,12 @@ test("C-API-73 a send that rejects publishes nothing, even once settled", async 
   const timeoutMs = fakeTimeout();
   const { published, receipt: rejected } = receipt(timeoutMs);
   rejected.track();
-  const sent = Promise.reject(new Error("not written"));
-  await expect(rejected.publishAfter(sent)).rejects.toThrow("not written");
+  const send = Promise.withResolvers<void>();
+  const followed = rejected.publishAfter(send.promise);
+  rejected.settle(delivered);
+  const error = new Error("not written");
+  send.reject(error);
+  await expect(followed).rejects.toBe(error);
   rejected.settle(delivered);
   await vi.advanceTimersByTimeAsync(timeoutMs * 2);
   expect(published).toEqual([]);

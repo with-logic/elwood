@@ -4,7 +4,8 @@
  * screening, Claude fires it again under a new prompt ID as it runs the message as its own turn.
  * A queued message stays pending until that second hook claims it or the transcript shows its
  * delivery: a `remove` queue operation inside the turn, or a `queued` user record as a new turn,
- * which Claude writes only after the second hook. Entries are prompt text digests.
+ * which Claude writes only after the second hook. Each entry stores the text digest and the
+ * native turn ID from the first screening hook.
  */
 import { isRecord } from "../../core/predicates.ts";
 import { textDigest } from "./prompt-keys.ts";

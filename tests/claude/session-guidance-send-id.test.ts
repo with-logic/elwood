@@ -38,7 +38,7 @@ test("C-API-71 guidance written under Claude's working composer claims its calle
   ]);
 });
 
-test("C-API-71 re-screening held Claude guidance leaves a newer submission pending", async () => {
+test("C-API-71 C-API-73 re-screening held Claude guidance leaves a newer submission pending", async () => {
   const { session, paint, pty, submit, hook, messages } = await runningTurn();
   const screening = Promise.withResolvers<void>();
   const release = Promise.withResolvers<undefined>();

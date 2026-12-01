@@ -1,11 +1,10 @@
 /** Exercise caller IDs across the Codex queue, terminal and native hook (C-API-70). */
-import { afterEach, expect, expectTypeOf, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, expectTypeOf, test, vi } from "vitest";
 import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
 import { composerClearKeys } from "../../src/core/input/constants.ts";
 import { cancellableSubmission } from "../../src/core/input/submission-cancel.ts";
-import { resumeCodex, startCodex } from "../../src/index.ts";
-import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { resetFakes } from "./helpers.ts";
+import { startCodexPromptSession } from "./session-prompt-fixture.ts";
 
 afterEach(resetFakes);
 
@@ -22,37 +21,13 @@ test("C-API-70 Codex activity types include native fallback without API metadata
   }>().toExtend<CodexUserMessage>();
 });
 
-async function setup({ resumed = false } = {}) {
-  installFakes();
-  const cwd = tempDir();
-  const initial = await startCodex({ cwd });
-  onTestFinished(() => initial.teardown());
-  await becomeReady(initial.elwoodSessionId, cwd, { session_id: "codex-id" });
-  if (resumed) await initial.stop();
-  const session = resumed
-    ? await resumeCodex({ cwd, elwoodSessionId: initial.elwoodSessionId })
-    : initial;
-  if (resumed) onTestFinished(() => session.teardown());
-  const pty = ptys.at(-1)!;
-  const paint = async () => {
-    pty.emitData(`\x1b[2J\x1b[H${codexTty(codexSmallComposer)}`);
-    await session.terminal.settled();
-  };
-  await paint();
-  await session.waitForStatus((status) => status === "ready");
+async function setup(options?: { readonly resumed?: boolean }) {
+  const activity = await startCodexPromptSession(options);
   const messages: ElwoodActivityEvent[] = [];
-  session.on("activity", (event) => {
+  activity.session.on("activity", (event) => {
     if (event.kind === "user_message") messages.push(event);
   });
-  const trySubmit = (prompt: string, turnId = "native-turn") =>
-    pty.dispatchHook(session.elwoodSessionId, {
-      cwd,
-      session_id: "codex-id",
-      hook_event_name: "UserPromptSubmit",
-      prompt,
-      turn_id: turnId,
-    });
-  return { session, pty, paint, messages, trySubmit };
+  return { ...activity, messages };
 }
 
 test.each([
