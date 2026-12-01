@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { type ClaudeSessionApi, startClaude } from "../../src/index.ts";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import type { PtyProcess } from "../../src/pty/types.ts";
+import { homeGuardHomesKey } from "../../src/runtime/home-guard/index.ts";
 import {
   resetRuntimeSeamsForTests,
   setCommandRunnerForTests,
@@ -87,6 +88,8 @@ export async function openClaudeLoopback(gateway: Server, options: Options) {
       HOME: home,
       CLAUDE_CONFIG_DIR: home,
       CLAUDE_CODE_TMPDIR: home,
+      CODEX_HOME: home,
+      [homeGuardHomesKey]: process.env[homeGuardHomesKey],
       ZDOTDIR: home,
       PATH: executablePath,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${address.port}`,
