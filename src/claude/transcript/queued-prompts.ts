@@ -15,14 +15,14 @@ import { userPromptRecord } from "./user-record.ts";
 const maxQueuedPrompts = 64;
 
 export class ClaudeQueuedPrompts {
-  private readonly pending: { readonly digest: string; readonly turnId: string }[] = [];
+  private readonly pending: { readonly digest: string; readonly originTurnId: string }[] = [];
 
   get isEmpty(): boolean {
     return this.pending.length === 0;
   }
 
-  queued(digest: string, turnId: string): void {
-    this.pending.push({ digest, turnId });
+  queued(digest: string, originTurnId: string): void {
+    this.pending.push({ digest, originTurnId });
     if (this.pending.length > maxQueuedPrompts) this.pending.shift();
   }
 
@@ -32,7 +32,7 @@ export class ClaudeQueuedPrompts {
       item["type"] === "queue-operation"
         ? item["operation"] === "remove" && item["content"]
         : item["promptSource"] === "queued" && userPromptRecord(item)?.text;
-    if (typeof delivered === "string") this.claim(textDigest(delivered));
+    if (typeof delivered === "string") this.claimOriginTurnId(textDigest(delivered));
   }
 
   clear(): void {
@@ -40,11 +40,11 @@ export class ClaudeQueuedPrompts {
   }
 
   /** Claim one queued message and return the turn ID its hook first used. */
-  claim(digest: string): string | undefined {
+  claimOriginTurnId(digest: string): string | undefined {
     const index = this.pending.findIndex((entry) => entry.digest === digest);
     const matched = this.pending[index];
     if (matched === undefined) return undefined;
     this.pending.splice(index, 1);
-    return matched.turnId;
+    return matched.originTurnId;
   }
 }

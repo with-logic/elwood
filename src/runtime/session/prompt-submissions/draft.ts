@@ -14,6 +14,14 @@ export type PromptNormalizer = (
   maxNormalizedCodeUnits: number,
 ) => string | undefined;
 
+export type PromptCaller = {
+  readonly text: string;
+  readonly sendId: string | undefined;
+  readonly kind: SubmitKind;
+  readonly receipt?: DeliveryReceipt | undefined;
+  readonly beforeEnter?: ((payload: string) => void) | undefined;
+};
+
 /** Claude compares normalized display text; Codex supplies its canonical native prompt. */
 export function matchesForwardedPrompt(
   nativePrompt: string,
@@ -41,6 +49,16 @@ export class PromptSubmissionDraft {
 
   constructor(expectedNormalizedPrompt: string | undefined) {
     this.expectedNormalizedPrompt = expectedNormalizedPrompt;
+  }
+
+  /** Attach the caller evidence just before the first Enter. */
+  captureCaller({ text, sendId, kind, receipt }: PromptCaller): void {
+    if (this.expectedNormalizedPrompt === undefined || text.length > maxCorrelatedPromptCodeUnits)
+      return;
+    const tracked =
+      this.pasted && hasPromptText(this.expectedNormalizedPrompt) ? receipt : undefined;
+    tracked?.expectEnter();
+    this.api = { kind, text, receipt: tracked, ...(sendId === undefined ? {} : { sendId }) };
   }
 
   /** Wrap dispatch to record the first forwarded paste and Enter. At Enter, capture the

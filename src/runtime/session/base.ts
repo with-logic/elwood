@@ -178,9 +178,10 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     }
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;
-    const delivery = this.openDelivery(options);
+    const { sendId, receipt, follow } = this.openDelivery(options);
     const beforeEnter = this.shouldCaptureApiPrompt(options)
-      ? (ledger?.captureCaller(input, delivery.sendId, attempt, kind, delivery.receipt) ?? attempt)
+      ? (ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt }) ??
+        attempt)
       : attempt;
     const control = { ...submissionControlOptions(options), ...(beforeEnter && { beforeEnter }) };
     const driver = (paths: readonly string[], signal: AbortSignal) => {
@@ -192,7 +193,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     // Byte images reach the disk only once the attach could write (C-API-28/44).
     const writable = (signal: AbortSignal) =>
       waitUntilAttachSafe(this.automatedTerminal, () => this.queuedInputBlocked(), signal);
-    return delivery.follow(
+    return follow(
       this.inSession(() => enqueueSubmission(options?.images, driver, send, budget, writable)),
     );
   }

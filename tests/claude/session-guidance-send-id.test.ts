@@ -4,6 +4,7 @@
  * (PRD §5.4, C-API-71). Replays the 2.1.332 captures through the real session wiring.
  */
 import { afterEach, expect, onTestFinished, test } from "vitest";
+import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { paintTurnEnd } from "./guidance-session-helpers.ts";
@@ -46,10 +47,8 @@ test.each([
   const { session, paint, pty, submit, hook, messages } = await runningTurn();
   const screening = Promise.withResolvers<void>();
   const release = Promise.withResolvers<undefined>();
-  const received: string[] = [];
-  session.on("delivery", (event) => {
-    if (event.outcome === "delivered") received.push(`${event.sendId} ${event.turnId}`);
-  });
+  const received: ElwoodDeliveryEvent[] = [];
+  session.on("delivery", (event) => void received.push(event));
   session.on("hook:UserPromptSubmit", (event) => {
     if (event.prompt !== "Note one." || event["prompt_id"] !== "running") return;
     screening.resolve();
@@ -84,7 +83,22 @@ test.each([
           ["Note one.", "guidance-1", "running"],
           ["Note two.", "guidance-2", "after-interrupt"],
         ],
-        receipts: ["guidance-1 running", "guidance-2 after-interrupt"],
+        receipts: [
+          {
+            agent: "claude",
+            elwoodSessionId: session.elwoodSessionId,
+            sendId: "guidance-1",
+            outcome: "delivered",
+            turnId: "running",
+          },
+          {
+            agent: "claude",
+            elwoodSessionId: session.elwoodSessionId,
+            sendId: "guidance-2",
+            outcome: "delivered",
+            turnId: "after-interrupt",
+          },
+        ],
       });
     } finally {
       // Claude eventually finishes the interrupted turn and the interrupt promise settles.

@@ -6,7 +6,7 @@ export type UserPromptHookEvidence = {
   readonly path: string | undefined;
   readonly turnId: string;
   readonly pasteEnvelopeId?: string | undefined;
-  readonly onQueuedReplay?: (runningTurnId: string) => void;
+  readonly onQueuedReplay?: (originTurnId: string) => void;
 } & (
   | {
       readonly hasText: true;

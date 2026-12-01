@@ -79,7 +79,7 @@ export class ClaudeUserPrompts {
     turnId: string,
     prompt: string,
     identity: ReturnType<typeof promptLocation>,
-    onQueuedReplay?: (runningTurnId: string) => void,
+    onQueuedReplay?: (originTurnId: string) => void,
   ) {
     let digest: string | undefined;
     const promptDigest = () => (digest ??= textDigest(prompt));
@@ -92,10 +92,10 @@ export class ClaudeUserPrompts {
     if (identity && (textlessPending || this.shownTurnIds.has(turnId)))
       this.queued.queued(promptDigest(), turnId);
     else if (identity && !this.queued.isEmpty) {
-      const queuedFrom = this.queued.claim(promptDigest());
-      if (queuedFrom !== undefined) {
+      const originTurnId = this.queued.claimOriginTurnId(promptDigest());
+      if (originTurnId !== undefined) {
         addBounded(this.shownTurnIds, turnId);
-        onQueuedReplay?.(queuedFrom);
+        onQueuedReplay?.(originTurnId);
         return false;
       }
     }

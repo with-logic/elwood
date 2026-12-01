@@ -1,28 +1,26 @@
 /** Tracks an unambiguous live API prompt and its receipt (PRD §5.4, C-API-70/71/73). */
 import type { ApiPromptPresentation } from "../../../core/activity/prompt-presentation.ts";
-import { hasPromptText } from "../../../core/activity/prompt-text.ts";
-import type { DeliveryReceipt } from "../../../core/delivery/receipt.ts";
 import type { PasteDispatch, PasteGuard } from "../../../core/input/paste-guard.ts";
 import {
   nativeRenderEvidenceIntact,
   onNativeRenderEvidenceInvalidated,
 } from "../../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
-import type { SubmitKind } from "../image-attach.ts";
 import { onCallerInput } from "../session-input.ts";
 import {
   matchesForwardedPrompt,
   maxCorrelatedPromptCodeUnits,
+  type PromptCaller,
   type PromptNormalizer,
   PromptSubmissionDraft,
 } from "./draft.ts";
-import { PromptSubmissionHistory, type ReplayedQueuedTurn, reusedTurnId } from "./history.ts";
+import { PromptSubmissionHistory, reusedTurnId } from "./history.ts";
 
 export type { PromptNormalizer } from "./draft.ts";
 export class PromptSubmissions {
   private draft: PromptSubmissionDraft | undefined;
   private readonly history = new PromptSubmissionHistory();
-  readonly pauseGuidanceForStop = this.history.pauseGuidanceForStop;
+  private isGuidanceTurnEligible?: (turnId: string) => boolean;
   private readonly terminal: ElwoodTerminal;
   private readonly normalizePayload: PromptNormalizer;
   private track = true;
@@ -75,30 +73,20 @@ export class PromptSubmissions {
     return draft.observe(
       this.terminal.xterm,
       () => this.draft === draft,
-      () => this.history.runningTurnId,
+      () => {
+        const turn = this.activeNativeTurnId;
+        return turn !== undefined && this.isGuidanceTurnEligible?.(turn) !== false
+          ? turn
+          : undefined;
+      },
     );
   }
 
   /** Retain the caller's text and receipt just before the first Enter. */
-  captureCaller(
-    text: string,
-    sendId: string | undefined,
-    beforeEnter: ((payload: string) => void) | undefined,
-    kind: SubmitKind,
-    receipt?: DeliveryReceipt,
-  ): (payload: string) => void {
+  captureCaller(caller: PromptCaller): (payload: string) => void {
     return (payload) => {
-      const draft = this.draft;
-      if (
-        draft?.expectedNormalizedPrompt !== undefined &&
-        text.length <= maxCorrelatedPromptCodeUnits
-      ) {
-        const tracked =
-          draft.pasted && hasPromptText(draft.expectedNormalizedPrompt) ? receipt : undefined;
-        tracked?.expectEnter();
-        draft.api = { kind, text, receipt: tracked, ...(sendId === undefined ? {} : { sendId }) };
-      }
-      beforeEnter?.(payload);
+      this.draft?.captureCaller(caller);
+      caller.beforeEnter?.(payload);
     };
   }
 
@@ -111,16 +99,27 @@ export class PromptSubmissions {
     this.history.endTurn();
   }
 
-  /** Claude can re-screen queued guidance under the ID of its next turn after interrupt. */
-  continueQueuedTurn(turn: ReplayedQueuedTurn): void {
-    const draft = this.draft;
-    if (
-      this.history.moveQueuedTurn(turn, draft?.guidanceTurnId) &&
-      draft?.guidanceTurnId === turn.originTurnId
-    )
-      draft.guidanceTurnId = turn.replayTurnId;
+  get activeNativeTurnId(): string | undefined {
+    return this.history.runningTurnId;
   }
 
+  get pendingGuidanceTurnId(): string | undefined {
+    return this.draft?.guidanceTurnId;
+  }
+
+  bindGuidanceTurnEligibility(isEligible: (turnId: string) => boolean): void {
+    this.isGuidanceTurnEligible = isEligible;
+  }
+
+  /** Transfer ownership to a turn whose authenticated submit has already been recorded. */
+  transferGuidanceTurn(originTurnId: string, nextTurnId: string): void {
+    const draft = this.draft;
+    if (this.history.activateRecordedTurn(nextTurnId) && draft?.guidanceTurnId === originTurnId)
+      draft.guidanceTurnId = nextTurnId;
+  }
+
+  /** Associate the authenticated submit before notifying receipt listeners. Only a verified
+   * match returns an API presentation. An unresolved draft can be retired without one. */
   observeNativeSubmit({
     turnId,
     nativePrompt,

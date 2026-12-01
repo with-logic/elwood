@@ -33,7 +33,7 @@ function fixture() {
     if (!scope) throw new Error("Expected an eligible paste.");
     const framed = `\x1b[200~${text}\x1b[201~`;
     await scope(framed, () => input.automated.sendInput(framed));
-    if (options) prompts.captureCaller(text, readSendId(options), undefined, kind)(text);
+    if (options) prompts.captureCaller({ text, sendId: readSendId(options), kind })(text);
     await scope("\r", () => input.automated.sendInput("\r"));
   };
   return { input, prompts, terminal, writes, guard, empty, paste, emit };
@@ -55,7 +55,7 @@ test("C-API-70 C-API-73 a forwarded recovery Enter can match when the first Ente
     undefined,
     undefined,
     undefined,
-    prompts.captureCaller(" text ", "recovery", undefined, "message", receipt),
+    prompts.captureCaller({ text: " text ", sendId: "recovery", kind: "message", receipt }),
   );
   receipt.publishAfter(sent);
   await vi.advanceTimersByTimeAsync(0);
@@ -141,7 +141,7 @@ test("C-API-70 a mismatched forwarding inside the scope cannot stand in for Ente
   await scope?.("\x1b[200~text\x1b[201~", () =>
     input.automated.sendInput("\x1b[200~text\x1b[201~"),
   );
-  prompts.captureCaller("text", "candidate", undefined, "message")("text");
+  prompts.captureCaller({ text: "text", sendId: "candidate", kind: "message" })("text");
   await scope?.("\r", () => input.automated.sendInput("unrelated input"));
   expect(prompts.observeNativeSubmit({ turnId: "native", nativePrompt: "text" })).toBeUndefined();
 });
@@ -152,7 +152,7 @@ test("C-API-73 an Enter without a forwarded paste leaves the send untracked", as
   if (!scope) throw new Error("Expected an eligible paste.");
   const published = vi.fn();
   const receipt = new DeliveryReceipt(published);
-  prompts.captureCaller("text", "caller", undefined, "message", receipt)("text");
+  prompts.captureCaller({ text: "text", sendId: "caller", kind: "message", receipt })("text");
   await scope("\r", () => input.automated.sendInput("\r"));
   expect(writes).toEqual(["\r"]);
   await receipt.publishAfter(Promise.resolve());

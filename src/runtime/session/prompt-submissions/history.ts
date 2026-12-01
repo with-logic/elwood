@@ -1,4 +1,4 @@
-/** Bound native turn IDs and retired Claude prompt evidence (PRD §5.4, C-API-70/C-API-71). */
+/** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
 import { createHash } from "node:crypto";
 
 const maxNativeTurnIds = 1_024;
@@ -13,31 +13,14 @@ export const reusedTurnId: Readonly<Record<ObservedTurn, boolean>> = {
 };
 type TurnIdRecordResult = ObservedTurn | "untrackable" | undefined;
 
-/** Native IDs for a Claude guidance prompt that was screened again after an interrupt. */
-export type ReplayedQueuedTurn = { readonly originTurnId: string; readonly replayTurnId: string };
-
 export class PromptSubmissionHistory {
   private readonly turnIds = new Map<string, "live" | "replay">();
   private readonly retiredPromptDigests = new Set<string>();
   private activeTurnId: string | undefined;
-  private readonly stoppingTurns = new Set<{ readonly turnId: string | undefined }>();
 
   get runningTurnId(): string | undefined {
-    const active = this.activeTurnId;
-    for (const stop of this.stoppingTurns) {
-      if (stop.turnId === active) return undefined;
-    }
-    return active;
+    return this.activeTurnId;
   }
-
-  /** Claude can repeat the ending ID for new input while its Stop callback is still running. */
-  readonly pauseGuidanceForStop = (turnId: string | undefined): (() => void) => {
-    const stop = { turnId: turnId ?? this.activeTurnId };
-    this.stoppingTurns.add(stop);
-    return () => {
-      this.stoppingTurns.delete(stop);
-    };
-  };
 
   endTurn(): void {
     this.activeTurnId = undefined;
@@ -48,14 +31,10 @@ export class PromptSubmissionHistory {
     return turnId === sentDuring && turnId === this.activeTurnId;
   }
 
-  /** Only the pending draft can supply the origin after an idle frame ended the turn. */
-  moveQueuedTurn(
-    { originTurnId, replayTurnId }: ReplayedQueuedTurn,
-    draftTurnId: string | undefined,
-  ): boolean {
-    const origin = this.activeTurnId ?? draftTurnId;
-    if (origin !== originTurnId || this.turnIds.get(replayTurnId) !== "replay") return false;
-    this.activeTurnId = replayTurnId;
+  /** Activates a native ID already observed without a visible submission. */
+  activateRecordedTurn(turnId: string): boolean {
+    if (this.turnIds.get(turnId) !== "replay") return false;
+    this.activeTurnId = turnId;
     return true;
   }
 

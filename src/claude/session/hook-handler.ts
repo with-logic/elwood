@@ -79,8 +79,8 @@ export function buildClaudeHookHandler(
             hasText,
             prompt: event.prompt,
             pasteEnvelopeId,
-            onQueuedReplay: (runningTurnId) => {
-              queuedOriginTurnId = runningTurnId;
+            onQueuedReplay: (originTurnId) => {
+              queuedOriginTurnId = originTurnId;
             },
           });
           if (hasText) show = emitHookMessage;

@@ -22,9 +22,33 @@ export function associateClaudePrompt(
     displayedNativeText: body,
     replayed: !visible,
   });
-  if (queuedOriginTurnId !== undefined)
-    ledger?.continueQueuedTurn({ originTurnId: queuedOriginTurnId, replayTurnId: turnId });
+  // An idle paint can end the active turn before Claude re-screens queued guidance.
+  if (
+    ledger !== undefined &&
+    queuedOriginTurnId !== undefined &&
+    (ledger.activeNativeTurnId ?? ledger.pendingGuidanceTurnId) === queuedOriginTurnId
+  )
+    ledger.transferGuidanceTurn(queuedOriginTurnId, turnId);
   return prompt ? claudeApiUserActivity(displayed.elwoodSessionId, event, prompt) : displayed;
+}
+
+/** Claude may reuse an ending ID while its authenticated Stop callbacks are still running. */
+export function claudePromptStopBoundary(ledger: PromptSubmissions | undefined) {
+  if (ledger === undefined) return undefined;
+  const stoppingTurns = new Set<{ readonly turnId: string | undefined }>();
+  ledger.bindGuidanceTurnEligibility((turnId) => {
+    for (const stop of stoppingTurns) {
+      if (stop.turnId === turnId) return false;
+    }
+    return true;
+  });
+  return (turnId: string | undefined): (() => void) => {
+    const stopping = { turnId: turnId ?? ledger.activeNativeTurnId };
+    stoppingTurns.add(stopping);
+    return () => {
+      stoppingTurns.delete(stopping);
+    };
+  };
 }
 
 /** Keep writes during an authenticated Stop from using its ending turn as guidance evidence. */
@@ -32,13 +56,13 @@ export async function withClaudeStopBoundary<T>(
   event: ClaudeHookEvent,
   session: {
     readonly elwoodSessionId: string;
-    readonly promptSubmissions?: PromptSubmissions | undefined;
+    readonly suspendGuidanceTurn?: ((turnId: string | undefined) => () => void) | undefined;
   },
   dispatch: () => Promise<T>,
 ): Promise<T> {
   const resume =
     event.hook_event_name === "Stop"
-      ? session.promptSubmissions?.pauseGuidanceForStop(claudePromptId(event["prompt_id"]))
+      ? session.suspendGuidanceTurn?.(claudePromptId(event["prompt_id"]))
       : undefined;
   try {
     return await withStopInput({ hookName: event.hook_event_name, session }, dispatch);
