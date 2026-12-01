@@ -1,5 +1,4 @@
 /** Synthetic Claude Messages gateway fixture for native quota warnings (C-API-68). */
-import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
 export function fixtureGateway(resetsAt: number, requests: string[], nativeLimitType: string) {
@@ -25,14 +24,4 @@ export function fixtureGateway(resetsAt: number, requests: string[], nativeLimit
       }),
     );
   });
-}
-
-export function localGatewayMarker(): string {
-  // Claude recognizes the intended gateway path by its audience. Nothing signs or authenticates this marker.
-  const component = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return [
-    component({ alg: "none" }),
-    component({ aud: "claude-gateway" }),
-    randomBytes(8).toString("hex"),
-  ].join(".");
 }

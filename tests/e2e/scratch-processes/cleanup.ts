@@ -11,7 +11,10 @@ import {
   type ProcessRow,
   processRows,
 } from "../../helpers/process-liveness.ts";
+import { runWithCleanup } from "../cleanup-steps.ts";
 import { stopProcessesUnder, TERM_GRACE_MS } from "../scratch-processes.ts";
+
+export { runWithCleanup };
 
 type Identity = Pick<ProcessRow, "pid" | "command">;
 const describe = (row: Identity) => `${row.pid} ${row.command}`;
@@ -19,23 +22,6 @@ const describe = (row: Identity) => `${row.pid} ${row.command}`;
 const CLEANUP_POLL_MS = 100;
 /** Includes table reads, leaving room for SIGKILL after the 3 s graceful window. */
 const CLEANUP_TIMEOUT_MS = 10_000;
-
-/** Runs every cleanup step, preserving the body's failure and each cleanup failure. */
-export async function runWithCleanup(
-  body: () => void | Promise<void>,
-  cleanups: readonly (() => void | Promise<void>)[],
-): Promise<void> {
-  const failures: unknown[] = [];
-  for (const action of [body, ...cleanups]) {
-    try {
-      await action();
-    } catch (error) {
-      failures.push(...(error instanceof AggregateError ? error.errors : [error]));
-    }
-  }
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1) throw new AggregateError(failures, "Scratch process test failed");
-}
 
 /** Descriptions of `rows` still running as the same process, with a bounded optional read. */
 export function stillRunning(rows: readonly Identity[], timeoutMs?: number): readonly string[] {
