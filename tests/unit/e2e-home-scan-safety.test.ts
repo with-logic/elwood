@@ -84,12 +84,13 @@ test("C-E2E-40 a sweep stops starting open-file scans at its deadline", () => {
     };
     syncBuiltinESMExports();
   `;
-  const first = startAndExit(env, { prelude: afterQuietPeriod + slowFirstScan });
+  const readyToScan = afterQuietPeriod + fixtureClosedFilesPrelude();
+  const first = startAndExit(env, { prelude: readyToScan + slowFirstScan });
   expect(first.status, first.error?.message ?? first.stderr).toBe(0);
   expect(first.stderr).toContain("The scratch scan reached its time budget");
   expect(homes.filter(existsSync)).toHaveLength(1);
 
-  const second = startAndExit(env, { prelude: afterQuietPeriod });
+  const second = startAndExit(env, { prelude: readyToScan });
   expect(second.status, second.error?.message ?? second.stderr).toBe(0);
   expect(homes.filter(existsSync)).toEqual([]);
 });

@@ -37,9 +37,10 @@ export function fixtureClosedFilesPrelude(root?: string): string {
     import { dirname as fixtureDirname } from "node:path";
     const fixtureRoot = fixtureRealpath(${root === undefined ? "fixtureTmpdir()" : JSON.stringify(root)});
     const nativeFixtureScan = fixtureScanner.spawnSync;
+    const isFixtureRootOpenFileScan = (command, args) =>
+      command.endsWith("/lsof") && args[1] === "+D" && fixtureDirname(args[2]) === fixtureRoot;
     fixtureScanner.spawnSync = (command, args, options) => {
-      if (command.endsWith("/lsof") && args[1] === "+D" && fixtureDirname(args[2]) === fixtureRoot)
-        return { status: 1, stdout: "", stderr: "" };
+      if (isFixtureRootOpenFileScan(command, args)) return { status: 1, stdout: "", stderr: "" };
       return nativeFixtureScan(command, args, options);
     };
     syncFixtureScanner();

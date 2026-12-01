@@ -5,7 +5,7 @@
  * before it resolves (a success banner alone no longer proves usability).
  */
 
-import type { ClaudeSessionApi } from "../../src/index.ts";
+import type { ClaudeHookEventFor, ClaudeSessionApi } from "../../src/index.ts";
 import { asScreen } from "../helpers/model-pickers.ts";
 import { ptys } from "./helpers.ts";
 
@@ -14,14 +14,15 @@ export const ARROW_DOWN = `${ESC}[B`;
 /** Renders the working-turn token so turn-state detects a started turn. */
 export const WORKING_FOOTER = "❯ \r\n  ⏵⏵ bypass permissions · esc to interrupt · ← for agents";
 
-export const instructionsLoaded = (cwd: string) => ({
-  hook_event_name: "InstructionsLoaded",
-  session_id: "claude-1",
-  cwd,
-  file_path: "/tmp/CLAUDE.md",
-  memory_type: "Project",
-  load_reason: "session_start",
-});
+export const instructionsLoaded = (cwd: string) =>
+  ({
+    hook_event_name: "InstructionsLoaded",
+    session_id: "claude-1",
+    cwd,
+    file_path: "/tmp/CLAUDE.md",
+    memory_type: "Project",
+    load_reason: "session_start",
+  }) satisfies ClaudeHookEventFor<"InstructionsLoaded">;
 
 export const stopHook = (cwd: string) => ({
   hook_event_name: "Stop",

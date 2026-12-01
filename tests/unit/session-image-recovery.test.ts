@@ -102,8 +102,8 @@ for (const agent of ["claude", "codex"] as const) {
             submitted = true;
           },
         );
-        // Wait for real path and clipboard work to reach the PTY before driving the
-        // chip confirmation and submission timers.
+        // Allow for filesystem and clipboard callbacks under CI load before advancing.
+        // 500 ms covers the slower 200 ms Codex chip settle and the 150 ms paste settle.
         await vi.waitFor(() => expect(pty.writes.length).toBeGreaterThan(0), { timeout: 10_000 });
         await vi.advanceTimersByTimeAsync(500);
         await vi.waitFor(() => expect(submitted).toBe(true), { timeout: 10_000 });

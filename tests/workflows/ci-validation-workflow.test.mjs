@@ -5,23 +5,25 @@ import { test } from "node:test";
 
 const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
 
+const jobs = workflow.split(/^ {2}(?:test|validate|check):$/mu);
+const [, shards, validation, check] = jobs;
+
 test("both required checks fail if a test shard or validation job fails or is skipped", () => {
+  assert.equal(jobs.length, 4);
   assert.match(workflow, /^ {8}os: &platforms \[macos-latest, ubuntu-latest\]$/mu);
   assert.match(
-    workflow,
-    /^ {2}check:\n {4}name: check \(\$\{\{ matrix\.os \}\}\)\n {4}needs: \[test, validate\]\n(?: {4}#[^\n]*\n)* {4}if: always\(\)$/mu,
+    check,
+    /^ {4}name: check \(\$\{\{ matrix\.os \}\}\)\n {4}needs: \[test, validate\]\n(?: {4}#[^\n]*\n)* {4}if: always\(\)$/mu,
   );
-  assert.match(workflow, /^ {8}os: \*platforms$/mu);
+  assert.match(check, /^ {8}os: \*platforms$/mu);
   assert.match(
-    workflow,
+    check,
     /- name: Require successful tests and validation\n {8}if: needs\.test\.result != 'success' \|\| needs\.validate\.result != 'success'\n {8}run: exit 1\n/u,
   );
 });
 
 test("typechecks and workflow tests run on both platforms independently of the test shards", () => {
-  const parts = workflow.split(/^ {2}(?:test|validate|check):$/mu);
-  assert.equal(parts.length, 4);
-  const [, shards, validation] = parts;
+  assert.doesNotMatch(shards, /^ {4}needs:/mu);
   assert.doesNotMatch(shards, /name: (?:Typecheck, lint and line cap|Workflow tests)/u);
   assert.doesNotMatch(validation, /^ {4}needs:/mu);
   assert.match(validation, /^ {8}os: \*platforms$/mu);
