@@ -101,20 +101,32 @@ test("cancellation retires the old API ID; late acknowledgement releases it and 
   }
 });
 
+const colorPrompt = "ELWOOD_ASYNC_COLOR: Which color?";
+const otherPrompt = "ELWOOD_ASYNC_OTHER: Which other choice?";
+const changedPrompt = `${colorPrompt} Updated.`;
+
 test.each([
-  { kind: "changed", category: "aborted" },
-  { kind: "unsupported", category: "adapter" },
+  { kind: "changed", category: "aborted", before: [colorPrompt], after: [changedPrompt], index: 0 },
+  {
+    kind: "omitted",
+    category: "aborted",
+    before: [otherPrompt, colorPrompt],
+    after: [otherPrompt],
+    index: 1,
+  },
+  { kind: "unsupported", category: "adapter", before: [colorPrompt], after: [], index: 0 },
 ] as const)("C-QUESTION-02 $kind Codex metadata cannot reauthorize a staged editor", async ({
-  kind,
   category,
+  before,
+  after,
+  index,
 }) => {
   const h = harness();
   const id = "staged-call";
-  const key = queuedKey(id, 0);
+  const key = queuedKey(id, index);
   const caller = new AbortController();
   const closing = new AbortController();
   const writes: string[] = [];
-  const prompt = "ELWOOD_ASYNC_COLOR: Which color?";
   const mirror = (titles: readonly string[]) => ({
     payload: {
       type: "AgentMessage",
@@ -127,9 +139,9 @@ test.each([
   const terminal = createHeadlessTerminal({ cols: 140, rows: 60 }, (input) => {
     writes.push(String(input));
     if (writes.length !== 1) return;
-    h.observe(mirror(kind === "changed" ? [`${prompt} Updated.`] : []));
+    h.observe(mirror(after));
     afterMirror = h.registry.find(key);
-    if (kind === "changed") caller.abort();
+    if (category === "aborted") caller.abort();
   });
   const transaction = new QuestionTransaction(
     h.registry,
@@ -137,11 +149,14 @@ test.each([
     () => caller.signal,
     closing.signal,
   );
-  const initial = frame(captured("async-editor-first.txt").text.replace(/^ {2}1 of 2\n/m, ""));
+  const counter = before.length > 1 ? "  2 of 2\n" : "";
+  const initial = frame(captured("async-editor-first.txt").text.replace(/^ {2}1 of 2\n/m, counter));
   try {
-    h.observe(mirror([prompt]));
+    h.observe(mirror(before));
     h.adapter.render(initial);
-    const request = h.registry.list()[0]!;
+    const request = h.registry.find(key)!;
+    const otherRequests = h.registry.list().filter((pending) => pending !== request);
+    expect(otherRequests).toHaveLength(index);
     const question = request.questions[0]!;
     const answers = [{ questionId: question.id, optionIds: [question.options[1]!.id] }];
     const cursorRow = initial.lines.findLastIndex((line) => line.trim().length > 0) + 1;
@@ -153,9 +168,9 @@ test.each([
       details: { category, state: "staged" },
     });
     expect(writes).toEqual(["\x1b[B"]);
-    expect(afterMirror).toBe(kind === "changed" ? request : undefined);
-    h.adapter.render(frame(initial.text.replace(prompt, `${prompt} Updated.`)));
-    expect(h.registry.list()).toEqual([]);
+    expect(afterMirror).toBe(category === "aborted" ? request : undefined);
+    h.adapter.render(frame(initial.text.replace(colorPrompt, changedPrompt)));
+    expect(h.registry.list()).toEqual(otherRequests);
     expect(h.adapter.blocksInput()).toBe(true);
   } finally {
     closing.abort();
