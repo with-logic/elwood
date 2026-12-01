@@ -1,6 +1,9 @@
 /** Associate Claude's authenticated submit with the shared API ledger (C-API-71). */
 import type { activityFromClaudeHook, ElwoodActivityEvent } from "../../core/activity/index.ts";
-import { claudeApiUserActivity, claudeHarnessUserActivity } from "../../core/activity/prompt-presentation.ts";
+import {
+  claudeApiUserActivity,
+  claudeHarnessUserActivity,
+} from "../../core/activity/prompt-presentation.ts";
 import { withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";

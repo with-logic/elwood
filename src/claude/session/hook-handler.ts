@@ -11,9 +11,8 @@ import * as activity from "../../core/activity/index.ts";
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { type HookObservation, hookObservationBoundary } from "../../core/hook-observation.ts";
 import { subagentObservation } from "../../core/stats/subagents.ts";
-import { withStopInputNotification } from "../../core/stop-input.ts";
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
-import type { ClaudeEventMap, HookErrorEvent, StartClaudeOptions } from "../../core/types.ts";
+import type { ClaudeEventMap, StartClaudeOptions } from "../../core/types.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import type { InitialReady } from "../../runtime/readiness/initial-ready.ts";
 import type { SessionRecord } from "../../state/store.ts";
@@ -26,7 +25,11 @@ import { claudePasteEnvelopeId, claudeSubmitPresentation } from "../pasted-conte
 import { serializeHookResult } from "../serialize.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
-import { associateClaudePrompt, publishClaudeHookActivity, withClaudeStopBoundary } from "./prompt-activity.ts";
+import {
+  associateClaudePrompt,
+  publishClaudeHookActivity,
+  withClaudeStopBoundary,
+} from "./prompt-activity.ts";
 
 /** The live pieces the Claude hook handler drives; `session`/`turnWatcher` are read
  * lazily because both are assigned after the bridge is constructed. */
@@ -184,23 +187,4 @@ export function buildClaudeHookHandler(
   }
 }
 
-/** Builds the hook-error handler passed to the Claude hook bridge factory. */
-export function buildClaudeHookErrorHandler(
-  record: SessionRecord,
-  emitter: TypedEmitter<ClaudeEventMap>,
-  getSession?: () => ClaudeSessionImpl | undefined,
-): (event: Omit<HookErrorEvent, "elwoodSessionId">) => void {
-  return (event) =>
-    withStopInputNotification(
-      { hookName: event.hookEventName, session: getSession?.() ?? record },
-      () => {
-        const hookError = { elwoodSessionId: record.elwoodSessionId, ...event };
-        const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
-        observation.run("hook_error", () => emitter.emit("hookError", hookError));
-        observation.run("activity", () =>
-          emitter.emit("activity", activity.activityFromHookError("claude", hookError)),
-        );
-        observation.report();
-      },
-    );
-}
+export { buildClaudeHookErrorHandler } from "./hook-error-handler.ts";
