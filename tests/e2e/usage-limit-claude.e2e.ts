@@ -10,7 +10,7 @@ import { waitFor } from "./wait-for.ts";
 
 const enabled = process.env["ELWOOD_NATIVE_CLAUDE_QUOTA_PROOF"] === "1";
 const release = "2.1.332";
-const binaryOverride = process.env["ELWOOD_NATIVE_CLAUDE_QUOTA_BINARY"];
+const binaryOverride = process.env["ELWOOD_NATIVE_CLAUDE_QUOTA_BINARY"] || undefined;
 const binary = binaryOverride
   ? resolve(binaryOverride)
   : join(homedir(), ".local/share/claude/versions", release);
@@ -49,7 +49,7 @@ test("C-API-68 a real Claude usage-cap rejection emits a structured warning and 
       if (event.kind === "warning" && event.label === "usage_limit_reached") activities.push(event);
     });
     await waitFor(
-      () => session?.status === "ready" || undefined,
+      () => session.status === "ready" || undefined,
       "isolated Claude readiness",
       15_000,
     );
