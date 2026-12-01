@@ -102,8 +102,10 @@ for (const agent of ["claude", "codex"] as const) {
             submitted = true;
           },
         );
-        // Real path/clipboard work precedes the fake-clock recovery assertions.
-        // Observe its existing 10s attachment budget, not vi.waitFor’s 1s default.
+        // Wait for real path and clipboard work to reach the PTY before driving the
+        // chip confirmation and submission timers.
+        await vi.waitFor(() => expect(pty.writes.length).toBeGreaterThan(0), { timeout: 10_000 });
+        await vi.advanceTimersByTimeAsync(500);
         await vi.waitFor(() => expect(submitted).toBe(true), { timeout: 10_000 });
         await sent;
         expect(enters).toBe(1);

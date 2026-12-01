@@ -23,7 +23,11 @@ type Session = {
 
 type Harness = {
   readonly agent: "claude" | "codex";
-  readonly start: () => Promise<{ readonly session: Session; readonly pty: FakePty }>;
+  readonly start: () => Promise<{
+    readonly session: Session;
+    readonly pty: FakePty;
+    readonly markReady: () => ReturnType<FakePty["dispatchHook"]>;
+  }>;
   readonly native: string;
   readonly cursor: string;
   readonly clear: string;
@@ -54,10 +58,11 @@ async function withSession(
 
 export function trustRecoveryTests(harness: Harness): void {
   test("C-TRUST-01 an automation-owned trust gate holds image attachment", async () => {
-    await withSession(harness, async ({ session, pty }) => {
+    await withSession(harness, async ({ session, pty, markReady }) => {
       const image = join(tempDir("elwood-trust-"), "shot.png");
       writeFileSync(image, PNG);
       repaint(pty, harness.clear, harness.renderClear);
+      expect((await markReady()).exitCode).toBe(0);
       await session.sendMessage("look", { images: [{ path: image }] });
       const guard = harness.attachGuard();
       expect(guard?.()).toBe(false);

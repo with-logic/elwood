@@ -171,7 +171,8 @@ describe("CodexSessionApi trust prompts", () => {
 
   test("C-TRUST-01 a header without its native body holds input untyped until the body paints", async () => {
     installFakes();
-    const session = await startCodex({ cwd: tempDir(), autotrust: true });
+    const cwd = tempDir();
+    const session = await startCodex({ cwd, autotrust: true });
     const frames: string[] = [];
     session.on("terminal:data", (event) => frames.push(event.data));
     const attention: string[] = [];
@@ -183,6 +184,8 @@ describe("CodexSessionApi trust prompts", () => {
     expect(attention).toEqual([]); // held silently: no transient attention without the body
     ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(codexTrust)}\r\n› 1. Yes, continue`);
     await expect.poll(() => ptys[0]!.writes).toEqual(["1\r"]);
+    expect((await becomeReady(session.elwoodSessionId, cwd)).exitCode).toBe(0);
+    expect(ptys[0]!.writes).toEqual(["1\r"]);
     ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
     await queued;
     expect(ptys[0]!.writes).toContain("\u001b[200~held\u001b[201~");

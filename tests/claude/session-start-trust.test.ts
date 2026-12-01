@@ -16,6 +16,7 @@ import {
   tty,
 } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { instructionsLoaded } from "./login-helpers.ts";
 
 afterEach(resetFakes);
 
@@ -130,7 +131,8 @@ describe("ClaudeSessionApi trust-prompt render delay", () => {
 
   test("C-TRUST-01 a header without its native body holds input untyped until the body paints", async () => {
     installFakes();
-    const session = await startClaude({ cwd: tempDir(), autotrust: true });
+    const cwd = tempDir();
+    const session = await startClaude({ cwd, autotrust: true });
     const frames: string[] = [];
     session.on("terminal:data", (event) => frames.push(event.data));
     const attention: string[] = [];
@@ -142,6 +144,9 @@ describe("ClaudeSessionApi trust-prompt render delay", () => {
     expect(attention).toEqual([]); // held silently: no transient attention without the body
     ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(claudeTrust)}\r\n1. Yes, I trust this folder\r\n`);
     await expect.poll(() => ptys[0]!.writes).toEqual(["1\r"]);
+    const ready = await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
+    expect(ready.exitCode).toBe(0);
+    expect(ptys[0]!.writes).toEqual(["1\r"]);
     ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
     await queued;
     expect(ptys[0]!.writes).toContain("\u001b[200~held\u001b[201~");
