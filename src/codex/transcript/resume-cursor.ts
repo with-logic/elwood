@@ -4,6 +4,7 @@ import { isRecord } from "../../core/predicates.ts";
 import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import { type RangeRead, readRange, readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
 import { payloadOf } from "./payload.ts";
+import { type CodexResumeModelRead, readCodexResumeModel } from "./resume-model.ts";
 
 const maxHeaderBytes = 256 * 1024;
 const headerReadSize = 16 * 1024;
@@ -11,17 +12,21 @@ const groupOrOtherWriteBits = 0o022n;
 type FileIdentity = Readonly<Pick<BigIntStats, "dev" | "ino">>;
 
 /** Verify the first session_meta ID and baseline the rollout at its pre-launch EOF.
- * Missing, unsafe, malformed, or mismatched rollouts return undefined for hook-based discovery. */
+ * Missing, unsafe, or mismatched rollout identity returns undefined for hook-based discovery.
+ * With includeModel, a verified cursor also carries a model when its bounded tail supplies one.
+ * Missing or failed model evidence leaves model undefined. A failed read sets modelReadFailed. */
 export function seedCodexResumeCursor(
   path: string,
   nativeSessionId: string,
-): BoundedTranscriptCursor | undefined {
+  includeModel = false,
+): CodexResumeCursor | undefined {
   try {
     return withOwnedRollout(path, (fd, stat) => {
       const header = readRolloutHeader(fd);
       if (!isRecord(header) || header["type"] !== "session_meta") return undefined;
       if (payloadOf(header)?.["id"] !== nativeSessionId) return undefined;
-      return new CodexResumeCursor(path, stat);
+      const modelRead = includeModel ? readCodexResumeModel(fd, Number(stat.size)) : undefined;
+      return new CodexResumeCursor(path, stat, modelRead);
     });
   } catch {
     return undefined;
@@ -45,10 +50,14 @@ function readRolloutHeader(fd: number): unknown {
 
 class CodexResumeCursor extends BoundedTranscriptCursor {
   private readonly identity: FileIdentity;
+  readonly model: string | undefined;
+  readonly modelReadFailed: boolean;
 
-  constructor(path: string, stat: BigIntStats) {
+  constructor(path: string, stat: BigIntStats, modelRead: CodexResumeModelRead | undefined) {
     super(path, { size: Number(stat.size) });
     this.identity = { dev: stat.dev, ino: stat.ino };
+    this.model = modelRead?.model;
+    this.modelReadFailed = modelRead?.failed === true;
   }
 
   protected override liveSize(): number {

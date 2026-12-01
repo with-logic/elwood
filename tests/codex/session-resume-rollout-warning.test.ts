@@ -1,5 +1,5 @@
 /** Optional Codex resume metadata failures remain visible and content-free (C-STATE-15). */
-import { unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { type ElwoodWarningEvent, resumeCodex, startCodex } from "../../src/index.ts";
@@ -70,4 +70,41 @@ test("C-STATE-15 a session without a saved locator resumes without a diagnostic"
   session.on("warning", ({ code }) => warnings.push(code));
   await session.teardown();
   expect(warnings).toEqual([]);
+});
+
+test("C-CODEX-21 a malformed tail warns once and keeps the verified cursor", async () => {
+  const { resume, path } = await saveRollout();
+  appendFileSync(path, "{native data that must remain private\n");
+  const session = await resumeCodex({ ...resume, reasoningEffort: "high" });
+  const warnings: ElwoodWarningEvent[] = [];
+  const activities: string[] = [];
+  const seen: unknown[] = [];
+  session.on("warning", (warning) => warnings.push(warning));
+  session.on("activity", (event) => {
+    if (event.kind === "warning") activities.push(event.label);
+  });
+  session.on("codex:transcript", ({ item }) => seen.push(item));
+  try {
+    const next = { type: "event_msg", payload: { type: "task_complete", turn_id: "new" } };
+    appendFileSync(path, `${JSON.stringify(next)}\n`);
+    const code = "codex_resume_model_read_failed";
+    await expect
+      .poll(() => ({ codes: warnings.map((warning) => warning.code), seen }))
+      .toEqual({
+        codes: [code],
+        seen: [next],
+      });
+    expect(activities).toEqual([code]);
+    expect(warnings[0]).toEqual({
+      elwoodSessionId: resume.elwoodSessionId,
+      agent: "codex",
+      source: "lifecycle",
+      code,
+      severity: "warning",
+      message: "Elwood could not read the recorded Codex model.",
+      raw: code,
+    });
+  } finally {
+    await session.teardown();
+  }
 });

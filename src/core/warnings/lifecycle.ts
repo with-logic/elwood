@@ -51,6 +51,22 @@ export type CodexRolloutLocatorUnavailableWarning = {
   readonly raw: "codex_rollout_locator_unavailable";
 };
 
+/** A failed optional model read from a verified Codex rollout (C-CODEX-21). */
+export type CodexResumeModelReadFailedWarning = {
+  readonly elwoodSessionId: string;
+  readonly agent: "codex";
+  readonly source: "lifecycle";
+  readonly code: "codex_resume_model_read_failed";
+  readonly severity: "warning";
+  readonly message: string;
+  readonly raw: "codex_resume_model_read_failed";
+};
+
+export type CodexRolloutWarning =
+  | CodexRolloutLocatorWriteFailedWarning
+  | CodexRolloutLocatorUnavailableWarning
+  | CodexResumeModelReadFailedWarning;
+
 /** One bounded diagnostic for contained notification failures in either hook adapter (C-HOOK-22). */
 export type HookObserverFailedWarning = {
   readonly elwoodSessionId: string;

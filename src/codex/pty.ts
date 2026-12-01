@@ -64,22 +64,23 @@ export async function spawnCodexPty(
   record: SessionRecord,
   runtime: Pick<SessionRuntime, "socketHome" | "socketPath" | "bridgeScriptPath">,
   options: CodexLaunchOptions,
-  beforeSpawn: () => void,
+  prepareResume: () => string | undefined,
 ): Promise<CodexLaunch> {
   const [capabilities, trustEvidence] = await Promise.all([
     preflight.detectCodexCliCapabilities({ ...options.launchDirectory, env: options.env }),
     captureStartupTrustEvidence(options.launchDirectory),
   ]);
   const reportPath = codexHomeReportPath(runtime);
+  // The verified resume cursor supplies model evidence from its pre-spawn file snapshot.
   const launch = buildCodexShellCommand(
     { ...record, cwd: options.launchDirectory.cwd },
     runtime.bridgeScriptPath,
     options,
     capabilities,
+    prepareResume(),
   );
   let pty: PtyProcess;
   try {
-    beforeSpawn();
     pty = currentPtyFactory()({
       command: userShell(),
       args: loginShellCommand(`${reportCodexHomeCommand(reportPath)}; ${launch}`),

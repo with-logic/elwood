@@ -4388,6 +4388,16 @@ initial-readiness deadline, 10 s after the first frame, when that comes later (n
 backstop), so a footer that never shows the effort cannot hold readiness for good
 (`codex_effort_unconfirmed`). C-API-28, C-E2E-34.
 
+**A resume effort needs a matching model override on Codex 0.172.0.** In a private
+home without auth, a loopback HTTP 400 allowed a bogus-model turn to write its
+rollout with no quota charged. Its `session_meta` named the provider but had no
+model. The `turn_context` held the requested native model ID. Resuming the TUI
+with effort `low` showed the configured default model. Passing `-c model` with the
+recorded ID restored the thread model at `low`. A later raw model override still
+won. Elwood forwards the verified rollout model only as a fallback. A newer
+rollback or compaction makes the older context insufficient evidence, so Elwood
+leaves model selection to Codex in that case. C-CODEX-21.
+
 **Codex bounds its own wait for the network, so the label is late, not missing.** With every
 connection held 90 s by the delaying proxy, the footer appeared 14.0 s after `start()` and
 the configuration landed 7.4 s later (`GPT-6-Luna low`) with no tunnel opened, and a bogus

@@ -15,7 +15,7 @@ import {
 } from "../../core/transcript/warning-router.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { loadCodexRolloutPath } from "../../state/codex-rollout.ts";
-import type { LaunchOwnership } from "../../state/launch-ownership.ts";
+import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { CodexClipboardCopies } from "../images/clipboard-copies.ts";
 import {
   CodexTranscriptWatcher,
@@ -28,6 +28,7 @@ import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
+  codexResumeModelReadFailedWarning,
   codexRolloutLocatorUnavailableWarning,
   imageCopyRemovalFailedWarning,
 } from "./warnings.ts";
@@ -36,10 +37,10 @@ import {
 type WiredCodexTranscriptWatcher = {
   readonly watcher: CodexTranscriptWatcher;
   readonly seedResume: (
-    sessionDir: string,
+    runtime: Pick<SessionRuntime, "sessionDir" | "stateOwnership">,
     nativeSessionId: string | undefined,
-    read: LaunchOwnership["readFile"],
-  ) => void;
+    includeModel: boolean,
+  ) => string | undefined;
   /** Include deferred startup-warning fan-out in the exit-order barrier. */
   readonly duringDelivery: (work: () => void) => void;
   readonly flushPendingWarnings: () => void;
@@ -157,23 +158,25 @@ export function createCodexTranscriptWatcher(
     }
   };
   const seedResume: WiredCodexTranscriptWatcher["seedResume"] = (
-    sessionDir,
+    { sessionDir, stateOwnership },
     nativeSessionId,
-    read,
+    includeModel,
   ) => {
-    if (!nativeSessionId) return;
+    if (!nativeSessionId) return undefined;
     try {
-      const path = loadCodexRolloutPath(sessionDir, nativeSessionId, read);
-      if (path === undefined) return;
-      const cursor = seedCodexResumeCursor(path, nativeSessionId);
+      const path = loadCodexRolloutPath(sessionDir, nativeSessionId, stateOwnership.readFile);
+      if (path === undefined) return undefined;
+      const cursor = seedCodexResumeCursor(path, nativeSessionId, includeModel);
       if (cursor !== undefined) {
         watcher.seedResume(cursor);
-        return;
+        if (cursor.modelReadFailed) route(codexResumeModelReadFailedWarning(elwoodSessionId));
+        return cursor.model;
       }
     } catch {
       // Invalid optional state leaves the ordinary authenticated hook path available.
     }
     route(codexRolloutLocatorUnavailableWarning(elwoodSessionId));
+    return undefined;
   };
   return { watcher, duringDelivery, flushPendingWarnings, finishSafely, seedResume };
 }

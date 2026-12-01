@@ -14,6 +14,7 @@ import type {
   ImageCopyRemovalFailedWarning,
 } from "../../core/warnings/images.ts";
 import type {
+  CodexResumeModelReadFailedWarning,
   CodexRolloutLocatorUnavailableWarning,
   CodexRolloutLocatorWriteFailedWarning,
 } from "../../core/warnings/lifecycle.ts";
@@ -146,5 +147,20 @@ export function codexRolloutLocatorUnavailableWarning(
     severity: "warning",
     message: "Elwood could not verify the saved Codex transcript location.",
     raw: "codex_rollout_locator_unavailable",
+  };
+}
+
+/** The optional recorded model failed to read while forward observation remains valid. */
+export function codexResumeModelReadFailedWarning(
+  elwoodSessionId: string,
+): CodexResumeModelReadFailedWarning {
+  return {
+    elwoodSessionId,
+    agent: "codex",
+    source: "lifecycle",
+    code: "codex_resume_model_read_failed",
+    severity: "warning",
+    message: "Elwood could not read the recorded Codex model.",
+    raw: "codex_resume_model_read_failed",
   };
 }

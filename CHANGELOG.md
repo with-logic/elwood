@@ -12,6 +12,12 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A Codex resume with `reasoningEffort` keeps the recorded thread model
+  when Elwood can verify it from the rollout. Codex 0.172 otherwise uses
+  the configured default model when Elwood forwards that override. An
+  explicit model in `configOverrides` still wins. A failed rollout tail
+  read emits `codex_resume_model_read_failed` and forward observation continues.
+
 - A `resize` while Claude's auto-mode setup offer shows no longer flips the session
   from `blocked` to `ready`, sends Elwood's Esc into an offer the human has taken, or
   ends Elwood's own decline of it. A resize that takes rows away cut the offer short in

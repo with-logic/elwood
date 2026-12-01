@@ -52,6 +52,7 @@ export function buildCodexShellCommand(
   bridgeScriptPath: string,
   options: StartCodexOptions,
   capabilities: CodexCliCapabilities = { supportsHookTrustBypass: true },
+  resumeModel?: string,
 ): string {
   const parts = ["exec", "codex"];
   const launch = codexLaunchArguments({
@@ -67,6 +68,11 @@ export function buildCodexShellCommand(
   // caller may override (or disable) the bridge hooks, which PRD §4.4 permits.
   for (const override of hookOverrides(bridgeScriptPath, options))
     parts.push("-c", shellQuote(override));
+  // A verified resume model only fills in when the caller did not choose a model.
+  if (resumeModel !== undefined) {
+    const model = JSON.stringify(resumeModel).replaceAll("\u007f", "\\u007f");
+    parts.push("-c", shellQuote(`model=${model}`));
+  }
   for (const override of options.configOverrides ?? []) parts.push("-c", shellQuote(override));
   // Reasoning effort is applied AFTER caller overrides so it wins over a hand-rolled
   // `model_reasoning_effort` duplicate; readiness reads the effort in this order

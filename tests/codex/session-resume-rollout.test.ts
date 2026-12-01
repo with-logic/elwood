@@ -96,3 +96,52 @@ test("C-STATE-15 an unusable locator falls back to authenticated hook discovery"
     await session.teardown();
   }
 });
+
+test("C-CODEX-21 a resume effort keeps the latest verified thread model as a fallback", async () => {
+  const { rollout, ...resume } = await saveRollout();
+  appendFileSync(rollout, line({ type: "turn_context", payload: { model: "gpt-older" } }));
+  appendFileSync(rollout, line({ type: "turn_context", payload: { model: "gpt-thread" } }));
+  const session = await resumeCodex({
+    ...resume,
+    reasoningEffort: "high",
+    configOverrides: ['model="gpt-explicit"'],
+  });
+  try {
+    const launch = ptys[1]!.options.args.join(" ");
+    expect(launch).toContain(`-c 'model="gpt-thread"' -c 'model="gpt-explicit"'`);
+    expect(launch).not.toContain("gpt-older");
+  } finally {
+    await session.teardown();
+  }
+});
+
+test("C-CODEX-21 a bare resume leaves the CLI's model selection alone", async () => {
+  const { rollout, ...resume } = await saveRollout();
+  appendFileSync(rollout, line({ type: "turn_context", payload: { model: "gpt-thread" } }));
+  const session = await resumeCodex(resume);
+  try {
+    expect(ptys[1]!.options.args.join(" ")).not.toContain('model="gpt-thread"');
+  } finally {
+    await session.teardown();
+  }
+});
+
+test.each([
+  ["no context", []],
+  ["an invalid model ID", [{ type: "turn_context", payload: { model: " " } }]],
+] as const)("C-CODEX-21 a resume effort without model evidence forwards only the effort with %s", async (_, records) => {
+  const { rollout, ...resume } = await saveRollout();
+  for (const record of records) appendFileSync(rollout, line(record));
+  const session = await resumeCodex({ ...resume, reasoningEffort: "high" });
+  const warnings: string[] = [];
+  session.on("warning", ({ code }) => warnings.push(code));
+  try {
+    const launch = ptys[1]!.options.args.join(" ");
+    expect(launch).toContain('model_reasoning_effort="high"');
+    expect(launch).not.toContain("model=");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(warnings).toEqual([]);
+  } finally {
+    await session.teardown();
+  }
+});
