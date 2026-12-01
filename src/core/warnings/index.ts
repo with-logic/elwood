@@ -1,11 +1,9 @@
-/**
- * Live-only adapter warnings carry diagnostic fields rather than prompts or transcript content
- * (PRD §5.7, §8.2). Error codes are allowlisted except the system-controlled raw fs errno
- * `transcript_read_error.lastErrorCode`. Warnings are emitted once and never persisted.
- */
+/** Live-only, nonpersistent warnings with no prompt or transcript content (PRD §5.7, §8.2).
+ * Error codes are allowlisted except the system fs errno in `transcript_read_error.lastErrorCode`. */
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import type { StartupPromptLabelFor } from "../startup/automation.ts";
 import type { LoginExpiredWarning, LoginExpiringWarning } from "./auth.ts";
+import type { DeliveryObserverFailedWarning } from "./delivery.ts";
 import type { DialogObserverFailedWarning } from "./dialogs.ts";
 import type { ImageCopyRemovalFailedWarning } from "./images.ts";
 import type * as lifecycle from "./lifecycle.ts";
@@ -28,6 +26,7 @@ export type ElwoodWarningEvent =
   | QuestionAutomationDisabledWarning
   | QuestionObserverFailedWarning
   | DialogObserverFailedWarning
+  | DeliveryObserverFailedWarning
   | LoginExpiringWarning
   | transcript.TranscriptListenerErrorWarning
   | transcript.ClaudePromptListenerErrorWarning

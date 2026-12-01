@@ -2,8 +2,10 @@
 import { expect, onTestFinished, test } from "vitest";
 import { normalizeClaudePastedPayload } from "../../src/claude/input-text.ts";
 import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
+import { DeliveryReceipt, unconfirmed } from "../../src/core/delivery/receipt.ts";
+import type { ElwoodDeliveryOutcome } from "../../src/core/delivery/types.ts";
 import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
-import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
+import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions/index.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
 import { claudePasteEnvelope } from "../fixtures/claude-paste.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
@@ -24,14 +26,19 @@ function runningTurn(normalize = normalizeCodexPastedPayload) {
     closing.abort();
     terminal.dispose();
   });
-  const write = async (text: string, kind: SubmitKind, sendId?: string) => {
+  const write = async (
+    text: string,
+    kind: SubmitKind,
+    sendId?: string,
+    receipt?: DeliveryReceipt,
+  ) => {
     const scope = guard.observePaste?.(text, undefined);
     const dispatch = (data: string) => {
       const send = () => input.automated.sendInput(data);
       return scope ? scope(data, send) : send();
     };
     await dispatch(`\x1b[200~${text}\x1b[201~`);
-    if (sendId !== undefined) prompts.captureCaller(text, { sendId }, undefined, kind)(text);
+    if (sendId !== undefined) prompts.captureCaller({ text, sendId, kind, receipt })(text);
     await dispatch("\r");
   };
   const hook = (nativePrompt: string, turnId = "running") =>
@@ -45,6 +52,7 @@ function runningTurn(normalize = normalizeCodexPastedPayload) {
   const replay = (turnId: string, nativePrompt: string) =>
     prompts.observeNativeSubmit({ turnId, nativePrompt, replayed: true });
   return {
+    prompts,
     write,
     writes,
     hook,
@@ -99,13 +107,18 @@ test("C-API-71 Claude leaves a pending ordinary send during an unrelated reused 
   expect(claudeHook("note", "new-turn")).toHaveProperty("sendId", "caller");
 });
 
-test("C-API-71 a visible replay cannot claim the ID of a later send with the same text", async () => {
+test("C-API-71 C-API-73 a visible replay cannot claim the ID of a later send with the same text", async () => {
   const { write, claudeHook } = runningTurn();
   await write("note", "message", "original");
   expect(claudeHook("note")).toBeUndefined();
-  await write(" note ", "message", "same-text");
+  const published: ElwoodDeliveryOutcome[] = [];
+  const receipt = new DeliveryReceipt((outcome) => published.push(outcome));
+  await write(" note ", "message", "same-text", receipt);
+  await receipt.publishAfter(Promise.resolve());
   // With unavailable transcript correlation, the new-ID replay arrives as a visible hook.
   expect(claudeHook("note", "replay-under-a-new-id")).toBeUndefined();
+  await Promise.resolve();
+  expect(published).toEqual([unconfirmed("unattributed")]);
   await write("different", "guidance", "fresh");
   expect(claudeHook("different", "new-turn")).toHaveProperty("sendId", "fresh");
 });
@@ -155,10 +168,12 @@ test("C-API-71 a replay records its turn ID without claiming an identical newer 
   expect(claudeHook("note", "new-turn")).toHaveProperty("sendId", "caller");
 });
 
-test("C-API-71 a replay with an overlong ID leaves tracking available", async () => {
-  const { write, hook, replay } = runningTurn();
+test("C-API-71 a replay with an overlong ID cannot take ownership", async () => {
+  const { prompts, write, hook, replay } = runningTurn();
   await write("note", "guidance", "caller");
-  expect(replay("x".repeat(129), "note")).toBeUndefined();
+  const invalidId = "x".repeat(129);
+  expect(replay(invalidId, "note")).toBeUndefined();
+  prompts.transferGuidanceTurn("running", invalidId);
   expect(hook("note")).toHaveProperty("sendId", "caller");
 });
 

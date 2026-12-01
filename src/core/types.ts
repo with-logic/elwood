@@ -13,6 +13,7 @@ import type {
 } from "../claude/hooks/index.ts";
 import type { CodexHookEventName } from "../codex/hooks/names.ts";
 import type { ElwoodActivityEvent } from "./activity/index.ts";
+import type { ElwoodDeliveryEvent } from "./delivery/types.ts";
 import type { ElwoodDialogEvent } from "./dialogs/types.ts";
 import type { ElwoodLoopEvent } from "./loops/types.ts";
 import type { ElwoodQuestionEvent } from "./questions/types.ts";
@@ -147,6 +148,7 @@ export type ElwoodCommonEventMap = {
   readonly loop: ElwoodLoopEvent;
   readonly question: ElwoodQuestionEvent;
   readonly hookError: HookErrorEvent;
+  readonly delivery: ElwoodDeliveryEvent;
 };
 
 export type ElwoodCommonEventName = keyof ElwoodCommonEventMap;

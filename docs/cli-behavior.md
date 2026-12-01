@@ -2465,6 +2465,21 @@ of `auto-mode-sends-claude.e2e.ts` and in 2 of 2 probe runs at load 20–47. C-E
 the same way; on this machine its session starts in auto mode without asking for it. With the
 evidence kept, the same e2e passed 5 of 5 times at load 9–17.
 
+### A low-level send's submit hook follows its resolution (2026-11-26)
+
+A low-level `sendMessage` resolves once its Enter is written. Each CLI's `UserPromptSubmit`
+for that paste then arrives within about a second. This is the hook that delivers the send's
+`delivery` receipt (C-API-73). `tests/e2e/delivery-receipt.e2e.ts` uses a bogus model, which
+fires the hook without using quota. In three runs at load 26–36, the hook arrived this long
+after the send resolved:
+
+- Claude 2.1.332: 93–253 ms.
+- Codex 0.171.0: 671–998 ms.
+
+The receipt followed in the same millisecond each time. That leaves the 15 s receipt timeout
+more than ten times the slowest delay observed. Caller input with `sendKeys` before a later
+send left that send untracked on both CLIs, as specified.
+
 ## Hook bridge request FIN and delayed decisions
 
 The generated bridge child calls `client.end(request)` after connecting. That FIN

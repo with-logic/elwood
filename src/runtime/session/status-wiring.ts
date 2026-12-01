@@ -17,6 +17,7 @@ import {
 import type { CompactEmitter } from "../../core/compact.ts";
 import { runEach } from "../../core/contained.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
+import type { ElwoodDeliveryEvent } from "../../core/delivery/types.ts";
 import type { QuestionObservationEmitter } from "../../core/questions/observers.ts";
 import type { TurnBoundaryHook } from "../../core/simple/turn-types.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
@@ -32,6 +33,7 @@ export type SessionStatusEmitter = CompactEmitter &
   QuestionObservationEmitter & {
     emit(event: "status", payload: StatusEvent): void;
     emit(event: "activity", payload: ElwoodActivityEvent): void;
+    emit(event: "delivery", payload: ElwoodDeliveryEvent, containRejections: true): void;
     on(event: "activity", handler: (event: ElwoodActivityEvent) => void): Unsubscribe;
     on(event: "hook", handler: (event: TurnBoundaryHook) => void): Unsubscribe;
     on(event: "terminal:exit", handler: () => void): Unsubscribe;

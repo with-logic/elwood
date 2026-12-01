@@ -4,7 +4,8 @@
  * screening, Claude fires it again under a new prompt ID as it runs the message as its own turn.
  * A queued message stays pending until that second hook claims it or the transcript shows its
  * delivery: a `remove` queue operation inside the turn, or a `queued` user record as a new turn,
- * which Claude writes only after the second hook. Entries are prompt text digests.
+ * which Claude writes only after the second hook. Each entry stores the text digest and the
+ * native turn ID from the first screening hook.
  */
 import { isRecord } from "../../core/predicates.ts";
 import { textDigest } from "./prompt-keys.ts";
@@ -14,14 +15,14 @@ import { userPromptRecord } from "./user-record.ts";
 const maxQueuedPrompts = 64;
 
 export class ClaudeQueuedPrompts {
-  private readonly pending: string[] = [];
+  private readonly pending: { readonly digest: string; readonly originTurnId: string }[] = [];
 
   get isEmpty(): boolean {
     return this.pending.length === 0;
   }
 
-  queued(digest: string): void {
-    this.pending.push(digest);
+  queued(digest: string, originTurnId: string): void {
+    this.pending.push({ digest, originTurnId });
     if (this.pending.length > maxQueuedPrompts) this.pending.shift();
   }
 
@@ -31,17 +32,19 @@ export class ClaudeQueuedPrompts {
       item["type"] === "queue-operation"
         ? item["operation"] === "remove" && item["content"]
         : item["promptSource"] === "queued" && userPromptRecord(item)?.text;
-    if (typeof delivered === "string") this.claim(textDigest(delivered));
+    if (typeof delivered === "string") this.claimOriginTurnId(textDigest(delivered));
   }
 
   clear(): void {
     this.pending.length = 0;
   }
 
-  /** Whether a message with this text digest is pending, which this claims. */
-  claim(digest: string): boolean {
-    const index = this.pending.indexOf(digest);
-    if (index >= 0) this.pending.splice(index, 1);
-    return index >= 0;
+  /** Claim one queued message and return the turn ID its hook first used. */
+  claimOriginTurnId(digest: string): string | undefined {
+    const index = this.pending.findIndex((entry) => entry.digest === digest);
+    const matched = this.pending[index];
+    if (matched === undefined) return undefined;
+    this.pending.splice(index, 1);
+    return matched.originTurnId;
   }
 }

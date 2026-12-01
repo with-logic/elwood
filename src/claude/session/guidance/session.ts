@@ -13,6 +13,7 @@ import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
+import { claudePromptStopBoundary } from "../prompt-activity.ts";
 import { ClaudeTurnEndSession } from "../turn-end-hold.ts";
 import {
   type ClaudeGuidanceLedger,
@@ -43,6 +44,7 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
+  readonly suspendGuidanceTurn = claudePromptStopBoundary(this.promptSubmissions);
 
   /**
    * Built on first use, because the base constructor wires callbacks into methods this class

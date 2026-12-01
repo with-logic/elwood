@@ -1,15 +1,42 @@
-/** Bound native turn IDs and retired Claude prompt evidence (PRD §5.4, C-API-70/C-API-71). */
+/** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
 import { createHash } from "node:crypto";
 
 const maxNativeTurnIds = 1_024;
 const maxNativeTurnIdCodeUnits = 128;
 const maxRetiredPrompts = 64;
 
-type TurnIdRecordResult = "new" | "live" | "replay" | "untrackable" | undefined;
+type ObservedTurn = "new" | "live" | "replay";
+export const reusedTurnId: Readonly<Record<ObservedTurn, boolean>> = {
+  new: false,
+  live: true,
+  replay: true,
+};
+type TurnIdRecordResult = ObservedTurn | "untrackable" | undefined;
 
 export class PromptSubmissionHistory {
   private readonly turnIds = new Map<string, "live" | "replay">();
   private readonly retiredPromptDigests = new Set<string>();
+  private activeTurnId: string | undefined;
+
+  get runningTurnId(): string | undefined {
+    return this.activeTurnId;
+  }
+
+  endTurn(): void {
+    this.activeTurnId = undefined;
+  }
+
+  /** Only the turn active at the physical Enter can match under a reused ID. */
+  ownsGuidanceTurn(turnId: string, sentDuring: string | undefined): boolean {
+    return turnId === sentDuring && turnId === this.activeTurnId;
+  }
+
+  /** Activates a native ID already observed without a visible submission. */
+  activateRecordedTurn(turnId: string): boolean {
+    if (this.turnIds.get(turnId) !== "replay") return false;
+    this.activeTurnId = turnId;
+    return true;
+  }
 
   /**
    * Records a live ID and reports whether it is new or was seen live or as a replay.
@@ -25,6 +52,7 @@ export class PromptSubmissionHistory {
       if (replayed) this.turnIds.set(turnId, "replay");
     }
     if (replayed) return undefined;
+    if (prior === undefined) this.activeTurnId = turnId;
     this.turnIds.set(turnId, "live");
     // The first visible hook on a replay-only ID cannot retire an ordinary draft.
     return prior ?? "new";
@@ -43,6 +71,7 @@ export class PromptSubmissionHistory {
   }
 
   clear(): void {
+    this.endTurn();
     this.turnIds.clear();
     this.retiredPromptDigests.clear();
   }
