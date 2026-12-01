@@ -18,7 +18,7 @@ import {
 import { type ClaudeTranscriptEvent, LineEmitter } from "./emit.ts";
 import { TranscriptFsGuard } from "./fs-guard.ts";
 import { observeTranscriptBaseline } from "./observe-initial.ts";
-import type { TaskPromptPublisher } from "./task-prompt-origins.ts";
+import type { FinishTaskPromptHook, TaskPromptPublisher } from "./task-prompt-origins.ts";
 import type { UserPromptHookEvidence } from "./user-prompt-types.ts";
 import type { TranscriptNoticeHandlers } from "./watcher-config.ts";
 
@@ -44,8 +44,7 @@ export class ClaudeTranscriptWatcher {
   private readonly pollIntervalMs: number;
   private readonly lines: LineEmitter;
   private readonly drain: DrainContext<TranscriptCursor>;
-  // Test seam: run after each cursor's scan within a poll pass, so a test can drive the
-  // exact race where an earlier cursor's drop is pending when finish() lands mid-pass.
+  // Test seam for finish() arriving between cursor scans with pending drops.
   private afterScanForTests: (() => void) | undefined;
 
   setAfterScanForTests(hook: () => void): void {
@@ -94,7 +93,13 @@ export class ClaudeTranscriptWatcher {
     const canRecover = !(this.finished || this.lines.turns.correlationDisabled);
     return this.lines.userPrompts.observeHook(evidence, canRecover);
   }
-  deferTaskPrompt(path: string, turnId: string, text: string, publish: TaskPromptPublisher) {
+  /** Returns the post-reply callback for a candidate, or undefined if it must publish now. */
+  deferTaskPrompt(
+    path: string,
+    turnId: string,
+    text: string,
+    publish: TaskPromptPublisher,
+  ): FinishTaskPromptHook | undefined {
     if (
       this.finished ||
       !this.cursors.get(path)?.canVerifyTaskPrompt ||
@@ -117,9 +122,7 @@ export class ClaudeTranscriptWatcher {
     this.drops.flushPass(); // bounded drop delivery: one warning per (path, cause) per scan
   }
 
-  // Flush + retire a stopped subagent's transcript (one-shot): drained against the
-  // SHARED terminal budget (not a fresh full one) and a wall-clock slice — bounded,
-  // non-blocking; backlog past the bound drops content-free, then the cursor is gone.
+  // Retire against the shared terminal budget and discard any remaining backlog.
   retire(path: string): void {
     const cursor = this.cursors.get(path);
     if (!cursor || this.finished) return;
@@ -132,8 +135,7 @@ export class ClaudeTranscriptWatcher {
     return this.poll(); // test seam: drive one poll pass synchronously
   }
 
-  // Idle-friendly poll: an async stat gates each cursor (no sync fs work when idle,
-  // §9.2); a bounded sync read runs only on growth. Re-entrancy-guarded.
+  // An async stat gates every bounded synchronous read (§9.2).
   private async poll(): Promise<void> {
     if (this.polling || this.finished) return;
     this.polling = true;
@@ -185,8 +187,7 @@ export class ClaudeTranscriptWatcher {
     this.interval.unref?.();
   }
 
-  // Drain a cursor in bounded chunks against the SHARED per-scan budget (sync work
-  // bounded across ALL cursors); the read is contained, parse/emit run outside it.
+  // Share the read budget across cursors. Parsing and delivery run outside the FS guard.
   private scanCursor(cursor: TranscriptCursor, budget: ChunkBudget): void {
     while (budget.chunks > 0) {
       budget.chunks -= 1;

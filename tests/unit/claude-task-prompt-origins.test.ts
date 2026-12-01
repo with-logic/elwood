@@ -21,17 +21,18 @@ test("C-API-74 only a committed exact match proves harness authorship", () => {
   const origins = new TaskPromptOrigins();
   const publish = vi.fn();
   origins.stage(path, turnId, text, publish)!(false);
-  origins.observe(path, undefined, task);
-  origins.observe(path, turnId, "{}");
-  origins.observe(path, turnId, { ...task, promptId: "wrong" });
-  origins.observe("relative.jsonl", turnId, task);
-  origins.observe("/other.jsonl", turnId, task);
-  origins.observe(path, turnId, { ...task, isMeta: true });
-  origins.observe(path, turnId, { ...task, message: { content: "different text" } });
+  origins.observe(path, turnId, task, false);
+  origins.observe(path, undefined, task, true);
+  origins.observe(path, turnId, "{}", true);
+  origins.observe(path, turnId, { ...task, promptId: "wrong" }, true);
+  origins.observe("relative.jsonl", turnId, task, true);
+  origins.observe("/other.jsonl", turnId, task, true);
+  origins.observe(path, turnId, { ...task, isMeta: true }, true);
+  origins.observe(path, turnId, { ...task, message: { content: "different text" } }, true);
   expect(publish).not.toHaveBeenCalled();
-  origins.observe(path, turnId, task);
+  origins.observe(path, turnId, task, true);
   expect(publish.mock.calls).toEqual([[true]]);
-  origins.observe(path, turnId, { ...task, promptSource: "typed" });
+  origins.observe(path, turnId, { ...task, promptSource: "typed" }, true);
   expect(publish.mock.calls).toEqual([[true]]);
 });
 
@@ -46,7 +47,7 @@ test.each([
   const origins = new TaskPromptOrigins();
   const publish = vi.fn();
   const finish = origins.stage(path, turnId, text, publish)!;
-  origins.observe(path, turnId, { ...task, promptSource: source, origin });
+  origins.observe(path, turnId, { ...task, promptSource: source, origin }, true);
   expect(publish).not.toHaveBeenCalled();
   finish(false);
   expect(publish.mock.calls).toEqual([[false]]);
@@ -73,7 +74,7 @@ test("C-API-74 late data cannot confirm while the deadline callback is still wai
   const publish = vi.fn();
   origins.stage(path, turnId, text, publish)!(false);
   clock.mockReturnValue(1_001);
-  origins.observe(path, turnId, task);
+  origins.observe(path, turnId, task, true);
   expect(publish.mock.calls).toEqual([[false]]);
 });
 
@@ -81,7 +82,7 @@ test.each([true, false])("C-API-74 early confirmation respects blocked=%s", (blo
   const origins = new TaskPromptOrigins();
   const publish = vi.fn();
   const finish = origins.stage(path, turnId, text, publish)!;
-  origins.observe(path, turnId, task);
+  origins.observe(path, turnId, task, true);
   finish(blocked);
   expect(publish.mock.calls).toEqual([[!blocked]]);
 });
@@ -94,7 +95,7 @@ test("C-API-74 repeated prompt identity preserves both ordinary presentations", 
   expect(origins.stage(path, turnId, text, duplicate)).toBeUndefined();
   expect(first.mock.calls).toEqual([[false]]);
   finish(false);
-  origins.observe(path, turnId, task);
+  origins.observe(path, turnId, task, true);
   expect(first.mock.calls).toEqual([[false]]);
   expect(duplicate).not.toHaveBeenCalled();
 });
@@ -108,12 +109,17 @@ test("C-API-74 distinct prompts can be pending under the same native ID", () => 
   origins.stage(path, turnId, text, genuine)!(false);
   origins.stage(path, turnId, lookalike, human)!(false);
   expect(genuine).not.toHaveBeenCalled();
-  origins.observe(path, turnId, {
-    ...nativeUser(turnId, lookalike),
-    promptSource: "typed",
-    origin: { kind: "human" },
-  });
-  origins.observe(path, turnId, task);
+  origins.observe(
+    path,
+    turnId,
+    {
+      ...nativeUser(turnId, lookalike),
+      promptSource: "typed",
+      origin: { kind: "human" },
+    },
+    true,
+  );
+  origins.observe(path, turnId, task, true);
   expect(human.mock.calls).toEqual([[false]]);
   expect(genuine.mock.calls).toEqual([[true]]);
 });
@@ -121,7 +127,7 @@ test("C-API-74 distinct prompts can be pending under the same native ID", () => 
 test("C-API-74 only bounded notification candidates are retained", () => {
   const origins = new TaskPromptOrigins();
   const publish = vi.fn();
-  for (const prompt of ["message", "<task-notification>", text + "Ω".repeat(32_768)]) {
+  for (const prompt of ["message", "<task-notification>"]) {
     expect(origins.stage(path, turnId, prompt, publish)).toBeUndefined();
   }
   expect(origins.stage("relative.jsonl", turnId, text, publish)).toBeUndefined();
@@ -133,6 +139,16 @@ test("C-API-74 only bounded notification candidates are retained", () => {
   expect(publish).not.toHaveBeenCalled();
   origins.flush(path);
   expect(publish).toHaveBeenCalledTimes(64);
+});
+
+test("C-API-74 the candidate limit includes exactly 65,536 UTF-8 bytes", () => {
+  const origins = new TaskPromptOrigins();
+  const publish = vi.fn();
+  const padding = 65_536 - Buffer.byteLength(text);
+  const atLimit = text + "Ω".repeat(Math.floor(padding / 2)) + "x".repeat(padding % 2);
+  expect(Buffer.byteLength(atLimit)).toBe(65_536);
+  expect(origins.stage(path, turnId, atLimit, publish)).toBeTypeOf("function");
+  expect(origins.stage(path, turnId, `${atLimit}x`, publish)).toBeUndefined();
 });
 
 test("C-API-74 reentrant final flush delivers each pending message once", () => {

@@ -31,6 +31,7 @@ type ClaudeHarnessUserMessageActivity = {
   readonly source: "hook";
   readonly hookEventName: "UserPromptSubmit";
   readonly text: string;
+  readonly turnId: string;
   readonly sendId?: never;
   readonly promptProvenance: HarnessProvenance;
   readonly nativePrompt?: never;
@@ -95,6 +96,7 @@ export function claudeApiUserActivity(
 export function claudeHarnessUserActivity(
   elwoodSessionId: string,
   event: ClaudeHookEventFor<"UserPromptSubmit">,
+  turnId: string,
 ): ReturnType<typeof hookActivityBase> & ClaudeHarnessUserMessageActivity {
   return {
     ...hookActivityBase("claude", elwoodSessionId, event),
@@ -104,6 +106,7 @@ export function claudeHarnessUserActivity(
     hookEventName: "UserPromptSubmit",
     label: "user",
     text: event.prompt,
+    turnId,
     promptProvenance: { origin: "harness" },
   };
 }

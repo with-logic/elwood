@@ -15,8 +15,7 @@ type Pending = {
   readonly text: string;
   readonly publish: TaskPromptPublisher;
   nativeOrigin?: boolean;
-  deadline?: number;
-  timer?: NodeJS.Timeout;
+  confirmation?: { readonly deadline: number; readonly timer: NodeJS.Timeout };
 };
 
 export class TaskPromptOrigins {
@@ -50,13 +49,15 @@ export class TaskPromptOrigins {
         return;
       }
       // Claude commits a submission after the hook reply, which may wait on the host.
-      candidate.deadline = performance.now() + confirmationMs;
-      candidate.timer = setTimeout(() => this.deliver(candidate, false), confirmationMs);
-      candidate.timer.unref();
+      candidate.confirmation = {
+        deadline: performance.now() + confirmationMs,
+        timer: setTimeout(() => this.deliver(candidate, false), confirmationMs),
+      };
+      candidate.confirmation.timer.unref();
     };
   }
 
-  observe(path: string, turnId: string | undefined, item: unknown, hasTaskProof = true): void {
+  observe(path: string, turnId: string | undefined, item: unknown, hasTaskProof: boolean): void {
     if (
       !hasTaskProof ||
       this.pending.size === 0 ||
@@ -74,8 +75,9 @@ export class TaskPromptOrigins {
       item["promptSource"] === "system" &&
       isRecord(origin) &&
       origin["kind"] === "task-notification";
-    if (candidate.deadline === undefined) candidate.nativeOrigin ??= fromHarness;
-    else this.deliver(candidate, fromHarness && performance.now() < candidate.deadline);
+    if (candidate.confirmation === undefined) candidate.nativeOrigin ??= fromHarness;
+    else
+      this.deliver(candidate, fromHarness && performance.now() < candidate.confirmation.deadline);
   }
 
   /** Flush unmatched hooks at a rewind, retirement, or terminal exit. */
@@ -86,15 +88,16 @@ export class TaskPromptOrigins {
   }
 
   private find(path: string, turnId: string, text: string): Pending | undefined {
-    return [...this.pending].find(
-      (candidate) =>
-        candidate.path === path && candidate.turnId === turnId && candidate.text === text,
-    );
+    for (const candidate of this.pending) {
+      if (candidate.path === path && candidate.turnId === turnId && candidate.text === text)
+        return candidate;
+    }
+    return undefined;
   }
 
   private deliver(candidate: Pending, fromHarness: boolean): void {
     if (!this.pending.delete(candidate)) return;
-    clearTimeout(candidate.timer);
+    clearTimeout(candidate.confirmation?.timer);
     candidate.publish(fromHarness);
   }
 }

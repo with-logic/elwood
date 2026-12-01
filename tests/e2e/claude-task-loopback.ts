@@ -2,7 +2,7 @@
 import { createServer } from "node:http";
 import { isRecord } from "../../src/core/predicates.ts";
 
-export const taskPrompt = "Elwood native background attribution fixture";
+export const backgroundTaskRequest = "Elwood native background attribution fixture";
 const taskOutput = "ELWOOD_NATIVE_BACKGROUND_COMPLETE";
 
 export function fixtureTaskGateway() {
@@ -35,7 +35,7 @@ export function fixtureTaskGateway() {
     const useBash =
       body["stream"] === true &&
       !submittedTool &&
-      JSON.stringify(body["messages"])?.includes(taskPrompt) === true &&
+      JSON.stringify(body["messages"])?.includes(backgroundTaskRequest) === true &&
       Array.isArray(tools) &&
       tools.some((tool: unknown) => isRecord(tool) && tool["name"] === "Bash");
     submittedTool ||= useBash;

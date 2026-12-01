@@ -9,6 +9,7 @@ import type { PromptSubmissions } from "../../runtime/session/prompt-submissions
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
+import type { FinishTaskPromptHook } from "../transcript/task-prompt-origins.ts";
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(
@@ -75,26 +76,45 @@ export async function withClaudeStopBoundary<T>(
   }
 }
 
-/** An unassociated plain native prompt can gain exact transcript authorship. */
+type UnassociatedPrompt = Extract<ElwoodActivityEvent, { readonly kind: "user_message" }> & {
+  readonly turnId: string;
+  readonly promptProvenance?: never;
+};
+
+function canDeferTaskPrompt(activity: ElwoodActivityEvent): activity is UnassociatedPrompt {
+  return (
+    activity.kind === "user_message" &&
+    activity.turnId !== undefined &&
+    activity.promptProvenance === undefined
+  );
+}
+
+/**
+ * Publishes an ordinary message immediately and returns undefined, or returns a callback.
+ * The caller runs that callback after replying to the hook and passes its blocked outcome.
+ * Only an unblocked reply can begin the transcript confirmation wait.
+ */
 export function publishClaudeHookActivity(
   event: ClaudeHookEvent,
   activity: ElwoodActivityEvent,
   watcher: Pick<ClaudeTranscriptWatcher, "deferTaskPrompt">,
   publish: (message: ElwoodActivityEvent) => void,
-) {
+): FinishTaskPromptHook | undefined {
   const path = event.transcript_path;
   if (
     event.hook_event_name !== "UserPromptSubmit" ||
     path === undefined ||
-    activity.kind !== "user_message" ||
-    activity.turnId === undefined ||
-    activity.promptProvenance !== undefined
+    !canDeferTaskPrompt(activity)
   ) {
     publish(activity);
     return undefined;
   }
   const deferred = watcher.deferTaskPrompt(path, activity.turnId, activity.text, (fromHarness) =>
-    publish(fromHarness ? claudeHarnessUserActivity(activity.elwoodSessionId, event) : activity),
+    publish(
+      fromHarness
+        ? claudeHarnessUserActivity(activity.elwoodSessionId, event, activity.turnId)
+        : activity,
+    ),
   );
   if (deferred === undefined) publish(activity);
   return deferred;
