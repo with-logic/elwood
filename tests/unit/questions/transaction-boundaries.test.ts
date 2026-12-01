@@ -60,7 +60,10 @@ test.each([
     timeoutMs: 1000,
     signal: host.signal,
   });
-  const failed = expect(pending).rejects.toMatchObject({ code: "question_answer_failed" });
+  const failed = expect(pending).rejects.toMatchObject({
+    code: "question_answer_failed",
+    details: { category: "aborted", state: "staged" },
+  });
   await vi.advanceTimersByTimeAsync(0);
   expect(firstWrite).toBe(true);
   if (reason === "revoke") h.transaction.revoke();

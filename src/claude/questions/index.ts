@@ -81,7 +81,8 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       return false;
     const previous = this.registry.find(nativeKey);
     this.candidates.set(nativeKey, createCandidate(nativeKey, questions, this.lastNativeQuestions));
-    if (previous) this.notifications.capture(() => this.registry.close(previous.id, "unavailable"));
+    if (previous)
+      this.notifications.capture(() => this.registry.closeForElwood(previous.id, "unavailable"));
     return true;
   }
   /** A caller resolved the hook; retain native correlation but withdraw automation authority. */
@@ -188,12 +189,12 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     const bound = bindClaudeQuestionAnswers(request, answers);
     const expected = claudeExpectedAnswers(bound);
     // Elwood owns the questionnaire from its first guarded write.
+    const own = () => {
+      candidate.expectedAnswers = expected;
+    };
     return driveClaudeQuestions(request, bound, {
       ...io,
-      write: (input, matches) =>
-        io.write(input, matches, () => {
-          candidate.expectedAnswers = expected;
-        }),
+      write: (input, matches, _, effect) => io.write(input, matches, own, effect),
     });
   }
 }

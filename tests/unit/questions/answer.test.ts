@@ -14,7 +14,7 @@ describe("Claude native answers", () => {
     const otherCursor = frame(
       fixture("features-both").text.replace("❯ 2.", "  2.").replace("  3. [ ]", "❯ 3. [ ]"),
     );
-    const { io, writes } = ioFor(fixture("questions"), [
+    const { io, writes, submits } = ioFor(fixture("questions"), [
       fixture("color-blue-highlight"),
       fixture("features-initial"),
       logging,
@@ -27,6 +27,8 @@ describe("Claude native answers", () => {
     ]);
     await answerClaudeQuestions(request, [{ optionIndexes: [1] }, { optionIndexes: [0, 1] }], io);
     expect(writes).toEqual(["\x1b[B", "\r", " ", "\x1b[B", " ", "\x1b[B", "\x1b[B", "\r", "\r"]);
+    // C-QUESTION-02: only the review's Enter submits the grouped answer.
+    expect(submits).toEqual([8]);
   });
   test("pastes multiline Other before a single submitting Enter", async () => {
     const request = registry().publish("note", "blocking", [
@@ -45,7 +47,7 @@ describe("Claude native answers", () => {
         .text.replace("❯ 1.", "  1.")
         .replace("  2. Detailed", "❯ 2. Detailed"),
     );
-    const { io, writes } = ioFor(fixture("freeform-questions"), [
+    const { io, writes, submits } = ioFor(fixture("freeform-questions"), [
       second,
       nativeSnapshot("freeform-other-highlight-native"),
       nativeSnapshot("freeform-other-typed-native"),
@@ -62,6 +64,8 @@ describe("Claude native answers", () => {
       "\x1b[200~ELWOOD_NOTE_LINE1\nELWOOD_NOTE_LINE2\x1b[201~",
       "\r",
     ]);
+    // Without a Submit tab, the question's own Enter submits.
+    expect(submits).toEqual([3]);
   });
   test("refuses human-navigated unsupported initial stages", async () => {
     const request = registry().publish("native", "blocking", definitions)!;

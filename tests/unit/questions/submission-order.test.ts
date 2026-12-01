@@ -101,7 +101,10 @@ test("abort after final Enter retires API authority until the later native answe
   });
   expect(result.outcome).toMatchObject({
     kind: "failed",
-    error: { code: "question_answer_failed" },
+    error: {
+      code: "question_answer_failed",
+      details: { category: "aborted", state: "submitted" },
+    },
   });
   expect(result.inputWriteCount).toBe(result.expectedInputWriteCount);
   expect(result.requestsAtFinalRender).toEqual([result.request]);
@@ -128,7 +131,10 @@ test.each([
   const result = await submit({ acknowledgementOrder: "composer-first", failure });
   expect(result.outcome).toMatchObject({
     kind: "failed",
-    error: { code: "question_answer_failed", details: { category: "adapter" } },
+    error: {
+      code: "question_answer_failed",
+      details: { category: "adapter", state: failure === "first-render" ? "staged" : "submitted" },
+    },
   });
   expect(result.renderFailures).toHaveLength(1);
   expect(result.renderFailures[0]).toBe(result.injectedRenderFailure);
@@ -140,7 +146,10 @@ test("an early input failure reaches the answer operation as terminal_write", as
   const result = await submit({ acknowledgementOrder: "composer-first", failure: "input" });
   expect(result.outcome).toMatchObject({
     kind: "failed",
-    error: { code: "question_answer_failed", details: { category: "terminal_write" } },
+    error: {
+      code: "question_answer_failed",
+      details: { category: "terminal_write", state: "staged" },
+    },
   });
   expect(result.inputWriteCount).toBe(1);
 });
@@ -150,7 +159,10 @@ test("C-QUESTION-03 a mismatched completion during final dispatch fails the answ
   const result = await submit({ acknowledgementOrder: "hook-first", reported });
   expect(result.outcome).toMatchObject({
     kind: "failed",
-    error: { code: "question_answer_failed" },
+    error: {
+      code: "question_answer_failed",
+      details: { category: "native_acceptance", state: "submitted" },
+    },
   });
   expect(result.inputWriteCount).toBe(result.expectedInputWriteCount);
   expect(result.observed.filter((event) => event.phase === "closed")).toEqual([

@@ -24,7 +24,7 @@ import {
   claudeNoticeProof,
   expectedPaintEvidence,
 } from "./questions/claude-notice.ts";
-import { claudeQuestionRounds } from "./questions/claude-round.ts";
+import { type ClaudeRoundClosure, claudeQuestionRounds } from "./questions/claude-round.ts";
 import { type ClaudeRoundKind, claudeRoundsByKind } from "./questions/claude-round-kinds.ts";
 import { claudeQuestionBinary, nativeClaudeQuestionSandbox } from "./questions/claude-sandbox.ts";
 import { assertQuestionAnswerPrivacy } from "./questions/proof-files.ts";
@@ -56,8 +56,8 @@ proofTest(
   { rounds: ["grouped", "text", "long-text", "checkbox"], pane: { cols: 140, blankCells: true } },
 );
 // A named session's questionnaire closing rule replaces the notice row, so no blank cells stay.
-proofTest("C-E2E-18 a named native Claude session accepts a checkbox a person began natively", {
-  rounds: ["prechecked-checkbox"],
+proofTest("C-E2E-18 a named Claude session finishes answers a person began or Elwood stopped", {
+  rounds: ["prechecked-checkbox", "stopped"],
   pane: { cols: 140, blankCells: false },
   name: claudeQuestionSessionName,
 });
@@ -80,7 +80,7 @@ async function proveClaudeQuestions(
   const answerMarker = randomUUID();
   const texts = claudeProofTexts(answerMarker);
   const privateAnswers = [answerMarker, texts.note, texts.summary, texts.link];
-  const answeredIds: string[] = [];
+  const closures: ClaudeRoundClosure[] = [];
   const raisedScreens: string[] = [];
   let notices: ClaudeNoticeProof | undefined;
   let sandbox: Awaited<ReturnType<typeof nativeClaudeQuestionSandbox>> | undefined;
@@ -137,11 +137,12 @@ async function proveClaudeQuestions(
     const round = claudeQuestionRounds(active, events, t);
     const live = await lifecycle.start(active);
     await live.waitForStatus((status) => status === "ready", claudeReadyTimeoutMs);
-    const rounds = claudeRoundsByKind(round, texts, { press: sandbox.press, screen });
+    const { press, beforeWrite } = sandbox;
+    const rounds = claudeRoundsByKind(round, texts, { press, screen, beforeWrite });
     // Rounds share the question waiter, the hook answer and the final-reply buffer: each settles first.
     for (const kind of kinds) {
       if (pane.cols === 140) await proof.post();
-      answeredIds.push(await rounds[kind]());
+      closures.push(await rounds[kind]());
     }
     t.signal.throwIfAborted();
     t.assert.deepStrictEqual(proof.evidence(), expectedPaintEvidence(pane, kinds));
@@ -155,7 +156,7 @@ async function proveClaudeQuestions(
       events
         .filter((event) => event.phase === "closed")
         .map((event) => ({ id: event.request.id, reason: event.reason })),
-      answeredIds.map((id) => ({ id, reason: "answered" })),
+      closures,
     );
     t.assert.deepStrictEqual(
       normalized.map((event) => event.question),

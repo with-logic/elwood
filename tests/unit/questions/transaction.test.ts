@@ -30,7 +30,12 @@ describe("answer lane", () => {
       });
       await h.terminal.writeOutput("question");
       const pending = h.transaction.run(h.adapter, h.request.id, h.answers, { timeoutMs: 40 });
-      const rejected = expect(pending).rejects.toMatchObject({ code: "question_answer_failed" });
+      // A native cancel is the CLI's close; every other cause stops the attempt first.
+      const category = reason === "cancelled" ? "native_acceptance" : "aborted";
+      const rejected = expect(pending).rejects.toMatchObject({
+        code: "question_answer_failed",
+        details: { category, state: "untouched" },
+      });
       if (reason === "caller") await h.input.caller.sendInput("x");
       if (reason === "revoke") h.transaction.revoke();
       if (reason === "closing") h.closing.abort();

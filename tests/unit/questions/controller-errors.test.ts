@@ -4,6 +4,33 @@ import { disposeTerminals, controllerHarness as setup } from "./controller-helpe
 import { definitions } from "./helpers.ts";
 
 afterEach(disposeTerminals);
+test.each([
+  "revoke",
+  "closing",
+] as const)("C-QUESTION-02 %s, as interruption and shutdown use, stops a live answer as aborted", async (cause) => {
+  const closing = new AbortController();
+  const h = setup({ closing });
+  const entered = Promise.withResolvers<void>();
+  h.questions.configure(() => ({
+    ...h.adapter,
+    answer: async (_request, _answers, io) => {
+      entered.resolve();
+      await io.wait(() => false);
+    },
+  }));
+  const request = h.questions.registry.publish("one", "blocking", definitions.slice(0, 1))!;
+  await h.terminal.writeOutput("native question");
+  const pending = h.questions.answer(request.id, [
+    { questionId: request.questions[0]!.id, optionIds: [request.questions[0]!.options[0]!.id] },
+  ]);
+  await entered.promise;
+  if (cause === "revoke") h.questions.revoke();
+  else closing.abort();
+  await expect(pending).rejects.toHaveProperty("details", {
+    category: "aborted",
+    state: "untouched",
+  });
+});
 test("accepted requests hold ordinary input until the asynchronous adapter finishes", async () => {
   const h = setup();
   const entered = Promise.withResolvers<void>();

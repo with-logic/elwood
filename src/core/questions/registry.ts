@@ -19,11 +19,14 @@ type Entry = {
   readonly signature: string;
   readonly request: ElwoodQuestionRequest;
 };
+type CloseObserver = (requestId: string, reason: QuestionCloseReason, byElwood: boolean) => void;
 export class QuestionRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly byNativeKey = new Map<string, Entry>();
+  private readonly writeStarted = new WeakSet<ElwoodQuestionRequest>();
   private readonly publishingNativeKeys = new Set<string>();
   private readonly dispatch: QuestionDispatch;
+  private readonly closeObservers = new Set<CloseObserver>();
   private stopped = false;
   readonly agent: ElwoodAgentKind;
   private readonly elwoodSessionId: string;
@@ -32,7 +35,6 @@ export class QuestionRegistry {
     this.elwoodSessionId = elwoodSessionId;
     this.dispatch = new QuestionDispatch(emitter);
   }
-  /** Includes retired requests until their native ownership is released. */
   hasPending(): boolean {
     return this.entries.size > 0;
   }
@@ -49,9 +51,15 @@ export class QuestionRegistry {
   find(nativeKey: string): ElwoodQuestionRequest | undefined {
     return this.byNativeKey.get(nativeKey)?.request;
   }
-  /** A retired request keeps its native reservation without answer authority. */
   isRetired(nativeKey: string): boolean {
     return this.byNativeKey.get(nativeKey)?.answerable === false;
+  }
+  hasStartedWrite(nativeKey: string): boolean {
+    const request = this.find(nativeKey);
+    return request !== undefined && this.writeStarted.has(request);
+  }
+  recordWriteStart(request: ElwoodQuestionRequest): void {
+    this.writeStarted.add(request);
   }
   keyFor(requestId: string): string | undefined {
     return this.entries.get(requestId)?.nativeKey;
@@ -120,7 +128,7 @@ export class QuestionRegistry {
     this.entries.set(request.id, entry);
     this.byNativeKey.set(nativeKey, entry);
     try {
-      this.emit(
+      this.dispatch.emit(
         eventWithAgent(request, { elwoodSessionId: this.elwoodSessionId, phase: "raised" }),
       );
     } catch (error) {
@@ -135,21 +143,27 @@ export class QuestionRegistry {
     const entry = this.entries.get(requestId);
     if (!entry?.answerable) return;
     entry.answerable = false;
-    this.emit(
-      eventWithAgent(entry.request, {
-        elwoodSessionId: this.elwoodSessionId,
-        phase: "closed",
-        reason: "unavailable",
-      }),
-    );
+    this.emitClosed(entry, "unavailable", true);
   }
   close(requestId: string, reason: QuestionCloseReason): void {
+    this.closeRequest(requestId, reason, false);
+  }
+  /** Close a request and release its native identity when Elwood initiated the closure. */
+  closeForElwood(requestId: string, reason: Exclude<QuestionCloseReason, "answered">): void {
+    this.closeRequest(requestId, reason, true);
+  }
+  private closeRequest(requestId: string, reason: QuestionCloseReason, byElwood: boolean): void {
     const entry = this.entries.get(requestId);
     if (!entry) return;
     this.entries.delete(requestId);
     this.byNativeKey.delete(entry.nativeKey);
     if (!entry.answerable) return;
-    this.emit(
+    this.emitClosed(entry, reason, byElwood);
+  }
+  private emitClosed(entry: Entry, reason: QuestionCloseReason, byElwood: boolean): void {
+    // An attempt records the cause at mutation time, before a public observer can abort it.
+    for (const observe of this.closeObservers) observe(entry.request.id, reason, byElwood);
+    this.dispatch.emit(
       eventWithAgent(entry.request, {
         elwoodSessionId: this.elwoodSessionId,
         phase: "closed",
@@ -175,10 +189,11 @@ export class QuestionRegistry {
     this.stopped = true;
     this.clear("unavailable");
   }
+  onClose(observer: CloseObserver): () => void {
+    this.closeObservers.add(observer);
+    return () => void this.closeObservers.delete(observer);
+  }
   onEvent(listener: (event: ElwoodQuestionEvent) => void): () => void {
     return this.dispatch.onEvent(listener);
-  }
-  private emit(event: ElwoodQuestionEvent): void {
-    this.dispatch.emit(event);
   }
 }

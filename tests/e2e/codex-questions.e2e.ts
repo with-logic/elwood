@@ -76,7 +76,7 @@ test("C-E2E-19 native Codex queued and grouped answers preserve the caller turn"
       return session;
     };
     facade = create();
-    const answeredRequestIds = [
+    const closures = [
       ...(await publicCodexQueuedPhase({
         facade,
         sandbox,
@@ -95,14 +95,15 @@ test("C-E2E-19 native Codex queued and grouped answers preserve the caller turn"
     await facade.close();
     t.signal.throwIfAborted();
     facade = create();
-    answeredRequestIds.push(
+    closures.push([
       await publicCodexModalPhase({ facade, sandbox, events, signal: t.signal, note: modalNote }),
-    );
+      "answered",
+    ]);
     assert.deepEqual(
       events.flatMap((event) =>
         event.phase === "closed" ? [[event.request.id, event.reason]] : [],
       ),
-      answeredRequestIds.map((requestId) => [requestId, "answered"]),
+      closures,
     );
     assert.deepEqual(
       normalized.map((event) => event.question),
@@ -110,7 +111,7 @@ test("C-E2E-19 native Codex queued and grouped answers preserve the caller turn"
     );
     assertQuestionAnswerPrivacy(sandbox.stateDir, [...events, ...normalized], privateAnswers);
     t.diagnostic(
-      `${questionCodexVersion}: three independent queued answers and one three-question Plan set matched complete native records; send completed only on final.`,
+      `${questionCodexVersion}: three independent queued answers (one stopped before any key, one stopped at its submitting Enter, one finished by a person after Elwood's first key) and one three-question Plan set matched complete native records; send completed only on final.`,
     );
   } catch (error) {
     primaryFailure = true;

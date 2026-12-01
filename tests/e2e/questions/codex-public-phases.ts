@@ -1,7 +1,10 @@
 /** Separate queued and Plan-modal public question sessions (PRD §12, C-E2E-19). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Native proof phases own these assertions.
 import assert from "node:assert/strict";
-import type { CodexSession, ElwoodQuestionEvent } from "../../../src/index.ts";
+import { setTimeout as delay } from "node:timers/promises";
+import { arrowDown } from "../../../src/core/input/constants.ts";
+import type { QuestionDialogState } from "../../../src/core/questions/errors.ts";
+import { type CodexSession, ElwoodError, type ElwoodQuestionEvent } from "../../../src/index.ts";
 import type { ElwoodTerminal } from "../../../src/terminal/headless.ts";
 import { asyncPrompt, modalPrompt } from "./codex-prompts.ts";
 import {
@@ -27,12 +30,32 @@ type Phase = {
   readonly note: { readonly text: string; readonly accepted: string };
 };
 
+/** The content-free failure of an attempt the caller stopped in this dialog state. */
+const stopped = (state: QuestionDialogState) => ({
+  code: "question_answer_failed",
+  details: { category: "aborted", state },
+});
+
+/** Calls `answer` until it starts an attempt. Until Codex closes a request whose submitted input
+ * Elwood could not confirm, a call starts no attempt and fails with no details (PRD §5.10). */
+async function untilAttemptStarts(answer: () => Promise<void>, signal: AbortSignal) {
+  for (;;) {
+    try {
+      return await answer();
+    } catch (error) {
+      if (!(error instanceof ElwoodError) || error.code !== "question_answer_failed") throw error;
+      if (Object.keys(error.details ?? {}).length > 0) throw error;
+    }
+    await delay(100, undefined, { signal });
+  }
+}
+
 export async function publicCodexQueuedPhase(
   input: Phase & {
     readonly messages: readonly string[];
     readonly capture: (terminal: ElwoodTerminal) => void;
   },
-): Promise<readonly string[]> {
+): Promise<readonly (readonly [string, "answered" | "unavailable"])[]> {
   const { facade, sandbox, events, signal, note } = input;
   signal.throwIfAborted();
   const live = await facade.start();
@@ -62,31 +85,70 @@ export async function publicCodexQueuedPhase(
   );
   assert.equal(settled, false);
   assert.equal(live.status, "running");
-  await facade.answerQuestions(requests[1]!.id, [publicCodexTextAnswer(requests[1]!, note.text)], {
-    timeoutMs: 30_000,
-  });
+  const noteAnswer = [publicCodexTextAnswer(requests[1]!, note.text)];
+  // An attempt stopped before any key leaves its request answerable.
+  await assert.rejects(
+    facade.answerQuestions(requests[1]!.id, noteAnswer, { signal: AbortSignal.abort() }),
+    stopped("untouched"),
+  );
+  await facade.answerQuestions(requests[1]!.id, noteAnswer, { timeoutMs: 30_000 });
   assert.deepEqual(await facade.listQuestions(), [requests[0], requests[2]]);
   assert.equal(settled, false);
   // Native submission advances to the remaining editor, which still owns ordinary input.
   assert.equal(live.status, "blocked");
   signal.throwIfAborted();
-  await facade.answerQuestions(
-    requests[2]!.id,
-    [publicCodexTextAnswer(requests[2]!, queuedLiteralAnswer)],
-    { timeoutMs: 30_000 },
-  );
+  // The caller stops the Literal attempt as its submitting Enter goes out; Codex still accepts it.
+  const literal = new AbortController();
+  sandbox.beforeWrite((data) => {
+    if (data === "\r") literal.abort();
+  });
+  try {
+    await assert.rejects(
+      facade.answerQuestions(
+        requests[2]!.id,
+        [publicCodexTextAnswer(requests[2]!, queuedLiteralAnswer)],
+        { timeoutMs: 30_000, signal: literal.signal },
+      ),
+      stopped("submitted"),
+    );
+  } finally {
+    sandbox.beforeWrite(undefined);
+  }
   assert.deepEqual(await facade.listQuestions(), [requests[0]]);
   assert.equal(settled, false);
-  assert.equal(live.status, "blocked");
   signal.throwIfAborted();
-  await facade.answerQuestions(requests[0]!.id, [publicCodexOptionAnswer(requests[0]!, "Blue")], {
-    timeoutMs: 30_000,
+  const caller = new AbortController();
+  sandbox.beforeWrite((data) => {
+    if (data === arrowDown) caller.abort();
   });
+  try {
+    await assert.rejects(
+      untilAttemptStarts(
+        () =>
+          facade.answerQuestions(requests[0]!.id, [publicCodexOptionAnswer(requests[0]!, "Blue")], {
+            timeoutMs: 30_000,
+            signal: caller.signal,
+          }),
+        signal,
+      ),
+      stopped("staged"),
+    );
+  } finally {
+    sandbox.beforeWrite(undefined);
+  }
+  assert.deepEqual(await facade.listQuestions(), []);
+  // Elwood's Down reached Codex, so the person submits the highlighted Blue.
+  await waitFor(() => /› 2\. Blue/.test(live.terminal.snapshot().text), signal);
+  sandbox.press("\r");
   assert.equal((await reply).trim(), "ELWOOD_ASYNC_DONE");
   assert.deepEqual(await facade.listQuestions(), []);
   assert.ok(!input.messages.some((text) => text.includes("ELWOOD_ASYNC_COLOR:")));
   assertPublicCodexQueuedAnswers(publicCodexQuestionRecords(sandbox.home), note.accepted);
-  return [requests[1]!.id, requests[2]!.id, requests[0]!.id];
+  return [
+    [requests[1]!.id, "answered"],
+    [requests[2]!.id, "unavailable"],
+    [requests[0]!.id, "unavailable"],
+  ];
 }
 
 type Live = Awaited<ReturnType<CodexSession["start"]>>;

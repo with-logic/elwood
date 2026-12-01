@@ -2,17 +2,25 @@
 import { untilQuestionAbort } from "./abort.ts";
 import type { QuestionAdapter } from "./adapter.ts";
 import { questionDeadline } from "./deadline.ts";
-import { type QuestionFailureCategory, questionAnswerFailed } from "./errors.ts";
+import {
+  type QuestionDialogState,
+  type QuestionFailureCategory,
+  questionAnswerFailed,
+} from "./errors.ts";
 import type { QuestionIo } from "./io.ts";
 import type { QuestionRegistry } from "./registry.ts";
 import type { ElwoodQuestionRequest } from "./types.ts";
 import type { ValidatedQuestionAnswer } from "./validate.ts";
 
 export class QuestionAttempt {
-  writeAttempted = false;
   failureCategory: QuestionFailureCategory = "frame_wait";
+  /** What has started to be written to the native dialog. */
+  private state: QuestionDialogState = "untouched";
+  /** A close that stopped the live attempt: the CLI's own, or one Elwood decided. */
+  private closedCategory: "native_acceptance" | "adapter" | undefined;
   private nativeAccepted = false;
   private adapterFinished = false;
+  private completed = false;
   private wake: (() => void) | undefined;
   private readonly stopDeadline: () => void;
   private readonly off: () => void;
@@ -32,14 +40,24 @@ export class QuestionAttempt {
     this.signal = signal;
     this.registry = registry;
     this.stopDeadline = questionDeadline(timeoutMs, () => operation.abort(questionAnswerFailed()));
-    this.off = registry.onEvent((event) => {
-      if (event.phase !== "closed" || event.request.id !== request.id) return;
-      if (event.reason === "answered") {
+    this.off = registry.onClose((requestId, reason, byElwood) => {
+      if (requestId !== request.id) return;
+      if (reason === "answered") {
         this.nativeAccepted = true;
-        if (this.adapterFinished) this.stopDeadline();
+        this.finishIfAccepted();
         this.wake?.();
-      } else operation.abort(questionAnswerFailed());
+      } else {
+        // An earlier stop by the caller, deadline, raw keys, interruption or shutdown keeps its
+        // category.
+        if (!signal.aborted) this.closedCategory = byElwood ? "adapter" : "native_acceptance";
+        operation.abort(questionAnswerFailed());
+      }
     });
+  }
+  /** A physical write is about to start; `submits` when it is the submitting key. */
+  dispatched(submits: boolean): void {
+    if (submits) this.state = "submitted";
+    else if (this.state === "untouched") this.state = "staged";
   }
   assertLive(): void {
     const requestAvailable = this.registry.get(this.request.id) !== undefined;
@@ -57,20 +75,23 @@ export class QuestionAttempt {
     await untilQuestionAbort(adapter.answer(this.request, answers, io), this.signal);
     this.adapterFinished = true;
     this.failureCategory = "native_acceptance";
+    this.finishIfAccepted();
     await this.waitForNativeAcceptance();
-    this.assertLive();
+    if (!this.completed) throw questionAnswerFailed();
   }
   failure(): Error {
-    // Retirement emits a closed edge that aborts this operation; retain its original category.
-    const category = this.signal.aborted ? "aborted" : this.failureCategory;
-    if (this.writeAttempted && !this.nativeAccepted) {
+    const category =
+      this.closedCategory ?? (this.signal.aborted ? "aborted" : this.failureCategory);
+    // Retiring emits Elwood's own closed edge; stop listening so it is not read as a close.
+    this.off();
+    if (this.state !== "untouched" && !this.nativeAccepted) {
       try {
         this.registry.retireUnconfirmed(this.request.id);
       } catch {
         // Observer failures cannot restore native authority or expose answer-bearing causes.
       }
     }
-    return questionAnswerFailed(category);
+    return questionAnswerFailed({ category, state: this.state });
   }
   dispose(): void {
     if (this.wake) this.signal.removeEventListener("abort", this.wake);
@@ -79,14 +100,17 @@ export class QuestionAttempt {
     this.off();
   }
   private async waitForNativeAcceptance(): Promise<void> {
-    if (this.nativeAccepted) {
-      this.stopDeadline();
-      return;
-    }
+    if (this.nativeAccepted) return;
     await new Promise<void>((resolve) => {
       this.wake = () => resolve();
       this.signal.addEventListener("abort", this.wake, { once: true });
       if (this.signal.aborted) resolve();
     });
+  }
+
+  private finishIfAccepted(): void {
+    if (!(this.nativeAccepted && this.adapterFinished) || this.signal.aborted) return;
+    this.completed = true;
+    this.stopDeadline();
   }
 }

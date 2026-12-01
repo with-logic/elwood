@@ -105,8 +105,17 @@ seconds; pass a positive finite `timeoutMs` or an `AbortSignal` as `signal` to
 bound the operation. Concurrent answer calls, human keyboard takeover,
 interruption, shutdown, layout changes, rejected input or uncertain acceptance
 reject with `question_answer_failed`. A submitting Enter is never blindly
-retried. Failures may include a content-free `details.category`: `frame_wait`,
-`adapter`, `terminal_write`, `native_acceptance`, or `aborted`.
+retried. A failed attempt carries a content-free `details.category`: `frame_wait`,
+`adapter`, `terminal_write`, `native_acceptance` (the CLI closed the request
+without accepting this answer), or `aborted` (your signal, the deadline, raw
+keys, interruption or shutdown). A close Elwood decides while the attempt runs,
+such as disabling question automation, reports `adapter`. `details.state` says
+what Elwood had started writing to the dialog: `untouched` (no key), `staged`
+(the answer, but not its submitting key), or `submitted` (the submitting key,
+with acceptance unconfirmed); a key whose write failed may not have arrived. A
+call that starts no attempt carries neither: one that overlaps another call, or
+one made while an earlier attempt's unconfirmed input still holds the question
+input lane.
 
 If no physical write started, the request may remain available for another
 attempt. If input may have reached the CLI without confirmed acceptance, Elwood

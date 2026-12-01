@@ -86,7 +86,7 @@ test.each([
     if (outcome === "mismatched") {
       expect(await pending).toMatchObject({
         code: "question_answer_failed",
-        details: { category: "aborted" },
+        details: { category: "native_acceptance", state: "submitted" },
       });
       expect(h.observed.at(-1)).toMatchObject({ phase: "closed", reason: "unavailable", request });
     }

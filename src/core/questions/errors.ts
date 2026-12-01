@@ -20,11 +20,18 @@ export type QuestionFailureCategory =
   | "native_acceptance"
   | "aborted";
 
-/** Fixed diagnostic categories never carry a caller's answer or a raw exception. */
-export function questionAnswerFailed(category?: QuestionFailureCategory) {
+/** What an answer attempt had started writing to the native dialog when it failed (PRD §5.10). */
+export type QuestionDialogState = "untouched" | "staged" | "submitted";
+
+/** Fixed diagnostics never carry a caller's answer or a raw exception. A failed attempt reports
+ * both its category and dialog state; a call that starts no attempt reports neither. */
+export function questionAnswerFailed(attempt?: {
+  readonly category: QuestionFailureCategory;
+  readonly state: QuestionDialogState;
+}) {
   return questionError(
     "question_answer_failed",
     "The native question answer could not be confirmed. Refresh pending questions and inspect the terminal before retrying.",
-    category === undefined ? {} : { category },
+    { ...attempt },
   );
 }

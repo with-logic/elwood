@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import { queuedKey } from "../../../src/codex/questions/records.ts";
 import { QuestionTransaction } from "../../../src/core/questions/transaction.ts";
+import type { ElwoodQuestionRequest } from "../../../src/core/questions/types.ts";
 import { createHeadlessTerminal } from "../../../src/terminal/headless.ts";
 import { reply } from "./acceptance-helpers.ts";
 import { harness } from "./adapter-helpers.ts";
@@ -52,7 +53,10 @@ test("cancellation retires the old API ID; late acknowledgement releases it and 
         signal: caller.signal,
         timeoutMs: 1000,
       }),
-    ).rejects.toMatchObject({ code: "question_answer_failed" });
+    ).rejects.toMatchObject({
+      code: "question_answer_failed",
+      details: { category: "aborted", state: "submitted" },
+    });
     expect(writes).toEqual(["\r"]);
     expect(h.registry.list()).toEqual([]);
     expect(h.registry.hasPending()).toBe(true);
@@ -90,6 +94,84 @@ test("cancellation retires the old API ID; late acknowledgement releases it and 
       request: nextRequest,
     });
     expect(writes).toEqual(["\r", "\r"]);
+  } finally {
+    closing.abort();
+    h.registry.shutdown();
+    terminal.dispose();
+  }
+});
+
+const colorPrompt = "ELWOOD_ASYNC_COLOR: Which color?";
+const otherPrompt = "ELWOOD_ASYNC_OTHER: Which other choice?";
+const changedPrompt = `${colorPrompt} Updated.`;
+
+test.each([
+  { kind: "changed", category: "aborted", before: [colorPrompt], after: [changedPrompt], index: 0 },
+  {
+    kind: "omitted",
+    category: "aborted",
+    before: [otherPrompt, colorPrompt],
+    after: [otherPrompt],
+    index: 1,
+  },
+  { kind: "unsupported", category: "adapter", before: [colorPrompt], after: [], index: 0 },
+] as const)("C-QUESTION-02 $kind Codex metadata cannot reauthorize a staged editor", async ({
+  category,
+  before,
+  after,
+  index,
+}) => {
+  const h = harness();
+  const id = "staged-call";
+  const key = queuedKey(id, index);
+  const caller = new AbortController();
+  const closing = new AbortController();
+  const writes: string[] = [];
+  const mirror = (titles: readonly string[]) => ({
+    payload: {
+      type: "AgentMessage",
+      id,
+      delivery: "async",
+      questions: titles.map((title) => ({ title, options: ["Amber", "Blue"] })),
+    },
+  });
+  let afterMirror: ElwoodQuestionRequest | undefined;
+  const terminal = createHeadlessTerminal({ cols: 140, rows: 60 }, (input) => {
+    writes.push(String(input));
+    if (writes.length !== 1) return;
+    h.observe(mirror(after));
+    afterMirror = h.registry.find(key);
+    if (category === "aborted") caller.abort();
+  });
+  const transaction = new QuestionTransaction(
+    h.registry,
+    terminal,
+    () => caller.signal,
+    closing.signal,
+  );
+  const counter = before.length > 1 ? "  2 of 2\n" : "";
+  const initial = frame(captured("async-editor-first.txt").text.replace(/^ {2}1 of 2\n/m, counter));
+  try {
+    h.observe(mirror(before));
+    h.adapter.render(initial);
+    const request = h.registry.find(key)!;
+    const otherRequests = h.registry.list().filter((pending) => pending !== request);
+    expect(otherRequests).toHaveLength(index);
+    const question = request.questions[0]!;
+    const answers = [{ questionId: question.id, optionIds: [question.options[1]!.id] }];
+    const cursorRow = initial.lines.findLastIndex((line) => line.trim().length > 0) + 1;
+    await terminal.writeOutput(`${initial.text.replaceAll("\n", "\r\n")}\x1b[${cursorRow + 1};1H`);
+    await expect(
+      transaction.run(h.adapter, request.id, answers, { timeoutMs: 1_000 }),
+    ).rejects.toMatchObject({
+      code: "question_answer_failed",
+      details: { category, state: "staged" },
+    });
+    expect(writes).toEqual(["\x1b[B"]);
+    expect(afterMirror).toBe(category === "aborted" ? request : undefined);
+    h.adapter.render(frame(initial.text.replace(colorPrompt, changedPrompt)));
+    expect(h.registry.list()).toEqual(otherRequests);
+    expect(h.adapter.blocksInput()).toBe(true);
   } finally {
     closing.abort();
     h.registry.shutdown();

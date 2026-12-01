@@ -274,6 +274,14 @@ back each entry are listed in `prd/14-conformance.md`.
   columns or fewer for short descriptions) are listed and can be answered. Elwood
   read each option from one row, so it held input for such a question but never
   listed it.
+- Report what a failed question answer reached and what stopped it. A failed
+  `answerQuestions` attempt now carries `details.state`: `untouched`, `staged`
+  (Elwood started writing the answer but not its submitting key), or
+  `submitted`. When the CLI closes the request without accepting the answer,
+  `details.category` is now `native_acceptance` instead of `aborted`, which
+  stays for the caller's signal, the deadline, raw keys, interruption and
+  shutdown. A close Elwood decides itself, such as disabling question
+  automation, reports `adapter`.
 
 - Decline Claude's auto-mode setup offer on its own, with Esc (`Not now`), so an
   unattended session no longer stays `blocked` behind it. Elwood waits past the

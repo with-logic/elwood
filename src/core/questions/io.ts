@@ -18,10 +18,12 @@ export type QuestionIo = {
    * After a write, require completed output progress before accepting a frame. */
   wait(test: (frame: QuestionFrame) => boolean): Promise<QuestionFrame>;
   /** Await only the send; callers must wait between state-changing writes.
-   * onDispatch runs after live/frame guards, immediately before physical send. */
+   * onDispatch runs after live/frame guards, immediately before physical send. `"submits"` marks
+   * the key that submits the answer to the CLI. */
   write(
     input: string,
     matchesBeforeWrite: (frame: QuestionFrame) => boolean,
     onDispatch?: () => void,
+    effect?: "submits",
   ): Promise<void>;
 };
