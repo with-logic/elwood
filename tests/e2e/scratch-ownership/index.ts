@@ -16,7 +16,7 @@ export const ownedScratchPrefixes = {
   claudeConfig: "elwood_e2e_claude_config-",
 } as const;
 type OwnedScratchPrefix = (typeof ownedScratchPrefixes)[keyof typeof ownedScratchPrefixes];
-const markerName = ".elwood-owner.json";
+export const scratchOwnerMarkerName = ".elwood-owner.json";
 const startTimeFormat = /^\w{3} \w{3} {1,2}\d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/;
 
 function nativeText(command: string, args: readonly string[]): string | undefined {
@@ -59,7 +59,7 @@ export function markScratchOwner(dir: string): void {
   const { host, boot, namespace, startTime } = owner;
   const path = realpathSync(dir);
   const marker = { dir: path, pid: process.pid, host, boot, namespace, startTime };
-  writePrivateFileAtomic(join(path, markerName), JSON.stringify(marker));
+  writePrivateFileAtomic(join(path, scratchOwnerMarkerName), JSON.stringify(marker));
 }
 
 function ownerIsGone(pid: number, startTime: string): boolean {
@@ -84,7 +84,7 @@ function abandoned(dir: string, path: string, current: NonNullable<typeof owner>
       return undefined;
     }
     const text = readPrivateFile(
-      join(dir, markerName),
+      join(dir, scratchOwnerMarkerName),
       current.fileOwner,
       (reason) => new Error(reason),
       4_096,
