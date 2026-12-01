@@ -125,3 +125,23 @@ test("C-CODEX-21 a bare resume leaves the CLI's model selection alone", async ()
     await session.teardown();
   }
 });
+
+test.each([
+  ["no context", []],
+  ["an invalid model ID", [{ type: "turn_context", payload: { model: " " } }]],
+] as const)("C-CODEX-21 a resume effort without model evidence forwards only the effort with %s", async (_, records) => {
+  const { rollout, ...resume } = await saveRollout();
+  for (const record of records) appendFileSync(rollout, line(record));
+  const session = await resumeCodex({ ...resume, reasoningEffort: "high" });
+  const warnings: string[] = [];
+  session.on("warning", ({ code }) => warnings.push(code));
+  try {
+    const launch = ptys[1]!.options.args.join(" ");
+    expect(launch).toContain('model_reasoning_effort="high"');
+    expect(launch).not.toContain("model=");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(warnings).toEqual([]);
+  } finally {
+    await session.teardown();
+  }
+});

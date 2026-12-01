@@ -42,8 +42,7 @@ export type ElwoodWarningEvent =
       readonly message: string;
       readonly raw: string;
     }
-  | lifecycle.CodexRolloutLocatorUnavailableWarning
-  | lifecycle.CodexRolloutLocatorWriteFailedWarning
+  | lifecycle.CodexRolloutWarning
   | lifecycle.AgentUpdateFailedWarning
   | lifecycle.ObserverFailureWarning
   | lifecycle.TurnCommitWaitExpiredWarning

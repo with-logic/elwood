@@ -28,6 +28,7 @@ import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
+  codexResumeModelReadFailedWarning,
   codexRolloutLocatorUnavailableWarning,
   imageCopyRemovalFailedWarning,
 } from "./warnings.ts";
@@ -168,6 +169,7 @@ export function createCodexTranscriptWatcher(
       const cursor = seedCodexResumeCursor(path, nativeSessionId, includeModel);
       if (cursor !== undefined) {
         watcher.seedResume(cursor);
+        if (cursor.modelReadFailed) route(codexResumeModelReadFailedWarning(elwoodSessionId));
         return cursor.model;
       }
     } catch {

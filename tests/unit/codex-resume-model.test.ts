@@ -72,9 +72,15 @@ test.each([
 test("C-CODEX-21 an incomplete or failed read gives no model", () => {
   const fd = openSync(rollout(""), "r");
   try {
-    expect(readCodexResumeModel(fd, 1024)).toBeUndefined();
+    expect(readCodexResumeModel(fd, 1024)).toEqual({ model: undefined, failed: true });
   } finally {
     closeSync(fd);
   }
-  expect(readCodexResumeModel(-1, 1024)).toBeUndefined();
+  expect(readCodexResumeModel(-1, 1024)).toEqual({ model: undefined, failed: true });
+});
+
+test("C-CODEX-21 accepts a model exactly one KiB in UTF-8", () => {
+  const model = "é".repeat(512);
+  const path = rollout(`${context(model)}\n`);
+  expect(seedCodexResumeCursor(path, id, true)).toMatchObject({ model });
 });
