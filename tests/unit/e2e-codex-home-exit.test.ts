@@ -7,9 +7,10 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { chmodSync, existsSync, readdirSync, realpathSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { expect, test } from "vitest";
+import { ownedScratchPrefixes } from "../e2e/scratch-ownership/layout.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const codexHomeModule = resolve(import.meta.dirname, "../e2e/codex-home.ts");
@@ -63,8 +64,9 @@ test("C-E2E-03 a Codex home the exit cannot check is kept, fails the run, and la
     expect(child.status).toBe(1);
     expect(laterHookRan).toBe(true);
     chmodSync(tmp, 0o700);
-    expect(home.startsWith(join(tmp, "elwood_e2e_codex_home-"))).toBe(true);
-    expect(readdirSync(tmp)).toEqual([home.slice(tmp.length + 1)]);
+    const expectedPrefix = join(realpathSync(tmp), ownedScratchPrefixes.codexHome);
+    expect(home.startsWith(expectedPrefix)).toBe(true);
+    expect(readdirSync(tmp)).toEqual([basename(home)]);
   } finally {
     chmodSync(tmp, 0o700);
   }

@@ -8,9 +8,10 @@
  * case reads the real keychain: each child reads an empty fake one (`fake-keychain.ts`).
  */
 
-import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { ownedScratchPrefixes, scratchOwnerMarkerName } from "../e2e/scratch-ownership/layout.ts";
 import {
   childClaudeHome,
   parseSeen,
@@ -31,7 +32,8 @@ describe("e2e Claude config dir (C-E2E-23)", () => {
     userConfig(user);
     const before = tree(user);
     const seen = childClaudeHome({ TMPDIR: tmp, HOME: home(), CLAUDE_CONFIG_DIR: user });
-    expect(seen.dir.startsWith(join(tmp, "elwood_e2e_claude_config-"))).toBe(true);
+    const configPrefix = join(realpathSync(tmp), ownedScratchPrefixes.claudeConfig);
+    expect(seen.dir.startsWith(configPrefix)).toBe(true);
     expect(seen).toMatchObject({ env: seen.dir, user, global: join(user, ".claude.json") });
     expect(JSON.parse(seen.credentials ?? "")).toEqual({
       claudeAiOauth: { accessToken: "access", expiresAt: 1, scopes: ["user:inference"] },
@@ -39,8 +41,13 @@ describe("e2e Claude config dir (C-E2E-23)", () => {
     expect(seen.credentialsMode).toBe(0o600);
     expect(JSON.parse(seen.config ?? "")).toEqual(seeded);
     expect(seen.catalog).toBe("[]");
-    expect(seen.entries).toEqual([".claude.json", ".credentials.json", "cache"]); // no settings
-    expect(seen.claudeTemp.startsWith(join(tmp, "elwood_e2e_ctmp-"))).toBe(true);
+    expect(seen.entries).toEqual([
+      ".claude.json",
+      ".credentials.json",
+      scratchOwnerMarkerName,
+      "cache",
+    ]);
+    expect(seen.claudeTemp.startsWith(join(realpathSync(tmp), "elwood_e2e_ctmp-"))).toBe(true);
     expect(seen).toMatchObject({ claudeTempEnv: seen.claudeTemp, claudeTempEmpty: true });
     expect(readdirSync(tmp)).toEqual([]); // both private dirs removed at exit
     expect(tree(user)).toEqual(before);

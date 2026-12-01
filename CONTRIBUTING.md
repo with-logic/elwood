@@ -29,6 +29,9 @@ npm install
 npm run check
 ```
 
+On Linux, install `lsof` before running the test gate. On Ubuntu, use
+`sudo apt-get install lsof` if `/usr/bin/lsof` is missing.
+
 `npm run check` is the local equivalent of the merge gate. It runs, in order:
 
 1. `npm run build` (emits `dist/`, which the CLI tests and `npm link` need),

@@ -2,7 +2,8 @@
  * The default Claude config dir for every real-Claude e2e (PRD §12, C-E2E-23). Like
  * `codex-home.ts`, `npm run test:e2e` loads this module before any test (`--import`), and
  * the shared e2e helpers import it, so a file run on its own gets it too. It points
- * `CLAUDE_CONFIG_DIR` at a private directory and removes it when the process exits. What
+ * `CLAUDE_CONFIG_DIR` at a private directory and removes it when the process exits.
+ * A later worker can reclaim a marked, unused config dir after its owner dies. What
  * Claude persists while the suite drives it — the global config's entry for each scratch
  * project, transcripts under `projects/`, prompt history, shell snapshots — lands there,
  * never in the user's `~/.claude.json` or `~/.claude/`, which are only read. It also points
@@ -36,6 +37,12 @@ import {
 } from "./claude-login.ts";
 import { claudeTempKey } from "./claude-temp.ts";
 import { registerPrivateHome } from "./home-guard.ts";
+import {
+  markScratchOwner,
+  ownedScratchPrefixes,
+  sweepAbandonedScratch,
+} from "./scratch-ownership/index.ts";
+import { secureScratchRoot, verifyScratchDirectory } from "./scratch-ownership/private-root.ts";
 
 /**
  * Carries the user's own `CLAUDE_CONFIG_DIR` ("" when unset) into `node --test` workers,
@@ -100,12 +107,18 @@ function seededGlobalConfig(): string {
  * behind. The prefix does not start with `elwood-`, which socket homes use
  * (`src/state/socket-home.ts`).
  */
-export const defaultClaudeConfigDir = privateTempDir(
-  "elwood_e2e_claude_config-",
-  userConfigDir,
-  "Claude config dir",
-);
+const scratchRoot = secureScratchRoot();
+
+export const defaultClaudeConfigDir = privateTempDir({
+  prefix: ownedScratchPrefixes.claudeConfig,
+  userHome: userConfigDir,
+  label: "Claude config dir",
+  root: scratchRoot,
+});
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
+const markedConfig = markScratchOwner(defaultClaudeConfigDir);
+sweepAbandonedScratch([ownedScratchPrefixes.claudeConfig]);
+verifyScratchDirectory(markedConfig);
 const login = userCredentials();
 const access = login === undefined ? undefined : accessOnlyLogin(login, "The user's Claude login");
 if (access !== undefined)
@@ -115,6 +128,7 @@ const catalog = join(userConfigDir, "cache", "model-catalog");
 if (existsSync(catalog))
   cpSync(catalog, join(defaultClaudeConfigDir, "cache", "model-catalog"), { recursive: true });
 registerPrivateHome(defaultClaudeConfigDir);
+verifyScratchDirectory(markedConfig);
 process.env["CLAUDE_CONFIG_DIR"] = defaultClaudeConfigDir;
 
 /**
@@ -125,11 +139,12 @@ process.env["CLAUDE_CONFIG_DIR"] = defaultClaudeConfigDir;
  * `<root>/cc-socks/<pid>.sock` only while that path fits a socket address
  * (`docs/cli-behavior.md`, "Claude's temp root").
  */
-export const defaultClaudeTempDir = privateTempDir(
-  "elwood_e2e_ctmp-",
-  userConfigDir,
-  "Claude config dir",
-);
+export const defaultClaudeTempDir = privateTempDir({
+  prefix: "elwood_e2e_ctmp-",
+  userHome: userConfigDir,
+  label: "Claude config dir",
+  root: scratchRoot,
+});
 removeAtExit(defaultClaudeTempDir, "Claude temp root");
 registerPrivateHome(defaultClaudeTempDir);
 process.env[claudeTempKey] = defaultClaudeTempDir;

@@ -39,7 +39,11 @@ export type FirstLaunch = {
 export function firstLaunch(): FirstLaunch {
   const suite = process.env["CLAUDE_CONFIG_DIR"];
   if (suite === undefined) throw new Error("claude-home.ts did not set CLAUDE_CONFIG_DIR");
-  const dir = privateTempDir("elwood_e2e_claude_first_launch-", userConfigDir, "Claude config dir");
+  const dir = privateTempDir({
+    prefix: "elwood_e2e_claude_first_launch-",
+    userHome: userConfigDir,
+    label: "Claude config dir",
+  });
   const release = registerPrivateHome(dir);
   const dispose = () => {
     release();

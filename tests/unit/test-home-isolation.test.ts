@@ -80,7 +80,9 @@ describe("privateTempDir", () => {
     const { codexHome } = scratch();
     for (const temp of [codexHome, join(codexHome, "tmp")]) {
       vi.stubEnv("TMPDIR", temp);
-      expect(() => privateTempDir("home-", codexHome)).toThrow(/inside the user's Codex home/);
+      expect(() => privateTempDir({ prefix: "home-", userHome: codexHome })).toThrow(
+        /inside the user's Codex home/,
+      );
     }
   });
 
@@ -89,7 +91,7 @@ describe("privateTempDir", () => {
     const sibling = join(root, "codex-tmp");
     mkdirSync(sibling);
     vi.stubEnv("TMPDIR", sibling);
-    const home = privateTempDir("home-", codexHome);
+    const home = privateTempDir({ prefix: "home-", userHome: codexHome });
     expect(home.startsWith(join(sibling, "home-"))).toBe(true);
     expect(existsSync(home)).toBe(true);
   });
@@ -97,8 +99,12 @@ describe("privateTempDir", () => {
   test("compares a Codex home that does not exist yet as given", () => {
     const { root } = scratch();
     vi.stubEnv("TMPDIR", root);
-    expect(() => privateTempDir("home-", join(root, "missing"))).not.toThrow();
-    expect(() => privateTempDir("home-", root)).toThrow(/inside the user's Codex home/);
+    expect(() =>
+      privateTempDir({ prefix: "home-", userHome: join(root, "missing") }),
+    ).not.toThrow();
+    expect(() => privateTempDir({ prefix: "home-", userHome: root })).toThrow(
+      /inside the user's Codex home/,
+    );
   });
 });
 
@@ -110,7 +116,11 @@ describe("removeOrReport", () => {
     const root = mkdtempSync(join(tmpdir(), "private-temp-"));
     roots.push(root);
     vi.stubEnv("TMPDIR", root);
-    return { root, dir: privateTempDir("home-", join(root, "codex")), lines: [] as string[] };
+    return {
+      root,
+      dir: privateTempDir({ prefix: "home-", userHome: join(root, "codex") }),
+      lines: [] as string[],
+    };
   }
 
   beforeEach(() => {
@@ -153,7 +163,7 @@ describe("removeOrReport", () => {
 
   test("reports a removal that fails, and a later removal still runs", () => {
     const { root, dir, lines } = scratch();
-    const kept = privateTempDir("kept-", join(root, "codex"));
+    const kept = privateTempDir({ prefix: "kept-", userHome: join(root, "codex") });
     writeFileSync(join(kept, "state"), "");
     chmodSync(root, 0o500); // the directories under it cannot be removed
     removeOrReport(kept, "kept home", (line) => lines.push(line));

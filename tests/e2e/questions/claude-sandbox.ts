@@ -71,11 +71,11 @@ export async function nativeClaudeQuestionSandbox() {
   const fingerprint = parentFingerprint(credential);
   parentConfiguration(); // refuse a parent config the post-run check cannot read
   const root = realpathSync(
-    privateTempDir(
-      "elwood_native_claude_questions-",
-      join(homedir(), ".claude"),
-      "Claude config dir",
-    ),
+    privateTempDir({
+      prefix: "elwood_native_claude_questions-",
+      userHome: join(homedir(), ".claude"),
+      label: "Claude config dir",
+    }),
   );
   const home = join(root, "home");
   const cwd = join(root, "project");

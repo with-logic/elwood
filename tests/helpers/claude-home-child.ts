@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isRecord, isString, isStringArray } from "../../src/core/predicates.ts";
+import { afterQuietPeriod, fixtureEnvironmentScanPrelude } from "./e2e-fixture-environments.ts";
 import { fakeKeychain } from "./fake-keychain.ts";
 
 const claudeHomeModule = resolve(import.meta.dirname, "../e2e/claude-home.ts");
@@ -32,13 +33,14 @@ export type Seen = {
 };
 
 const script = `
-  import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+  import { existsSync, readdirSync, readFileSync, statSync, writeSync } from "node:fs";
   import { join } from "node:path";
   const m = await import(${JSON.stringify(claudeHomeModule)});
   const dir = m.defaultClaudeConfigDir;
   const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : null);
   const login = join(dir, ".credentials.json");
-  console.log(JSON.stringify({
+  // The parent needs the full report even if the scenario immediately kills this process.
+  writeSync(1, JSON.stringify({
     dir, env: process.env.CLAUDE_CONFIG_DIR, user: m.userConfigDir, global: m.userGlobalConfig,
     entries: readdirSync(dir).sort(),
     credentials: read(".credentials.json"),
@@ -49,13 +51,27 @@ const script = `
     claudeTemp: m.defaultClaudeTempDir,
     claudeTempEnv: process.env.CLAUDE_CODE_TMPDIR ?? null,
     claudeTempEmpty: existsSync(m.defaultClaudeTempDir) && readdirSync(m.defaultClaudeTempDir).length === 0,
-  }));`;
+  }) + "\\n");`;
 
 /**
  * A child process that loads the module with `env` over a clean Claude environment. Its
  * keychain is an empty fake one unless `env` names another (`fake-keychain.ts`).
+ * `abandoned` kills the worker after its report. `after-quiet-period` advances its
+ * clock before import. `fixturePids` makes the named real Linux launch environments
+ * visible alongside the child’s own. `prelude` runs before the home module loads.
  */
-export function runChild(env: Readonly<Record<string, string>>) {
+export function runChild(
+  env: Readonly<Record<string, string>>,
+  {
+    scenario,
+    prelude = "",
+    fixturePids,
+  }: {
+    readonly scenario?: "abandoned" | "after-quiet-period";
+    readonly prelude?: string;
+    readonly fixturePids?: readonly number[];
+  } = {},
+) {
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   delete childEnv["ELWOOD_E2E_USER_CLAUDE_CONFIG_DIR"];
   delete childEnv["CLAUDE_CONFIG_DIR"];
@@ -64,9 +80,15 @@ export function runChild(env: Readonly<Record<string, string>>) {
   delete childEnv["CLAUDE_CODE_TMPDIR"];
   const securityBin = env["ELWOOD_E2E_SECURITY_BIN"] ?? fakeKeychain().bin;
   Object.assign(childEnv, env, { ELWOOD_E2E_SECURITY_BIN: securityBin });
-  return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", script], {
+  const clock = scenario === "after-quiet-period" ? afterQuietPeriod : "";
+  const exit = scenario === "abandoned" ? 'process.kill(process.pid, "SIGKILL");' : "";
+  const code = [fixtureEnvironmentScanPrelude(fixturePids), prelude, clock, script, exit].join(
+    "\n",
+  );
+  return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], {
     env: childEnv,
     encoding: "utf8",
+    timeout: 10_000,
   });
 }
 

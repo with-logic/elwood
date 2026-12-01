@@ -7,20 +7,29 @@
 
 import { mkdtempSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
+import { pathWithin } from "./path-containment.ts";
 
 /** Vitest homes use a prefix distinct from the runtime's `elwood-` socket homes. */
 export const testHomePrefix = "elwood_test_home-";
 
 /**
- * Creates `<tmpdir>/<prefix>XXXXXX`, refusing a temp root at or inside `userHome`, the
- * user's directory that `label` names.
+ * Creates `<root>/<prefix>XXXXXX`, refusing a root at or inside the user's directory
+ * that `label` names. The root defaults to `tmpdir()`.
  */
-export function privateTempDir(prefix: string, userHome: string, label = "Codex home"): string {
-  const root = tmpdir();
-  const offset = relative(realOrResolved(userHome), realOrResolved(root));
-  const outside = offset === ".." || offset.startsWith(`..${sep}`) || isAbsolute(offset);
-  if (!outside) throw new Error(`TMPDIR is inside the user's ${label}; point it elsewhere`);
+export function privateTempDir({
+  prefix,
+  userHome,
+  label = "Codex home",
+  root = tmpdir(),
+}: {
+  readonly prefix: string;
+  readonly userHome: string;
+  readonly label?: string;
+  readonly root?: string;
+}): string {
+  if (pathWithin(realOrResolved(userHome), realOrResolved(root)))
+    throw new Error(`TMPDIR is inside the user's ${label}; point it elsewhere`);
   const dir = mkdtempSync(join(root, prefix));
   created.add(dir);
   return dir;

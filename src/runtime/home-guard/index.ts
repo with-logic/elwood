@@ -32,7 +32,7 @@ export const homeGuardStoppedReason =
   `${homeGuardHomesKey} is not a JSON array of absolute paths`;
 
 /** The private CLI homes and Claude temp root protected during e2e launches. */
-const homeVariables = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CODE_TMPDIR"] as const;
+export const homeVariables = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_CODE_TMPDIR"] as const;
 
 export type HomeVariable = (typeof homeVariables)[number];
 
