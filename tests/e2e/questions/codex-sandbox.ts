@@ -81,12 +81,11 @@ export async function nativeCodexQuestionFiles() {
   const configurationFingerprint = parentCodexConfigurationFingerprint();
   const parentHome = join(homedir(), ".codex");
   const root = realpathSync(
-    privateTempDir(
-      ownedScratchPrefixes.codexQuestions,
-      parentHome,
-      "Codex home",
-      secureScratchRoot(),
-    ),
+    privateTempDir({
+      prefix: ownedScratchPrefixes.codexQuestions,
+      userHome: parentHome,
+      root: secureScratchRoot(),
+    }),
   );
   const home = join(root, "home");
   const cwd = join(root, "project");

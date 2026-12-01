@@ -20,12 +20,11 @@ import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 
 export async function nativeUpdaterSandbox(sourceBinary: string) {
   const root = realpathSync(
-    privateTempDir(
-      ownedScratchPrefixes.codexUpdate,
-      dirname(userCodexAuthPath),
-      "Codex home",
-      secureScratchRoot(),
-    ),
+    privateTempDir({
+      prefix: ownedScratchPrefixes.codexUpdate,
+      userHome: dirname(userCodexAuthPath),
+      root: secureScratchRoot(),
+    }),
   );
   const project = join(root, "project");
   const codexProofHome = join(root, "codex-home");

@@ -41,7 +41,7 @@ export type CodexSandbox = {
   restoreHome(): void;
 };
 
-const scratchRoots: string[] = [];
+const scratchRoots = new Map<string, string>();
 
 // Sweep every project root once the file's tests are done, after stopping what still runs
 // from it: a test that failed before its `dispose()` can leave an agent, or the daemon
@@ -52,24 +52,26 @@ const scratchRoots: string[] = [];
 // `elwood-<16hex>` homes under tmpdir never see scratch dirs.
 after(() => {
   const errors: unknown[] = [];
-  for (const root of scratchRoots.splice(0)) {
+  for (const [root, scratchRoot] of scratchRoots) {
     let operation = "stop processes";
     try {
-      if (existsSync(root)) stopProcessesUnder(root);
+      if (existsSync(root)) stopProcessesUnder(root, { scratchRoot });
       operation = "remove directory";
       rmSync(root, { recursive: true, force: true });
     } catch (error) {
       errors.push(new Error(`Scratch sweep could not ${operation} at ${root}`, { cause: error }));
     }
   }
+  scratchRoots.clear();
   if (errors.length > 0) throw new AggregateError(errors, "Scratch sweep failed");
 });
 
 export function makeProject(agent: AgentName): E2eProject {
   const prefix =
     agent === "claude" ? ownedScratchPrefixes.claudeProject : ownedScratchPrefixes.codexProject;
-  const root = mkdtempSync(join(secureScratchRoot(), prefix));
-  scratchRoots.push(root);
+  const scratchRoot = secureScratchRoot();
+  const root = mkdtempSync(join(scratchRoot, prefix));
+  scratchRoots.set(root, scratchRoot);
   markScratchOwner(root);
   writeFileSync(join(root, "AGENTS.md"), "Answer directly. Do not modify files unless asked.\n");
   return {
@@ -84,10 +86,7 @@ export function makeProject(agent: AgentName): E2eProject {
  * exited: a surviving process may still be using them, and they stay for diagnosis.
  */
 export function keepScratch(...roots: readonly string[]): void {
-  for (const root of roots) {
-    const index = scratchRoots.indexOf(root);
-    if (index >= 0) scratchRoots.splice(index, 1);
-  }
+  for (const root of roots) scratchRoots.delete(root);
 }
 
 /** Skip reason when the user has no Codex login to seed a sandboxed `CODEX_HOME` from. */
@@ -128,13 +127,13 @@ export function sandboxedCodexHome(
 ): CodexSandbox {
   // Keep the project's identifier without repeating the shared e2e prefix.
   const projectName = basename(project.cwd).replace(/^elwood_e2e_/, "");
-  const home = privateTempDir(
-    `${ownedScratchPrefixes.codexSandbox}${projectName}-`,
-    dirname(userCodexAuthPath),
-    "Codex home",
-    secureScratchRoot(),
-  );
-  scratchRoots.push(home);
+  const scratchRoot = secureScratchRoot();
+  const home = privateTempDir({
+    prefix: `${ownedScratchPrefixes.codexSandbox}${projectName}-`,
+    userHome: dirname(userCodexAuthPath),
+    root: scratchRoot,
+  });
+  scratchRoots.set(home, scratchRoot);
   markScratchOwner(home);
   const configPath = seedCodexHome(home, config, login);
   const previousHome = process.env["CODEX_HOME"];
@@ -150,7 +149,7 @@ export function sandboxedCodexHome(
     dispose: () => {
       restoreHome();
       try {
-        stopProcessesUnder(home);
+        stopProcessesUnder(home, { scratchRoot });
         rmSync(home, { recursive: true, force: true });
       } catch (error) {
         // Kept for diagnosis, and out of the file's sweep, which would race what still runs.

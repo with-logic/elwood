@@ -24,13 +24,13 @@ export const responseBinary = join(
 );
 
 export async function nativeResponseSandbox() {
+  const scratchRoot = secureScratchRoot();
   const root = realpathSync(
-    privateTempDir(
-      ownedScratchPrefixes.codexResponse,
-      dirname(userCodexAuthPath),
-      "Codex home",
-      secureScratchRoot(),
-    ),
+    privateTempDir({
+      prefix: ownedScratchPrefixes.codexResponse,
+      userHome: dirname(userCodexAuthPath),
+      root: scratchRoot,
+    }),
   );
   const home = join(root, "home");
   const cwd = join(root, "project");
@@ -41,7 +41,7 @@ export async function nativeResponseSandbox() {
   let unregisterHome = () => {};
   const dispose = () => {
     unregisterHome();
-    stopProcessesUnder(root);
+    stopProcessesUnder(root, { scratchRoot });
     rmSync(root, { recursive: true, force: true });
   };
   try {
