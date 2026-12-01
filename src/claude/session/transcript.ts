@@ -5,6 +5,7 @@
  */
 
 import * as activity from "../../core/activity/index.ts";
+import { outsideStopInput } from "../../core/stop-input.ts";
 import {
   createTranscriptWarningRouter,
   type TranscriptWarningSink,
@@ -36,17 +37,10 @@ export type WiredTranscriptWatcher = {
   /** Flush warnings buffered before the session sink existed; call once it does. */
   readonly flushPendingWarnings: () => void;
   /**
-   * Drive `watcher.finish()` behind an error boundary (PRD §5.3 C-LIFE-10): the
-   * final transcript flush emits deltas through activity listeners, and a throwing
-   * listener must NOT abort the PTY-exit callback before it emits `terminal:exit`
-   * and reaps. `afterFlush` runs in a `finally` so those
-   * steps always execute. The flush itself is bounded (a shared watcher-wide chunk
-   * budget plus a small wall-clock slice, §9.2), so it returns to the event loop
-   * promptly rather than looping over a hundreds-of-MiB backlog. A flush failure is
-   * contained and routed as a bounded, content-free `transcript_poll_stopped`
-   * diagnostic carrying `phase: "final_flush"` (so lost trailing shutdown activity
-   * is distinguishable from a live poll failure); a throwing diagnostic listener is
-   * swallowed so it can't block lifecycle completion.
+   * Drain within the watcher-wide chunk and wall-clock budgets (§9.2). A failed
+   * drain emits a content-free `transcript_poll_stopped` diagnostic for
+   * `phase: "final_flush"`. Listener faults are contained so `afterFlush` can
+   * emit `terminal:exit` and reap the PTY (C-LIFE-10).
    */
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
@@ -97,23 +91,28 @@ export function createTranscriptWatcher(
     listenerFailure = "pending";
     queueMicrotask(flushListenerFailure);
   }
+  function duringPromptDelivery(deliver: () => void): void {
+    try {
+      // An active hook observation keeps precedence over standalone polling containment.
+      emitter.observeRejections(
+        reportListenerFailure,
+        () => duringDelivery(deliver),
+        () => !deliveryFinished,
+      );
+    } catch {
+      reportListenerFailure();
+    }
+  }
   const watcher = new ClaudeTranscriptWatcher(
     elwoodSessionId,
     (event) => {
       const projected = activity.activityFromClaudeTranscript(event);
-      const deliver = () => duringDelivery(() => emitter.emit("activity", projected));
-      if (event.summary.kind !== "user_message") {
-        deliver();
-        return;
-      }
-      try {
-        // An active hook observation keeps precedence over standalone polling containment.
-        emitter.observeRejections(reportListenerFailure, deliver, () => !deliveryFinished);
-      } catch {
-        reportListenerFailure();
-      }
+      const deliver = () => emitter.emit("activity", projected);
+      if (event.summary.kind === "user_message") duringPromptDelivery(deliver);
+      else duringDelivery(deliver);
     },
     {
+      taskPromptDelivery: (deliver) => outsideStopInput(() => duringPromptDelivery(deliver)),
       onUsageLimit: route,
       onDrop: (notice) => route(dropWarning(notice)),
       onReadError: (notice) => route(readErrorWarning(notice)),

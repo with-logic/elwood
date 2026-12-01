@@ -9,7 +9,12 @@ import { shellQuote } from "../../src/runtime/shell.ts";
 
 export const loopbackSandbox = "/usr/bin/sandbox-exec";
 
-export function seedClaudeLoopbackHome(home: string, cwd: string, release: string): void {
+export function seedClaudeLoopbackHome(
+  home: string,
+  cwd: string,
+  release: string,
+  allowBashFixture = false,
+): void {
   writeFileSync(
     join(home, ".claude.json"),
     JSON.stringify({
@@ -20,6 +25,12 @@ export function seedClaudeLoopbackHome(home: string, cwd: string, release: strin
     }),
     { mode: 0o600 },
   );
+  if (allowBashFixture)
+    writeFileSync(
+      join(home, "settings.json"),
+      JSON.stringify({ permissions: { allow: ["Bash"] } }),
+      { mode: 0o600 },
+    );
 }
 
 function localGatewayMarker(): string {

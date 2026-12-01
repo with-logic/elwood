@@ -15,6 +15,8 @@ export type TranscriptNoticeHandlers = {
   readonly onPollError?: (error: unknown) => void;
   /** Poll cadence override (defaults to the watcher default); tests use a short interval. */
   readonly pollIntervalMs?: number;
+  /** Run deferred hook activity in the session's transcript delivery boundary. */
+  readonly taskPromptDelivery?: (work: () => void) => void;
   /**
    * Monotonic clock for the PTY-exit drain's wall-clock slice. Tests inject a
    * controlled clock so a multi-chunk drain is deterministic rather than a race

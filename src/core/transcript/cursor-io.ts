@@ -41,8 +41,13 @@ export function statIfPresent(path: string): Stats | undefined {
 
 export type RangeRead = { readonly text: string; readonly bytes: number };
 
-/** The injectable read seam: returns the RAW bytes read at `[start, start+length)`. */
-export type ByteReader = (path: string, start: number, length: number) => Buffer;
+/** The injectable read seam, optionally reporting the descriptor that supplied the bytes. */
+export type ByteReader = (
+  path: string,
+  start: number,
+  length: number,
+  onFile?: (status: Stats) => void,
+) => Buffer;
 
 /** Keep the opened descriptor scoped to the callback and always close it.
  * A replacement FIFO must fail the caller's file-type check instead of blocking at open. */
@@ -55,15 +60,16 @@ export function withTranscriptFile<T>(path: string, read: (fd: number, status: S
   }
 }
 
-function realReadBytes(path: string, start: number, length: number): Buffer {
+const realReadBytes: ByteReader = (path, start, length, onFile) => {
   return withTranscriptFile(path, (fd, status) => {
     if (!status.isFile()) {
       const code = status.isDirectory() ? "EISDIR" : "EINVAL";
       throw Object.assign(new Error("The transcript path is not a regular file."), { code });
     }
+    onFile?.(status);
     return readTranscriptBytes(fd, start, length);
   });
-}
+};
 
 /** Read a fixed-length range on an already verified descriptor. */
 export function readTranscriptBytes(fd: number, start: number, length: number): Buffer {
@@ -76,7 +82,7 @@ export function readTranscriptBytes(fd: number, start: number, length: number): 
 // only AFTER a successful read) or count read amplification. Forward reads and
 // Claude current-turn replay both use this seam.
 let readBytesImpl: ByteReader = realReadBytes;
-export const readBytes: ByteReader = (p, s, l) => readBytesImpl(p, s, l);
+export const readBytes: ByteReader = (p, s, l, onFile) => readBytesImpl(p, s, l, onFile);
 
 // Reads `length` bytes at `start`, decoding only to the last COMPLETE UTF-8 code
 // point (a split multibyte char is left for the next read, not corrupted). `start`
@@ -87,8 +93,9 @@ export function readRange(
   start: number,
   length: number,
   reader: ByteReader = readBytes,
+  onFile?: (status: Stats) => void,
 ): RangeRead {
-  const bytes = reader(path, start, length);
+  const bytes = reader(path, start, length, onFile);
   const complete = completeUtf8Length(bytes);
   return { text: bytes.toString("utf8", 0, complete), bytes: complete };
 }

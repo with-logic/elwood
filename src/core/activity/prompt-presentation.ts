@@ -9,7 +9,8 @@ type NativePasteProvenance = {
 };
 
 type ApiProvenance = { readonly origin: "api"; readonly input: "pasted" };
-export type ElwoodPromptProvenance = NativePasteProvenance | ApiProvenance;
+type HarnessProvenance = { readonly origin: "harness"; readonly input?: never };
+export type ElwoodPromptProvenance = NativePasteProvenance | ApiProvenance | HarnessProvenance;
 
 export type NoPromptEvidence = {
   readonly sendId?: never;
@@ -23,6 +24,19 @@ type NativePaste = {
 };
 export type UserPromptPresentation = { readonly text: string } & (NoPromptEvidence | NativePaste);
 
+type ClaudeHarnessUserMessageActivity = {
+  readonly kind: "user_message";
+  readonly label: "user";
+  readonly agent: "claude";
+  readonly source: "hook";
+  readonly hookEventName: "UserPromptSubmit";
+  readonly text: string;
+  readonly turnId: string;
+  readonly sendId?: never;
+  readonly promptProvenance: HarnessProvenance;
+  readonly nativePrompt?: never;
+};
+
 export type ApiPromptPresentation = {
   readonly text: string;
   readonly turnId: string;
@@ -31,8 +45,8 @@ export type ApiPromptPresentation = {
   readonly promptProvenance: ApiProvenance;
 };
 
-/** Native paste evidence requires Claude. API correlation has a separate hook projection. */
-export type NativeUserMessageActivity = {
+/** Native paste and harness evidence require Claude. API correlation has its own hook projection. */
+type OrdinaryNativeUserMessageActivity = {
   readonly kind: "user_message";
   readonly label: "user";
 } & UserPromptPresentation &
@@ -49,6 +63,10 @@ export type NativeUserMessageActivity = {
         readonly turnId: string;
       }
   );
+
+export type NativeUserMessageActivity =
+  | OrdinaryNativeUserMessageActivity
+  | ClaudeHarnessUserMessageActivity;
 
 export type ApiUserMessageActivity<Agent extends "claude" | "codex"> = ApiPromptPresentation & {
   readonly agent: Agent;
@@ -73,6 +91,24 @@ export function claudeApiUserActivity(
   prompt: ApiPromptPresentation,
 ): ReturnType<typeof hookActivityBase> & ApiUserMessageActivity<"claude"> {
   return apiUserActivity("claude", elwoodSessionId, event, prompt);
+}
+
+export function claudeHarnessUserActivity(
+  elwoodSessionId: string,
+  event: ClaudeHookEventFor<"UserPromptSubmit">,
+  turnId: string,
+): ReturnType<typeof hookActivityBase> & ClaudeHarnessUserMessageActivity {
+  return {
+    ...hookActivityBase("claude", elwoodSessionId, event),
+    agent: "claude",
+    kind: "user_message",
+    source: "hook",
+    hookEventName: "UserPromptSubmit",
+    label: "user",
+    text: event.prompt,
+    turnId,
+    promptProvenance: { origin: "harness" },
+  };
 }
 
 type SubmitHookByAgent = {

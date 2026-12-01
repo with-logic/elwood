@@ -30,6 +30,7 @@ type Options = {
   readonly binary: string;
   readonly release: string;
   readonly allowOtherVersion?: boolean;
+  readonly allowBashFixture?: boolean;
 };
 
 /** The caller owns one native fixture at a time. Close it before starting another. */
@@ -70,7 +71,7 @@ export async function openClaudeLoopback(gateway: Server, options: Options) {
   try {
     for (const dir of [home, cwd, stateDir, bin]) mkdirSync(dir, { mode: 0o700 });
     releaseHome = registerPrivateHome(home);
-    seedClaudeLoopbackHome(home, cwd, options.release);
+    seedClaudeLoopbackHome(home, cwd, options.release, options.allowBashFixture);
     const { jail, env, executablePath } = await prepareClaudeLoopbackGateway(gateway, {
       root,
       home,
