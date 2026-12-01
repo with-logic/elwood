@@ -52,6 +52,7 @@ function runningTurn(normalize = normalizeCodexPastedPayload) {
   const replay = (turnId: string, nativePrompt: string) =>
     prompts.observeNativeSubmit({ turnId, nativePrompt, replayed: true });
   return {
+    prompts,
     write,
     writes,
     hook,
@@ -167,10 +168,12 @@ test("C-API-71 a replay records its turn ID without claiming an identical newer 
   expect(claudeHook("note", "new-turn")).toHaveProperty("sendId", "caller");
 });
 
-test("C-API-71 a replay with an overlong ID leaves tracking available", async () => {
-  const { write, hook, replay } = runningTurn();
+test("C-API-71 a replay with an overlong ID cannot take ownership", async () => {
+  const { prompts, write, hook, replay } = runningTurn();
   await write("note", "guidance", "caller");
-  expect(replay("x".repeat(129), "note")).toBeUndefined();
+  const invalidId = "x".repeat(129);
+  expect(replay(invalidId, "note")).toBeUndefined();
+  prompts.transferGuidanceTurn("running", invalidId);
   expect(hook("note")).toHaveProperty("sendId", "caller");
 });
 
