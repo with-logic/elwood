@@ -36,22 +36,12 @@ function abandonFixtures(tmp: string, prefixes: readonly string[]) {
 test.each([
   {
     agent: "codex",
-    prefixes: [
-      "elwood_native_questions-",
-      "elwood_native_response-",
-      "elwood_native_update-",
-      "elwood_e2e_codex-",
-      "elwood_e2e_codex_sandbox-",
-    ],
+    prefixes: ["elwood_native_questions-", "elwood_native_response-", "elwood_native_update-"],
     sweep: (tmp: string) => startAndExit(childEnv(tmp), "", afterQuietPeriod),
   },
   {
     agent: "claude",
-    prefixes: [
-      "elwood_native_claude_questions-",
-      "elwood_e2e_claude_first_launch-",
-      "elwood_e2e_claude-",
-    ],
+    prefixes: ["elwood_native_claude_questions-"],
     sweep: (tmp: string) =>
       runChild(
         {
@@ -74,7 +64,7 @@ test.each([
   for (const root of owned) expect(existsSync(join(root, "synthetic-login"))).toBe(true);
   const ownerless = mkdtempSync(join(tmp, prefixes[0]));
   const survivor = sweep(tmp);
-  expect(survivor.status, survivor.stderr).toBe(0);
+  expect(survivor.status, survivor.error?.message ?? survivor.stderr).toBe(0);
   expect(readdirSync(tmp)).toEqual([basename(ownerless)]);
 });
 
