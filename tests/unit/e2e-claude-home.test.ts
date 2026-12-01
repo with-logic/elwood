@@ -32,9 +32,8 @@ describe("e2e Claude config dir (C-E2E-23)", () => {
     userConfig(user);
     const before = tree(user);
     const seen = childClaudeHome({ TMPDIR: tmp, HOME: home(), CLAUDE_CONFIG_DIR: user });
-    expect(seen.dir.startsWith(join(realpathSync(tmp), ownedScratchPrefixes.claudeConfig))).toBe(
-      true,
-    );
+    const configPrefix = join(realpathSync(tmp), ownedScratchPrefixes.claudeConfig);
+    expect(seen.dir.startsWith(configPrefix)).toBe(true);
     expect(seen).toMatchObject({ env: seen.dir, user, global: join(user, ".claude.json") });
     expect(JSON.parse(seen.credentials ?? "")).toEqual({
       claudeAiOauth: { accessToken: "access", expiresAt: 1, scopes: ["user:inference"] },
