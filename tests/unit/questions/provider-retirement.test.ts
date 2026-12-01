@@ -101,3 +101,28 @@ test("unpublished Claude metadata can change before matching native publication"
   adapter.render(frame(changedScreen));
   expect(requests.list()[0]?.questions[0]?.prompt).toBe(changedQuestions[0]!.question);
 });
+
+test("C-QUESTION-02 replacing Claude metadata before a write reports adapter closure", async () => {
+  const h = controllerHarness();
+  h.questions.configure((registry) => new ClaudeQuestionAdapter(registry));
+  try {
+    h.events.emit("activity", nativeHook());
+    await h.terminal.writeOutput(fixture("questions").text.replaceAll("\n", "\r\n"));
+    const original = h.questions.list()[0]!;
+    const answers = original.questions.map((question) => ({
+      questionId: question.id,
+      optionIds: [question.options[0]!.id],
+    }));
+    const answer = h.questions.answer(original.id, answers);
+    const rejected = expect(answer).rejects.toMatchObject({
+      code: "question_answer_failed",
+      details: { category: "adapter", state: "untouched" },
+    });
+    h.events.emit("activity", changedHook());
+    await rejected;
+    expect(h.writes).toEqual([]);
+    expect(h.questions.registry.find("native")).toBeUndefined();
+  } finally {
+    h.closing.abort();
+  }
+});

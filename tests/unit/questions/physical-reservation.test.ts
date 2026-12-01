@@ -14,10 +14,13 @@ test("synchronous transport throws settle the reservation without retaining nati
   vi.spyOn(h.input.automated, "sendInput").mockImplementationOnce(() => {
     throw new Error("PRIVATE_NATIVE_ERROR");
   });
-  await expect(h.transaction.run(h.adapter, h.request.id, h.answers)).rejects.toMatchObject({
-    code: "question_answer_failed",
-    details: { category: "terminal_write", state: "staged" },
-  });
+  const error: unknown = await h.transaction
+    .run(h.adapter, h.request.id, h.answers)
+    .catch((reason: unknown) => reason);
+  expect(error).toHaveProperty("code", "question_answer_failed");
+  expect(error).toHaveProperty("details", { category: "terminal_write", state: "staged" });
+  expect(error).not.toHaveProperty("cause");
+  expect(String(error)).not.toContain("PRIVATE_NATIVE_ERROR");
   expect(h.transaction.busy()).toBe(true);
   expect(h.writes).toEqual([]);
   h.requests.close(h.request.id, "answered");

@@ -1,5 +1,5 @@
 /** A failed answer reports what reached the native dialog and what stopped it (PRD §5.10, C-QUESTION-02). */
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { QuestionIo } from "../../../src/core/questions/adapter.ts";
 import { questionAnswerFailed } from "../../../src/core/questions/errors.ts";
 import { definitions } from "./helpers.ts";
@@ -8,6 +8,27 @@ import { disposeTransactionHarnesses, transactionHarness as setup } from "./tran
 afterEach(disposeTransactionHarnesses);
 
 const submit = (io: QuestionIo) => io.write("enter", () => true, undefined, "submits");
+
+test("C-QUESTION-02 an initial frame read failure leaves the answer untouched", async () => {
+  const answer = vi.fn(submit);
+  const h = setup(answer);
+  await h.terminal.writeOutput("question");
+  const brokenSnapshot = vi.spyOn(h.terminal.xterm, "buffer", "get").mockImplementationOnce(() => {
+    throw new Error("native snapshot unavailable");
+  });
+  try {
+    const error: unknown = await h.transaction
+      .run(h.adapter, h.request.id, h.answers)
+      .catch((reason: unknown) => reason);
+    expect(error).toHaveProperty("code", "question_answer_failed");
+    expect(error).toHaveProperty("details", { category: "frame_wait", state: "untouched" });
+    expect(h.requests.get(h.request.id)).toBe(h.request);
+    expect(answer).not.toHaveBeenCalled();
+    expect(h.writes).toEqual([]);
+  } finally {
+    brokenSnapshot.mockRestore();
+  }
+});
 
 test.each([
   ["untouched", async () => {}],
@@ -55,15 +76,17 @@ test("C-QUESTION-02 a caller abort stays aborted when the CLI closes the request
 });
 
 test.each([
-  ["closes", "unavailable"],
-  ["retires", undefined],
-] as const)("C-QUESTION-02 a live attempt Elwood itself %s reports adapter", async (_, reason) => {
+  ["closes", false],
+  ["retires", true],
+] as const)("C-QUESTION-02 a live attempt Elwood itself %s reports adapter", async (_, retainsNativeKey) => {
   const h = setup(submit);
   await h.terminal.writeOutput("question");
   const run = h.transaction.run(h.adapter, h.request.id, h.answers);
   await expect.poll(() => h.writes).toEqual(["enter"]);
-  h.requests.closeForElwood(h.request.id, reason);
+  if (retainsNativeKey) h.requests.retireUnconfirmed(h.request.id);
+  else h.requests.closeForElwood(h.request.id, "unavailable");
   await expect(run).rejects.toHaveProperty("details", { category: "adapter", state: "submitted" });
+  expect(h.requests.keyFor(h.request.id)).toBe(retainsNativeKey ? "native" : undefined);
 });
 
 test.each([

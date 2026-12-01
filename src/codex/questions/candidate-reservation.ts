@@ -12,7 +12,7 @@ export function hasCandidateReservation(
   return (
     budget.hasRetired(nativeKey) ||
     registry.isRetired(nativeKey) ||
-    registry.hasWritten(nativeKey) ||
+    registry.hasStartedWrite(nativeKey) ||
     hasInFlightSubmission(candidate)
   );
 }

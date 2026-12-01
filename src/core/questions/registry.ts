@@ -23,7 +23,7 @@ type CloseObserver = (requestId: string, reason: QuestionCloseReason, byElwood: 
 export class QuestionRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly byNativeKey = new Map<string, Entry>();
-  private readonly written = new WeakSet<ElwoodQuestionRequest>();
+  private readonly writeStarted = new WeakSet<ElwoodQuestionRequest>();
   private readonly publishingNativeKeys = new Set<string>();
   private readonly dispatch: QuestionDispatch;
   private readonly closeObservers = new Set<CloseObserver>();
@@ -54,12 +54,12 @@ export class QuestionRegistry {
   isRetired(nativeKey: string): boolean {
     return this.byNativeKey.get(nativeKey)?.answerable === false;
   }
-  hasWritten(nativeKey: string): boolean {
+  hasStartedWrite(nativeKey: string): boolean {
     const request = this.find(nativeKey);
-    return request !== undefined && this.written.has(request);
+    return request !== undefined && this.writeStarted.has(request);
   }
-  noteWrite(request: ElwoodQuestionRequest): void {
-    this.written.add(request);
+  recordWriteStart(request: ElwoodQuestionRequest): void {
+    this.writeStarted.add(request);
   }
   keyFor(requestId: string): string | undefined {
     return this.entries.get(requestId)?.nativeKey;
@@ -148,10 +148,9 @@ export class QuestionRegistry {
   close(requestId: string, reason: QuestionCloseReason): void {
     this.closeRequest(requestId, reason, false);
   }
-  /** Withdraw authority because Elwood no longer recognizes or owns the request. */
-  closeForElwood(requestId: string, reason?: Exclude<QuestionCloseReason, "answered">): void {
-    if (reason === undefined) this.retireUnconfirmed(requestId);
-    else this.closeRequest(requestId, reason, true);
+  /** Close a request and release its native identity when Elwood initiated the closure. */
+  closeForElwood(requestId: string, reason: Exclude<QuestionCloseReason, "answered">): void {
+    this.closeRequest(requestId, reason, true);
   }
   private closeRequest(requestId: string, reason: QuestionCloseReason, byElwood: boolean): void {
     const entry = this.entries.get(requestId);

@@ -141,8 +141,8 @@ export class CandidateStore {
     for (const candidate of this.candidates.values()) {
       if (!this.ownsCall(callId, authority, epoch)) return true;
       const { nativeKey } = candidate;
-      if (candidate.callId !== callId || keys.has(nativeKey) || this.registry.hasWritten(nativeKey))
-        continue;
+      if (candidate.callId !== callId || keys.has(nativeKey)) continue;
+      if (this.registry.hasStartedWrite(nativeKey)) continue;
       this.close(nativeKey, "adapter_unavailable");
       changed = true;
     }

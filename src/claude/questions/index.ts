@@ -81,7 +81,8 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       return false;
     const previous = this.registry.find(nativeKey);
     this.candidates.set(nativeKey, createCandidate(nativeKey, questions, this.lastNativeQuestions));
-    if (previous) this.notifications.capture(() => this.registry.close(previous.id, "unavailable"));
+    if (previous)
+      this.notifications.capture(() => this.registry.closeForElwood(previous.id, "unavailable"));
     return true;
   }
   /** A caller resolved the hook; retain native correlation but withdraw automation authority. */
@@ -97,7 +98,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
         continue;
       candidate.publishable = false;
       const request = this.registry.find(candidate.nativeKey);
-      if (request) this.notifications.capture(() => this.registry.closeForElwood(request.id));
+      if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
     }
   }
   private closeNativeHook(
@@ -138,7 +139,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       // The UI has no native ID: ambiguity cannot grant or retain answer authority.
       for (const { candidate } of matching) {
         const request = this.registry.find(candidate.nativeKey);
-        if (request) this.notifications.capture(() => this.registry.closeForElwood(request.id));
+        if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
       }
       return;
     }
