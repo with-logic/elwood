@@ -1,5 +1,5 @@
 /**
- * Real Claude model operations in short panes, at their default timeouts. Claude 2.1.332
+ * Real Claude model operations in short panes. Claude 2.1.332
  * sizes its model window to the pane, so below about 22 rows a window can hold a single
  * item; `listModels` and `setModel` walk those windows like any other. A failed operation
  * closes its own picker even in a layout Elwood cannot parse, so queued input is released
@@ -97,7 +97,8 @@ test("C-API-55 a failed operation closes its own unparsed picker and releases qu
     const screen = () => live.terminal.snapshot().text;
     // At 100x10 the picker's hint row falls below the pane, so no grammar parses it.
     await live.resize({ cols: 100, rows: 10 });
-    const listed = live.listModels();
+    // The short deadline reaches the same cleanup path without waiting 30 seconds.
+    const listed = live.listModels({ timeoutMs: 5_000 });
     const rejected = assert.rejects(listed, (error) => {
       assert.ok(error instanceof ElwoodError);
       assert.equal(error.code, "model_automation_failed");

@@ -676,6 +676,23 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   a complete `PreModelSwitch` hook confirmation, ends that hold early; the hook's prompt is
   left for the caller. The header only ever holds; it never authorizes a key. Fixtures: `tests/fixtures/claude-2.1.310/model-picker/painting-*`.
   C-API-23, C-API-24, C-API-55.
+- **Claude Code 2.1.333 can clip the key hints below its `/fast` notice.** At 100×12,
+  the last visible row can be `Use /fast to turn on fast mode (Opus 5.5).` with
+  `Esc to cancel` below the pane. This happened on the selected model and both
+  states of `More models`. At 100×20 the native hint displayed below the same
+  notice. The notice can close a short window only on the last visible row, with a
+  counted scroll marker, a selected item and its normal controls. An expanded
+  disclosure must show the models below it or count them before the walk uses its
+  new total. The operation must still own that picker.
+  Captures: `tests/fixtures/claude-2.1.333/model-picker/`.
+  C-API-23, C-API-24, C-API-55.
+- **Claude Code 2.1.333 can draw a far-right down arrow on the effort row.**
+  At 100×10 with the bogus model selected, the last cell of the row showed a
+  standalone down arrow, with spaces between it and the effort control. The
+  picker still had a counted marker and one highlighted model. Elwood can read
+  that control when deciding whether to Escape its own footer-cut picker.
+  Capture: `tests/fixtures/claude-2.1.333/model-picker/footer-cut-edge-arrow.txt`.
+  C-API-55.
 - **Claude can list a compiled five-row picker instead of the served catalog (2.1.310,
   2026-10-25).** Observed: launched with `CLAUDE_CODE_MODEL_CATALOG=0`, the picker lists
   `1. Default (recommended)`, `2. Opus`, `3. Fable`, `4. Sonnet`, and `5. Haiku`. Those are

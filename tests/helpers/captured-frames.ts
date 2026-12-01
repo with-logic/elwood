@@ -10,12 +10,12 @@ export function capturedFrame(path: string): string {
   return readFileSync(new URL(`../fixtures/${path}.txt`, import.meta.url), "utf8");
 }
 
-const walkKeys = { "↓": "\u001b[B", "↑": "\u001b[A" } as const;
+const walkKeys = { "↓": "\u001b[B", "↑": "\u001b[A", "⏎": "\r" } as const;
 type WalkMarker = keyof typeof walkKeys;
-/** The arrow keys a captured walk is made of. */
+/** The keys represented by markers in a captured walk. */
 export type WalkKey = (typeof walkKeys)[WalkMarker];
 
-/** One arrow key and the screen the real CLI painted after it. */
+/** One key and the screen the real CLI painted after it. */
 export type CapturedStep = { readonly key: WalkKey; readonly frame: string };
 
 export type CapturedWalk = {
@@ -27,7 +27,7 @@ const isWalkMarker = (marker: string): marker is WalkMarker => Object.hasOwn(wal
 
 /**
  * A captured key-by-key walk: the opening frame, then each key and the frame after it,
- * stored as frames separated by `--- ↓` / `--- ↑` lines.
+ * stored as frames separated by `--- ↓`, `--- ↑`, or `--- ⏎` lines.
  */
 export function capturedWalk(path: string): CapturedWalk {
   return parseWalk(capturedFrame(path));

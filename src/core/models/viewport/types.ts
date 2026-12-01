@@ -8,7 +8,6 @@ export type ViewportGrammar = DialogGrammar & {
   readonly agent: ElwoodAgentKind;
   readonly selector?: (label: string) => string | null;
   readonly marker: RegExp;
-  readonly countedMarkers: boolean;
   /** Rows past this number may be inferred by position or read with an explicit number. */
   readonly inferUnnumberedRowsAfter?: number;
   /** A terminal column measurement enables descriptions wrapped under the first line. */
@@ -28,7 +27,14 @@ export type ViewportGrammar = DialogGrammar & {
     selectedDisclosureExpanded: boolean | undefined,
   ) => boolean;
   readonly prefixTail: (lines: readonly string[]) => boolean;
-};
+} & (
+    | {
+        readonly countedMarkers: true;
+        /** A native notice at the last visible row, when the usual closing hint is clipped. */
+        readonly clippedFooter?: RegExp;
+      }
+    | { readonly countedMarkers: false; readonly clippedFooter?: never }
+  );
 
 export type ViewportItem =
   | { readonly kind: "model"; readonly row: PickerRow }
