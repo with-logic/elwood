@@ -3302,8 +3302,9 @@ saw the banner at all, because it reads only the last composer and the rows
 beneath it. Empty-input observation rejected every 2.1.310 effort row. The shared
 grammar is `src/claude/composer/footer.ts`, and trust clearance requires the
 footer directly under the bottom rule, so a quoted footer cannot pass for chrome.
-Empty-input observation requires the same row. None of the 159 composer frames
-captured on 2.1.310, and none in the 2.1.278 to 2.1.305 fixtures, has a blank row
+The footer-based empty-input check uses the same row. The short-pane exception
+below relies on the live cursor and complete composer rules. None of the 159
+composer frames captured on 2.1.310, or in the 2.1.278 to 2.1.305 fixtures, has a blank row
 between the bottom rule and the footer. Overflow rows and the login-renewal notice
 only ever follow the footer.
 Sanitized 100x8 bannerless frames for every mode are in

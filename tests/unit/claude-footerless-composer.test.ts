@@ -37,8 +37,7 @@ test.each([
   { label: "a taller viewport", rows: ["", ...nativeRows] },
   {
     label: "the native seven-row clipped composer",
-    rows: nativeRows.slice(2, -1),
-    change: { cursorY: 6 },
+    rows: [...nativeRows.slice(2, -1), ""],
   },
   { label: "an unseen input cursor", rows: nativeRows, change: { visible: false } },
   { label: "a cursor on an earlier row", rows: nativeRows, change: { cursorY: 5 } },
@@ -77,6 +76,7 @@ test.each([
 
 test.each([
   { label: "a working footer", content: ["  esc to interrupt"], empty: true },
+  { label: "a partial questionnaire", content: [rule, " ☐ Choose a color"], empty: true },
   {
     label: "a permission dialog",
     content: ["Do you want to continue?", "   1. Yes", " Esc to cancel"],

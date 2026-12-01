@@ -1,5 +1,5 @@
 /** Public input holds across footerless Claude repaints (PRD §5.4, C-API-55 and C-ATTN-02). */
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { startClaude } from "../../src/index.ts";
 import { capture, nativeRows } from "../fixtures/claude-footerless-composer.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
@@ -7,6 +7,8 @@ import { claudePickerViewport } from "../helpers/model-dialog-viewports.ts";
 import { asScreen } from "../helpers/model-pickers.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import { instructionsLoaded } from "./login-helpers.ts";
+
+afterEach(resetFakes);
 
 test("C-API-55 a closed foreign picker releases a queued message in a footerless pane", async () => {
   installFakes();
@@ -32,7 +34,6 @@ test("C-API-55 a closed foreign picker releases a queued message in a footerless
   } finally {
     vi.useRealTimers();
     await session.stop();
-    resetFakes();
   }
 });
 
@@ -73,6 +74,5 @@ test("C-ATTN-02 an incomplete permission repaint retains a held message", async 
   } finally {
     vi.useRealTimers();
     await session.stop();
-    resetFakes();
   }
 });
