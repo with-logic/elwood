@@ -9,7 +9,7 @@
  */
 
 import { mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { ownedScratchPrefixes, scratchOwnerMarkerName } from "../e2e/scratch-ownership/layout.ts";
 import {
@@ -47,7 +47,7 @@ describe("e2e Claude config dir (C-E2E-23)", () => {
       scratchOwnerMarkerName,
       "cache",
     ]);
-    expect(seen.claudeTemp.startsWith(join(tmp, "elwood_e2e_ct-"))).toBe(true);
+    expect(dirname(dirname(seen.claudeTemp))).toBe(realpathSync(tmp));
     expect(seen).toMatchObject({ claudeTempEnv: seen.claudeTemp, claudeTempEmpty: true });
     expect(readdirSync(tmp)).toEqual([]); // both private dirs removed at exit
     expect(tree(user)).toEqual(before);
