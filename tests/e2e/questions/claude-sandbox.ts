@@ -24,6 +24,7 @@ import { isNestedClaudeVariable } from "../claude-temp.ts";
 import { registerPrivateHome } from "../home-guard.ts";
 import { assertParentEnvironmentUnchanged } from "../parent-environment.ts";
 import { prefixShellArgument } from "../prefix-shell-argument.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "../scratch-ownership/index.ts";
 import { claudeQuestionLabel, claudeQuestionVersion } from "./claude-cases.ts";
 import {
   assertParentUnchanged,
@@ -72,7 +73,7 @@ export async function nativeClaudeQuestionSandbox() {
   parentConfiguration(); // refuse a parent config the post-run check cannot read
   const root = realpathSync(
     privateTempDir({
-      prefix: "elwood_native_claude_questions-",
+      prefix: ownedScratchPrefixes.claudeQuestions,
       userHome: join(homedir(), ".claude"),
       label: "Claude config dir",
     }),
@@ -84,6 +85,7 @@ export async function nativeClaudeQuestionSandbox() {
   const terminal = proofTerminal("Claude");
   let unregisterHome = () => {};
   try {
+    markScratchOwner(root);
     for (const dir of [home, cwd, stateDir, bin]) mkdirSync(dir, { mode: 0o700 });
     unregisterHome = registerPrivateHome(home);
     const binary = join(bin, "claude");

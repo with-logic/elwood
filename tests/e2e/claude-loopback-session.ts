@@ -24,6 +24,11 @@ import {
 } from "./claude-loopback-env.ts";
 import { registerPrivateHome } from "./home-guard.ts";
 import { prefixShellArgument } from "./prefix-shell-argument.ts";
+import {
+  markScratchOwner,
+  ownedScratchPrefixes,
+  sweepAbandonedScratch,
+} from "./scratch-ownership/index.ts";
 import { waitFor } from "./wait-for.ts";
 
 type Options = {
@@ -33,13 +38,18 @@ type Options = {
   readonly allowBashFixture?: boolean;
 };
 
+// A short path keeps Claude's socket inside the fixture. Overlong paths fall back to shared /tmp.
+const loopbackTempRoot = "/tmp";
+
 /** The caller owns one native fixture at a time. Close it before starting another. */
 export async function openClaudeLoopback(gateway: Server, options: Options) {
   if (process.platform !== "darwin" || !existsSync(loopbackSandbox))
     throw new Error("macOS sandbox-exec is required for loopback isolation");
   if (!existsSync(options.binary)) throw new Error(`Claude ${options.release} is required`);
-  // A short path keeps Claude's socket inside the fixture. Overlong paths fall back to shared /tmp.
-  const root = realpathSync(mkdtempSync("/tmp/ew-loopback-"));
+  sweepAbandonedScratch([ownedScratchPrefixes.claudeLoopback], loopbackTempRoot);
+  const root = realpathSync(
+    mkdtempSync(join(loopbackTempRoot, ownedScratchPrefixes.claudeLoopback)),
+  );
   const home = join(root, "home");
   const cwd = join(root, "project");
   const stateDir = join(root, "state");
@@ -69,6 +79,7 @@ export async function openClaudeLoopback(gateway: Server, options: Options) {
       ],
     );
   try {
+    markScratchOwner(root);
     for (const dir of [home, cwd, stateDir, bin]) mkdirSync(dir, { mode: 0o700 });
     releaseHome = registerPrivateHome(home);
     seedClaudeLoopbackHome(home, cwd, options.release, options.allowBashFixture);

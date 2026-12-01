@@ -24,7 +24,7 @@
  *   racing its first fetch (`claude-compiled-fallback.ts`).
  */
 
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { privateTempDir, removeAtExit } from "../helpers/private-temp.ts";
@@ -117,7 +117,14 @@ export const defaultClaudeConfigDir = privateTempDir({
 });
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
 const markedConfig = markScratchOwner(defaultClaudeConfigDir);
-sweepAbandonedScratch([ownedScratchPrefixes.claudeConfig]);
+sweepAbandonedScratch([
+  ownedScratchPrefixes.claudeConfig,
+  ownedScratchPrefixes.claudeQuestions,
+  ownedScratchPrefixes.claudeFirstLaunch,
+  ownedScratchPrefixes.claudeProject,
+  ownedScratchPrefixes.claudeTemp,
+  ownedScratchPrefixes.claudePinned,
+]);
 verifyScratchDirectory(markedConfig);
 const login = userCredentials();
 const access = login === undefined ? undefined : accessOnlyLogin(login, "The user's Claude login");
@@ -139,12 +146,16 @@ process.env["CLAUDE_CONFIG_DIR"] = defaultClaudeConfigDir;
  * `<root>/cc-socks/<pid>.sock` only while that path fits a socket address
  * (`docs/cli-behavior.md`, "Claude's temp root").
  */
-export const defaultClaudeTempDir = privateTempDir({
-  prefix: "elwood_e2e_ctmp-",
+const ownedClaudeTempDir = privateTempDir({
+  prefix: ownedScratchPrefixes.claudeTemp,
   userHome: userConfigDir,
   label: "Claude config dir",
   root: scratchRoot,
 });
-removeAtExit(defaultClaudeTempDir, "Claude temp root");
+removeAtExit(ownedClaudeTempDir, "Claude temp root");
+markScratchOwner(ownedClaudeTempDir);
+/** Keep the owner marker outside the initially empty directory passed to Claude. */
+export const defaultClaudeTempDir = join(ownedClaudeTempDir, "t");
+mkdirSync(defaultClaudeTempDir, { mode: 0o700 });
 registerPrivateHome(defaultClaudeTempDir);
 process.env[claudeTempKey] = defaultClaudeTempDir;

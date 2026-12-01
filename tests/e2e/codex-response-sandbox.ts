@@ -1,24 +1,18 @@
 /** Private pinned CLI and physical-input bounds for real response isolation (C-API-48). */
-import {
-  chmodSync,
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { chmodSync, copyFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import type { CodexSessionOptions } from "../../src/index.ts";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import { runProbe } from "../../src/runtime/probe/index.ts";
 import { setCommandRunnerForTests, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { shellQuote } from "../../src/runtime/shell.ts";
-import { copyCodexAuth } from "./codex-home.ts";
+import { privateTempDir } from "../helpers/private-temp.ts";
+import { copyCodexAuth, userCodexAuthPath } from "./codex-home.ts";
 import { registerPrivateHome } from "./home-guard.ts";
 import { prefixShellArgument } from "./prefix-shell-argument.ts";
 import { pinResponseLaunchCommand } from "./response/launch.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 import { stopProcessesUnder } from "./scratch-processes.ts";
 import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 
@@ -29,7 +23,9 @@ export const responseBinary = join(
 );
 
 export async function nativeResponseSandbox() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "elwood_native_response-")));
+  const root = realpathSync(
+    privateTempDir(ownedScratchPrefixes.codexResponse, dirname(userCodexAuthPath)),
+  );
   const home = join(root, "home");
   const cwd = join(root, "project");
   const stateDir = join(root, "state");
@@ -43,6 +39,7 @@ export async function nativeResponseSandbox() {
     rmSync(root, { recursive: true, force: true });
   };
   try {
+    markScratchOwner(root);
     for (const dir of [home, cwd, stateDir, bin]) mkdirSync(dir, { mode: 0o700 });
     unregisterHome = registerPrivateHome(home);
     copyFileSync(responseBinary, binary);

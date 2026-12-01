@@ -73,7 +73,20 @@ process.on("exit", () => {
   }
 });
 const markedHome = markScratchOwner(defaultCodexHome);
-sweepAbandonedScratch([ownedScratchPrefixes.codexHome]);
+sweepAbandonedScratch([
+  ownedScratchPrefixes.codexHome,
+  ownedScratchPrefixes.codexQuestions,
+  ownedScratchPrefixes.codexResponse,
+  ownedScratchPrefixes.codexUpdate,
+  ownedScratchPrefixes.codexProject,
+  ownedScratchPrefixes.codexSandbox,
+  ownedScratchPrefixes.codexVersion,
+  ownedScratchPrefixes.codexSeedHome,
+  ownedScratchPrefixes.codexUserHome,
+  ownedScratchPrefixes.run,
+  ownedScratchPrefixes.cleanupMarker,
+  ownedScratchPrefixes.cleanupProcesses,
+]);
 verifyScratchDirectory(markedHome);
 if (existsSync(userCodexAuthPath)) copyCodexAuth(defaultCodexHome);
 registerPrivateHome(defaultCodexHome);

@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { delay, killGroupsWhoseCommandHas, processRows } from "../helpers/process-liveness.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 import { cleanFixture, runWithCleanup } from "./scratch-processes/cleanup.ts";
 import { scratchTreeReady, spawnScratchTree } from "./scratch-processes/fixture.ts";
 
@@ -18,11 +19,12 @@ const matching = (marker: string) =>
   processRows(10_000).filter((row) => !row.stat.startsWith("Z") && row.command.includes(marker));
 
 test("C-E2E-03 marker cleanup stops a live child after failure before its PID is read", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "elwood_e2e_marker_cleanup-"));
+  const dir = mkdtempSync(join(tmpdir(), ownedScratchPrefixes.cleanupMarker));
   const marker = `elwood-scratch-fixture-${randomUUID()}`;
   const failure = new Error("controlled failure before PID capture");
   let parent: ChildProcess | undefined;
   try {
+    markScratchOwner(dir);
     await assert.rejects(
       runWithCleanup(async () => {
         parent = spawnScratchTree(dir, marker);

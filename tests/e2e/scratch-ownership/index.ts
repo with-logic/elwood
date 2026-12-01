@@ -1,4 +1,4 @@
-/** Recover private e2e homes abandoned by a worker (PRD §12, C-E2E-40). */
+/** Recover private e2e scratch left by an exited worker (PRD §12, C-E2E-40). */
 
 import { lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -165,7 +165,10 @@ function reclaim(
 }
 
 /** Leave unverified homes in place, including those from another host, boot or namespace. */
-export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): void {
+export function sweepAbandonedScratch(
+  prefixes: readonly OwnedScratchPrefix[],
+  tempRoot = tmpdir(),
+): void {
   if (!owner) return;
   const cutoffTimeMs = Date.now() - scratchQuietMs;
   const warn = warnOnce();
@@ -173,7 +176,7 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
   let candidates: readonly Candidate[];
   let live: ReadonlySet<string>;
   try {
-    candidates = findCandidates(resolve(tmpdir()), prefixes, owner, cutoffTimeMs, deadlineMs, warn);
+    candidates = findCandidates(resolve(tempRoot), prefixes, owner, cutoffTimeMs, deadlineMs, warn);
     if (candidates.length === 0) return;
     live = liveScratchPaths(candidates, owner.fileOwner.uid, remainingScanMs(deadlineMs));
   } catch (error) {

@@ -1,16 +1,19 @@
 /**
  * The e2e run dir (`tests/e2e/run-dir.ts`, PRD §12) is removed only by the process that
- * made it. Each case loads the module in a child process, the way the e2e runner does,
+ * made it, or a later worker after the owner dies and no worker has it open.
+ * Each case loads the module in a child process, the way the e2e runner does,
  * and checks what is left after that process exits: a run dir it made is gone, an inherited
  * one is untouched, and an empty or missing inherited path removes nothing. The e2e modules
  * the unit suite loads make no run dir at all, because a Vitest worker can end without
  * running the `exit` hook that would remove it.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
+import { afterQuietPeriod, childEnv, startAndExit } from "../helpers/e2e-codex-owner.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const runDirModule = resolve(import.meta.dirname, "../e2e/run-dir.ts");
@@ -140,4 +143,56 @@ describe("e2e run dir", () => {
     expect(run.stderr).toBe("");
     expect(JSON.parse(run.stdout)).toEqual([]);
   });
+});
+
+test("C-E2E-03 recovery waits for a surviving worker's inherited run directory", async () => {
+  const tmp = tempDir("run-dir-recovery-");
+  const env = childEnv(tmp);
+  delete env["ELWOOD_E2E_RUN_DIR"];
+  const code = `
+    import { writeSync } from "node:fs";
+    const { e2eRunDir } = await import(${JSON.stringify(runDirModule)});
+    writeSync(1, e2eRunDir + "\\n");
+  `;
+  const args = ["--no-warnings", "--input-type=module", "-e"];
+  const owner = spawnSync(
+    process.execPath,
+    [...args, `${code}process.kill(process.pid, "SIGKILL");`],
+    {
+      env,
+      encoding: "utf8",
+      timeout: 10_000,
+    },
+  );
+  expect(owner.signal, owner.stderr).toBe("SIGKILL");
+  const runDir = owner.stdout.trim();
+  expect(existsSync(runDir)).toBe(true);
+
+  const worker = spawn(process.execPath, [...args, `${code}setInterval(() => {}, 1000);`], {
+    env: { ...env, ELWOOD_E2E_RUN_DIR: runDir },
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: 10_000,
+  });
+  const closed = once(worker, "close");
+  try {
+    const reported = once(worker.stdout, "data").then(([data]) => String(data).trim());
+    expect(
+      await Promise.race([
+        reported,
+        closed.then(([status]) => {
+          throw new Error(`worker exited ${status} before reporting its run directory`);
+        }),
+      ]),
+    ).toBe(runDir);
+    const next = startAndExit(env, "", afterQuietPeriod);
+    expect(next.status, next.stderr).toBe(0);
+    expect(existsSync(runDir)).toBe(true);
+    expect(worker.signalCode).toBeNull();
+  } finally {
+    if (worker.exitCode === null && worker.signalCode === null) worker.kill("SIGKILL");
+    await closed;
+  }
+  const later = startAndExit(env, "", afterQuietPeriod);
+  expect(later.status, later.stderr).toBe(0);
+  expect(existsSync(runDir)).toBe(false);
 });

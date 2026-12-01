@@ -6,20 +6,30 @@
  * A process started without one, such as a file run on its own, makes its own.
  */
 
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { constants, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 
 const runDirKey = "ELWOOD_E2E_RUN_DIR";
 
 function makeRunDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "elwood_e2e_run-"));
+  const dir = mkdtempSync(join(tmpdir(), ownedScratchPrefixes.run));
   process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+  markScratchOwner(dir);
   process.env[runDirKey] = dir;
   return dir;
 }
 
 const inherited = process.env[runDirKey];
 
+function useInheritedRunDir(dir: string): string {
+  // The worker holds this directory open until process exit. If the runner dies first,
+  // the recovery sweep can still see that a worker owns an open handle.
+  openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY);
+  return dir;
+}
+
 /** This run's shared directory: the runner's, else one this process made and removes. */
-export const e2eRunDir = inherited && existsSync(inherited) ? inherited : makeRunDir();
+export const e2eRunDir =
+  inherited && existsSync(inherited) ? useInheritedRunDir(inherited) : makeRunDir();

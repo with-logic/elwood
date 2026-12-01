@@ -18,6 +18,7 @@ import { type FirstLaunchKey, firstLaunchKey } from "./claude-first-launch-answe
 import { parseGlobalConfig } from "./claude-global-config.ts";
 import { userConfigDir } from "./claude-home.ts";
 import { registerPrivateHome } from "./home-guard.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 import { waitFor } from "./wait-for.ts";
 
 /** The global-config keys that mark onboarding done; without them Claude onboards again. */
@@ -40,7 +41,7 @@ export function firstLaunch(): FirstLaunch {
   const suite = process.env["CLAUDE_CONFIG_DIR"];
   if (suite === undefined) throw new Error("claude-home.ts did not set CLAUDE_CONFIG_DIR");
   const dir = privateTempDir({
-    prefix: "elwood_e2e_claude_first_launch-",
+    prefix: ownedScratchPrefixes.claudeFirstLaunch,
     userHome: userConfigDir,
     label: "Claude config dir",
   });
@@ -50,6 +51,7 @@ export function firstLaunch(): FirstLaunch {
     removeOrReport(dir, "first-launch Claude config dir");
   };
   try {
+    markScratchOwner(dir);
     copyFileSync(join(suite, ".credentials.json"), join(dir, ".credentials.json"));
     const path = join(suite, ".claude.json");
     const global = parseGlobalConfig(readFileSync(path, "utf8"), path);

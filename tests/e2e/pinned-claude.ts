@@ -22,6 +22,7 @@ import { probeShellCommand, shellQuote, userShell } from "../../src/runtime/shel
 import { privateTempDir, removeOrReport } from "../helpers/private-temp.ts";
 import { userConfigDir } from "./claude-home.ts";
 import { prefixShellArgument } from "./prefix-shell-argument.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 
 const versionsDir = join(homedir(), ".local/share/claude/versions");
 
@@ -51,11 +52,17 @@ export function installedClaudeBefore(before: string, floor: string): string | u
  */
 export function pinInstalledClaude(version: string): () => void {
   const bin = privateTempDir({
-    prefix: "elwood_pinned_claude-",
+    prefix: ownedScratchPrefixes.claudePinned,
     userHome: userConfigDir,
     label: "Claude config dir",
   });
-  symlinkSync(join(versionsDir, version), join(bin, "claude"));
+  try {
+    markScratchOwner(bin);
+    symlinkSync(join(versionsDir, version), join(bin, "claude"));
+  } catch (error) {
+    removeOrReport(bin, "pinned Claude directory");
+    throw error;
+  }
   const pin = (args: readonly string[]) =>
     prefixShellArgument(args, `export DISABLE_AUTOUPDATER=1 PATH=${shellQuote(bin)}:"$PATH"`);
   setCommandRunnerForTests((command, args, options) => runProbe(command, pin(args), options));

@@ -9,12 +9,14 @@
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after } from "node:test";
+import { privateTempDir } from "../helpers/private-temp.ts";
 import type { AgentName } from "./availability.ts";
 import "./claude-home.ts";
 import { copyCodexAuth, userCodexAuthPath } from "./codex-home.ts";
 import { registerPrivateHome } from "./home-guard.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 import { stopProcessesUnder } from "./scratch-processes.ts";
 
 export type E2eProject = {
@@ -64,8 +66,11 @@ after(() => {
 });
 
 export function makeProject(agent: AgentName): E2eProject {
-  const root = mkdtempSync(join(tmpdir(), `elwood_e2e_${agent}-`));
+  const prefix =
+    agent === "claude" ? ownedScratchPrefixes.claudeProject : ownedScratchPrefixes.codexProject;
+  const root = mkdtempSync(join(tmpdir(), prefix));
   scratchRoots.push(root);
+  markScratchOwner(root);
   writeFileSync(join(root, "AGENTS.md"), "Answer directly. Do not modify files unless asked.\n");
   return {
     cwd: root,
@@ -121,9 +126,14 @@ export function sandboxedCodexHome(
   config: string,
   { login = true }: { readonly login?: boolean } = {},
 ): CodexSandbox {
-  // Named after the project's scratch root so a leftover is attributable to its test.
-  const home = mkdtempSync(`${project.cwd}-codex-home-`);
+  // Keep the project's identifier without repeating the shared e2e prefix.
+  const projectName = basename(project.cwd).replace(/^elwood_e2e_/, "");
+  const home = privateTempDir(
+    `${ownedScratchPrefixes.codexSandbox}${projectName}-`,
+    dirname(userCodexAuthPath),
+  );
   scratchRoots.push(home);
+  markScratchOwner(home);
   const configPath = seedCodexHome(home, config, login);
   const previousHome = process.env["CODEX_HOME"];
   process.env["CODEX_HOME"] = home;
