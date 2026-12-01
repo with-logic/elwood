@@ -56,7 +56,7 @@ test.each([
       ownedScratchPrefixes.codexResponse,
       ownedScratchPrefixes.codexUpdate,
     ],
-    sweep: (tmp: string) => startAndExit(childEnv(tmp), "", afterQuietWithClosedFiles),
+    sweep: (tmp: string) => startAndExit(childEnv(tmp), { prelude: afterQuietWithClosedFiles }),
   },
   {
     agent: "claude",
@@ -68,8 +68,7 @@ test.each([
           HOME: tempDir("native-proof-home-"),
           CLAUDE_CONFIG_DIR: tempDir("native-proof-config-"),
         },
-        "after-quiet-period",
-        noOpenFixtureFiles,
+        { scenario: "after-quiet-period", prelude: noOpenFixtureFiles },
       ),
   },
 ] as const)("C-E2E-40 $agent worker reclaims abandoned native proof login copies", ({
@@ -124,9 +123,12 @@ test("C-E2E-40 reclaim actual project and private launch roots after worker deat
   const roots = worker.stdout.trim().split("\n");
   expect(roots).toHaveLength(4);
   expect(roots.map((root) => existsSync(root))).toEqual([true, true, true, true]);
-  const codex = startAndExit(codexEnv, "", afterQuietWithClosedFiles);
+  const codex = startAndExit(codexEnv, { prelude: afterQuietWithClosedFiles });
   expect(codex.status, codex.error?.message ?? codex.stderr).toBe(0);
-  const claude = runChild(claudeEnv, "after-quiet-period", noOpenFixtureFiles);
+  const claude = runChild(claudeEnv, {
+    scenario: "after-quiet-period",
+    prelude: noOpenFixtureFiles,
+  });
   expect(claude.status, claude.error?.message ?? claude.stderr).toBe(0);
   expect(roots.map((root) => existsSync(root))).toEqual([false, false, false, false]);
 });
@@ -138,12 +140,11 @@ test("C-E2E-40 a native loopback sweep uses its short root outside the worker TM
   const owned = abandoned.stdout.trim();
   expect(existsSync(owned)).toBe(true);
   const workerTmp = tempDir("loopback-worker-");
-  const swept = startAndExit(
-    childEnv(workerTmp),
-    `const { ownedScratchPrefixes, sweepAbandonedScratch } = await import(${JSON.stringify(ownership)});
+  const swept = startAndExit(childEnv(workerTmp), {
+    prelude: afterQuietPeriod,
+    body: `const { ownedScratchPrefixes, sweepAbandonedScratch } = await import(${JSON.stringify(ownership)});
      sweepAbandonedScratch([ownedScratchPrefixes.claudeLoopback], ${JSON.stringify(shortRoot)});`,
-    afterQuietPeriod,
-  );
+  });
   expect(swept.status, swept.error?.message ?? swept.stderr).toBe(0);
   expect(existsSync(owned)).toBe(false);
 });

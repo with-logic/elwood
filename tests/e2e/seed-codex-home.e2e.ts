@@ -6,16 +6,16 @@
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { codexAuthMissing, seedCodexHome } from "./scratch.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 
 test("C-E2E-04 seedCodexHome seeds the Codex home its caller names", {
   skip: codexAuthMissing() ?? false,
 }, () => {
-  const root = mkdtempSync(join(tmpdir(), ownedScratchPrefixes.codexSeedHome));
+  const root = mkdtempSync(join(secureScratchRoot(), ownedScratchPrefixes.codexSeedHome));
   try {
     markScratchOwner(root);
     const home = join(root, "nested", "custom-home");

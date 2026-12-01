@@ -25,6 +25,7 @@ import { registerPrivateHome } from "../home-guard.ts";
 import { assertParentEnvironmentUnchanged } from "../parent-environment.ts";
 import { prefixShellArgument } from "../prefix-shell-argument.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "../scratch-ownership/index.ts";
+import { secureScratchRoot } from "../scratch-ownership/private-root.ts";
 import { claudeQuestionLabel, claudeQuestionVersion } from "./claude-cases.ts";
 import {
   assertParentUnchanged,
@@ -76,6 +77,7 @@ export async function nativeClaudeQuestionSandbox() {
       prefix: ownedScratchPrefixes.claudeQuestions,
       userHome: join(homedir(), ".claude"),
       label: "Claude config dir",
+      root: secureScratchRoot(),
     }),
   );
   const home = join(root, "home");

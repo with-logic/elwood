@@ -7,14 +7,14 @@
  */
 
 import { constants, existsSync, mkdtempSync, openSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 
 const runDirKey = "ELWOOD_E2E_RUN_DIR";
 
 function makeRunDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), ownedScratchPrefixes.run));
+  const dir = mkdtempSync(join(secureScratchRoot(), ownedScratchPrefixes.run));
   process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
   markScratchOwner(dir);
   process.env[runDirKey] = dir;

@@ -8,7 +8,6 @@
  */
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after } from "node:test";
 import { privateTempDir } from "../helpers/private-temp.ts";
@@ -17,6 +16,7 @@ import "./claude-home.ts";
 import { copyCodexAuth, userCodexAuthPath } from "./codex-home.ts";
 import { registerPrivateHome } from "./home-guard.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import { stopProcessesUnder } from "./scratch-processes.ts";
 
 export type E2eProject = {
@@ -68,7 +68,7 @@ after(() => {
 export function makeProject(agent: AgentName): E2eProject {
   const prefix =
     agent === "claude" ? ownedScratchPrefixes.claudeProject : ownedScratchPrefixes.codexProject;
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = mkdtempSync(join(secureScratchRoot(), prefix));
   scratchRoots.push(root);
   markScratchOwner(root);
   writeFileSync(join(root, "AGENTS.md"), "Answer directly. Do not modify files unless asked.\n");
@@ -131,6 +131,8 @@ export function sandboxedCodexHome(
   const home = privateTempDir(
     `${ownedScratchPrefixes.codexSandbox}${projectName}-`,
     dirname(userCodexAuthPath),
+    "Codex home",
+    secureScratchRoot(),
   );
   scratchRoots.push(home);
   markScratchOwner(home);

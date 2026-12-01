@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { nodePtyFactory } from "../../../src/pty/node.ts";
 import type { PtyExit } from "../../../src/pty/types.ts";
@@ -21,6 +21,7 @@ import { parentCodexConfigurationFingerprint } from "../codex-parent-state.ts";
 import { registerPrivateHome } from "../home-guard.ts";
 import { assertParentEnvironmentUnchanged } from "../parent-environment.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "../scratch-ownership/index.ts";
+import { secureScratchRoot } from "../scratch-ownership/private-root.ts";
 
 export const questionCodexBinary = join(homedir(), ".local/bin/codex");
 export const questionCodexVersion = "codex-cli 0.172.0";
@@ -57,7 +58,7 @@ export function pinnedCodexSkip(): string | false {
   if (!existsSync(join(dirname(installed), "codex-code-mode-host")))
     return "requires the pinned Codex code-mode host";
   // `--version` gets a throwaway CODEX_HOME, as the sandbox's own version check does.
-  const home = mkdtempSync(join(tmpdir(), ownedScratchPrefixes.codexVersion));
+  const home = mkdtempSync(join(secureScratchRoot(), ownedScratchPrefixes.codexVersion));
   try {
     markScratchOwner(home);
     const found = spawnSync(installed, ["--version"], {
@@ -79,7 +80,14 @@ export async function nativeCodexQuestionFiles() {
   const environment = { ...process.env };
   const configurationFingerprint = parentCodexConfigurationFingerprint();
   const parentHome = join(homedir(), ".codex");
-  const root = realpathSync(privateTempDir(ownedScratchPrefixes.codexQuestions, parentHome));
+  const root = realpathSync(
+    privateTempDir(
+      ownedScratchPrefixes.codexQuestions,
+      parentHome,
+      "Codex home",
+      secureScratchRoot(),
+    ),
+  );
   const home = join(root, "home");
   const cwd = join(root, "project");
   const binary = join(root, "bin", "codex");

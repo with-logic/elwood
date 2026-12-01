@@ -19,6 +19,7 @@ import { parseGlobalConfig } from "./claude-global-config.ts";
 import { userConfigDir } from "./claude-home.ts";
 import { registerPrivateHome } from "./home-guard.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import { waitFor } from "./wait-for.ts";
 
 /** The global-config keys that mark onboarding done; without them Claude onboards again. */
@@ -44,6 +45,7 @@ export function firstLaunch(): FirstLaunch {
     prefix: ownedScratchPrefixes.claudeFirstLaunch,
     userHome: userConfigDir,
     label: "Claude config dir",
+    root: secureScratchRoot(),
   });
   const release = registerPrivateHome(dir);
   const dispose = () => {

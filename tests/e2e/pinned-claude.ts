@@ -23,6 +23,7 @@ import { privateTempDir, removeOrReport } from "../helpers/private-temp.ts";
 import { userConfigDir } from "./claude-home.ts";
 import { prefixShellArgument } from "./prefix-shell-argument.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 
 const versionsDir = join(homedir(), ".local/share/claude/versions");
 
@@ -55,6 +56,7 @@ export function pinInstalledClaude(version: string): () => void {
     prefix: ownedScratchPrefixes.claudePinned,
     userHome: userConfigDir,
     label: "Claude config dir",
+    root: secureScratchRoot(),
   });
   try {
     markScratchOwner(bin);

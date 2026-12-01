@@ -15,11 +15,17 @@ import { writeCodexUpdateCheck } from "./codex-update-check.ts";
 import { prefixShellArgument } from "./prefix-shell-argument.ts";
 import { type CodexSandbox, seedCodexHome } from "./scratch.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 
 export async function nativeUpdaterSandbox(sourceBinary: string) {
   const root = realpathSync(
-    privateTempDir(ownedScratchPrefixes.codexUpdate, dirname(userCodexAuthPath)),
+    privateTempDir(
+      ownedScratchPrefixes.codexUpdate,
+      dirname(userCodexAuthPath),
+      "Codex home",
+      secureScratchRoot(),
+    ),
   );
   const project = join(root, "project");
   const codexProofHome = join(root, "codex-home");

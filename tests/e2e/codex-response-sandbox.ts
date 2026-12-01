@@ -13,6 +13,7 @@ import { registerPrivateHome } from "./home-guard.ts";
 import { prefixShellArgument } from "./prefix-shell-argument.ts";
 import { pinResponseLaunchCommand } from "./response/launch.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import { stopProcessesUnder } from "./scratch-processes.ts";
 import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 
@@ -24,7 +25,12 @@ export const responseBinary = join(
 
 export async function nativeResponseSandbox() {
   const root = realpathSync(
-    privateTempDir(ownedScratchPrefixes.codexResponse, dirname(userCodexAuthPath)),
+    privateTempDir(
+      ownedScratchPrefixes.codexResponse,
+      dirname(userCodexAuthPath),
+      "Codex home",
+      secureScratchRoot(),
+    ),
   );
   const home = join(root, "home");
   const cwd = join(root, "project");

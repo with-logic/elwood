@@ -29,6 +29,7 @@ import {
   ownedScratchPrefixes,
   sweepAbandonedScratch,
 } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import { waitFor } from "./wait-for.ts";
 
 type Options = {
@@ -48,7 +49,7 @@ export async function openClaudeLoopback(gateway: Server, options: Options) {
   if (!existsSync(options.binary)) throw new Error(`Claude ${options.release} is required`);
   sweepAbandonedScratch([ownedScratchPrefixes.claudeLoopback], loopbackTempRoot);
   const root = realpathSync(
-    mkdtempSync(join(loopbackTempRoot, ownedScratchPrefixes.claudeLoopback)),
+    mkdtempSync(join(secureScratchRoot(loopbackTempRoot), ownedScratchPrefixes.claudeLoopback)),
   );
   const home = join(root, "home");
   const cwd = join(root, "project");
