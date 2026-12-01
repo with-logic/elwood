@@ -20,7 +20,7 @@ export function viewportBody(text: string, grammar: ViewportGrammar, prefix: boo
   const footer = body[footerIndex];
   if (footer === undefined) {
     const edge = body.at(-1);
-    if (edge !== undefined && grammar.clippedFooter?.test(edge))
+    if (edge !== undefined && grammar.countedMarkers && grammar.clippedFooter?.test(edge))
       return { lines: body.slice(0, -1), footer: edge, clipped: true };
     return prefix ? { lines: body, footer: "", clipped: false } : undefined;
   }

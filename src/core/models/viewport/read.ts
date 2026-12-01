@@ -50,7 +50,14 @@ export type ViewportRead = NonNullable<ReturnType<typeof readViewport>>;
  * below about 22 rows), vouch for a window. Codex's bare arrows count nothing, so never vouch.
  */
 export function windowVouched(read: ViewportRead, grammar: ViewportGrammar): boolean {
-  const { above, below, cursorItemIndex } = read.block;
-  if (read.clipped) return (above || below) && cursorItemIndex >= 0;
+  const { above, below, cursorItemIndex, items } = read.block;
+  // The expansion glyph can paint before its rows or count. Accepting it then fixes the
+  // walk's expanded total to the old collapsed total, so wait for evidence after it.
+  if (read.clipped)
+    return (
+      (above || below) &&
+      cursorItemIndex >= 0 &&
+      (read.selectedDisclosureExpanded !== true || below || cursorItemIndex < items.length - 1)
+    );
   return read.parsed.rows.length >= 2 || (grammar.countedMarkers && (above || below));
 }

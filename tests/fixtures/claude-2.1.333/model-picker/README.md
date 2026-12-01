@@ -8,4 +8,5 @@ snapshot, with the private working directory replaced in the tall capture.
 - `short-opening` shows the selected model and its effort control at 100×12.
 - `short-collapsed` shows the selected disclosure after five Down keys at 100×12.
 - `short-expanded` shows the selected disclosure after Enter at 100×12.
+- `short-first-extended` shows the first model beyond the disclosure at 100×12.
 - `tall-collapsed` shows the selected disclosure after resizing to 100×20.

@@ -681,8 +681,10 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   `Esc to cancel` below the pane. This happened on the selected model and both
   states of `More models`. At 100×20 the native hint displayed below the same
   notice. The notice can close a short window only on the last visible row, with a
-  counted scroll marker, a selected item and its normal controls. The operation
-  must still own that picker. Captures: `tests/fixtures/claude-2.1.333/model-picker/`.
+  counted scroll marker, a selected item and its normal controls. An expanded
+  disclosure must show the models below it or count them before the walk uses its
+  new total. The operation must still own that picker.
+  Captures: `tests/fixtures/claude-2.1.333/model-picker/`.
   C-API-23, C-API-24, C-API-55.
 - **Claude can list a compiled five-row picker instead of the served catalog (2.1.310,
   2026-10-25).** Observed: launched with `CLAUDE_CODE_MODEL_CATALOG=0`, the picker lists
