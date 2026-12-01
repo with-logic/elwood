@@ -4,7 +4,7 @@
  * C-ATTN-05, the auto-mode setup offer (C-ATTN-09), and login acknowledgement (C-API-43).
  */
 
-import type { ScreenFactTable } from "../core/screen-facts.ts";
+import { readScreenFacts, type ScreenFactTable } from "../core/screen-facts.ts";
 import { withTrustBlockingRules } from "../core/trust/blocking.ts";
 import { nativeComposerClearance, type TrustClearance } from "../core/trust/clearance.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../terminal/headless.ts";
@@ -15,6 +15,7 @@ import {
   claudeComposerRow,
   claudeComposerText,
   claudeEmptyInputRows,
+  claudeFooterlessInput,
 } from "./composer/empty-input.ts";
 import { claudeComposerFooterRow } from "./composer/footer.ts";
 import { isClaudeLoginSuccessDialog } from "./login/screens.ts";
@@ -54,7 +55,10 @@ export function liveClaudeClearance(
     if (claudeWorkingTitle.test(terminal.title)) return false;
     const cursor = readClaudeInputCursor(terminal);
     if (!cursor || cursor.frame.text !== text) return false;
-    return verifiesClaudeComposer(cursor.kind, cursor.frame) && textClearance(text);
+    if (verifiesClaudeComposer(cursor.kind, cursor.frame) && textClearance(text)) return true;
+    if (!claudeFooterlessInput(terminal, cursor.frame)) return false;
+    const { facts } = readScreenFacts(claudeScreenFactTable, { text, title: terminal.title });
+    return !(facts.working_visible || facts.blocking_prompt_visible);
   };
 }
 

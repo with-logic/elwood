@@ -1,5 +1,6 @@
 /** Observe native empty Claude input without requiring an idle turn (PRD §5.3, C-API-56). */
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { loginRenewalNotice } from "../login/notice.ts";
 import { claudeNamedBorder } from "./border.ts";
 import { readClaudeInputCursor } from "./cursor.ts";
@@ -14,10 +15,38 @@ const claudeWorkingComposerRow = new RegExp(
 );
 
 const rule = /^[─━]{3,}\s*$/;
+/** Native traces show both labels clipped at eight and nine rows. */
+const maxBannerlessRows = 9;
+/** Native permission keys and hints use one leading space. Submitted prompts have none. */
+const nativePermissionRow = /^ (?:❯ +\d+[.)] +\S|Esc to (?:cancel|reject)\b)/i;
 export function claudeEmptyInputFrame(terminal: ElwoodTerminal) {
   const frame = readClaudeInputCursor(terminal)?.frame;
   if (!frame) return undefined;
-  return claudeEmptyInputRows(frame.lines, frame.cursorY) ? frame : undefined;
+  return claudeEmptyInputRows(frame.lines, frame.cursorY) || claudeFooterlessInput(terminal, frame)
+    ? frame
+    : undefined;
+}
+
+/** With a verified input cursor, the last visible row can prove the short composer. */
+export function claudeFooterlessInput(terminal: ElwoodTerminal, frame: TerminalSnapshot): boolean {
+  const { cols, rows, cursorY, lines } = frame;
+  const composerAboveLastRow = cursorY >= 1 && cursorY === rows - 2;
+  if (rows > maxBannerlessRows || !composerAboveLastRow) return false;
+  if (!hasComposerFence(lines, cursorY, claudeComposerRow)) return false;
+  const live = terminal.xterm.buffer.active;
+  // The last cell proves the upper rule reaches the edge even with a wide-character name.
+  const upperEdge = live
+    .getLine(live.baseY + cursorY - 1)
+    ?.getCell(cols - 1)
+    ?.getChars();
+  const upperRuleReachesEdge = upperEdge === "─" || upperEdge === "━";
+  const lowerRuleReachesEdge = lines[cursorY + 1]!.length === cols;
+  return upperRuleReachesEdge && lowerRuleReachesEdge && !lines.some(isPartialNativeGate);
+}
+
+/** A new gate may paint its header or selected option over a previous composer. */
+function isPartialNativeGate(row: string): boolean {
+  return nativePermissionRow.test(row) || (/^ ?\S/.test(row) && isTrustDialogHeader(row));
 }
 
 /**
@@ -57,10 +86,10 @@ export function claudeEmptyInputRows(
 /** The composer row shape, and the footer row accepted besides the idle one. */
 type ComposerShape = { readonly composer: RegExp; readonly footer: RegExp | undefined };
 
-function emptyComposerRows(
+function hasComposerFence(
   rows: readonly string[],
   cursorRow: number,
-  { composer: composerRow, footer: extraFooter }: ComposerShape,
+  composerRow: RegExp,
 ): boolean {
   const composer = rows[cursorRow];
   if (!(composer?.startsWith("❯") && composerRow.test(composer))) return false;
@@ -68,7 +97,15 @@ function emptyComposerRows(
   const topRule = rows[cursorRow - 1] ?? "";
   const hasComposerTopRule = rule.test(topRule) || claudeNamedBorder.test(topRule);
   const hasPlainBottomRule = rule.test(rows[cursorRow + 1] ?? "");
-  if (!(hasComposerTopRule && hasPlainBottomRule)) return false;
+  return hasComposerTopRule && hasPlainBottomRule;
+}
+
+function emptyComposerRows(
+  rows: readonly string[],
+  cursorRow: number,
+  { composer, footer: extraFooter }: ComposerShape,
+): boolean {
+  if (!hasComposerFence(rows, cursorRow, composer)) return false;
   const footer = rows[cursorRow + 2] ?? "";
   const footed = claudeComposerFooter.test(footer) || extraFooter?.test(footer) === true;
   const bannered = footer.trim() === "" && rows.some((row) => /Claude Code v[\d.]+/.test(row));

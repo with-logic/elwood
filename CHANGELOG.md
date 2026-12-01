@@ -24,6 +24,10 @@ back each entry are listed in `prd/14-conformance.md`.
   explicit model in `configOverrides` still wins. A failed rollout tail
   read emits `codex_resume_model_read_failed` and forward observation continues.
 
+- Claude recognizes an empty composer after the banner and footer scroll out
+  in eight- and nine-row panes when the input cursor and both borders remain
+  visible. Normal input can resume after a person closes the model picker.
+
 - A `resize` while Claude's auto-mode setup offer shows no longer flips the session
   from `blocked` to `ready`, sends Elwood's Esc into an offer the human has taken, or
   ends Elwood's own decline of it. A resize that takes rows away cut the offer short in

@@ -3302,15 +3302,27 @@ saw the banner at all, because it reads only the last composer and the rows
 beneath it. Empty-input observation rejected every 2.1.310 effort row. The shared
 grammar is `src/claude/composer/footer.ts`, and trust clearance requires the
 footer directly under the bottom rule, so a quoted footer cannot pass for chrome.
-Empty-input observation requires the same row. None of the 159 composer frames
-captured on 2.1.310, and none in the 2.1.278 to 2.1.305 fixtures, has a blank row
+The footer-based empty-input check uses the same row. The short-pane exception
+below relies on the live cursor and complete composer rules. None of the 159
+composer frames captured on 2.1.310, or in the 2.1.278 to 2.1.305 fixtures, has a blank row
 between the bottom rule and the footer. Overflow rows and the login-renewal notice
 only ever follow the footer.
 Sanitized 100x8 bannerless frames for every mode are in
 `tests/fixtures/claude-2.1.310/mode-footers/`. `tests/e2e/permission-footer-claude.e2e.ts`
-checks a real bypass-permissions session. C-TRUST-01, C-API-55, C-API-56.
+checks a real bypass-permissions session. Claude 2.1.332 keeps its startup
+banner when resized to eight rows and drops the permission footer. At 12 rows,
+the first `/model` result can fit beside the welcome banner and permission footer.
+Shrinking to ten rows after that command reveals the bannerless footed composer.
+The earlier `❯ /model` echo remains visible, so the e2e checks the last composer
+and its live input cursor.
+At nine and eight rows after the picker closes, 2.1.332 can retain the echo and
+both composer rules while omitting the banner and permission footer. The
+hardware cursor stays at column two. The full-width lower rule occupies the
+last visible row. At seven rows the same sequence can clip the lower rule too,
+leaving insufficient evidence for clearance.
+C-TRUST-01, C-API-55, C-API-56.
 
-Narrow terminals are not covered. Below roughly 64 to 90 columns, depending on the
+Narrow terminal widths are not covered. Below roughly 64 to 90 columns, depending on the
 mode and layout, Claude cuts the footer mid-hint, sometimes with an ellipsis:
 `⏵⏵ bypass permissions on (shift+tab to`, `(shift+tab to cycle) · ← fo…`,
 or just `⏵⏵ bypass permissions`. It also moves the token count and effort level
