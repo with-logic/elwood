@@ -11,6 +11,7 @@ import {
   childEnv,
   startAndExit,
 } from "../helpers/e2e-codex-owner.ts";
+import { fixtureClosedFilesPrelude } from "../helpers/e2e-fixture-environments.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const pid = process.pid;
@@ -40,24 +41,10 @@ test.each([
   const homes = Array.from({ length: gone ? 1 : 2 }, () => abandonHome(env));
   for (const home of homes) withExistingPid(home);
   const dead = gone ? undefined : abandonHome(env);
-  // No process holds these fixture paths open. Descriptor detection is exercised
-  // by the live scratch-reference suite. Keep the real PID and environment scans.
-  const openFiles = `
-    import { realpathSync } from "node:fs";
-    import { dirname } from "node:path";
-    const fixtureRoot = realpathSync(process.env.TMPDIR);
-    probeCommands.spawnSync = (path, args, options) => {
-      if (path.endsWith("/lsof") && args[1] === "+D" && dirname(args[2]) === fixtureRoot)
-        return { status: 1, stdout: "", stderr: "" };
-      return spawn(path, args, options);
-    };
-    const scan = probeCommands.spawnSync;
-    syncBuiltinESMExports();
-  `;
   const injection = override
     ? `
       probeCommands.spawnSync = (path, args, options) => {
-        const result = scan(path, args, options);
+        const result = spawn(path, args, options);
         if (path === "/bin/ps" && args.includes("stat=,lstart=") && args.includes("${pid}")) {
           result.stdout = ${override};
         }
@@ -73,7 +60,9 @@ test.each([
         return signal(pid, sig);
       };
     `;
-  const run = startAndExit(env, { prelude: afterQuietPeriod + probe + openFiles + injection });
+  const run = startAndExit(env, {
+    prelude: afterQuietPeriod + fixtureClosedFilesPrelude() + probe + injection,
+  });
   expect(run.status, run.error?.message ?? run.stderr).toBe(0);
   expect(homes.filter(existsSync)).toHaveLength(gone ? 0 : 2);
   if (dead) expect(existsSync(dead)).toBe(false);

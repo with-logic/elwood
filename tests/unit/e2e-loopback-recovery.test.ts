@@ -5,7 +5,10 @@ import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, test } from "vitest";
 import { scratchOwnerMarkerName } from "../e2e/scratch-ownership/layout.ts";
-import { afterQuietPeriod } from "../helpers/e2e-fixture-environments.ts";
+import {
+  afterQuietPeriod,
+  fixtureClosedFilesPrelude,
+} from "../helpers/e2e-fixture-environments.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const fixture = new URL("../e2e/claude-loopback-session.ts", import.meta.url).href;
@@ -28,6 +31,7 @@ test.skipIf(process.platform !== "darwin")(
           import { syncBuiltinESMExports } from "node:module";
           import { dirname, join } from "node:path";
           ${afterQuietPeriod}
+          ${fixtureClosedFilesPrelude(shortRoot)}
           const shortRoot = ${JSON.stringify(shortRoot)};
           const canonical = fs.realpathSync;
           fs.realpathSync = (path, ...args) => canonical(path === "/tmp" ? shortRoot : path, ...args);

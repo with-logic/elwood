@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { type OwnedScratchPrefix, ownedScratchPrefixes } from "../e2e/scratch-ownership/layout.ts";
 import { runChild, userConfig } from "../helpers/claude-home-child.ts";
 import { afterQuietPeriod, childEnv, startAndExit } from "../helpers/e2e-codex-owner.ts";
+import { fixtureClosedFilesPrelude } from "../helpers/e2e-fixture-environments.ts";
 import { fakeKeychain } from "../helpers/fake-keychain.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
@@ -15,16 +16,7 @@ const firstLaunch = new URL("../e2e/claude-first-launch.ts", import.meta.url).hr
 
 // These cases exercise each producer's recovery wiring after a real worker dies.
 // The default-home cases exercise the actual open-file scan, including a live holder.
-const noOpenFixtureFiles = `
-  import childProcess from "node:child_process";
-  import { syncBuiltinESMExports } from "node:module";
-  const originalSpawn = childProcess.spawnSync;
-  childProcess.spawnSync = (path, args, options) =>
-    path.endsWith("/lsof") && args[1] === "+D"
-      ? { status: 1, stdout: "", stderr: "" }
-      : originalSpawn(path, args, options);
-  syncBuiltinESMExports();
-`;
+const noOpenFixtureFiles = fixtureClosedFilesPrelude();
 const afterQuietWithClosedFiles = afterQuietPeriod + noOpenFixtureFiles;
 
 function abandonFixtures(tmp: string, prefixes: readonly OwnedScratchPrefix[]) {

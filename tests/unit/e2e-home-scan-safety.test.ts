@@ -9,6 +9,7 @@ import {
   childEnv,
   startAndExit,
 } from "../helpers/e2e-codex-owner.ts";
+import { fixtureClosedFilesPrelude } from "../helpers/e2e-fixture-environments.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 test("C-E2E-40 a recently changed nested file holds an otherwise quiet abandoned home", () => {
@@ -22,14 +23,15 @@ test("C-E2E-40 a recently changed nested file holds an otherwise quiet abandoned
   const changedAt = new Date(Date.now() + 2 * 60 * 60_000);
   utimesSync(file, changedAt, changedAt);
 
-  const held = startAndExit(env, { prelude: afterQuietPeriod });
+  const completedScan = fixtureClosedFilesPrelude();
+  const held = startAndExit(env, { prelude: afterQuietPeriod + completedScan });
   expect(held.status, held.error?.message ?? held.stderr).toBe(0);
   expect(existsSync(file)).toBe(true);
 
   const nowQuiet = "Date.now = () => new Date().getTime() + 9 * 60 * 60_000;";
-  const swept = startAndExit(env, { prelude: nowQuiet });
+  const swept = startAndExit(env, { prelude: nowQuiet + completedScan });
   expect(swept.status, swept.error?.message ?? swept.stderr).toBe(0);
-  expect(existsSync(home)).toBe(false);
+  expect(existsSync(home), swept.stderr).toBe(false);
 });
 
 test.each([

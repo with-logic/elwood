@@ -29,6 +29,7 @@ import {
   childEnv,
   startAndExit,
 } from "../helpers/e2e-codex-owner.ts";
+import { fixtureClosedFilesPrelude } from "../helpers/e2e-fixture-environments.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const prefix = ownedScratchPrefixes.codexHome;
@@ -62,7 +63,7 @@ test("C-E2E-40 recovery keeps a running worker's home and a recently abandoned h
   const afterDeath = startAndExit(env);
   expect(afterDeath.status, afterDeath.stderr).toBe(0);
   expect(existsSync(reportedHome!)).toBe(true);
-  const afterQuiet = startAndExit(env, { prelude: afterQuietPeriod });
+  const afterQuiet = startAndExit(env, { prelude: afterQuietPeriod + fixtureClosedFilesPrelude() });
   expect(afterQuiet.status, afterQuiet.stderr).toBe(0);
   expect(readdirSync(tmp), afterQuiet.stderr).toEqual([]);
 });
