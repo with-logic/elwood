@@ -1,4 +1,4 @@
-/** Identify the worker that owns an e2e fixture home (PRD §12, C-E2E-40). */
+/** Identify the worker that owns a private e2e scratch directory (PRD §12, C-E2E-40). */
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, readlinkSync } from "node:fs";

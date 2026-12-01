@@ -16,6 +16,7 @@ import "./claude-home.ts";
 import { copyCodexAuth, userCodexAuthPath } from "./codex-home.ts";
 import { registerPrivateHome } from "./home-guard.ts";
 import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import type { OwnedScratchPrefix } from "./scratch-ownership/layout.ts";
 import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import { stopProcessesUnder } from "./scratch-processes.ts";
 
@@ -66,9 +67,13 @@ after(() => {
   if (errors.length > 0) throw new AggregateError(errors, "Scratch sweep failed");
 });
 
+const projectPrefixes = {
+  claude: ownedScratchPrefixes.claudeProject,
+  codex: ownedScratchPrefixes.codexProject,
+} as const satisfies Record<AgentName, OwnedScratchPrefix>;
+
 export function makeProject(agent: AgentName): E2eProject {
-  const prefix =
-    agent === "claude" ? ownedScratchPrefixes.claudeProject : ownedScratchPrefixes.codexProject;
+  const prefix = projectPrefixes[agent];
   const scratchRoot = secureScratchRoot();
   const root = mkdtempSync(join(scratchRoot, prefix));
   scratchRoots.set(root, scratchRoot);

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { expect, test } from "vitest";
-import { ownedScratchPrefixes } from "../e2e/scratch-ownership/layout.ts";
+import { type OwnedScratchPrefix, ownedScratchPrefixes } from "../e2e/scratch-ownership/layout.ts";
 import { runChild, userConfig } from "../helpers/claude-home-child.ts";
 import { afterQuietPeriod, childEnv, startAndExit } from "../helpers/e2e-codex-owner.ts";
 import { fakeKeychain } from "../helpers/fake-keychain.ts";
@@ -27,7 +27,7 @@ const noOpenFixtureFiles = `
 `;
 const afterQuietWithClosedFiles = afterQuietPeriod + noOpenFixtureFiles;
 
-function abandonFixtures(tmp: string, prefixes: readonly string[]) {
+function abandonFixtures(tmp: string, prefixes: readonly OwnedScratchPrefix[]) {
   const probe = `
     import { mkdtempSync, writeFileSync, writeSync } from "node:fs";
     import { tmpdir } from "node:os";

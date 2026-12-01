@@ -27,6 +27,7 @@ import { prefixShellArgument } from "./prefix-shell-argument.ts";
 import {
   markScratchOwner,
   ownedScratchPrefixes,
+  scratchPrefixesFor,
   sweepAbandonedScratch,
 } from "./scratch-ownership/index.ts";
 import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
@@ -47,7 +48,7 @@ export async function openClaudeLoopback(gateway: Server, options: Options) {
   if (process.platform !== "darwin" || !existsSync(loopbackSandbox))
     throw new Error("macOS sandbox-exec is required for loopback isolation");
   if (!existsSync(options.binary)) throw new Error(`Claude ${options.release} is required`);
-  sweepAbandonedScratch([ownedScratchPrefixes.claudeLoopback], loopbackTempRoot);
+  sweepAbandonedScratch(scratchPrefixesFor("loopback"), loopbackTempRoot);
   const root = realpathSync(
     mkdtempSync(join(secureScratchRoot(loopbackTempRoot), ownedScratchPrefixes.claudeLoopback)),
   );

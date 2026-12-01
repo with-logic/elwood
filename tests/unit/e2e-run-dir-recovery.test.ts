@@ -62,6 +62,7 @@ test("C-E2E-40 recovery waits for a surviving worker's inherited run directory",
     if (!worker.pid) throw new Error("worker did not start");
     const next = startAndExit(env, { prelude: afterQuietPeriod, fixturePids: [worker.pid] });
     expect(next.status, next.stderr).toBe(0);
+    expect(next.stderr).toBe("");
     expect(existsSync(runDir)).toBe(true);
     expect(worker.signalCode).toBeNull();
   } finally {

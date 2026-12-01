@@ -1,8 +1,9 @@
 /**
  * A private directory one e2e run shares between its `node --test` runner and the test-file
  * workers it starts (PRD §12). `--test-global-setup` loads this module in the runner, which
- * passes its `ELWOOD_E2E_RUN_DIR` to the workers. The process that made the directory removes
- * it when it exits, so a run leaves nothing in the temp dir.
+ * passes its `ELWOOD_E2E_RUN_DIR` to the workers. The owner removes it on normal exit.
+ * After abrupt death, a later sweep can reclaim it once all worker handles close and
+ * the directory has been quiet long enough.
  * A process started without one, such as a file run on its own, makes its own.
  */
 
@@ -23,7 +24,7 @@ function makeRunDir(): string {
 
 const inherited = process.env[runDirKey];
 
-function useInheritedRunDir(dir: string): string {
+function holdInheritedRunDirOpen(dir: string): string {
   // The worker holds this directory open until process exit. If the runner dies first,
   // the recovery sweep can still see that a worker owns an open handle.
   openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY);
@@ -32,4 +33,4 @@ function useInheritedRunDir(dir: string): string {
 
 /** This run's shared directory: the runner's, else one this process made and removes. */
 export const e2eRunDir =
-  inherited && existsSync(inherited) ? useInheritedRunDir(inherited) : makeRunDir();
+  inherited && existsSync(inherited) ? holdInheritedRunDirOpen(inherited) : makeRunDir();

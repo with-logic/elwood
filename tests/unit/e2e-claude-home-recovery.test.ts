@@ -18,19 +18,20 @@ test("C-E2E-40 a later worker reclaims an abandoned private Claude login", () =>
   const abandoned = runChild(env, { scenario: "abandoned" });
   expect(abandoned.signal, abandoned.stderr).toBe("SIGKILL");
   const { dir: configDir, claudeTemp } = parseSeen(abandoned.stdout);
-  const tempRoot = dirname(claudeTemp);
+  const tempOwnershipRoot = dirname(claudeTemp);
   const login = join(configDir, ".credentials.json");
   expect(existsSync(login)).toBe(true);
   expect(existsSync(claudeTemp)).toBe(true);
 
   const recent = runChild(env);
   expect(recent.status, recent.stderr).toBe(0);
+  expect(recent.stderr).toBe("");
   expect(existsSync(login)).toBe(true);
   expect(existsSync(claudeTemp)).toBe(true);
 
   const later = runChild(env, { scenario: "after-quiet-period" });
   expect(later.status, later.stderr).toBe(0);
   expect(existsSync(configDir)).toBe(false);
-  expect(existsSync(tempRoot)).toBe(false);
+  expect(existsSync(tempOwnershipRoot)).toBe(false);
   expect(tree(user)).toEqual(before);
 });

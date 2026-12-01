@@ -24,4 +24,35 @@ export const ownedScratchPrefixes = {
 
 export type OwnedScratchPrefix = (typeof ownedScratchPrefixes)[keyof typeof ownedScratchPrefixes];
 
+type ScratchReclaimer = "codex" | "claude" | "loopback";
+
+const scratchReclaimer = {
+  [ownedScratchPrefixes.codexHome]: "codex",
+  [ownedScratchPrefixes.claudeConfig]: "claude",
+  [ownedScratchPrefixes.codexQuestions]: "codex",
+  [ownedScratchPrefixes.codexResponse]: "codex",
+  [ownedScratchPrefixes.codexUpdate]: "codex",
+  [ownedScratchPrefixes.claudeQuestions]: "claude",
+  [ownedScratchPrefixes.claudeFirstLaunch]: "claude",
+  [ownedScratchPrefixes.claudeTemp]: "claude",
+  [ownedScratchPrefixes.claudePinned]: "claude",
+  [ownedScratchPrefixes.claudeLoopback]: "loopback",
+  [ownedScratchPrefixes.codexProject]: "codex",
+  [ownedScratchPrefixes.claudeProject]: "claude",
+  [ownedScratchPrefixes.codexSandbox]: "codex",
+  [ownedScratchPrefixes.codexVersion]: "codex",
+  [ownedScratchPrefixes.codexSeedHome]: "codex",
+  [ownedScratchPrefixes.codexUserHome]: "codex",
+  [ownedScratchPrefixes.run]: "codex",
+  [ownedScratchPrefixes.cleanupMarker]: "codex",
+  [ownedScratchPrefixes.cleanupProcesses]: "codex",
+} as const satisfies Record<OwnedScratchPrefix, ScratchReclaimer>;
+
+/** List the private scratch prefixes a caller is responsible for recovering. */
+export function scratchPrefixesFor(reclaimer: ScratchReclaimer): readonly OwnedScratchPrefix[] {
+  return Object.values(ownedScratchPrefixes).filter(
+    (prefix) => scratchReclaimer[prefix] === reclaimer,
+  );
+}
+
 export const scratchOwnerMarkerName = ".elwood-owner.json";
