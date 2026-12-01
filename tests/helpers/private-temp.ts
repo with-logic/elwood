@@ -13,8 +13,8 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 export const testHomePrefix = "elwood_test_home-";
 
 /**
- * Creates `<tmpdir>/<prefix>XXXXXX`, refusing a temp root at or inside `userHome`, the
- * user's directory that `label` names.
+ * Creates `<root>/<prefix>XXXXXX`, refusing a root at or inside the user's directory
+ * that `label` names. The root defaults to `tmpdir()`.
  */
 export function privateTempDir(
   prefix: string,

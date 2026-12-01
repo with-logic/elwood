@@ -35,6 +35,7 @@ function validProcessStart(value: unknown): value is string {
   return typeof value === "string" && startTimeFormat.test(value);
 }
 
+/** Return this worker’s identity, or undefined if any required probe is inconclusive. */
 export function localScratchOwner() {
   const fileOwner = currentFileOwner();
   if (!fileOwner) return undefined;
@@ -53,8 +54,9 @@ export function localScratchOwner() {
   }
 }
 
-export function ownerIsGone(pid: number, startTime: string): boolean {
-  if (pid === process.pid) return false;
+/** Detect a dead or reused PID. An inconclusive probe keeps the recorded owner live. */
+export function ownerIsGone(pid: number, startTime: string, currentStartTime: string): boolean {
+  if (pid === process.pid) return currentStartTime !== startTime;
   try {
     process.kill(pid, 0);
   } catch (error) {

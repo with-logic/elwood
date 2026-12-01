@@ -4,8 +4,8 @@
  * `projects` key per directory it runs in. Side-effect free, so any proof can load it.
  */
 
-import { isAbsolute, relative, sep } from "node:path";
 import { isRecord } from "../../src/core/predicates.ts";
+import { pathWithin } from "../helpers/path-containment.ts";
 
 /**
  * The `projects` keys of a parsed global config, none when it has no `projects`. Throws when
@@ -32,10 +32,5 @@ export function projectKeysWithin(
   keys: readonly string[],
   dirs: readonly string[],
 ): readonly string[] {
-  return keys.filter((key) =>
-    dirs.some((dir) => {
-      const offset = relative(dir, key);
-      return !(offset === ".." || offset.startsWith(`..${sep}`) || isAbsolute(offset));
-    }),
-  );
+  return keys.filter((key) => dirs.some((dir) => pathWithin(dir, key)));
 }

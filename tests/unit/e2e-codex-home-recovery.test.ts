@@ -177,3 +177,21 @@ test("C-E2E-40 recovery retains a valid home whose owner status is unknown", () 
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(home)).toBe(true);
 });
+
+test("C-E2E-40 recovery recognizes when the sweeping process reused the owner PID", () => {
+  const env = childEnv(tempDir("e2e-codex-reused-own-pid-"));
+  const home = abandonHome(env);
+  const rewrite = `
+    const { readFileSync, readdirSync, writeFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const root = process.env.TMPDIR;
+    const path = join(root, readdirSync(root)[0], ${JSON.stringify(markerName)});
+    const marker = JSON.parse(readFileSync(path, "utf8"));
+    writeFileSync(path, JSON.stringify({
+      ...marker, pid: process.pid, startTime: "Sun Jan  1 00:00:00 2023",
+    }), { mode: 0o600 });
+  `;
+  const next = startAndExit(env, { prelude: afterQuietPeriod + rewrite });
+  expect(next.status, next.error?.message ?? next.stderr).toBe(0);
+  expect(existsSync(home), next.stderr).toBe(false);
+});

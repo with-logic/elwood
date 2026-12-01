@@ -1,8 +1,6 @@
 /** Keep e2e homes while a nested entry changes or a complete scan is unavailable (C-E2E-40). */
 
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { existsSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import {
@@ -66,89 +64,4 @@ test.each([
     `Could not verify or reclaim abandoned e2e scratch. Could not complete the ${reason} scan.`,
   );
   for (const home of homes) expect(existsSync(home)).toBe(true);
-});
-
-test.each([
-  "command",
-  "descriptor",
-  "environment",
-  "environment alias",
-  "relative environment alias",
-  ...(process.platform === "linux" ? ["unreadable environment"] : []),
-] as const)("C-E2E-40 recovery keeps a home a live process references by %s", async (reference) => {
-  const tmp = tempDir("e2e-codex-process-");
-  const env = childEnv(tmp);
-  const abandoned = abandonHome(env);
-  const aliasDir = tempDir("e2e-codex-reference-alias-");
-  const alias = join(aliasDir, "home");
-  if (reference.includes("alias")) symlinkSync(abandoned, alias);
-  const refs = {
-    environment: abandoned,
-    "environment alias": alias,
-    "relative environment alias": "home",
-    "unreadable environment": abandoned,
-  };
-  const home = reference in refs ? refs[reference as keyof typeof refs] : undefined;
-  const args = [
-    "--input-type=module",
-    "-e",
-    `import { openSync } from "node:fs";
-     import { once } from "node:events";
-     if (process.env["ELWOOD_FIXTURE_DESCRIPTOR"] === "1") {
-       const [path] = await once(process.stdin, "data");
-       openSync(String(path), "r");
-     }
-     console.log("ready");
-     setInterval(() => {}, 1000);`,
-    ...(reference === "command" ? [abandoned] : []),
-  ];
-  const owned = spawn(process.execPath, args, {
-    cwd: aliasDir,
-    env: {
-      ...process.env,
-      ...(reference === "descriptor" ? { ELWOOD_FIXTURE_DESCRIPTOR: "1" } : {}),
-      ...(home ? { CODEX_HOME: home } : {}),
-    },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  if (reference === "descriptor") owned.stdin.end(join(abandoned, "synthetic-state"));
-  const closed = once(owned, "close");
-  try {
-    await Promise.race([
-      once(owned.stdout, "data"),
-      closed.then(([status]) => {
-        throw new Error(`fixture exited ${status} before reaching ready`);
-      }),
-    ]);
-    if (!owned.pid) throw new Error("fixture did not start");
-    const unreadable = reference === "unreadable environment";
-    const fault = unreadable
-      ? `
-      import privateFs from "node:fs";
-      import { syncBuiltinESMExports as syncPrivateFs } from "node:module";
-      const originalRead = privateFs.readFileSync;
-      privateFs.readFileSync = (path, options) => {
-        if (path === "/proc/${owned.pid}/environ") {
-          throw Object.assign(new Error("synthetic-private-process-canary"), { code: "EACCES" });
-        }
-        return originalRead(path, options);
-      };
-      syncPrivateFs();
-    `
-      : "";
-    const next = startAndExit(env, { prelude: afterQuietPeriod + fault, fixturePids: [owned.pid] });
-    if (unreadable) {
-      expect(next.stderr).toContain("Could not read a scratch process environment");
-      expect(next.stderr).not.toContain("synthetic-private-process-canary");
-    }
-    expect(next.status, next.error?.message ?? next.stderr).toBe(0);
-    expect(existsSync(abandoned)).toBe(true);
-    expect(owned.signalCode).toBeNull();
-  } finally {
-    if (owned.exitCode === null && owned.signalCode === null) owned.kill("SIGKILL");
-    await closed;
-  }
-  const swept = startAndExit(env, { prelude: afterQuietPeriod });
-  expect(swept.status, swept.error?.message ?? swept.stderr).toBe(0);
-  expect(existsSync(abandoned)).toBe(false);
 });

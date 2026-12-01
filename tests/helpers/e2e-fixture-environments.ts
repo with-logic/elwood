@@ -1,5 +1,7 @@
 /** Limit Linux recovery fixtures to their own real process environments (PRD §12, C-E2E-40). */
 
+export const afterQuietPeriod = "Date.now = () => new Date().getTime() + 7 * 60 * 60 * 1_000;";
+
 /**
  * Hosted runners can have unrelated, non-dumpable processes under the same UID. These
  * isolated fixtures own every process that can know their random temp paths. Keep real

@@ -47,7 +47,7 @@ describe("e2e Claude config dir (C-E2E-23)", () => {
       scratchOwnerMarkerName,
       "cache",
     ]);
-    expect(seen.claudeTemp.startsWith(join(tmp, "elwood_e2e_ctmp-"))).toBe(true);
+    expect(seen.claudeTemp.startsWith(join(realpathSync(tmp), "elwood_e2e_ctmp-"))).toBe(true);
     expect(seen).toMatchObject({ claudeTempEnv: seen.claudeTemp, claudeTempEmpty: true });
     expect(readdirSync(tmp)).toEqual([]); // both private dirs removed at exit
     expect(tree(user)).toEqual(before);

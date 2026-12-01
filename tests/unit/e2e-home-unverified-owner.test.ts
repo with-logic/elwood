@@ -1,6 +1,6 @@
 /** Prevent fixture credential copies without a verified scratch owner (PRD §12, C-E2E-40). */
 
-import { chmodSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { runChild, userConfig } from "../helpers/claude-home-child.ts";
@@ -59,10 +59,12 @@ test("C-E2E-40 a Claude worker cannot seed a login when the owner probe fails", 
 });
 
 for (const agent of ["Codex", "Claude"] as const) {
-  test(`C-E2E-40 ${agent} refuses a non-sticky shared temp root before seeding its login`, () => {
-    const tmp = tempDir("e2e-shared-home-owner-");
+  test(`C-E2E-40 ${agent} refuses a private temp root below a writable, non-sticky ancestor`, () => {
+    const parent = tempDir("e2e-shared-home-owner-");
+    const tmp = join(parent, "private");
+    mkdirSync(tmp, { mode: 0o700 });
     const user = tempDir("e2e-shared-home-user-");
-    chmodSync(tmp, 0o777);
+    chmodSync(parent, 0o777);
     try {
       let worker: ReturnType<typeof startAndExit>;
       if (agent === "Codex") {
@@ -79,7 +81,7 @@ for (const agent of ["Codex", "Claude"] as const) {
       expect(worker.stderr).toContain("another user could replace e2e scratch");
       expect(readdirSync(tmp)).toEqual([]);
     } finally {
-      chmodSync(tmp, 0o700);
+      chmodSync(parent, 0o700);
     }
   });
 }

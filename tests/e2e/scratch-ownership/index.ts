@@ -2,10 +2,11 @@
 
 import { lstatSync, readdirSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { errnoCode } from "../../../src/core/errors.ts";
 import { writePrivateFileAtomic } from "../../../src/state/files.ts";
 import { readPrivateFile } from "../../../src/state/private-read.ts";
+import { pathWithin } from "../../helpers/path-containment.ts";
 import { type OwnedScratchPrefix, scratchOwnerMarkerName } from "./layout.ts";
 import {
   localScratchOwner,
@@ -74,28 +75,26 @@ function abandoned(realScratchPath: string, current: NonNullable<typeof owner>) 
       marker.host === current.host &&
       marker.boot === current.boot &&
       marker.pidNamespace === current.pidNamespace;
-    if (!(sameContext && ownerIsGone(marker.pid, marker.startTime))) return undefined;
+    if (!(sameContext && ownerIsGone(marker.pid, marker.startTime, current.startTime)))
+      return undefined;
     return { dev: entry.dev, ino: entry.ino, text };
   } catch {
     return undefined;
   }
 }
 
-function insideOrSame(parent: string, path: string): boolean {
-  const offset = relative(parent, path);
-  return offset !== ".." && !offset.startsWith(`..${sep}`) && !isAbsolute(offset);
-}
-
 function pathsOverlap(left: string, right: string): boolean {
-  return insideOrSame(left, right) || insideOrSame(right, left);
+  return pathWithin(left, right) || pathWithin(right, left);
 }
 
-/** Leave unverified homes in place, including those from another host, boot or namespace. */
-export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): void {
-  if (!owner) return;
-  const root = resolve(tmpdir());
+type Candidate = ScratchPaths & {
+  readonly ownership: NonNullable<ReturnType<typeof abandoned>>;
+};
+type ScratchOwner = NonNullable<typeof owner>;
+
+function warnOnce(): (error: unknown) => void {
   let warned = false;
-  const warn = (error: unknown) => {
+  return (error) => {
     if (warned) return;
     warned = true;
     try {
@@ -105,30 +104,32 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
       // stderr may already be closed. Incomplete scans still retain their directory.
     }
   };
-  let realRoot: string;
-  let homes: string[];
-  const protectedPaths: string[] = [];
-  try {
-    realRoot = secureScratchRoot(root);
-    homes = readdirSync(realRoot);
-    for (const protectedPath of protectedCliPaths()) {
-      protectedPaths.push(resolve(protectedPath));
-      try {
-        protectedPaths.push(realpathSync(protectedPath));
-      } catch (error) {
-        if (errnoCode(error) !== "ENOENT") throw error;
-      }
-    }
-  } catch (error) {
-    if (errnoCode(error) !== "ENOENT") warn(error);
-    return;
-  }
+}
 
-  const cutoff = Date.now() - scratchQuietMs;
-  const candidates: Array<
-    ScratchPaths & { readonly ownership: NonNullable<ReturnType<typeof abandoned>> }
-  > = [];
-  for (const home of homes) {
+function protectedPathsInUse(): readonly string[] {
+  const paths: string[] = [];
+  for (const setting of protectedCliPaths()) {
+    paths.push(resolve(setting));
+    try {
+      paths.push(realpathSync(setting));
+    } catch (error) {
+      if (errnoCode(error) !== "ENOENT") throw error;
+    }
+  }
+  return paths;
+}
+
+function findCandidates(
+  root: string,
+  prefixes: readonly OwnedScratchPrefix[],
+  current: ScratchOwner,
+  cutoffTimeMs: number,
+  warn: (error: unknown) => void,
+): readonly Candidate[] {
+  const realRoot = secureScratchRoot(root);
+  const protectedPaths = protectedPathsInUse();
+  const candidates: Candidate[] = [];
+  for (const home of readdirSync(realRoot)) {
     if (!prefixes.some((prefix) => home.startsWith(prefix))) continue;
     const realScratchPath = join(realRoot, home);
     const scratchDir = join(root, home);
@@ -138,35 +139,49 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
       )
     )
       continue;
-    const ownership = abandoned(realScratchPath, owner);
+    const ownership = abandoned(realScratchPath, current);
     if (!ownership) continue;
     try {
-      if (quietSince(realScratchPath, cutoff))
+      if (quietSince(realScratchPath, cutoffTimeMs))
         candidates.push({ scratchDir, realScratchPath, ownership });
     } catch (error) {
       warn(error);
     }
   }
-  if (candidates.length === 0) return;
+  return candidates;
+}
+
+function reclaim(
+  { realScratchPath, ownership }: Candidate,
+  current: ScratchOwner,
+  cutoffTimeMs: number,
+): void {
+  if (!(noOpenFiles(realScratchPath) && quietSince(realScratchPath, cutoffTimeMs))) return;
+  // Remove only while the directory and marker still match the pre-scan snapshot.
+  const after = abandoned(realScratchPath, current);
+  if (after?.dev === ownership.dev && after.ino === ownership.ino && after.text === ownership.text)
+    rmSync(realScratchPath, { recursive: true, force: true });
+}
+
+/** Leave unverified homes in place, including those from another host, boot or namespace. */
+export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): void {
+  if (!owner) return;
+  const cutoffTimeMs = Date.now() - scratchQuietMs;
+  const warn = warnOnce();
+  let candidates: readonly Candidate[];
   let live: ReadonlySet<string>;
   try {
+    candidates = findCandidates(resolve(tmpdir()), prefixes, owner, cutoffTimeMs, warn);
+    if (candidates.length === 0) return;
     live = liveScratchPaths(candidates, owner.fileOwner.uid, scanTimeoutMs);
   } catch (error) {
-    warn(error);
+    if (errnoCode(error) !== "ENOENT") warn(error);
     return;
   }
-  for (const { realScratchPath, ownership } of candidates) {
-    if (live.has(realScratchPath)) continue;
+  for (const candidate of candidates) {
+    if (live.has(candidate.realScratchPath)) continue;
     try {
-      if (!(noOpenFiles(realScratchPath) && quietSince(realScratchPath, cutoff))) continue;
-      // Remove only while the directory and marker still match the pre-scan snapshot.
-      const after = abandoned(realScratchPath, owner);
-      if (
-        after?.dev === ownership.dev &&
-        after.ino === ownership.ino &&
-        after.text === ownership.text
-      )
-        rmSync(realScratchPath, { recursive: true, force: true });
+      reclaim(candidate, owner, cutoffTimeMs);
     } catch (error) {
       warn(error);
     }

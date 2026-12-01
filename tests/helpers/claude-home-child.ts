@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isRecord, isString, isStringArray } from "../../src/core/predicates.ts";
-import { fixtureEnvironments } from "./e2e-fixture-environments.ts";
+import { afterQuietPeriod, fixtureEnvironments } from "./e2e-fixture-environments.ts";
 import { fakeKeychain } from "./fake-keychain.ts";
 
 const claudeHomeModule = resolve(import.meta.dirname, "../e2e/claude-home.ts");
@@ -62,9 +62,11 @@ export function runChild(
   {
     scenario,
     prelude = "",
+    fixturePids,
   }: {
     readonly scenario?: "abandoned" | "after-quiet-period";
     readonly prelude?: string;
+    readonly fixturePids?: readonly number[];
   } = {},
 ) {
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
@@ -75,12 +77,9 @@ export function runChild(
   delete childEnv["CLAUDE_CODE_TMPDIR"];
   const securityBin = env["ELWOOD_E2E_SECURITY_BIN"] ?? fakeKeychain().bin;
   Object.assign(childEnv, env, { ELWOOD_E2E_SECURITY_BIN: securityBin });
-  const clock =
-    scenario === "after-quiet-period"
-      ? "Date.now = () => new Date().getTime() + 7 * 60 * 60 * 1_000;"
-      : "";
+  const clock = scenario === "after-quiet-period" ? afterQuietPeriod : "";
   const exit = scenario === "abandoned" ? 'process.kill(process.pid, "SIGKILL");' : "";
-  const code = [fixtureEnvironments(), prelude, clock, script, exit].join("\n");
+  const code = [fixtureEnvironments(fixturePids), prelude, clock, script, exit].join("\n");
   return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], {
     env: childEnv,
     encoding: "utf8",

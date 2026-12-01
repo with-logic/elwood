@@ -4,11 +4,31 @@ import { spawnSync } from "node:child_process";
 import { readlinkSync, realpathSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { errnoCode } from "../../../src/core/errors.ts";
+import { homeVariables } from "../../../src/runtime/home-guard/index.ts";
 import { ScratchScanFailure } from "./scan-failure.ts";
 
-const homeKeys = "CODEX_HOME|CLAUDE_CONFIG_DIR|CLAUDE_CODE_TMPDIR|ELWOOD_E2E_RUN_DIR";
-const linuxHome = new RegExp(`^(?:${homeKeys})=(.*)$`, "s");
-const darwinHome = new RegExp(`(?:^| )(?:${homeKeys})=(.*?)(?= [A-Za-z_][A-Za-z0-9_]*=|$)`, "g");
+const scratchVariablePattern = [...homeVariables, "ELWOOD_E2E_RUN_DIR"].join("|");
+const linuxHome = new RegExp(`^(?:${scratchVariablePattern})=(.*)$`, "s");
+const darwinHomeStart = new RegExp(`(?:^| )(${scratchVariablePattern})=`, "g");
+const darwinVariableStart = / [A-Za-z_][A-Za-z0-9_]*=/g;
+const darwinPathLimit = 1_024;
+
+function darwinPathCandidates(text: string): string[] {
+  const ends = [...text.matchAll(darwinVariableStart)].map((match) => match.index);
+  ends.push(text.length);
+  const paths: string[] = [];
+  for (const match of text.matchAll(darwinHomeStart)) {
+    const from = match.index + match[0].length;
+    // ps joins environment entries with spaces; a literal " NAME=" can also
+    // occur inside a pathname. Check each feasible boundary against the filesystem.
+    for (const end of ends) {
+      if (end < from) continue;
+      if (end - from > darwinPathLimit) break;
+      paths.push(text.slice(from, end));
+    }
+  }
+  return paths;
+}
 
 function currentDirectory(pid: number, timeoutMs: number): string {
   if (process.platform === "linux") return readlinkSync(`/proc/${pid}/cwd`);
@@ -38,7 +58,7 @@ export function processHomePaths(pid: number, text: string, timeoutMs: number): 
   const values =
     process.platform === "linux"
       ? text.split("\0").map((entry) => linuxHome.exec(entry)?.[1])
-      : [...text.matchAll(darwinHome)].map((match) => match[1]);
+      : darwinPathCandidates(text);
   const paths: string[] = [];
   let cwd: string | undefined;
   for (const value of values) {
@@ -56,7 +76,8 @@ export function processHomePaths(pid: number, text: string, timeoutMs: number): 
     try {
       paths.push(realpathSync(absolute));
     } catch (error) {
-      if (errnoCode(error) !== "ENOENT")
+      const code = errnoCode(error);
+      if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "ENAMETOOLONG")
         throw new ScratchScanFailure("Could not resolve a process home");
     }
   }

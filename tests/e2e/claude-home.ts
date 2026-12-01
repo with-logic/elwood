@@ -107,11 +107,13 @@ function seededGlobalConfig(): string {
  * behind. The prefix does not start with `elwood-`, which socket homes use
  * (`src/state/socket-home.ts`).
  */
+const scratchRoot = secureScratchRoot();
+
 export const defaultClaudeConfigDir = privateTempDir(
   ownedScratchPrefixes.claudeConfig,
   userConfigDir,
   "Claude config dir",
-  secureScratchRoot(),
+  scratchRoot,
 );
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
 const markedConfig = markScratchOwner(defaultClaudeConfigDir);
@@ -141,6 +143,7 @@ export const defaultClaudeTempDir = privateTempDir(
   "elwood_e2e_ctmp-",
   userConfigDir,
   "Claude config dir",
+  scratchRoot,
 );
 removeAtExit(defaultClaudeTempDir, "Claude temp root");
 registerPrivateHome(defaultClaudeTempDir);

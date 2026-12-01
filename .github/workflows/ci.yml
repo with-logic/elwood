@@ -33,6 +33,14 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      - name: Ensure Linux open-file scanner is available
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if [[ ! -x /usr/bin/lsof ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends lsof
+          fi
       - name: Install dependencies
         run: npm ci
       - name: Build

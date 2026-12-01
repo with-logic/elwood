@@ -2,9 +2,9 @@
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { relative, sep } from "node:path";
 import { errnoCode } from "../../../src/core/errors.ts";
 import { PS_PATH } from "../../../src/runtime/shutdown/process-table.ts";
+import { pathWithin } from "../../helpers/path-containment.ts";
 
 import { processHomePaths } from "./process-home-paths.ts";
 import { ScratchScanFailure } from "./scan-failure.ts";
@@ -83,13 +83,9 @@ export type ScratchPaths = {
   readonly realScratchPath: string;
 };
 
-function within(parent: string, path: string): boolean {
-  const offset = relative(parent, path);
-  return offset !== ".." && !offset.startsWith(`..${sep}`);
-}
-
 /**
- * Return the canonical scratch paths with a live reference from one process snapshot.
+ * Return canonical scratch paths with a live reference. Read one full process table and
+ * retry selected macOS rows if their command lines are temporarily unavailable.
  * Throw if a scan cannot verify the remaining paths within its millisecond probe bounds.
  * Process arguments and environment values are never included in diagnostics.
  */
@@ -115,7 +111,7 @@ export function liveScratchPaths(
       if (
         text.includes(scratchDir) ||
         text.includes(realScratchPath) ||
-        aliases.some((path) => within(realScratchPath, path))
+        aliases.some((path) => pathWithin(realScratchPath, path))
       )
         live.add(realScratchPath);
     }

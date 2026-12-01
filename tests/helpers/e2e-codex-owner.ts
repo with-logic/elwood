@@ -6,7 +6,8 @@ import { fixtureEnvironments } from "./e2e-fixture-environments.ts";
 import { tempDir } from "./tmp.ts";
 
 const homeModule = new URL("../e2e/codex-home.ts", import.meta.url).href;
-export const afterQuietPeriod = "Date.now = () => new Date().getTime() + 7 * 60 * 60 * 1_000;";
+
+export { afterQuietPeriod } from "./e2e-fixture-environments.ts";
 
 export function childEnv(tmpdir: string, userHome = tempDir("e2e-codex-user-")): NodeJS.ProcessEnv {
   return { ...process.env, TMPDIR: tmpdir, ELWOOD_E2E_USER_CODEX_HOME: userHome };
