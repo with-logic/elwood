@@ -1,6 +1,7 @@
 /** A version-bump release consumes successful coverage of its own GitHub Actions source. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { RetryableGitHubApiError } from "../../scripts/release-github-api.mjs";
 import { waitForReleaseCi } from "../../scripts/wait-for-release-ci.mjs";
 
 const repository = "fixture/elwood";
@@ -38,15 +39,16 @@ function fixture({
   const calls = [];
   const waits = [];
   const result = waitForReleaseCi(repository, sha, {
-    read(endpoint, fields) {
+    fetch(endpoint, fields) {
       calls.push([endpoint, fields]);
       if (endpoint.endsWith("ci.yml/runs")) {
         const list = runs.length ? runs.shift() : [];
-        return list === undefined ? undefined : { workflow_runs: list };
+        if (list === undefined) throw new RetryableGitHubApiError("the CI run", "HTTP 503");
+        return { workflow_runs: list };
       }
       if (jobsUnavailable) {
         jobsUnavailable = false;
-        return undefined;
+        throw new RetryableGitHubApiError("coverage jobs", "request timed out");
       }
       const attempt = Number(/\/attempts\/(\d+)\/jobs$/u.exec(endpoint)?.[1]);
       return { jobs: byAttempt[attempt - 1] };
@@ -76,15 +78,15 @@ test("waits for the exact version-bump source and verifies both of its coverage 
   });
   assert.equal(await result, id);
   assert.deepEqual(waits, [10_000, 10_000]);
-  for (const call of calls.slice(0, 3)) {
-    assert.deepEqual(call, [
-      "repos/fixture/elwood/actions/workflows/ci.yml/runs",
-      { event: "push", branch: "main", head_sha: sha },
-    ]);
-  }
-  assert.deepEqual(calls[3], [
-    "repos/fixture/elwood/actions/runs/123/attempts/1/jobs",
-    { per_page: "100" },
+  const runLookup = [
+    "repos/fixture/elwood/actions/workflows/ci.yml/runs",
+    { event: "push", branch: "main", head_sha: sha },
+  ];
+  assert.deepEqual(calls, [
+    runLookup,
+    runLookup,
+    runLookup,
+    ["repos/fixture/elwood/actions/runs/123/attempts/1/jobs", { per_page: "100" }],
   ]);
 });
 
@@ -163,3 +165,15 @@ test("the verifier retries transient GitHub failures at both lookup stages", asy
   assert.equal(await result, id);
   assert.deepEqual(waits, [10_000, 10_000]);
 });
+
+for (const [name, options] of [
+  ["the CI run", { runs: [null] }],
+  ["coverage jobs", { jobs: [null] }],
+  ["coverage job steps", { jobs: [{ ...mac, steps: ["success"] }, ubuntu] }],
+]) {
+  test(`invalid JSON shapes report an explicit error for ${name}`, async () => {
+    await assert.rejects(fixture(options).result, {
+      message: `GitHub returned an invalid response for ${name}.`,
+    });
+  });
+}

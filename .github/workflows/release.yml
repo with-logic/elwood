@@ -219,6 +219,8 @@ jobs:
 
   publish:
     needs: [resolve, secret-scan, verify-ci]
+    # The verifier is skipped for tag and manual releases. Allow that skipped
+    # dependency while still stopping a cancelled release.
     if: >-
       !cancelled() && needs.resolve.outputs.should_release == 'true' &&
       needs.secret-scan.result == 'success'
@@ -450,12 +452,8 @@ jobs:
               ;;
           esac
 
-      - name: Install dependencies
-        if: steps.npm_lookup.outputs.should_publish == 'true'
-        run: npm ci
-
       # A version bump already runs the complete CI suite on this source.
-      - name: Verify the release commit's CI and build
+      - name: Require CI coverage for the release commit
         if: steps.npm_lookup.outputs.should_publish == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           COVERED_COMMIT: ${{ needs.verify-ci.outputs.commit }}
@@ -465,7 +463,14 @@ jobs:
             echo "::error::Full CI coverage could not be verified for the release commit."
             exit 1
           fi
-          npm run build
+
+      - name: Install dependencies
+        if: steps.npm_lookup.outputs.should_publish == 'true'
+        run: npm ci
+
+      - name: Build the verified release commit
+        if: steps.npm_lookup.outputs.should_publish == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: npm run build
 
       # Tag pushes and manual runs can release a source without a main-push CI run.
       - name: Build, typecheck, lint, line cap, unit and conformance tests

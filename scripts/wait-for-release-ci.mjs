@@ -1,35 +1,23 @@
 /** Require the coverage gates for the exact source of a version-bump release (PRD §12). */
-import { execFileSync } from "node:child_process";
 import { setTimeout } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { fetchGitHubApi, RetryableGitHubApiError } from "./release-github-api.mjs";
 
 const ciPath = ".github/workflows/ci.yml";
 // The shard and coverage jobs have separate 15- and 5-minute limits.
 const timeoutMs = 25 * 60_000;
 const pollMs = 10_000;
-const coverageJobs = ["check (macos-latest)", "check (ubuntu-latest)"];
+export const coverageJobNames = ["check (macos-latest)", "check (ubuntu-latest)"];
 
-function readGitHub(endpoint, fields) {
-  const args = ["api", "--method", "GET", endpoint];
-  for (const [key, value] of Object.entries(fields)) args.push("-f", `${key}=${value}`);
-  const stage = endpoint.endsWith("/jobs") ? "coverage jobs" : "the CI run";
-  let response;
-  try {
-    response = execFileSync("gh", args, {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 10_000,
-    });
-  } catch (error) {
-    if (error.code === "ETIMEDOUT" || /\(HTTP (?:429|5\d\d)\)\s*$/mu.test(error.stderr ?? ""))
-      return undefined;
-    throw new Error(`GitHub CLI could not read ${stage}.`);
-  }
-  try {
-    return JSON.parse(response);
-  } catch {
-    throw new Error(`GitHub returned invalid JSON for ${stage}.`);
-  }
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function records(value, key, stage) {
+  const items = isRecord(value) ? value[key] : undefined;
+  if (!(Array.isArray(items) && items.every(isRecord)))
+    throw new Error(`GitHub returned an invalid response for ${stage}.`);
+  return items;
 }
 
 function matchingRun(runs, repository, commit) {
@@ -51,7 +39,7 @@ function passedCoverage(job, runId, commit) {
     job.head_sha === commit &&
     job.status === "completed" &&
     job.conclusion === "success" &&
-    job.steps?.some(
+    records(job, "steps", "coverage job steps").some(
       (step) =>
         step.name === "Enforce full coverage" &&
         step.status === "completed" &&
@@ -60,56 +48,77 @@ function passedCoverage(job, runId, commit) {
   );
 }
 
-async function verifyCoverage(read, base, run, commit) {
-  const missing = new Set(coverageJobs);
+async function verifyCoverage(fetch, base, run, commit) {
+  const missing = new Set(coverageJobNames);
   for (let attempt = run.run_attempt; attempt > 0; attempt--) {
-    const results = await read(`${base}/runs/${run.id}/attempts/${attempt}/jobs`, {
+    const results = await fetch(`${base}/runs/${run.id}/attempts/${attempt}/jobs`, {
       per_page: "100",
     });
-    if (results === undefined) return false;
+    const jobs = records(results, "jobs", "coverage jobs");
     // A selective rerun may omit a platform whose previous job already passed.
     for (const name of missing) {
-      const matches = results.jobs.filter((job) => job.name === name);
+      const matches = jobs.filter((job) => job.name === name);
       if (matches.length === 0) continue;
       if (matches.length !== 1 || !passedCoverage(matches[0], run.id, commit))
         throw new Error(`Release CI did not complete coverage on ${name}.`);
       missing.delete(name);
     }
-    if (missing.size === 0) return true;
+    if (missing.size === 0) return;
   }
   throw new Error(`Release CI did not complete coverage on ${[...missing].join(", ")}.`);
 }
 
+/**
+ * Return the exact main-push run ID after every required coverage job succeeds.
+ * Invalid, failed or missing evidence rejects. Tests can supply the remote fetch,
+ * monotonic clock and delay without waiting on GitHub or real polling intervals.
+ */
 export async function waitForReleaseCi(
   repository,
   commit,
-  { read = readGitHub, now = () => performance.now(), wait = setTimeout } = {},
+  { fetch = fetchGitHubApi, now = () => performance.now(), wait = setTimeout } = {},
 ) {
   if (!(/^[\w.-]+\/[\w.-]+$/u.test(repository) && /^[a-f0-9]{40}$/u.test(commit)))
     throw new Error("Expected a repository and an exact release commit.");
   const base = `repos/${repository}/actions`;
   const deadline = now() + timeoutMs;
+  const fetchBeforeDeadline = (endpoint, fields) => {
+    const remaining = deadline - now();
+    if (remaining <= 0) throw new RetryableGitHubApiError("coverage evidence", "request timed out");
+    return fetch(endpoint, fields, remaining);
+  };
+
+  let lastFailure;
   while (now() < deadline) {
-    const results = await read(`${base}/workflows/ci.yml/runs`, {
-      event: "push",
-      branch: "main",
-      head_sha: commit,
-    });
-    const run = results && matchingRun(results.workflow_runs, repository, commit);
-    if (run?.status === "completed") {
-      if (
-        run.conclusion !== "success" ||
-        !Number.isSafeInteger(run.id) ||
-        run.id <= 0 ||
-        !Number.isSafeInteger(run.run_attempt) ||
-        run.run_attempt <= 0
-      )
-        throw new Error("CI did not succeed for the release commit.");
-      if (await verifyCoverage(read, base, run, commit)) return run.id;
+    let delay = pollMs;
+    try {
+      const results = await fetchBeforeDeadline(`${base}/workflows/ci.yml/runs`, {
+        event: "push",
+        branch: "main",
+        head_sha: commit,
+      });
+      const run = matchingRun(records(results, "workflow_runs", "the CI run"), repository, commit);
+      if (run?.status === "completed") {
+        if (
+          run.conclusion !== "success" ||
+          !Number.isSafeInteger(run.id) ||
+          run.id <= 0 ||
+          !Number.isSafeInteger(run.run_attempt) ||
+          run.run_attempt <= 0
+        )
+          throw new Error("CI did not succeed for the release commit.");
+        await verifyCoverage(fetchBeforeDeadline, base, run, commit);
+        if (now() < deadline) return run.id;
+      }
+    } catch (error) {
+      if (!(error instanceof RetryableGitHubApiError)) throw error;
+      lastFailure = error.message;
+      delay = Math.max(delay, error.delayMs);
     }
-    await wait(Math.max(0, Math.min(pollMs, deadline - now())));
+    await wait(Math.max(0, Math.min(delay, deadline - now())));
   }
-  throw new Error("Timed out waiting for CI on the release commit.");
+  const reason = lastFailure ? ` Last API failure: ${lastFailure}.` : "";
+  throw new Error(`Timed out waiting for CI on the release commit.${reason}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

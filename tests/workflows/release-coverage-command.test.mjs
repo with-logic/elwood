@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runStep } from "./release-fixture.mjs";
+import { job, runStep } from "./release-fixture.mjs";
 
 const repo = "fixture/elwood";
 const sha = "a".repeat(40);
@@ -47,16 +47,18 @@ function runVerifier(t, mode) {
 const assert = require("node:assert/strict");
 const args = process.argv.slice(2);
 assert.equal(process.env.GH_TOKEN, "fixture-token");
-assert.deepEqual(args.slice(0, 3), ["api", "--method", "GET"]);
+assert.deepEqual(args.slice(0, 4), ["api", "--include", "--method", "GET"]);
 if (process.env.FIXTURE_MODE === "denied") {
+  process.stdout.write("HTTP/2.0 401 Unauthorized\\r\\n\\r\\n{}");
   process.stderr.write("raw fixture diagnostic (HTTP 401)\\n");
   process.exit(1);
 }
-if (args[3] === "repos/${repo}/actions/workflows/ci.yml/runs") {
-  assert.deepEqual(args.slice(4), ["-f", "event=push", "-f", "branch=main", "-f", "head_sha=${sha}"]);
+process.stdout.write("HTTP/2.0 200 OK\\r\\n\\r\\n");
+if (args[4] === "repos/${repo}/actions/workflows/ci.yml/runs") {
+  assert.deepEqual(args.slice(5), ["-f", "event=push", "-f", "branch=main", "-f", "head_sha=${sha}"]);
   process.stdout.write(JSON.stringify(${JSON.stringify(runs)}));
 } else {
-  assert.deepEqual(args.slice(3), ["repos/${repo}/actions/runs/${runId}/attempts/1/jobs", "-f", "per_page=100"]);
+  assert.deepEqual(args.slice(4), ["repos/${repo}/actions/runs/${runId}/attempts/1/jobs", "-f", "per_page=100"]);
   process.stdout.write(JSON.stringify(${JSON.stringify(jobs)}));
 }
 `,
@@ -75,39 +77,50 @@ if (args[3] === "repos/${repo}/actions/workflows/ci.yml/runs") {
   return { run, output: readFileSync(output, "utf8") };
 }
 
-function build(coveredCommit) {
-  return runStep("name: Verify the release commit's CI and build", {
+function guard(coveredCommit) {
+  return runStep("name: Require CI coverage for the release commit", {
     cwd: root,
     expressions: {
       "needs.verify-ci.outputs.commit": coveredCommit,
       "needs.secret-scan.outputs.commit": sha,
     },
-    prelude: 'npm() { [ "$*" = "run build" ] && printf "built\\n"; }',
   });
 }
 
-test("the workflow verifier uses the real command and the publisher builds its exact SHA", (t) => {
+test("the workflow verifier uses the real command and authorizes its exact SHA", (t) => {
   const { run, output } = runVerifier(t, "success");
   assert.equal(run.status, 0, run.stderr);
   assert.equal(output, `commit=${sha}\n`);
   assert.match(run.stdout, new RegExp(`CI run ${runId} verified full coverage`, "u"));
-  const result = build(sha);
+  const result = guard(sha);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "built\n");
 });
 
-test("an API denial emits no coverage output and the publisher stops without a build", (t) => {
+test("an API denial emits no coverage output and the publisher stops before installing", (t) => {
   const { run, output } = runVerifier(t, "denied");
   assert.equal(run.status, 1);
   assert.equal(run.stderr, "GitHub CLI could not read the CI run.\n");
   assert.equal(output, "");
-  const result = build("");
+  const result = guard("");
   assert.equal(result.status, 1);
-  assert.doesNotMatch(result.stdout, /built/u);
+  assert.match(result.stdout, /Full CI coverage could not be verified/u);
 });
 
 test("a different covered SHA cannot authorize the release build", () => {
-  const result = build("b".repeat(40));
+  const result = guard("b".repeat(40));
   assert.equal(result.status, 1);
-  assert.doesNotMatch(result.stdout, /built/u);
+  assert.match(result.stdout, /Full CI coverage could not be verified/u);
+});
+
+test("publishing permits a skipped verifier and stops a cancelled release", () => {
+  assert.match(
+    job("verify-ci"),
+    /^ {4}if: needs\.resolve\.outputs\.should_release == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'$/mu,
+  );
+  const publish = job("publish");
+  assert.match(publish, /^ {4}needs: \[resolve, secret-scan, verify-ci\]$/mu);
+  assert.match(
+    publish,
+    /^ {4}if: >-\n {6}!cancelled\(\) && needs\.resolve\.outputs\.should_release == 'true' &&\n {6}needs\.secret-scan\.result == 'success'$/mu,
+  );
 });

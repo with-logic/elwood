@@ -71,8 +71,9 @@ test("the npm lookup runs before the build and the tag push", () => {
     "actions/setup-node@v6",
     "Verify package version matches the release tag",
     "Look up this version on npm",
+    "Require CI coverage for the release commit",
     "Install dependencies",
-    "Verify the release commit's CI and build",
+    "Build the verified release commit",
     "Build, typecheck, lint, line cap, unit and conformance tests",
     "Verify the packed tarball carries a runnable CLI",
     "Create tag",
@@ -95,14 +96,15 @@ for (const name of [
 }
 
 test("reuses coverage only for a main push and runs the local gate for other releases", () => {
-  const main = publishStep("Verify the release commit's CI and build");
-  assert.match(
-    main,
-    /^ {8}if: steps\.npm_lookup\.outputs\.should_publish == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'$/mu,
-  );
+  const main = publishStep("Require CI coverage for the release commit");
   assert.match(main, /RELEASE_COMMIT: \$\{\{ needs\.secret-scan\.outputs\.commit \}\}/u);
   assert.match(main, /COVERED_COMMIT: \$\{\{ needs\.verify-ci\.outputs\.commit \}\}/u);
-  assert.match(main, /^ {10}npm run build$/mu);
+  const build = publishStep("Build the verified release commit");
+  const condition =
+    /^ {8}if: steps\.npm_lookup\.outputs\.should_publish == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'$/mu;
+  assert.match(main, condition);
+  assert.match(build, condition);
+  assert.match(build, /^ {8}run: npm run build$/mu);
 
   const direct = publishStep("Build, typecheck, lint, line cap, unit and conformance tests");
   assert.match(
