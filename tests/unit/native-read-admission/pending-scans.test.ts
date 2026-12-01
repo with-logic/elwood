@@ -5,8 +5,10 @@ import {
   admitNativeProcessRead as admit,
   reserveNativeProcessRead,
 } from "../../../src/runtime/shutdown/native-read-admission.ts";
-import type { PsRunner } from "../../../src/runtime/shutdown/process-table.ts";
-import { createUnreferencedProcessTableReader } from "../../../src/runtime/shutdown/unreferenced-read.ts";
+import {
+  createSharedProcessTableReader,
+  type PsRunner,
+} from "../../../src/runtime/shutdown/process-table.ts";
 
 const cleanup: (() => Promise<void>)[] = [];
 beforeEach(() => vi.useFakeTimers());
@@ -40,7 +42,7 @@ test("C-LIFE-10 a late queued consumer shares one snapshot; in-flight requests s
     snapshots += 1;
     return snapshots === 1 ? snapshot.promise : Promise.resolve({ stdout: "" });
   });
-  const read = createUnreferencedProcessTableReader(native);
+  const read = createSharedProcessTableReader(native);
   const first = read(100);
   await vi.advanceTimersByTimeAsync(1);
   const probe = admit(200, () => {
@@ -65,7 +67,7 @@ test("C-LIFE-10 a late queued consumer shares one snapshot; in-flight requests s
 test("C-LIFE-10 a later longer consumer extends the queued deadline without reviving a short one", async () => {
   const held = heldSlots();
   const native = vi.fn<PsRunner>(() => Promise.resolve({ stdout: "" }));
-  const read = createUnreferencedProcessTableReader(native);
+  const read = createSharedProcessTableReader(native);
   const short = read(10);
   const observed = Promise.allSettled([short]);
   await vi.advanceTimersByTimeAsync(5);
@@ -85,7 +87,7 @@ test("C-LIFE-10 a later longer consumer extends the queued deadline without revi
 test("C-LIFE-10 all expired consumers cancel queued native work", async () => {
   const held = heldSlots();
   const native = vi.fn<PsRunner>(() => Promise.resolve({ stdout: "" }));
-  const read = createUnreferencedProcessTableReader(native);
+  const read = createSharedProcessTableReader(native);
   const pending = read(10);
   const observed = Promise.allSettled([pending]);
   await vi.advanceTimersByTimeAsync(20);
@@ -95,18 +97,15 @@ test("C-LIFE-10 all expired consumers cancel queued native work", async () => {
   expect(native).not.toHaveBeenCalled();
 });
 
-test.each([
-  true,
-  false,
-])("C-LIFE-10 ref=%s preserves coalescing/consumer liveness and zero-budget no-spawn", async (ref) => {
+test("C-LIFE-10 shared reads reference scheduling handles and zero budget prevents launch", async () => {
   const immediate = vi.spyOn(globalThis, "setImmediate");
   const timer = vi.spyOn(globalThis, "setTimeout");
   const run = vi.fn(() => Promise.resolve(42));
-  const read = coalesceBeforeNativeAdmission(run, { ref });
+  const read = coalesceBeforeNativeAdmission(run);
   const pending = read(0);
   const observed = Promise.allSettled([pending]);
-  expect(immediate.mock.results[0]?.value.hasRef()).toBe(ref);
-  expect(timer.mock.results[0]?.value.hasRef()).toBe(ref);
+  expect(immediate.mock.results[0]?.value.hasRef()).toBe(true);
+  expect(timer.mock.results[0]?.value.hasRef()).toBe(true);
   await vi.advanceTimersByTimeAsync(1);
   await expect(pending).rejects.toMatchObject({ code: "ETIMEDOUT" });
   expect(run).not.toHaveBeenCalled();

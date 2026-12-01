@@ -1,12 +1,15 @@
 /** Shared native snapshots keep daemon marks local to each caller (PRD §5.3, C-LIFE-10). */
 import { expect, test, vi } from "vitest";
 import { createAdmittedPsRunner } from "../../src/runtime/shutdown/native-read-admission.ts";
-import type { ProcessEntry, PsRunner } from "../../src/runtime/shutdown/process-table.ts";
+import {
+  createSharedProcessTableReader,
+  type ProcessEntry,
+  type PsRunner,
+} from "../../src/runtime/shutdown/process-table.ts";
 import {
   daemonScope,
   listProcessTableMarkingDaemon,
 } from "../../src/runtime/shutdown/shared-daemon.ts";
-import { createUnreferencedProcessTableReader } from "../../src/runtime/shutdown/unreferenced-read.ts";
 
 const DAEMON = "/tmp/owned-home/packages/app-server-daemon/releases/0.164.0/bin/codex";
 
@@ -22,7 +25,7 @@ test("C-LIFE-10 two daemon scopes mark one parsed shared snapshot independently"
     .map(([pid, ppid]) => `${pid} ${ppid} ${pid} S Sun Oct 25 22:00:00 2026 codex ${pid}\n`)
     .join("");
   const nativeScan = vi.fn<PsRunner>(() => Promise.resolve({ stdout }));
-  const sharedRead = createUnreferencedProcessTableReader(nativeScan);
+  const sharedRead = createSharedProcessTableReader(nativeScan);
   const snapshots: (readonly ProcessEntry[])[] = [];
   const list = async (timeoutMs: number) => {
     const table = await sharedRead(timeoutMs);

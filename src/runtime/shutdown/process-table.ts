@@ -93,9 +93,12 @@ export async function listProcessTable(
 }
 
 /** Concurrent shutdowns share a snapshot until its native process actually starts. */
-export const listProcessTableShared = coalesceBeforeNativeAdmission((ms) =>
-  listProcessTable(ms, nativeRun),
-);
+export const listProcessTableShared = createSharedProcessTableReader(nativeRun);
+
+/** The shared read owns native admission, so its runner launches directly. */
+export function createSharedProcessTableReader(run: PsRunner) {
+  return coalesceBeforeNativeAdmission((ms) => listProcessTable(ms, run));
+}
 
 /**
  * Parses a `PS_ARGS` read (C locale). Throws on a line that is not one whole row: one cut

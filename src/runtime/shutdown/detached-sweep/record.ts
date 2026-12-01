@@ -20,7 +20,6 @@ import { ResumeDebt } from "./resume-debt.ts";
 export class DescendantRecord {
   private readonly identities = new Set<string>();
   private readonly ambiguous = new Set<string>();
-  private readonly goneGroups = new Set<number>();
   private leaderGroup: number | undefined;
   private unknownLeaderGroup: number | undefined;
   private unknownResume = false;
@@ -37,7 +36,6 @@ export class DescendantRecord {
     table: readonly ProcessEntry[],
     leaderPid: number,
     readStartedAtEpochMs = Date.now(),
-    groups?: ReadonlyMap<number, ReadonlySet<ProcessEntry>>,
   ): void {
     const leaderRow = table.find((row) => row.pid === leaderPid && !row.zombie);
     const first = this.firstLeaderObservation;
@@ -48,7 +46,7 @@ export class DescendantRecord {
     )
       return;
     this.known = true;
-    const observed = groups ?? detachedDescendantGroups(table, { leaderPid, hostPid: process.pid });
+    const observed = detachedDescendantGroups(table, { leaderPid, hostPid: process.pid });
     this.observeGroups(table, observed, readStartedAtEpochMs);
   }
 
@@ -94,16 +92,6 @@ export class DescendantRecord {
     }
   }
 
-  /** Whole-group ESRCH retires recorded members even when a just-read table is stale. */
-  markGroupGone(group: number): void {
-    this.goneGroups.add(group);
-  }
-
-  /** A lost graceful owner can never regain permission to signal its original group. */
-  markLeaderAuthorityLost(leaderPid: number): void {
-    this.unknownLeaderGroup = leaderPid;
-  }
-
   /** Ambiguity prevents signaling unless an existing hold already proves the child's group. */
   unsafeSurvivorGroups(
     table: readonly ProcessEntry[],
@@ -141,11 +129,6 @@ export class DescendantRecord {
     return this.firstLeaderObservation;
   }
 
-  /** An incomplete walk can miss children that orphan before another observation. */
-  markObservationGap(): void {
-    this.observationGapRecorded = true;
-  }
-
   /** A failed observation can hide an orphan; later readable tables cannot disprove it. */
   noteReadFailure(error: unknown): void {
     if (this.observationGapRecorded) return;
@@ -162,11 +145,6 @@ export class DescendantRecord {
   /** A failed restoration without a fresh process identity cannot be retried safely. */
   markUnknownResume(): void {
     this.unknownResume = true;
-  }
-
-  /** Missing observations and lost original-group authority cannot be disproved by empty reads. */
-  get hasObservationUncertainty(): boolean {
-    return this.observationGapRecorded || this.unknownLeaderGroup !== undefined;
   }
 
   get hasUnknownResume(): boolean {
@@ -193,8 +171,6 @@ export class DescendantRecord {
    */
   survivors(table: readonly ProcessEntry[]): readonly ProcessEntry[] {
     const recorded = (row: ProcessEntry) => this.identities.has(identity(row));
-    return table.filter(
-      (row) => !row.zombie && recorded(row) && !row.shared && !this.goneGroups.has(row.pgid),
-    );
+    return table.filter((row) => !row.zombie && recorded(row) && !row.shared);
   }
 }
