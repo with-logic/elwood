@@ -686,6 +686,13 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   new total. The operation must still own that picker.
   Captures: `tests/fixtures/claude-2.1.333/model-picker/`.
   C-API-23, C-API-24, C-API-55.
+- **Claude Code 2.1.333 can draw a far-right down arrow on the effort row.**
+  At 100×10 with the bogus model selected, the last cell of the row showed a
+  standalone down arrow, with spaces between it and the effort control. The
+  picker still had a counted marker and one highlighted model. Elwood can read
+  that control when deciding whether to Escape its own footer-cut picker.
+  Capture: `tests/fixtures/claude-2.1.333/model-picker/footer-cut-edge-arrow.txt`.
+  C-API-55.
 - **Claude can list a compiled five-row picker instead of the served catalog (2.1.310,
   2026-10-25).** Observed: launched with `CLAUDE_CODE_MODEL_CATALOG=0`, the picker lists
   `1. Default (recommended)`, `2. Opus`, `3. Fable`, `4. Sonnet`, and `5. Haiku`. Those are

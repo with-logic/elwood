@@ -92,7 +92,8 @@ back each entry are listed in `prd/14-conformance.md`.
   be parsed.
 
 - Claude 2.1.333's native `/fast` notice no longer blocks model listing and selection
-  when it pushes the closing hint below a short pane.
+  when it pushes the closing hint below a short pane. In a shorter pane, a failed
+  operation can still close its picker when the effort row shares a far-right arrow.
 
 - When the Codex readiness deadline passes after a resize, Elwood rereads a
   previously rendered wrapped status footer at its recorded draw width.

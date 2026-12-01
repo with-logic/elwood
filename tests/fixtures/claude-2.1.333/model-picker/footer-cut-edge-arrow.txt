@@ -1,0 +1,10 @@
+⚠ Model "elwood-bogus-model" isn't recognized · context assumed to be 1m tokens · update Claude
+  Code, or see https://code.claude.com/docs/en/model-config
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+    ↑ 5 more
+  ❯ 6.  elwood-bogus-model ✔   Custom model
+    ↓ 1 more
+
+  ● High effort (default) ←/→ to adjust                                                            ↓

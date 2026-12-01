@@ -64,7 +64,9 @@ test("C-API-24 a visible extended model vouches for a clipped expanded disclosur
 
 test("C-API-24 selection waits for the expanded disclosure's count to paint", async () => {
   vi.useFakeTimers();
-  onTestFinished(() => vi.useRealTimers());
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   const expanded = capture("short-expanded");
   const idle = closedComposer(claudeModelPicker);
   const terminal = scripted(idle);
@@ -95,4 +97,18 @@ test("C-API-24 selection waits for the expanded disclosure's count to paint", as
     expect(selected).resolves.toBeUndefined(),
   ]);
   expect(terminal.inputs).toEqual(["\r", "\x1b[B", "s"]);
+});
+
+test("C-API-55 an unparsed effort row with a far-right down arrow allows only owned cleanup", () => {
+  const text = capture("footer-cut-edge-arrow");
+  expect(claudeModelPicker.isOwnPickerWindow(text, { opened: true })).toBe(true);
+  expect(claudeModelPicker.isOwnPickerWindow(text, { opened: false })).toBe(false);
+  expect(claudeModelPicker.activeDialog(text, { opened: true })).toBeUndefined();
+  for (const invalid of [
+    text.replace(/ +↓$/, " ↓"),
+    text.replace("High effort", "Host prompt"),
+    `${text}\n❯ a human prompt`,
+  ]) {
+    expect(claudeModelPicker.isOwnPickerWindow(invalid, { opened: true })).toBe(false);
+  }
 });

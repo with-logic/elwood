@@ -38,6 +38,7 @@ const maxEffortWarning =
   "May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks.";
 // Claude 2.1.333 reserves this row even when the pane clips the key hints below it.
 const fastModeNotice = /^\s*Use \/fast to turn on fast mode \(Opus \d+(?:\.\d+)+\)\.\s*$/;
+const paddedDownArrow = / {2,}↓$/;
 const hintPrefix = (line: string) =>
   hints.some((complete) => complete.toLowerCase().startsWith(line.toLowerCase()));
 
@@ -84,7 +85,12 @@ export const claudeViewportGrammar: ViewportGrammar = {
     const first = tail[0];
     if (first === undefined) return true;
     if (tail.length === 1 && hintPrefix(first)) return true;
-    if (!(controlRow.test(first) || effortPrefixes.some((complete) => complete.startsWith(first))))
+    if (
+      !(
+        controlRow.test(first.replace(paddedDownArrow, "")) ||
+        effortPrefixes.some((complete) => complete.startsWith(first))
+      )
+    )
       return false;
     const rest = tail.slice(1);
     const last = rest.at(-1);

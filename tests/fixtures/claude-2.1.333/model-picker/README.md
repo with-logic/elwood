@@ -10,3 +10,5 @@ snapshot, with the private working directory replaced in the tall capture.
 - `short-expanded` shows the selected disclosure after Enter at 100×12.
 - `short-first-extended` shows the first model beyond the disclosure at 100×12.
 - `tall-collapsed` shows the selected disclosure after resizing to 100×20.
+- `footer-cut-edge-arrow` shows a selected custom row at 100×10, with the effort
+  control and a separate arrow in the last cell of its row.
