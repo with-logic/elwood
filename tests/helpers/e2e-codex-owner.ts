@@ -1,4 +1,4 @@
-/** Native worker fixtures for e2e Codex home ownership (PRD §12, C-E2E-03). */
+/** Native worker fixtures for e2e Codex home ownership (PRD §12, C-E2E-40). */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -17,8 +17,9 @@ export function childArgs(body = "", prelude = ""): readonly string[] {
     "--input-type=module",
     "-e",
     `${prelude}
+     const { writeSync } = await import("node:fs");
      const { defaultCodexHome } = await import(${JSON.stringify(homeModule)});
-     console.log(defaultCodexHome);
+     writeSync(1, defaultCodexHome + "\\n");
      ${body}`,
   ];
 }

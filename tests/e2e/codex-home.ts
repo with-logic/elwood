@@ -3,7 +3,8 @@
  * module before any test (`--import`), and the shared e2e helpers import it, so a file run
  * on its own gets it too. It points `CODEX_HOME` at a private directory with a 0600 copy
  * of the user's `auth.json` and a worker ownership marker. It stops any processes running
- * from that home and removes it at exit. A test that needs its own `config.toml` swaps in
+ * from that home at exit, then removes it. A failed stop retains the home and fails the run.
+ * A test that needs its own `config.toml` swaps in
  * another private home (`sandboxedCodexHome`). Trust entries, model selections, sessions,
  * and logs land in whichever private home is active. The user's own Codex home is read
  * once, for the auth copy, and never written. A later worker reclaims marked homes whose

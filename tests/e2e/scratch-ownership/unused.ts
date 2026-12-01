@@ -1,8 +1,8 @@
-/** Inspect a private fixture home before reclaiming it (PRD §12, C-E2E-03/23). */
+/** Inspect a private fixture home before reclaiming it (PRD §12, C-E2E-40). */
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { processRows } from "../../helpers/process-liveness.ts";
+import { processReferencesScratch } from "./process-references.ts";
 
 const quietMs = 6 * 60 * 60 * 1_000;
 const scanTimeoutMs = 5_000;
@@ -17,21 +17,19 @@ function quietSince(path: string, cutoff: number): boolean {
   );
 }
 
-/** Accept only complete scans with neither command-line mentions nor open files. */
-export function scratchIsUnused(dir: string, resolvedPath: string): boolean {
+/** Require six quiet hours and complete scans with no live process references. */
+export function scratchIsUnused(scratchDir: string, realScratchPath: string, uid: number): boolean {
   const cutoff = Date.now() - quietMs;
-  if (!quietSince(dir, cutoff)) return false;
-  const referenced = processRows(scanTimeoutMs).some(
-    ({ stat, command }) =>
-      !stat.startsWith("Z") && (command.includes(dir) || command.includes(resolvedPath)),
-  );
-  if (referenced) return false;
-  const result = spawnSync(lsof, ["-nP", "+D", resolvedPath], {
+  if (!quietSince(scratchDir, cutoff)) return false;
+  if (processReferencesScratch([scratchDir, realScratchPath], uid, scanTimeoutMs)) return false;
+  const result = spawnSync(lsof, ["-nP", "+D", realScratchPath], {
     encoding: "utf8",
     env: { LC_ALL: "C" },
     timeout: scanTimeoutMs,
   });
-  return (
-    result.status === 1 && result.stdout === "" && result.stderr === "" && quietSince(dir, cutoff)
-  );
+  if (result.error || result.stderr !== "")
+    throw new Error("Could not complete the open-file scan");
+  if (result.status === 0 && result.stdout !== "") return false;
+  if (result.status !== 1 || result.stdout !== "") throw new Error("Unexpected open-file result");
+  return quietSince(scratchDir, cutoff);
 }

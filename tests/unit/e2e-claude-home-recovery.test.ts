@@ -1,4 +1,4 @@
-/** Reclaim a private Claude login copy after its e2e worker dies (PRD §12, C-E2E-23). */
+/** Reclaim a private Claude login copy after its e2e worker dies (PRD §12, C-E2E-40). */
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 import { parseSeen, runChild, tree, userConfig } from "../helpers/claude-home-child.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
-test("C-E2E-23 a later worker reclaims an abandoned private Claude login", () => {
+test("C-E2E-40 a later worker reclaims an abandoned private Claude login", () => {
   const user = tempDir("claude-home-recovery-user-");
   userConfig(user);
   const before = tree(user);

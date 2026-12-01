@@ -1,8 +1,8 @@
-/** Protect both agents' developer state during any e2e scratch sweep (PRD §12). */
+/** Protect both agents' active and developer paths during any e2e scratch sweep (PRD §12). */
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export function developerCliPaths(): readonly string[] {
+export function protectedCliPaths(): readonly string[] {
   const home = homedir();
   return [
     join(home, ".codex"),

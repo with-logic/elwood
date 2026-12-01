@@ -1,7 +1,15 @@
-/** Recover private e2e homes abandoned by a worker (PRD §12, C-E2E-03/23). */
+/** Recover private e2e homes abandoned by a worker (PRD §12, C-E2E-40). */
 
 import { spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from "node:fs";
+import {
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { errnoCode } from "../../../src/core/errors.ts";
@@ -9,23 +17,25 @@ import { isNonnegativeSafeInteger, isRecord } from "../../../src/core/predicates
 import { PS_PATH } from "../../../src/runtime/shutdown/process-table.ts";
 import { writePrivateFileAtomic } from "../../../src/state/files.ts";
 import { currentFileOwner, readPrivateFile } from "../../../src/state/private-read.ts";
-import { developerCliPaths } from "./developer-paths.ts";
+import { type OwnedScratchPrefix, scratchOwnerMarkerName } from "./layout.ts";
+import { protectedCliPaths } from "./protected-paths.ts";
 import { scratchIsUnused } from "./unused.ts";
 
-export const ownedScratchPrefixes = {
-  codexHome: "elwood_e2e_codex_home-",
-  claudeConfig: "elwood_e2e_claude_config-",
-} as const;
-type OwnedScratchPrefix = (typeof ownedScratchPrefixes)[keyof typeof ownedScratchPrefixes];
-export const scratchOwnerMarkerName = ".elwood-owner.json";
+export { ownedScratchPrefixes, scratchOwnerMarkerName } from "./layout.ts";
+
+// Owner probes return a single line. The marker cap bounds reads from stale temp directories.
+const ownerProbeTimeoutMs = 5_000;
+const ownerProbeMaxBytes = 4_096;
+const markerMaxBytes = 4_096;
+const maxSignalablePid = 0x7fffffff;
 const startTimeFormat = /^\w{3} \w{3} {1,2}\d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/;
 
 function nativeText(command: string, args: readonly string[]): string | undefined {
   const result = spawnSync(command, args, {
     encoding: "utf8",
     env: { LC_ALL: "C", TZ: "UTC" },
-    timeout: 5_000,
-    maxBuffer: 4_096,
+    timeout: ownerProbeTimeoutMs,
+    maxBuffer: ownerProbeMaxBytes,
   });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
@@ -44,10 +54,10 @@ function localOwner() {
       process.platform === "linux"
         ? readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()
         : nativeText("/usr/sbin/sysctl", ["-n", "kern.boottime"]);
-    const namespace = process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : null;
+    const pidNamespace = process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : null;
     const startTime = processStart(process.pid);
     if (!(host && boot && startTime)) return undefined;
-    return { fileOwner, host, boot, namespace, startTime };
+    return { fileOwner, host, boot, pidNamespace, startTime };
   } catch {
     return undefined;
   }
@@ -56,14 +66,24 @@ function localOwner() {
 const owner = localOwner();
 
 export function markScratchOwner(dir: string): void {
-  if (!owner) return;
-  const { host, boot, namespace, startTime } = owner;
+  if (!owner) throw new Error("Could not verify the e2e scratch owner");
+  const { host, boot, pidNamespace, startTime } = owner;
   const path = realpathSync(dir);
-  const marker = { dir: path, pid: process.pid, host, boot, namespace, startTime };
-  writePrivateFileAtomic(join(path, scratchOwnerMarkerName), JSON.stringify(marker));
+  const marker = JSON.stringify({
+    dir: path,
+    pid: process.pid,
+    host,
+    boot,
+    pidNamespace,
+    startTime,
+  });
+  if (Buffer.byteLength(marker) > markerMaxBytes)
+    throw new Error("The e2e scratch marker is too large");
+  writePrivateFileAtomic(join(path, scratchOwnerMarkerName), marker);
 }
 
 function ownerIsGone(pid: number, startTime: string): boolean {
+  if (pid === process.pid) return false;
   try {
     process.kill(pid, 0);
   } catch (error) {
@@ -74,9 +94,13 @@ function ownerIsGone(pid: number, startTime: string): boolean {
   return observedStart !== undefined && observedStart !== startTime;
 }
 
-function abandoned(dir: string, path: string, current: NonNullable<typeof owner>) {
+function abandoned(
+  scratchDir: string,
+  realScratchPath: string,
+  current: NonNullable<typeof owner>,
+) {
   try {
-    const entry = lstatSync(dir, { bigint: true });
+    const entry = lstatSync(scratchDir, { bigint: true });
     if (
       !entry.isDirectory() ||
       entry.uid !== BigInt(current.fileOwner.uid) ||
@@ -85,28 +109,24 @@ function abandoned(dir: string, path: string, current: NonNullable<typeof owner>
       return undefined;
     }
     const text = readPrivateFile(
-      join(dir, scratchOwnerMarkerName),
+      join(scratchDir, scratchOwnerMarkerName),
       current.fileOwner,
       (reason) => new Error(reason),
-      4_096,
+      markerMaxBytes,
     );
     if (text === undefined) return undefined;
     const marker: unknown = JSON.parse(text);
     if (!isRecord(marker)) return undefined;
-    const { dir: recordedPath, pid, host, boot, namespace, startTime } = marker;
-    if (
-      recordedPath !== path ||
-      host !== current.host ||
-      boot !== current.boot ||
-      namespace !== current.namespace ||
-      !isNonnegativeSafeInteger(pid) ||
-      pid <= 1 ||
-      pid > 0x7fffffff ||
-      typeof startTime !== "string" ||
-      !startTimeFormat.test(startTime) ||
-      !ownerIsGone(pid, startTime)
-    )
-      return undefined;
+    const { dir: recordedPath, pid, host, boot, pidNamespace, startTime } = marker;
+    const sameContext =
+      recordedPath === realScratchPath &&
+      host === current.host &&
+      boot === current.boot &&
+      pidNamespace === current.pidNamespace;
+    if (!sameContext) return undefined;
+    const validPid = isNonnegativeSafeInteger(pid) && pid > 1 && pid <= maxSignalablePid;
+    const validStartTime = typeof startTime === "string" && startTimeFormat.test(startTime);
+    if (!(validPid && validStartTime && ownerIsGone(pid, startTime))) return undefined;
     return { dev: entry.dev, ino: entry.ino, text };
   } catch {
     return undefined;
@@ -132,10 +152,10 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
   try {
     realRoot = realpathSync(root);
     homes = readdirSync(realRoot);
-    for (const userPath of developerCliPaths()) {
-      protectedPaths.push(resolve(userPath));
+    for (const protectedPath of protectedCliPaths()) {
+      protectedPaths.push(resolve(protectedPath));
       try {
-        protectedPaths.push(realpathSync(userPath));
+        protectedPaths.push(realpathSync(protectedPath));
       } catch (error) {
         if (errnoCode(error) !== "ENOENT") return;
       }
@@ -144,25 +164,33 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
     return;
   }
 
+  let warned = false;
   for (const home of homes) {
     if (!prefixes.some((prefix) => home.startsWith(prefix))) continue;
-    const path = join(realRoot, home);
-    const dir = join(root, home);
+    const realScratchPath = join(realRoot, home);
+    const scratchDir = join(root, home);
     if (
-      protectedPaths.some((userPath) => pathsOverlap(dir, userPath) || pathsOverlap(path, userPath))
-    ) {
+      protectedPaths.some(
+        (path) => pathsOverlap(scratchDir, path) || pathsOverlap(realScratchPath, path),
+      )
+    )
       continue;
-    }
-    const before = abandoned(dir, path, owner);
+    const before = abandoned(scratchDir, realScratchPath, owner);
     if (!before) continue;
     try {
-      if (!scratchIsUnused(dir, path)) continue;
-      const after = abandoned(dir, path, owner);
+      if (!scratchIsUnused(scratchDir, realScratchPath, owner.fileOwner.uid)) continue;
+      const after = abandoned(scratchDir, realScratchPath, owner);
       if (after?.dev === before.dev && after.ino === before.ino && after.text === before.text) {
-        rmSync(dir, { recursive: true, force: true });
+        rmSync(scratchDir, { recursive: true, force: true });
       }
     } catch {
-      process.emitWarning(`Could not reclaim the abandoned e2e home ${JSON.stringify(dir)}`);
+      if (warned) continue;
+      warned = true;
+      try {
+        writeSync(2, "Could not verify or reclaim abandoned e2e scratch.\n");
+      } catch {
+        // stderr may already be closed. Incomplete scans still retain their directory.
+      }
     }
   }
 }

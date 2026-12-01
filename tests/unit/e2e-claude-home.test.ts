@@ -11,6 +11,7 @@
 import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { scratchOwnerMarkerName } from "../e2e/scratch-ownership/layout.ts";
 import {
   childClaudeHome,
   parseSeen,
@@ -42,7 +43,7 @@ describe("e2e Claude config dir (C-E2E-23)", () => {
     expect(seen.entries).toEqual([
       ".claude.json",
       ".credentials.json",
-      ".elwood-owner.json",
+      scratchOwnerMarkerName,
       "cache",
     ]);
     expect(seen.claudeTemp.startsWith(join(tmp, "elwood_e2e_ctmp-"))).toBe(true);

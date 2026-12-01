@@ -38,6 +38,7 @@ const script = `
   const dir = m.defaultClaudeConfigDir;
   const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : null);
   const login = join(dir, ".credentials.json");
+  // The parent needs the full report even if the scenario immediately kills this process.
   writeSync(1, JSON.stringify({
     dir, env: process.env.CLAUDE_CONFIG_DIR, user: m.userConfigDir, global: m.userGlobalConfig,
     entries: readdirSync(dir).sort(),
@@ -57,7 +58,8 @@ const script = `
  */
 export function runChild(
   env: Readonly<Record<string, string>>,
-  timing?: "abandoned" | "after-quiet-period",
+  scenario?: "abandoned" | "after-quiet-period",
+  prelude = "",
 ) {
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
   delete childEnv["ELWOOD_E2E_USER_CLAUDE_CONFIG_DIR"];
@@ -68,11 +70,11 @@ export function runChild(
   const securityBin = env["ELWOOD_E2E_SECURITY_BIN"] ?? fakeKeychain().bin;
   Object.assign(childEnv, env, { ELWOOD_E2E_SECURITY_BIN: securityBin });
   const clock =
-    timing === "after-quiet-period"
+    scenario === "after-quiet-period"
       ? "Date.now = () => new Date().getTime() + 7 * 60 * 60 * 1_000;"
       : "";
-  const exit = timing === "abandoned" ? 'process.kill(process.pid, "SIGKILL");' : "";
-  const code = [clock, script, exit].join("\n");
+  const exit = scenario === "abandoned" ? 'process.kill(process.pid, "SIGKILL");' : "";
+  const code = [prelude, clock, script, exit].join("\n");
   return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], {
     env: childEnv,
     encoding: "utf8",
