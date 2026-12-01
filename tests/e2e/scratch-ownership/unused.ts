@@ -1,4 +1,4 @@
-/** Inspect a private fixture home before reclaiming it (PRD §12, C-E2E-40). */
+/** Inspect private fixture scratch before reclaiming it (PRD §12, C-E2E-40). */
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ export function remainingScanMs(deadlineMs: number): number {
   return Math.min(remaining, scanTimeoutMs);
 }
 
-/** Check directory entries without following symlinks outside the owned home. */
+/** Check directory entries without following symlinks outside the owned scratch directory. */
 export function quietSince(path: string, cutoffTimeMs: number): boolean {
   const stat = lstatSync(path);
   if (Math.max(stat.mtimeMs, stat.ctimeMs) >= cutoffTimeMs) return false;

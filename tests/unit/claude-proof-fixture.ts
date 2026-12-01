@@ -31,10 +31,17 @@ const mocks = vi.hoisted(() => ({
 export function claudeProofMocks() {
   return mocks;
 }
-vi.mock("node:child_process", async (original) => ({
-  ...(await original<typeof import("node:child_process")>()),
-  spawnSync: mocks.keychain,
-}));
+vi.mock("node:child_process", async (original) => {
+  const commands = await original<typeof import("node:child_process")>();
+  return {
+    ...commands,
+    spawnSync: (...args: Parameters<typeof spawnSync>) =>
+      args[0] === (process.env["ELWOOD_E2E_SECURITY_BIN"] ?? "/usr/bin/security") &&
+      args[1]?.[0] === "find-generic-password"
+        ? mocks.keychain(...args)
+        : commands.spawnSync(...args),
+  };
+});
 vi.mock("node:os", async (original) => ({
   ...(await original<typeof import("node:os")>()),
   homedir: () => mocks.parent,

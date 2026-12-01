@@ -24,11 +24,12 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { copyCodexAuth } from "./codex-home.ts";
 import { codexAuthMissing, skipIf, skipReason } from "./helpers.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 
 const childRun = join(import.meta.dirname, "codex-home-isolation-run.ts");
 
@@ -55,9 +56,10 @@ test("C-E2E-22 a Codex e2e leaves the user's Codex home untouched", {
   skip: skipIf(skipReason("codex"), codexAuthMissing()),
   timeout: 180_000,
 }, () => {
-  const home = mkdtempSync(join(tmpdir(), "elwood_e2e_user_home-"));
+  const home = mkdtempSync(join(secureScratchRoot(), ownedScratchPrefixes.codexUserHome));
   const report = join(home, "child-codex-home");
   try {
+    markScratchOwner(home);
     const userCodexHome = join(home, ".codex");
     mkdirSync(userCodexHome, { mode: 0o700 });
     copyCodexAuth(userCodexHome);

@@ -1,4 +1,4 @@
-/** Recover private e2e homes abandoned by a worker (PRD §12, C-E2E-40). */
+/** Recover private e2e scratch left by an exited worker (PRD §12, C-E2E-40). */
 
 import { lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,7 +30,7 @@ import {
   sweepBudgetMs,
 } from "./unused.ts";
 
-export { ownedScratchPrefixes, scratchOwnerMarkerName } from "./layout.ts";
+export { ownedScratchPrefixes, scratchOwnerMarkerName, scratchPrefixesFor } from "./layout.ts";
 
 // Bound reads from stale temp directories.
 const markerMaxBytes = 4_096;
@@ -126,11 +126,11 @@ function findCandidates(
   const realRoot = secureScratchRoot(root);
   const protectedPaths = protectedPathsInUse();
   const candidates: Candidate[] = [];
-  for (const home of readdirSync(realRoot)) {
-    if (!prefixes.some((prefix) => home.startsWith(prefix))) continue;
+  for (const scratchEntryName of readdirSync(realRoot)) {
+    if (!prefixes.some((prefix) => scratchEntryName.startsWith(prefix))) continue;
     remainingScanMs(deadlineMs);
-    const realScratchPath = join(realRoot, home);
-    const scratchDir = join(root, home);
+    const realScratchPath = join(realRoot, scratchEntryName);
+    const scratchDir = join(root, scratchEntryName);
     if (
       protectedPaths.some(
         (path) => pathsOverlap(scratchDir, path) || pathsOverlap(realScratchPath, path),
@@ -164,8 +164,11 @@ function reclaim(
     rmSync(realScratchPath, { recursive: true, force: true });
 }
 
-/** Leave unverified homes in place, including those from another host, boot or namespace. */
-export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): void {
+/** Leave unverified scratch in place, including those from another host, boot or namespace. */
+export function sweepAbandonedScratch(
+  prefixes: readonly OwnedScratchPrefix[],
+  tempRoot = tmpdir(),
+): void {
   if (!owner) return;
   const cutoffTimeMs = Date.now() - scratchQuietMs;
   const warn = warnOnce();
@@ -173,7 +176,7 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
   let candidates: readonly Candidate[];
   let live: ReadonlySet<string>;
   try {
-    candidates = findCandidates(resolve(tmpdir()), prefixes, owner, cutoffTimeMs, deadlineMs, warn);
+    candidates = findCandidates(resolve(tempRoot), prefixes, owner, cutoffTimeMs, deadlineMs, warn);
     if (candidates.length === 0) return;
     live = liveScratchPaths(candidates, owner.fileOwner.uid, remainingScanMs(deadlineMs));
   } catch (error) {

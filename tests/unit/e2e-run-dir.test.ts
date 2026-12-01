@@ -1,6 +1,7 @@
 /**
  * The e2e run dir (`tests/e2e/run-dir.ts`, PRD §12) is removed only by the process that
- * made it. Each case loads the module in a child process, the way the e2e runner does,
+ * made it, or a later worker after the owner dies and no worker has it open.
+ * Each case loads the module in a child process, the way the e2e runner does,
  * and checks what is left after that process exits: a run dir it made is gone, an inherited
  * one is untouched, and an empty or missing inherited path removes nothing. The e2e modules
  * the unit suite loads make no run dir at all, because a Vitest worker can end without
@@ -8,7 +9,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { tempDir } from "../helpers/tmp.ts";
@@ -37,7 +38,7 @@ describe("e2e run dir", () => {
   test("a process that makes the run dir removes it when it exits", () => {
     const tmp = tempDir("run-dir-own-");
     const made = childRunDir(tmp);
-    expect(made.startsWith(join(tmp, "elwood_e2e_run-"))).toBe(true);
+    expect(made.startsWith(join(realpathSync(tmp), "elwood_e2e_run-"))).toBe(true);
     expect(existsSync(made)).toBe(false);
     expect(readdirSync(tmp)).toEqual([]);
   });

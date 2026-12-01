@@ -10,15 +10,18 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { nodePtyFactory } from "../../../src/pty/node.ts";
 import type { PtyExit } from "../../../src/pty/types.ts";
 import { runProbe } from "../../../src/runtime/probe/index.ts";
 import { attachPtyTerminal } from "../../../src/terminal/headless.ts";
+import { privateTempDir } from "../../helpers/private-temp.ts";
 import { parentCodexConfigurationFingerprint } from "../codex-parent-state.ts";
 import { registerPrivateHome } from "../home-guard.ts";
 import { assertParentEnvironmentUnchanged } from "../parent-environment.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "../scratch-ownership/index.ts";
+import { secureScratchRoot } from "../scratch-ownership/private-root.ts";
 
 export const questionCodexBinary = join(homedir(), ".local/bin/codex");
 export const questionCodexVersion = "codex-cli 0.172.0";
@@ -55,8 +58,9 @@ export function pinnedCodexSkip(): string | false {
   if (!existsSync(join(dirname(installed), "codex-code-mode-host")))
     return "requires the pinned Codex code-mode host";
   // `--version` gets a throwaway CODEX_HOME, as the sandbox's own version check does.
-  const home = mkdtempSync(join(tmpdir(), "elwood_codex_version-"));
+  const home = mkdtempSync(join(secureScratchRoot(), ownedScratchPrefixes.codexVersion));
   try {
+    markScratchOwner(home);
     const found = spawnSync(installed, ["--version"], {
       encoding: "utf8",
       timeout: 10_000,
@@ -75,12 +79,20 @@ const shutdownGraceMs = 2_000;
 export async function nativeCodexQuestionFiles() {
   const environment = { ...process.env };
   const configurationFingerprint = parentCodexConfigurationFingerprint();
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "elwood_native_questions-")));
+  const parentHome = join(homedir(), ".codex");
+  const root = realpathSync(
+    privateTempDir({
+      prefix: ownedScratchPrefixes.codexQuestions,
+      userHome: parentHome,
+      root: secureScratchRoot(),
+    }),
+  );
   const home = join(root, "home");
   const cwd = join(root, "project");
   const binary = join(root, "bin", "codex");
   let unregisterHome = () => {};
   try {
+    markScratchOwner(root);
     for (const dir of [home, cwd, join(root, "bin")]) mkdirSync(dir, { mode: 0o700 });
     unregisterHome = registerPrivateHome(home);
     const installed = realpathSync(questionCodexBinary);
@@ -89,7 +101,7 @@ export async function nativeCodexQuestionFiles() {
     const host = join(root, "bin", "codex-code-mode-host");
     copyFileSync(join(dirname(installed), "codex-code-mode-host"), host);
     chmodSync(host, 0o700);
-    copyFileSync(join(homedir(), ".codex/auth.json"), join(home, "auth.json"));
+    copyFileSync(join(parentHome, "auth.json"), join(home, "auth.json"));
     chmodSync(join(home, "auth.json"), 0o600);
     writeFileSync(
       join(home, "config.toml"),

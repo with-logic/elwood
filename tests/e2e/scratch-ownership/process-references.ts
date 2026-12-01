@@ -1,4 +1,4 @@
-/** Check live command and launch-environment references to fixture homes (PRD §12, C-E2E-40). */
+/** Check live command and launch-environment references to private fixture paths (PRD §12, C-E2E-40). */
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

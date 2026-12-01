@@ -1,7 +1,6 @@
 /** Isolate the native updater; record input and permit only a live-validated safe selection (PRD §5.5, C-CODEX-12). */
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { chmodSync, copyFileSync, mkdirSync, realpathSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import { runProbe } from "../../src/runtime/probe/index.ts";
 import {
@@ -10,13 +9,23 @@ import {
   setPtyFactoryForTests,
 } from "../../src/runtime/seams.ts";
 import { shellQuote } from "../../src/runtime/shell.ts";
+import { privateTempDir } from "../helpers/private-temp.ts";
+import { userCodexAuthPath } from "./codex-home.ts";
 import { writeCodexUpdateCheck } from "./codex-update-check.ts";
 import { prefixShellArgument } from "./prefix-shell-argument.ts";
 import { type CodexSandbox, seedCodexHome } from "./scratch.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 
 export async function nativeUpdaterSandbox(sourceBinary: string) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "elwood_native_update-")));
+  const root = realpathSync(
+    privateTempDir({
+      prefix: ownedScratchPrefixes.codexUpdate,
+      userHome: dirname(userCodexAuthPath),
+      root: secureScratchRoot(),
+    }),
+  );
   const project = join(root, "project");
   const codexProofHome = join(root, "codex-home");
   const release = join(codexProofHome, "packages/standalone/releases/0.155.1-aarch64-apple-darwin");
@@ -24,6 +33,7 @@ export async function nativeUpdaterSandbox(sourceBinary: string) {
   // A probe whose process group outlived its cleanup may still be running Codex in this home.
   let unconfirmedGroup: number | undefined;
   try {
+    markScratchOwner(root);
     mkdirSync(project);
     mkdirSync(release, { recursive: true, mode: 0o700 });
     const binary = join(release, "codex");

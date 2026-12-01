@@ -11,7 +11,6 @@ import { type ChildProcess, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { loginShellCommand, userShell } from "../../src/runtime/shell.ts";
@@ -24,6 +23,8 @@ import {
   skipIf,
   skipReason,
 } from "./helpers.ts";
+import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
 import {
   cleanFixture,
   cleanUp,
@@ -105,11 +106,12 @@ test("C-E2E-03 the suite's default Codex home stops its app-server daemon when t
 });
 
 test("C-E2E-03 stopping reaches a descendant that ignores SIGTERM after its parent exits", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "elwood_e2e_scratch_processes-"));
+  const dir = mkdtempSync(join(secureScratchRoot(), ownedScratchPrefixes.cleanupProcesses));
   // Names both fixture processes, for cleanup: the child's command line names nothing in `dir`.
   const marker = `elwood-scratch-fixture-${randomUUID()}`;
   let parent: ChildProcess | undefined;
   await runWithCleanup(async () => {
+    markScratchOwner(dir);
     parent = spawnScratchTree(dir, marker);
     await scratchTreeReady(parent);
     const [line] = (await once(parent.stdout as NodeJS.ReadableStream, "data")) as [Buffer];

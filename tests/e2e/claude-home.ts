@@ -24,7 +24,7 @@
  *   racing its first fetch (`claude-compiled-fallback.ts`).
  */
 
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { privateTempDir, removeAtExit } from "../helpers/private-temp.ts";
@@ -40,6 +40,7 @@ import { registerPrivateHome } from "./home-guard.ts";
 import {
   markScratchOwner,
   ownedScratchPrefixes,
+  scratchPrefixesFor,
   sweepAbandonedScratch,
 } from "./scratch-ownership/index.ts";
 import { secureScratchRoot, verifyScratchDirectory } from "./scratch-ownership/private-root.ts";
@@ -117,7 +118,7 @@ export const defaultClaudeConfigDir = privateTempDir({
 });
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
 const markedConfig = markScratchOwner(defaultClaudeConfigDir);
-sweepAbandonedScratch([ownedScratchPrefixes.claudeConfig]);
+sweepAbandonedScratch(scratchPrefixesFor("claude"));
 verifyScratchDirectory(markedConfig);
 const login = userCredentials();
 const access = login === undefined ? undefined : accessOnlyLogin(login, "The user's Claude login");
@@ -132,19 +133,23 @@ verifyScratchDirectory(markedConfig);
 process.env["CLAUDE_CONFIG_DIR"] = defaultClaudeConfigDir;
 
 /**
- * This process's `CLAUDE_CODE_TMPDIR`, removed when it exits. Claude keeps a directory per
+ * Parent directory that holds the marker and the process’s `CLAUDE_CODE_TMPDIR`. Claude keeps a directory per
  * working directory under its temp root, holding each session's scratchpad, and that
  * directory outlives the session; under the shared `/tmp`, each scratch project would leave
  * one behind. The prefix is short because Claude puts its messaging socket at
  * `<root>/cc-socks/<pid>.sock` only while that path fits a socket address
  * (`docs/cli-behavior.md`, "Claude's temp root").
  */
-export const defaultClaudeTempDir = privateTempDir({
-  prefix: "elwood_e2e_ctmp-",
+const claudeTempOwnershipRoot = privateTempDir({
+  prefix: ownedScratchPrefixes.claudeTemp,
   userHome: userConfigDir,
   label: "Claude config dir",
   root: scratchRoot,
 });
-removeAtExit(defaultClaudeTempDir, "Claude temp root");
+removeAtExit(claudeTempOwnershipRoot, "Claude temp ownership root");
+markScratchOwner(claudeTempOwnershipRoot);
+/** Configure Claude with an initially empty temp directory next to the owner marker. */
+export const defaultClaudeTempDir = join(claudeTempOwnershipRoot, "t");
+mkdirSync(defaultClaudeTempDir, { mode: 0o700 });
 registerPrivateHome(defaultClaudeTempDir);
 process.env[claudeTempKey] = defaultClaudeTempDir;

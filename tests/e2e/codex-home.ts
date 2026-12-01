@@ -7,7 +7,7 @@
  * A test that needs its own `config.toml` swaps in
  * another private home (`sandboxedCodexHome`). Trust entries, model selections, sessions,
  * and logs land in whichever private home is active. The user's own Codex home is read
- * once, for the auth copy, and never written. A later worker reclaims marked homes whose
+ * once, for the auth copy, and never written. A later worker reclaims marked scratch roots whose
  * owner is gone, with no live references and no changes in the past six hours.
  */
 
@@ -19,6 +19,7 @@ import { registerPrivateHome } from "./home-guard.ts";
 import {
   markScratchOwner,
   ownedScratchPrefixes,
+  scratchPrefixesFor,
   sweepAbandonedScratch,
 } from "./scratch-ownership/index.ts";
 import { secureScratchRoot, verifyScratchDirectory } from "./scratch-ownership/private-root.ts";
@@ -73,7 +74,7 @@ process.on("exit", () => {
   }
 });
 const markedHome = markScratchOwner(defaultCodexHome);
-sweepAbandonedScratch([ownedScratchPrefixes.codexHome]);
+sweepAbandonedScratch(scratchPrefixesFor("codex"));
 verifyScratchDirectory(markedHome);
 if (existsSync(userCodexAuthPath)) copyCodexAuth(defaultCodexHome);
 registerPrivateHome(defaultCodexHome);

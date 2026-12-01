@@ -31,7 +31,7 @@ test("C-E2E-40 Claude keeps the verified temp root when the supplied alias chang
   expect(result.status, result.error?.message ?? result.stderr).toBe(0);
   const seen = parseSeen(result.stdout);
   expect(dirname(seen.dir)).toBe(realpathSync(first));
-  expect(dirname(seen.claudeTemp)).toBe(realpathSync(first));
+  expect(dirname(dirname(seen.claudeTemp))).toBe(realpathSync(first));
   expect(realpathSync(alias)).toBe(realpathSync(second));
   expect(readdirSync(first)).toEqual([]);
   expect(readdirSync(second)).toEqual([]);

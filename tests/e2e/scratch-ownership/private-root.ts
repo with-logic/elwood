@@ -1,4 +1,4 @@
-/** Keep e2e CLI login copies under a replace-resistant temp root (PRD §12, C-E2E-40). */
+/** Keep private e2e scratch under a replace-resistant temp root (PRD §12, C-E2E-40). */
 
 import { lstatSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
