@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-01
+
 - A new `delivery` event reports, for each `sendMessage`, `sendPrompt` or
   `sendGuidance` call that passes a valid `sendId` and resolves, whether Elwood saw
   the CLI take it: `delivered` with the native turn ID, or `unconfirmed` with
@@ -1261,12 +1263,10 @@ back each entry are listed in `prd/14-conformance.md`.
 - Retain uncertain native answer reservations until both the physical write and correlated native ownership settle.
 - Preserve in-flight question request IDs through same-key metadata redraws so late native acceptance closes the original request.
 
-
 - Preserve the first question-observer failure diagnostic when pending listener
   promises exceed the notification registration cap.
 
 - Keep native Claude questionnaires blocking when question text contains composer-like carets, fences, or navigation-footer copy.
-
 
 - Report contained question and companion activity listener failures once per
   live session with a content-free `question_observer_failed` warning.
