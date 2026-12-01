@@ -1,26 +1,24 @@
-/**
- * Tracks an unambiguous live API prompt and its receipt (PRD §5.4, C-API-70/71/73).
- */
-import type { ApiPromptPresentation } from "../../core/activity/prompt-presentation.ts";
-import { hasPromptText } from "../../core/activity/prompt-text.ts";
-import type { DeliveryReceipt } from "../../core/delivery/receipt.ts";
-import type { PasteDispatch, PasteGuard } from "../../core/input/paste-guard.ts";
+/** Tracks an unambiguous live API prompt and its receipt (PRD §5.4, C-API-70/71/73). */
+import type { ApiPromptPresentation } from "../../../core/activity/prompt-presentation.ts";
+import { hasPromptText } from "../../../core/activity/prompt-text.ts";
+import type { DeliveryReceipt } from "../../../core/delivery/receipt.ts";
+import type { PasteDispatch, PasteGuard } from "../../../core/input/paste-guard.ts";
 import {
   nativeRenderEvidenceIntact,
   onNativeRenderEvidenceInvalidated,
-} from "../../terminal/cursor.ts";
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import type { SubmitKind } from "./image-attach.ts";
+} from "../../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../../terminal/headless.ts";
+import type { SubmitKind } from "../image-attach.ts";
+import { onCallerInput } from "../session-input.ts";
 import {
   matchesForwardedPrompt,
   maxCorrelatedPromptCodeUnits,
   type PromptNormalizer,
   PromptSubmissionDraft,
-} from "./prompt-submission-draft.ts";
-import { PromptSubmissionHistory, type ReplayedQueuedTurn } from "./prompt-submission-history.ts";
-import { onCallerInput } from "./session-input.ts";
+} from "./draft.ts";
+import { PromptSubmissionHistory, type ReplayedQueuedTurn, reusedTurnId } from "./history.ts";
 
-export type { PromptNormalizer } from "./prompt-submission-draft.ts";
+export type { PromptNormalizer } from "./draft.ts";
 export class PromptSubmissions {
   private draft: PromptSubmissionDraft | undefined;
   private readonly history = new PromptSubmissionHistory();
@@ -109,18 +107,20 @@ export class PromptSubmissions {
     if (!this.draft?.entered) this.discardDraft();
   };
 
-  /** Only a native turn ID that is still active can authorize same-turn guidance. */
   endTurn(): void {
     this.history.endTurn();
   }
 
   /** Claude can re-screen queued guidance under the ID of its next turn after interrupt. */
   continueQueuedTurn(turn: ReplayedQueuedTurn): void {
-    if (this.history.moveQueuedTurn(turn) && this.draft?.guidanceTurnId === turn.originTurnId)
-      this.draft.guidanceTurnId = turn.replayTurnId;
+    const draft = this.draft;
+    if (
+      this.history.moveQueuedTurn(turn, draft?.guidanceTurnId) &&
+      draft?.guidanceTurnId === turn.originTurnId
+    )
+      draft.guidanceTurnId = turn.replayTurnId;
   }
 
-  /** Associate before publishing. Normalize Claude's displayed text, or use Codex's hook prompt. */
   observeNativeSubmit({
     turnId,
     nativePrompt,
@@ -141,21 +141,21 @@ export class PromptSubmissions {
     const draft = this.draft;
     if (prior === undefined || !draft?.entered) return undefined;
     const { api, expectedNormalizedPrompt } = draft;
-    const reusedOrdinary = prior !== "new" && !this.ownsGuidanceTurn(draft, turnId);
+    const reusedOrdinary = reusedTurnId[prior] && !this.ownsGuidanceTurn(draft, turnId);
     // A visible Claude queue hook can retire an ordinary send under a previously live ID.
     const canRetireOrdinarySend =
       prior === "live" && displayedNativeText !== undefined && api !== undefined;
     if (reusedOrdinary && !canRetireOrdinarySend) return undefined;
-    if (
-      nativePrompt === undefined ||
-      expectedNormalizedPrompt === undefined ||
-      !matchesForwardedPrompt(
+    const hasMatchingPrompt =
+      nativePrompt !== undefined &&
+      expectedNormalizedPrompt !== undefined &&
+      matchesForwardedPrompt(
         nativePrompt,
         displayedNativeText,
         expectedNormalizedPrompt,
         this.normalizePayload,
-      )
-    ) {
+      );
+    if (!hasMatchingPrompt) {
       if (!reusedOrdinary) this.revoke();
       return undefined;
     }

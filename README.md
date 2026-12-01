@@ -495,7 +495,7 @@ session.on("activity", (event) => {
 | `hookError` | Handler timeout, thrown handler, invalid input, invalid response, or bridge error. Hooks fail open. |
 | `warning` | Non-fatal environment issue, such as an unparseable version, a failed autoupdate, or Claude's `login_expiring` notice with `expiresInDays` and `/login` ([renewal and recovery](docs/login-recovery.md)). |
 | `loop` | Redacted lifecycle for persisted recurring prompts. |
-| `delivery` | One receipt per low-level send that passed a valid `sendId`: `delivered` with the native turn ID once the CLI took it, or `unconfirmed` with a reason. |
+| `delivery` | One receipt per resolved low-level send with a valid `sendId`: `delivered` with the native turn ID once the CLI took it, or `unconfirmed` with a reason. A rejected send emits no receipt. |
 | `terminal:data` | Raw PTY output for a visual terminal renderer. |
 | `terminal:exit` | PTY process exit, emitted exactly once. |
 | `status` | Session status change. |

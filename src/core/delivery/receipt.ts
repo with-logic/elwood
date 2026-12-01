@@ -20,16 +20,14 @@ export const unconfirmed = (reason: ElwoodDeliveryUnconfirmedReason): ElwoodDeli
  */
 export class DeliveryReceipt {
   private readonly publish: (outcome: ElwoodDeliveryOutcome) => void;
-  private readonly timeoutMs: number;
   private outcome: ElwoodDeliveryOutcome | undefined;
   private tracking: "unavailable" | "awaiting-enter" | "tracked" = "unavailable";
   private phase: "sending" | "sent" | "finished" = "sending";
   private deadlineAtMs: number | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(publish: (outcome: ElwoodDeliveryOutcome) => void, timeoutMs = deliveryTimeoutMs) {
+  constructor(publish: (outcome: ElwoodDeliveryOutcome) => void) {
     this.publish = publish;
-    this.timeoutMs = timeoutMs;
   }
 
   /** A forwarded paste can still get its first physical Enter from recovery. */
@@ -76,8 +74,8 @@ export class DeliveryReceipt {
       this.flush();
       return;
     }
-    this.deadlineAtMs = performance.now() + this.timeoutMs;
-    this.timer = setTimeout(() => this.settle(this.deadlineOutcome()), this.timeoutMs);
+    this.deadlineAtMs = performance.now() + deliveryTimeoutMs;
+    this.timer = setTimeout(() => this.settle(this.deadlineOutcome()), deliveryTimeoutMs);
     this.timer.unref();
   }
 

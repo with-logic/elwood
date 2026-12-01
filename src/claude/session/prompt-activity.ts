@@ -2,7 +2,7 @@
 import type { activityFromClaudeHook, ElwoodActivityEvent } from "../../core/activity/index.ts";
 import { claudeApiUserActivity } from "../../core/activity/prompt-presentation.ts";
 import { withStopInput } from "../../core/stop-input.ts";
-import type { PromptSubmissions } from "../../runtime/session/prompt-submissions.ts";
+import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
 
@@ -12,7 +12,7 @@ export function associateClaudePrompt(
   event: ClaudeHookEventFor<"UserPromptSubmit">,
   displayed: ReturnType<typeof activityFromClaudeHook>,
   visible: boolean,
-  queuedFrom: string | undefined,
+  queuedOriginTurnId: string | undefined,
 ): ElwoodActivityEvent {
   const body = displayed.kind === "user_message" ? displayed.text : undefined;
   const turnId = displayed.turnId ?? "";
@@ -22,8 +22,8 @@ export function associateClaudePrompt(
     displayedNativeText: body,
     replayed: !visible,
   });
-  if (queuedFrom !== undefined)
-    ledger?.continueQueuedTurn({ originTurnId: queuedFrom, replayTurnId: turnId });
+  if (queuedOriginTurnId !== undefined)
+    ledger?.continueQueuedTurn({ originTurnId: queuedOriginTurnId, replayTurnId: turnId });
   return prompt ? claudeApiUserActivity(displayed.elwoodSessionId, event, prompt) : displayed;
 }
 

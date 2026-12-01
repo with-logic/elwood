@@ -6,6 +6,11 @@ const maxNativeTurnIdCodeUnits = 128;
 const maxRetiredPrompts = 64;
 
 type ObservedTurn = "new" | "live" | "replay";
+export const reusedTurnId: Readonly<Record<ObservedTurn, boolean>> = {
+  new: false,
+  live: true,
+  replay: true,
+};
 type TurnIdRecordResult = ObservedTurn | "untrackable" | undefined;
 
 /** Native IDs for a Claude guidance prompt that was screened again after an interrupt. */
@@ -43,9 +48,13 @@ export class PromptSubmissionHistory {
     return turnId === sentDuring && turnId === this.activeTurnId;
   }
 
-  moveQueuedTurn({ originTurnId, replayTurnId }: ReplayedQueuedTurn): boolean {
-    if (this.activeTurnId !== originTurnId || this.turnIds.get(replayTurnId) !== "replay")
-      return false;
+  /** Only the pending draft can supply the origin after an idle frame ended the turn. */
+  moveQueuedTurn(
+    { originTurnId, replayTurnId }: ReplayedQueuedTurn,
+    draftTurnId: string | undefined,
+  ): boolean {
+    const origin = this.activeTurnId ?? draftTurnId;
+    if (origin !== originTurnId || this.turnIds.get(replayTurnId) !== "replay") return false;
     this.activeTurnId = replayTurnId;
     return true;
   }

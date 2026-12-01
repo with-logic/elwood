@@ -5,7 +5,7 @@ import { DeliveryReceipt } from "../../src/core/delivery/receipt.ts";
 import { writeQueuedInput } from "../../src/core/input/index.ts";
 import { readSendId } from "../../src/core/input/send-id.ts";
 import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
-import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
+import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions/index.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 

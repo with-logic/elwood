@@ -17,7 +17,7 @@ import type { StatusDecision, StatusEvidenceKind } from "../status-evidence.ts";
 import { SessionLoops } from "./loops.ts";
 import { bindSessionControl } from "./native-submission.ts";
 import { closingController, runSessionOperation } from "./not-running.ts";
-import type { PromptNormalizer, PromptSubmissions } from "./prompt-submissions.ts";
+import type { PromptNormalizer, PromptSubmissions } from "./prompt-submissions/index.ts";
 import { SessionReapPolicy } from "./reap.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import { SessionShutdownBinding } from "./shutdown-binding.ts";

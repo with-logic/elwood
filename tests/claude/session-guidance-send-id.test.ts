@@ -6,6 +6,7 @@
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { paintTurnEnd } from "./guidance-session-helpers.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
@@ -38,7 +39,10 @@ test("C-API-71 guidance written under Claude's working composer claims its calle
   ]);
 });
 
-test("C-API-71 C-API-73 re-screening held Claude guidance leaves a newer submission pending", async () => {
+test.each([
+  false,
+  true,
+])("C-API-71 C-API-73 re-screening held guidance preserves the newer submission (ready first: %s)", async (readyFirst) => {
   const { session, paint, pty, submit, hook, messages } = await runningTurn();
   const screening = Promise.withResolvers<void>();
   const release = Promise.withResolvers<undefined>();
@@ -61,14 +65,27 @@ test("C-API-71 C-API-73 re-screening held Claude guidance leaves a newer submiss
     const interrupted = session.interrupt();
     try {
       expect(pty.writes.slice(-3)).toEqual(["\x1b[200~Note two.\x1b[201~", "\r", "\x1b"]);
+      if (readyFirst) {
+        await paintTurnEnd(session);
+        await interrupted;
+        expect(session.statusDecisions().at(-1)).toMatchObject({
+          evidence: "rendered_turn_ended",
+          to: "ready",
+        });
+      }
       await submit("Note one.", "after-interrupt");
       await submit("Note two.", "after-interrupt");
-      expect(messages().map((message) => [message.text, message.sendId, message.turnId])).toEqual([
-        ["Run the tool.", "turn", "running"],
-        ["Note one.", "guidance-1", "running"],
-        ["Note two.", "guidance-2", "after-interrupt"],
-      ]);
-      expect(received).toEqual(["guidance-1 running", "guidance-2 after-interrupt"]);
+      expect({
+        messages: messages().map((message) => [message.text, message.sendId, message.turnId]),
+        receipts: received,
+      }).toEqual({
+        messages: [
+          ["Run the tool.", "turn", "running"],
+          ["Note one.", "guidance-1", "running"],
+          ["Note two.", "guidance-2", "after-interrupt"],
+        ],
+        receipts: ["guidance-1 running", "guidance-2 after-interrupt"],
+      });
     } finally {
       // Claude eventually finishes the interrupted turn and the interrupt promise settles.
       await hook({ hook_event_name: "Stop" });

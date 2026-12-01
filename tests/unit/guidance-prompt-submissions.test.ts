@@ -5,7 +5,7 @@ import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
 import { DeliveryReceipt, unconfirmed } from "../../src/core/delivery/receipt.ts";
 import type { ElwoodDeliveryOutcome } from "../../src/core/delivery/types.ts";
 import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
-import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions.ts";
+import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions/index.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
 import { claudePasteEnvelope } from "../fixtures/claude-paste.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";

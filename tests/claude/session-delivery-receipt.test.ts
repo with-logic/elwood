@@ -2,7 +2,7 @@
  * Claude low-level sends with a caller ID publish one `delivery` receipt, through authenticated
  * bridge hooks and FakePty writes (PRD §5.4, C-API-73).
  */
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodWarningEvent } from "../../src/index.ts";
 import { resetFakes } from "./helpers.ts";
 import { setupClaudeReceipt } from "./session-delivery-fixture.ts";
@@ -95,6 +95,26 @@ test("C-API-73 an ordinary Claude send under an existing ID remains unconfirmed"
     .toMatchObject([{ sendId: "caller", outcome: "unconfirmed", reason: "unattributed" }]);
 });
 
+test("C-API-73 a late authenticated submit keeps the caller ID after its receipt times out", async () => {
+  const { session, submit, receipts, messages } = await setupClaudeReceipt();
+  const timeout = { sendId: "late", outcome: "unconfirmed", reason: "timeout" };
+  vi.useFakeTimers();
+  try {
+    const sent = session.sendMessage("late native confirmation", { sendId: "late" });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await sent;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(receipts).toMatchObject([timeout]);
+    expect(messages()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+  await submit("late native confirmation", "late-native");
+  await tick();
+  expect(receipts).toMatchObject([timeout]);
+  expect(messages()).toMatchObject([{ sendId: "late", turnId: "late-native" }]);
+});
+
 test("C-API-73 a closing session leaves an entered send unattributed", async () => {
   const { session, receipts } = await setupClaudeReceipt();
   await session.sendMessage(" pending ", { sendId: "pending" });
@@ -105,9 +125,16 @@ test("C-API-73 a closing session leaves an entered send unattributed", async () 
 });
 
 test.each([
-  "throws",
-  "rejects",
-])("C-API-73 a delivery listener that %s warns once without interrupting receipts", async (failure) => {
+  {
+    failure: "throws",
+    fail(error: Error) {
+      throw error;
+    },
+  },
+  { failure: "rejects", fail: (error: Error) => Promise.reject(error) },
+])("C-API-73 a delivery listener that $failure warns once without interrupting receipts", async ({
+  fail,
+}) => {
   const { session, hook, paint, submit, receipts } = await setupClaudeReceipt();
   const warnings: ElwoodWarningEvent[] = [];
   const activities: unknown[] = [];
@@ -115,11 +142,7 @@ test.each([
   session.on("activity", (event) => {
     if (event.kind === "warning") activities.push(event.raw);
   });
-  session.on("delivery", () => {
-    const error = new Error("private callback context");
-    if (failure === "throws") throw error;
-    return Promise.reject(error);
-  });
+  session.on("delivery", () => fail(new Error("private callback context")));
   const after: string[] = [];
   session.on("delivery", (event) => after.push(event.sendId));
   await session.sendMessage(" one ", { sendId: "one" });

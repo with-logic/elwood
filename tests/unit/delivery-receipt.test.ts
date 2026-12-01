@@ -11,11 +11,11 @@ import { assertStopInput, withStopInput } from "../../src/core/stop-input.ts";
 const delivered = { outcome: "delivered", turnId: "turn-1" } as const;
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function receipt(timeoutMs?: number) {
+function receipt() {
   const published: ElwoodDeliveryOutcome[] = [];
   return {
     published,
-    receipt: new DeliveryReceipt((outcome) => published.push(outcome), timeoutMs),
+    receipt: new DeliveryReceipt((outcome) => published.push(outcome)),
   };
 }
 
@@ -46,12 +46,11 @@ test("C-API-73 an outcome settled before the send resolves waits for it, and the
 });
 
 /** The receipt's own timeout, on fake timers so the test controls when it fires. */
-function fakeTimeout(): number {
+function fakeTimeout(): void {
   vi.useFakeTimers();
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  return 1_000;
 }
 
 test("C-API-73 the default deadline is 15 seconds after send resolution", async () => {
@@ -72,8 +71,9 @@ test("C-API-73 the default deadline is 15 seconds after send resolution", async 
 });
 
 test("C-API-73 a send that rejects publishes nothing, even once settled", async () => {
-  const timeoutMs = fakeTimeout();
-  const { published, receipt: rejected } = receipt(timeoutMs);
+  fakeTimeout();
+  const timeoutMs = 15_000;
+  const { published, receipt: rejected } = receipt();
   rejected.track();
   const send = Promise.withResolvers<void>();
   const followed = rejected.publishAfter(send.promise);
@@ -116,8 +116,9 @@ test("C-API-73 a receipt listener does not inherit the completed Stop's input co
 });
 
 test("C-API-73 a hook after the receipt deadline cannot beat its delayed timer", async () => {
-  const timeoutMs = fakeTimeout();
-  const { published, receipt: tracked } = receipt(timeoutMs);
+  fakeTimeout();
+  const timeoutMs = 15_000;
+  const { published, receipt: tracked } = receipt();
   tracked.track();
   tracked.publishAfter(Promise.resolve());
   await vi.advanceTimersByTimeAsync(0);
@@ -132,8 +133,9 @@ test("C-API-73 a hook after the receipt deadline cannot beat its delayed timer",
 });
 
 test("C-API-73 a forwarded paste with no Enter before the deadline is untracked", async () => {
-  const timeoutMs = fakeTimeout();
-  const { published, receipt: missingEnter } = receipt(timeoutMs);
+  fakeTimeout();
+  const timeoutMs = 15_000;
+  const { published, receipt: missingEnter } = receipt();
   missingEnter.expectEnter();
   await missingEnter.publishAfter(Promise.resolve());
   await vi.advanceTimersByTimeAsync(timeoutMs - 1);
@@ -152,8 +154,9 @@ test("C-API-73 a recovered draft retired before Enter is untracked immediately",
 });
 
 test("C-API-73 a late recovery Enter cannot beat the delayed receipt timer", async () => {
-  const timeoutMs = fakeTimeout();
-  const { published, receipt: late } = receipt(timeoutMs);
+  fakeTimeout();
+  const timeoutMs = 15_000;
+  const { published, receipt: late } = receipt();
   late.expectEnter();
   await late.publishAfter(Promise.resolve());
   const now = vi.spyOn(performance, "now").mockReturnValue(performance.now() + timeoutMs + 1);

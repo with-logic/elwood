@@ -1,11 +1,11 @@
 /** Capture the actual PTY writes that can own a submit hook (PRD §5.4, C-API-70/71/73). */
-import type { ApiPromptPresentation } from "../../core/activity/prompt-presentation.ts";
-import { hasPromptText } from "../../core/activity/prompt-text.ts";
-import type { DeliveryReceipt } from "../../core/delivery/receipt.ts";
-import type { PasteDispatch } from "../../core/input/paste-guard.ts";
-import { observeInputWrite } from "../../terminal/forwarded-input.ts";
-import type { XtermTerminal } from "../../terminal/headless.ts";
-import type { SubmitKind } from "./image-attach.ts";
+import type { ApiPromptPresentation } from "../../../core/activity/prompt-presentation.ts";
+import { hasPromptText } from "../../../core/activity/prompt-text.ts";
+import type { DeliveryReceipt } from "../../../core/delivery/receipt.ts";
+import type { PasteDispatch } from "../../../core/input/paste-guard.ts";
+import { observeInputWrite } from "../../../terminal/forwarded-input.ts";
+import type { XtermTerminal } from "../../../terminal/headless.ts";
+import type { SubmitKind } from "../image-attach.ts";
 
 export const maxCorrelatedPromptCodeUnits = 65_536;
 
