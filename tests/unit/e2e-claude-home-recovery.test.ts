@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { parseSeen, runChild, tree, userConfig } from "../helpers/claude-home-child.ts";
+import { fixtureClosedFilesPrelude } from "../helpers/e2e-fixture-environments.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 test("C-E2E-40 a later worker reclaims an abandoned private Claude login", () => {
@@ -23,15 +24,16 @@ test("C-E2E-40 a later worker reclaims an abandoned private Claude login", () =>
   expect(existsSync(login)).toBe(true);
   expect(existsSync(claudeTemp)).toBe(true);
 
-  const recent = runChild(env);
+  const prelude = fixtureClosedFilesPrelude();
+  const recent = runChild(env, { prelude });
   expect(recent.status, recent.stderr).toBe(0);
   expect(recent.stderr).toBe("");
   expect(existsSync(login)).toBe(true);
   expect(existsSync(claudeTemp)).toBe(true);
 
-  const later = runChild(env, { scenario: "after-quiet-period" });
+  const later = runChild(env, { scenario: "after-quiet-period", prelude });
   expect(later.status, later.stderr).toBe(0);
-  expect(existsSync(configDir)).toBe(false);
+  expect(existsSync(configDir), later.stderr).toBe(false);
   expect(existsSync(tempOwnershipRoot)).toBe(false);
   expect(tree(user)).toEqual(before);
 });

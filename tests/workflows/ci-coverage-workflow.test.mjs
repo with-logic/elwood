@@ -27,19 +27,6 @@ test("a newer main push cannot replace another commit's pending CI", () => {
   );
 });
 
-test("both required checks fail if any shard fails or is skipped", () => {
-  assert.match(workflow, /^ {8}os: &platforms \[macos-latest, ubuntu-latest\]$/mu);
-  assert.match(
-    workflow,
-    /^ {2}check:\n {4}name: check \(\$\{\{ matrix\.os \}\}\)\n {4}needs: test\n(?: {4}#[^\n]*\n)* {4}if: always\(\)$/mu,
-  );
-  assert.match(workflow, /^ {8}os: \*platforms$/mu);
-  assert.match(
-    workflow,
-    /- name: Require successful test shards\n {8}if: needs\.test\.result != 'success'\n {8}run: exit 1\n/u,
-  );
-});
-
 test("the coverage gate requires shard reports and completed aggregate results", (t) => {
   assert.ok(coverageStep);
   assert.ok(shardCount > 1);

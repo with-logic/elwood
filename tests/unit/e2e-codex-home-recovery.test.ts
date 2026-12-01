@@ -29,9 +29,11 @@ import {
   childEnv,
   startAndExit,
 } from "../helpers/e2e-codex-owner.ts";
+import { fixtureClosedFilesPrelude } from "../helpers/e2e-fixture-environments.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const prefix = ownedScratchPrefixes.codexHome;
+const afterQuietWithClosedFiles = afterQuietPeriod + fixtureClosedFilesPrelude();
 
 test("C-E2E-40 recovery keeps a running worker's home and a recently abandoned home", async () => {
   const tmp = tempDir("e2e-codex-live-");
@@ -51,7 +53,7 @@ test("C-E2E-40 recovery keeps a running worker's home and a recently abandoned h
       }),
     ]);
     reportedHome = home;
-    const next = startAndExit(env, { prelude: afterQuietPeriod });
+    const next = startAndExit(env, { prelude: afterQuietWithClosedFiles });
     expect(next.status, next.error?.message ?? next.stderr).toBe(0);
     expect(existsSync(home)).toBe(true);
   } finally {
@@ -59,10 +61,10 @@ test("C-E2E-40 recovery keeps a running worker's home and a recently abandoned h
     await closed;
   }
   expect(readdirSync(tmp)).toHaveLength(1);
-  const afterDeath = startAndExit(env);
+  const afterDeath = startAndExit(env, { prelude: fixtureClosedFilesPrelude() });
   expect(afterDeath.status, afterDeath.stderr).toBe(0);
   expect(existsSync(reportedHome!)).toBe(true);
-  const afterQuiet = startAndExit(env, { prelude: afterQuietPeriod });
+  const afterQuiet = startAndExit(env, { prelude: afterQuietWithClosedFiles });
   expect(afterQuiet.status, afterQuiet.stderr).toBe(0);
   expect(readdirSync(tmp), afterQuiet.stderr).toEqual([]);
 });
@@ -112,9 +114,9 @@ test("C-E2E-40 recovery keeps ownerless, malformed, foreign, and symlinked homes
   writeFileSync(markerTarget, targetMarker, { mode: 0o600 });
   symlinkSync(markerTarget, join(linkedMarker, markerName));
 
-  const next = startAndExit(env, { prelude: afterQuietPeriod });
+  const next = startAndExit(env, { prelude: afterQuietWithClosedFiles });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
-  expect(existsSync(abandoned)).toBe(false);
+  expect(existsSync(abandoned), next.stderr).toBe(false);
   for (const dir of [...protectedDirs, linkedMarker]) expect(existsSync(dir), dir).toBe(true);
   expect(lstatSync(linkedDir).isSymbolicLink()).toBe(true);
   expect(lstatSync(join(linkedMarker, markerName)).isSymbolicLink()).toBe(true);
@@ -131,9 +133,9 @@ test("C-E2E-40 recovery distinguishes a reused PID from the original owner", () 
     pid: process.pid,
     startTime: "Sun Jan  1 00:00:00 2023",
   });
-  const next = startAndExit(env, { prelude: afterQuietPeriod });
+  const next = startAndExit(env, { prelude: afterQuietWithClosedFiles });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
-  expect(existsSync(abandoned)).toBe(false);
+  expect(existsSync(abandoned), next.stderr).toBe(false);
 });
 
 test("C-E2E-40 recovery excludes a home configured as the user's home", () => {
@@ -141,7 +143,7 @@ test("C-E2E-40 recovery excludes a home configured as the user's home", () => {
   const home = abandonHome(childEnv(tmp));
   const alias = join(tempDir("e2e-codex-user-alias-"), "home");
   symlinkSync(home, alias);
-  const next = startAndExit(childEnv(tmp, alias), { prelude: afterQuietPeriod });
+  const next = startAndExit(childEnv(tmp, alias), { prelude: afterQuietWithClosedFiles });
 
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(join(home, "synthetic-state"))).toBe(true);
@@ -155,7 +157,8 @@ test.each([
   const home = abandonHome(childEnv(tmp));
   const parentHome = tempDir("e2e-codex-user-parent-");
   symlinkSync(home, join(parentHome, defaultHome));
-  const next = startAndExit({ ...childEnv(tmp), HOME: parentHome }, { prelude: afterQuietPeriod });
+  const env = { ...childEnv(tmp), HOME: parentHome };
+  const next = startAndExit(env, { prelude: afterQuietWithClosedFiles });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(join(home, "synthetic-state"))).toBe(true);
 });
@@ -173,7 +176,7 @@ test("C-E2E-40 recovery retains a valid home whose owner status is unknown", () 
       return originalKill(pid, signal);
     };
   `;
-  const next = startAndExit(env, { prelude: afterQuietPeriod + fault });
+  const next = startAndExit(env, { prelude: afterQuietWithClosedFiles + fault });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(home)).toBe(true);
 });
@@ -191,7 +194,7 @@ test("C-E2E-40 recovery recognizes when the sweeping process reused the owner PI
       ...marker, pid: process.pid, startTime: "Sun Jan  1 00:00:00 2023",
     }), { mode: 0o600 });
   `;
-  const next = startAndExit(env, { prelude: afterQuietPeriod + rewrite });
+  const next = startAndExit(env, { prelude: afterQuietWithClosedFiles + rewrite });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(home), next.stderr).toBe(false);
 });

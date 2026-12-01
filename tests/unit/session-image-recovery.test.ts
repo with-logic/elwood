@@ -102,8 +102,10 @@ for (const agent of ["claude", "codex"] as const) {
             submitted = true;
           },
         );
-        // Real path/clipboard work precedes the fake-clock recovery assertions.
-        // Observe its existing 10s attachment budget, not vi.waitFor’s 1s default.
+        // Allow for filesystem and clipboard callbacks under CI load before advancing.
+        // 500 ms covers the slower 200 ms Codex chip settle and the 150 ms paste settle.
+        await vi.waitFor(() => expect(pty.writes.length).toBeGreaterThan(0), { timeout: 10_000 });
+        await vi.advanceTimersByTimeAsync(500);
         await vi.waitFor(() => expect(submitted).toBe(true), { timeout: 10_000 });
         await sent;
         expect(enters).toBe(1);

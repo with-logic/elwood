@@ -19,7 +19,7 @@ const { startCodex } = await import("../../src/index.ts");
 
 import { codexComposer, codexTrust, codexTty } from "../fixtures/trust-composer.ts";
 import { trustRecoveryTests } from "../helpers/trust-recovery.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -29,8 +29,13 @@ trustRecoveryTests({
   agent: "codex",
   start: async () => {
     installFakes();
-    const session = await startCodex({ cwd: tempDir(), autotrust: true });
-    return { session, pty: ptys.at(-1)! };
+    const cwd = tempDir();
+    const session = await startCodex({ cwd, autotrust: true });
+    return {
+      session,
+      pty: ptys.at(-1)!,
+      markReady: () => becomeReady(session.elwoodSessionId, cwd),
+    };
   },
   native: `${codexTrust}\n1. Yes, continue\n2. No, quit`,
   cursor: `${codexTrust}\n❯ No, quit\n  Yes, continue`,

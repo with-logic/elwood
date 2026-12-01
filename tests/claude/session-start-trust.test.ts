@@ -16,6 +16,7 @@ import {
   tty,
 } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { instructionsLoaded } from "./login-helpers.ts";
 
 afterEach(resetFakes);
 
@@ -128,22 +129,40 @@ describe("ClaudeSessionApi trust-prompt render delay", () => {
     await expect.poll(() => ptys[0]!.writes).toContain("1\r");
   });
 
-  test("C-TRUST-01 a header without its native body holds input untyped until the body paints", async () => {
+  test("C-TRUST-01 a ready session holds input while only the trust header is visible", async () => {
     installFakes();
-    const session = await startClaude({ cwd: tempDir(), autotrust: true });
-    const frames: string[] = [];
-    session.on("terminal:data", (event) => frames.push(event.data));
-    const attention: string[] = [];
-    session.on("activity", (e) => e.kind === "attention" && attention.push(e.label));
-    const queued = session.sendMessage("held");
-    ptys[0]!.emitData("Do you trust this folder?\r\n1. Yes, I trust this folder\r\n");
-    await expect.poll(() => frames.join("")).toContain("1. Yes, I trust this folder");
-    expect(ptys[0]!.writes).toEqual([]);
-    expect(attention).toEqual([]); // held silently: no transient attention without the body
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(claudeTrust)}\r\n1. Yes, I trust this folder\r\n`);
-    await expect.poll(() => ptys[0]!.writes).toEqual(["1\r"]);
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
-    await queued;
-    expect(ptys[0]!.writes).toContain("\u001b[200~held\u001b[201~");
+    const cwd = tempDir();
+    const session = await startClaude({ cwd, autotrust: true });
+    const pty = ptys[0]!;
+    let settled: Promise<void> | undefined;
+    try {
+      pty.emitData(claudeTty(claudeComposer));
+      await session.terminal.settled();
+      const hookReply = await pty.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
+      expect(hookReply.exitCode).toBe(0);
+      await expect.poll(() => session.status).toBe("ready");
+
+      const attention: string[] = [];
+      session.on("activity", (event) => event.kind === "attention" && attention.push(event.label));
+      pty.emitData("\u001b[2J\u001b[HDo you trust this folder?\r\n1. Yes, I trust this folder\r\n");
+      await session.terminal.settled();
+      vi.useFakeTimers();
+      const queued = session.sendMessage("held");
+      settled = queued.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pty.writes).toEqual([]);
+      expect(attention).toEqual([]);
+
+      pty.emitData(`\u001b[2J\u001b[H${tty(claudeTrust)}\r\n1. Yes, I trust this folder\r\n`);
+      await vi.waitFor(() => expect(pty.writes).toEqual(["1\r"]));
+      pty.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
+      await vi.advanceTimersByTimeAsync(500);
+      await queued;
+      expect(pty.writes).toContain("\u001b[200~held\u001b[201~");
+    } finally {
+      vi.useRealTimers();
+      await session.kill();
+      await settled;
+    }
   });
 });

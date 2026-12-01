@@ -13,6 +13,7 @@ import {
   startAndExit,
 } from "../helpers/e2e-codex-owner.ts";
 import { darwinRetryPrelude } from "../helpers/e2e-darwin-retry.ts";
+import { fixtureClosedFilesPrelude } from "../helpers/e2e-fixture-environments.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 test.each([
@@ -46,6 +47,7 @@ test.each([
     "targeted Darwin retry": alias,
   };
   const home = reference in refs ? refs[reference as keyof typeof refs] : undefined;
+  const fileScan = reference === "descriptor" ? "" : fixtureClosedFilesPrelude();
   const args = [
     "--input-type=module",
     "-e",
@@ -116,6 +118,7 @@ test.each([
     const next = startAndExit(env, {
       prelude:
         afterQuietPeriod +
+        fileScan +
         environmentFault +
         cwdFault +
         (retry ? darwinRetryPrelude(owned.pid) : ""),
@@ -138,9 +141,9 @@ test.each([
     if (owned.exitCode === null && owned.signalCode === null) owned.kill("SIGKILL");
     await closed;
   }
-  const swept = startAndExit(env, { prelude: afterQuietPeriod });
+  const swept = startAndExit(env, { prelude: afterQuietPeriod + fileScan });
   expect(swept.status, swept.error?.message ?? swept.stderr).toBe(0);
-  expect(existsSync(abandoned)).toBe(false);
+  expect(existsSync(abandoned), swept.stderr).toBe(false);
 });
 
 test("C-E2E-40 a live Claude config alias is detected without a scan warning", async () => {
@@ -148,6 +151,7 @@ test("C-E2E-40 a live Claude config alias is detected without a scan warning", a
   const user = tempDir("e2e-claude-alias-user-");
   userConfig(user);
   const env = { TMPDIR: tmp, CLAUDE_CONFIG_DIR: user };
+  const prelude = fixtureClosedFilesPrelude();
   const first = runChild(env, { scenario: "abandoned" });
   expect(first.signal, first.stderr).toBe("SIGKILL");
   const { dir } = parseSeen(first.stdout);
@@ -170,7 +174,11 @@ test("C-E2E-40 a live Claude config alias is detected without a scan warning", a
       }),
     ]);
     if (!worker.pid) throw new Error("Claude fixture did not start");
-    const held = runChild(env, { scenario: "after-quiet-period", fixturePids: [worker.pid] });
+    const held = runChild(env, {
+      scenario: "after-quiet-period",
+      prelude,
+      fixturePids: [worker.pid],
+    });
     expect(held.status, held.error?.message ?? held.stderr).toBe(0);
     expect(held.stderr).toBe("");
     expect(existsSync(dir)).toBe(true);
@@ -178,7 +186,7 @@ test("C-E2E-40 a live Claude config alias is detected without a scan warning", a
     if (worker.exitCode === null && worker.signalCode === null) worker.kill("SIGKILL");
     await closed;
   }
-  const swept = runChild(env, { scenario: "after-quiet-period" });
+  const swept = runChild(env, { scenario: "after-quiet-period", prelude });
   expect(swept.status, swept.error?.message ?? swept.stderr).toBe(0);
   expect(existsSync(dir), swept.stderr).toBe(false);
 });
