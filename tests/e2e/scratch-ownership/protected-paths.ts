@@ -1,6 +1,7 @@
 /** Protect both agents' active and developer paths during any e2e scratch sweep (PRD §12). */
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { homeVariables } from "../../../src/runtime/home-guard/index.ts";
 
 export function protectedCliPaths(): readonly string[] {
   const home = homedir();
@@ -10,8 +11,6 @@ export function protectedCliPaths(): readonly string[] {
     join(home, ".claude.json"),
     process.env["ELWOOD_E2E_USER_CODEX_HOME"],
     process.env["ELWOOD_E2E_USER_CLAUDE_CONFIG_DIR"],
-    process.env["CODEX_HOME"],
-    process.env["CLAUDE_CONFIG_DIR"],
-    process.env["CLAUDE_CODE_TMPDIR"],
+    ...homeVariables.map((name) => process.env[name]),
   ].filter((path): path is string => Boolean(path));
 }

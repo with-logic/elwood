@@ -25,14 +25,14 @@ const STOP_TIMEOUT_MS = 10_000;
 const POLL_MS = 250;
 
 /**
- * `dir` as `ps` may show it, tmpdir's spelling and the resolved one, as path prefixes.
- * Throws unless `dir` is an existing directory strictly inside the OS temp directory,
+ * `dir` as `ps` may show it, in the given and resolved spellings, as path prefixes.
+ * Throws unless `dir` is an existing directory strictly inside the selected temp directory,
  * where every scratch directory is made: a prefix such as `/`, or the cwd an empty path
  * resolves to, would name every process on the host.
  */
-function prefixesOf(dir: string): readonly string[] {
+function prefixesOf(dir: string, scratchRoot = tmpdir()): readonly string[] {
   const resolved = isAbsolute(dir) && statSync(dir).isDirectory() ? realpathSync(dir) : "";
-  const offset = relative(realpathSync(tmpdir()), resolved);
+  const offset = relative(realpathSync(scratchRoot), resolved);
   if (resolved === "" || offset === "" || offset.startsWith("..") || isAbsolute(offset)) {
     throw new Error(
       `Refusing to stop processes under ${JSON.stringify(dir)}: not a scratch directory`,
@@ -102,10 +102,14 @@ function signal(pid: number, name: NodeJS.Signals): void {
  * Stops every process running from `dir` (`processesUnder`) through `send`, which a test
  * can replace to record instead, or throws, in which case the caller must keep the
  * directory: when one is still running 10 s on, or when reading the process table fails
- * or would run past that deadline.
+ * or would run past that deadline. Pass the canonical scratch root captured at
+ * allocation if the original TMPDIR may have been retargeted.
  */
-export function stopProcessesUnder(dir: string, send: Send = signal): void {
-  const prefixes = prefixesOf(dir);
+export function stopProcessesUnder(
+  dir: string,
+  { send = signal, scratchRoot }: { readonly send?: Send; readonly scratchRoot?: string } = {},
+): void {
+  const prefixes = prefixesOf(dir, scratchRoot);
   const deadline = Date.now() + STOP_TIMEOUT_MS;
   if (!anyNaming(prefixes, STOP_TIMEOUT_MS)) return;
   const signalled = new Map<number, ProcessRow & { readonly at: number }>();

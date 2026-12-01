@@ -1,6 +1,6 @@
 /** Recover private e2e homes abandoned by a worker (PRD §12, C-E2E-40). */
 
-import { lstatSync, readdirSync, realpathSync, rmSync, writeSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { errnoCode } from "../../../src/core/errors.ts";
@@ -10,7 +10,7 @@ import { pathWithin } from "../../helpers/path-containment.ts";
 import { type OwnedScratchPrefix, scratchOwnerMarkerName } from "./layout.ts";
 import {
   localScratchOwner,
-  ownerIsGone,
+  ownerLiveness,
   parseOwnerMarker,
   type ScratchOwnerMarker,
 } from "./owner-identity.ts";
@@ -21,8 +21,14 @@ import {
 } from "./private-root.ts";
 import { liveScratchPaths, type ScratchPaths } from "./process-references.ts";
 import { protectedCliPaths } from "./protected-paths.ts";
-import { ScratchScanFailure } from "./scan-failure.ts";
-import { noOpenFiles, quietSince, scanTimeoutMs, scratchQuietMs } from "./unused.ts";
+import { ScratchScanFailure, warnOnce } from "./scan-failure.ts";
+import {
+  noOpenFiles,
+  quietSince,
+  remainingScanMs,
+  scratchQuietMs,
+  sweepBudgetMs,
+} from "./unused.ts";
 
 export { ownedScratchPrefixes, scratchOwnerMarkerName } from "./layout.ts";
 
@@ -51,7 +57,7 @@ export function markScratchOwner(dir: string): ScratchDirectory {
   return directory;
 }
 
-function abandoned(realScratchPath: string, current: NonNullable<typeof owner>) {
+function abandoned(realScratchPath: string, current: ScratchOwner, warn: Warn) {
   try {
     const entry = lstatSync(realScratchPath, { bigint: true });
     if (
@@ -75,8 +81,10 @@ function abandoned(realScratchPath: string, current: NonNullable<typeof owner>) 
       marker.host === current.host &&
       marker.boot === current.boot &&
       marker.pidNamespace === current.pidNamespace;
-    if (!(sameContext && ownerIsGone(marker.pid, marker.startTime, current.startTime)))
-      return undefined;
+    if (!sameContext) return undefined;
+    const liveness = ownerLiveness(marker.pid, marker.startTime, current.startTime);
+    if (liveness === "unknown") warn(new ScratchScanFailure("Could not verify the scratch owner"));
+    if (liveness !== "gone") return undefined;
     return { dev: entry.dev, ino: entry.ino, text };
   } catch {
     return undefined;
@@ -92,19 +100,7 @@ type Candidate = ScratchPaths & {
 };
 type ScratchOwner = NonNullable<typeof owner>;
 
-function warnOnce(): (error: unknown) => void {
-  let warned = false;
-  return (error) => {
-    if (warned) return;
-    warned = true;
-    try {
-      const detail = error instanceof ScratchScanFailure ? ` ${error.message}.` : "";
-      writeSync(2, `Could not verify or reclaim abandoned e2e scratch.${detail}\n`);
-    } catch {
-      // stderr may already be closed. Incomplete scans still retain their directory.
-    }
-  };
-}
+type Warn = ReturnType<typeof warnOnce>;
 
 function protectedPathsInUse(): readonly string[] {
   const paths: string[] = [];
@@ -124,13 +120,15 @@ function findCandidates(
   prefixes: readonly OwnedScratchPrefix[],
   current: ScratchOwner,
   cutoffTimeMs: number,
-  warn: (error: unknown) => void,
+  deadlineMs: number,
+  warn: Warn,
 ): readonly Candidate[] {
   const realRoot = secureScratchRoot(root);
   const protectedPaths = protectedPathsInUse();
   const candidates: Candidate[] = [];
   for (const home of readdirSync(realRoot)) {
     if (!prefixes.some((prefix) => home.startsWith(prefix))) continue;
+    remainingScanMs(deadlineMs);
     const realScratchPath = join(realRoot, home);
     const scratchDir = join(root, home);
     if (
@@ -139,7 +137,7 @@ function findCandidates(
       )
     )
       continue;
-    const ownership = abandoned(realScratchPath, current);
+    const ownership = abandoned(realScratchPath, current, warn);
     if (!ownership) continue;
     try {
       if (quietSince(realScratchPath, cutoffTimeMs))
@@ -155,10 +153,13 @@ function reclaim(
   { realScratchPath, ownership }: Candidate,
   current: ScratchOwner,
   cutoffTimeMs: number,
+  timeoutMs: number,
+  warn: Warn,
 ): void {
-  if (!(noOpenFiles(realScratchPath) && quietSince(realScratchPath, cutoffTimeMs))) return;
+  if (!(noOpenFiles(realScratchPath, timeoutMs) && quietSince(realScratchPath, cutoffTimeMs)))
+    return;
   // Remove only while the directory and marker still match the pre-scan snapshot.
-  const after = abandoned(realScratchPath, current);
+  const after = abandoned(realScratchPath, current, warn);
   if (after?.dev === ownership.dev && after.ino === ownership.ino && after.text === ownership.text)
     rmSync(realScratchPath, { recursive: true, force: true });
 }
@@ -168,12 +169,13 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
   if (!owner) return;
   const cutoffTimeMs = Date.now() - scratchQuietMs;
   const warn = warnOnce();
+  const deadlineMs = performance.now() + sweepBudgetMs;
   let candidates: readonly Candidate[];
   let live: ReadonlySet<string>;
   try {
-    candidates = findCandidates(resolve(tmpdir()), prefixes, owner, cutoffTimeMs, warn);
+    candidates = findCandidates(resolve(tmpdir()), prefixes, owner, cutoffTimeMs, deadlineMs, warn);
     if (candidates.length === 0) return;
-    live = liveScratchPaths(candidates, owner.fileOwner.uid, scanTimeoutMs);
+    live = liveScratchPaths(candidates, owner.fileOwner.uid, remainingScanMs(deadlineMs));
   } catch (error) {
     if (errnoCode(error) !== "ENOENT") warn(error);
     return;
@@ -181,9 +183,10 @@ export function sweepAbandonedScratch(prefixes: readonly OwnedScratchPrefix[]): 
   for (const candidate of candidates) {
     if (live.has(candidate.realScratchPath)) continue;
     try {
-      reclaim(candidate, owner, cutoffTimeMs);
+      reclaim(candidate, owner, cutoffTimeMs, remainingScanMs(deadlineMs), warn);
     } catch (error) {
       warn(error);
+      if (performance.now() >= deadlineMs) break;
     }
   }
 }

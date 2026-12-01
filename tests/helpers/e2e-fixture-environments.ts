@@ -7,7 +7,7 @@ export const afterQuietPeriod = "Date.now = () => new Date().getTime() + 7 * 60 
  * isolated fixtures own every process that can know their random temp paths. Keep real
  * process and open-file scans, and read the real environments of explicitly owned holders.
  */
-export function fixtureEnvironments(pids: readonly number[] = []): string {
+export function fixtureEnvironmentScanPrelude(pids: readonly number[] = []): string {
   return `
     import fixtureFs from "node:fs";
     import { syncBuiltinESMExports as syncFixtureExports } from "node:module";

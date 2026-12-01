@@ -32,7 +32,7 @@ const unavailableOwner =
   import { syncBuiltinESMExports } from "node:module";
   const originalSpawn = childProcess.spawnSync;
   childProcess.spawnSync = (path, args, options) =>
-    path === "/bin/ps" && args.includes("lstart=")
+    path === "/bin/ps" && args.includes("stat=,lstart=")
       ? { status: null, stdout: "", error: new Error("fixture owner probe unavailable") }
       : originalSpawn(path, args, options);
   syncBuiltinESMExports();

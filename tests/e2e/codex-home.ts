@@ -47,19 +47,20 @@ export function copyCodexAuth(home: string): void {
  * so a failed copy leaves nothing behind. The prefix does not start with `elwood-`,
  * which socket homes use (`src/state/socket-home.ts`).
  */
-export const defaultCodexHome = privateTempDir(
-  ownedScratchPrefixes.codexHome,
-  userCodexHome,
-  "Codex home",
-  secureScratchRoot(),
-);
+const scratchRoot = secureScratchRoot();
+export const defaultCodexHome = privateTempDir({
+  prefix: ownedScratchPrefixes.codexHome,
+  userHome: userCodexHome,
+  label: "Codex home",
+  root: scratchRoot,
+});
 // Codex may have started an app-server daemon for this home, which outlives the test run.
 // A home that something may still run from is kept, and the run fails. The hook reports
 // that instead of throwing: a throwing `exit` listener skips every listener after it, and
 // those remove the run's other private directories.
 process.on("exit", () => {
   try {
-    stopProcessesUnder(defaultCodexHome);
+    stopProcessesUnder(defaultCodexHome, { scratchRoot });
     rmSync(defaultCodexHome, { recursive: true, force: true });
   } catch (error) {
     process.exitCode = 1;

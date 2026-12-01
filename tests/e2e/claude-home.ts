@@ -109,12 +109,12 @@ function seededGlobalConfig(): string {
  */
 const scratchRoot = secureScratchRoot();
 
-export const defaultClaudeConfigDir = privateTempDir(
-  ownedScratchPrefixes.claudeConfig,
-  userConfigDir,
-  "Claude config dir",
-  scratchRoot,
-);
+export const defaultClaudeConfigDir = privateTempDir({
+  prefix: ownedScratchPrefixes.claudeConfig,
+  userHome: userConfigDir,
+  label: "Claude config dir",
+  root: scratchRoot,
+});
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
 const markedConfig = markScratchOwner(defaultClaudeConfigDir);
 sweepAbandonedScratch([ownedScratchPrefixes.claudeConfig]);
@@ -139,12 +139,12 @@ process.env["CLAUDE_CONFIG_DIR"] = defaultClaudeConfigDir;
  * `<root>/cc-socks/<pid>.sock` only while that path fits a socket address
  * (`docs/cli-behavior.md`, "Claude's temp root").
  */
-export const defaultClaudeTempDir = privateTempDir(
-  "elwood_e2e_ctmp-",
-  userConfigDir,
-  "Claude config dir",
-  scratchRoot,
-);
+export const defaultClaudeTempDir = privateTempDir({
+  prefix: "elwood_e2e_ctmp-",
+  userHome: userConfigDir,
+  label: "Claude config dir",
+  root: scratchRoot,
+});
 removeAtExit(defaultClaudeTempDir, "Claude temp root");
 registerPrivateHome(defaultClaudeTempDir);
 process.env[claudeTempKey] = defaultClaudeTempDir;

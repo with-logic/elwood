@@ -50,7 +50,11 @@ export function installedClaudeBefore(before: string, floor: string): string | u
  * returned restore runs, which resets the seams and removes the private directory.
  */
 export function pinInstalledClaude(version: string): () => void {
-  const bin = privateTempDir("elwood_pinned_claude-", userConfigDir, "Claude config dir");
+  const bin = privateTempDir({
+    prefix: "elwood_pinned_claude-",
+    userHome: userConfigDir,
+    label: "Claude config dir",
+  });
   symlinkSync(join(versionsDir, version), join(bin, "claude"));
   const pin = (args: readonly string[]) =>
     prefixShellArgument(args, `export DISABLE_AUTOUPDATER=1 PATH=${shellQuote(bin)}:"$PATH"`);

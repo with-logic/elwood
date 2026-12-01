@@ -12,6 +12,7 @@ import {
   childEnv,
   startAndExit,
 } from "../helpers/e2e-codex-owner.ts";
+import { darwinRetryPrelude } from "../helpers/e2e-darwin-retry.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 test.each([
@@ -22,14 +23,19 @@ test.each([
   "relative environment alias",
   "relative environment with unreadable cwd",
   "environment alias with assignment",
-  ...(process.platform === "linux" ? ["unreadable environment"] : []),
+  ...(process.platform === "linux" ? ["unreadable environment"] : ["targeted Darwin retry"]),
 ] as const)("C-E2E-40 recovery keeps a home a live process references by %s", async (reference) => {
   const tmp = tempDir("e2e-codex-process-");
   const env = childEnv(tmp);
   const abandoned = abandonHome(env);
   const aliasDir = tempDir("e2e-codex-reference-alias-");
   const alias = join(aliasDir, reference.includes("assignment") ? "home SUFFIX=extra" : "home");
-  if (reference.includes("alias") || reference.includes("cwd")) symlinkSync(abandoned, alias);
+  if (
+    reference.includes("alias") ||
+    reference.includes("cwd") ||
+    reference === "targeted Darwin retry"
+  )
+    symlinkSync(abandoned, alias);
   const refs = {
     environment: abandoned,
     "environment alias": alias,
@@ -37,6 +43,7 @@ test.each([
     "relative environment with unreadable cwd": "home",
     "environment alias with assignment": alias,
     "unreadable environment": abandoned,
+    "targeted Darwin retry": alias,
   };
   const home = reference in refs ? refs[reference as keyof typeof refs] : undefined;
   const args = [
@@ -105,10 +112,16 @@ test.each([
       syncHiddenCwd();
     `
       : "";
+    const retry = reference === "targeted Darwin retry";
     const next = startAndExit(env, {
-      prelude: afterQuietPeriod + environmentFault + cwdFault,
+      prelude:
+        afterQuietPeriod +
+        environmentFault +
+        cwdFault +
+        (retry ? darwinRetryPrelude(owned.pid) : ""),
       fixturePids: [owned.pid],
     });
+    if (retry) expect(next.stdout).toContain("fixture targeted process reread");
     if (unreadable) {
       expect(next.stderr).toContain("Could not read a scratch process environment");
       expect(next.stderr).not.toContain("synthetic-private-process-canary");

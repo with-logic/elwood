@@ -37,6 +37,44 @@ test("C-E2E-40 Claude keeps the verified temp root when the supplied alias chang
   expect(readdirSync(second)).toEqual([]);
 });
 
+test("C-E2E-40 Codex seeds credentials in the canonical temp root through an alias", () => {
+  const user = tempDir("e2e-codex-root-user-");
+  const root = tempDir("e2e-codex-root-");
+  const other = tempDir("e2e-codex-other-");
+  const alias = join(tempDir("e2e-codex-root-alias-"), "tmp");
+  symlinkSync(root, alias);
+  const login = '{"fixture":"login"}';
+  writeFileSync(join(user, "auth.json"), login, { mode: 0o600 });
+  const swapAfterCapture = `
+    import aliasFs from "node:fs";
+    import { syncBuiltinESMExports as syncAliasFs } from "node:module";
+    const copy = aliasFs.copyFileSync;
+    aliasFs.copyFileSync = (source, target, ...args) => {
+      if (target.endsWith("/auth.json")) {
+        aliasFs.unlinkSync(${JSON.stringify(alias)});
+        aliasFs.symlinkSync(${JSON.stringify(other)}, ${JSON.stringify(alias)});
+      }
+      return copy(source, target, ...args);
+    };
+    syncAliasFs();
+  `;
+  const result = startAndExit(childEnv(alias, user), {
+    prelude: swapAfterCapture,
+    body: `
+      const { readFileSync } = await import("node:fs");
+      writeSync(1, readFileSync(defaultCodexHome + "/auth.json"));
+    `,
+  });
+  expect(result.status, result.error?.message ?? result.stderr).toBe(0);
+  const [home, copiedLogin] = result.stdout.split("\n");
+  expect(home).toBeDefined();
+  expect(dirname(home!)).toBe(realpathSync(root));
+  expect(copiedLogin).toBe(login);
+  expect(realpathSync(alias)).toBe(realpathSync(other));
+  expect(readdirSync(root)).toEqual([]);
+  expect(readdirSync(other)).toEqual([]);
+});
+
 for (const agent of ["Codex", "Claude"] as const) {
   test.each([
     { check: 1, name: "before seeding", writes: 0 },

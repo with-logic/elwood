@@ -65,3 +65,29 @@ test.each([
   );
   for (const home of homes) expect(existsSync(home)).toBe(true);
 });
+
+test("C-E2E-40 a sweep stops starting open-file scans at its deadline", () => {
+  const env = childEnv(tempDir("e2e-codex-scan-deadline-"));
+  const homes = [abandonHome(env), abandonHome(env)];
+  const slowFirstScan = `
+    import childProcess from "node:child_process";
+    import { syncBuiltinESMExports } from "node:module";
+    const originalSpawn = childProcess.spawnSync;
+    let clock = 0;
+    Object.defineProperty(performance, "now", {value: () => clock});
+    childProcess.spawnSync = (path, args, options) => {
+      const result = originalSpawn(path, args, options);
+      if (path.endsWith("/lsof") && args[1] === "+D") clock += 10_000;
+      return result;
+    };
+    syncBuiltinESMExports();
+  `;
+  const first = startAndExit(env, { prelude: afterQuietPeriod + slowFirstScan });
+  expect(first.status, first.error?.message ?? first.stderr).toBe(0);
+  expect(first.stderr).toContain("The scratch scan reached its time budget");
+  expect(homes.filter(existsSync)).toHaveLength(1);
+
+  const second = startAndExit(env, { prelude: afterQuietPeriod });
+  expect(second.status, second.error?.message ?? second.stderr).toBe(0);
+  expect(homes.filter(existsSync)).toEqual([]);
+});

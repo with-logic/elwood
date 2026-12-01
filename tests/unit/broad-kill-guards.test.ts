@@ -43,7 +43,9 @@ describe("C-E2E-03 cleanup never matches broadly", () => {
     rmSync(gone, { recursive: true });
     for (const dir of ["", ".", "/", process.cwd(), tmpdir(), join(tmpdir(), ".."), gone]) {
       const { send, targets } = recorder();
-      expect(() => stopProcessesUnder(dir, send), dir).toThrow(/not a scratch directory|ENOENT/);
+      expect(() => stopProcessesUnder(dir, { send }), dir).toThrow(
+        /not a scratch directory|ENOENT/,
+      );
       expect(() => processesUnder(dir, []), dir).toThrow(/not a scratch directory|ENOENT/);
       expect(() => processesUnder(dir), dir).toThrow(/not a scratch directory|ENOENT/);
       expect(targets.length, `kill targets for ${JSON.stringify(dir)}`).toBe(0);
@@ -54,7 +56,7 @@ describe("C-E2E-03 cleanup never matches broadly", () => {
     const dir = mkdtempSync(join(tmpdir(), "elwood-broad-kill-"));
     const { send, targets } = recorder();
     try {
-      stopProcessesUnder(dir, send);
+      stopProcessesUnder(dir, { send });
       expect(processesUnder(dir)).toEqual([]);
       expect(targets).toEqual([]);
     } finally {
@@ -85,9 +87,11 @@ describe("C-E2E-03 cleanup never matches broadly", () => {
         [-pid, "SIGKILL"],
       ]);
       const stops: [number, NodeJS.Signals][] = [];
-      stopProcessesUnder(dir, (target, signal) => {
-        stops.push([target, signal]);
-        if (target === pid) process.kill(pid, signal);
+      stopProcessesUnder(dir, {
+        send: (target, signal) => {
+          stops.push([target, signal]);
+          if (target === pid) process.kill(pid, signal);
+        },
       });
       expect(stops).toEqual([[pid, "SIGTERM"]]);
     } finally {

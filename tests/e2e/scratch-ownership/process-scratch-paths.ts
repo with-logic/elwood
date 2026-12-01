@@ -11,7 +11,9 @@ const scratchVariablePattern = [...homeVariables, "ELWOOD_E2E_RUN_DIR"].join("|"
 const linuxHome = new RegExp(`^(?:${scratchVariablePattern})=(.*)$`, "s");
 const darwinHomeStart = new RegExp(`(?:^| )(${scratchVariablePattern})=`, "g");
 const darwinVariableStart = / [A-Za-z_][A-Za-z0-9_]*=/g;
-const darwinPathLimit = 1_024;
+// Darwin PATH_MAX caps pathname bytes. Allow that many UTF-16 code units, which
+// cannot exclude a valid path on length alone and bounds ambiguous ps splits.
+const darwinPathLimitCodeUnits = 1_024;
 
 function darwinPathCandidates(text: string): string[] {
   const ends = [...text.matchAll(darwinVariableStart)].map((match) => match.index);
@@ -23,7 +25,7 @@ function darwinPathCandidates(text: string): string[] {
     // occur inside a pathname. Check each feasible boundary against the filesystem.
     for (const end of ends) {
       if (end < from) continue;
-      if (end - from > darwinPathLimit) break;
+      if (end - from > darwinPathLimitCodeUnits) break;
       paths.push(text.slice(from, end));
     }
   }
@@ -53,8 +55,12 @@ function stillExists(pid: number): boolean {
   }
 }
 
-/** Resolve supported CLI home aliases, retaining candidates if a live path is unverifiable. */
-export function processHomePaths(pid: number, text: string, timeoutMs: number): readonly string[] {
+/** Resolve aliases to CLI homes, temp roots, and shared run directories. */
+export function processScratchPathAliases(
+  pid: number,
+  text: string,
+  timeoutMs: number,
+): readonly string[] {
   const values =
     process.platform === "linux"
       ? text.split("\0").map((entry) => linuxHome.exec(entry)?.[1])
@@ -78,7 +84,7 @@ export function processHomePaths(pid: number, text: string, timeoutMs: number): 
     } catch (error) {
       const code = errnoCode(error);
       if (code !== "ENOENT" && code !== "ENOTDIR" && code !== "ENAMETOOLONG")
-        throw new ScratchScanFailure("Could not resolve a process home");
+        throw new ScratchScanFailure("Could not resolve a process scratch path");
     }
   }
   return paths;

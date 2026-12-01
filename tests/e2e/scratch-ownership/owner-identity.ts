@@ -26,9 +26,13 @@ function nativeText(
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
-function processStart(pid: number): string | undefined {
-  const startTime = nativeText(PS_PATH, ["-o", "lstart=", "-p", String(pid)]);
-  return startTime !== undefined && startTimeFormat.test(startTime) ? startTime : undefined;
+function processIdentity(
+  pid: number,
+): { readonly stat: string; readonly startTime: string } | undefined {
+  const text = nativeText(PS_PATH, ["-o", "stat=,lstart=", "-p", String(pid)]);
+  const match = /^(\S+)\s+(.+)$/.exec(text ?? "");
+  if (!(match?.[1] && validProcessStart(match[2]))) return undefined;
+  return { stat: match[1], startTime: match[2] };
 }
 
 function validProcessStart(value: unknown): value is string {
@@ -46,7 +50,7 @@ export function localScratchOwner() {
         ? readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()
         : nativeText("/usr/sbin/sysctl", ["-n", "kern.boottime"]);
     const pidNamespace = process.platform === "linux" ? readlinkSync("/proc/self/ns/pid") : null;
-    const startTime = processStart(process.pid);
+    const startTime = processIdentity(process.pid)?.startTime;
     if (!(host && boot) || startTime === undefined) return undefined;
     return { fileOwner, host, boot, pidNamespace, startTime };
   } catch {
@@ -54,17 +58,21 @@ export function localScratchOwner() {
   }
 }
 
-/** Detect a dead or reused PID. An inconclusive probe keeps the recorded owner live. */
-export function ownerIsGone(pid: number, startTime: string, currentStartTime: string): boolean {
-  if (pid === process.pid) return currentStartTime !== startTime;
+/** Distinguish exit or PID reuse from an incomplete liveness probe. */
+export function ownerLiveness(
+  pid: number,
+  startTime: string,
+  currentStartTime: string,
+): "gone" | "live" | "unknown" {
+  if (pid === process.pid) return currentStartTime === startTime ? "live" : "gone";
   try {
     process.kill(pid, 0);
   } catch (error) {
-    return errnoCode(error) === "ESRCH";
+    return errnoCode(error) === "ESRCH" ? "gone" : "unknown";
   }
-  // Unknown start time is not evidence of PID reuse.
-  const observedStart = processStart(pid);
-  return observedStart !== undefined && observedStart !== startTime;
+  const observed = processIdentity(pid);
+  if (!observed) return "unknown";
+  return observed.stat.startsWith("Z") || observed.startTime !== startTime ? "gone" : "live";
 }
 
 export type ScratchOwnerMarker = {

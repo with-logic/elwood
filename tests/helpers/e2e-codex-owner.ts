@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { fixtureEnvironments } from "./e2e-fixture-environments.ts";
+import { fixtureEnvironmentScanPrelude } from "./e2e-fixture-environments.ts";
 import { tempDir } from "./tmp.ts";
 
 const homeModule = new URL("../e2e/codex-home.ts", import.meta.url).href;
@@ -29,7 +29,7 @@ export function childArgs({
     "--no-warnings",
     "--input-type=module",
     "-e",
-    `${fixtureEnvironments(fixturePids)}
+    `${fixtureEnvironmentScanPrelude(fixturePids)}
      ${prelude}
      const { writeSync } = await import("node:fs");
      const { defaultCodexHome } = await import(${JSON.stringify(homeModule)});

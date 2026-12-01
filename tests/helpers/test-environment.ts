@@ -28,7 +28,7 @@ export default {
     };
     try {
       process.env[userCodexHomeKey] ??= process.env["CODEX_HOME"] ?? join(homedir(), ".codex");
-      home = privateTempDir(testHomePrefix, process.env[userCodexHomeKey]);
+      home = privateTempDir({ prefix: testHomePrefix, userHome: process.env[userCodexHomeKey] });
       const codexHome = join(home, ".codex");
       mkdirSync(codexHome);
       process.env["HOME"] = home;

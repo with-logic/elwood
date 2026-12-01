@@ -6,7 +6,7 @@ import { errnoCode } from "../../../src/core/errors.ts";
 import { PS_PATH } from "../../../src/runtime/shutdown/process-table.ts";
 import { pathWithin } from "../../helpers/path-containment.ts";
 
-import { processHomePaths } from "./process-home-paths.ts";
+import { processScratchPathAliases } from "./process-scratch-paths.ts";
 import { ScratchScanFailure } from "./scan-failure.ts";
 
 const scanProbe = "ELWOOD_E2E_PS_PROBE=visible";
@@ -131,7 +131,7 @@ export function liveScratchPaths(
   for (const { pid, command } of owned) {
     if (live.size === candidates.length) break;
     const environment = mac ? command : readLinuxEnvironment(pid);
-    mark(environment, processHomePaths(pid, environment, timeoutMs));
+    mark(environment, processScratchPathAliases(pid, environment, timeoutMs));
   }
   return live;
 }
