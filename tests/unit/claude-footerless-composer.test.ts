@@ -114,6 +114,7 @@ test("C-TRUST-01 transcript questions and submitted numbers do not look like nat
 test.each([
   `${"─".repeat(92)} Trial ─`,
   `${"─".repeat(93)} 旅程 ─`,
+  `${"━".repeat(92)} Trial ━`,
 ])("C-TRUST-01 a full-width named upper rule proves the short composer", async (upperRule) => {
   const rows = [...nativeRows.slice(0, 6), upperRule, "❯ ", rule];
   expect(await replay(rows.length, capture(rows))).toEqual({

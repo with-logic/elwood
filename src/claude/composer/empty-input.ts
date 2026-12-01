@@ -15,7 +15,6 @@ const claudeWorkingComposerRow = new RegExp(
 );
 
 const rule = /^[─━]{3,}\s*$/;
-const ruleCell = /^[─━]$/;
 /** Native permission keys and hints use one leading space. Submitted prompts have none. */
 const nativePermissionRow = /^ (?:❯ +\d+[.)] +\S|Esc to (?:cancel|reject)\b)/i;
 export function claudeEmptyInputFrame(terminal: ElwoodTerminal) {
@@ -41,7 +40,7 @@ export function claudeFooterlessInput(terminal: ElwoodTerminal, frame: TerminalS
     ?.getCell(cols - 1)
     ?.getChars();
   return (
-    ruleCell.test(upperEdge ?? "") &&
+    (upperEdge === "─" || upperEdge === "━") &&
     composer.startsWith("❯") &&
     claudeComposerRow.test(composer) &&
     bottom.length === cols &&
