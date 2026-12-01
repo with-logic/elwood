@@ -46,18 +46,19 @@ export function readViewport(text: string, grammar: ViewportGrammar, prefix = fa
 export type ViewportRead = NonNullable<ReturnType<typeof readViewport>>;
 
 /**
- * Two model rows, or a counted marker beside a short pane's one-item window (Claude 2.1.332
- * below about 22 rows), vouch for a window. Codex's bare arrows count nothing, so never vouch.
+ * Ordinary windows need two model rows or a counted scroll marker. A clipped closing hint
+ * also needs a selected item and, for an expanded disclosure, visible or counted items after it.
  */
 export function windowVouched(read: ViewportRead, grammar: ViewportGrammar): boolean {
   const { above, below, cursorItemIndex, items } = read.block;
-  // The expansion glyph can paint before its rows or count. Accepting it then fixes the
-  // walk's expanded total to the old collapsed total, so wait for evidence after it.
-  if (read.clipped)
-    return (
-      (above || below) &&
-      cursorItemIndex >= 0 &&
-      (read.selectedDisclosureExpanded !== true || below || cursorItemIndex < items.length - 1)
-    );
-  return read.parsed.rows.length >= 2 || (grammar.countedMarkers && (above || below));
+  const hasCountedMarker = grammar.countedMarkers && (above || below);
+  if (read.clipped) {
+    const hasSelectedItem = cursorItemIndex >= 0;
+    const hasVisibleItemAfterCursor = cursorItemIndex < items.length - 1;
+    // The expansion glyph can paint before its rows or count, leaving the old collapsed total.
+    const hasExpandedDisclosureEvidence =
+      read.selectedDisclosureExpanded !== true || below || hasVisibleItemAfterCursor;
+    return hasCountedMarker && hasSelectedItem && hasExpandedDisclosureEvidence;
+  }
+  return read.parsed.rows.length >= 2 || hasCountedMarker;
 }

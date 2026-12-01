@@ -99,16 +99,17 @@ test("C-API-24 selection waits for the expanded disclosure's count to paint", as
   expect(terminal.inputs).toEqual(["\r", "\x1b[B", "s"]);
 });
 
+const footerCut = capture("footer-cut-edge-arrow");
 test("C-API-55 an unparsed effort row with a far-right down arrow allows only owned cleanup", () => {
-  const text = capture("footer-cut-edge-arrow");
-  expect(claudeModelPicker.isOwnPickerWindow(text, { opened: true })).toBe(true);
-  expect(claudeModelPicker.isOwnPickerWindow(text, { opened: false })).toBe(false);
-  expect(claudeModelPicker.activeDialog(text, { opened: true })).toBeUndefined();
-  for (const invalid of [
-    text.replace(/ +↓$/, " ↓"),
-    text.replace("High effort", "Host prompt"),
-    `${text}\n❯ a human prompt`,
-  ]) {
-    expect(claudeModelPicker.isOwnPickerWindow(invalid, { opened: true })).toBe(false);
-  }
+  expect(claudeModelPicker.isOwnPickerWindow(footerCut, { opened: true })).toBe(true);
+  expect(claudeModelPicker.isOwnPickerWindow(footerCut, { opened: false })).toBe(false);
+  expect(claudeModelPicker.activeDialog(footerCut, { opened: true })).toBeUndefined();
+});
+
+test.each([
+  ["one space before the arrow", footerCut.replace(/ +↓$/, " ↓")],
+  ["a non-native control", footerCut.replace("High effort", "Host prompt")],
+  ["a later human prompt", `${footerCut}\n❯ a human prompt`],
+] as const)("C-API-55 footer-cut cleanup refuses %s", (_name, text) => {
+  expect(claudeModelPicker.isOwnPickerWindow(text, { opened: true })).toBe(false);
 });

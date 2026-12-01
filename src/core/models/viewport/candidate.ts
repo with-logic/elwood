@@ -8,9 +8,9 @@ export function isModelViewportCandidate(text: string, grammar: ViewportGrammar)
 }
 
 /**
- * A candidate vouched for as a parsed window is, by two model rows or a counted marker, with
- * its hint row optional: the only unparsed shape failure cleanup Escapes as Elwood's own
- * picker (C-API-55). An unvouched one-row prefix is held, never written to.
+ * Cleanup can Escape Elwood's own window when two model rows or a counted marker vouch
+ * for the candidate. A clipped native notice additionally requires a selected item and
+ * visible or counted items after a selected expanded disclosure (C-API-55).
  */
 export function isVouchedModelViewportCandidate(text: string, grammar: ViewportGrammar): boolean {
   const read = candidateRead(text, grammar);
