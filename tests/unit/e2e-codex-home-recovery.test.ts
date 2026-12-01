@@ -19,6 +19,10 @@ import {
   ownedScratchPrefixes,
 } from "../e2e/scratch-ownership/layout.ts";
 import {
+  parseOwnerMarker,
+  type ScratchOwnerMarker,
+} from "../e2e/scratch-ownership/owner-identity.ts";
+import {
   abandonHome,
   afterQuietPeriod,
   childArgs,
@@ -32,7 +36,7 @@ const prefix = ownedScratchPrefixes.codexHome;
 test("C-E2E-40 recovery keeps a running worker's home and a recently abandoned home", async () => {
   const tmp = tempDir("e2e-codex-live-");
   const env = childEnv(tmp);
-  const owner = spawn(process.execPath, childArgs("setInterval(() => {}, 1000);"), {
+  const owner = spawn(process.execPath, childArgs({ body: "setInterval(() => {}, 1000);" }), {
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -47,7 +51,7 @@ test("C-E2E-40 recovery keeps a running worker's home and a recently abandoned h
       }),
     ]);
     reportedHome = home;
-    const next = startAndExit(env, "", afterQuietPeriod);
+    const next = startAndExit(env, { prelude: afterQuietPeriod });
     expect(next.status, next.error?.message ?? next.stderr).toBe(0);
     expect(existsSync(home)).toBe(true);
   } finally {
@@ -58,13 +62,15 @@ test("C-E2E-40 recovery keeps a running worker's home and a recently abandoned h
   const afterDeath = startAndExit(env);
   expect(afterDeath.status, afterDeath.stderr).toBe(0);
   expect(existsSync(reportedHome!)).toBe(true);
-  const afterQuiet = startAndExit(env, "", afterQuietPeriod);
+  const afterQuiet = startAndExit(env, { prelude: afterQuietPeriod });
   expect(afterQuiet.status, afterQuiet.stderr).toBe(0);
   expect(readdirSync(tmp), afterQuiet.stderr).toEqual([]);
 });
 
-function readMarker(dir: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(dir, markerName), "utf8")) as Record<string, unknown>;
+function readMarker(dir: string): ScratchOwnerMarker {
+  const marker = parseOwnerMarker(readFileSync(join(dir, markerName), "utf8"));
+  if (!marker) throw new Error("fixture reported an invalid ownership marker");
+  return marker;
 }
 
 function writeMarker(dir: string, marker: Record<string, unknown>): void {
@@ -106,7 +112,7 @@ test("C-E2E-40 recovery keeps ownerless, malformed, foreign, and symlinked homes
   writeFileSync(markerTarget, targetMarker, { mode: 0o600 });
   symlinkSync(markerTarget, join(linkedMarker, markerName));
 
-  const next = startAndExit(env, "", afterQuietPeriod);
+  const next = startAndExit(env, { prelude: afterQuietPeriod });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(abandoned)).toBe(false);
   for (const dir of [...protectedDirs, linkedMarker]) expect(existsSync(dir), dir).toBe(true);
@@ -125,7 +131,7 @@ test("C-E2E-40 recovery distinguishes a reused PID from the original owner", () 
     pid: process.pid,
     startTime: "Sun Jan  1 00:00:00 2023",
   });
-  const next = startAndExit(env, "", afterQuietPeriod);
+  const next = startAndExit(env, { prelude: afterQuietPeriod });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(abandoned)).toBe(false);
 });
@@ -135,7 +141,7 @@ test("C-E2E-40 recovery excludes a home configured as the user's home", () => {
   const home = abandonHome(childEnv(tmp));
   const alias = join(tempDir("e2e-codex-user-alias-"), "home");
   symlinkSync(home, alias);
-  const next = startAndExit(childEnv(tmp, alias), "", afterQuietPeriod);
+  const next = startAndExit(childEnv(tmp, alias), { prelude: afterQuietPeriod });
 
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(join(home, "synthetic-state"))).toBe(true);
@@ -149,7 +155,25 @@ test.each([
   const home = abandonHome(childEnv(tmp));
   const parentHome = tempDir("e2e-codex-user-parent-");
   symlinkSync(home, join(parentHome, defaultHome));
-  const next = startAndExit({ ...childEnv(tmp), HOME: parentHome }, "", afterQuietPeriod);
+  const next = startAndExit({ ...childEnv(tmp), HOME: parentHome }, { prelude: afterQuietPeriod });
   expect(next.status, next.error?.message ?? next.stderr).toBe(0);
   expect(existsSync(join(home, "synthetic-state"))).toBe(true);
+});
+
+test("C-E2E-40 recovery retains a valid home whose owner status is unknown", () => {
+  const env = childEnv(tempDir("e2e-codex-inconclusive-owner-"));
+  const home = abandonHome(env);
+  const marker = readMarker(home);
+  const fault = `
+    const originalKill = process.kill;
+    process.kill = (pid, signal) => {
+      if (pid === ${marker.pid} && signal === 0) {
+        throw Object.assign(new Error("fixture cannot verify the owner"), { code: "EPERM" });
+      }
+      return originalKill(pid, signal);
+    };
+  `;
+  const next = startAndExit(env, { prelude: afterQuietPeriod + fault });
+  expect(next.status, next.error?.message ?? next.stderr).toBe(0);
+  expect(existsSync(home)).toBe(true);
 });

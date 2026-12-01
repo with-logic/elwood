@@ -2,14 +2,14 @@
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { processReferencesScratch } from "./process-references.ts";
+import { ScratchScanFailure } from "./scan-failure.ts";
 
-const quietMs = 6 * 60 * 60 * 1_000;
-const scanTimeoutMs = 5_000;
+export const scratchQuietMs = 6 * 60 * 60 * 1_000;
+export const scanTimeoutMs = 5_000;
 const lsof = process.platform === "darwin" ? "/usr/sbin/lsof" : "/usr/bin/lsof";
 
 /** Check directory entries without following symlinks outside the owned home. */
-function quietSince(path: string, cutoff: number): boolean {
+export function quietSince(path: string, cutoff: number): boolean {
   const stat = lstatSync(path);
   if (Math.max(stat.mtimeMs, stat.ctimeMs) >= cutoff) return false;
   return (
@@ -17,19 +17,17 @@ function quietSince(path: string, cutoff: number): boolean {
   );
 }
 
-/** Require six quiet hours and complete scans with no live process references. */
-export function scratchIsUnused(scratchDir: string, realScratchPath: string, uid: number): boolean {
-  const cutoff = Date.now() - quietMs;
-  if (!quietSince(scratchDir, cutoff)) return false;
-  if (processReferencesScratch([scratchDir, realScratchPath], uid, scanTimeoutMs)) return false;
+/** Return true only on a complete native scan with no open directory or file handles. */
+export function noOpenFiles(realScratchPath: string): boolean {
   const result = spawnSync(lsof, ["-nP", "+D", realScratchPath], {
     encoding: "utf8",
     env: { LC_ALL: "C" },
     timeout: scanTimeoutMs,
   });
   if (result.error || result.stderr !== "")
-    throw new Error("Could not complete the open-file scan");
+    throw new ScratchScanFailure("Could not complete the open-file scan");
   if (result.status === 0 && result.stdout !== "") return false;
-  if (result.status !== 1 || result.stdout !== "") throw new Error("Unexpected open-file result");
-  return quietSince(scratchDir, cutoff);
+  if (result.status !== 1 || result.stdout !== "")
+    throw new ScratchScanFailure("Unexpected open-file result");
+  return true;
 }

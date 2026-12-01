@@ -16,8 +16,12 @@ export const testHomePrefix = "elwood_test_home-";
  * Creates `<tmpdir>/<prefix>XXXXXX`, refusing a temp root at or inside `userHome`, the
  * user's directory that `label` names.
  */
-export function privateTempDir(prefix: string, userHome: string, label = "Codex home"): string {
-  const root = tmpdir();
+export function privateTempDir(
+  prefix: string,
+  userHome: string,
+  label = "Codex home",
+  root = tmpdir(),
+): string {
   const offset = relative(realOrResolved(userHome), realOrResolved(root));
   const outside = offset === ".." || offset.startsWith(`..${sep}`) || isAbsolute(offset);
   if (!outside) throw new Error(`TMPDIR is inside the user's ${label}; point it elsewhere`);

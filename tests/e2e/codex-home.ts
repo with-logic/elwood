@@ -21,6 +21,7 @@ import {
   ownedScratchPrefixes,
   sweepAbandonedScratch,
 } from "./scratch-ownership/index.ts";
+import { secureScratchRoot, verifyScratchDirectory } from "./scratch-ownership/private-root.ts";
 import { stopProcessesUnder } from "./scratch-processes.ts";
 
 /** Carries the user's own Codex home into `node --test` workers, which inherit the runner's sandbox. */
@@ -46,7 +47,12 @@ export function copyCodexAuth(home: string): void {
  * so a failed copy leaves nothing behind. The prefix does not start with `elwood-`,
  * which socket homes use (`src/state/socket-home.ts`).
  */
-export const defaultCodexHome = privateTempDir(ownedScratchPrefixes.codexHome, userCodexHome);
+export const defaultCodexHome = privateTempDir(
+  ownedScratchPrefixes.codexHome,
+  userCodexHome,
+  "Codex home",
+  secureScratchRoot(),
+);
 // Codex may have started an app-server daemon for this home, which outlives the test run.
 // A home that something may still run from is kept, and the run fails. The hook reports
 // that instead of throwing: a throwing `exit` listener skips every listener after it, and
@@ -65,8 +71,10 @@ process.on("exit", () => {
     }
   }
 });
-markScratchOwner(defaultCodexHome);
+const markedHome = markScratchOwner(defaultCodexHome);
 sweepAbandonedScratch([ownedScratchPrefixes.codexHome]);
+verifyScratchDirectory(markedHome);
 if (existsSync(userCodexAuthPath)) copyCodexAuth(defaultCodexHome);
 registerPrivateHome(defaultCodexHome);
+verifyScratchDirectory(markedHome);
 process.env["CODEX_HOME"] = defaultCodexHome;

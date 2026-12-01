@@ -42,6 +42,7 @@ import {
   ownedScratchPrefixes,
   sweepAbandonedScratch,
 } from "./scratch-ownership/index.ts";
+import { secureScratchRoot, verifyScratchDirectory } from "./scratch-ownership/private-root.ts";
 
 /**
  * Carries the user's own `CLAUDE_CONFIG_DIR` ("" when unset) into `node --test` workers,
@@ -110,10 +111,12 @@ export const defaultClaudeConfigDir = privateTempDir(
   ownedScratchPrefixes.claudeConfig,
   userConfigDir,
   "Claude config dir",
+  secureScratchRoot(),
 );
 removeAtExit(defaultClaudeConfigDir, "Claude config dir");
-markScratchOwner(defaultClaudeConfigDir);
+const markedConfig = markScratchOwner(defaultClaudeConfigDir);
 sweepAbandonedScratch([ownedScratchPrefixes.claudeConfig]);
+verifyScratchDirectory(markedConfig);
 const login = userCredentials();
 const access = login === undefined ? undefined : accessOnlyLogin(login, "The user's Claude login");
 if (access !== undefined)
@@ -123,6 +126,7 @@ const catalog = join(userConfigDir, "cache", "model-catalog");
 if (existsSync(catalog))
   cpSync(catalog, join(defaultClaudeConfigDir, "cache", "model-catalog"), { recursive: true });
 registerPrivateHome(defaultClaudeConfigDir);
+verifyScratchDirectory(markedConfig);
 process.env["CLAUDE_CONFIG_DIR"] = defaultClaudeConfigDir;
 
 /**

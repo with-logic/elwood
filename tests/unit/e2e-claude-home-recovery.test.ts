@@ -15,7 +15,7 @@ test("C-E2E-40 a later worker reclaims an abandoned private Claude login", () =>
     TMPDIR: tempDir("claude-home-recovery-tmp-"),
     CLAUDE_CONFIG_DIR: user,
   };
-  const abandoned = runChild(env, "abandoned");
+  const abandoned = runChild(env, { scenario: "abandoned" });
   expect(abandoned.signal, abandoned.stderr).toBe("SIGKILL");
   const configDir = parseSeen(abandoned.stdout).dir;
   const login = join(configDir, ".credentials.json");
@@ -25,7 +25,7 @@ test("C-E2E-40 a later worker reclaims an abandoned private Claude login", () =>
   expect(recent.status, recent.stderr).toBe(0);
   expect(existsSync(login)).toBe(true);
 
-  const later = runChild(env, "after-quiet-period");
+  const later = runChild(env, { scenario: "after-quiet-period" });
   expect(later.status, later.stderr).toBe(0);
   expect(existsSync(configDir)).toBe(false);
   expect(tree(user)).toEqual(before);
