@@ -58,6 +58,13 @@ export function createReadinessGate(
   // dialog or automation does. No listed screen draws a configured composer, so a transcript
   // quoting an entry above one holds nothing.
   let denylistHeld = false;
+  // The frame observer reads each frame twice before readiness, so the second read reuses the
+  // first match. It is this session's own, and lets go of its frame once readiness fires.
+  let matched: { readonly frame: string; readonly listed: boolean } | undefined;
+  const matchesDenylist = (frame: string, match: (frame: string) => boolean) => {
+    if (matched?.frame !== frame) matched = { frame, listed: match(frame) };
+    return matched.listed;
+  };
   // `mark()` is idempotent; this only stops the per-frame startup checks after readiness. It
   // latches after `onReady`, so a throwing listener retries (C-API-28).
   let readyFired = false;
@@ -84,8 +91,10 @@ export function createReadinessGate(
       // too, but it is Elwood's own hold: a recognized dialog has already ended it (C-ATTN-11).
       const recognized =
         automationInputBlocking || (facts.blocking_prompt_visible && watch?.blocking() !== true);
-      const listed = !recognized && adapter.matchesStartupDenylist(frame);
-      denylistHeld = (denylistHeld || listed) && !adapter.configured(frame, cols);
+      const listed =
+        !(denylistHeld || recognized) && matchesDenylist(frame, adapter.matchesStartupDenylist);
+      denylistHeld =
+        (denylistHeld || listed) && !(facts.composer_visible && adapter.configured(frame, cols));
     }
     // A dialog's deferred mark waits for idle; ordinary cold-start work still
     // retains the existing hook/deadline path instead of waiting on itself.
@@ -129,6 +138,7 @@ export function createReadinessGate(
   const ready = initialReady(
     () => {
       backstopHold = undefined;
+      matched = undefined;
       watch?.end();
       onReady();
       readyFired = true;

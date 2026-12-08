@@ -1,7 +1,7 @@
 /**
  * The readiness gate's startup denylist hold: it holds readiness, not writes, from a listed
- * screen until a configured composer follows it, and stops reading frames once readiness fires
- * (PRD §5.3, §5.4, C-ATTN-14).
+ * screen until a visible configured composer follows it, matches each frame once, and stops
+ * reading frames once readiness fires (PRD §5.3, §5.4, C-ATTN-14).
  */
 import { expect, test, vi } from "vitest";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
@@ -33,8 +33,23 @@ test("C-ATTN-14 a listed screen holds readiness, not writes, until a configured 
   expect(gate.holdsWrites()).toBe(false);
   gate.observeReadinessFrame(idle, false, "unconfigured composer");
   expect(onReady).not.toHaveBeenCalled();
+  // Its footer alone, with no composer drawn, is no configured composer.
+  gate.observeReadinessFrame({ ...idle, composer_visible: false }, false, "configured composer");
+  expect(onReady).not.toHaveBeenCalled();
   gate.observeReadinessFrame(idle, false, "configured composer");
   expect(onReady).toHaveBeenCalledOnce();
+});
+
+test("C-ATTN-14 the gate matches each frame once, and no frame while a listed screen holds", () => {
+  const { gate, matchesStartupDenylist } = gateWith(() => {});
+  // The frame observer reads each frame twice before readiness.
+  gate.observeFrameHold(idle, false, "unconfigured composer");
+  gate.observeReadinessFrame(idle, false, "unconfigured composer");
+  gate.observeFrameHold(idle, false, "listed screen");
+  gate.observeReadinessFrame(idle, false, "listed screen");
+  gate.observeReadinessFrame(idle, false, "another unconfigured composer");
+  expect(matchesStartupDenylist.mock.calls).toEqual([["unconfigured composer"], ["listed screen"]]);
+  expect(gate.holdsReadiness()).toBe(true);
 });
 
 test("C-ATTN-14 a listed screen recognized as a dialog holds as that dialog does", () => {

@@ -1,6 +1,6 @@
 /**
  * A readiness hook that fires while a screen on Claude's startup denylist is up marks nothing
- * and writes nothing, before the readiness deadline too; Claude's composer after it releases the
+ * and writes nothing, before the readiness deadline too, on a start or a resume; Claude's composer after it releases the
  * queued input once. A resumed prompt that quotes an entry above the composer holds nothing, and
  * `login` before the first readiness still answers the login method choice it opened (PRD §5.3,
  * §5.4, C-ATTN-14, C-API-43). Real Claude 2.1.339 fired no hook under its MCP server checklist
@@ -13,7 +13,7 @@ import { claudeComposer, claudeTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
-import { ready } from "./login-helpers.ts";
+import { instructionsLoaded, ready } from "./login-helpers.ts";
 
 const sessions: ClaudeSessionApi[] = [];
 
@@ -82,7 +82,8 @@ const quotingTranscript = claudeComposer.replace(
   "\n❯ Should I answer Yes, I trust this folder?\n\n⏺ Yes.\n\n  Then Choose the text style.\n\n─",
 );
 
-test("C-ATTN-14 a resumed Claude transcript quoting denylist entries above its composer holds nothing", async () => {
+/** A Claude session resumed on the second fake PTY, with a message queued before its frames. */
+async function resumed() {
   installFakes();
   const cwd = tempDir();
   const original = await startClaude({ cwd });
@@ -98,7 +99,24 @@ test("C-ATTN-14 a resumed Claude transcript quoting denylist entries above its c
   sessions.push(session);
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   vi.useFakeTimers();
-  const sent = session.sendMessage("hello");
+  return { session, sent: session.sendMessage("hello") };
+}
+
+test("C-ATTN-14 InstructionsLoaded under a listed screen on a resumed Claude writes nothing until its composer", async () => {
+  const { session, sent } = await resumed();
+  await paint(session, tty(capture("mcp-servers-100")), 1);
+  await ptys[1]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(session.cwd));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(ptys[1]!.writes).toEqual([]);
+  expect(session.status).not.toBe("ready");
+  await paint(session, claudeTty(claudeComposer), 1);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(ptys[1]!.writes).toEqual(["\u001b[200~hello\u001b[201~", "\r"]);
+});
+
+test("C-ATTN-14 a resumed Claude transcript quoting denylist entries above its composer holds nothing", async () => {
+  const { session, sent } = await resumed();
   await paint(session, claudeTty(quotingTranscript), 1);
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;

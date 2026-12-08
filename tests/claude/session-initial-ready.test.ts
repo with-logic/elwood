@@ -10,6 +10,7 @@ import type { ClaudeSessionApi, ElwoodActivityEvent, ElwoodWarningEvent } from "
 import { startClaude } from "../../src/index.ts";
 import { claudeComposer, claudeTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paintSettled } from "../helpers/paint-settled.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 const PASTE = "[200~hello[201~";
@@ -74,12 +75,7 @@ async function startObservedSession() {
   return { session, warnings, activities };
 }
 
-async function paint(session: ClaudeSessionApi, bytes: string): Promise<void> {
-  ptys[0]!.emitData(`\u001b[2J\u001b[H${bytes}`);
-  const settled = session.terminal.settled();
-  await vi.advanceTimersByTimeAsync(0);
-  await settled;
-}
+const paint = (session: ClaudeSessionApi, bytes: string) => paintSettled(ptys[0]!, session, bytes);
 
 /** No readiness hook arrives before the verified composer. */
 const noHook = async (_session: ClaudeSessionApi) => undefined;

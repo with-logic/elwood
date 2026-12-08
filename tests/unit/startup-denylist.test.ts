@@ -6,7 +6,6 @@
 import { expect, test } from "vitest";
 import { matchesClaudeStartupDenylist } from "../../src/claude/session/startup-denylist.ts";
 import { matchesCodexStartupDenylist } from "../../src/codex/session/startup-denylist.ts";
-import { createStartupDenylistMatcher } from "../../src/runtime/readiness/startup-denylist.ts";
 import { captures142 } from "../fixtures/codex-cursor-142.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 
@@ -90,12 +89,6 @@ test("C-ATTN-14 Claude does not deny its 2.1.339 Security notes screen", () => {
   expect(
     matchesClaudeStartupDenylist(capturedFrame("claude-2.1.339/startup/security-notes-100")),
   ).toBe(false);
-});
-
-test("C-ATTN-14 a repeated frame gets the answer its first reading got", () => {
-  const listed = createStartupDenylistMatcher(["Update now"]);
-  const frames = ["Update now", "Update now", "Ready", "Update now"];
-  expect(frames.map(listed)).toEqual([true, true, false, true]);
 });
 
 /** The frame's rows inside a box whose side is `border`, as a TUI draws a bordered panel. */
