@@ -1,4 +1,7 @@
-/** Codex backstop warns without releasing input; ordinary readiness does not warn (C-API-28). */
+/**
+ * Codex's backstop warns and releases held input onto an unrecognized screen; ordinary
+ * readiness does not warn (C-API-28, C-API-76).
+ */
 import { afterEach, expect, test, vi } from "vitest";
 import {
   type CodexSessionApi,
@@ -49,17 +52,22 @@ async function settleFrame(session: CodexSessionApi): Promise<void> {
 test.each([
   "sendMessage",
   "sendPrompt",
-] as const)("C-API-28 Codex backstop warns once while %s remains held", async (method) => {
+] as const)("C-API-28 C-API-76 Codex backstop warns once and sends %s held on its boot composer", async (method) => {
   const { session, warnings, statuses, activities } = await start();
   ptys[0]!.emitData(codexTty(boot.replace("loading", `loading ${sentinel}`)));
   await settleFrame(session);
+  const sent = session[method]("message behind unknown startup");
+  void sent.catch(() => {});
   await vi.advanceTimersByTimeAsync(59_900);
   expect(statuses).toEqual([]);
   expect(warnings).toEqual([]);
+  expect(ptys[0]!.writes).toEqual([]);
   expect(activities.some((event) => event.kind === "unrecognized_startup")).toBe(false);
   await vi.advanceTimersByTimeAsync(200); // the backstop runs from the first rendered frame
-  expect(statuses).toEqual([]);
-  expect(ptys[0]!.writes).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1_000); // the Enter follows the paste on a timer
+  await sent;
+  expect(statuses).toEqual(["ready", "running"]);
+  expect(ptys[0]!.writes).toEqual(["\u001b[200~message behind unknown startup\u001b[201~", "\r"]);
   expect(warnings).toEqual([
     {
       elwoodSessionId: session.elwoodSessionId,
@@ -68,12 +76,10 @@ test.each([
       code: "initial_ready_backstop",
       severity: "warning",
       message:
-        "No configured Codex composer was recognized within 60 seconds of the first frame; readiness and queued input remain held.",
+        "No configured Codex composer was recognized within 60 seconds of the first frame; held input is sent on the first screen without a recognized hold.",
       raw: "initial_ready_backstop",
     },
   ]);
-  const sent = session[method]("message behind unknown startup");
-  void sent.catch(() => {});
   expect(session.terminal.snapshot().text).toContain(sentinel);
   expect(JSON.stringify(warnings)).not.toContain(sentinel);
   const unrecognized = () => activities.filter((event) => event.kind === "unrecognized_startup");
@@ -87,19 +93,10 @@ test.each([
       text: expect.stringContaining(sentinel),
     },
   ]);
-  const lateEvents: ElwoodActivityEvent[] = [];
-  session.on("activity", (event) => lateEvents.push(event));
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(lateEvents.some((event) => event.kind === "unrecognized_startup")).toBe(false);
   expect(warnings).toHaveLength(1);
   expect(unrecognized()).toHaveLength(1);
-  expect(ptys[0]!.writes).toEqual([]);
-  ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
-  await settleFrame(session);
-  await vi.advanceTimersByTimeAsync(500);
-  await sent;
-  expect(statuses[0]).toBe("ready");
-  expect(ptys[0]!.writes.join("")).toContain("message behind unknown startup");
+  expect(ptys[0]!.writes).toEqual(["\u001b[200~message behind unknown startup\u001b[201~", "\r"]);
 });
 
 test.each([

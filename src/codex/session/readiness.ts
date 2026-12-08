@@ -9,7 +9,9 @@
  * Its header drawn alone, its boot composer, its resume placeholder and its footer before it
  * shows the requested effort are startup screens Codex draws before that composer, not
  * unrecognized ones (§5.4, C-ATTN-11). A backstop shorter than the wait for the label can
- * fall on that footer: it still warns, but reports no `unrecognized_startup` activity.
+ * fall on that footer: it still warns, but reports no `unrecognized_startup` activity and
+ * releases no held input onto it, nor onto Codex's header, resume placeholder, boot composer
+ * before the default backstop, or startup refusal list (C-API-76).
  */
 import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
@@ -18,6 +20,7 @@ import { deadlineClock } from "../../core/timers.ts";
 import type { InitialReadinessWarning } from "../../core/warnings/lifecycle.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
+import { configuredUnlessHidden } from "../../runtime/readiness/configured-composer-seam.ts";
 import { initialDeadlineMs } from "../../runtime/readiness/initial-ready.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -26,10 +29,13 @@ import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexUnconfiguredComposerVisible } from "../update/repaint.ts";
 import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
+import { codexRefusedStartupScreen } from "./startup-refusal.ts";
 import type { CodexEventMap, StartCodexOptions } from "./types.ts";
 
 /** Codex's header drawn alone while it loads (C-ATTN-11). */
 export const isCodexBootFrame = createNativeBootFrameMatcher(/>_ OpenAI Codex \(v\d+\.\d+\.\d+/);
+/** Codex's resume placeholder, drawn before the resumed session takes input. */
+const resumeLoading = /^\s*Resuming session…/m;
 
 /**
  * The launch facts the gate reads: a resume, the session id, the options that set an effort,
@@ -143,6 +149,8 @@ export function createCodexReadinessGate(
       warnings.emitWarnings([requested.unconfirmedWarning(codexEffortWaitFromLaunchMs)]),
     onWaitEnded: () => gate.rereadFrame(),
   });
+  // A test can hide Codex's footer everywhere the gate reads it (C-E2E-42).
+  const footer = configuredUnlessHidden(codexReadinessEvidence);
   const gate = createStartupReadinessGate(
     () => {
       startupProfile.end();
@@ -158,10 +166,13 @@ export function createCodexReadinessGate(
       nativeStartupScreen: (frame, cols) =>
         isCodexBootFrame(frame) ||
         codexUnconfiguredComposerVisible(frame, cols) ||
-        codexReadinessEvidence(frame, cols),
+        footer(frame, cols),
+      refusedStartupScreen: codexRefusedStartupScreen,
       ownStartupHold: (frame, cols) =>
-        codexReadinessEvidence(frame, cols) &&
-        !codexReadinessEvidence(frame, cols, requested.effort()),
+        footer(frame, cols) && !footer(frame, cols, requested.effort()),
+      preInputScreen: (frame) => isCodexBootFrame(frame) || resumeLoading.test(frame),
+      // Codex 0.164's trust gate has followed its boot composer by up to 31 s (C-API-76).
+      lateGateScreen: codexUnconfiguredComposerVisible,
       warnings,
       events,
     },

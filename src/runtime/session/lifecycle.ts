@@ -154,11 +154,11 @@ export abstract class SessionLifecycle {
     this.initialReadinessHold = hold;
   }
   submitEvidence(kind: StatusEvidenceKind, workingVisible = false, cause?: string): StatusDecision {
-    const held =
-      this.automationInputBlocking ||
-      this.closing.signal.aborted ||
-      (!this.everReady && this.initialReadinessHold?.holdsReadiness() === true);
-    return this.statusEngine.submit(kind, { inputBlocked: held, workingVisible, cause });
+    const hold = this.everReady ? undefined : this.initialReadinessHold;
+    const automationOrClosing = this.automationInputBlocking || this.closing.signal.aborted;
+    const inputBlocked = automationOrClosing || hold?.holdsReadiness() === true;
+    const reason = cause ?? hold?.statusCause(kind);
+    return this.statusEngine.submit(kind, { inputBlocked, workingVisible, cause: reason });
   }
   submitExit(): StatusDecision {
     this.closing.abort();

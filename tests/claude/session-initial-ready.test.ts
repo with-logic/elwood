@@ -2,7 +2,8 @@
  * Conformance for Claude bounded initial-readiness (PRD §5.3, C-API-19, C-API-28):
  * readiness is hook-backed. The fallback deadline requires the verified composer. From
  * the deadline an unfamiliar screen blocks the session (C-ATTN-11), and the backstop
- * diagnoses it, while queued input is held.
+ * diagnoses it. Queued input is held on a screen on the refusal list, and from the backstop
+ * goes to the first screen without a recognized hold (C-API-76).
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -81,15 +82,15 @@ async function paint(session: ClaudeSessionApi, bytes: string): Promise<void> {
   await settled;
 }
 
-/** No readiness hook arrives before the verified composer. */
+/** No readiness hook arrives, so only the backstop's release lets the message go. */
 const noHook = async (_session: ClaudeSessionApi) => undefined;
 
 test.each([
-  ["sendMessage", "verified composer", noHook],
-  ["sendPrompt", "verified composer", noHook],
+  ["sendMessage", "no hook", noHook],
+  ["sendPrompt", "no hook", noHook],
   ["sendMessage", "InstructionsLoaded", instructionsLoaded],
   ["sendPrompt", "InstructionsLoaded", instructionsLoaded],
-] as const)("C-API-28 C-ATTN-06 C-ATTN-11 Claude holds %s on an unrecognized screen until %s", async (method, _, hook) => {
+] as const)("C-API-28 C-ATTN-06 C-ATTN-11 C-API-76 Claude holds %s on its refused picker past the backstop, with %s, then sends it once", async (method, _, hook) => {
   const { session, warnings, activities } = await startObservedSession();
   await paint(session, tty(themePicker));
   await vi.advanceTimersByTimeAsync(9_999);
@@ -121,7 +122,7 @@ test.each([
     code: "initial_ready_backstop",
     severity: "warning",
     message:
-      "No configured Claude composer was recognized within 60 seconds of the first frame; readiness and queued input remain held.",
+      "No configured Claude composer was recognized within 60 seconds of the first frame; held input is sent on the first screen without a recognized hold.",
     raw: "initial_ready_backstop",
   };
   expect(warnings).toEqual([warning]);
@@ -142,23 +143,22 @@ test.each([
   ]);
   const sent = session[method]("hello");
   void sent.catch(() => undefined);
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(ptys[0]!.writes).toEqual([]);
-
-  // A readiness hook waits for the verified composer, as during a recognized dialog.
+  // The picker is on the refusal list: neither a readiness hook nor the backstop types on it.
   await hook(session);
   await vi.advanceTimersByTimeAsync(500);
   expect(session.status).toBe("blocked");
   expect(ptys[0]!.writes).toEqual([]);
+  // A composer Elwood cannot verify (its caret is hidden) is no recognized hold, so it takes
+  // the held input, and the session leaves `blocked`.
   await paint(session, claudeTty(claudeComposer, false));
-  await vi.advanceTimersByTimeAsync(500);
-  expect(session.status).toBe("blocked");
-  expect(ptys[0]!.writes).toEqual([]);
-  await paint(session, claudeTty(claudeComposer));
   await vi.advanceTimersByTimeAsync(500);
   expect(activities).toContainEqual(expect.objectContaining({ kind: "status", status: "ready" }));
   expect(ptys[0]!.writes).toEqual([PASTE, "\r"]);
   await sent;
+  expect(session.status).toBe("running");
+  await paint(session, claudeTty(claudeComposer));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ptys[0]!.writes).toEqual([PASTE, "\r"]);
 });
 
 test("C-ATTN-06 the Claude backstop keeps recognized workspace trust on its attention surface", async () => {

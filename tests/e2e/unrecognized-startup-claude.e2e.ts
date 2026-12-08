@@ -3,7 +3,9 @@
  * deadline the session is `blocked` on them with their text, the host answers them with
  * raw keys, and a message queued at start is then submitted onto the verified composer.
  * With `readinessBackstopMs` at 15 seconds the backstop warns then, naming that time, and
- * nothing is written to the screen. Implements C-E2E-30 (PRD §5.4, C-ATTN-11, C-API-75).
+ * nothing is written to the screen: the picker is on the startup refusal list, so the
+ * backstop's release never falls on it. Implements C-E2E-30 (PRD §5.4, C-ATTN-11, C-API-75,
+ * C-API-76).
  */
 
 import assert from "node:assert/strict";

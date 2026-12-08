@@ -47,7 +47,7 @@ export type DeferredBackstop = {
 
 /**
  * A backstop that falls during an open synchronized update alone judges at once.
- * As at the backstop itself, an observer failure must not release input.
+ * As at the backstop itself, a throwing evidence check arms no release (C-API-76).
  */
 export function createDeferredBackstop(render: RenderWait, judge: () => void): DeferredBackstop {
   let deferred = false;

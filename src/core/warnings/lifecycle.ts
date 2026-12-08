@@ -92,9 +92,8 @@ export type InitialReadyObserverFailedWarning = {
 };
 
 /**
- * The initial-readiness backstop elapsed without a configured composer.
- * Readiness and queued input remain held until positive readiness evidence.
- * Content-free (§5.3, C-API-28).
+ * The initial-readiness backstop elapsed without a configured composer. From then on held
+ * input goes to the first screen without a hold (C-API-76). Content-free (§5.3, C-API-28).
  */
 export type InitialReadyBackstopWarning = {
   readonly elwoodSessionId: string;

@@ -1,4 +1,7 @@
-/** Attention clearance reuses native predicates and keeps explain facts consistent (C-ATTN-02). */
+/**
+ * Attention clearance reuses native predicates and keeps explain facts consistent (C-ATTN-02);
+ * the backstop's release ends an episode (C-API-76).
+ */
 import { expect, test } from "vitest";
 import {
   claudeScreenFactTableForTrustPolicy,
@@ -12,8 +15,8 @@ const table = claudeScreenFactTableForTrustPolicy(true);
 const approval = "Do you want to create file?\n❯ 1. Yes\n  3. No\nEsc to cancel";
 function harness() {
   const classify = createAttentionClearance(claudeTrustClearance);
-  return (text: string, automation = false) =>
-    classify(readScreenFacts(table, { text, title: "" }), text, automation);
+  return (text: string, automation = false, releasedAtBackstop = false) =>
+    classify(readScreenFacts(table, { text, title: "" }), text, automation, releasedAtBackstop);
 }
 
 test("C-ATTN-02 ordinary cold composer evidence remains unchanged", () => {
@@ -39,5 +42,13 @@ test("C-ATTN-02 verified idle during automation preserves the hold until automat
   expect(read(claudeComposer, true).facts.composer_visible).toBe(true);
   expect(read("❯ ").facts.composer_visible).toBe(false);
   expect(read(claudeComposer).facts.composer_visible).toBe(true);
+  expect(read("❯ ").facts.composer_visible).toBe(true);
+});
+
+test("C-API-76 the frame the backstop releases onto ends the attention episode", () => {
+  const read = harness();
+  read(approval);
+  expect(read("❯ ").facts.composer_visible).toBe(false);
+  expect(read("an unrecognized screen", false, true).facts.composer_visible).toBe(true);
   expect(read("❯ ").facts.composer_visible).toBe(true);
 });

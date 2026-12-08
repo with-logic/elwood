@@ -1,6 +1,7 @@
 /**
  * A resumed Claude session that opens on a screen Elwood does not recognize blocks from the
- * readiness deadline and releases queued input on a verified composer (PRD §5.4, C-ATTN-11).
+ * readiness deadline and releases queued input on a verified composer (PRD §5.4, C-ATTN-11), or
+ * from the backstop onto that screen, even when its transcript quotes a refused phrase (C-API-76).
  */
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -29,7 +30,8 @@ async function paint(session: ClaudeSessionApi, frame: string): Promise<void> {
   await settled;
 }
 
-test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until a verified composer", async () => {
+/** A resumed session on the fake PTY's second process, with its clock faked. */
+async function resumed(options: { readonly readinessBackstopMs?: number } = {}) {
   installFakes();
   const cwd = tempDir();
   const original = await startClaude({ cwd });
@@ -41,13 +43,22 @@ test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until 
     model: "fixture",
   });
   await original.stop();
-  const session = await resumeClaude({ cwd, elwoodSessionId: original.elwoodSessionId });
+  const session = await resumeClaude({
+    cwd,
+    elwoodSessionId: original.elwoodSessionId,
+    ...options,
+  });
   sessions.push(session);
   const activities: ElwoodActivityEvent[] = [];
   session.on("activity", (event) => activities.push(event));
   // The startup warning gate opens on a real timer before this test takes over the clock.
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   vi.useFakeTimers();
+  return { session, activities };
+}
+
+test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until a verified composer", async () => {
+  const { session, activities } = await resumed();
   const sent = session.sendMessage("held behind the screen");
   void sent.catch(() => {});
   await paint(session, tty(textStylePicker));
@@ -69,4 +80,16 @@ test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until 
   expect(session.status).not.toBe("blocked");
   expect(ptys[1]!.writes.join("")).toContain("held behind the screen");
   await sent;
+});
+
+test("C-API-76 a resumed Claude session releases held input at the backstop past a quoted transcript", async () => {
+  const { session } = await resumed({ readinessBackstopMs: 20_000 });
+  const sent = session.sendMessage("held on a resumed screen");
+  await paint(session, tty("⏺ Pick Yes, I trust this folder when asked.\n\n > "));
+  await vi.advanceTimersByTimeAsync(19_900);
+  expect(session.status).toBe("blocked");
+  expect(ptys[1]!.writes).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1_100);
+  await sent;
+  expect(ptys[1]!.writes).toEqual(["\u001b[200~held on a resumed screen\u001b[201~", "\r"]);
 });

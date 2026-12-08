@@ -12,12 +12,27 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- When no configured composer appears by the `initial_ready_backstop` (60 seconds by
+  default), Elwood now sends held input instead of holding it for good. Queued
+  `sendMessage` text, `sendPrompt`, the model-picker commands and Claude's `login`
+  go to the first screen without a hold, and the session leaves `blocked`. A CLI
+  release whose composer Elwood can no longer read, as happened with Codex 0.174.0,
+  then still gets its input. Holds are recognized dialogs and trust holds, startup
+  automation, visible work, a CLI's loading screens, Codex's boot composer before
+  60 seconds (a late trust prompt can follow it), and a short startup refusal list of
+  screens where a key is a choice: Claude's text-style picker, terminal-setup offer,
+  trust question, MCP server prompt and checklist, API key question and login method
+  choice, and Codex's sign-in screen, update offer and trust prompt. Those wait for
+  you, and if one appears after the release, before the CLI shows it took the input,
+  the session is `blocked` again. Your own `sendKeys` before the release moves it to a
+  full backstop after your last key. `statusDecisions()` names the release. The
+  warning's message now says the input will be sent. `elwood run` still fails an
+  unrecognized startup screen at the 10-second deadline (C-API-76).
 - New `readinessBackstopMs` option on `ClaudeSession`, `CodexSession`, `startClaude`,
   `resumeClaude`, `startCodex`, `resumeCodex` and the start-or-resume forms sets when
   the `initial_ready_backstop` warning fires if no configured composer has appeared:
-  from 10,000 to 3,600,000 milliseconds after the first frame (default 60,000). The
-  backstop only warns: readiness and queued input stay held. Other values are rejected
-  before preflight with `claude_invalid_readiness_backstop` or
+  from 10,000 to 3,600,000 milliseconds after the first frame (default 60,000). Other
+  values are rejected before preflight with `claude_invalid_readiness_backstop` or
   `codex_invalid_readiness_backstop`. It is not persisted, so a resume must pass it
   again (C-API-75).
 

@@ -88,8 +88,8 @@ test.each(
 
 test.each(
   wrapped,
-)("C-CODEX-26 C-ATTN-11 rows a wider terminal did not cut hold the prompt: $cols columns, $shape", async (capture) => {
-  const { pty, warnings, statuses, reports } = await startAt(capture.cols * 4, capture);
+)("C-CODEX-26 C-ATTN-11 C-API-76 rows a wider terminal did not cut hold the prompt until the backstop: $cols columns, $shape", async (capture) => {
+  const { pty, warnings, statuses, reports, sent } = await startAt(capture.cols * 4, capture);
   // Past the deadline, a composer Elwood cannot verify is a startup screen it does not recognize.
   expect(statuses).toEqual(["blocked"]);
   const deadline = [
@@ -98,10 +98,12 @@ test.each(
   ];
   expect(reports).toEqual(deadline);
   expect(pty.writes).toEqual([]);
-  await vi.advanceTimersByTimeAsync(60_000);
-  expect(statuses).toEqual(["blocked"]);
+  // From the backstop, the screen holds nothing Elwood recognizes, so it takes the prompt.
+  await vi.advanceTimersByTimeAsync(50_000);
+  await sent;
+  expect(statuses).toEqual(["blocked", "ready", "running"]);
   expect(reports).toEqual([...deadline, "unrecognized_startup initial_ready_backstop"]);
-  expect(pty.writes).toEqual([]);
+  expect(pty.writes).toEqual(["\u001b[200~queued prompt\u001b[201~", "\r"]);
   expect(warnings.map((warning) => warning.code)).toEqual(["initial_ready_backstop"]);
 });
 

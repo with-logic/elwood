@@ -22,7 +22,10 @@ export type StartupScreenEvidence = {
 
 export type UnrecognizedStartupWatch = {
   readonly deadlinePassed: () => void;
-  /** The first readiness: no frame is an unrecognized startup screen after it. */
+  /**
+   * The first readiness, or the backstop's release onto a frame: no frame is an unrecognized
+   * startup screen after it (C-API-76).
+   */
   readonly end: () => void;
   /**
    * Updates the startup hold and reporting run, then returns whether this frame is
@@ -35,8 +38,8 @@ export type UnrecognizedStartupWatch = {
   ) => boolean;
   /**
    * Whether a run's block still holds: from an unrecognized frame until a recognized dialog,
-   * startup automation, visible work or the configured composer. Blank, incomplete and
-   * native startup frames leave it as it was.
+   * startup automation, visible work, the configured composer or the backstop's release. Blank,
+   * incomplete and native startup frames leave it as it was.
    */
   readonly blocking: () => boolean;
   /** Whether the last classified frame was blank or still painting. */
@@ -47,7 +50,7 @@ export type UnrecognizedStartupWatch = {
 
 /**
  * The watch for one session's startup: inert until the deadline, ended by the first
- * readiness, and reporting through `evidence.report`.
+ * readiness or the backstop's release, and reporting through `evidence.report`.
  */
 export function createUnrecognizedStartupWatch(
   evidence: StartupScreenEvidence,

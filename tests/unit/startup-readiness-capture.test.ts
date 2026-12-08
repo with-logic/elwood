@@ -19,6 +19,10 @@ test("C-ATTN-06 stop capturing startup screens after cancellation", async () => 
     session: { agent: "claude", elwoodSessionId: "session" },
     configured: () => false,
     nativeStartupScreen: () => false,
+    refusedStartupScreen: () => false,
+    ownStartupHold: () => false,
+    preInputScreen: () => false,
+    lateGateScreen: () => false,
     warnings: { emitWarnings: () => {} },
     events: { emit: () => {} },
   });
@@ -44,6 +48,10 @@ test("C-ATTN-11 a frame the deadline re-reads after more output arrived is not u
     session: { agent: "claude", elwoodSessionId: "session" },
     configured: () => false,
     nativeStartupScreen: () => false,
+    refusedStartupScreen: () => false,
+    ownStartupHold: () => false,
+    preInputScreen: () => false,
+    lateGateScreen: () => false,
     warnings: { emitWarnings: () => {} },
     events: { emit },
   });
@@ -74,6 +82,10 @@ test("C-API-28 a re-read hands the frame listener the terminal's current settled
     session: { agent: "codex", elwoodSessionId: "session" },
     configured: () => false,
     nativeStartupScreen: () => false,
+    refusedStartupScreen: () => false,
+    ownStartupHold: () => false,
+    preInputScreen: () => false,
+    lateGateScreen: () => false,
     warnings: { emitWarnings: () => {} },
     events: { emit: () => {} },
   });

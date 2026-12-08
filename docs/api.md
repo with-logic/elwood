@@ -217,11 +217,17 @@ prompt. It does not wait for `ready`: it dispatches as soon as no other
 submission is in flight, like a human typing into the TUI. It may overtake
 readiness-waiting messages but never interleaves with an in-flight paste/Enter
 sequence. Before the session's first readiness, the write waits for a
-configured composer or readiness hook, so it never lands on a startup screen
-Elwood does not recognize. `listModels`, `setModel` and Claude's `login` wait
-the same way. If no configured composer appears, a backstop warns 60 seconds after
-the first frame; `readinessBackstopMs` on a start or resume moves it, to a whole number of
-milliseconds from 10,000 to 3,600,000.
+configured composer or readiness hook, so before the backstop it never lands on a
+startup screen Elwood does not recognize. `listModels`, `setModel` and Claude's
+`login` wait the same way. If no configured composer appears, a backstop warns 60
+seconds after the first frame; `readinessBackstopMs` on a start or resume moves it, to
+a whole number of milliseconds from 10,000 to 3,600,000. From the backstop, held writes
+and queued messages go to the first screen that shows no hold: no recognized dialog,
+trust hold, startup automation or visible work, no screen the CLI draws before it takes
+input, and nothing on the startup refusal list (PRD §5.4). Codex's boot composer, which
+its trust prompt can follow, takes them only from 60 seconds. Your own `sendKeys` before
+then moves the release to a full backstop after your last key. A CLI release whose
+composer Elwood cannot read still gets its input this way.
 
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.
