@@ -37,18 +37,10 @@ export const codexFolderAccessOptions = new RegExp(
 );
 
 // Unlike the generic native footers, each of these belongs to one gate and ends a dialog only
-// under that gate (`TrustPromptSpec.footers`). Folder access: Codex 0.164 ends it in
-// `codexFolderAccessFooter` when hook trust is not bypassed, 0.173 does so even when it is,
-// and 0.174 ends it in `codexFolderAccessCtrlCFooter`. `codexHooksFooter` ends Codex's
-// `Hooks need review` gate, and `claudeMcpFooter` Claude's MCP server prompt.
+// under that gate (`TrustPromptSpec.footer`): Codex 0.164's when hook trust is not bypassed,
+// and Claude's MCP server prompt's.
 export const codexFolderAccessFooter = "enter continue · esc back";
-export const codexFolderAccessCtrlCFooter = "enter continue · esc back · ⌃c quit";
 export const codexHooksFooter = "enter confirm · esc skip";
 export const claudeMcpFooter = "Enter to confirm · Esc to reject";
-export const gateFooters = [
-  codexFolderAccessFooter,
-  codexFolderAccessCtrlCFooter,
-  codexHooksFooter,
-  claudeMcpFooter,
-] as const;
+export const gateFooters = [codexFolderAccessFooter, codexHooksFooter, claudeMcpFooter] as const;
 export type GateFooter = (typeof gateFooters)[number];

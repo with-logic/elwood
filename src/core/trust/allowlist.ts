@@ -25,7 +25,6 @@ import {
   claudeMcpOptions,
   claudeWorkspaceOptions,
   codexFolderAccessAccept,
-  codexFolderAccessCtrlCFooter,
   codexFolderAccessFooter,
   codexFolderAccessOptions,
   codexHooksFooter,
@@ -121,7 +120,7 @@ export const trustPromptAllowlist = [
     optionPattern: claudeMcpOptions,
     accept: claudeMcpAccept,
     answerPolicy: "autotrust",
-    footers: [claudeMcpFooter],
+    footer: claudeMcpFooter,
   },
   {
     // Claude's one-time bypassPermissions disclaimer: "WARNING: Claude Code
@@ -148,8 +147,7 @@ export const trustPromptAllowlist = [
   },
   {
     // Codex 0.156.1's Folder access dialog keeps the existing workspace policy/label.
-    // Codex 0.164 ends it in its own footer when hook trust is not bypassed, and 0.173 and
-    // later draw that footer even when it is; 0.174 adds `· ⌃c quit` to it.
+    // Codex 0.164 ends it in its own footer when hook trust is not bypassed.
     id: "workspace_trust",
     agent: "codex",
     headerPattern: codexFolderAccessHeader,
@@ -157,7 +155,7 @@ export const trustPromptAllowlist = [
     optionPattern: codexFolderAccessOptions,
     accept: codexFolderAccessAccept,
     answerPolicy: "autotrust",
-    footers: [codexFolderAccessFooter, codexFolderAccessCtrlCFooter],
+    footer: codexFolderAccessFooter,
   },
   // Codex trusts every configured hook, including third-party hooks, because the
   // bridge requires hook trust. This is session-wide and independent of autotrust.
@@ -171,6 +169,6 @@ export const trustPromptAllowlist = [
     // generic "Yes" that could belong to a different dialog in the same frame.
     accept: trustHooksOption,
     answerPolicy: "always",
-    footers: [codexHooksFooter],
+    footer: codexHooksFooter,
   },
 ] as const satisfies readonly TrustPromptSpec[];

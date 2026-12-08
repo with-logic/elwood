@@ -20,9 +20,9 @@ back each entry are listed in `prd/14-conformance.md`.
   terminal's width. While a reply streams, Codex 0.174 shows
   `← for agents · esc to interrupt` on its hint row, with no working row
   and with its warnings badge sometimes shortened to `⚠ N`. Elwood reads that
-  as a running turn with an empty composer. Under `autotrust`, Elwood again
-  answers Codex 0.174's Folder access prompt, whose footer now ends in
-  `· ⌃c quit`.
+  as a running turn with an empty composer. Codex 0.174's Folder access prompt,
+  whose footer now ends in `· ⌃c quit`, is not answered under `autotrust` yet:
+  in a folder Codex has not trusted, the session waits there for a person.
 
 ## [0.9.0] - 2026-12-01
 

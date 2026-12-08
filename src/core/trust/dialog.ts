@@ -96,7 +96,7 @@ function candidateAt(lines: readonly string[], start: number): Candidate | undef
   const unknownTail = tail.some((line) => /^\s*(?:[●•]|(?:user|assistant)\s*:)/i.test(line));
   const lastRow = tail.findLastIndex((line) => line.trim() !== "");
   const gateFooter = gateFooters.find((footer) => tail[lastRow]?.trim() === footer);
-  // Set aside here: only the allowlisted gate whose `TrustPromptSpec.footers` names it accepts it.
+  // Set aside here: only the allowlisted gate whose `TrustPromptSpec.footer` names it accepts it.
   const body = gateFooter === undefined ? tail : tail.slice(0, lastRow);
   const text = tail.join("\n");
   const header = nonOptionText(text);

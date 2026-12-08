@@ -1,10 +1,6 @@
 /** Match Codex's native folder-access disclosure to a checked launch target (PRD §5.5). */
 import { isGenericTrustDialogFooter } from "../../core/trust/dialog.ts";
-import {
-  codexFolderAccessCtrlCFooter,
-  codexFolderAccessFooter,
-  codexFolderAccessLabels,
-} from "../../core/trust/options.ts";
+import { codexFolderAccessFooter, codexFolderAccessLabels } from "../../core/trust/options.ts";
 import { trustView } from "../../core/trust/view.ts";
 import type { TerminalSnapshot } from "../../terminal/headless.ts";
 import {
@@ -38,12 +34,6 @@ const codexWorkspaceLayouts = [
     declineLabel: codexFolderAccessLabels.back,
     declineOutcome: "back",
     footer: codexFolderAccessFooter,
-  },
-  {
-    ...folderAccess,
-    declineLabel: codexFolderAccessLabels.back,
-    declineOutcome: "back",
-    footer: codexFolderAccessCtrlCFooter,
   },
 ] as const;
 export type CodexWorkspaceTrustMatcher = ReturnType<typeof createCodexWorkspaceTrustMatcher>;

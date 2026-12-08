@@ -149,10 +149,9 @@ C-API-28, C-TRUST-01, C-TURN-01, C-CODEX-27, C-CODEX-29, C-E2E-41.
 0.174.0's Folder access gate ends in `enter continue · esc back · ⌃c quit`, where 0.173.0
 draws `enter continue · esc back`; header, explanation and options are unchanged. Both
 releases drew the `Back to Agent Command Center` decline even with Elwood's hook-trust
-flags. Elwood binds the footer to that gate only, like 0.164's (C-CODEX-15), so
-`autotrust` answers it again: before, the gate was left for a human. The real-CLI
-autotrust proof (`trust-ready-codex.e2e.ts`) answered the 0.174.0 gate at 12.0 s and
-reached `ready` at 12.8 s. Capture: `tests/fixtures/codex-0.174.0/trust/folder-access-40.txt`.
+flags. Elwood does not accept the new footer, so even under `autotrust` a 0.174.0 session
+in a folder Codex has not trusted yet holds its input at that gate without typing, and
+after the gate's budget reports it blocked for a person (C-TRUST-01's recoverable fallback).
 
 Both releases were captured, with Elwood's launch flags and a private `CODEX_HOME`, in
 each state and run through every Codex screen rule: the idle composer at 100, 70, 60, 50
@@ -1181,7 +1180,7 @@ fresh `CODEX_HOME`:
 
 Without this grammar the unknown option and footers left both gates' option tails
 invalid, so the responder held each gate and never answered it. The two footers are
-bound to their gates (`TrustPromptSpec.footers`): each ends a dialog only under the
+bound to their gates (`TrustPromptSpec.footer`): each ends a dialog only under the
 header, explanation, and options of the gate that draws it, and never counts as one of
 the generic native footers that let an off-allowlist gate hold input. Under any other
 dialog, or in conversation text, they make no frame a trust gate. The sanitized

@@ -26,8 +26,8 @@ type TrustPromptBase = {
   readonly optionPattern: RegExp;
   /** Matches the exact affirmative option label for THIS prompt (per-prompt, not generic). */
   readonly accept: RegExp;
-  /** The gate-bound footers (`gateFooters`) this gate may end in; no other gate accepts them. */
-  readonly footers?: readonly GateFooter[];
+  /** The gate-bound footer (`gateFooters`) this gate may end in; no other gate accepts it. */
+  readonly footer?: GateFooter;
   /** Structure the folded copy cannot show, checked on the header's rows (`TrustDialog.rows`). */
   readonly nativeRows?: (rows: readonly string[]) => boolean;
 };
@@ -84,7 +84,7 @@ export function activeTrustDialogVisible(
     header !== null &&
     spec.descriptionPattern.test(dialog.header.slice(header[0].length).trim()) &&
     dialog.options.every((option) => spec.optionPattern.test(option.label)) &&
-    (dialog.gateFooter === undefined || spec.footers?.includes(dialog.gateFooter) === true) &&
+    (dialog.gateFooter === undefined || dialog.gateFooter === spec.footer) &&
     (spec.nativeRows === undefined || spec.nativeRows(dialog.rows))
   );
 }
