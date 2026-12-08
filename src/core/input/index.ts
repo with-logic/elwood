@@ -79,7 +79,7 @@ async function writePastedPrompt(
         return observe ? observe(data, dispatch) : dispatch();
       };
       const writeEnter = () => write("\r");
-      const rawInputSignal = stageComposer(terminal);
+      const rawInputSignal = stageComposer(terminal, payload);
       const nudgeSignal =
         rawInputSignal && signal
           ? AbortSignal.any([rawInputSignal, signal])
@@ -166,7 +166,7 @@ export async function writeQueuedInput(
     command: async () => {
       await writeWhenSafe(terminal, guard, signal, () => {
         guard?.beforeCommand?.();
-        stageComposer(terminal);
+        stageComposer(terminal, input);
         return terminal.sendInput(input);
       });
       try {

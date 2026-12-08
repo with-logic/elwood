@@ -1,13 +1,12 @@
 /** Typed rejection when a session no longer accepts operations (PRD §5.3/§10). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
+import { agentDisplayName } from "../../core/agent-display-name.ts";
 import { elwoodError, toError } from "../../core/errors.ts";
-
 import { terminalStatuses } from "../../core/status-categories.ts";
 import type { ElwoodSessionStatus } from "../../core/types.ts";
 
 export function notRunningError(agent: ElwoodAgentKind): Error {
-  const title = agent === "claude" ? "Claude" : "Codex";
-  return elwoodError("session_not_running", `${title} session is not running.`);
+  return elwoodError("session_not_running", `${agentDisplayName(agent)} session is not running.`);
 }
 
 /**

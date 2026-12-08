@@ -9,6 +9,7 @@ import type {
   ElwoodDialogEvent,
   ElwoodDialogRequest,
 } from "../../core/dialogs/types.ts";
+import { noteHostAnswerDialogCall } from "../../runtime/session/session-input.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { CodexUpdateAnswers, type StartCodexUpdateAnswer } from "../update/answer.ts";
 import { CodexUpdateDialogs } from "../update/dialogs.ts";
@@ -26,8 +27,10 @@ export class CodexSessionDialogs {
   readonly trust: CodexWorkspaceTrustDialogs;
   readonly update: CodexUpdateDialogs;
   private readonly updateAnswers: CodexUpdateAnswers;
+  private readonly terminal: () => ElwoodTerminal;
 
   constructor(input: CodexSessionDialogsInput) {
+    this.terminal = input.terminal;
     this.trust = new CodexWorkspaceTrustDialogs(input);
     const { observeNotifications } = this.trust;
     this.update = new CodexUpdateDialogs({ ...input, observeNotifications });
@@ -40,8 +43,12 @@ export class CodexSessionDialogs {
     return update ? [...trust, update] : trust;
   }
 
-  /** The listed update request is answered here; any other ID is trust's to answer or refuse. */
+  /**
+   * The listed update request is answered here; any other ID is trust's to answer or refuse.
+   * Every call re-arms the backstop's release, as raw caller input does (C-API-76).
+   */
   answerDialog(requestId: string, choiceId: string, options?: ElwoodDialogAnswerOptions) {
+    noteHostAnswerDialogCall(this.terminal());
     const update = this.update.currentOffer();
     if (update?.request.id === requestId)
       return this.updateAnswers.answer(update, choiceId, options);

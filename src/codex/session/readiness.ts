@@ -8,9 +8,9 @@
  * by default), as a content-free warning (PRD §5.3, §5.7, C-API-28, C-API-75).
  * Its header drawn alone, its boot composer, its resume placeholder and its footer before it
  * shows the requested effort are startup screens Codex draws before that composer, not
- * unrecognized ones (§5.4, C-ATTN-11). A backstop shorter than the wait for the label can
- * fall on that footer: it still warns, but reports no `unrecognized_startup` activity. Its
- * startup denylist holds readiness on its sign-in, update and trust screens (C-ATTN-14).
+ * unrecognized ones (§5.4, C-ATTN-11). A backstop that falls on that footer warns without an
+ * `unrecognized_startup` report, and its release waits it out, as it does Codex's other
+ * startup screens and its startup denylist (C-API-76, C-ATTN-14).
  */
 import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
@@ -19,13 +19,18 @@ import { deadlineClock } from "../../core/timers.ts";
 import type { InitialReadinessWarning } from "../../core/warnings/lifecycle.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
+import { configuredUnlessHidden } from "../../runtime/readiness/configured-composer-seam.ts";
 import { initialDeadlineMs } from "../../runtime/readiness/initial-ready.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { CodexLaunch } from "../pty.ts";
 import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
-import { codexUnconfiguredComposerVisible } from "../update/repaint.ts";
+import { codexResumeLoading } from "../screen/resume.ts";
+import {
+  codexUnconfiguredComposerLateGate,
+  codexUnconfiguredComposerVisible,
+} from "../update/repaint.ts";
 import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
 import { matchesCodexStartupDenylist } from "./startup-denylist.ts";
 import type { CodexEventMap, StartCodexOptions } from "./types.ts";
@@ -145,11 +150,14 @@ export function createCodexReadinessGate(
       warnings.emitWarnings([requested.unconfirmedWarning(codexEffortWaitFromLaunchMs)]),
     onWaitEnded: () => gate.rereadFrame(),
   });
+  // A test can hide Codex's footer everywhere the gate reads it (C-E2E-42).
+  const footer = configuredUnlessHidden(codexReadinessEvidence);
   const gate = createStartupReadinessGate(
     () => {
       startupProfile.end();
       onReady();
-      check.stop();
+      // A release keeps the effort wait: until it ends, the `default` footer holds its Enter.
+      if (!gate.hasReleasedAtBackstop()) check.stop();
     },
     resumed,
     {
@@ -160,16 +168,16 @@ export function createCodexReadinessGate(
       nativeStartupScreen: (frame, cols) =>
         isCodexBootFrame(frame) ||
         codexUnconfiguredComposerVisible(frame, cols) ||
-        codexReadinessEvidence(frame, cols),
+        footer(frame, cols),
       matchesStartupDenylist: matchesCodexStartupDenylist,
       ownStartupHold: (frame, cols) =>
-        codexReadinessEvidence(frame, cols) &&
-        !codexReadinessEvidence(frame, cols, requested.effort()),
+        footer(frame, cols) && !footer(frame, cols, requested.effort()),
+      preInputScreen: (frame) => isCodexBootFrame(frame) || codexResumeLoading.test(frame),
+      lateGate: codexUnconfiguredComposerLateGate,
       warnings,
       events,
     },
   );
-  const { ready } = gate;
   return {
     ...gate,
     observeStartupFrame(rendered: ElwoodTerminal, freshPaint: boolean) {
@@ -177,15 +185,15 @@ export function createCodexReadinessGate(
       return gate.observeStartupFrame(rendered);
     },
     ready: {
-      ...ready,
+      ...gate.ready,
       armDeadline: () => {
         check.arm();
-        ready.armDeadline();
+        gate.ready.armDeadline();
       },
       cancel: () => {
         startupProfile.end();
         check.stop();
-        ready.cancel();
+        gate.ready.cancel();
       },
     },
   };

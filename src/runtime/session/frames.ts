@@ -1,6 +1,6 @@
 /**
- * Session-owned frame and trust-deadline observation, and the block on an unrecognized
- * startup screen (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11, C-PTY-09).
+ * Session-owned frame and trust-deadline observation, an unrecognized startup screen's block
+ * and its backstop release (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11, C-PTY-09, C-API-76).
  */
 import { activityFromAttention, blockingRuleIds } from "../../core/attention.ts";
 import { runEach } from "../../core/contained.ts";
@@ -8,7 +8,6 @@ import {
   observeRenderedReading,
   type RenderedObservers,
   readRenderedFrame,
-  withBlockingRules,
 } from "../../core/rendered-observers.ts";
 import type { RenderedFrame, ScreenFacts } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
@@ -18,7 +17,8 @@ import { repaintGeneration, repaintPending } from "../../terminal/cursor.ts";
 import type { ReadinessGate } from "../readiness/gate.ts";
 import { createAttentionClearance } from "./attention-clearance.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
-import { onCallerInput } from "./session-input.ts";
+import { onCallerInput, onHostAnswerDialogCall } from "./session-input.ts";
+import { observeStartupScreen } from "./startup-screen.ts";
 
 type FrameSession = Pick<
   SessionLifecycle,
@@ -86,29 +86,26 @@ export function createSessionFrameObserver(
       state.blockedPrompt,
       state.inputBlocking,
     );
-    readiness.unrecognizedStartup.classify(rendered.facts, state.inputBlocking, current);
-    const showStartupBlock =
-      readiness.unrecognizedStartup.blocking() && !rendered.facts.blocking_prompt_visible;
-    const reading = attentionClearance(
-      showStartupBlock
-        ? withBlockingRules(
-            rendered,
-            readiness.unrecognizedStartup.framePending()
-              ? ruleIds
-              : [`${observers.agent}-unrecognized-startup`],
-          )
-        : rendered,
-      current.text,
+    const startup = observeStartupScreen(
+      readiness,
+      observers.agent,
+      rendered,
       state.inputBlocking,
+      current,
+      ruleIds,
     );
-    const released = active.automationInputBlocking && !state.inputBlocking;
+    const reading = attentionClearance(startup.reading, current.text, {
+      automationInputBlocking: state.inputBlocking,
+      releasedOnThisFrame: startup.releasedOnThisFrame,
+    });
+    const automationReleased = active.automationInputBlocking && !state.inputBlocking;
     active.automationInputBlocking = state.inputBlocking;
     active.inputBlocking =
       reading.facts.blocking_prompt_visible ||
       (active.inputBlocking && !reading.facts.working_visible && !reading.facts.composer_visible);
     const currentRuleIds = blockingRuleIds(reading);
     if (currentRuleIds.length > 0 || !active.inputBlocking) ruleIds = currentRuleIds;
-    if (released && active.status === "blocked") pendingAutomationClearance = true;
+    if (automationReleased && active.status === "blocked") pendingAutomationClearance = true;
     // Settle automation against this frame before evidence/readiness releases input.
     state.observeClearance?.(current.text);
     // Publish this frame's hold before evidence listeners can submit readiness.
@@ -143,9 +140,10 @@ export function createSessionFrameObserver(
       reportFailure();
     }
   };
-  // At the deadline, or when an adapter's evidence changes with time (Codex's effort wait), an
-  // idle CLI does not repaint, so its current frame is classified again.
-  readiness.setDeadlineListener((settled) => {
+  // An idle CLI does not repaint, so its current frame is classified again whenever a timer
+  // changes what it can show: the deadline, an adapter's evidence that changes with time
+  // (Codex's effort wait), the backstop's release arming, the late gate, a caller key's re-arm.
+  readiness.setFrameRejudgeListener((settled) => {
     if (frame !== undefined && settled !== undefined) frame = { ...frame, ...settled };
     refresh();
   });
@@ -172,9 +170,8 @@ export function createSessionFrameObserver(
 }
 
 /**
- * Cancel automation synchronously before signaling or disposing its PTY, and hand the
- * startup prompt on screen to the caller as soon as raw caller input reaches the
- * session's terminal.
+ * Cancel automation synchronously before signaling or disposing its PTY, and hand the startup
+ * prompt on screen to the caller as soon as raw caller input reaches the session's terminal.
  */
 export function bindStartupLifetime(
   session: Pick<SessionLifecycle, "closing" | "bindInitialReadinessHold" | "terminal">,
@@ -184,7 +181,11 @@ export function bindStartupLifetime(
   // Bound synchronously after the terminal attaches, before PTY output can arrive.
   readiness.bindTerminal(session.terminal);
   session.bindInitialReadinessHold(readiness);
-  const stopCallerInput = onCallerInput(session.terminal, () => trust.callerInput());
+  const stopCallerInput = onCallerInput(session.terminal, () => {
+    trust.callerInput();
+    readiness.callerInput();
+  });
+  onHostAnswerDialogCall(session.terminal, readiness.callerInput);
   session.closing.signal.addEventListener(
     "abort",
     () => {

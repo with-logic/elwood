@@ -25,12 +25,12 @@ test("C-ATTN-14 a listed screen holds readiness, not writes, until a configured 
   const { gate } = gateWith(onReady);
   // A write on the configured composer (Claude's `/login`) releases the one-shot write hold.
   gate.observeReadinessFrame(idle, false, "configured composer");
-  expect(gate.holdsWrites()).toBe(false);
+  expect(gate.holdsWrites(false)).toBe(false);
   gate.observeReadinessFrame(idle, false, "listed screen");
   gate.ready.mark();
   expect(onReady).not.toHaveBeenCalled();
   expect(gate.holdsReadiness()).toBe(true);
-  expect(gate.holdsWrites()).toBe(false);
+  expect(gate.holdsWrites(false)).toBe(false);
   gate.observeReadinessFrame(idle, false, "unconfigured composer");
   expect(onReady).not.toHaveBeenCalled();
   // Its footer alone, with no composer drawn, is no configured composer.

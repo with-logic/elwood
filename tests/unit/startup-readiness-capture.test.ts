@@ -20,6 +20,8 @@ test("C-ATTN-06 stop capturing startup screens after cancellation", async () => 
     configured: () => false,
     nativeStartupScreen: () => false,
     matchesStartupDenylist: () => false,
+    ownStartupHold: () => false,
+    preInputScreen: () => false,
     warnings: { emitWarnings: () => {} },
     events: { emit: () => {} },
   });
@@ -46,6 +48,8 @@ test("C-ATTN-11 a frame the deadline re-reads after more output arrived is not u
     configured: () => false,
     nativeStartupScreen: () => false,
     matchesStartupDenylist: () => false,
+    ownStartupHold: () => false,
+    preInputScreen: () => false,
     warnings: { emitWarnings: () => {} },
     events: { emit },
   });
@@ -77,6 +81,8 @@ test("C-API-28 a re-read hands the frame listener the terminal's current settled
     configured: () => false,
     nativeStartupScreen: () => false,
     matchesStartupDenylist: () => false,
+    ownStartupHold: () => false,
+    preInputScreen: () => false,
     warnings: { emitWarnings: () => {} },
     events: { emit: () => {} },
   });
@@ -84,7 +90,7 @@ test("C-API-28 a re-read hands the frame listener the terminal's current settled
   try {
     await terminal.writeOutput("Footer screen");
     readiness.observeStartupFrame(terminal);
-    readiness.setDeadlineListener(listener);
+    readiness.setFrameRejudgeListener(listener);
     readiness.rereadFrame();
     expect(listener).toHaveBeenCalledWith({
       text: expect.stringContaining("Footer screen"),

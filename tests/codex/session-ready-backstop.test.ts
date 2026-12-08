@@ -1,43 +1,17 @@
-/** Codex backstop warns without releasing input; ordinary readiness does not warn (C-API-28). */
-import { afterEach, expect, test, vi } from "vitest";
-import {
-  type CodexSessionApi,
-  type ElwoodActivityEvent,
-  type ElwoodSessionStatus,
-  type ElwoodWarningEvent,
-  startCodex,
-} from "../../src/index.ts";
+/**
+ * Codex's backstop warns and releases held input onto an unrecognized screen; ordinary
+ * readiness does not warn (C-API-28, C-API-76).
+ */
+import { expect, test, vi } from "vitest";
+import type { CodexSessionApi } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { boot, start as startSession } from "./backstop-harness.ts";
+import { ptys } from "./helpers.ts";
 
-const sessions: CodexSessionApi[] = [];
-afterEach(async () => {
-  vi.useRealTimers();
-  await Promise.all(sessions.splice(0).map((session) => session.teardown()));
-  resetFakes();
-});
-
-/** Codex 0.164's boot composer: painted before the session is configured, without the footer. */
-const boot = capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd();
 /** Screen text the content-free warning must never carry. */
 const sentinel = "elwood-backstop-sentinel";
-
-async function start() {
-  installFakes();
-  const session = await startCodex({ cwd: tempDir() });
-  sessions.push(session);
-  const warnings: ElwoodWarningEvent[] = [];
-  const statuses: ElwoodSessionStatus[] = [];
-  const activities: ElwoodActivityEvent[] = [];
-  session.on("warning", (warning) => warnings.push(warning));
-  session.on("status", ({ status }) => statuses.push(status));
-  session.on("activity", (event) => activities.push(event));
-  // The startup warning gate opens on a real timer before this test takes over the clock.
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  vi.useFakeTimers();
-  return { session, warnings, statuses, activities };
-}
+const start = () => startSession({ readinessBackstopMs: 60_000 });
 
 /** Render the frame so its readiness timer is armed before fake time advances. */
 async function settleFrame(session: CodexSessionApi): Promise<void> {
@@ -49,17 +23,22 @@ async function settleFrame(session: CodexSessionApi): Promise<void> {
 test.each([
   "sendMessage",
   "sendPrompt",
-] as const)("C-API-28 Codex backstop warns once while %s remains held", async (method) => {
+] as const)("C-API-28 C-API-76 Codex backstop warns once and sends %s held on its boot composer", async (method) => {
   const { session, warnings, statuses, activities } = await start();
   ptys[0]!.emitData(codexTty(boot.replace("loading", `loading ${sentinel}`)));
   await settleFrame(session);
+  const sent = session[method]("message behind unknown startup");
+  void sent.catch(() => {});
   await vi.advanceTimersByTimeAsync(59_900);
   expect(statuses).toEqual([]);
   expect(warnings).toEqual([]);
+  expect(ptys[0]!.writes).toEqual([]);
   expect(activities.some((event) => event.kind === "unrecognized_startup")).toBe(false);
   await vi.advanceTimersByTimeAsync(200); // the backstop runs from the first rendered frame
-  expect(statuses).toEqual([]);
-  expect(ptys[0]!.writes).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1_000); // the Enter follows the paste on a timer
+  await sent;
+  expect(statuses).toEqual(["ready", "running"]);
+  expect(ptys[0]!.writes).toEqual(["\u001b[200~message behind unknown startup\u001b[201~", "\r"]);
   expect(warnings).toEqual([
     {
       elwoodSessionId: session.elwoodSessionId,
@@ -68,12 +47,10 @@ test.each([
       code: "initial_ready_backstop",
       severity: "warning",
       message:
-        "No configured Codex composer was recognized within 60 seconds of the first frame; readiness and queued input remain held.",
+        "No configured Codex composer was recognized within 60 seconds of the first frame. Once Elwood sees the CLI start, held input goes to the first screen without a hold; if it never sees the CLI start, the input stays held. It never goes to a startup-denylist screen. After your last sendKeys or answerDialog, it waits one full backstop before it goes.",
       raw: "initial_ready_backstop",
     },
   ]);
-  const sent = session[method]("message behind unknown startup");
-  void sent.catch(() => {});
   expect(session.terminal.snapshot().text).toContain(sentinel);
   expect(JSON.stringify(warnings)).not.toContain(sentinel);
   const unrecognized = () => activities.filter((event) => event.kind === "unrecognized_startup");
@@ -87,19 +64,10 @@ test.each([
       text: expect.stringContaining(sentinel),
     },
   ]);
-  const lateEvents: ElwoodActivityEvent[] = [];
-  session.on("activity", (event) => lateEvents.push(event));
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(lateEvents.some((event) => event.kind === "unrecognized_startup")).toBe(false);
   expect(warnings).toHaveLength(1);
   expect(unrecognized()).toHaveLength(1);
-  expect(ptys[0]!.writes).toEqual([]);
-  ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
-  await settleFrame(session);
-  await vi.advanceTimersByTimeAsync(500);
-  await sent;
-  expect(statuses[0]).toBe("ready");
-  expect(ptys[0]!.writes.join("")).toContain("message behind unknown startup");
+  expect(ptys[0]!.writes).toEqual(["\u001b[200~message behind unknown startup\u001b[201~", "\r"]);
 });
 
 test.each([

@@ -6,6 +6,7 @@
 import { expect, test } from "vitest";
 import { matchesClaudeStartupDenylist } from "../../src/claude/session/startup-denylist.ts";
 import { matchesCodexStartupDenylist } from "../../src/codex/session/startup-denylist.ts";
+import { stagedEcho, withoutStagedEcho } from "../../src/runtime/readiness/startup-denylist.ts";
 import { captures142 } from "../fixtures/codex-cursor-142.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 
@@ -105,3 +106,22 @@ function wrap(frame: string, cols: number): string {
     .flatMap((row) => row.match(new RegExp(`(?:^|\\S).{0,${cols - 1}}(?=\\s|$)`, "g")) ?? [""])
     .join("\n");
 }
+
+test.each([
+  ["its echo before the cursor", "a screen\n› Update now the", "", "Update now the", false],
+  [
+    "its echo wrapped onto the cursor row",
+    "› Update now\n  the README",
+    "",
+    "Update now the README",
+    false,
+  ],
+  ["a listed screen above its echo", "[ Update now ]\n› Update now", "", "Update now", true],
+  ["an echo out of view", "[ Update now ]\n› Update now the", "", "Update now the README", true],
+  ["text that only ends with it", "› yesUpdate now", "", "Update now", true],
+  ["an image's empty staged text", "[ Update now ]\n› ", "", "", true],
+  ["a cursor before the phrase", "› ", "1. Sign in with ChatGPT", "Sign in with ChatGPT", true],
+] as const)("C-API-76 the denylist read without Elwood's staged echo: %s", (_, before, after, staged, listed) => {
+  const frame = withoutStagedEcho(before, after, stagedEcho(staged)) ?? `${before}${after}`;
+  expect(matchesCodexStartupDenylist(frame)).toBe(listed);
+});

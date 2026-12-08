@@ -7,19 +7,26 @@
  * dialog clears to a positive idle composer, or once a configured composer follows a listed
  * screen Elwood does not recognize as a dialog — and marks resume-composer readiness. Before the
  * first readiness it also holds physical writes until a configured composer is seen; the first
- * readiness, from a hook or otherwise, ends that hold too. No readiness source judges a frame
- * that received PTY output can still replace (`render-wait.ts`). From the deadline until that
- * readiness it classifies unrecognized startup screens (§5.4, C-ATTN-11). Implements PRD §5.3
- * (C-API-28, C-API-75).
+ * readiness, from a hook or otherwise, ends that hold too, as does the backstop's release onto
+ * the first screen without a hold. No readiness source judges a frame that received PTY output
+ * can still replace (`render-wait.ts`). From the deadline until that readiness it classifies
+ * unrecognized startup screens (§5.4, C-ATTN-11). Implements PRD §5.3 (C-API-28, C-API-75,
+ * C-API-76).
  */
 
 import { runContained } from "../../core/contained.ts";
-import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
-import type { ComposerReadyFacts } from "../readiness/initial-ready.ts";
 import {
-  type ConfiguredComposerEvidence,
+  type BackstopRelease,
+  type BackstopReleaseEvidence,
+  createBackstopRelease,
+} from "../readiness/backstop-release.ts";
+import { createFrameHold, noStartupDenylist } from "../readiness/frame-hold.ts";
+import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
+import {
+  defaultReadinessBackstopMs,
+  type InputTargetEvidence,
   initialReady,
-  markReadyOnResumeComposer,
+  markReadyOnResumeInputTarget,
 } from "../readiness/initial-ready.ts";
 import {
   createUnrecognizedStartupWatch,
@@ -34,41 +41,24 @@ import { createDeferredBackstop, createRenderWait, type DeferredBackstop } from 
  * composer: for Codex, its status footer, with the requested effort's label once Codex applied
  * one (§5.3). The initial deadline then marks only onto such a frame, and the resume composer
  * marks on nothing else. Without `adapter`, a resume waits for a hook or the deadline, every
- * write before readiness waits for a hook (C-API-28), and no screen holds as a startup-denylist
- * screen. The latest frame is checked only when readiness or a held write asks, once the PTY
- * output received so far has rendered: until then it can still be replaced.
- * `adapter.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop` learns whether a
- * recognized dialog or startup automation holds readiness then.
+ * write before readiness waits for a hook (C-API-28), no screen holds as a startup-denylist
+ * screen and nothing is released at the backstop. The latest frame is checked only when
+ * readiness or a held write asks, once the PTY output received so far has rendered: until then
+ * it can still be replaced. `adapter.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop`
+ * learns whether a recognized dialog or startup automation holds readiness then. From then on
+ * the first frame without a hold is the input target too (C-API-76).
  */
 export function createReadinessGate(
   onReady: () => void,
   resumed: boolean,
-  adapter?: StartupScreenEvidence & {
-    /** The frame contains a startup-denylist phrase (C-ATTN-14), quoted in a transcript too. */
-    readonly matchesStartupDenylist: (frame: string) => boolean;
-    readonly backstopMs?: number;
-    readonly onBackstop: (recognizedHold: boolean) => void;
-  },
+  adapter?: StartupScreenEvidence &
+    BackstopReleaseEvidence & {
+      readonly backstopMs?: number;
+      readonly onBackstop: (recognizedHold: boolean) => void;
+    },
 ): ReadinessGate {
-  // A recognized dialog, startup automation or an unrecognized startup screen's block (C-ATTN-11);
-  // it holds writes too.
-  let blockingHeld = false;
-  // A listed screen Elwood does not recognize as a dialog, or answer itself, holds readiness, not
-  // writes, until a configured composer follows it (C-ATTN-14); a recognized one holds as that
-  // dialog or automation does. No listed screen draws a configured composer, so a transcript
-  // quoting an entry above one holds nothing.
-  let denylistHeld = false;
-  // The frame observer reads each frame twice before readiness, so the second read reuses the
-  // first match. It is this session's own, and lets go of its frame once readiness fires.
-  let matched: { readonly frame: string; readonly listed: boolean } | undefined;
-  const matchesDenylist = (frame: string, match: (frame: string) => boolean) => {
-    if (matched?.frame !== frame) matched = { frame, listed: match(frame) };
-    return matched.listed;
-  };
-  // `mark()` is idempotent; this only stops the per-frame startup checks after readiness. It
-  // latches after `onReady`, so a throwing listener retries (C-API-28).
-  let readyFired = false;
-  const readinessHeld = () => blockingHeld || denylistHeld;
+  const hold = createFrameHold(adapter ?? noStartupDenylist);
+  const { denylist } = hold;
   let watch: UnrecognizedStartupWatch | undefined;
   let backstopHold: (() => boolean) | undefined;
   let backstop: DeferredBackstop | undefined;
@@ -76,106 +66,135 @@ export function createReadinessGate(
   // and a deferred backstop judges. This runs in a microtask, so nothing may escape it; a
   // throwing ready listener leaves, as at the deadline, a later hook or timer to retry.
   const render = createRenderWait(() => {
-    runContained(() => ready.retryWhenReleased(readinessHeld()));
+    runContained(() => ready.retryWhenReleased(hold.held()));
     backstop?.settle();
   });
-  let latest: { facts: ComposerReadyFacts; frame: string; cols: number | undefined } | undefined;
-  const observeFrameHold = (
-    facts: ComposerReadyFacts,
-    automationInputBlocking: boolean,
-    frame: string,
-    cols?: number,
-  ) => {
-    if (adapter && !readyFired) {
-      // After the deadline the unrecognized-startup block reaches this frame as a blocking prompt
-      // too, but it is Elwood's own hold: a recognized dialog has already ended it (C-ATTN-11).
-      const recognized =
-        automationInputBlocking || (facts.blocking_prompt_visible && watch?.blocking() !== true);
-      const listed =
-        !(denylistHeld || recognized) && matchesDenylist(frame, adapter.matchesStartupDenylist);
-      denylistHeld =
-        (denylistHeld || listed) && !(facts.composer_visible && adapter.configured(frame, cols));
-    }
-    // A dialog's deferred mark waits for idle; ordinary cold-start work still
-    // retains the existing hook/deadline path instead of waiting on itself.
-    blockingHeld =
-      facts.blocking_prompt_visible ||
-      automationInputBlocking ||
-      (blockingHeld && (facts.working_visible === true || !facts.composer_visible));
-    latest = { facts, frame, cols };
-  };
+  // `mark()` is idempotent; this only stops the resume mark and the backstop after readiness.
+  // It latches after `onReady`, so a throwing listener retries (C-API-28).
+  let readyFired = false;
+  const observeFrameHold: ReadinessGate["observeFrameHold"] = (
+    facts,
+    automationInputBlocking,
+    frame,
+    cols,
+  ) => hold.observe(facts, automationInputBlocking, frame, cols, watch?.blocking() === true);
   // Claude verifies an idle composer. Codex can verify its configured composer
   // during background work such as an MCP server retry.
-  let evidence: ConfiguredComposerEvidence | undefined;
-  let deadlineListener: ((current?: SettledFrame) => void) | undefined;
+  let evidence: InputTargetEvidence | undefined;
+  let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
+  let release: BackstopRelease | undefined;
+  // An idle CLI does not repaint, so its current frame is judged for the release. The judge can
+  // run inside a frame's own observation, so the re-read waits for it to end; a throwing
+  // listener cannot escape the microtask, as at the deadline.
+  const rejudge = () => queueMicrotask(() => runContained(() => rejudgeListener?.()));
   if (adapter) {
     const startup = createUnrecognizedStartupWatch(adapter);
     watch = startup;
-    const shown = () =>
-      !render.rendering() &&
-      latest?.facts.composer_visible === true &&
-      !latest.facts.blocking_prompt_visible &&
-      adapter.configured(latest.frame, latest.cols);
-    backstop = createDeferredBackstop(render, () => {
+    const backstopRelease = createBackstopRelease(
+      { ...adapter, matchesStartupDenylist: denylist.matches },
+      {
+        backstopMs: adapter.backstopMs ?? defaultReadinessBackstopMs,
+        onRejudge: rejudge,
+        paintedAfterHandoff: render.paintedAfterHandoff,
+        withoutStagedEcho: render.withoutStagedEcho,
+        forgetStagedEcho: render.forgetStagedEcho,
+      },
+    );
+    release = backstopRelease;
+    // The input target: the configured composer, or from the release a frame with no hold.
+    const inputTargetShown = () => {
+      const latest = hold.latest();
+      return (
+        !render.rendering() &&
+        latest !== undefined &&
+        !latest.facts.blocking_prompt_visible &&
+        (backstopRelease.released()
+          ? !backstopRelease.holdsInput()
+          : latest.facts.composer_visible && adapter.configured(latest.frame, latest.cols))
+      );
+    };
+    const deferred = createDeferredBackstop(render, () => {
       // During an open synchronized update no composer is shown, so it reports.
-      if (readyFired || shown()) return;
-      backstopHold = () => !shown();
-      // An unrecognized startup screen's block holds readiness, but it is no recognized
-      // dialog, including on a blank, incomplete or native startup frame inside it.
-      adapter.onBackstop(blockingHeld && !startup.blocking());
+      if (readyFired || inputTargetShown()) return;
+      backstopHold = () => !inputTargetShown();
+      backstopRelease.arm();
+      try {
+        // An unrecognized startup screen's block holds readiness, but it is no recognized
+        // dialog, including on a blank, incomplete or native startup frame inside it.
+        adapter.onBackstop(hold.blocking() && !startup.blocking());
+      } finally {
+        rejudge();
+      }
     });
+    backstop = deferred;
     evidence = {
-      shown,
+      shown: inputTargetShown,
       ...(adapter.backstopMs === undefined ? {} : { backstopMs: adapter.backstopMs }),
-      onBackstop: backstop.fall,
+      onBackstop: deferred.fall,
       onDeadline: () => {
         startup.deadlinePassed();
-        deadlineListener?.();
+        rejudgeListener?.();
       },
     };
   }
-  const configured = evidence?.shown ?? (() => false);
+  const inputTarget = evidence?.shown ?? (() => false);
   const ready = initialReady(
     () => {
       backstopHold = undefined;
-      matched = undefined;
+      denylist.end();
       watch?.end();
       onReady();
       readyFired = true;
+      release?.readied();
     },
     undefined,
     // A mark waits for received PTY output to render, so the frame replacing the last one
     // is classified first; that frame retries it (C-API-28).
-    () => readinessHeld() || render.rendering(),
+    () => hold.held() || render.rendering(),
     evidence,
   );
-  let configuredComposerSeen = false;
-  const sawConfiguredComposer = () => {
-    if (!configuredComposerSeen) configuredComposerSeen = configured();
-    return configuredComposerSeen;
+  let inputTargetSeen = false;
+  const sawInputTarget = () => {
+    if (!inputTargetSeen) inputTargetSeen = inputTarget();
+    return inputTargetSeen;
   };
   return {
     ready: {
       ...ready,
       cancel: () => {
         backstop?.cancel();
+        release?.cancel();
         ready.cancel();
       },
     },
     bindTerminal: render.bind,
-    holdsReadiness: () => readinessHeld() || backstopHold?.() === true,
-    holdsWrites: () => blockingHeld || !sawConfiguredComposer(),
+    holdsReadiness: () => hold.held() || backstopHold?.() === true,
+    holdsWrites: (everReady) =>
+      (!everReady && (hold.blocking() || !sawInputTarget())) || release?.holdsInput() === true,
+    statusCause: (kind) => release?.statusCause(kind),
     observeFrameHold,
+    callerInput: () => release?.callerInput(),
+    releaseAtBackstop: (facts, automationInputBlocking, frame) => {
+      if (render.rendering() || release?.judge(facts, automationInputBlocking, frame) !== true)
+        return false;
+      // The released frame ends an unrecognized startup screen's block (C-API-76), and a listed
+      // screen's hold: the release never falls on a frame that shows one.
+      watch?.end();
+      denylist.end();
+      return true;
+    },
+    listedBlockAfterRelease: () => release?.blocked() === true,
+    hasReleasedAtBackstop: () => release?.released() === true,
     observeReadinessFrame: (facts, automationInputBlocking, frame, cols) => {
       observeFrameHold(facts, automationInputBlocking, frame, cols);
       if (!readyFired)
-        markReadyOnResumeComposer(ready, resumed, facts, configured, readinessHeld());
-      ready.retryWhenReleased(readinessHeld());
+        markReadyOnResumeInputTarget(ready, resumed, facts, inputTarget, hold.held());
+      ready.retryWhenReleased(hold.held());
       backstop?.settle();
     },
     unrecognizedStartup: watch ?? noUnrecognizedStartup,
-    setDeadlineListener: (listener) => {
-      deadlineListener = listener;
+    setFrameRejudgeListener: (listener) => {
+      rejudgeListener = listener;
     },
   };
 }

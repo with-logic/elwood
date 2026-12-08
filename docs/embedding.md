@@ -225,11 +225,25 @@ attention, and an `unrecognized_startup` activity labelled `initial_ready_deadli
 carries the screen's bounded text. Answer it with `sendKeys`, or stop the session;
 queued input is released once a verified composer follows. A screen where a key is a
 choice, such as Claude's MCP server checklist or Codex's sign-in screen, holds queued
-input until the CLI's configured composer follows it (the startup denylist, PRD §5.4,
-C-ATTN-14). On Claude and Codex,
+input until the CLI's configured composer follows it or, from the backstop, while it is
+on screen (the startup denylist, PRD §5.4, C-ATTN-14). On Claude and Codex,
 `initial_ready_backstop` warns that startup evidence is still missing 60 seconds after
-the first frame, or after the start's or resume's `readinessBackstopMs` (C-API-75):
-readiness and queued text remain held. If no recognized dialog or other recognized
+the first frame, or after the start's or resume's `readinessBackstopMs` (C-API-75).
+From then on queued text goes to the first screen without a hold that the CLI drew after
+its launch shell handed off to it: a question your login shell's startup files ask on the
+terminal, before the CLI starts, never receives it. A launch shell that cannot write its
+handoff marker turns off only this release: queued text still goes once Elwood recognizes
+the CLI's configured composer or a readiness hook fires, as without a backstop (C-PTY-10).
+A screen on the startup denylist keeps it held while
+it is up: Claude's text-style picker,
+terminal-setup offer, trust question, MCP server prompt or checklist, API key question
+and login method choice, and Codex's sign-in screens, update offer and trust prompt.
+Answer it with `sendKeys`, or with `answerDialog` when Elwood recognizes it as a dialog.
+When `autotrust` is enabled, Elwood answers trust prompts it can read automatically. Any
+other screen Elwood does not recognize receives it, Claude's first-launch `Security
+notes:` included, so answer first-launch screens before the backstop, or with
+`sendKeys` or `answerDialog`, which move the release to a full backstop after your last
+call (C-API-76). If no recognized dialog or other recognized
 startup hold, such as trust automation or Codex's repaint after an update skip, is
 active, the matching `unrecognized_startup` activity carries bounded live screen text
 for display. Elwood replaces `sk-` API-key-shaped tokens in either text, including a key

@@ -2,58 +2,17 @@
  * A Codex startup screen Elwood does not recognize blocks the session from the readiness
  * deadline, with its screen text, until a verified composer (PRD §5.4, C-ATTN-11).
  */
-import { afterEach, expect, test, vi } from "vitest";
-import {
-  type CodexSessionApi,
-  type ElwoodActivityEvent,
-  type ElwoodSessionStatus,
-  startCodex,
-} from "../../src/index.ts";
+import { expect, test, vi } from "vitest";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { boot as bootComposer, signIn, start as startSession } from "./backstop-harness.ts";
+import { ptys } from "./helpers.ts";
 
-const sessions: CodexSessionApi[] = [];
-afterEach(async () => {
-  vi.useRealTimers();
-  await Promise.all(sessions.splice(0).map((session) => session.teardown()));
-  resetFakes();
-});
-
-/** Codex 0.171.0's sign-in screen, for a Codex home with no login. Its logo is animated. */
-const signIn = capturedFrame("codex-0.171.0/startup/sign-in").trimEnd();
 const signInRedrawn = signIn.replace("Welcome to Codex", "Welcome  to Codex");
-const bootComposer = capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd();
 /** Codex 0.172.0's header over its logo, drawn before its boot composer. */
 const bootHeaderFrame = capturedFrame("codex-0.172.0/update/start-boot-partial").trimEnd();
 const working = "• Working (3s • esc to interrupt)\n› ";
-
-async function start() {
-  installFakes();
-  const session = await startCodex({ cwd: tempDir() });
-  sessions.push(session);
-  const statuses: ElwoodSessionStatus[] = [];
-  const activities: ElwoodActivityEvent[] = [];
-  session.on("status", ({ status }) => statuses.push(status));
-  session.on("activity", (event) => activities.push(event));
-  // The startup warning gate opens on a real timer before this test takes over the clock.
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  vi.useFakeTimers();
-  const paint = async (frame: string) => {
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${frame}`);
-    const settled = session.terminal.settled();
-    await vi.advanceTimersByTimeAsync(0);
-    await settled;
-  };
-  /** Attention labels and screen reports, in order. */
-  const reports = () =>
-    activities.flatMap((event) =>
-      event.kind === "attention" || event.kind === "unrecognized_startup"
-        ? [`${event.kind} ${event.label}`]
-        : [],
-    );
-  return { session, statuses, activities, paint, reports };
-}
+const start = () => startSession({ readinessBackstopMs: 60_000 });
 
 test("C-ATTN-11 Codex's sign-in screen blocks at the readiness deadline until a verified composer", async () => {
   const { session, statuses, activities, paint, reports } = await start();

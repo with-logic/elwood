@@ -1,6 +1,8 @@
 /**
  * A resumed Claude session that opens on a screen Elwood does not recognize blocks from the
- * readiness deadline and releases queued input on a verified composer (PRD §5.4, C-ATTN-11).
+ * readiness deadline and releases queued input on a verified composer (PRD §5.4, C-ATTN-11), or
+ * from the backstop onto that screen (C-API-76). A transcript that quotes a startup-denylist
+ * phrase holds the release, as the denylist reads the frame's text (C-ATTN-14).
  */
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -25,7 +27,8 @@ const textStylePicker = capturedFrame("claude-2.1.332/startup/theme-picker").tri
 
 const paint = (session: ClaudeSessionApi, frame: string) => paintSettled(ptys[1]!, session, frame);
 
-test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until a verified composer", async () => {
+/** A resumed session on the fake PTY's second process, with its clock faked. */
+async function resumed(options: { readonly readinessBackstopMs?: number } = {}) {
   installFakes();
   const cwd = tempDir();
   const original = await startClaude({ cwd });
@@ -37,13 +40,22 @@ test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until 
     model: "fixture",
   });
   await original.stop();
-  const session = await resumeClaude({ cwd, elwoodSessionId: original.elwoodSessionId });
+  const session = await resumeClaude({
+    cwd,
+    elwoodSessionId: original.elwoodSessionId,
+    ...options,
+  });
   sessions.push(session);
   const activities: ElwoodActivityEvent[] = [];
   session.on("activity", (event) => activities.push(event));
   // The startup warning gate opens on a real timer before this test takes over the clock.
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   vi.useFakeTimers();
+  return { session, activities };
+}
+
+test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until a verified composer", async () => {
+  const { session, activities } = await resumed();
   const sent = session.sendMessage("held behind the screen");
   void sent.catch(() => {});
   await paint(session, tty(textStylePicker));
@@ -65,4 +77,32 @@ test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until 
   expect(session.status).not.toBe("blocked");
   expect(ptys[1]!.writes.join("")).toContain("held behind the screen");
   await sent;
+});
+
+test("C-API-76 C-ATTN-14 a resumed Claude transcript quoting listed phrases above a prompt Elwood does not recognize holds the release", async () => {
+  const { session, activities } = await resumed({ readinessBackstopMs: 20_000 });
+  const sent = session.sendMessage("held on a resumed screen");
+  sent.catch(() => {});
+  await paint(session, tty("⏺ Pick Yes, I trust this folder when asked.\n\n > "));
+  await vi.advanceTimersByTimeAsync(21_000);
+  // The denylist reads the frame's text, so a quoted phrase is held like the screen itself; the
+  // backstop reports it, and a person or a configured composer moves it on.
+  const labels = activities.filter(({ kind }) => kind === "unrecognized_startup");
+  expect(labels.map((event) => (event.kind === "unrecognized_startup" ? event.label : ""))).toEqual(
+    ["initial_ready_deadline", "initial_ready_backstop"],
+  );
+  expect(session.status).toBe("blocked");
+  expect(ptys[1]!.writes).toEqual([]);
+});
+
+test("C-API-76 a resumed Claude session sends held input at the backstop onto a screen it does not recognize", async () => {
+  const { session } = await resumed({ readinessBackstopMs: 20_000 });
+  const sent = session.sendMessage("sent on a resumed screen");
+  await paint(session, tty("⏺ Picked up where we left off.\n\n > "));
+  await vi.advanceTimersByTimeAsync(19_000);
+  expect(ptys[1]!.writes).toEqual([]);
+  await vi.advanceTimersByTimeAsync(2_000);
+  await sent;
+  expect(ptys[1]!.writes).toEqual(["\u001b[200~sent on a resumed screen\u001b[201~", "\r"]);
+  expect(session.status).not.toBe("blocked");
 });

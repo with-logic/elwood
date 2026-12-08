@@ -57,12 +57,12 @@ test("C-API-28 the backstop does not re-hold writes once a configured composer w
   });
   const idle = { composer_visible: true, blocking_prompt_visible: false };
   gate.observeReadinessFrame(idle, false, "configured composer");
-  expect(gate.holdsWrites()).toBe(false);
+  expect(gate.holdsWrites(false)).toBe(false);
   // The write's own draft is no configured composer, so the deadline cannot mark onto it.
   gate.observeReadinessFrame(idle, false, "draft");
   gate.ready.armDeadline();
   vi.advanceTimersByTime(60_000);
   expect(gate.holdsReadiness()).toBe(true);
-  expect(gate.holdsWrites()).toBe(false);
+  expect(gate.holdsWrites(false)).toBe(false);
   gate.ready.cancel();
 });

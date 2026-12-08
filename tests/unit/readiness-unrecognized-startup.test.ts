@@ -17,7 +17,7 @@ function gate(onBackstop = vi.fn()) {
     onBackstop,
   });
   const reread = vi.fn();
-  subject.setDeadlineListener(reread);
+  subject.setFrameRejudgeListener(reread);
   return { subject, ready, reread, onBackstop };
 }
 
@@ -59,7 +59,7 @@ test("C-ATTN-11 readiness after the deadline ends unrecognized startup screens",
 test("C-ATTN-11 a throwing re-read is contained and the backstop still runs", () => {
   vi.useFakeTimers();
   const { subject, onBackstop } = gate();
-  subject.setDeadlineListener(() => {
+  subject.setFrameRejudgeListener(() => {
     throw new Error("re-read failed");
   });
   subject.observeReadinessFrame(idle, false, screen.text);
@@ -107,7 +107,7 @@ test("C-ATTN-11 a gate without adapter evidence classifies no frame and never re
   vi.useFakeTimers();
   const subject = createReadinessGate(() => {}, false);
   const reread = vi.fn();
-  subject.setDeadlineListener(reread);
+  subject.setFrameRejudgeListener(reread);
   subject.ready.armDeadline();
   vi.advanceTimersByTime(60_000);
   expect(reread).not.toHaveBeenCalled();

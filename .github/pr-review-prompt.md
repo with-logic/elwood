@@ -660,7 +660,11 @@ file is safe just because it is in Git.
 - A recorded token or socket path is not trustworthy. Tokens/socket files are
   regenerated; socket home identity includes stateDir, adapter, and session ID.
 - Permission and trust prompts must block or follow explicit policy as specified.
-  A readiness heuristic must never answer an unknown dialog as ordinary input.
+  Before the readiness backstop, a readiness heuristic must never answer an unknown
+  dialog as ordinary input. From the backstop, held input goes to a screen that shows
+  no hold, recognized or not, by the owners' decision (PRD §5.3, §5.4, C-API-76); a
+  screen where a key picks an option with effects outside the session joins the
+  startup denylist only with a captured real screen as evidence.
 - Apply restrictions on every adapter, input path, and override path. A shared
   default cannot bypass adapter-specific sandbox or tool policy.
 - Resume preserves recorded launch posture unless the caller explicitly overrides

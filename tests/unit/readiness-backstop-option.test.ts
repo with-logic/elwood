@@ -87,7 +87,7 @@ function countProbes() {
 
 for (const { agent, name, harness, start, facade, resume, frame } of adapters) {
   const message = (seconds: number) =>
-    `No configured ${name} composer was recognized within ${seconds} seconds of the first frame; readiness and queued input remain held.`;
+    `No configured ${name} composer was recognized within ${seconds} seconds of the first frame. Once Elwood sees the CLI start, held input goes to the first screen without a hold; if it never sees the CLI start, the input stays held. It never goes to a startup-denylist screen. After your last sendKeys or answerDialog, it waits one full backstop before it goes.`;
 
   /** Paint the adapter's startup frame and return its backstop warnings so far. */
   const observeBackstop = async (session: ElwoodAgentSession) => {
