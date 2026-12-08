@@ -1022,10 +1022,11 @@ Elwood marks the moment the CLI, not the user's startup files, owns the terminal
 - **macOS strips `DYLD_*` at `/bin/sh`.** System Integrity Protection removes every
   `DYLD_*` variable when a protected binary such as `/bin/sh` starts, so a
   `DYLD_FALLBACK_LIBRARY_PATH` a startup file exports would not reach the CLI through
-  the clean shell. The login shell copies each exported `DYLD_*` variable (read from
-  `export -p`) to `ELWOOD_DYLD_<name>`, and the clean shell exports it back before it
-  runs the CLI; a variable set there reaches an unprotected program such as Claude or
-  Codex.
+  the clean shell. The login shell passes each exported `DYLD_*` variable (read from
+  `export -p` through `/usr/bin/sed`, whatever the startup files' `PATH`) to the clean
+  shell as an argument, and the clean shell exports it back before it runs the CLI; a
+  variable set there reaches an unprotected program such as Claude or Codex. Arguments,
+  not variables, carry them, so no variable a startup file or the caller set changes.
 - **A startup file's background processes outlive the handoff.** The handoff ends the
   login shell, not a job a startup file put in the background. Real zsh and bash both
   printed such a job's output after the marker. Reading differs: zsh's interactive `-c`

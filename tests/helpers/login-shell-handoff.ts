@@ -26,7 +26,7 @@ export const shellFixtures = {
 >;
 
 /** The handoff test shells this machine has. */
-export const handoffShells = shells.filter((shell) => existsSync(shell));
+export const handoffShells: readonly HandoffShell[] = shells.filter((shell) => existsSync(shell));
 
 /** A home whose startup file for `shell` is `profile`, and the environment that reads it. */
 export function profileHome(shell: HandoffShell, profile: string) {

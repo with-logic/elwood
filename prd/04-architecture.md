@@ -102,7 +102,7 @@ startup file's redirection of stdout does not move), then replaces itself with t
 CLI, which it finds on the `PATH` the startup files exported, as the probes do
 (§9.2). The CLI receives the environment the startup files exported, `DYLD_*`
 variables included, which macOS strips from `/bin/sh` itself: the login shell
-passes them across under other names. So nothing of the launch runs between the
+passes them across as arguments, and changes no other variable. So nothing of the launch runs between the
 marker and the CLI: the login shell is gone, and with it every startup file's
 function, alias and trap. A process a startup file left running in the background
 is not part of the launch: it can still write to the terminal after the marker,
@@ -116,8 +116,11 @@ user in the launch shell. Elwood removes the launch's marker from the PTY's outp
 whole or split across reads, before the session's terminal, `terminal:data`, or its
 startup output sees it. Output before the marker belongs to the startup files, which
 can draw a prompt of their own and read the answer from the terminal; output after
-it is the CLI's, apart from what such a background process writes. A shell with no terminal to write the marker on, even one a startup
-file set to exit on error, still runs the CLI, unmarked. Probes (§9.2) have no
+it is the CLI's, apart from what such a background process writes. The shell writes
+the marker before its `exec`, so the marker does not prove the CLI started: should
+the CLI fail to start, the shell's error follows the marker. A shell with no
+terminal to write the marker on, even one a startup file set to exit on error,
+still runs the CLI, unmarked. Probes (§9.2) have no
 terminal and write no marker. C-PTY-10.
 
 ### 4.3 Claude settings behavior

@@ -9,8 +9,9 @@
  * marker carries a random nonce of its launch, so output before it cannot match it by chance,
  * or by replaying another launch's. The readers of the session's PTY output remove it
  * (`src/terminal/launch-handoff.ts`). The marker tells a reader of that output where the
- * startup files, which can draw a prompt of their own, handed the terminal to the CLI; today
- * Elwood only removes it, and the readiness backstop's release is to read it (LOG-8988).
+ * startup files, which can draw a prompt of their own, handed the terminal to the CLI. The
+ * clean shell writes it before its `exec`: should the CLI fail to start, the shell's error
+ * follows it.
  */
 import { randomBytes } from "node:crypto";
 import { cleanShellExec } from "../core/shell.ts";

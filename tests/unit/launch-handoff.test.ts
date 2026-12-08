@@ -33,7 +33,9 @@ describe("C-PTY-10 a launch's handoff", () => {
     expect(first.marker).toBe(`\u001b]7766;elwood-launch;${nonce}\u0007`);
     const step = first.exec("codex -c 'a=b'");
     expect(step).toContain(first.marker.slice(1, -1));
-    expect(step).toMatch(/exec \/bin\/sh -p -c '.+; exec "\$@"' elwood-launch codex -c 'a=b'$/);
+    expect(step).toMatch(
+      /exec \/bin\/sh -p -c '.+; exec "\$@"' elwood-launch "\$@" elwood-dyld-end codex -c 'a=b'$/,
+    );
   });
 
   test.each([

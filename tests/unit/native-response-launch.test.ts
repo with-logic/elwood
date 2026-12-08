@@ -100,7 +100,7 @@ const rejected: readonly {
   },
   {
     name: "different executable",
-    alter: (command) => command.replace(" elwood-launch codex ", " elwood-launch other "),
+    alter: (command) => command.replace(" elwood-dyld-end codex ", " elwood-dyld-end other "),
   },
 ];
 
