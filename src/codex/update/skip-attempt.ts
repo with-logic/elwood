@@ -3,6 +3,7 @@ import { runContained } from "../../core/contained.ts";
 import type { AutomationWriteResult } from "../../core/startup/barrier.ts";
 import type { StartupWriteCompletion } from "../../core/startup/write.ts";
 import { trustGateVisible } from "../../core/trust/blocking.ts";
+import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { writeCodexUpdateSkip } from "../update-prompt.ts";
 import { updateScreenBanner } from "./recognition.ts";
 import { codexDialogVisible, codexUnconfiguredComposerVisible } from "./repaint.ts";
@@ -33,8 +34,8 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
   const ownsAttempt = () => !(signal.aborted || tracker.hasSupersedingGeneration(generation));
   const settled = () => retries.signal.aborted;
   const confirms = (frame: string) => request.confirms?.(frame) !== false;
-  const clearance: typeof request.clearance = (frame) =>
-    confirms(frame) && request.clearance(frame);
+  // No width: only `request.clearance.cols` reads the drawn width.
+  const clearance: TrustClearance = (frame) => confirms(frame) && request.clearance(frame);
   let written = false;
   let cleared = false;
   // Codex's repaint after a fulfilled key: not reached, owned, or no longer owned.
@@ -94,7 +95,8 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
     // Codex's own composer shows that it took the key: its boot composer or resume
     // placeholder, held until its configured composer, or the configured one itself.
     const configured = request.clearance(frame);
-    if (!(configured || codexUnconfiguredComposerVisible(frame))) return;
+    if (!(configured || codexUnconfiguredComposerVisible(frame, request.clearance.cols?.())))
+      return;
     if (!(settled() || configured)) expireRepaintAfter(answeredRepaintBoundMs);
     finish("answered");
     if (configured) releaseRepaint();

@@ -33,7 +33,7 @@ import {
   disclosingSkip as skip,
 } from "./claude-workspace-probe.ts";
 import { cleanup, makeProject, skipIf } from "./helpers.ts";
-import { installedClaudeBefore, pinInstalledClaude } from "./pinned-claude.ts";
+import { installedClaudeBefore, pinInstalledClaude } from "./pinned/claude.ts";
 
 const testTimeoutMs =
   preflightTimeoutMs + listTimeoutMs + readyTimeoutMs + markerTimeoutMs + cleanupTimeoutMs;

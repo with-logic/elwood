@@ -150,7 +150,7 @@ export function createCodexReadinessGate(
       // A footer still waiting for the requested effort is Codex's own, not unrecognized.
       nativeStartupScreen: (frame, cols) =>
         isCodexBootFrame(frame) ||
-        codexUnconfiguredComposerVisible(frame) ||
+        codexUnconfiguredComposerVisible(frame, cols) ||
         codexReadinessEvidence(frame, cols),
       warnings,
       events,

@@ -21,7 +21,7 @@ import {
 } from "../../src/index.ts";
 import { probeCommandTimeoutMs, probeLaunchTimeoutMs } from "../../src/runtime/probe/index.ts";
 import { cleanup, type E2eProject, skipIf, skipReason, waitFor } from "./helpers.ts";
-import { installedClaudeVersion } from "./pinned-claude.ts";
+import { installedClaudeVersion } from "./pinned/claude.ts";
 
 /** From launch to Claude's ready composer, as elsewhere in the suite. */
 export const readyTimeoutMs = 120_000;

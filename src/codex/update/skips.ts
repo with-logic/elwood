@@ -4,7 +4,7 @@
  * C-CODEX-27, C-ATTN-13).
  */
 import { trustGateVisible } from "../../core/trust/blocking.ts";
-import type { TrustClearance } from "../../core/trust/clearance.ts";
+import type { CodexClearance } from "../screen/live-clearance.ts";
 import {
   type CodexUpdateAnswerProof,
   type DrawnUpdateOffer,
@@ -23,7 +23,7 @@ import type {
 } from "./types.ts";
 
 type CodexUpdateSkipsOptions = {
-  readonly clearance: TrustClearance;
+  readonly clearance: CodexClearance;
   /**
    * The live session's input hold. Supplying it also defers clearance: the tracker waits
    * for `observeClearance`, which the session calls once a frame's retained input is
@@ -39,7 +39,7 @@ type CodexUpdateSkipsOptions = {
 /** Starts one bounded skip per offer unless the host owns the offer. */
 export class CodexUpdateSkips {
   private readonly tracker: CodexUpdatePromptTracker;
-  private readonly clearance: TrustClearance;
+  private readonly clearance: CodexClearance;
   private readonly inputHeld: () => boolean;
   private readonly signal: AbortSignal;
   private readonly onStateChange: (() => void) | undefined;

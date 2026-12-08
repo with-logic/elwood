@@ -109,6 +109,62 @@ still proves nothing. A wrapped first row in the 0.170 captures always kept the 
 directory, since Codex fills a row before it breaks. C-E2E-38 starts Codex on
 `elwood-footer-model` with no turn, which uses no model quota. C-CODEX-28.
 
+**Codex 0.174 rules its composer off (2026-12-07).** Codex auto-updated on a
+maintainer's Mac to 0.173.0 on Dec 2 and to 0.174.0 on Dec 3. From its first frame,
+0.174.0 draws a row of `─` across the terminal directly above the composer and another
+directly beneath it, in place of the blank row 0.173.0 and earlier leave beneath it. The
+boot composer has both rules too, with only `? for shortcuts` beneath. Elwood 0.9.0
+required every row beneath the composer to be footer chrome, so the rule made
+`classifyCodexFooter` reject every 0.174.0 frame. Every session stayed `blocked` with
+"No configured Codex composer was recognized within 60 seconds", queued input stayed
+held, and no rendered turn end was read. Real 0.173.0 and 0.174.0 binaries, run side by
+side by their release paths at 70 columns, showed the difference: Elwood read 0.173.0's
+idle frame as ready and rejected 0.174.0's.
+
+The rule beneath is accepted only as the first row under the composer, only as `─`, and
+only when it is exactly as wide as the terminal that drew the frame, so transcript text
+made of dashes cannot pass as chrome. Without that width no row is the rule, so a check
+that has only the frame's text fails closed. The session's live clearance therefore
+carries the width (`CodexClearance.cols`), and the update skip reads it to recognize the
+ruled boot composer Codex repaints after the skip (C-CODEX-27). The rule above the
+composer needs nothing: nothing above the composer reads a blank row there, and a `─`
+row is no dialog evidence.
+
+0.174.0 also changes the footer while a reply streams. It still draws
+`• Working (0s • esc to interrupt)` before the reply starts, but once text streams there
+is no working row: the hint row reads `← for agents · esc to interrupt` instead of
+`← for agents · ? for shortcuts`, and the OSC title keeps spinning. 0.173.0 keeps
+`? for shortcuts` there. At 40 columns, beside that longer hint, the warnings badge
+shrinks to a bare `⚠ 3`, a form 0.172 never drew. Elwood reads the streaming hint
+as footer chrome, so the composer still reads as empty input for paste recovery, and as a
+working token (`codex-working-hint`), so the composer is not idle even when no title is
+available. Only as the last row Codex draws is the hint a working token: a reply that
+quotes it sits above the composer. `tests/e2e/codex-ruled-composer.e2e.ts` (C-E2E-41)
+launches the installed 0.174.0 release by its path:
+before the fix it timed out with the session `blocked` and the message held, and after it
+the session reached `ready`, submitted the queued message once, and recorded both the
+hook and the rendered turn end. Captures: `tests/fixtures/codex-0.174.0/composer/`.
+C-API-28, C-TRUST-01, C-TURN-01, C-CODEX-27, C-CODEX-29, C-E2E-41.
+
+0.174.0's Folder access gate ends in `enter continue · esc back · ⌃c quit`, where 0.173.0
+draws `enter continue · esc back`; header, explanation and options are unchanged. Both
+releases drew the `Back to Agent Command Center` decline even with Elwood's hook-trust
+flags. Elwood does not accept the new footer, so even under `autotrust` a 0.174.0 session
+in a folder Codex has not trusted yet holds its input at that gate without typing, and
+after the gate's budget reports it blocked for a person (C-TRUST-01's recoverable fallback).
+
+Both releases were captured, with Elwood's launch flags and a private `CODEX_HOME`, in
+each state and run through every Codex screen rule: the idle composer at 100, 70, 60, 50
+and 40 columns, at ultra effort and after a turn with its thread title; the working row
+and title; the interrupt banner; an approval dialog (`-a on-request -s read-only`; neither
+release accepts `-a untrusted` any more); the native question panel, its queued badge and
+editor at 100 to 40 columns; the update offer and its skip; `codex resume --last`, whose
+`Resuming session…` 0.174.0 draws above the top rule; Plan mode; and drafts. The only
+differences any rule reads are the three above: the composer rules, the streaming hint and
+the Folder access footer. 0.174.0 also draws tool cells indented (`    ▸ Running touch x`),
+which no rule reads. The update offer, the ruled boot composer Codex repaints after the
+skip, and the configured composer that follows are in `tests/fixtures/codex-0.174.0/update/`.
+
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
 invalid and will conclude the hook "never fires". (This once produced a false

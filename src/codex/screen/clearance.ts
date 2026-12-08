@@ -8,7 +8,7 @@ import { cursorOptionRows } from "../../core/terminal-options.ts";
 import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
 import { classifyCodexFooter, codexFooterShowsEffort, unknownCols } from "./footer.ts";
 import { codexWelcomeBox } from "./welcome.ts";
-import { codexWorkingScreen } from "./working.ts";
+import { codexStreamingHintIsLastRow, codexWorkingScreen } from "./working.ts";
 import { isFolderAccessPrelude } from "./workspace-trust-copy.ts";
 
 type ComposerGeometry = { readonly cursorRow?: number; readonly cols?: number | undefined };
@@ -104,7 +104,7 @@ function numberedSibling(rows: readonly string[], index: number): boolean {
 /**
  * Locate a composer by retained footer evidence or a live-verified welcome region. Here and
  * below, `cols` is the width of the terminal that drew the rows: without it (`unknownCols`)
- * a wrapped status footer is not evidence (C-CODEX-26).
+ * neither a wrapped status footer nor Codex 0.174's rule is evidence (C-CODEX-26, C-CODEX-29).
  */
 export function codexComposerRow(
   frameRows: readonly string[],
@@ -129,8 +129,8 @@ export function codexComposerRow(
  * picked before it, and labels the effort `default` until then. For a session that requested
  * an effort Codex labels (`requestedEffort`), a `default` label therefore does not count.
  * Without one, true means only that the footer is painted: Codex may not have applied the
- * configuration yet. A wrapped footer counts only with the width of the terminal that drew
- * the frame (C-CODEX-26).
+ * configuration yet. A wrapped footer, or 0.174's rule beneath the composer, counts only with
+ * the width of the terminal that drew the frame (C-CODEX-26, C-CODEX-29).
  */
 export function codexReadinessEvidence(
   frame: string,
@@ -163,7 +163,8 @@ function nativeComposerRegion(
  * Require the last composer’s own status footer or the verified welcome box above it.
  * A bare caret may be a dialog selection.
  * A frame's text carries no width: called with the text alone, as a `TrustClearance`, this
- * fails closed on a wrapped footer. A session uses `liveCodexClearance`, which has the width.
+ * fails closed on a wrapped footer and on every Codex 0.174 composer, whose rule beneath counts
+ * only at a known width. A session uses `liveCodexClearance`, which has the width.
  */
 export function codexComposerClearance(frame: string, geometry?: ComposerGeometry): boolean {
   return codexComposerRowsClearance(frame.split("\n"), geometry);
@@ -174,7 +175,8 @@ export function codexComposerRowsClearance(
   frameRows: readonly string[],
   geometry?: ComposerGeometry,
 ): boolean {
-  if (frameRows.some((row) => codexWorkingScreen.test(row))) return false;
+  const working = (row: string) => codexWorkingScreen.test(row);
+  if (frameRows.some(working) || codexStreamingHintIsLastRow(frameRows)) return false;
   return codexComposerRowsEmpty(frameRows, geometry);
 }
 

@@ -13,14 +13,18 @@ import {
   CodexRetainedComposerHold,
   type RetainedFrameReader,
 } from "./screen/retained-clearance.ts";
-import { codexWorkingScreen, codexWorkingTitle } from "./screen/working.ts";
+import {
+  codexStreamingHintEndsFrame,
+  codexWorkingScreen,
+  codexWorkingTitle,
+} from "./screen/working.ts";
 import { codexUpdatePromptVisible } from "./update/recognition.ts";
 import { CodexUpdatePromptTracker } from "./update/tracker.ts";
 
 export { codexComposerClearance as codexTrustClearance } from "./screen/clearance.ts";
 
 const verifiedAgainst =
-  "codex-cli 0.142.5; work pulses/questions: 0.163.0; resume: 0.164.0; ultra composer: 0.169.0; standalone question footer: 0.171.0; Plan-mode hint badge, parked question cursor, pending answers and wrapped question footers: 0.172.0";
+  "codex-cli 0.142.5; work pulses/questions: 0.163.0; resume: 0.164.0; ultra composer: 0.169.0; standalone question footer: 0.171.0; Plan-mode hint badge, parked question cursor, pending answers and wrapped question footers: 0.172.0; ruled composer, streaming hint, approval, questions, update offer, resume, interrupt and Plan mode: 0.174.0";
 
 /**
  * Original rules verified against codex-cli 0.142.5; 0.163.0 captures additionally
@@ -41,13 +45,21 @@ const verifiedAgainst =
  * this table; startup automation only needs update generation tracking. A resumed
  * 0.164.0 session first paints "Resuming session…" above its composer, before it
  * loads the conversation under a working title (docs/cli-behavior.md, "Resume
- * lifecycle"); C-TURN-03 resume settling reads that placeholder.
+ * lifecycle"); C-TURN-03 resume settling reads that placeholder. 0.174.0 captures verify
+ * the composer between `─` rules, and the streaming hint row "← for agents · esc to
+ * interrupt" that replaces the working row while a reply streams: a working token only as the
+ * last row Codex draws (C-CODEX-29). The other 0.174.0 screens matched 0.173.0's.
  */
 function codexScreenFactRules(updatePromptVisible: (frame: string) => boolean): ScreenFactRule[] {
   return [
     { id: "codex-composer-marker", fact: "composer_visible", all: [/^\s*[›»]/m] },
     { id: "codex-resume-loading", fact: "resume_loading_visible", all: [/^\s*Resuming session…/m] },
     { id: "codex-working-spinner", fact: "working_visible", all: [codexWorkingScreen] },
+    {
+      id: "codex-working-hint",
+      fact: "working_visible",
+      match: codexStreamingHintEndsFrame,
+    },
     {
       id: "codex-working-title",
       fact: "working_visible",

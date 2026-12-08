@@ -6,7 +6,7 @@ import type { AnswerFailureCategory } from "../../core/dialogs/answer-failure.ts
 import type { AutomationWriteResult } from "../../core/startup/barrier.ts";
 import type { StartupWriteCompletion } from "../../core/startup/write.ts";
 import type { NumberedOption } from "../../core/terminal-options.ts";
-import type { TrustClearance } from "../../core/trust/clearance.ts";
+import type { CodexClearance } from "../screen/live-clearance.ts";
 import type { CodexUpdatePromptTracker } from "./tracker.ts";
 
 export type UpdateAutomationWrite = (
@@ -22,7 +22,7 @@ export type UpdateSkipRequest = {
   readonly writeAutomation: UpdateAutomationWrite;
   readonly readFrame: (() => string) | undefined;
   readonly signal: AbortSignal;
-  readonly clearance: TrustClearance;
+  readonly clearance: CodexClearance;
   /** The session's input hold, which includes this attempt's own repaint hold. */
   readonly inputHeld: () => boolean;
   /** A host answer can record success only against a settled, owned native frame. */

@@ -1,0 +1,19 @@
+  >_ OpenAI Codex (v0.174.0)
+     /private/var/folders/78/…/project
+
+
+› Count from 1 to 300, separated by
+  single spaces, on as few lines as
+  possible. No other text.
+
+
+• 1 2 3 4 5 6 7 8 9 10 11
+
+
+
+────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────
+  GPT-6.2-Sol low · /private/var/
+  folders/78/…
+  ← for agents · esc to interrupt   ⚠ 3

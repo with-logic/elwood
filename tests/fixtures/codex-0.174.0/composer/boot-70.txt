@@ -1,0 +1,15 @@
+  >_ OpenAI Codex (v0.174.0)
+     /private/var/folders/78/…/T/elwood-cap-CAPTUR/project
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+──────────────────────────────────────────────────────────────────────
+  ? for shortcuts
