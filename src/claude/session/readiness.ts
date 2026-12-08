@@ -1,18 +1,20 @@
 /**
- * Claude's initial-readiness gate: its deadline needs a verified idle composer, and its
- * version banner drawn alone while it loads is a startup screen, not an unrecognized one
- * (PRD §5.3, §5.4, C-API-28, C-ATTN-11).
+ * Claude's initial-readiness gate: its deadline needs a verified idle composer; its version
+ * banner drawn alone while it loads is a startup screen, not an unrecognized one; and its
+ * startup refusal list holds readiness on its first-launch, trust, MCP server and credential
+ * screens (PRD §5.3, §5.4, C-API-28, C-ATTN-11, C-ATTN-14).
  */
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
+import { claudeRefusedStartupScreen } from "./startup-refusal.ts";
 
 /** Claude's version banner drawn alone while it loads (C-ATTN-11). */
 export const isClaudeBootFrame = createNativeBootFrameMatcher(/Claude Code v\d+\.\d+\.\d+/);
 
-/** The gate tags its reports with Claude itself, so a caller cannot pass another agent. */
+/** The gate tags its reports with Claude itself, and Claude supplies its own screens. */
 type ClaudeStartupDiagnostics = Omit<
   Parameters<typeof createStartupReadinessGate>[2],
-  "nativeStartupScreen" | "session"
+  "nativeStartupScreen" | "refusedStartupScreen" | "session"
 > & { readonly elwoodSessionId: string };
 
 export function createClaudeReadinessGate(
@@ -25,5 +27,6 @@ export function createClaudeReadinessGate(
     ...rest,
     session: { agent: "claude", elwoodSessionId },
     nativeStartupScreen: isClaudeBootFrame,
+    refusedStartupScreen: claudeRefusedStartupScreen,
   });
 }
