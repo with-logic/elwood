@@ -138,7 +138,9 @@ is no working row: the hint row reads `← for agents · esc to interrupt` inste
 shrinks to a bare `⚠ 3`, a form 0.172 never drew. Elwood reads the streaming hint
 as footer chrome, so the composer still reads as empty input for paste recovery, and as a
 working token (`codex-working-hint`), so the composer is not idle even when no title is
-available. The new end-to-end proof launches the installed 0.174.0 release by its path:
+available. Only as the last row Codex draws is the hint a working token: a reply that
+quotes it sits above the composer. `tests/e2e/codex-ruled-composer.e2e.ts` (C-E2E-41)
+launches the installed 0.174.0 release by its path:
 before the fix it timed out with the session `blocked` and the message held, and after it
 the session reached `ready`, submitted the queued message once, and recorded both the
 hook and the rendered turn end. Captures: `tests/fixtures/codex-0.174.0/composer/`.
@@ -151,6 +153,19 @@ flags. Elwood binds the footer to that gate only, like 0.164's (C-CODEX-15), so
 `autotrust` answers it again: before, the gate was left for a human. The real-CLI
 autotrust proof (`trust-ready-codex.e2e.ts`) answered the 0.174.0 gate at 12.0 s and
 reached `ready` at 12.8 s. Capture: `tests/fixtures/codex-0.174.0/trust/folder-access-40.txt`.
+
+Everything else matched 0.173.0 apart from the rules. Both releases were captured, with
+Elwood's launch flags and a private `CODEX_HOME`, in each state and run through every Codex
+screen rule: the idle composer at 100, 70, 60, 50 and 40 columns, at ultra effort and after
+a turn with its thread title; the working row and title; the interrupt banner; an approval
+dialog (`-a on-request -s read-only`; neither release accepts `-a untrusted` any more); the
+native question panel, its queued badge and editor at 100 to 40 columns; the update offer
+and its skip; `codex resume --last`, whose `Resuming session…` 0.174.0 draws above the top
+rule; Plan mode; and drafts. Each rule gave 0.174.0 the verdict it gave 0.173.0 except on
+the rules, the streaming hint and the Folder access footer. 0.174.0 also draws tool cells
+indented (`    ▸ Running touch x`), which no rule reads. The update offer, the ruled boot
+composer Codex repaints after the skip, and the configured composer that follows are in
+`tests/fixtures/codex-0.174.0/update/`.
 
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
@@ -1167,7 +1182,7 @@ fresh `CODEX_HOME`:
 
 Without this grammar the unknown option and footers left both gates' option tails
 invalid, so the responder held each gate and never answered it. The two footers are
-bound to their gates (`TrustPromptSpec.footer`): each ends a dialog only under the
+bound to their gates (`TrustPromptSpec.footers`): each ends a dialog only under the
 header, explanation, and options of the gate that draws it, and never counts as one of
 the generic native footers that let an off-allowlist gate hold input. Under any other
 dialog, or in conversation text, they make no frame a trust gate. The sanitized

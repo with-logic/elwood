@@ -13,7 +13,11 @@ import {
   CodexRetainedComposerHold,
   type RetainedFrameReader,
 } from "./screen/retained-clearance.ts";
-import { codexWorkingHint, codexWorkingScreen, codexWorkingTitle } from "./screen/working.ts";
+import {
+  codexStreamingHintVisible,
+  codexWorkingScreen,
+  codexWorkingTitle,
+} from "./screen/working.ts";
 import { codexUpdatePromptVisible } from "./update/recognition.ts";
 import { CodexUpdatePromptTracker } from "./update/tracker.ts";
 
@@ -41,14 +45,21 @@ const verifiedAgainst =
  * this table; startup automation only needs update generation tracking. A resumed
  * 0.164.0 session first paints "Resuming session…" above its composer, before it
  * loads the conversation under a working title (docs/cli-behavior.md, "Resume
- * lifecycle"); C-TURN-03 resume settling reads that placeholder.
+ * lifecycle"); C-TURN-03 resume settling reads that placeholder. 0.174.0 captures verify
+ * the composer between `─` rules, and the streaming hint row "← for agents · esc to
+ * interrupt" that replaces the working row while a reply streams: a working token only as the
+ * last row Codex draws (C-CODEX-29). The other 0.174.0 screens matched 0.173.0's.
  */
 function codexScreenFactRules(updatePromptVisible: (frame: string) => boolean): ScreenFactRule[] {
   return [
     { id: "codex-composer-marker", fact: "composer_visible", all: [/^\s*[›»]/m] },
     { id: "codex-resume-loading", fact: "resume_loading_visible", all: [/^\s*Resuming session…/m] },
     { id: "codex-working-spinner", fact: "working_visible", all: [codexWorkingScreen] },
-    { id: "codex-working-hint", fact: "working_visible", all: [codexWorkingHint] },
+    {
+      id: "codex-working-hint",
+      fact: "working_visible",
+      match: (text) => codexStreamingHintVisible(text.split("\n")),
+    },
     {
       id: "codex-working-title",
       fact: "working_visible",

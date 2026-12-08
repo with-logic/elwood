@@ -1,6 +1,3 @@
-#cursor: 2,24
-#t: 27638
-
   >_ OpenAI Codex (v0.174.0)
      /private/var/folders/78/…/project
 

@@ -20,10 +20,10 @@ import {
   skipReason,
   skipTurns,
 } from "./helpers.ts";
-import { installedCodexRelease, pinInstalledCodex } from "./pinned-codex.ts";
+import { installedCodexBinary, pinCodexBinary } from "./pinned-codex.ts";
 
 const version = "0.174.0";
-const binary = installedCodexRelease(version);
+const binary = installedCodexBinary(version);
 // A small model at low effort: one answered turn. No update offer: this proof is the composer.
 const CODEX_CONFIG =
   'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
@@ -43,7 +43,7 @@ test(`C-E2E-41 real Codex ${version} reaches ready on its ruled composer, submit
   timeout: READY_MS + TURN_MS + 60_000,
 }, async (t) => {
   assert.ok(binary !== undefined);
-  t.after(pinInstalledCodex(binary));
+  t.after(pinCodexBinary(binary));
   const project = makeProject("codex");
   const sandbox = sandboxedCodexHome(project, CODEX_CONFIG);
   const launches = codexLaunches();
@@ -100,5 +100,8 @@ test(`C-E2E-41 real Codex ${version} reaches ready on its ruled composer, submit
       "the rendered turn end",
       TURN_MS,
     );
+    // Still once: a release of the message again at the next ready would show up by now.
+    assert.deepEqual(prompts, [ONE]);
+    assert.equal(active.status, "ready");
   });
 });

@@ -1,7 +1,8 @@
 /**
- * Codex's native footer beneath the composer: the status footer (which Codex wraps onto
- * continuation rows when it does not fit the terminal) and the shortcuts hint.
- * Implements PRD §5.3/§5.4, C-API-28/C-TRUST-01/C-CODEX-26/C-CODEX-28.
+ * Codex's native footer beneath the composer: the rule Codex 0.174 draws first, the status
+ * footer (which Codex wraps onto continuation rows when it does not fit the terminal) and the
+ * shortcuts hint, which says `esc to interrupt` while a 0.174 reply streams.
+ * Implements PRD §5.3/§5.4, C-API-28/C-TRUST-01/C-CODEX-26/C-CODEX-28/C-CODEX-29.
  */
 
 import { type CodexReasoningEffort, codexReasoningEfforts } from "../../core/reasoning-effort.ts";
@@ -62,10 +63,13 @@ function statusEffortLabel(row: string): CodexFooterEffortLabel | undefined {
   return anchored ? codexFooterEffortLabels.find((label) => label === groups["effort"]) : undefined;
 }
 
+// While a reply streams, Codex 0.174 says `esc to interrupt` in its hint (C-CODEX-29).
+const streamingHint = RegExp.escape("← for agents · esc to interrupt");
 // Beside a warnings badge that leaves no room, Codex drops `? for shortcuts` from the hint.
-// While a reply streams, Codex 0.174 says `esc to interrupt` there instead (C-CODEX-29).
-const hintFooter =
-  /^(?: {2})?(?:← for agents(?: · (?:\? for shortcuts|esc to interrupt))?|\? for shortcuts)$/;
+const hintFooter = new RegExp(
+  `^(?: {2})?(?:← for agents(?: · \\? for shortcuts)?|\\? for shortcuts|${streamingHint})$`,
+);
+const streamingHintRow = new RegExp(`^(?: {2})?${streamingHint}$`);
 // Native Codex right-aligns its warnings badge, and shortens it to `⚠ 3 · f2` when it does not
 // fit, and 0.174 to `⚠ 3` beside its longer streaming hint; a wrapped status row that ends
 // full has one space before it. In Plan mode 0.172 draws `Plan mode (⇧tab to cycle)` in front
@@ -108,6 +112,11 @@ export type CodexFooter =
   | { readonly hasStatus: false }
   | { readonly hasStatus: true; readonly effortLabel: CodexFooterEffortLabel };
 
+/** Codex 0.174's streaming hint row, beside no badge or the native one (C-CODEX-29). */
+export function codexStreamingHintRow(row: string): boolean {
+  return streamingHintRow.test(row.replace(trailingBadges, "").trimEnd());
+}
+
 /**
  * Classify the rows beneath a composer in a terminal `cols` columns wide: every row must
  * be native footer chrome. A continuation row is evidence only directly beneath a status
@@ -119,11 +128,11 @@ export function classifyCodexFooter(
   cols: number,
 ): CodexFooter | undefined {
   const below = rowsBelow.map((row) => row.replace(trailingBadges, "").trimEnd());
-  const footer = isComposerRule(below[0] ?? "", cols) ? below.slice(1) : below;
+  const footerRows = isComposerRule(below[0] ?? "", cols) ? below.slice(1) : below;
   let effortLabel: CodexFooterEffortLabel | undefined;
   // The status row, or continuation, that the current row would continue.
   let open: string | undefined;
-  for (const row of footer) {
+  for (const row of footerRows) {
     const rowEffortLabel = statusEffortLabel(row);
     const hasContinuationShape = continuation.test(row) && !unknownBadge.test(row);
     const continuesOpenRow =

@@ -6,7 +6,7 @@ import { codexComposerRow } from "./clearance.ts";
 export type RetainedFrameReader = () => {
   readonly text: string;
   readonly lines: readonly string[];
-  /** The terminal's width; without it a wrapped status footer is not evidence. */
+  /** The terminal's width; without it neither a wrapped footer nor 0.174's rule is evidence. */
   readonly cols?: number;
 };
 type ComposerProvenance = { readonly rows: readonly string[]; readonly at: number };

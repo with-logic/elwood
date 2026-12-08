@@ -17,7 +17,7 @@ import { capturedFrame } from "../helpers/captured-frames.ts";
 
 const folder = capturedFrame("codex-0.174.0/trust/folder-access-40");
 const hooks = capturedFrame("codex-0.164.0/trust/hooks-no-hook-bypass");
-const quitFooter = "enter continue · esc back · ⌃c quit";
+const ctrlCFooter = "enter continue · esc back · ⌃c quit";
 const hooksFooter = "enter confirm · esc skip";
 // At 40 columns the path wraps; the launch-target matcher reads a path only from one row.
 const wrappedPath = [
@@ -70,16 +70,16 @@ test("C-CODEX-15 Codex 0.174's Folder access gate names its launch target", () =
     target: { targetPath: launch, targetScope: "folder" },
     declineOutcome: "back",
   });
-  expect(read(oneRow.replace(quitFooter, "enter continue · esc quit"))).toBeUndefined();
-  expect(read(oneRow.replace(quitFooter, `${quitFooter} · f1 help`))).toBeUndefined();
+  expect(read(oneRow.replace(ctrlCFooter, "enter continue · esc quit"))).toBeUndefined();
+  expect(read(oneRow.replace(ctrlCFooter, `${ctrlCFooter} · f1 help`))).toBeUndefined();
   expect(read(folder), "a wrapped path is withheld").toBeUndefined();
 });
 
-const reply = `  Do you want me to keep going?\n  1. Keep going\n  2. Stop here\n\n  ${quitFooter}`;
+const reply = `  Do you want me to keep going?\n  1. Keep going\n  2. Stop here\n\n  ${ctrlCFooter}`;
 
 test.each([
-  ["the hooks gate", hooks.replace(hooksFooter, quitFooter)],
-  ["the Folder access gate with the hooks footer", folder.replace(quitFooter, hooksFooter)],
+  ["the hooks gate", hooks.replace(hooksFooter, ctrlCFooter)],
+  ["the Folder access gate with the hooks footer", folder.replace(ctrlCFooter, hooksFooter)],
   ["conversation text", reply],
   ["quoted conversation text", `• The dialog read:\n${reply}`],
 ])("C-CODEX-15 Codex 0.174's gate footer makes no trust gate under %s", (_, frame) => {
@@ -90,5 +90,9 @@ test.each([
     new TrustPromptResponder("codex", codexTrustClearance, autotrust).handle(frame, write);
     expect(write).not.toHaveBeenCalled();
   }
-  expect(trustGateVisible(reply, "codex")).toBe(false);
+});
+
+test("C-CODEX-15 Codex 0.174's gate footer in conversation text is no trust gate", () => {
+  for (const frame of [reply, `• The dialog read:\n${reply}`])
+    expect(trustGateVisible(frame, "codex")).toBe(false);
 });

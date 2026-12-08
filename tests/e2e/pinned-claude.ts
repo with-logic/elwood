@@ -7,23 +7,15 @@
  * updater is off for these launches, so an older Claude never replaces the user's install.
  */
 
-import { existsSync, readdirSync, symlinkSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { compareVersions, parseVersion } from "../../src/core/versions.ts";
-import { nodePtyFactory } from "../../src/pty/node.ts";
 import { runProbe } from "../../src/runtime/probe/index.ts";
-import {
-  resetRuntimeSeamsForTests,
-  setCommandRunnerForTests,
-  setPtyFactoryForTests,
-} from "../../src/runtime/seams.ts";
-import { probeShellCommand, shellQuote, userShell } from "../../src/runtime/shell.ts";
-import { privateTempDir, removeOrReport } from "../helpers/private-temp.ts";
+import { probeShellCommand, userShell } from "../../src/runtime/shell.ts";
 import { userConfigDir } from "./claude-home.ts";
-import { prefixShellArgument } from "./prefix-shell-argument.ts";
-import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
-import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
+import { pinInstalledBinary } from "./pinned-binary.ts";
+import { ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 
 const versionsDir = join(homedir(), ".local/share/claude/versions");
 
@@ -52,25 +44,12 @@ export function installedClaudeBefore(before: string, floor: string): string | u
  * returned restore runs, which resets the seams and removes the private directory.
  */
 export function pinInstalledClaude(version: string): () => void {
-  const bin = privateTempDir({
+  return pinInstalledBinary({
+    name: "Claude",
+    binary: join(versionsDir, version),
     prefix: ownedScratchPrefixes.claudePinned,
     userHome: userConfigDir,
     label: "Claude config dir",
-    root: secureScratchRoot(),
+    env: ["DISABLE_AUTOUPDATER=1"],
   });
-  try {
-    markScratchOwner(bin);
-    symlinkSync(join(versionsDir, version), join(bin, "claude"));
-  } catch (error) {
-    removeOrReport(bin, "pinned Claude directory");
-    throw error;
-  }
-  const pin = (args: readonly string[]) =>
-    prefixShellArgument(args, `export DISABLE_AUTOUPDATER=1 PATH=${shellQuote(bin)}:"$PATH"`);
-  setCommandRunnerForTests((command, args, options) => runProbe(command, pin(args), options));
-  setPtyFactoryForTests((options) => nodePtyFactory({ ...options, args: pin(options.args) }));
-  return () => {
-    resetRuntimeSeamsForTests();
-    removeOrReport(bin, "pinned Claude directory");
-  };
 }

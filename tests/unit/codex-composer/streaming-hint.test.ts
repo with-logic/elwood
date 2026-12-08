@@ -56,6 +56,9 @@ const withHint = (hint: string) => [...streaming.slice(0, hintAt), hint].join("\
 
 test.each([
   ["no badge", "  ← for agents · esc to interrupt"],
+  ["no indent", "← for agents · esc to interrupt"],
+  ["trailing spaces", "  ← for agents · esc to interrupt     "],
+  ["one space before the badge", "  ← for agents · esc to interrupt ⚠ 3"],
   ["the short badge", "  ← for agents · esc to interrupt        ⚠ 3 · f2"],
   ["the long badge", "  ← for agents · esc to interrupt  ⚠ 12 warnings · f2 to view"],
 ])("C-CODEX-29 the streaming hint with %s is footer chrome and work", (_name, hint) => {
@@ -67,19 +70,31 @@ test.each([
 
 test.each([
   ["a hint with more words", "  ← for agents · esc to interrupt now"],
+  ["a hint with more words after two spaces", "  ← for agents · esc to interrupt  now"],
   ["a hint without its agents link", "  esc to interrupt   ⚠ 3"],
+  ["a deeper indent", "    ← for agents · esc to interrupt"],
   ["a badge of no warnings", "  ← for agents · esc to interrupt   ⚠ 0"],
   ["a badge with words but no f2", "  ← for agents · esc to interrupt   ⚠ 3 warnings"],
-])("C-CODEX-29 %s is not the streaming footer", (_name, hint) => {
+])("C-CODEX-29 C-TURN-01 %s is neither the streaming footer nor work", (_name, hint) => {
   const text = withHint(hint);
   expect(codexReadinessEvidence(text, 40)).toBe(false);
   expect(codexComposerRowsEmpty(text.split("\n"), geometry(streaming, 40))).toBe(false);
+  expect(facts(text).facts.working_visible).toBe(false);
 });
 
-test.each([
-  ["a quoted hint", "• The footer says ← for agents · esc to interrupt"],
-  ["a hint with more words", "  ← for agents · esc to interrupt now"],
-  ["a deeper indent", "    ← for agents · esc to interrupt"],
-])("C-TURN-01 %s is not work", (_name, row) => {
-  expect(facts(`${row}\n› Ask Codex to do anything`).facts.working_visible).toBe(false);
+// Codex indents a reply's or a prompt's later rows by two spaces, so a reply can draw the
+// hint's exact words; above the composer they are transcript, not Codex's footer.
+const idle = capture("idle-70").split("\n");
+const composerAt = idle.findLastIndex((row) => /^› /.test(row));
+const quoting = [
+  ...idle.slice(0, composerAt - 1),
+  "• Its footer read:",
+  "  ← for agents · esc to interrupt",
+  ...idle.slice(composerAt - 1),
+];
+
+test("C-CODEX-29 C-TURN-01 a reply quoting the streaming hint above the composer is not work", () => {
+  const text = quoting.join("\n");
+  expect(facts(text).facts.working_visible).toBe(false);
+  expect(codexComposerRowsClearance(quoting, geometry(quoting, 70))).toBe(true);
 });

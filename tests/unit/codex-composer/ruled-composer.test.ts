@@ -61,7 +61,15 @@ const at = composerRow(idle);
 const rule = "─".repeat(70);
 /** The idle capture with the rows beneath its composer replaced by `below`. */
 const withBelow = (below: readonly string[]) => [...idle.slice(0, at + 1), ...below].join("\n");
-const [, status, continued, hint] = idle.slice(at + 1) as [string, string, string, string];
+const [, status, continued, hint, ...extra] = idle.slice(at + 1);
+if (status === undefined || continued === undefined || hint === undefined || extra.length > 0)
+  throw new Error("idle-70 no longer has status, continuation and hint rows beneath its rule");
+
+test("C-CODEX-29 an unsent draft between the rules is Codex's composer but never clear", () => {
+  const typed = capture("typed-70");
+  expect(codexReadinessEvidence(typed, 70)).toBe(true);
+  expect(liveClear(typed, 70)).toBe(false);
+});
 
 test("C-CODEX-29 the rule takes the place of the blank row 0.173.0 draws beneath the composer", () => {
   expect(idle[at + 1]).toBe(rule);

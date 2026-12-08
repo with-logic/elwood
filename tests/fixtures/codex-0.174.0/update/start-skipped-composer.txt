@@ -1,0 +1,30 @@
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ ✨_ Update available! 0.174.0 -> 0.175.0                                                          │
+│ Run sh -c 's=$(curl -fsSL https://chatgpt.com/codex/install.sh) && CODEX_NON_INTERACTIVE=1 eval  │
+│ "$s"' to update.                                                                                 │
+│                                                                                                  │
+│ See full release notes:                                                                          │
+│ https://github.com/openai/codex/releases/latest                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+  >_ OpenAI Codex (v0.174.0)
+     /private/var/folders/78/temporary_folder_identifier_00/T/elwood-cap-CAPTUR/project
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol low · /private/var/folders/78/temporary_folder_identifier_00/T/elwood-cap-CAPTUR/
+  project
+  ← for agents · ? for shortcuts                                          ⚠ 3 warnings · f2 to view

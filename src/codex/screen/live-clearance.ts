@@ -7,16 +7,20 @@ import { codexComposerRowsClearance } from "./clearance.ts";
 import { codexWorkingTitle } from "./working.ts";
 
 /**
- * A Codex clearance, and the width of the terminal that drew the frames it judges when it
- * reads a live one. Codex 0.174's rule beneath an unconfigured composer counts only at that
- * width (C-CODEX-29); a static clearance has none.
+ * A Codex clearance, and, when it reads a live terminal, the width of the terminal that drew
+ * Codex's latest output (`ptyDrawnCols`). Readiness judges a frame's text at that width, and
+ * the update skip does too: Codex 0.174's rule beneath an unconfigured composer counts only at
+ * it (C-CODEX-29). A static clearance has no width, so that check fails closed.
  */
 export type CodexClearance = TrustClearance & { readonly cols?: () => number };
+/** A session's clearance, which always carries the width. */
+export type LiveCodexClearance = TrustClearance & { readonly cols: () => number };
 
-/** All reads are synchronous and require the latest received render to be complete. */
-export function liveCodexClearance(
-  readTerminal: () => ElwoodTerminal,
-): TrustClearance & { readonly cols: () => number } {
+/**
+ * All reads are synchronous. The clearance requires the latest received render to be complete
+ * and judges that settled snapshot at its own width; `cols()` reads the drawn width directly.
+ */
+export function liveCodexClearance(readTerminal: () => ElwoodTerminal): LiveCodexClearance {
   let previous: TerminalSnapshot | undefined;
   let classification = false;
   const clearance: TrustClearance = (text) => {

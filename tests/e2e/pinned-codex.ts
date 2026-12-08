@@ -8,56 +8,32 @@
  * the user's `current` link.
  */
 
-import { existsSync, symlinkSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { nodePtyFactory } from "../../src/pty/node.ts";
-import { runProbe } from "../../src/runtime/probe/index.ts";
-import {
-  resetRuntimeSeamsForTests,
-  setCommandRunnerForTests,
-  setPtyFactoryForTests,
-} from "../../src/runtime/seams.ts";
-import { shellQuote } from "../../src/runtime/shell.ts";
-import { privateTempDir, removeOrReport } from "../helpers/private-temp.ts";
 import { userCodexAuthPath } from "./codex-home.ts";
-import { prefixShellArgument } from "./prefix-shell-argument.ts";
-import { markScratchOwner, ownedScratchPrefixes } from "./scratch-ownership/index.ts";
-import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
+import { pinInstalledBinary } from "./pinned-binary.ts";
+import { ownedScratchPrefixes } from "./scratch-ownership/index.ts";
 
 const userCodexHome = dirname(userCodexAuthPath);
 const releaseArch = process.arch === "arm64" ? "aarch64" : "x86_64";
 
 /** The binary of the installed standalone Codex `version`, if this Mac has that release. */
-export function installedCodexRelease(version: string): string | undefined {
+export function installedCodexBinary(version: string): string | undefined {
   const release = `${version}-${releaseArch}-apple-darwin`;
   const binary = join(userCodexHome, "packages/standalone/releases", release, "bin/codex");
   return existsSync(binary) ? binary : undefined;
 }
 
 /**
- * Points Elwood's probes and PTY launches at the Codex `binary` until the returned restore
- * runs, which resets the seams and removes the private directory.
+ * Points Elwood's probes and PTY launches at the Codex `binary` (from `installedCodexBinary`)
+ * until the returned restore runs, which resets the seams and removes the private directory.
  */
-export function pinInstalledCodex(binary: string): () => void {
-  const bin = privateTempDir({
+export function pinCodexBinary(binary: string): () => void {
+  return pinInstalledBinary({
+    name: "Codex",
+    binary,
     prefix: ownedScratchPrefixes.codexPinned,
     userHome: userCodexHome,
     label: "Codex home",
-    root: secureScratchRoot(),
   });
-  try {
-    markScratchOwner(bin);
-    symlinkSync(binary, join(bin, "codex"));
-  } catch (error) {
-    removeOrReport(bin, "pinned Codex directory");
-    throw error;
-  }
-  const pin = (args: readonly string[]) =>
-    prefixShellArgument(args, `export PATH=${shellQuote(bin)}:"$PATH"`);
-  setCommandRunnerForTests((command, args, options) => runProbe(command, pin(args), options));
-  setPtyFactoryForTests((options) => nodePtyFactory({ ...options, args: pin(options.args) }));
-  return () => {
-    resetRuntimeSeamsForTests();
-    removeOrReport(bin, "pinned Codex directory");
-  };
 }

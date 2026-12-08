@@ -1,6 +1,3 @@
-#cursor: 21,25
-#t: 11584
-
   >_ OpenAI Codex (v0.174.0)
      /private/var/folders/78/…/T/elwood-cap-CAPTUR/project
 
