@@ -10,9 +10,9 @@
 
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { userCodexAuthPath } from "./codex-home.ts";
-import { pinInstalledBinary } from "./pinned-binary.ts";
-import { ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { userCodexAuthPath } from "../codex-home.ts";
+import { ownedScratchPrefixes } from "../scratch-ownership/index.ts";
+import { pinInstalledBinary } from "./binary.ts";
 
 const userCodexHome = dirname(userCodexAuthPath);
 const releaseArch = process.arch === "arm64" ? "aarch64" : "x86_64";

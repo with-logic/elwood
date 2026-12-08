@@ -47,13 +47,13 @@ test.each([
 });
 
 test.each(
-  configured,
-)("C-CODEX-29 the rule beneath %s is not chrome at another width or none", (name, cols) => {
+  configured.flatMap(([name, cols]) =>
+    [undefined, cols - 1, cols + 1].map((other) => [name, cols, other] as const),
+  ),
+)("C-CODEX-29 the rule beneath %s (%i columns) is not chrome at %s columns", (name, _cols, other) => {
   const text = capture(name);
-  for (const other of [undefined, cols - 1, cols + 1]) {
-    expect(codexReadinessEvidence(text, other)).toBe(false);
-    expect(liveClear(text, other)).toBe(false);
-  }
+  expect(codexReadinessEvidence(text, other)).toBe(false);
+  expect(liveClear(text, other)).toBe(false);
 });
 
 const idle = capture("idle-70").split("\n");

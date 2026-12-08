@@ -10,12 +10,12 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { compareVersions, parseVersion } from "../../src/core/versions.ts";
-import { runProbe } from "../../src/runtime/probe/index.ts";
-import { probeShellCommand, userShell } from "../../src/runtime/shell.ts";
-import { userConfigDir } from "./claude-home.ts";
-import { pinInstalledBinary } from "./pinned-binary.ts";
-import { ownedScratchPrefixes } from "./scratch-ownership/index.ts";
+import { compareVersions, parseVersion } from "../../../src/core/versions.ts";
+import { runProbe } from "../../../src/runtime/probe/index.ts";
+import { probeShellCommand, userShell } from "../../../src/runtime/shell.ts";
+import { userConfigDir } from "../claude-home.ts";
+import { ownedScratchPrefixes } from "../scratch-ownership/index.ts";
+import { pinInstalledBinary } from "./binary.ts";
 
 const versionsDir = join(homedir(), ".local/share/claude/versions");
 

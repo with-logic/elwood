@@ -12,7 +12,7 @@ import { capturedFrame } from "../helpers/captured-frames.ts";
 
 const offer = capturedFrame("codex-0.172.0/update/offer-standalone-100x30");
 const boot = capturedFrame("codex-0.174.0/composer/boot-70");
-const widthOf = (cols: number): CodexClearance =>
+const clearanceAtWidth = (cols: number): CodexClearance =>
   Object.assign((text: string) => codexComposerClearance(text), { cols: () => cols });
 
 beforeEach(() => vi.useFakeTimers());
@@ -48,7 +48,7 @@ async function skippedOntoBoot(clearance: CodexClearance) {
 }
 
 test("C-CODEX-29 C-CODEX-27 a skip that reads the width answers on Codex 0.174's boot repaint", async () => {
-  const s = await skippedOntoBoot(widthOf(70));
+  const s = await skippedOntoBoot(clearanceAtWidth(70));
   expect(s.settled()).toBe("answered");
   // The repaint stays the skip's, holding input, until the configured composer.
   expect(s.responder.inputBlocking).toBe(true);
@@ -57,7 +57,7 @@ test("C-CODEX-29 C-CODEX-27 a skip that reads the width answers on Codex 0.174's
 
 test.each([
   ["no width", codexComposerClearance],
-  ["another width", widthOf(71)],
+  ["another width", clearanceAtWidth(71)],
 ])("C-CODEX-29 C-CODEX-27 with %s the ruled boot repaint is not Codex's", async (_name, clearance) => {
   const s = await skippedOntoBoot(clearance);
   expect(s.settled()).toBeUndefined();

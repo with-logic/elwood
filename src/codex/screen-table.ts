@@ -14,7 +14,7 @@ import {
   type RetainedFrameReader,
 } from "./screen/retained-clearance.ts";
 import {
-  codexStreamingHintVisible,
+  codexStreamingHintIsLastRow,
   codexWorkingScreen,
   codexWorkingTitle,
 } from "./screen/working.ts";
@@ -58,7 +58,7 @@ function codexScreenFactRules(updatePromptVisible: (frame: string) => boolean): 
     {
       id: "codex-working-hint",
       fact: "working_visible",
-      match: (text) => codexStreamingHintVisible(text.split("\n")),
+      match: (text) => codexStreamingHintIsLastRow(text.split("\n")),
     },
     {
       id: "codex-working-title",

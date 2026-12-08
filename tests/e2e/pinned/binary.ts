@@ -8,26 +8,27 @@
 
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { nodePtyFactory } from "../../src/pty/node.ts";
-import { runProbe } from "../../src/runtime/probe/index.ts";
+import { nodePtyFactory } from "../../../src/pty/node.ts";
+import { runProbe } from "../../../src/runtime/probe/index.ts";
 import {
   resetRuntimeSeamsForTests,
   setCommandRunnerForTests,
   setPtyFactoryForTests,
-} from "../../src/runtime/seams.ts";
-import { shellQuote } from "../../src/runtime/shell.ts";
-import { privateTempDir, removeOrReport } from "../helpers/private-temp.ts";
-import { prefixShellArgument } from "./prefix-shell-argument.ts";
-import { markScratchOwner } from "./scratch-ownership/index.ts";
-import { secureScratchRoot } from "./scratch-ownership/private-root.ts";
+} from "../../../src/runtime/seams.ts";
+import { shellQuote } from "../../../src/runtime/shell.ts";
+import { privateTempDir, removeOrReport } from "../../helpers/private-temp.ts";
+import { prefixShellArgument } from "../prefix-shell-argument.ts";
+import { markScratchOwner } from "../scratch-ownership/index.ts";
+import type { OwnedScratchPrefix } from "../scratch-ownership/layout.ts";
+import { secureScratchRoot } from "../scratch-ownership/private-root.ts";
 
 export type PinnedBinary = {
   /** The CLI's display name; its lowercase form is the command the link is named for. */
   readonly name: "Claude" | "Codex";
   /** The installed binary to link. */
   readonly binary: string;
-  /** The owned scratch prefix of the private directory (`ownedScratchPrefixes`). */
-  readonly prefix: string;
+  /** The private directory's scratch prefix, registered so the sweeper reclaims it. */
+  readonly prefix: OwnedScratchPrefix;
   /** The user's CLI home, which the private directory must stay out of, and its label. */
   readonly userHome: string;
   readonly label: string;

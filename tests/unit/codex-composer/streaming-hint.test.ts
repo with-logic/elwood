@@ -93,6 +93,15 @@ const quoting = [
   ...idle.slice(composerAt - 1),
 ];
 
+test("C-CODEX-29 C-TURN-01 a full viewport's blank rows beneath the streaming hint keep it work", () => {
+  // A live snapshot keeps every viewport row; Codex leaves those below its hint row blank.
+  const rows = [...capture("streaming-70").split("\n"), "", "", "   "];
+  const text = rows.join("\n");
+  expect(rows.at(-1)?.trim()).toBe("");
+  expect(facts(text).facts.working_visible).toBe(true);
+  expect(codexComposerRowsClearance(rows, geometry(rows, 70))).toBe(false);
+});
+
 test("C-CODEX-29 C-TURN-01 a reply quoting the streaming hint above the composer is not work", () => {
   const text = quoting.join("\n");
   expect(facts(text).facts.working_visible).toBe(false);

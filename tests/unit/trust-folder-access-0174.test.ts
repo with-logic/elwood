@@ -77,22 +77,28 @@ test("C-CODEX-15 Codex 0.174's Folder access gate names its launch target", () =
 
 const reply = `  Do you want me to keep going?\n  1. Keep going\n  2. Stop here\n\n  ${ctrlCFooter}`;
 
-test.each([
+const elsewhere = [
   ["the hooks gate", hooks.replace(hooksFooter, ctrlCFooter)],
   ["the Folder access gate with the hooks footer", folder.replace(ctrlCFooter, hooksFooter)],
   ["conversation text", reply],
   ["quoted conversation text", `• The dialog read:\n${reply}`],
-])("C-CODEX-15 Codex 0.174's gate footer makes no trust gate under %s", (_, frame) => {
-  for (const autotrust of [true, false]) {
-    expect(trustView(frame, "codex", codexTrustClearance)).not.toMatchObject({ valid: true });
-    expect(trustPromptVisible(frame, "codex")).toBe(false);
-    const write = vi.fn();
-    new TrustPromptResponder("codex", codexTrustClearance, autotrust).handle(frame, write);
-    expect(write).not.toHaveBeenCalled();
-  }
+] as const;
+
+test.each(
+  elsewhere.flatMap(([name, frame]) =>
+    [true, false].map((autotrust) => [name, autotrust, frame] as const),
+  ),
+)("C-CODEX-15 Codex 0.174's gate footer makes no trust gate under %s (autotrust %s)", (_, autotrust, frame) => {
+  expect(trustView(frame, "codex", codexTrustClearance)).not.toMatchObject({ valid: true });
+  expect(trustPromptVisible(frame, "codex")).toBe(false);
+  const write = vi.fn();
+  new TrustPromptResponder("codex", codexTrustClearance, autotrust).handle(frame, write);
+  expect(write).not.toHaveBeenCalled();
 });
 
-test("C-CODEX-15 Codex 0.174's gate footer in conversation text is no trust gate", () => {
-  for (const frame of [reply, `• The dialog read:\n${reply}`])
-    expect(trustGateVisible(frame, "codex")).toBe(false);
+test.each([
+  ["conversation text", reply],
+  ["quoted conversation text", `• The dialog read:\n${reply}`],
+])("C-CODEX-15 Codex 0.174's gate footer in %s is no trust gate", (_, frame) => {
+  expect(trustGateVisible(frame, "codex")).toBe(false);
 });

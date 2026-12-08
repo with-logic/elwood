@@ -20,7 +20,7 @@ import {
   skipReason,
   skipTurns,
 } from "./helpers.ts";
-import { installedCodexBinary, pinCodexBinary } from "./pinned-codex.ts";
+import { installedCodexBinary, pinCodexBinary } from "./pinned/codex.ts";
 
 const version = "0.174.0";
 const binary = installedCodexBinary(version);

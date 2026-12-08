@@ -154,18 +154,17 @@ flags. Elwood binds the footer to that gate only, like 0.164's (C-CODEX-15), so
 autotrust proof (`trust-ready-codex.e2e.ts`) answered the 0.174.0 gate at 12.0 s and
 reached `ready` at 12.8 s. Capture: `tests/fixtures/codex-0.174.0/trust/folder-access-40.txt`.
 
-Everything else matched 0.173.0 apart from the rules. Both releases were captured, with
-Elwood's launch flags and a private `CODEX_HOME`, in each state and run through every Codex
-screen rule: the idle composer at 100, 70, 60, 50 and 40 columns, at ultra effort and after
-a turn with its thread title; the working row and title; the interrupt banner; an approval
-dialog (`-a on-request -s read-only`; neither release accepts `-a untrusted` any more); the
-native question panel, its queued badge and editor at 100 to 40 columns; the update offer
-and its skip; `codex resume --last`, whose `Resuming session…` 0.174.0 draws above the top
-rule; Plan mode; and drafts. Each rule gave 0.174.0 the verdict it gave 0.173.0 except on
-the rules, the streaming hint and the Folder access footer. 0.174.0 also draws tool cells
-indented (`    ▸ Running touch x`), which no rule reads. The update offer, the ruled boot
-composer Codex repaints after the skip, and the configured composer that follows are in
-`tests/fixtures/codex-0.174.0/update/`.
+Both releases were captured, with Elwood's launch flags and a private `CODEX_HOME`, in
+each state and run through every Codex screen rule: the idle composer at 100, 70, 60, 50
+and 40 columns, at ultra effort and after a turn with its thread title; the working row
+and title; the interrupt banner; an approval dialog (`-a on-request -s read-only`; neither
+release accepts `-a untrusted` any more); the native question panel, its queued badge and
+editor at 100 to 40 columns; the update offer and its skip; `codex resume --last`, whose
+`Resuming session…` 0.174.0 draws above the top rule; Plan mode; and drafts. The only
+differences any rule reads are the three above: the composer rules, the streaming hint and
+the Folder access footer. 0.174.0 also draws tool cells indented (`    ▸ Running touch x`),
+which no rule reads. The update offer, the ruled boot composer Codex repaints after the
+skip, and the configured composer that follows are in `tests/fixtures/codex-0.174.0/update/`.
 
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
