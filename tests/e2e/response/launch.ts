@@ -2,20 +2,24 @@
 import { reportCodexHomeCommand } from "../../../src/codex/config/home.ts";
 import { homeGuardScript, shellQuote } from "../../../src/runtime/shell.ts";
 import { codexHomeReportPath } from "../../helpers/codex-home.ts";
+import { handoffStep } from "../../helpers/launch-handoff.ts";
 
-/** Accept only the production home guard/report preamble before Codex's launch. */
+/** Accept only the production home guard, report and handoff preamble before Codex's words. */
 export function parseResponseLaunchCommand(command: string | undefined) {
   const reportPath = codexHomeReportPath(command === undefined ? [] : [command]);
   if (reportPath === undefined || command === undefined)
     throw new Error("Unexpected native command");
-  const prefix = `${homeGuardScript("session")}${reportCodexHomeCommand(reportPath)}; `;
+  const before = `${homeGuardScript("session")}${reportCodexHomeCommand(reportPath)}; `;
+  // The launch's handoff step (C-PTY-10), whose nonce is its own.
+  const handoff = new RegExp(`^${handoffStep.source}`).exec(command.slice(before.length))?.[0];
+  const prefix = `${before}${handoff}`;
   const launch = command.slice(prefix.length);
-  if (!(command.startsWith(prefix) && launch.startsWith("exec codex ")))
+  if (!(handoff && command.startsWith(prefix) && launch.startsWith("codex ")))
     throw new Error("Unexpected native command");
   return { prefix, launch };
 }
 
-/** Preserve the validated preamble and pin the model inside the Codex exec command. */
+/** Preserve the validated preamble and pin the model in Codex's words. */
 export function pinResponseLaunchCommand(
   command: string | undefined,
   { resumed, model }: { readonly resumed: boolean; readonly model: string },

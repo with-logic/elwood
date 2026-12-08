@@ -14,7 +14,8 @@
  * it settles. Once `release()` is called, when the check settles, further chunks are
  * dropped and the retained bytes and the watcher are cleared, so no per-session
  * transcript lingers. Identity-bound launches also watch their private directory-refusal
- * marker past the cap. Implements PRD §9.1 startup usability and §9.4 resource cleanup.
+ * marker past the cap. The launch shell's handoff marker is never collected (C-PTY-10).
+ * Implements PRD §9.1 startup usability and §9.4 resource cleanup.
  */
 
 import {
@@ -22,6 +23,7 @@ import {
   directoryGuardStopMarker,
 } from "../../core/directory-guard.ts";
 import type { PtyExit, PtyProcess } from "../../pty/types.ts";
+import { launchHandoffFilter } from "../../terminal/launch-handoff.ts";
 import { homeGuardChecksLaunch, watchForStopMarker } from "../home-guard/index.ts";
 import type { CheckedLaunchDirectory } from "../session/launch-directory.ts";
 import { StreamMarkerWatcher } from "../stream-marker.ts";
@@ -72,7 +74,9 @@ export function createStartupBuffer(
   const cwd = options.directory?.identity === undefined ? undefined : options.directory.cwd;
   let directoryStop =
     cwd === undefined ? undefined : new StreamMarkerWatcher(Buffer.from(directoryGuardStopMarker));
-  const push = (data: string): void => {
+  const handoff = launchHandoffFilter(options.source); // Never shown: C-PTY-10
+  const push = (received: string): void => {
+    const data = handoff.strip(received);
     if (stop !== undefined || directoryStop !== undefined) {
       const chunk = Buffer.from(data);
       stop?.feed(chunk);

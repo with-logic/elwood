@@ -2,9 +2,11 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { buildCodexShellCommand } from "../../src/codex/command.ts";
 import { reportCodexHomeCommand, reportFailedStatus } from "../../src/codex/config/home.ts";
+import { createLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import { loginShellCommand } from "../../src/runtime/shell.ts";
 import { createSessionRecord } from "../../src/state/store.ts";
 import { parseResponseLaunchCommand, pinResponseLaunchCommand } from "../e2e/response/launch.ts";
+import { handoffStep } from "../helpers/launch-handoff.ts";
 
 afterEach(() => vi.unstubAllEnvs());
 const variants = [
@@ -38,7 +40,8 @@ function commandFor({
     { cwd: record.cwd, model: "gpt-6-luna", sandbox: "read-only", approvalPolicy: "never" },
   );
   const report = reportCodexHomeCommand(reportPath);
-  const command = loginShellCommand(`${report}; ${launch}`).at(-1)!;
+  // The launch hands off to Codex after its report (C-PTY-10).
+  const command = loginShellCommand(`${report}; ${createLaunchHandoff().exec(launch)}`).at(-1)!;
   return { command, launch };
 }
 
@@ -88,6 +91,7 @@ const rejected: readonly {
 }[] = [
   { name: "missing command", alter: () => undefined },
   { name: "unprefixed exec", alter: () => "exec codex --model 'gpt-6-luna'" },
+  { name: "missing handoff", alter: (command) => command.replace(handoffStep, "exec ") },
   { name: "unexpected prelude", alter: (command) => `echo unexpected; ${command}` },
   {
     name: "changed failure status",
@@ -96,7 +100,7 @@ const rejected: readonly {
   },
   {
     name: "different executable",
-    alter: (command) => command.replace("; exec codex ", "; exec other "),
+    alter: (command) => command.replace(" elwood-launch codex ", " elwood-launch other "),
   },
 ];
 

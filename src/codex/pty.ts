@@ -10,9 +10,8 @@ import { defaultTerminalSize } from "../core/defaults.ts";
 import { causeDetails, ElwoodError, elwoodError } from "../core/errors.ts";
 import type { PtyProcess } from "../pty/types.ts";
 import type { ChildEnvironment } from "../runtime/environment.ts";
-import { currentPtyFactory } from "../runtime/seams.ts";
 import type { CheckedLaunchDirectory } from "../runtime/session/launch-directory.ts";
-import { loginShellCommand, userShell } from "../runtime/shell.ts";
+import { spawnSessionPty } from "../runtime/session/pty.ts";
 import type { SessionRuntime } from "../state/runtime-paths.ts";
 import type { SessionRecord } from "../state/store.ts";
 import { buildCodexShellCommand } from "./command.ts";
@@ -81,14 +80,15 @@ export async function spawnCodexPty(
   );
   let pty: PtyProcess;
   try {
-    pty = currentPtyFactory()({
-      command: userShell(),
-      args: loginShellCommand(`${reportCodexHomeCommand(reportPath)}; ${launch}`),
-      cwd: options.launchDirectory.cwd,
-      directoryIdentity: options.launchDirectory.identity,
-      env: { ...options.env, ELWOOD_SESSION_ID: record.elwoodSessionId },
-      size: options.initialSize ?? defaultTerminalSize,
-    });
+    pty = spawnSessionPty(
+      { before: reportCodexHomeCommand(reportPath), command: launch },
+      {
+        cwd: options.launchDirectory.cwd,
+        directoryIdentity: options.launchDirectory.identity,
+        env: { ...options.env, ELWOOD_SESSION_ID: record.elwoodSessionId },
+        size: options.initialSize ?? defaultTerminalSize,
+      },
+    );
   } catch (error) {
     throw elwoodError("pty_start_failed", "Could not start Codex PTY.", causeDetails(error));
   }

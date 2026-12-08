@@ -7,7 +7,7 @@
 
 import type { StartClaudeOptions } from "../core/types.ts";
 import { type LaunchArgument, launchShellWords } from "../runtime/launch-arguments.ts";
-import { loginShellCommand, shellQuote } from "../runtime/shell.ts";
+import { shellQuote } from "../runtime/shell.ts";
 
 /** The subset of start options that become Claude's own command-line flags. */
 export type ClaudeLaunchArgumentOptions = Pick<
@@ -43,19 +43,13 @@ export function claudeLaunchArguments(
   return parts;
 }
 
+/** Claude's command line as shell words, which the launch's handoff runs (C-PTY-10). */
 export function buildClaudeShellCommand(
   settingsPath: string,
   options: StartClaudeOptions,
   resumeId?: string,
 ): string {
-  const parts = ["exec", "claude", "--settings", shellQuote(settingsPath)];
+  const parts = ["claude", "--settings", shellQuote(settingsPath)];
   parts.push(...launchShellWords(claudeLaunchArguments(options, resumeId)));
   return parts.join(" ");
-}
-
-export function shellLaunch(
-  shell: string,
-  command: string,
-): { readonly command: string; readonly args: readonly string[] } {
-  return { command: shell, args: loginShellCommand(command) };
 }

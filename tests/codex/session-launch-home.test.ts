@@ -12,6 +12,7 @@ import { resumeCodex, startCodex } from "../../src/index.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { codexHomeReportPath } from "../helpers/codex-home.ts";
+import { handoffStep } from "../helpers/launch-handoff.ts";
 import { asScreen, codexPickerCurrentMarkerOnly } from "../helpers/model-pickers.ts";
 import { becomeReady, installFakes, ptys, tempDir } from "./helpers.ts";
 import {
@@ -72,7 +73,10 @@ async function listDefaults(session: Awaited<ReturnType<typeof startCodex>>, pty
 test("C-CODEX-24 listModels marks the default configured in the CODEX_HOME the launch reported", async () => {
   const { session, reports } = await startUnderShellHome();
   // The launch shell writes its report, and exits instead of starting Codex if it cannot.
-  expect(ptys[0]!.options.args.at(-1)).toMatch(/^\/bin\/sh -c .+ > '.+' \|\| exit 73; exec codex /);
+  // Then it hands off to Codex (C-PTY-10).
+  expect(ptys[0]!.options.args.at(-1)?.replace(handoffStep, "<handoff> ")).toMatch(
+    /^\/bin\/sh -c .+ > '.+' \|\| exit 73; <handoff> codex /,
+  );
   expect(await listDefaults(session)).toEqual(["gpt-5.4"]);
   rmSync(reports[0]!); // read once at first use, then kept for the session
   expect(await listDefaults(session)).toEqual(["gpt-5.4"]);

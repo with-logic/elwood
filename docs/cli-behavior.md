@@ -962,7 +962,8 @@ The terminal stream carries it as drawn.
 
 ## Login-shell `CODEX_HOME` (2026-10-25)
 
-Codex runs as `$SHELL -l -i -c 'exec codex …'` (§4.2). The login shell inherits
+Codex runs from `$SHELL -l -i -c '…'`, whose launch hands off to `codex …` (§4.2,
+C-PTY-10). The login shell inherits
 Elwood's environment and the user's startup files can change it, so what decides
 which `config.toml` Codex reads and the picker writes is the environment after
 those files run, not Elwood's own.
@@ -990,14 +991,37 @@ depend on the launch itself:
   file, not the `codex-home` beside the link. Resolving the value by name against
   the session `cwd` read and restored the wrong file.
 
-Elwood therefore has the launch script write the answer just before `exec codex`:
-`/bin/sh -c 'printf "%s\0%s\0%s\0" "$CODEX_HOME" "$HOME" "$PWD"' > <report> || exit 73; exec codex …`,
+Elwood therefore has the launch script write the answer just before its handoff to Codex:
+`/bin/sh -c 'printf "%s\0%s\0%s\0" "$CODEX_HOME" "$HOME" "$PWD"' > <report> || exit 73; <handoff> codex …`,
 with the report in the session's socket home, named after the launch's socket. The
 session canonicalizes a non-empty home with `realpath` on the unnormalized
 `$PWD/$CODEX_HOME`, which follows links the way the kernel does. Profile output
 (banners, `nvm` notices) goes to the terminal, never to the report, so nothing has to
 be parsed out of shell noise. If the report cannot be written, the launch shell exits
 with 73 and never starts Codex. C-CODEX-24.
+
+## Login-shell handoff to the CLI (2026-12-08)
+
+Elwood marks the moment the CLI, not the user's startup files, owns the terminal
+(§4.2, C-PTY-10). Where the marker is written decides whether that holds:
+
+- **The login shell runs startup-file code until its last command.** A bash `DEBUG`
+  trap, or zsh's `TRAPDEBUG`, set in a startup file runs before every simple command
+  of the `-c` script, the final `exec` included. With the marker written by the login
+  shell itself just before `exec claude`, real zsh and bash both printed the trap's
+  output after the marker: a trap that asked a question there would have looked like
+  the CLI's screen. The launch therefore writes the marker from a `/bin/sh -p` that
+  the login shell `exec`s, and that shell `exec`s the CLI next. bash and zsh then
+  printed every trap run before the marker and only the CLI after it
+  (`tests/unit/launch-handoff-shells.test.ts`).
+- **`-p` keeps that shell clean.** A privileged `sh` reads no `ENV` or `BASH_ENV` and
+  imports no exported function, so neither a `printf` nor an `exec` function reaches
+  it. The probes already ran their CLI this way (C-PERF-05), so the PTY and the probes
+  now find the CLI the same way, on the exported `PATH`.
+- **A POSIX login shell is required, as before.** Fish rejects the probe script's
+  POSIX syntax: on `origin/main`, with fish 4.0.2 as the login shell, `claude --version`
+  exits 127 with `Unsupported use of '='`, and `startClaude` and `startCodex` reject
+  with `claude_start_failed` and `codex_start_failed` before any PTY exists.
 
 ## Trust prompts
 
