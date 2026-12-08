@@ -3,15 +3,15 @@
  * and the per-frame observations that feed them (PRD §5.3, §5.4, C-API-28, C-ATTN-11, C-ATTN-14).
  */
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import type { ComposerReadyFacts, InitialReady } from "../readiness/initial-ready.ts";
-import type { UnrecognizedStartupWatch } from "../readiness/unrecognized-startup.ts";
+import type { ComposerReadyFacts, InitialReady } from "./initial-ready.ts";
+import type { UnrecognizedStartupWatch } from "./unrecognized-startup.ts";
 
 /** The holds a session applies before its first readiness (C-API-28). */
 export type InitialReadinessHold = {
   /**
-   * Readiness evidence waits on a blocking hold (a recognized dialog, a screen on the startup
-   * refusal list, an unrecognized startup screen's block, or startup automation) or, after the
-   * backstop, no configured composer (C-ATTN-14).
+   * Readiness evidence waits on a blocking hold (a recognized dialog, an unrecognized startup
+   * screen's block, or startup automation), a screen on the startup denylist until a configured
+   * composer follows it (C-ATTN-14), or, after the backstop, no configured composer.
    */
   readonly holdsReadiness: () => boolean;
   /**

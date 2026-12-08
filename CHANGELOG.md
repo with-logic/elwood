@@ -12,15 +12,16 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
-- Startup screens where a key is a choice now hold readiness and queued input whichever
-  readiness signal arrives. The list: Claude's text-style picker, terminal-setup offer,
-  trust question, MCP server prompt and checklist, API key question and login method
-  choice, and Codex's sign-in screens, update offer and trust prompt. A readiness hook that
-  fires while one is on screen waits for the CLI's composer after it, as it does on a
-  recognized dialog; before, it could mark the session ready and send queued input onto
-  the screen. Today's Claude and Codex fire no readiness hook under these screens, so this
-  guards against a future version that does. A reply that quotes one of these screens
-  holds nothing.
+- Startup screens where a key is a choice now hold readiness, and so queued input,
+  whichever readiness signal arrives, until the CLI's configured composer follows them. The
+  startup denylist: Claude's text-style picker, terminal-setup offer, trust question, MCP
+  server prompt and checklist, API key question and login method choice, and Codex's
+  sign-in screens, update offer and trust prompt. Before, a readiness hook that fired while
+  one was on screen could mark the session ready and send queued input onto it. Today's
+  Claude and Codex were not seen to fire a readiness hook under these screens, so this guards
+  against a version that does. A frame showing the configured composer is never one of these
+  screens, so a resumed conversation that quotes one does not delay readiness, and `login`
+  before readiness still answers its own login method choice.
 - New `readinessBackstopMs` option on `ClaudeSession`, `CodexSession`, `startClaude`,
   `resumeClaude`, `startCodex`, `resumeCodex` and the start-or-resume forms sets when
   the `initial_ready_backstop` warning fires if no configured composer has appeared:

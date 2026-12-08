@@ -13,8 +13,9 @@ import {
   settledLiveSnapshot,
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
+import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
 import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
-import { createReadinessGate, type ReadinessGate, type SettledFrame } from "./readiness.ts";
+import { createReadinessGate } from "./readiness.ts";
 
 type StartupDiagnostics = {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
@@ -23,8 +24,8 @@ type StartupDiagnostics = {
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
-  /** The adapter's startup refusal list (§5.4, C-ATTN-14). */
-  readonly refusedStartupScreen: (frame: string) => boolean;
+  /** A screen on the adapter's startup denylist (§5.4, C-ATTN-14). */
+  readonly deniedStartupScreen: (frame: string) => boolean;
   /**
    * A screen of the adapter's own that a wait of its own still holds, such as Codex's footer
    * before its requested effort: the backstop reports no `unrecognized_startup` activity for
@@ -56,7 +57,7 @@ export function createStartupReadinessGate(
     backstopMs = defaultReadinessBackstopMs,
     configured,
     nativeStartupScreen,
-    refusedStartupScreen,
+    deniedStartupScreen,
     ownStartupHold = () => false,
     warnings,
     events,
@@ -124,7 +125,7 @@ export function createStartupReadinessGate(
       nativeStartupScreen: (frame, cols) =>
         nativeStartupScreen(frame, cols) ||
         (previousCodexWidth !== undefined && nativeStartupScreen(frame, previousCodexWidth)),
-      refusedStartupScreen,
+      deniedStartupScreen,
       completed: frameCompleted,
       // A listener that throws reaches the frame observer, which reports it (C-API-72).
       report: (text) =>

@@ -15,9 +15,9 @@ import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { createFrameObserverFailureReporter } from "../../core/warnings/frames.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import { repaintGeneration, repaintPending } from "../../terminal/cursor.ts";
+import type { ReadinessGate } from "../readiness/gate.ts";
 import { createAttentionClearance } from "./attention-clearance.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
-import type { ReadinessGate } from "./readiness.ts";
 import { onCallerInput } from "./session-input.ts";
 
 type FrameSession = Pick<

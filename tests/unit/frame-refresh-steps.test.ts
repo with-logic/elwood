@@ -7,8 +7,9 @@ import { claudeScreenFactTable, claudeTrustClearance } from "../../src/claude/sc
 import { AttentionWatcher } from "../../src/core/attention.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import type { ElwoodSessionStatus, ElwoodStatusDecision } from "../../src/core/types.ts";
+import type { ReadinessGate } from "../../src/runtime/readiness/gate.ts";
 import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts";
-import { createReadinessGate, type ReadinessGate } from "../../src/runtime/session/readiness.ts";
+import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import type { StatusEvidenceKind } from "../../src/runtime/status-evidence.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { claudeComposer } from "../fixtures/trust-composer.ts";

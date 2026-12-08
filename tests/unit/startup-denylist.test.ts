@@ -1,18 +1,26 @@
 /**
- * Each adapter's startup refusal list against real captured screens: every phrase holds its
- * screen, at any width, and a transcript that quotes one does not (PRD §5.4, C-ATTN-14).
+ * Each adapter's startup denylist against real captured screens: every phrase matches its
+ * screen, at any width, and screens off the list do not (PRD §5.4, C-ATTN-14). The readiness
+ * gate, not this matcher, tells a listed screen from a transcript quoting one.
  */
 import { expect, test } from "vitest";
-import { claudeRefusedStartupScreen } from "../../src/claude/session/startup-refusal.ts";
-import { codexRefusedStartupScreen } from "../../src/codex/session/startup-refusal.ts";
+import { claudeDeniedStartupScreen } from "../../src/claude/session/startup-denylist.ts";
+import { codexDeniedStartupScreen } from "../../src/codex/session/startup-denylist.ts";
+import { createStartupDenylistMatcher } from "../../src/runtime/readiness/startup-denylist.ts";
 import { captures142 } from "../fixtures/codex-cursor-142.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 
+/** The sign-in screen's own option, with no welcome header above it. */
+const signInOptions = capturedFrame("codex-0.171.0/startup/sign-in")
+  .split("\n")
+  .filter((row) => !row.includes("Welcome to Codex"))
+  .join("\n");
 const codexTrust142 =
   captures142.find(({ text }) => text.includes("Do you trust the contents"))?.text ?? "";
 
 test.each([
   ["0.171.0 sign-in", capturedFrame("codex-0.171.0/startup/sign-in")],
+  ["0.171.0 sign-in options without the welcome header", signInOptions],
   ["0.174.0 update offer", capturedFrame("codex-0.174.0/update/offer-100x30")],
   ["0.155.1 update offer", capturedFrame("codex-0.155.1/update-100x30")],
   ["0.164.0 Folder access", capturedFrame("codex-0.164.0/trust/folder-access")],
@@ -30,27 +38,16 @@ test.each([
   ],
   ["0.142 trust question", codexTrust142],
   ["0.142 trust question wrapped at 30 columns", wrap(codexTrust142, 30)],
-])("C-ATTN-14 Codex refuses its %s", (_, frame) => {
-  expect(codexRefusedStartupScreen(frame)).toBe(true);
+])("C-ATTN-14 Codex denies its %s", (_, frame) => {
+  expect(codexDeniedStartupScreen(frame)).toBe(true);
 });
-
-const codexTurn = capturedFrame("codex-0.174.0/composer/after-turn-70");
 
 test.each([
   ["0.174.0 idle composer", capturedFrame("codex-0.174.0/composer/idle-70")],
   ["0.174.0 boot composer", capturedFrame("codex-0.174.0/update/start-boot-composer")],
   ["0.172.0 passive update notice", capturedFrame("codex-0.172.0/update/start-notice-partial")],
-  [
-    "0.174.0 transcript quoting the phrases",
-    codexTurn
-      .replace("› Reply with just: ok", "› Should I pick Trust and continue?")
-      .replace(
-        "• ok",
-        "• Welcome to Codex, OpenAI's agent. Choose Update now, then Sign in with ChatGPT.",
-      ),
-  ],
-])("C-ATTN-14 Codex does not refuse its %s", (_, frame) => {
-  expect(codexRefusedStartupScreen(frame)).toBe(false);
+])("C-ATTN-14 Codex does not deny its %s", (_, frame) => {
+  expect(codexDeniedStartupScreen(frame)).toBe(false);
 });
 
 test.each([
@@ -70,23 +67,25 @@ test.each([
   ["2.1.339 login method choice", capturedFrame("claude-2.1.339/startup/login-method-100")],
   ["2.1.310 trust question", capturedFrame("claude-2.1.310/folder-trust-yes")],
   ["2.1.329 trust question", capturedFrame("claude-2.1.329/trust/workspace-mcp-120")],
+  ["2.1.339 terminal-setup offer", capturedFrame("claude-2.1.339/startup/terminal-setup-100")],
   [
-    "terminal-setup offer inside a box, wrapped",
-    "│ Use Claude Code's terminal │\n│ setup?                     │\n│ ❯ 1. Yes                   │",
+    "2.1.339 terminal-setup offer at 40 columns",
+    capturedFrame("claude-2.1.339/startup/terminal-setup-40"),
   ],
-])("C-ATTN-14 Claude refuses its %s", (_, frame) => {
-  expect(claudeRefusedStartupScreen(frame)).toBe(true);
+])("C-ATTN-14 Claude denies its %s", (_, frame) => {
+  expect(claudeDeniedStartupScreen(frame)).toBe(true);
 });
 
-test.each([
-  ["2.1.339 Security notes screen", capturedFrame("claude-2.1.339/startup/security-notes-100")],
-  [
-    "reply quoting the trust answer",
-    "⏺ Pick Yes, I trust this folder when Claude asks.\n  Then Choose the text style.\n\n> ",
-  ],
-  ["prompt history quoting it", "> Should I answer Yes, I trust this folder?\n\n⏺ Yes.\n\n> "],
-])("C-ATTN-14 Claude does not refuse a %s", (_, frame) => {
-  expect(claudeRefusedStartupScreen(frame)).toBe(false);
+test("C-ATTN-14 Claude does not deny its 2.1.339 Security notes screen", () => {
+  expect(
+    claudeDeniedStartupScreen(capturedFrame("claude-2.1.339/startup/security-notes-100")),
+  ).toBe(false);
+});
+
+test("C-ATTN-14 a global or sticky phrase list answers the same for the same frame", () => {
+  const denied = createStartupDenylistMatcher(/Update now/gy);
+  const frame = "Update now";
+  expect([denied(frame), denied(frame), denied(frame)]).toEqual([true, true, true]);
 });
 
 /** The frame's rows word-wrapped at `cols`, as a TUI redraws them in a narrow pane. */

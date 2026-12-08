@@ -40,7 +40,7 @@ function isUserHistoryRow(row: string, rows: readonly string[], index: number): 
 }
 
 /** Preserve row boundaries when excluding complete user history or assistant quotation. */
-export function unquotedRows(rows: readonly string[], liveCursor: boolean): readonly string[] {
+function unquotedRows(rows: readonly string[], liveCursor: boolean): readonly string[] {
   let quoted = false;
   let userEnd = -1;
   return rows.map((row, index) => {

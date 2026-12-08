@@ -184,20 +184,30 @@ below, and after 60 s (`defaultReadinessBackstopMs`, or the host's
 `readinessBackstopMs`, C-API-75) it warns if that evidence is still missing.
 Readiness and queued input remain held; the backstop cannot establish input safety. C-API-28.
 
-**The startup refusal list holds the screens where a key is a choice (2026-12-08).**
-A screen on it holds readiness and held writes as a recognized dialog does, so a
-readiness hook that fires while one is up waits for the composer after it (PRD §5.4).
-It covers Claude's text-style picker and terminal-setup offer, Codex's sign-in screens
-(all in the next sections), Codex's update offer, whose Enter upgraded Codex 0.167.2 for
-an embedder (2026-11-16), both CLIs' trust prompts ("Trust prompts" below), and Claude's
-MCP server, API key and login method screens (next paragraph). Each is matched by text the
-captured screens share across versions, read outside the transcript and with whitespace
-collapsed, so a redrawn or narrow layout stays held and a reply quoting it does not.
-Codex's passive boxed `Update available!` notice is deliberately not an entry: it sits
-above a working composer. Real Claude 2.1.339 fired no hook while its MCP server checklist
-was up (20 s) or while its first-launch picker was up (27 s), so no hook reaches these
-screens on today's CLIs; the hold covers a version that fires one earlier, and Codex fires
-`SessionStart` only with the first prompt. C-ATTN-14.
+**The startup denylist holds the screens where a key is a choice (2026-12-08).**
+A screen on it that Elwood neither recognizes as a dialog nor answers itself holds
+readiness until a configured composer follows it, so a readiness hook that fires while
+one is up waits for that composer (PRD §5.4). A recognized one, such as Codex's trust
+prompt under autotrust, keeps its dialog's release: its first frame reaches the gate
+owned by autotrust before it reads as a blocking dialog, and the C-TRUST-01 clearance
+after it can precede Codex's status footer. It covers Claude's
+text-style picker and terminal-setup offer, Codex's sign-in screens (all in the next
+sections), Codex's update offer, whose Enter upgraded Codex 0.167.2 for an embedder
+(2026-11-16), both CLIs' trust prompts ("Trust prompts" below), and Claude's MCP server,
+API key and login method screens (next paragraph). Each is matched by text the captured
+screens share across versions, with whitespace collapsed, so a redrawn or narrow layout
+stays held. No captured listed screen, on either CLI at any width, passes the
+configured-composer check, so a frame that does is never a listed screen: a resumed
+transcript, a prompt in Claude's `❯ ` history, a later reply paragraph or Codex 0.174's
+footer thread title can quote an entry without holding anything. That rule replaced
+per-adapter transcript filters, which missed Claude's `❯ ` prompt rows and every reply
+paragraph after a blank row. The list holds readiness only: writes that bypass the queue
+already wait for a configured composer, and Claude's `login` must answer the
+`Select login method:` list it opens. Codex's passive boxed `Update available!` notice is
+deliberately not an entry: it sits above a working composer. Real Claude 2.1.339 fired no
+hook while its MCP server checklist was up (20 s) or while its first-launch picker was up
+(27 s); the other Claude screens were not timed. Codex fires `SessionStart` only with the
+first prompt. C-ATTN-14.
 
 **Claude 2.1.339's consent and credential screens (2026-12-08).** Captured in a
 throwaway config dir (`tests/fixtures/claude-2.1.339/startup/`). A trusted project whose
@@ -211,8 +221,11 @@ recognized dialog, which holds it, and the list keeps it held if that footer cha
 config with no login, answering the text-style picker
 leads to `Select login method:`, whose Enter starts a sign-in; with a login it leads to
 `Security notes:` / `Press Enter to continue`, which only continues onboarding and is not
-on the list. At 40 columns the checklist, API key and picker titles wrap; none of the
-listed phrases is cut by a border. Claude's six refusal patterns cover seven screens:
+on the list. With `ALACRITTY_WINDOW_ID`, `ALACRITTY_SOCKET` and `ALACRITTY_LOG` set, and a
+pre-approved fake `ANTHROPIC_API_KEY` in place of a login, the notes lead to
+`Use Claude Code's terminal setup?`, defaulting to `1. Yes, use recommended settings`,
+with `Enter to confirm · Esc to skip`; `ALACRITTY_WINDOW_ID` alone did not draw it. At 40 columns the checklist, API key and picker titles wrap; none of the
+listed phrases is cut by a border. Claude's six denylist patterns cover seven screens:
 the text-style picker, the terminal-setup offer, the trust question, the MCP server prompt
 and its checklist (one pattern matches both), the API key question and the login method
 choice. C-ATTN-14.
@@ -262,7 +275,7 @@ first frame (C-E2E-30, C-E2E-31):
   save`. Pasted text goes into the field and Enter saves it as the key. Every page of
   the flow keeps the first page's `Welcome to Codex, OpenAI's command-line coding agent`
   header, which no other captured Codex screen draws, so that header puts the whole flow
-  on the startup refusal list (captures: `tests/fixtures/codex-0.174.0/startup/`,
+  on the startup denylist (captures: `tests/fixtures/codex-0.174.0/startup/`,
   2026-12-08). C-ATTN-14.
 
 Both CLIs also draw their own header alone while they load, and a slow boot can hold
@@ -1126,7 +1139,7 @@ refuses the prompt from its header. For a server a plugin provides, the binary
 appends ` (from plugin <plugin>)` to the header (not captured); Elwood does not
 recognize that variant, so it fails closed. For several new servers at once,
 the binary draws a checklist instead, `<N> new MCP servers found in this project`,
-which Elwood does not recognize; it is on the startup refusal list (captured on 2.1.339,
+which Elwood does not recognize; it is on the startup denylist (captured on 2.1.339,
 see "Claude 2.1.339's consent and credential screens"). C-E2E-29, C-ATTN-14.
 
 **Claude 2.1.331 displayed a launch subdirectory but persisted trust at the

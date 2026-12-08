@@ -225,7 +225,7 @@ attention, and an `unrecognized_startup` activity labelled `initial_ready_deadli
 carries the screen's bounded text. Answer it with `sendKeys`, or stop the session;
 queued input is released once a verified composer follows. A screen where a key is a
 choice, such as Claude's MCP server checklist or Codex's sign-in screen, holds queued
-input even if a readiness hook fires while it is up (the startup refusal list, PRD §5.4,
+input until the CLI's configured composer follows it (the startup denylist, PRD §5.4,
 C-ATTN-14). On Claude and Codex,
 `initial_ready_backstop` warns that startup evidence is still missing 60 seconds after
 the first frame, or after the start's or resume's `readinessBackstopMs` (C-API-75):
