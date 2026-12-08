@@ -1,0 +1,85 @@
+/**
+ * While a reply streams, real Codex 0.174.0 draws no working row: its hint row says
+ * `← for agents · esc to interrupt`, beside a warnings badge it shortens to `⚠ 3` at 40
+ * columns. That composer is empty but not idle (PRD §5.3, C-CODEX-29, C-TURN-01).
+ */
+import { expect, test } from "vitest";
+import {
+  codexComposerRowsClearance,
+  codexComposerRowsEmpty,
+  codexReadinessEvidence,
+} from "../../../src/codex/screen/clearance.ts";
+import { codexScreenFactTable } from "../../../src/codex/screen-table.ts";
+import { readScreenFacts } from "../../../src/core/screen-facts.ts";
+import { capturedFrame } from "../../helpers/captured-frames.ts";
+
+const capture = (name: string) => capturedFrame(`codex-0.174.0/composer/${name}`).trimEnd();
+const geometry = (rows: readonly string[], cols: number) => ({
+  cursorRow: rows.findLastIndex((row) => /^› /.test(row)),
+  cols,
+});
+const facts = (text: string) => readScreenFacts(codexScreenFactTable, { text, title: "" });
+
+test.each([
+  ["streaming-70", 70],
+  ["streaming-40", 40],
+] as const)("C-CODEX-29 C-TURN-01 the streaming composer %s is empty but working", (name, cols) => {
+  const text = capture(name);
+  const rows = text.split("\n");
+  expect(rows.some((row) => /^• Working/.test(row))).toBe(false);
+  expect(codexReadinessEvidence(text, cols)).toBe(true);
+  expect(codexComposerRowsEmpty(rows, geometry(rows, cols))).toBe(true);
+  expect(codexComposerRowsClearance(rows, geometry(rows, cols))).toBe(false);
+  const reading = facts(text);
+  expect(reading.facts.working_visible).toBe(true);
+  expect(reading.matched.map((rule) => rule.id)).toContain("codex-working-hint");
+});
+
+test("C-CODEX-29 the working row Codex 0.174.0 draws before the reply is still work", () => {
+  const text = capture("working-70");
+  const rows = text.split("\n");
+  expect(codexComposerRowsEmpty(rows, geometry(rows, 70))).toBe(true);
+  expect(codexComposerRowsClearance(rows, geometry(rows, 70))).toBe(false);
+  expect(facts(text).matched.map((rule) => rule.id)).toContain("codex-working-spinner");
+});
+
+test.each([
+  "after-turn-70",
+  "interrupted-70",
+])("C-CODEX-29 C-TURN-01 the hint is back to shortcuts on %s: no work", (name) => {
+  expect(facts(capture(name)).facts.working_visible).toBe(false);
+});
+
+const streaming = capture("streaming-40").split("\n");
+const hintAt = streaming.length - 1;
+const withHint = (hint: string) => [...streaming.slice(0, hintAt), hint].join("\n");
+
+test.each([
+  ["no badge", "  ← for agents · esc to interrupt"],
+  ["the short badge", "  ← for agents · esc to interrupt        ⚠ 3 · f2"],
+  ["the long badge", "  ← for agents · esc to interrupt  ⚠ 12 warnings · f2 to view"],
+])("C-CODEX-29 the streaming hint with %s is footer chrome and work", (_name, hint) => {
+  const text = withHint(hint);
+  expect(codexReadinessEvidence(text, 40)).toBe(true);
+  expect(codexComposerRowsEmpty(text.split("\n"), geometry(streaming, 40))).toBe(true);
+  expect(facts(text).facts.working_visible).toBe(true);
+});
+
+test.each([
+  ["a hint with more words", "  ← for agents · esc to interrupt now"],
+  ["a hint without its agents link", "  esc to interrupt   ⚠ 3"],
+  ["a badge of no warnings", "  ← for agents · esc to interrupt   ⚠ 0"],
+  ["a badge with words but no f2", "  ← for agents · esc to interrupt   ⚠ 3 warnings"],
+])("C-CODEX-29 %s is not the streaming footer", (_name, hint) => {
+  const text = withHint(hint);
+  expect(codexReadinessEvidence(text, 40)).toBe(false);
+  expect(codexComposerRowsEmpty(text.split("\n"), geometry(streaming, 40))).toBe(false);
+});
+
+test.each([
+  ["a quoted hint", "• The footer says ← for agents · esc to interrupt"],
+  ["a hint with more words", "  ← for agents · esc to interrupt now"],
+  ["a deeper indent", "    ← for agents · esc to interrupt"],
+])("C-TURN-01 %s is not work", (_name, row) => {
+  expect(facts(`${row}\n› Ask Codex to do anything`).facts.working_visible).toBe(false);
+});

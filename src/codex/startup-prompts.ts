@@ -1,10 +1,10 @@
 /** Handle blocking Codex startup prompts (PRD §4.4, §5.5, and §5.7). */
 import type { AutomationWriteResult } from "../core/startup/barrier.ts";
 import type { SettledStartupOutcome } from "../core/startup/write.ts";
-import type { TrustClearance } from "../core/trust/clearance.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
 import type { TrustFrameEvidence } from "../core/trust/types.ts";
 import type { ElwoodWarningEvent } from "../core/types.ts";
+import type { CodexClearance } from "./screen/live-clearance.ts";
 import { codexTrustClearance } from "./screen-table.ts";
 import { codexBannerKey, codexWarningsFromText } from "./startup-warnings.ts";
 import { codexNumberedRetry } from "./trust-retry.ts";
@@ -38,7 +38,7 @@ export class CodexStartupPromptResponder {
     elwoodSessionId = "",
     autotrust = false,
     onStateChange?: () => void,
-    clearance: TrustClearance = codexTrustClearance,
+    clearance: CodexClearance = codexTrustClearance,
     sessionInputHeld?: () => boolean,
     workspaceTrust?: CodexWorkspaceTrustHooks,
   ) {

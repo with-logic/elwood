@@ -8,7 +8,7 @@ import { cursorOptionRows } from "../../core/terminal-options.ts";
 import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
 import { classifyCodexFooter, codexFooterShowsEffort, unknownCols } from "./footer.ts";
 import { codexWelcomeBox } from "./welcome.ts";
-import { codexWorkingScreen } from "./working.ts";
+import { codexWorkingHint, codexWorkingScreen } from "./working.ts";
 import { isFolderAccessPrelude } from "./workspace-trust-copy.ts";
 
 type ComposerGeometry = { readonly cursorRow?: number; readonly cols?: number | undefined };
@@ -174,7 +174,8 @@ export function codexComposerRowsClearance(
   frameRows: readonly string[],
   geometry?: ComposerGeometry,
 ): boolean {
-  if (frameRows.some((row) => codexWorkingScreen.test(row))) return false;
+  const working = (row: string) => codexWorkingScreen.test(row) || codexWorkingHint.test(row);
+  if (frameRows.some(working)) return false;
   return codexComposerRowsEmpty(frameRows, geometry);
 }
 

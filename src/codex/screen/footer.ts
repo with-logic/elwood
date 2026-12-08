@@ -63,13 +63,15 @@ function statusEffortLabel(row: string): CodexFooterEffortLabel | undefined {
 }
 
 // Beside a warnings badge that leaves no room, Codex drops `? for shortcuts` from the hint.
-const hintFooter = /^(?: {2})?(?:← for agents(?: · \? for shortcuts)?|\? for shortcuts)$/;
+// While a reply streams, Codex 0.174 says `esc to interrupt` there instead (C-CODEX-29).
+const hintFooter =
+  /^(?: {2})?(?:← for agents(?: · (?:\? for shortcuts|esc to interrupt))?|\? for shortcuts)$/;
 // Native Codex right-aligns its warnings badge, and shortens it to `⚠ 3 · f2` when it does not
-// fit; a wrapped status row that ends full has one space before it. In Plan mode 0.172 draws
-// `Plan mode (⇧tab to cycle)` in front of it, or `Plan mode` (at 60 columns and below, and at
-// times when the long form fits).
+// fit, and 0.174 to `⚠ 3` beside its longer streaming hint; a wrapped status row that ends
+// full has one space before it. In Plan mode 0.172 draws `Plan mode (⇧tab to cycle)` in front
+// of it, or `Plan mode` (at 60 columns and below, and at times when the long form fits).
 const trailingBadges =
-  / +(?:Plan mode(?: \(⇧tab to cycle\))? · )?⚠ [1-9]\d*(?: warnings? · f2 to view| · f2)\s*$/;
+  / +(?:Plan mode(?: \(⇧tab to cycle\))? · )?⚠ [1-9]\d*(?: warnings? · f2 to view| · f2)?\s*$/;
 // The rest of a wrapped status footer: indented text that is not a caret, bullet or warning row.
 const continuation = /^ {2}[^\s›»❯>•⚠]/;
 // A badge of another shape or count is not the native one: it is not clearance.
@@ -77,6 +79,17 @@ const unknownBadge = /⚠ .*f2(?: to view)?\s*$/;
 
 /** A terminal of unknown width: no row can be proven cut, so no continuation is evidence. */
 export const unknownCols = Number.POSITIVE_INFINITY;
+
+/**
+ * Whether `row` is the rule Codex 0.174 draws directly beneath its composer, where earlier
+ * releases leave a blank row: `─` and nothing else, across exactly the terminal's width. A
+ * row of dashes at any other width is transcript text, and with the terminal's width
+ * unknown no row is the rule (C-CODEX-29).
+ */
+function isComposerRule(row: string, cols: number): boolean {
+  // `─` takes one column, so the row's length is its width.
+  return /^─+$/.test(row) && row.length === cols;
+}
 
 /**
  * Whether the terminal's width cut `row` before the first word of `next`. Codex moves a word
@@ -98,18 +111,19 @@ export type CodexFooter =
 /**
  * Classify the rows beneath a composer in a terminal `cols` columns wide: every row must
  * be native footer chrome. A continuation row is evidence only directly beneath a status
- * row (or another continuation) that the terminal's width cut, never alone. Returns
- * undefined when a row is not footer chrome.
+ * row (or another continuation) that the terminal's width cut, never alone. Codex 0.174's
+ * rule counts only as the first row. Returns undefined when a row is not footer chrome.
  */
 export function classifyCodexFooter(
   rowsBelow: readonly string[],
   cols: number,
 ): CodexFooter | undefined {
   const below = rowsBelow.map((row) => row.replace(trailingBadges, "").trimEnd());
+  const footer = isComposerRule(below[0] ?? "", cols) ? below.slice(1) : below;
   let effortLabel: CodexFooterEffortLabel | undefined;
   // The status row, or continuation, that the current row would continue.
   let open: string | undefined;
-  for (const row of below) {
+  for (const row of footer) {
     const rowEffortLabel = statusEffortLabel(row);
     const hasContinuationShape = continuation.test(row) && !unknownBadge.test(row);
     const continuesOpenRow =

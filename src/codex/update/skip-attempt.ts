@@ -94,7 +94,8 @@ export function startCodexUpdateSkip(request: UpdateSkipRequest): UpdateSkipAtte
     // Codex's own composer shows that it took the key: its boot composer or resume
     // placeholder, held until its configured composer, or the configured one itself.
     const configured = request.clearance(frame);
-    if (!(configured || codexUnconfiguredComposerVisible(frame))) return;
+    if (!(configured || codexUnconfiguredComposerVisible(frame, request.clearance.cols?.())))
+      return;
     if (!(settled() || configured)) expireRepaintAfter(answeredRepaintBoundMs);
     finish("answered");
     if (configured) releaseRepaint();

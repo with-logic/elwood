@@ -13,14 +13,14 @@ import {
   CodexRetainedComposerHold,
   type RetainedFrameReader,
 } from "./screen/retained-clearance.ts";
-import { codexWorkingScreen, codexWorkingTitle } from "./screen/working.ts";
+import { codexWorkingHint, codexWorkingScreen, codexWorkingTitle } from "./screen/working.ts";
 import { codexUpdatePromptVisible } from "./update/recognition.ts";
 import { CodexUpdatePromptTracker } from "./update/tracker.ts";
 
 export { codexComposerClearance as codexTrustClearance } from "./screen/clearance.ts";
 
 const verifiedAgainst =
-  "codex-cli 0.142.5; work pulses/questions: 0.163.0; resume: 0.164.0; ultra composer: 0.169.0; standalone question footer: 0.171.0; Plan-mode hint badge, parked question cursor, pending answers and wrapped question footers: 0.172.0";
+  "codex-cli 0.142.5; work pulses/questions: 0.163.0; resume: 0.164.0; ultra composer: 0.169.0; standalone question footer: 0.171.0; Plan-mode hint badge, parked question cursor, pending answers and wrapped question footers: 0.172.0; ruled composer, streaming hint, approval, questions, update offer, resume, interrupt, Plan mode and Folder access footer: 0.174.0";
 
 /**
  * Original rules verified against codex-cli 0.142.5; 0.163.0 captures additionally
@@ -48,6 +48,7 @@ function codexScreenFactRules(updatePromptVisible: (frame: string) => boolean): 
     { id: "codex-composer-marker", fact: "composer_visible", all: [/^\s*[›»]/m] },
     { id: "codex-resume-loading", fact: "resume_loading_visible", all: [/^\s*Resuming session…/m] },
     { id: "codex-working-spinner", fact: "working_visible", all: [codexWorkingScreen] },
+    { id: "codex-working-hint", fact: "working_visible", all: [codexWorkingHint] },
     {
       id: "codex-working-title",
       fact: "working_visible",

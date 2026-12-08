@@ -12,6 +12,18 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Codex 0.174 sessions work again. Codex 0.174 draws a `─` rule beneath its
+  composer, and Elwood 0.9.0 did not recognize the composer above it: the
+  session never reached `ready`, queued messages stayed held, turn ends were
+  missed, and the session reported that no configured Codex composer was
+  recognized. Elwood now accepts that rule when it spans exactly the
+  terminal's width. While a reply streams, Codex 0.174 shows
+  `← for agents · esc to interrupt` on its hint row, with no working row
+  and with its warnings badge sometimes shortened to `⚠ N`. Elwood reads that
+  as a running turn with an empty composer. Under `autotrust`, Elwood again
+  answers Codex 0.174's Folder access prompt, whose footer now ends in
+  `· ⌃c quit`.
+
 ## [0.9.0] - 2026-12-01
 
 - A new `delivery` event reports, for each `sendMessage`, `sendPrompt` or
