@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type CodexSessionApi, startCodex } from "../../src/index.ts";
+import { type CodexSessionApi, type ElwoodSessionStatus, startCodex } from "../../src/index.ts";
 import { waitForCondition } from "./bounded-steps.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import {
@@ -71,7 +71,7 @@ test(`C-E2E-41 real Codex ${version} reaches ready on its ruled composer, submit
     );
     session = active;
     const screen = () => active.terminal.snapshot().text;
-    const statuses: string[] = [];
+    const statuses: ElwoodSessionStatus[] = [];
     active.on("status", (event) => statuses.push(event.status));
     let submitted = false;
     // Queued before readiness, so only a recognized composer can release it.

@@ -63,19 +63,21 @@ function statusEffortLabel(row: string): CodexFooterEffortLabel | undefined {
   return anchored ? codexFooterEffortLabels.find((label) => label === groups["effort"]) : undefined;
 }
 
-// While a reply streams, Codex 0.174 says `esc to interrupt` in its hint (C-CODEX-29).
-const streamingHint = RegExp.escape("← for agents · esc to interrupt");
+// While a reply streams, Codex 0.174 says `esc to interrupt` in its hint (C-CODEX-29). Where
+// even `⚠ 3 · f2` leaves that longer hint no room, Codex 0.174 shortens the badge beside it to
+// `⚠ 3`; no other row carries that bare form.
+const streamingHint = `${RegExp.escape("← for agents · esc to interrupt")}(?: +⚠ [1-9]\\d*)?`;
 // Beside a warnings badge that leaves no room, Codex drops `? for shortcuts` from the hint.
 const hintFooter = new RegExp(
   `^(?: {2})?(?:← for agents(?: · \\? for shortcuts)?|\\? for shortcuts|${streamingHint})$`,
 );
 const streamingHintRow = new RegExp(`^(?: {2})?${streamingHint}$`);
-// Native Codex right-aligns its warnings badge, and shortens it to `⚠ 3 · f2` when it does not
-// fit, and 0.174 to `⚠ 3` beside its longer streaming hint; a wrapped status row that ends
-// full has one space before it. In Plan mode 0.172 draws `Plan mode (⇧tab to cycle)` in front
-// of it, or `Plan mode` (at 60 columns and below, and at times when the long form fits).
+// Native Codex right-aligns its warnings badge on any footer row, and shortens it to `⚠ 3 · f2`
+// when it does not fit; a wrapped status row that ends full has one space before it. In Plan
+// mode 0.172 draws `Plan mode (⇧tab to cycle)` in front of it, or `Plan mode` (at 60 columns
+// and below, and at times when the long form fits).
 const trailingBadges =
-  / +(?:Plan mode(?: \(⇧tab to cycle\))? · )?⚠ [1-9]\d*(?: warnings? · f2 to view| · f2)?\s*$/;
+  / +(?:Plan mode(?: \(⇧tab to cycle\))? · )?⚠ [1-9]\d*(?: warnings? · f2 to view| · f2)\s*$/;
 // The rest of a wrapped status footer: indented text that is not a caret, bullet or warning row.
 const continuation = /^ {2}[^\s›»❯>•⚠]/;
 // A badge of another shape or count is not the native one: it is not clearance.

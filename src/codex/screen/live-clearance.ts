@@ -7,10 +7,10 @@ import { codexComposerRowsClearance } from "./clearance.ts";
 import { codexWorkingTitle } from "./working.ts";
 
 /**
- * A Codex clearance, and, when it reads a live terminal, the width of the terminal that drew
- * Codex's latest output (`ptyDrawnCols`). Readiness judges a frame's text at that width, and
- * the update skip does too: Codex 0.174's rule beneath an unconfigured composer counts only at
- * it (C-CODEX-29). A static clearance has no width, so that check fails closed.
+ * A Codex clearance. A session's live clearance also has `cols()`: the width of the terminal
+ * that drew Codex's latest output (`ptyDrawnCols`), at which readiness and the update skip judge
+ * a frame's text. A static clearance has no `cols`, so it never recognizes Codex 0.174's rule
+ * beneath an unconfigured composer, which counts only at that width (C-CODEX-29).
  */
 export type CodexClearance = TrustClearance & { readonly cols?: () => number };
 /** A session's clearance, which always carries the width. */
@@ -18,7 +18,8 @@ export type LiveCodexClearance = TrustClearance & { readonly cols: () => number 
 
 /**
  * All reads are synchronous. The clearance requires the latest received render to be complete
- * and judges that settled snapshot at its own width; `cols()` reads the drawn width directly.
+ * and judges that settled snapshot at the width Codex drew it (`cols()`), as readiness does:
+ * after a resize Codex has not repainted, its rows keep the old width (C-PTY-09, C-CODEX-29).
  */
 export function liveCodexClearance(readTerminal: () => ElwoodTerminal): LiveCodexClearance {
   let previous: TerminalSnapshot | undefined;
@@ -39,7 +40,7 @@ export function liveCodexClearance(readTerminal: () => ElwoodTerminal): LiveCode
     if (frame !== previous) {
       classification = codexComposerRowsClearance(frame.lines, {
         cursorRow: frame.cursorY,
-        cols: frame.cols,
+        cols: ptyDrawnCols(terminal),
       });
       previous = frame;
     }

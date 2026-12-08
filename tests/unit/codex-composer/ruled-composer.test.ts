@@ -9,6 +9,7 @@ import {
   codexComposerRowsClearance,
   codexReadinessEvidence,
 } from "../../../src/codex/screen/clearance.ts";
+import { codexEmptyInputMatcherFor } from "../../../src/codex/screen/empty-input.ts";
 import { liveCodexClearance } from "../../../src/codex/screen/live-clearance.ts";
 import { codexUnconfiguredComposerVisible } from "../../../src/codex/update/repaint.ts";
 import { createHeadlessTerminal } from "../../../src/terminal/headless.ts";
@@ -124,6 +125,26 @@ test("C-CODEX-29 live clearance clears a painted 0.174.0 composer and reads its 
     await terminal.writeOutput(codexTty(idle.join("\n")));
     expect(clear.cols()).toBe(70);
     expect(clear(terminal.snapshot().text)).toBe(true);
+  } finally {
+    terminal.dispose();
+  }
+});
+
+test("C-CODEX-29 C-PTY-09 a widened pane Codex has not repainted keeps its rule's drawn width", async () => {
+  const afterTurn = capture("after-turn-70");
+  const terminal = createHeadlessTerminal({ cols: 70, rows: 30 }, () => undefined);
+  const clear = liveCodexClearance(() => terminal);
+  const empty = codexEmptyInputMatcherFor(terminal);
+  try {
+    await terminal.writeOutput(codexTty(afterTurn));
+    terminal.resize({ cols: 71, rows: 30 });
+    await terminal.settled();
+    const frame = terminal.snapshot();
+    expect(frame.cols).toBe(71);
+    expect(clear.cols(), "the rows are still the ones Codex drew at 70 columns").toBe(70);
+    expect(codexReadinessEvidence(frame.text, clear.cols())).toBe(true);
+    expect(clear(frame.text)).toBe(true);
+    expect(empty(frame.lines, frame.cursorY)).toBe(true);
   } finally {
     terminal.dispose();
   }

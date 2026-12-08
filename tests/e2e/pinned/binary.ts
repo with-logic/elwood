@@ -22,15 +22,16 @@ import { markScratchOwner } from "../scratch-ownership/index.ts";
 import type { OwnedScratchPrefix } from "../scratch-ownership/layout.ts";
 import { secureScratchRoot } from "../scratch-ownership/private-root.ts";
 
-export type PinnedBinary = {
+type PinnedBinary = {
   /** The CLI's display name; its lowercase form is the command the link is named for. */
   readonly name: "Claude" | "Codex";
   /** The installed binary to link. */
   readonly binary: string;
   /** The private directory's scratch prefix, registered so the sweeper reclaims it. */
   readonly prefix: OwnedScratchPrefix;
-  /** The user's CLI home, which the private directory must stay out of, and its label. */
+  /** The user's CLI home, which the private directory must stay out of. */
   readonly userHome: string;
+  /** What `userHome` is called in the error when the private directory would fall inside it. */
   readonly label: string;
   /** Extra `NAME=value` exports for every launch, such as turning off an updater. */
   readonly env?: readonly string[];

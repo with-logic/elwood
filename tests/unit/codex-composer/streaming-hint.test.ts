@@ -107,3 +107,24 @@ test("C-CODEX-29 C-TURN-01 a reply quoting the streaming hint above the composer
   expect(facts(text).facts.working_visible).toBe(false);
   expect(codexComposerRowsClearance(quoting, geometry(quoting, 70))).toBe(true);
 });
+
+// Codex 0.174 draws the bare `⚠ N` only beside its streaming hint, never on another row.
+const afterTurn = capture("after-turn-70").split("\n");
+const badgedHint = afterTurn.at(-1) ?? "";
+const withLastRow = (row: string) => [...afterTurn.slice(0, -1), row];
+
+test("C-CODEX-29 the captured after-turn footer, with its full badge, is native", () => {
+  expect(badgedHint).toMatch(/ {2}⚠ 3 warnings · f2 to view$/);
+  expect(codexReadinessEvidence(afterTurn.join("\n"), 70)).toBe(true);
+  expect(codexComposerRowsClearance(afterTurn, geometry(afterTurn, 70))).toBe(true);
+});
+
+test.each([
+  ["the shortcuts hint", badgedHint.replace(/⚠ 3 .*$/, "⚠ 3")],
+  ["no hint", badgedHint.replace(/^.*?(?= {2}⚠)/, "").replace(/⚠ 3 .*$/, "⚠ 3")],
+])("C-CODEX-29 a bare warnings badge beside %s is no native footer", (_name, row) => {
+  const rows = withLastRow(row);
+  expect(row).toMatch(/\S {2,}⚠ 3$|^ +⚠ 3$/);
+  expect(codexReadinessEvidence(rows.join("\n"), 70)).toBe(false);
+  expect(codexComposerRowsClearance(rows, geometry(rows, 70))).toBe(false);
+});

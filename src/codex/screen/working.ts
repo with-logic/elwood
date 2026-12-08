@@ -14,3 +14,9 @@ export const codexWorkingScreen =
 export function codexStreamingHintIsLastRow(frameRows: readonly string[]): boolean {
   return codexStreamingHintRow(frameRows.findLast((row) => row.trim() !== "") ?? "");
 }
+
+/** The same check on a frame's text, which reads its last row without splitting every row. */
+export function codexStreamingHintEndsFrame(text: string): boolean {
+  const end = text.trimEnd();
+  return codexStreamingHintRow(end.slice(end.lastIndexOf("\n") + 1));
+}
