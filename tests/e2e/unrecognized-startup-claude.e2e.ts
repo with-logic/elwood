@@ -74,7 +74,6 @@ test("C-E2E-30 Claude's first-launch screens block the session, and raw keys ans
 
 test("C-E2E-30 a host's backstop warns on time over Claude's picker, and writes nothing", {
   skip: skipIf(skipReason("claude")),
-  timeout: 240_000,
 }, async () => {
   const project = makeProject("claude");
   const launch = firstLaunch();

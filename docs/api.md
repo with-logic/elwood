@@ -220,8 +220,8 @@ sequence. Before the session's first readiness, the write waits for a
 configured composer or readiness hook, so it never lands on a startup screen
 Elwood does not recognize. `listModels`, `setModel` and Claude's `login` wait
 the same way. If no configured composer appears, a backstop warns 60 seconds after
-the first frame; `readinessBackstopMs` on a start or resume moves it, from 10,000 to
-3,600,000 milliseconds.
+the first frame; `readinessBackstopMs` on a start or resume moves it, to a whole number of
+milliseconds from 10,000 to 3,600,000.
 
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.

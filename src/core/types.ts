@@ -95,8 +95,8 @@ export type StartClaudeOptions = {
   readonly hookTimeoutMs?: number;
   /**
    * Milliseconds after the first frame at which `initial_ready_backstop` warns that no
-   * configured composer appeared: 10,000 to 3,600,000, 60,000 by default. It only warns;
-   * readiness and queued input stay held. Not persisted (C-API-75).
+   * configured composer appeared: a whole number from 10,000 to 3,600,000, 60,000 by default.
+   * It only warns; readiness and queued input stay held. Not persisted (C-API-75).
    */
   readonly readinessBackstopMs?: number;
   readonly strictVersionCheck?: boolean;
@@ -123,8 +123,8 @@ export type ResumeClaudeOptions = {
   readonly hookTimeoutMs?: number;
   /**
    * Milliseconds after the first frame at which `initial_ready_backstop` warns that no
-   * configured composer appeared: 10,000 to 3,600,000, 60,000 by default. It only warns;
-   * readiness and queued input stay held. Not persisted (C-API-75).
+   * configured composer appeared: a whole number from 10,000 to 3,600,000, 60,000 by default.
+   * It only warns; readiness and queued input stay held. Not persisted (C-API-75).
    */
   readonly readinessBackstopMs?: number;
   readonly strictVersionCheck?: boolean;

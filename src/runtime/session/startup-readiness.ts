@@ -23,7 +23,11 @@ type StartupDiagnostics = {
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
-  /** An own screen that a wait of the adapter's holds, which the backstop does not report. */
+  /**
+   * A screen of the adapter's own that a wait of its own still holds, such as Codex's footer
+   * before its requested effort: the backstop reports no `unrecognized_startup` activity for
+   * it, though it still emits its `initial_ready_backstop` warning.
+   */
   readonly ownStartupHold?: (frame: string, cols?: number) => boolean;
   readonly warnings: {
     emitWarnings(warnings: readonly InitialReadyBackstopWarning[]): void;
@@ -37,8 +41,8 @@ type StartupDiagnostics = {
 /**
  * Retain the last settled startup screen until readiness, cancellation, or the backstop.
  * The backstop emits a content-free warning. When no recognized dialog, startup automation
- * or wait of the adapter's own holds readiness it also emits a bounded copy of the captured
- * screen as activity. An unrecognized startup screen's report is activity too, emitted while a frame
+ * or wait of the adapter's own (`ownStartupHold`) holds readiness it also emits a bounded
+ * copy of the captured screen as `unrecognized_startup` activity. An unrecognized startup screen's report is activity too, emitted while a frame
  * is observed. The deadline re-reads the terminal, which a resize can have reflowed, and so
  * does `rereadFrame`, for an adapter whose evidence changes with time rather than a repaint.
  */

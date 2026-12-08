@@ -14,12 +14,15 @@ const maxReadinessBackstopMs = 3_600_000;
  * non-number is named by its type, since not every value converts to a string.
  */
 export function validateReadinessBackstop(
-  value: number | undefined,
+  value: unknown,
   errorCode: "claude_invalid_readiness_backstop" | "codex_invalid_readiness_backstop",
 ): void {
+  if (value === undefined) return;
   if (
-    value === undefined ||
-    (Number.isInteger(value) && value >= initialDeadlineMs && value <= maxReadinessBackstopMs)
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= initialDeadlineMs &&
+    value <= maxReadinessBackstopMs
   )
     return;
   const shown = typeof value === "number" ? String(value) : `of type ${typeof value}`;

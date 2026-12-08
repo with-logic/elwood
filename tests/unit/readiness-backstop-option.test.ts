@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { resetCodexPreflightCacheForTests } from "../../src/codex/preflight.ts";
 import {
+  ClaudeSession,
+  CodexSession,
   type ElwoodAgentSession,
   type ElwoodWarningEvent,
   startClaude,
@@ -41,6 +43,7 @@ const adapters = [
     name: "Claude",
     harness: claude,
     start: (launch: Launch): Promise<ElwoodAgentSession> => startClaude(launch),
+    facade: (launch: Launch): Promise<ElwoodAgentSession> => new ClaudeSession(launch).start(),
     resume: async (launch: Launch & { readonly elwoodSessionId: string }) =>
       startOrResumeClaude(launch),
     // Claude 2.1.332's text-style picker on a first launch: no configured composer.
@@ -51,6 +54,7 @@ const adapters = [
     name: "Codex",
     harness: codex,
     start: (launch: Launch): Promise<ElwoodAgentSession> => startCodex(launch),
+    facade: (launch: Launch): Promise<ElwoodAgentSession> => new CodexSession(launch).start(),
     resume: async (launch: Launch & { readonly elwoodSessionId: string }) =>
       startOrResumeCodex(launch),
     // Codex 0.164's boot composer, without the footer that shows a configured session.
@@ -81,7 +85,7 @@ function countProbes() {
   return probes;
 }
 
-for (const { agent, name, harness, start, resume, frame } of adapters) {
+for (const { agent, name, harness, start, facade, resume, frame } of adapters) {
   const message = (seconds: number) =>
     `No configured ${name} composer was recognized within ${seconds} seconds of the first frame; readiness and queued input remain held.`;
 
@@ -115,6 +119,16 @@ for (const { agent, name, harness, start, resume, frame } of adapters) {
     await vi.advanceTimersByTimeAsync(200);
     expect(backstops()).toEqual([message(readinessBackstopMs / 1_000)]);
     expect(sessionState(stateDir, session.elwoodSessionId).record).not.toMatch(/backstop/i);
+  });
+
+  test(`C-API-75 the lazy ${name}Session passes readinessBackstopMs to its start`, async () => {
+    harness.installFakes();
+    const session = await facade({ cwd: harness.tempDir(), readinessBackstopMs: 15_000 });
+    const backstops = await observeBackstop(session);
+    await vi.advanceTimersByTimeAsync(14_900);
+    expect(backstops()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(backstops()).toEqual([message(15)]);
   });
 
   test.each([

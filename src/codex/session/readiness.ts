@@ -9,7 +9,7 @@
  * Its header drawn alone, its boot composer, its resume placeholder and its footer before it
  * shows the requested effort are startup screens Codex draws before that composer, not
  * unrecognized ones (§5.4, C-ATTN-11). A backstop shorter than the wait for the label can
- * fall on that footer, and does not report it.
+ * fall on that footer: it still warns, but reports no `unrecognized_startup` activity.
  */
 import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
