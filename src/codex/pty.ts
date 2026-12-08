@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { runContained } from "../core/contained.ts";
 import { defaultTerminalSize } from "../core/defaults.ts";
 import { causeDetails, ElwoodError, elwoodError } from "../core/errors.ts";
+import { createLaunchHandoff, expectLaunchHandoff } from "../pty/launch-handoff.ts";
 import type { PtyProcess } from "../pty/types.ts";
 import type { ChildEnvironment } from "../runtime/environment.ts";
 import { currentPtyFactory } from "../runtime/seams.ts";
@@ -80,10 +81,11 @@ export async function spawnCodexPty(
     prepareResume(),
   );
   let pty: PtyProcess;
+  const handoff = createLaunchHandoff();
   try {
     pty = currentPtyFactory()({
       command: userShell(),
-      args: loginShellCommand(`${reportCodexHomeCommand(reportPath)}; ${launch}`),
+      args: loginShellCommand(`${reportCodexHomeCommand(reportPath)}; ${launch}`, handoff),
       cwd: options.launchDirectory.cwd,
       directoryIdentity: options.launchDirectory.identity,
       env: { ...options.env, ELWOOD_SESSION_ID: record.elwoodSessionId },
@@ -92,6 +94,7 @@ export async function spawnCodexPty(
   } catch (error) {
     throw elwoodError("pty_start_failed", "Could not start Codex PTY.", causeDetails(error));
   }
+  expectLaunchHandoff(pty, handoff);
   // The report lasts as long as its launch, whether that ends in a failed start or later.
   // Whether the report step failed is decided before it goes, for the start's failure to
   // say so, and a report that cannot be removed never stops the PTY's other exit handlers:

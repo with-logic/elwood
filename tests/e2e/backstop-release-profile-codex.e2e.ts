@@ -1,9 +1,9 @@
 /**
- * Real Codex 0.174.0 behind a zsh login profile that asks a question on its terminal and reads
- * the answer for 25 seconds: the readiness backstop falls on that question, 10 seconds after the
- * first frame, and writes nothing of a message queued at start, so the profile reads an empty
- * answer. Codex then starts, and the message is submitted once. Implements C-E2E-43 (PRD §4.2,
- * §5.3, C-PTY-10, C-API-76).
+ * Real Codex 0.174.0 behind a zsh login profile that writes the handoff marker's OSC without the
+ * launch's nonce, then asks a question on its terminal and reads the answer for 25 seconds: the
+ * readiness backstop falls on that question, 10 seconds after the first frame, and writes
+ * nothing of a message queued at start, so the profile reads an empty answer. Codex then starts,
+ * and the message is submitted once. Implements C-E2E-43 (PRD §4.2, §5.3, C-PTY-10, C-API-76).
  */
 
 import assert from "node:assert/strict";
@@ -35,11 +35,18 @@ const CODEX_CONFIG =
 const backstopMs = 10_000;
 const readSeconds = 25;
 const ONE = "Reply exactly: ONE. Do not use tools.";
+/** A nonce no launch generated, as a startup file could write it. */
+const forgedNonce = "0123456789abcdef0123456789abcdef";
 
-/** Only a session's launch reads a terminal; the probes have none and set no session id. */
+/**
+ * Only a session's launch reads a terminal; the probes have none and set no session id. Before
+ * it asks, the profile writes the handoff marker's OSC as earlier releases wrote it, with no
+ * nonce, and with a nonce of its own: neither is the launch's handoff (C-PTY-10).
+ */
 function profileQuestion(answerPath: string): string {
   return [
     `if [[ -t 0 && -n "\${ELWOOD_SESSION_ID-}" ]]; then`,
+    `  print -n '\\e]7766;elwood-launch\\a\\e]7766;elwood-launch;${forgedNonce}\\a'`,
     "  print -n 'Run the nightly cleanup before this shell starts? [y/N] '",
     `  read -t ${readSeconds} -r elwood_e2e_answer`,
     `  print -r -- "\${elwood_e2e_answer-}" > ${shellQuote(answerPath)}`,

@@ -17,6 +17,7 @@ import type {
   TerminalSize,
 } from "../../core/types.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
+import { createLaunchHandoff, expectLaunchHandoff } from "../../pty/launch-handoff.ts";
 import type { PtyExit, PtyProcess } from "../../pty/types.ts";
 import type { ChildEnvironment } from "../../runtime/environment.ts";
 import { currentPtyFactory } from "../../runtime/seams.ts";
@@ -102,12 +103,15 @@ export function spawnClaudePty(
   settingsPath: string,
   options: ClaudeLaunchOptions & { readonly initialSize: TerminalSize },
 ): PtyProcess {
+  const handoff = createLaunchHandoff();
   const launch = shellLaunch(
     userShell(),
     buildClaudeShellCommand(settingsPath, options, record.claude.resumeId),
+    handoff,
   );
+  let pty: PtyProcess;
   try {
-    return currentPtyFactory()({
+    pty = currentPtyFactory()({
       command: launch.command,
       args: launch.args,
       cwd: options.launchDirectory.cwd,
@@ -121,6 +125,8 @@ export function spawnClaudePty(
   } catch (error) {
     throw elwoodError("pty_start_failed", "Could not start Claude PTY.", causeDetails(error));
   }
+  expectLaunchHandoff(pty, handoff);
+  return pty;
 }
 
 export function registerInitialHooks(

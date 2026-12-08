@@ -22,7 +22,7 @@ import {
   type DirectoryGuardObservation,
   directoryGuardStopMarker,
 } from "../../core/directory-guard.ts";
-import { LaunchHandoffFilter } from "../../pty/launch-handoff.ts";
+import { launchHandoffFilter } from "../../pty/launch-handoff.ts";
 import type { PtyExit, PtyProcess } from "../../pty/types.ts";
 import { homeGuardChecksLaunch, watchForStopMarker } from "../home-guard/index.ts";
 import type { CheckedLaunchDirectory } from "../session/launch-directory.ts";
@@ -74,7 +74,7 @@ export function createStartupBuffer(
   const cwd = options.directory?.identity === undefined ? undefined : options.directory.cwd;
   let directoryStop =
     cwd === undefined ? undefined : new StreamMarkerWatcher(Buffer.from(directoryGuardStopMarker));
-  const handoff = new LaunchHandoffFilter(); // Never shown: C-PTY-10
+  const handoff = launchHandoffFilter(options.source); // Never shown: C-PTY-10
   const push = (received: string): void => {
     const data = handoff.strip(received);
     if (stop !== undefined || directoryStop !== undefined) {

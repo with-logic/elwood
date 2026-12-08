@@ -40,7 +40,8 @@ export type ReadinessGate = InitialReadinessHold & {
     cols?: number,
   ) => void;
   /** Per rendered frame: update the blocking gate, reconcile a deferred or waiting mark,
-   * and (on resume) mark readiness on the first non-blocking configured composer. */
+   * and (on resume) mark readiness on the first input target: a non-blocking configured
+   * composer, or from the backstop's release a frame without a hold (C-API-76). */
   readonly observeReadinessFrame: (
     facts: ComposerReadyFacts,
     automationInputBlocking: boolean,

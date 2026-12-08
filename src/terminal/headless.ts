@@ -66,7 +66,7 @@ class HeadlessTerminal implements ElwoodTerminal {
       return terminal.#enqueueOutput(data, paintedResizeGeneration, notify);
     }, pty.flowControl);
     terminal.#ptyOutput = output;
-    const handoff = trackLaunchHandoff(terminal.xterm); // Never drawn: C-PTY-10
+    const handoff = trackLaunchHandoff(terminal.xterm, pty); // Never drawn: C-PTY-10
     terminal.#cursor.ptyRenderObserver = () => {
       const drawing = terminal.#cursor.ptyPending || terminal.xterm.modes.synchronizedOutputMode;
       if (!drawing || terminal.renderFailed) onRendered(undefined, terminal, false, false);

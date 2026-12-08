@@ -47,7 +47,7 @@ test.each([
       code: "initial_ready_backstop",
       severity: "warning",
       message:
-        "No configured Codex composer was recognized within 60 seconds of the first frame; held input is sent on the first screen without a recognized hold.",
+        "No configured Codex composer was recognized within 60 seconds of the first frame; held input is sent on the first screen the CLI draws after its launch without a recognized hold.",
       raw: "initial_ready_backstop",
     },
   ]);

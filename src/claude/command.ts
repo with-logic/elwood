@@ -6,6 +6,7 @@
  */
 
 import type { StartClaudeOptions } from "../core/types.ts";
+import type { LaunchHandoff } from "../pty/launch-handoff.ts";
 import { type LaunchArgument, launchShellWords } from "../runtime/launch-arguments.ts";
 import { loginShellCommand, shellQuote } from "../runtime/shell.ts";
 
@@ -56,6 +57,7 @@ export function buildClaudeShellCommand(
 export function shellLaunch(
   shell: string,
   command: string,
+  handoff?: LaunchHandoff,
 ): { readonly command: string; readonly args: readonly string[] } {
-  return { command: shell, args: loginShellCommand(command) };
+  return { command: shell, args: loginShellCommand(command, handoff) };
 }

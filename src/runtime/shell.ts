@@ -6,7 +6,7 @@
 
 import { userInfo } from "node:os";
 import type { LoginShellArgs } from "../core/shell.ts";
-import { launchHandoffScript } from "../pty/launch-handoff.ts";
+import type { LaunchHandoff } from "../pty/launch-handoff.ts";
 import {
   guardedVariables,
   type HomeVariable,
@@ -40,10 +40,11 @@ function loginShellArgs(script: string): LoginShellArgs {
 
 /**
  * Interactive login shell for the agent PTY — matches Terminal.app (§4.2). After the startup
- * files and the guards, it marks its handoff to `command` on its terminal (C-PTY-10).
+ * files and the guards, a session's launch marks its handoff to `command` on its terminal
+ * (C-PTY-10); a launch with no `handoff` never takes the backstop's release.
  */
-export function loginShellCommand(command: string): LoginShellArgs {
-  return loginShellArgs(`${homeGuardScript("session")}${launchHandoffScript}${command}`);
+export function loginShellCommand(command: string, handoff?: LaunchHandoff): LoginShellArgs {
+  return loginShellArgs(`${homeGuardScript("session")}${handoff?.script ?? ""}${command}`);
 }
 
 /**

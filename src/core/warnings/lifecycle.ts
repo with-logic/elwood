@@ -93,7 +93,9 @@ export type InitialReadyObserverFailedWarning = {
 
 /**
  * The initial-readiness backstop elapsed without a configured composer. From then on held
- * input goes to the first screen without a hold (C-API-76). Content-free (§5.3, C-API-28).
+ * input goes to the first screen without a hold that the CLI drew after the launch shell's
+ * handoff; a launch that never hands off keeps it (C-PTY-10, C-API-76). Content-free (§5.3,
+ * C-API-28).
  */
 export type InitialReadyBackstopWarning = {
   readonly elwoodSessionId: string;

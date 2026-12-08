@@ -8,8 +8,8 @@
  * rendered composer is NOT a readiness signal on cold start: it paints as a boot
  * placeholder before input is accepted, so releasing the first queued message on it
  * would swallow the message. On RESUME the conversation already exists, so
- * `markReadyOnResumeComposer` releases readiness on the first CONFIGURED composer
- * instead of the deadline, subject to `createReadinessGate`'s composite hold:
+ * `markReadyOnResumeInputTarget` releases readiness on the first input target, a
+ * CONFIGURED composer or the backstop release's frame, instead of the deadline, subject to `createReadinessGate`'s composite hold:
  * human/automation gates, their working or partial clearance frames, and PTY output
  * that has not rendered yet. A composer
  * marker alone is not that evidence: a resumed CLI paints a loading placeholder with
@@ -50,7 +50,7 @@ export type ComposerReadyFacts = {
 };
 
 /**
- * On RESUME, mark readiness on the first genuine composer frame: the composer is
+ * On RESUME, mark readiness on the first input-target frame: a composer is
  * visible, no blocking dialog is on screen, AND the frame is an input target
  * (`inputTargetShown`): before the backstop's release, a composer the adapter verified as a
  * configured session's (the deadline's evidence); from the release, also a frame the release
@@ -64,7 +64,7 @@ export type ComposerReadyFacts = {
  * Cold start (`resumed: false`) never fires here, so the
  * composer stays an unsafe signal there (C-API-28).
  */
-export function markReadyOnResumeComposer(
+export function markReadyOnResumeInputTarget(
   ready: Pick<InitialReady, "mark">,
   resumed: boolean,
   facts: ComposerReadyFacts,
@@ -93,8 +93,6 @@ export const defaultReadinessBackstopMs = 60_000;
 export type InputTargetEvidence = {
   /** The latest frame is an input target outside any blocking dialog. */
   readonly shown: () => boolean;
-  /** The first rendered frame armed the timers; a later timer can count from it. */
-  readonly onFirstFrame?: () => void;
   readonly onBackstop: () => void;
   /** The deadline passed without readiness (C-ATTN-11). */
   readonly onDeadline?: () => void;
@@ -170,7 +168,6 @@ export function initialReady(
     // throws stay contained so later hooks or frames can retry.
     armDeadline: () => {
       if (cancelled || ready) return;
-      if (deadline === undefined) target?.onFirstFrame?.();
       deadline ??= setTimeout(() => {
         markFromTimer();
         // Observer failure must not stop the timer path, as below.

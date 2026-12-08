@@ -23,8 +23,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A release whose first frame came now; by default its launch shell has handed off. */
-export function release(backstopMs = 20_000, onRejudge = () => {}, handedOff = () => true) {
+/**
+ * A release whose backstop has not fallen, judging its first frame now; by default its launch
+ * shell has handed off, so the late gate counts from that frame.
+ */
+export function unarmedRelease(backstopMs = 20_000, onRejudge = () => {}, handedOff = () => true) {
   const gate = createBackstopRelease(
     {
       configured: (frame) => frame.includes("configured"),
@@ -35,12 +38,12 @@ export function release(backstopMs = 20_000, onRejudge = () => {}, handedOff = (
     },
     { backstopMs, lateGateMs: 60_000, onRejudge, handedOff },
   );
-  gate.firstFrame();
+  gate.judge(idle, false, screen);
   return gate;
 }
 /** The backstop's timer fires, `backstopMs` after the first frame, and its judge arms the release. */
 export function fallen(backstopMs = 20_000, onRejudge?: () => void, handedOff?: () => boolean) {
-  const gate = release(backstopMs, onRejudge, handedOff);
+  const gate = unarmedRelease(backstopMs, onRejudge, handedOff);
   vi.advanceTimersByTime(backstopMs);
   gate.arm();
   return gate;

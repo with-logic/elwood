@@ -16,7 +16,7 @@ test("C-API-76 Codex's boot composer takes held input only from the default back
   expect(writes()).toEqual([]);
   expect(statuses).toEqual([]);
   expect(warnings.map(({ message }) => message)).toEqual([
-    "No configured Codex composer was recognized within 20 seconds of the first frame; held input is sent on the first screen without a recognized hold.",
+    "No configured Codex composer was recognized within 20 seconds of the first frame; held input is sent on the first screen the CLI draws after its launch without a recognized hold.",
   ]);
   await vi.advanceTimersByTimeAsync(1_100);
   await sent;

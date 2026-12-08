@@ -153,7 +153,7 @@ export function createStartupReadinessGate(
                 source: "lifecycle",
                 code: "initial_ready_backstop",
                 severity: "warning",
-                message: `No configured ${agent === "claude" ? "Claude" : "Codex"} composer was recognized within ${backstopMs / 1_000} seconds of the first frame; held input is sent on the first screen without a recognized hold.`,
+                message: `No configured ${agent === "claude" ? "Claude" : "Codex"} composer was recognized within ${backstopMs / 1_000} seconds of the first frame; held input is sent on the first screen the CLI draws after its launch without a recognized hold.`,
                 raw: "initial_ready_backstop",
               },
             ]);

@@ -9,7 +9,6 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { resumeCodex, startCodex } from "../../src/index.ts";
-import { launchHandoffScript } from "../../src/pty/launch-handoff.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { codexHomeReportPath } from "../helpers/codex-home.ts";
@@ -73,9 +72,9 @@ async function listDefaults(session: Awaited<ReturnType<typeof startCodex>>, pty
 test("C-CODEX-24 listModels marks the default configured in the CODEX_HOME the launch reported", async () => {
   const { session, reports } = await startUnderShellHome();
   // The launch shell writes its report, and exits instead of starting Codex if it cannot.
-  expect(ptys[0]!.options.args.at(-1)?.replace(launchHandoffScript, "")).toMatch(
-    /^\/bin\/sh -c .+ > '.+' \|\| exit 73; exec codex /,
-  );
+  expect(
+    ptys[0]!.options.args.at(-1)?.replace(/^\{ \\command printf .*?\} 2>\/dev\/null; /, ""),
+  ).toMatch(/^\/bin\/sh -c .+ > '.+' \|\| exit 73; exec codex /);
   expect(await listDefaults(session)).toEqual(["gpt-5.4"]);
   rmSync(reports[0]!); // read once at first use, then kept for the session
   expect(await listDefaults(session)).toEqual(["gpt-5.4"]);

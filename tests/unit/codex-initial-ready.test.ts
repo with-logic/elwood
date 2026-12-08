@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   initialReady,
-  markReadyOnResumeComposer,
+  markReadyOnResumeInputTarget,
 } from "../../src/runtime/readiness/initial-ready.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -73,11 +73,11 @@ describe("initialReady", () => {
   test("C-API-28 on RESUME the first configured composer marks readiness", () => {
     let calls = 0;
     const ready = initialReady(() => calls++);
-    markReadyOnResumeComposer(ready, true, facts(false), configured); // composer not up yet: no-op
-    markReadyOnResumeComposer(ready, true, facts(true), unconfigured); // marker alone: no-op
+    markReadyOnResumeInputTarget(ready, true, facts(false), configured); // composer not up yet: no-op
+    markReadyOnResumeInputTarget(ready, true, facts(true), unconfigured); // marker alone: no-op
     expect(calls).toBe(0);
-    markReadyOnResumeComposer(ready, true, facts(true), configured); // configured composer: ready
-    markReadyOnResumeComposer(ready, true, facts(true), configured); // idempotent
+    markReadyOnResumeInputTarget(ready, true, facts(true), configured); // configured composer: ready
+    markReadyOnResumeInputTarget(ready, true, facts(true), configured); // idempotent
     expect(calls).toBe(1);
   });
 
@@ -86,14 +86,14 @@ describe("initialReady", () => {
     const ready = initialReady(() => calls++);
     // The dialog option caret is byte-identical to the composer marker, so composer AND
     // blocking are both visible: readiness must wait, or a queued Enter could approve it.
-    markReadyOnResumeComposer(ready, true, facts(true, true), configured);
+    markReadyOnResumeInputTarget(ready, true, facts(true, true), configured);
     expect(calls).toBe(0);
   });
 
   test("C-API-28 on a COLD start the composer never marks readiness (would be swallowed)", () => {
     let calls = 0;
     const ready = initialReady(() => calls++);
-    markReadyOnResumeComposer(ready, false, facts(true), configured); // not resumed: composer is unsafe
+    markReadyOnResumeInputTarget(ready, false, facts(true), configured); // not resumed: composer is unsafe
     expect(calls).toBe(0);
   });
 
@@ -102,7 +102,7 @@ describe("initialReady", () => {
     let calls = 0;
     const ready = initialReady(() => calls++, 100);
     ready.armDeadline();
-    markReadyOnResumeComposer(ready, true, facts(true), configured);
+    markReadyOnResumeInputTarget(ready, true, facts(true), configured);
     vi.advanceTimersByTime(150);
     expect(calls).toBe(1); // fired once on the composer; the later deadline is a no-op
   });

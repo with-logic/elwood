@@ -65,7 +65,7 @@ test("C-API-76 after the release a late gate's screen holds until the default ba
 test.each([
   ["visible work", { ...idle, working_visible: true }, screen],
   ["the configured composer", idle, { text: "the configured composer" }],
-])("C-API-76 %s confirms input and ends every hold after the release", (_, facts, frame) => {
+])("C-API-76 %s, the input target and no delivery receipt, ends every hold", (_, facts, frame) => {
   const gate = fallen();
   gate.judge(idle, false, screen);
   gate.judge(idle, false, refused);

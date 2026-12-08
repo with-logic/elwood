@@ -226,9 +226,10 @@ carries the screen's bounded text. Answer it with `sendKeys`, or stop the sessio
 queued input is released once a verified composer follows. On Claude and Codex,
 `initial_ready_backstop` warns that startup evidence is still missing 60 seconds after
 the first frame, or after the start's or resume's `readinessBackstopMs` (C-API-75).
-From then on queued text goes to the first screen without a hold that the CLI drew: a
-question your login shell's startup files ask on the terminal, before the CLI starts,
-never receives it (C-PTY-10). A screen on the startup refusal list keeps it held for you
+From then on queued text goes to the first screen without a hold that the CLI drew after
+its launch shell handed off to it: a question your login shell's startup files ask on the
+terminal, before the CLI starts, never receives it, and a launch shell that cannot write
+its handoff marker keeps it held (C-PTY-10). A screen on the startup refusal list keeps it held for you
 to answer: Claude's text-style picker,
 terminal-setup offer, trust question, MCP server prompt or checklist, API key question
 and login method choice, and Codex's sign-in screens, update offer and trust prompt. Any

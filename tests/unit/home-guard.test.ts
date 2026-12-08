@@ -10,7 +10,6 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { launchHandoffScript } from "../../src/pty/launch-handoff.ts";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import { homeGuardHomesKey, homeGuardStopMarker } from "../../src/runtime/home-guard/index.ts";
 import { homeGuardScript, loginShellCommand, shellQuote } from "../../src/runtime/shell.ts";
@@ -23,7 +22,7 @@ describe("C-E2E-24 the guarded homes", () => {
   test("no list adds nothing to the launch", () => {
     vi.stubEnv(homeGuardHomesKey, "");
     vi.stubEnv("CODEX_HOME", "/r/codex");
-    expect(loginShellCommand("codex")).toEqual(["-l", "-i", "-c", `${launchHandoffScript}codex`]);
+    expect(loginShellCommand("codex")).toEqual(["-l", "-i", "-c", "codex"]);
   });
 
   test("only a home Elwood's environment sets to a registered home is guarded", () => {

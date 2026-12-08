@@ -222,10 +222,13 @@ startup screen Elwood does not recognize. `listModels`, `setModel` and Claude's
 `login` wait the same way. If no configured composer appears, a backstop warns 60
 seconds after the first frame; `readinessBackstopMs` on a start or resume moves it, to
 a whole number of milliseconds from 10,000 to 3,600,000. From the backstop, held writes
-and queued messages go to the first screen that shows no hold: no recognized dialog,
+and queued messages go to the first screen the CLI draws after its launch shell hands off
+to it that shows no hold: no recognized dialog,
 trust hold, startup automation or visible work, no screen the CLI draws before it takes
 input, and nothing on the startup refusal list (PRD §5.4). Codex's boot composer, which
-its trust prompt can follow, takes them only from 60 seconds. Your own `sendKeys` before
+its trust prompt can follow, takes them only 60 seconds after the CLI's first frame. A
+question your login shell's startup files ask never receives them, and a launch shell
+that cannot mark its handoff keeps them held (C-PTY-10). Your own `sendKeys` before
 then moves the release to a full backstop after your last key. A CLI release whose
 composer Elwood cannot read still gets its input this way.
 

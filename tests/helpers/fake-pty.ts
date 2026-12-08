@@ -12,7 +12,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import type { TerminalSize } from "../../src/index.ts";
-import { launchHandoffMarker, launchHandoffScript } from "../../src/pty/launch-handoff.ts";
+import { createLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import type { PtyExit, PtyProcess, PtySpawnOptions } from "../../src/pty/types.ts";
 import { answerCodexHomeReport } from "./codex-home.ts";
 import { FAKE_PID, LARGEST_OS_PID } from "./fake-pid.ts";
@@ -22,6 +22,12 @@ import { realTmpRoot } from "./real-tmp.ts";
 export type BridgeReply = { exitCode: number; stdout: string; stderr: string };
 
 let anonymousPid = FAKE_PID;
+
+/** The handoff marker a session launch's script writes, with its nonce. */
+function launchMarker(args: readonly string[]): string | undefined {
+  const nonce = args.join(" ").match(/\]7766;elwood-launch;([0-9a-f]+)\\007/)?.[1];
+  return nonce === undefined ? undefined : createLaunchHandoff(nonce).marker;
+}
 
 export class FakePty implements PtyProcess {
   readonly pid: number;
@@ -35,8 +41,8 @@ export class FakePty implements PtyProcess {
   /** When set, `resize()` throws it — models a raw node-pty failure (EIO etc.). */
   resizeError: Error | undefined;
   failOnWrite: string | undefined;
-  /** A session launch's shell has yet to write its handoff marker. */
-  private handoffPending: boolean;
+  /** The handoff marker a session launch's shell has yet to write. */
+  private handoffPending: string | undefined;
 
   /**
    * Adapter helpers pass `FAKE_PID + registry.length`; ad-hoc factories get a fresh pid.
@@ -45,7 +51,7 @@ export class FakePty implements PtyProcess {
   constructor(options: PtySpawnOptions, pid: number = anonymousPid++) {
     if (pid <= LARGEST_OS_PID) throw new Error(`fake pid ${pid} is one an OS can assign`);
     answerCodexHomeReport(options);
-    this.handoffPending = options.args.some((arg) => arg.includes(launchHandoffScript));
+    this.handoffPending = launchMarker(options.args);
     this.options = options;
     this.size = options.size;
     this.pid = pid;
@@ -80,8 +86,8 @@ export class FakePty implements PtyProcess {
 
   /** The CLI's output: a session launch's shell writes its handoff marker first. */
   emitData(data: string): void {
-    const marker = this.handoffPending ? launchHandoffMarker : "";
-    this.handoffPending = false;
+    const marker = this.handoffPending ?? "";
+    this.handoffPending = undefined;
     this.emitStartupFileOutput(marker + data);
   }
 

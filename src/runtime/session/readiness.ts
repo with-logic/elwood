@@ -23,7 +23,7 @@ import {
   defaultReadinessBackstopMs,
   type InputTargetEvidence,
   initialReady,
-  markReadyOnResumeComposer,
+  markReadyOnResumeInputTarget,
 } from "../readiness/initial-ready.ts";
 import {
   createUnrecognizedStartupWatch,
@@ -37,20 +37,20 @@ import { createDeferredBackstop, createRenderWait, type DeferredBackstop } from 
 export type { InitialReadinessHold, ReadinessGate, SettledFrame } from "./readiness-types.ts";
 
 /**
- * An adapter's `composer.configured`, when supplied, is its readiness evidence for a rendered
+ * An adapter's `startupEvidence.configured`, when supplied, is its readiness evidence for a rendered
  * composer: for Codex, its status footer, with the requested effort's label once Codex applied
  * one (§5.3). The initial deadline then marks only onto such a frame, and the resume composer
  * marks on nothing else: without it, a resume waits for a hook or the deadline, and every write
  * before readiness waits for a hook (C-API-28). The latest frame is checked only when readiness
  * or a held write asks, once the PTY output received so far has rendered: until then it can
- * still be replaced. `composer.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop`
+ * still be replaced. `startupEvidence.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop`
  * learns whether a recognized dialog or startup automation holds readiness then. From then on
  * the first frame without a recognized hold is the input target too (C-API-76).
  */
 export function createReadinessGate(
   onReady: () => void,
   resumed: boolean,
-  composer?: StartupScreenEvidence &
+  startupEvidence?: StartupScreenEvidence &
     BackstopReleaseEvidence & {
       readonly backstopMs?: number;
       readonly onBackstop: (recognizedHold: boolean) => void;
@@ -95,11 +95,11 @@ export function createReadinessGate(
   // run inside a frame's own observation, so the re-read waits for it to end; a throwing
   // listener cannot escape the microtask, as at the deadline.
   const rejudge = () => queueMicrotask(() => runContained(() => rejudgeListener?.()));
-  if (composer) {
-    const startup = createUnrecognizedStartupWatch(composer);
+  if (startupEvidence) {
+    const startup = createUnrecognizedStartupWatch(startupEvidence);
     watch = startup;
-    const backstopRelease = createBackstopRelease(composer, {
-      backstopMs: composer.backstopMs ?? defaultReadinessBackstopMs,
+    const backstopRelease = createBackstopRelease(startupEvidence, {
+      backstopMs: startupEvidence.backstopMs ?? defaultReadinessBackstopMs,
       lateGateMs: defaultReadinessBackstopMs,
       onRejudge: rejudge,
       handedOff: render.handedOff,
@@ -112,7 +112,7 @@ export function createReadinessGate(
       !latest.facts.blocking_prompt_visible &&
       (backstopRelease.released()
         ? !backstopRelease.holdsInput()
-        : latest.facts.composer_visible && composer.configured(latest.frame, latest.cols));
+        : latest.facts.composer_visible && startupEvidence.configured(latest.frame, latest.cols));
     backstop = createDeferredBackstop(render, () => {
       // During an open synchronized update no composer is shown, so it reports.
       if (readyFired || inputTargetShown()) return;
@@ -121,16 +121,16 @@ export function createReadinessGate(
       try {
         // An unrecognized startup screen's block holds readiness, but it is no recognized
         // dialog, including on a blank, incomplete or native startup frame inside it.
-        composer.onBackstop(readinessHeld && !startup.blocking());
+        startupEvidence.onBackstop(readinessHeld && !startup.blocking());
       } finally {
         rejudge();
       }
     });
     evidence = {
       shown: inputTargetShown,
-      ...(composer.backstopMs === undefined ? {} : { backstopMs: composer.backstopMs }),
-      // The late gate counts from the first frame, not from a timer that fired late.
-      onFirstFrame: backstopRelease.firstFrame,
+      ...(startupEvidence.backstopMs === undefined
+        ? {}
+        : { backstopMs: startupEvidence.backstopMs }),
       onBackstop: () => backstop?.fall(),
       onDeadline: () => {
         startup.deadlinePassed();
@@ -185,7 +185,8 @@ export function createReadinessGate(
     blockedAfterRelease: () => release?.blocked() === true,
     observeReadinessFrame: (facts, automationInputBlocking, frame, cols) => {
       observeFrameHold(facts, automationInputBlocking, frame, cols);
-      if (!readyFired) markReadyOnResumeComposer(ready, resumed, facts, inputTarget, readinessHeld);
+      if (!readyFired)
+        markReadyOnResumeInputTarget(ready, resumed, facts, inputTarget, readinessHeld);
       ready.retryWhenReleased(readinessHeld);
       backstop?.settle();
     },

@@ -94,13 +94,17 @@ Codex might not use. C-CODEX-24.
 
 A session's launch shell marks its handoff to the agent CLI. After the user's
 startup files and Elwood's directory and home checks, immediately before the CLI
-command, it writes a private OSC, `ESC ] 7766 ; elwood-launch BEL`, to its
-terminal (`/dev/tty`, which a startup file's redirection of stdout does not move).
-Elwood removes the marker from the PTY's output, whole or split across reads,
-before the session's terminal, `terminal:data`, or its startup output sees it.
-Output before the marker belongs to the startup files, which can draw a prompt
-of their own and read the answer from the terminal; output after it, to the
-CLI. The readiness backstop's release (§5.3) falls only on a frame drawn from
+command, it writes a private OSC, `ESC ] 7766 ; elwood-launch ; <nonce> BEL`, to
+its terminal (`/dev/tty`, which a startup file's redirection of stdout does not
+move). The nonce is 32 lowercase hexadecimal digits from a cryptographically random
+source, new for each launch, so the marker is that launch's alone: output before it
+that writes the OSC with any other nonce, by accident or by replaying another
+launch's marker, is no handoff and passes as output. The nonce is no secret from the
+startup files, which run as the user in the launch shell. Elwood removes the
+launch's marker from the PTY's output, whole or split across reads, before the
+session's terminal, `terminal:data`, or its startup output sees it. Output before
+the marker belongs to the startup files, which can draw a prompt of their own and
+read the answer from the terminal; output after it, to the CLI. The readiness backstop's release (§5.3) falls only on a frame drawn from
 output after the marker, so input Elwood holds never answers a startup file's
 prompt. A shell that cannot write the marker hands off unmarked, and the release
 never falls; the session holds input as it would without a backstop. Probes

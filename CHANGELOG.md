@@ -24,10 +24,12 @@ back each entry are listed in `prd/14-conformance.md`.
   trust question, MCP server prompt and checklist, API key question and login method
   choice, and Codex's sign-in screens, update offer and trust prompt. Those wait for
   you. The release never falls before the CLI starts: the launch shell now writes a
-  private marker (`ESC ] 7766 ; elwood-launch BEL`) to its terminal right before it runs
-  the CLI, after your login shell's startup files, and Elwood removes it from
-  `terminal:data`. A question a startup file asks on the terminal waits for you. Until
-  the CLI shows it took the input, a hold after the release holds the Enter and later
+  private marker (`ESC ] 7766 ; elwood-launch ; <nonce> BEL`, its nonce random for each
+  launch) to its terminal right before it runs the CLI, after your login shell's startup
+  files, and Elwood removes it from `terminal:data`. A question a startup file asks on
+  the terminal waits for you, and Codex's boot composer waits 60 seconds from when the
+  CLI first draws, however slow your profile. Until the CLI shows its composer or work,
+  a hold after the release holds the Enter and later
   writes too, and a refused screen makes the session `blocked` again. Your own
   `sendKeys` before the release moves it to a full backstop after your last key. `statusDecisions()` names the release. The
   warning's message now says the input will be sent. `elwood run` still fails an

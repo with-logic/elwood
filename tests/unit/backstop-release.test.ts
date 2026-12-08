@@ -11,12 +11,12 @@ import {
   lateGate,
   ownWait,
   type Row,
-  release,
   screen,
+  unarmedRelease,
 } from "./backstop-release-gate.ts";
 
 test("C-API-76 nothing is released before the backstop falls", () => {
-  const gate = release();
+  const gate = unarmedRelease();
   expect(gate.judge(idle, false, screen)).toBe(false);
   expect(gate.released()).toBe(false);
 });
@@ -30,9 +30,9 @@ test.each<Row>([
   expect(gate.judge(idle, false, screen)).toBe(true);
 });
 
-test("C-API-76 a late gate's screen takes it the default backstop after the first frame", () => {
+test("C-API-76 a late gate's screen takes it the default backstop after the CLI's first frame", () => {
   const onRejudge = vi.fn();
-  const gate = release(20_000, onRejudge);
+  const gate = unarmedRelease(20_000, onRejudge);
   // The backstop's timer fired at 20 seconds and a render deferred its judge by 25 more; the
   // late gate still counts from the first frame.
   vi.advanceTimersByTime(45_000);
@@ -44,9 +44,28 @@ test("C-API-76 a late gate's screen takes it the default backstop after the firs
   expect(gate.judge(idle, false, lateGate)).toBe(true);
 });
 
+test("C-API-76 C-PTY-10 the late gate counts from the CLI's first frame after the handoff", () => {
+  const onRejudge = vi.fn();
+  let handedOff = false;
+  const gate = unarmedRelease(60_000, onRejudge, () => handedOff);
+  // A login profile ran for 40 seconds before the launch shell handed off to the CLI.
+  vi.advanceTimersByTime(40_000);
+  gate.judge(idle, false, screen);
+  handedOff = true;
+  gate.judge(idle, false, lateGate);
+  vi.advanceTimersByTime(20_000);
+  gate.arm();
+  expect(gate.judge(idle, false, lateGate)).toBe(false);
+  vi.advanceTimersByTime(39_999);
+  expect(onRejudge).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(onRejudge).toHaveBeenCalledOnce();
+  expect(gate.judge(idle, false, lateGate)).toBe(true);
+});
+
 test("C-API-76 a late gate that passes before the backstop's judge arms waits for it", () => {
   const onRejudge = vi.fn();
-  const gate = release(20_000, onRejudge);
+  const gate = unarmedRelease(20_000, onRejudge);
   // A render deferred the backstop's judge past the late gate, which has no frame to judge.
   vi.advanceTimersByTime(60_000);
   expect(onRejudge).not.toHaveBeenCalled();
@@ -65,7 +84,7 @@ test("C-PTY-10 no frame before the launch shell's handoff takes it", () => {
 
 test("C-API-76 a readiness without the release ends it: no frame or caller key re-arms it", () => {
   const onRejudge = vi.fn();
-  const gate = release(20_000, onRejudge);
+  const gate = unarmedRelease(20_000, onRejudge);
   gate.callerInput();
   gate.readied();
   gate.callerInput();
@@ -106,7 +125,7 @@ test("C-API-76 the release falls once, and caller input after it re-arms nothing
 
 test("C-API-76 raw caller input before the backstop defers it to a backstop after the key", () => {
   const onRejudge = vi.fn();
-  const gate = release(20_000, onRejudge);
+  const gate = unarmedRelease(20_000, onRejudge);
   vi.advanceTimersByTime(15_000);
   gate.callerInput();
   vi.advanceTimersByTime(5_000);
@@ -121,7 +140,7 @@ test("C-API-76 raw caller input before the backstop defers it to a backstop afte
 
 test("C-API-76 raw caller input after the backstop re-arms it a backstop after the last key", () => {
   const onRejudge = vi.fn();
-  const gate = release(60_000, onRejudge);
+  const gate = unarmedRelease(60_000, onRejudge);
   gate.callerInput();
   vi.advanceTimersByTime(60_000);
   expect(onRejudge).not.toHaveBeenCalled();
