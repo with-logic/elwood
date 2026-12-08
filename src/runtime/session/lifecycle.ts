@@ -33,7 +33,7 @@ export abstract class SessionLifecycle {
   readonly stopCompletion = new StopCompletion(this);
   readonly promptSubmissions: PromptSubmissions | undefined;
   protected everReady = false;
-  private initialReadinessHold: import("./readiness.ts").InitialReadinessHold | undefined;
+  private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
   inputBlocking = false;
   /** Startup automation holds input: a trust answer, or Codex's update-skip repaint (C-CODEX-27). */
   automationInputBlocking = false;
@@ -150,7 +150,7 @@ export abstract class SessionLifecycle {
       (!this.everReady && this.initialReadinessHold?.holdsWrites() === true);
     return this.closing.signal.aborted || held || this.status === "blocked";
   }
-  bindInitialReadinessHold(hold: import("./readiness.ts").InitialReadinessHold): void {
+  bindInitialReadinessHold(hold: import("../readiness/gate.ts").InitialReadinessHold): void {
     this.initialReadinessHold = hold;
   }
   submitEvidence(kind: StatusEvidenceKind, workingVisible = false, cause?: string): StatusDecision {

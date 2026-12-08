@@ -9,7 +9,8 @@
  * Its header drawn alone, its boot composer, its resume placeholder and its footer before it
  * shows the requested effort are startup screens Codex draws before that composer, not
  * unrecognized ones (§5.4, C-ATTN-11). A backstop shorter than the wait for the label can
- * fall on that footer: it still warns, but reports no `unrecognized_startup` activity.
+ * fall on that footer: it still warns, but reports no `unrecognized_startup` activity. Its
+ * startup denylist holds readiness on its sign-in, update and trust screens (C-ATTN-14).
  */
 import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
@@ -26,6 +27,7 @@ import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexUnconfiguredComposerVisible } from "../update/repaint.ts";
 import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
+import { matchesCodexStartupDenylist } from "./startup-denylist.ts";
 import type { CodexEventMap, StartCodexOptions } from "./types.ts";
 
 /** Codex's header drawn alone while it loads (C-ATTN-11). */
@@ -159,6 +161,7 @@ export function createCodexReadinessGate(
         isCodexBootFrame(frame) ||
         codexUnconfiguredComposerVisible(frame, cols) ||
         codexReadinessEvidence(frame, cols),
+      matchesStartupDenylist: matchesCodexStartupDenylist,
       ownStartupHold: (frame, cols) =>
         codexReadinessEvidence(frame, cols) &&
         !codexReadinessEvidence(frame, cols, requested.effort()),

@@ -11,6 +11,7 @@ import {
 } from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paintSettled } from "../helpers/paint-settled.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 const sessions: CodexSessionApi[] = [];
@@ -22,12 +23,7 @@ afterEach(async () => {
 
 const signIn = capturedFrame("codex-0.171.0/startup/sign-in").trimEnd();
 
-async function paint(session: CodexSessionApi, frame: string): Promise<void> {
-  ptys[1]!.emitData(`\u001b[2J\u001b[H${frame}`);
-  const settled = session.terminal.settled();
-  await vi.advanceTimersByTimeAsync(0);
-  await settled;
-}
+const paint = (session: CodexSessionApi, frame: string) => paintSettled(ptys[1]!, session, frame);
 
 test("C-ATTN-11 a resumed Codex session blocks on an unrecognized screen until a verified composer", async () => {
   installFakes();

@@ -1,0 +1,30 @@
+Welcome to Claude Code v2.1.339
+..........................................................
+
+     *                                       █████▓▓░
+                                 *         ███▓░     ░░
+            ░░░░░░                        ███▓░
+    ░░░   ░░░░░░░░░░                      ███▓░
+   ░░░░░░░░░░░░░░░░░░░    *                ██▓░░      ▓
+                                             ░▓▓███▓▓░
+ *                                 ░░░░
+                                 ░░░░░░░░
+                               ░░░░░░░░░░░░░░░░
+       █████████                                        *
+      ██▄█████▄██                        *
+       █████████      *
+.......█ █   █ █..........................................
+
+ Use Claude Code's terminal setup?
+
+ This changes your terminal's settings, outside Claude Code too:
+ ● Shift+Enter for newlines
+
+ ❯ 1. Yes, use recommended settings
+   2. No, maybe later with /terminal-setup
+
+ Enter to confirm · Esc to skip
+
+
+
+

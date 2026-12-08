@@ -223,7 +223,10 @@ From the 10-second readiness deadline, a startup screen Elwood does not recogniz
 the session `blocked` with `claude-unrecognized-startup` or `codex-unrecognized-startup`
 attention, and an `unrecognized_startup` activity labelled `initial_ready_deadline`
 carries the screen's bounded text. Answer it with `sendKeys`, or stop the session;
-queued input is released once a verified composer follows. On Claude and Codex,
+queued input is released once a verified composer follows. A screen where a key is a
+choice, such as Claude's MCP server checklist or Codex's sign-in screen, holds queued
+input until the CLI's configured composer follows it (the startup denylist, PRD §5.4,
+C-ATTN-14). On Claude and Codex,
 `initial_ready_backstop` warns that startup evidence is still missing 60 seconds after
 the first frame, or after the start's or resume's `readinessBackstopMs` (C-API-75):
 readiness and queued text remain held. If no recognized dialog or other recognized
