@@ -4,13 +4,15 @@
  * dispatch a hook request straight at the session's bridge socket the way the real
  * `hook-bridge.mjs` child would. Also owns the scratch-directory registry both suites
  * use for per-test cwd/stateDir roots, so an `afterEach` can remove them. A Codex launch's
- * `CODEX_HOME` report is written as the launch shell would write it.
+ * `CODEX_HOME` report is written as the launch shell would write it, and a session launch's
+ * handoff marker comes before its first output, as the launch shell writes it (C-PTY-10).
  */
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import type { TerminalSize } from "../../src/index.ts";
+import { launchHandoffMarker, launchHandoffScript } from "../../src/pty/launch-handoff.ts";
 import type { PtyExit, PtyProcess, PtySpawnOptions } from "../../src/pty/types.ts";
 import { answerCodexHomeReport } from "./codex-home.ts";
 import { FAKE_PID, LARGEST_OS_PID } from "./fake-pid.ts";
@@ -33,6 +35,8 @@ export class FakePty implements PtyProcess {
   /** When set, `resize()` throws it — models a raw node-pty failure (EIO etc.). */
   resizeError: Error | undefined;
   failOnWrite: string | undefined;
+  /** A session launch's shell has yet to write its handoff marker. */
+  private handoffPending: boolean;
 
   /**
    * Adapter helpers pass `FAKE_PID + registry.length`; ad-hoc factories get a fresh pid.
@@ -41,6 +45,7 @@ export class FakePty implements PtyProcess {
   constructor(options: PtySpawnOptions, pid: number = anonymousPid++) {
     if (pid <= LARGEST_OS_PID) throw new Error(`fake pid ${pid} is one an OS can assign`);
     answerCodexHomeReport(options);
+    this.handoffPending = options.args.some((arg) => arg.includes(launchHandoffScript));
     this.options = options;
     this.size = options.size;
     this.pid = pid;
@@ -73,7 +78,15 @@ export class FakePty implements PtyProcess {
     this.emitExit({ exitCode: 0 });
   }
 
+  /** The CLI's output: a session launch's shell writes its handoff marker first. */
   emitData(data: string): void {
+    const marker = this.handoffPending ? launchHandoffMarker : "";
+    this.handoffPending = false;
+    this.emitStartupFileOutput(marker + data);
+  }
+
+  /** Output before the handoff, as a login shell's startup files write it. */
+  emitStartupFileOutput(data: string): void {
     for (const handler of this.dataHandlers) handler(data);
   }
 

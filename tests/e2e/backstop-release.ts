@@ -7,7 +7,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Both CLIs' proofs share these assertions.
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import type { ElwoodAgentSession } from "../../src/index.ts";
+import type { ElwoodAgentSession, ElwoodSessionStatus } from "../../src/index.ts";
 import { waitFor } from "./helpers.ts";
 import type { PtyRecord } from "./pty-record.ts";
 import { watchBackstop } from "./unrecognized-startup.ts";
@@ -39,7 +39,9 @@ export async function proveBackstopRelease(
   turns: ReturnType<typeof releaseTurns>["turns"],
 ): Promise<void> {
   const backstopOnTime = watchBackstop(session, record, releaseBackstopMs);
-  let atBackstop: { readonly status: string; readonly writes: readonly string[] } | undefined;
+  let atBackstop:
+    | { readonly status: ElwoodSessionStatus; readonly writes: readonly string[] }
+    | undefined;
   session.on("warning", ({ code }) => {
     if (code === "initial_ready_backstop")
       atBackstop ??= { status: session.status, writes: record.writes.map(({ data }) => data) };

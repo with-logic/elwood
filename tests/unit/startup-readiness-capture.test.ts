@@ -93,7 +93,7 @@ test("C-API-28 a re-read hands the frame listener the terminal's current settled
   try {
     await terminal.writeOutput("Footer screen");
     readiness.observeStartupFrame(terminal);
-    readiness.setDeadlineListener(listener);
+    readiness.setFrameRejudgeListener(listener);
     readiness.rereadFrame();
     expect(listener).toHaveBeenCalledWith({
       text: expect.stringContaining("Footer screen"),

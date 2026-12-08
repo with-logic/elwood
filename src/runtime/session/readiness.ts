@@ -88,13 +88,13 @@ export function createReadinessGate(
   // during background work such as an MCP server retry.
   let evidence: InputTargetEvidence | undefined;
   let watch: UnrecognizedStartupWatch | undefined;
-  let deadlineListener: ((current?: SettledFrame) => void) | undefined;
+  let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
   // Without adapter evidence nothing is released at the backstop.
   let release: BackstopRelease | undefined;
   // An idle CLI does not repaint, so its current frame is judged for the release. The judge can
   // run inside a frame's own observation, so the re-read waits for it to end; a throwing
   // listener cannot escape the microtask, as at the deadline.
-  const rejudge = () => queueMicrotask(() => runContained(() => deadlineListener?.()));
+  const rejudge = () => queueMicrotask(() => runContained(() => rejudgeListener?.()));
   if (composer) {
     const startup = createUnrecognizedStartupWatch(composer);
     watch = startup;
@@ -102,6 +102,7 @@ export function createReadinessGate(
       backstopMs: composer.backstopMs ?? defaultReadinessBackstopMs,
       lateGateMs: defaultReadinessBackstopMs,
       onRejudge: rejudge,
+      handedOff: render.handedOff,
     });
     release = backstopRelease;
     // The input target: the configured composer, or from the release a frame with no hold.
@@ -128,14 +129,12 @@ export function createReadinessGate(
     evidence = {
       shown: inputTargetShown,
       ...(composer.backstopMs === undefined ? {} : { backstopMs: composer.backstopMs }),
-      // The late gate counts from the timer, not from a judge a render deferred.
-      onBackstop: () => {
-        backstopRelease.fell();
-        backstop?.fall();
-      },
+      // The late gate counts from the first frame, not from a timer that fired late.
+      onFirstFrame: backstopRelease.firstFrame,
+      onBackstop: () => backstop?.fall(),
       onDeadline: () => {
         startup.deadlinePassed();
-        deadlineListener?.();
+        rejudgeListener?.();
       },
     };
   }
@@ -146,6 +145,7 @@ export function createReadinessGate(
       watch?.end();
       onReady();
       readyFired = true;
+      release?.readied();
     },
     undefined,
     // A mark waits for received PTY output to render, so the frame replacing the last one
@@ -176,9 +176,8 @@ export function createReadinessGate(
     observeFrameHold,
     callerInput: () => release?.callerInput(),
     releaseAtBackstop: (facts, automationInputBlocking, frame) => {
-      // After a readiness the release did not bring, no frame takes it.
-      if (render.rendering() || (readyFired && release?.released() !== true)) return false;
-      if (release?.judge(facts, automationInputBlocking, frame) !== true) return false;
+      if (render.rendering() || release?.judge(facts, automationInputBlocking, frame) !== true)
+        return false;
       // The released frame ends an unrecognized startup screen's block (C-API-76).
       watch?.end();
       return true;
@@ -191,8 +190,8 @@ export function createReadinessGate(
       backstop?.settle();
     },
     unrecognizedStartup: watch ?? noUnrecognizedStartup,
-    setDeadlineListener: (listener) => {
-      deadlineListener = listener;
+    setFrameRejudgeListener: (listener) => {
+      rejudgeListener = listener;
     },
   };
 }

@@ -1,9 +1,11 @@
 /**
  * Initial readiness waits for received PTY output to render and a resize to settle
  * (PRD §5.3, C-API-28 and C-PTY-09). If rendering fails the last frame stands in for
- * undrawn output, and writes stay withheld (C-API-56).
+ * undrawn output, and writes stay withheld (C-API-56). It also tells whether the launch shell
+ * has handed off to the CLI (C-PTY-10).
  */
 import { runContained } from "../../core/contained.ts";
+import { launchHandedOff } from "../../pty/launch-handoff.ts";
 import { ptyOutputPending, repaintPending } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { onRenderFailed } from "../../terminal/render-failure.ts";
@@ -15,6 +17,8 @@ export type RenderWait = {
   readonly awaitingFrame: () => boolean;
   /** Also includes an open synchronized update, which the agent might never end. */
   readonly rendering: () => boolean;
+  /** The launch shell handed off to the CLI, which drew after it (C-PTY-10). */
+  readonly handedOff: () => boolean;
 };
 
 /** `afterFailedRender` judges, on the last frame, what waited for a render that failed. */
@@ -34,6 +38,7 @@ export function createRenderWait(afterFailedRender: () => void): RenderWait {
     awaitingFrame,
     rendering: () =>
       awaitingFrame() || terminalIfRenderHealthy()?.xterm.modes.synchronizedOutputMode === true,
+    handedOff: () => terminal !== undefined && launchHandedOff(terminal.xterm),
   };
 }
 

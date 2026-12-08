@@ -208,8 +208,10 @@ config with no login, answering the text-style picker
 leads to `Select login method:`, whose Enter starts a sign-in; with a login it leads to
 `Security notes:` / `Press Enter to continue`, which only continues onboarding and is not
 refused. At 40 columns the checklist, API key and picker titles wrap; none of the
-refused phrases is cut by a border. All six refused screens are on the startup refusal
-list. C-API-76.
+refused phrases is cut by a border. Claude's six refusal patterns cover seven screens:
+the text-style picker, the terminal-setup offer, the trust question, the MCP server prompt
+and its checklist (one pattern matches both), the API key question and the login method
+choice. C-API-76.
 
 **Claude 2.1.331's theme selection can wait indefinitely before any composer
 appears.** An isolated first launch showed `Choose the text style that looks best
@@ -252,7 +254,7 @@ first frame (C-E2E-30, C-E2E-31):
   `sk-` key-shaped tokens with `sk-[REDACTED]` (§5.4).
 - Codex 0.174.0's `3. Sign in another way` opens a submenu (`Use an OpenAI API key`,
   `Use Amazon Bedrock`, `Use Google Cloud Vertex AI`, `Use a custom provider or
-  gateway`; 0.173.0 offers the first two), and its first choice the API key page:
+  gateway`; 0.173.0 offers the first two), and its first choice opens the API key page:
   `Paste or type your API key below.`, a bordered `API key` field and `Press enter to
   save`. Pasted text goes into the field and Enter saves it as the key. Every page of
   the flow keeps the first page's `Welcome to Codex, OpenAI's command-line coding agent`

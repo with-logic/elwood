@@ -1,11 +1,12 @@
 /**
  * User shell helpers shared by preflight and PTY launch.
- * Implements PRD §4.2, the probe start line of §9.2 (C-PTY-08, C-PERF-05), and the e2e
+ * Implements PRD §4.2 with the session's launch handoff (C-PTY-10), the probe start line of §9.2 (C-PTY-08, C-PERF-05), and the e2e
  * home guard of §12 (C-E2E-24).
  */
 
 import { userInfo } from "node:os";
 import type { LoginShellArgs } from "../core/shell.ts";
+import { launchHandoffScript } from "../pty/launch-handoff.ts";
 import {
   guardedVariables,
   type HomeVariable,
@@ -37,9 +38,12 @@ function loginShellArgs(script: string): LoginShellArgs {
   return ["-l", "-i", "-c", script];
 }
 
-/** Interactive login shell for the agent PTY — matches Terminal.app (§4.2). */
+/**
+ * Interactive login shell for the agent PTY — matches Terminal.app (§4.2). After the startup
+ * files and the guards, it marks its handoff to `command` on its terminal (C-PTY-10).
+ */
 export function loginShellCommand(command: string): LoginShellArgs {
-  return loginShellArgs(`${homeGuardScript("session")}${command}`);
+  return loginShellArgs(`${homeGuardScript("session")}${launchHandoffScript}${command}`);
 }
 
 /**

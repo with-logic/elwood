@@ -56,15 +56,17 @@ test("C-API-76 a person's keys re-arm the release a full backstop after the last
 });
 
 test("C-API-76 a refused screen after the release blocks writes and the pending Enter", async () => {
-  const { session, paint, writes } = await start();
+  const { session, paint, reports, writes } = await start();
   const sent = session.sendMessage("first");
   await paint(tty(unknown));
   await vi.advanceTimersByTimeAsync(20_000);
   expect(writes()).toEqual([paste("first")]);
+  const atRelease = reports().length;
   // The paste took the release, and an update offer replaced the screen before its Enter.
   await paint(tty(updateOffer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(session.status).toBe("blocked");
+  expect(reports().slice(atRelease)).toEqual(["attention codex-unrecognized-startup"]);
   const prompt = session.sendPrompt("second");
   void prompt.catch(() => {});
   await vi.advanceTimersByTimeAsync(1_000);
@@ -73,6 +75,8 @@ test("C-API-76 a refused screen after the release blocks writes and the pending 
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   await prompt;
+  expect(session.status).not.toBe("blocked");
+  expect(reports().slice(atRelease)).toEqual(["attention codex-unrecognized-startup"]);
   expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r"]);
 });
 

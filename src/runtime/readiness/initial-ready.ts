@@ -51,14 +51,16 @@ export type ComposerReadyFacts = {
 
 /**
  * On RESUME, mark readiness on the first genuine composer frame: the composer is
- * visible, no blocking dialog is on screen, AND the adapter verified it as a configured
- * session's composer (`configured`, the deadline's evidence). Ordinary Codex `›` and
+ * visible, no blocking dialog is on screen, AND the frame is an input target
+ * (`inputTargetShown`): before the backstop's release, a composer the adapter verified as a
+ * configured session's (the deadline's evidence); from the release, also a frame the release
+ * fell on, which no configured composer need confirm (C-API-76). Ordinary Codex `›` and
  * Claude `❯` composers share their dialog's option caret; Codex `ultra` uses the
  * distinct `»`. A dialog frame must NOT latch readiness, or a queued message's Enter
  * could approve it; readiness waits for the composite hold owned by
  * `createReadinessGate` to release on verified idle. An unrecognized screen is no
- * dialog to the fact table, so only the configured composer keeps input off it, and a
- * caller without that evidence passes a predicate that never confirms.
+ * dialog to the fact table, so before the release only the configured composer keeps input
+ * off it, and a caller without that evidence passes a predicate that never confirms.
  * Cold start (`resumed: false`) never fires here, so the
  * composer stays an unsafe signal there (C-API-28).
  */
@@ -66,7 +68,7 @@ export function markReadyOnResumeComposer(
   ready: Pick<InitialReady, "mark">,
   resumed: boolean,
   facts: ComposerReadyFacts,
-  configured: () => boolean,
+  inputTargetShown: () => boolean,
   readinessHeld = false,
 ): void {
   if (
@@ -74,7 +76,7 @@ export function markReadyOnResumeComposer(
     facts.composer_visible &&
     !facts.blocking_prompt_visible &&
     !readinessHeld &&
-    configured()
+    inputTargetShown()
   )
     ready.mark();
 }
@@ -91,6 +93,8 @@ export const defaultReadinessBackstopMs = 60_000;
 export type InputTargetEvidence = {
   /** The latest frame is an input target outside any blocking dialog. */
   readonly shown: () => boolean;
+  /** The first rendered frame armed the timers; a later timer can count from it. */
+  readonly onFirstFrame?: () => void;
   readonly onBackstop: () => void;
   /** The deadline passed without readiness (C-ATTN-11). */
   readonly onDeadline?: () => void;
@@ -166,6 +170,7 @@ export function initialReady(
     // throws stay contained so later hooks or frames can retry.
     armDeadline: () => {
       if (cancelled || ready) return;
+      if (deadline === undefined) target?.onFirstFrame?.();
       deadline ??= setTimeout(() => {
         markFromTimer();
         // Observer failure must not stop the timer path, as below.

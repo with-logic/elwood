@@ -6,6 +6,7 @@
 import { expect, test, vi } from "vitest";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { noStartupScreens } from "../helpers/startup-screens.ts";
+import { handedOffTerminal } from "../helpers/terminal-pty.ts";
 import {
   dialog,
   fallen,
@@ -88,6 +89,9 @@ function observe(gate: ReturnType<typeof createReadinessGate>, text: string) {
 }
 
 test("C-API-76 after the release the configured composer is read once per frame", async () => {
+  // The terminal renders on real timers; the gate's own run on fake ones.
+  vi.useRealTimers();
+  const terminal = await handedOffTerminal();
   vi.useFakeTimers();
   const configured = vi.fn((_frame: string, _cols?: number) => false);
   const gate = createReadinessGate(() => {}, false, {
@@ -96,13 +100,17 @@ test("C-API-76 after the release the configured composer is read once per frame"
     backstopMs: 10_000,
     onBackstop: () => {},
   });
+  gate.bindTerminal(terminal);
   observe(gate, "a screen no rule recognizes");
   gate.ready.armDeadline();
   await vi.advanceTimersByTimeAsync(10_000);
   expect(gate.releaseAtBackstop(idleFacts, false, { text: "a screen", cols: 80 })).toBe(true);
   configured.mockClear();
-  for (let frame = 0; frame < 10; frame++) observe(gate, `frame ${frame}`);
-  expect(configured).toHaveBeenCalledTimes(10);
+  observe(gate, "the first frame after the release");
+  expect(configured).toHaveBeenCalledOnce();
+  observe(gate, "the second frame after the release");
+  expect(configured).toHaveBeenCalledTimes(2);
   gate.ready.cancel();
   vi.useRealTimers();
+  terminal.dispose();
 });

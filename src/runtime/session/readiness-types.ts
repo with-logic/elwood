@@ -60,11 +60,12 @@ export type ReadinessGate = InitialReadinessHold & {
   /** Unrecognized startup screens; without adapter evidence none is classified (C-ATTN-11). */
   readonly unrecognizedStartup: Omit<UnrecognizedStartupWatch, "deadlinePassed" | "end">;
   /**
-   * Re-read the current frame when the deadline passes, and when the startup gate's
-   * `rereadFrame` asks (Codex's effort wait): an idle CLI does not repaint. The listener gets
-   * the terminal's current settled frame when the gate can read one.
+   * Re-judge the current frame, since an idle CLI does not repaint: when the deadline passes,
+   * when the backstop's release arms, when its late gate passes or caller input's re-arm ends,
+   * and when the startup gate's `rereadFrame` asks (Codex's effort wait). The listener gets the
+   * terminal's current settled frame when the gate can read one.
    */
-  readonly setDeadlineListener: (listener: (current?: SettledFrame) => void) => void;
+  readonly setFrameRejudgeListener: (listener: (current?: SettledFrame) => void) => void;
 };
 
 /** A terminal's current settled frame, which a resize can have reflowed since it painted. */

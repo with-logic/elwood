@@ -33,15 +33,59 @@ test.each<Row>([
 test("C-API-76 a late gate's screen takes it the default backstop after the first frame", () => {
   const onRejudge = vi.fn();
   const gate = release(20_000, onRejudge);
-  gate.fell();
-  // A render deferred the backstop's judge by 25 seconds; the late gate still counts from 20.
-  vi.advanceTimersByTime(25_000);
+  // The backstop's timer fired at 20 seconds and a render deferred its judge by 25 more; the
+  // late gate still counts from the first frame.
+  vi.advanceTimersByTime(45_000);
   gate.arm();
   vi.advanceTimersByTime(14_999);
   expect(gate.judge(idle, false, lateGate)).toBe(false);
   vi.advanceTimersByTime(1);
   expect(onRejudge).toHaveBeenCalledOnce();
   expect(gate.judge(idle, false, lateGate)).toBe(true);
+});
+
+test("C-API-76 a late gate that passes before the backstop's judge arms waits for it", () => {
+  const onRejudge = vi.fn();
+  const gate = release(20_000, onRejudge);
+  // A render deferred the backstop's judge past the late gate, which has no frame to judge.
+  vi.advanceTimersByTime(60_000);
+  expect(onRejudge).not.toHaveBeenCalled();
+  gate.arm();
+  expect(gate.judge(idle, false, lateGate)).toBe(true);
+});
+
+test("C-PTY-10 no frame before the launch shell's handoff takes it", () => {
+  let handedOff = false;
+  const gate = fallen(20_000, undefined, () => handedOff);
+  expect(gate.judge(idle, false, screen)).toBe(false);
+  expect(gate.released()).toBe(false);
+  handedOff = true;
+  expect(gate.judge(idle, false, screen)).toBe(true);
+});
+
+test("C-API-76 a readiness without the release ends it: no frame or caller key re-arms it", () => {
+  const onRejudge = vi.fn();
+  const gate = release(20_000, onRejudge);
+  gate.callerInput();
+  gate.readied();
+  gate.callerInput();
+  vi.advanceTimersByTime(120_000);
+  expect(onRejudge).not.toHaveBeenCalled();
+  gate.arm();
+  expect(gate.judge(idle, false, screen)).toBe(false);
+});
+
+test("C-API-76 the readiness the release brought keeps its late gate for the frames after it", () => {
+  const onRejudge = vi.fn();
+  const gate = fallen(20_000, onRejudge);
+  expect(gate.judge(idle, false, screen)).toBe(true);
+  gate.readied();
+  gate.judge(idle, false, lateGate);
+  expect(gate.holdsInput()).toBe(true);
+  vi.advanceTimersByTime(40_000);
+  expect(onRejudge).toHaveBeenCalledOnce();
+  gate.judge(idle, false, lateGate);
+  expect(gate.holdsInput()).toBe(false);
 });
 
 test("C-API-76 a backstop at or past the default lets a late gate's screen take it at once", () => {

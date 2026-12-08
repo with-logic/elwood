@@ -69,18 +69,22 @@ test("C-API-76 a person answering the text-style picker re-arms the release a ba
 });
 
 test("C-API-76 a refused screen after the release blocks Claude's pending Enter until it clears", async () => {
-  const { session, paint, writes } = await start();
+  const { session, paint, reports, writes } = await start();
   const sent = session.sendMessage("hello");
   await paint(unknown);
   await vi.advanceTimersByTimeAsync(15_000);
   expect(writes()).toEqual([paste("hello")]);
+  const atRelease = reports().length;
   // The paste took the release, and Claude's login method choice replaced the screen before its Enter.
   await paint(loginMethod);
   await vi.advanceTimersByTimeAsync(5_000);
   expect(session.status).toBe("blocked");
+  expect(reports().slice(atRelease)).toEqual(["attention claude-unrecognized-startup"]);
   expect(writes()).toEqual([paste("hello")]);
   await paint(unknown);
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
+  expect(session.status).not.toBe("blocked");
+  expect(reports().slice(atRelease)).toEqual(["attention claude-unrecognized-startup"]);
   expect(writes()).toEqual([paste("hello"), "\r"]);
 });

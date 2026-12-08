@@ -92,6 +92,20 @@ Codex never persists a selection that Elwood could not restore. Elwood does not
 fall back to its own environment: guessing would read and restore a file that
 Codex might not use. C-CODEX-24.
 
+A session's launch shell marks its handoff to the agent CLI. After the user's
+startup files and Elwood's directory and home checks, immediately before the CLI
+command, it writes a private OSC, `ESC ] 7766 ; elwood-launch BEL`, to its
+terminal (`/dev/tty`, which a startup file's redirection of stdout does not move).
+Elwood removes the marker from the PTY's output, whole or split across reads,
+before the session's terminal, `terminal:data`, or its startup output sees it.
+Output before the marker belongs to the startup files, which can draw a prompt
+of their own and read the answer from the terminal; output after it, to the
+CLI. The readiness backstop's release (§5.3) falls only on a frame drawn from
+output after the marker, so input Elwood holds never answers a startup file's
+prompt. A shell that cannot write the marker hands off unmarked, and the release
+never falls; the session holds input as it would without a backstop. Probes
+(§9.2) have no terminal and write no marker. C-PTY-10.
+
 ### 4.3 Claude settings behavior
 
 Elwood MUST NOT mutate `.claude/settings.local.json` by default.

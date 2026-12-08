@@ -88,7 +88,7 @@ test.each(
 
 test.each(
   wrapped,
-)("C-CODEX-26 C-ATTN-11 C-API-76 rows a wider terminal did not cut hold the prompt until the backstop: $cols columns, $shape", async (capture) => {
+)("C-CODEX-26 C-ATTN-11 C-API-76 a footer captured narrower, drawn in a terminal four times as wide, holds the prompt until the backstop: $cols columns, $shape", async (capture) => {
   const { pty, warnings, statuses, reports, sent } = await startAt(capture.cols * 4, capture);
   // Past the deadline, a composer Elwood cannot verify is a startup screen it does not recognize.
   expect(statuses).toEqual(["blocked"]);

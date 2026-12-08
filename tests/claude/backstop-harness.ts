@@ -5,6 +5,7 @@
 import { afterEach, vi } from "vitest";
 import {
   type ClaudeSessionApi,
+  type ElwoodActivityEvent,
   type ElwoodSessionStatus,
   type StartClaudeOptions,
   startClaude,
@@ -31,15 +32,28 @@ export async function start(options: Partial<StartClaudeOptions> = {}) {
   const session = await startClaude({ cwd: tempDir(), readinessBackstopMs: 15_000, ...options });
   sessions.push(session);
   const statuses: ElwoodSessionStatus[] = [];
+  const activities: ElwoodActivityEvent[] = [];
   session.on("status", ({ status }) => statuses.push(status));
+  session.on("activity", (event) => activities.push(event));
   // The startup warning gate opens on a real timer before this test takes over the clock.
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   vi.useFakeTimers();
-  const paint = async (frame: string) => {
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(frame)}`);
+  const draw = async (output: string, startupFile = false) => {
+    if (startupFile) ptys[0]!.emitStartupFileOutput(output);
+    else ptys[0]!.emitData(output);
     const settled = session.terminal.settled();
     await vi.advanceTimersByTimeAsync(0);
     await settled;
   };
-  return { session, statuses, paint, writes: () => ptys[0]!.writes };
+  const paint = (frame: string) => draw(`\u001b[2J\u001b[H${tty(frame)}`);
+  /** A login shell's startup file prints `prompt` and reads the answer, before the handoff. */
+  const paintStartupFile = (prompt: string) => draw(prompt, true);
+  /** Attention labels and screen reports, in order. */
+  const reports = () =>
+    activities.flatMap((event) =>
+      event.kind === "attention" || event.kind === "unrecognized_startup"
+        ? [`${event.kind} ${event.label}`]
+        : [],
+    );
+  return { session, statuses, paint, paintStartupFile, reports, writes: () => ptys[0]!.writes };
 }

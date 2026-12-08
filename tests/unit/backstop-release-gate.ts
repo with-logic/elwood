@@ -23,8 +23,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-export function release(backstopMs = 20_000, onRejudge = () => {}) {
-  return createBackstopRelease(
+/** A release whose first frame came now; by default its launch shell has handed off. */
+export function release(backstopMs = 20_000, onRejudge = () => {}, handedOff = () => true) {
+  const gate = createBackstopRelease(
     {
       configured: (frame) => frame.includes("configured"),
       refusedStartupScreen: (frame) => frame.includes("refused"),
@@ -32,13 +33,15 @@ export function release(backstopMs = 20_000, onRejudge = () => {}) {
       preInputScreen: (frame) => frame.includes("banner"),
       lateGateScreen: (frame) => frame.includes("boot composer"),
     },
-    { backstopMs, lateGateMs: 60_000, onRejudge },
+    { backstopMs, lateGateMs: 60_000, onRejudge, handedOff },
   );
+  gate.firstFrame();
+  return gate;
 }
-/** The backstop's timer fires and its judge arms the release. */
-export function fallen(backstopMs?: number, onRejudge?: () => void) {
-  const gate = release(backstopMs, onRejudge);
-  gate.fell();
+/** The backstop's timer fires, `backstopMs` after the first frame, and its judge arms the release. */
+export function fallen(backstopMs = 20_000, onRejudge?: () => void, handedOff?: () => boolean) {
+  const gate = release(backstopMs, onRejudge, handedOff);
+  vi.advanceTimersByTime(backstopMs);
   gate.arm();
   return gate;
 }

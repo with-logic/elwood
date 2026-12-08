@@ -45,12 +45,16 @@ export async function start(options: Partial<StartCodexOptions> = {}) {
   // The startup warning gate opens on a real timer before this test takes over the clock.
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   vi.useFakeTimers();
-  const paint = async (frame: string) => {
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${frame}`);
+  const draw = async (output: string, startupFile = false) => {
+    if (startupFile) ptys[0]!.emitStartupFileOutput(output);
+    else ptys[0]!.emitData(output);
     const settled = session.terminal.settled();
     await vi.advanceTimersByTimeAsync(0);
     await settled;
   };
+  const paint = (frame: string) => draw(`\u001b[2J\u001b[H${frame}`);
+  /** A login shell's startup file prints `prompt` and reads the answer, before the handoff. */
+  const paintStartupFile = (prompt: string) => draw(prompt, true);
   /** Attention labels and screen reports, in order. */
   const reports = () =>
     activities.flatMap((event) =>
@@ -58,5 +62,6 @@ export async function start(options: Partial<StartCodexOptions> = {}) {
         ? [`${event.kind} ${event.label}`]
         : [],
     );
-  return { session, statuses, activities, warnings, paint, reports, writes: () => ptys[0]!.writes };
+  const writes = () => ptys[0]!.writes;
+  return { session, statuses, activities, warnings, paint, paintStartupFile, reports, writes };
 }

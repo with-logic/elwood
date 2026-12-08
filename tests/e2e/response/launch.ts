@@ -1,14 +1,16 @@
 /** Isolate the Codex launch inspected by native response proofs (C-API-48, C-E2E-17). */
 import { reportCodexHomeCommand } from "../../../src/codex/config/home.ts";
+import { launchHandoffScript } from "../../../src/pty/launch-handoff.ts";
 import { homeGuardScript, shellQuote } from "../../../src/runtime/shell.ts";
 import { codexHomeReportPath } from "../../helpers/codex-home.ts";
 
-/** Accept only the production home guard/report preamble before Codex's launch. */
+/** Accept only the production home guard, handoff and report preamble before Codex's launch. */
 export function parseResponseLaunchCommand(command: string | undefined) {
   const reportPath = codexHomeReportPath(command === undefined ? [] : [command]);
   if (reportPath === undefined || command === undefined)
     throw new Error("Unexpected native command");
-  const prefix = `${homeGuardScript("session")}${reportCodexHomeCommand(reportPath)}; `;
+  const handoff = `${homeGuardScript("session")}${launchHandoffScript}`;
+  const prefix = `${handoff}${reportCodexHomeCommand(reportPath)}; `;
   const launch = command.slice(prefix.length);
   if (!(command.startsWith(prefix) && launch.startsWith("exec codex ")))
     throw new Error("Unexpected native command");

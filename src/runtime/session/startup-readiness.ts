@@ -162,13 +162,13 @@ export function createStartupReadinessGate(
       },
     },
   );
-  let deadlineListener: ((current?: SettledFrame) => void) | undefined;
-  const rereadFrame = () => deadlineListener?.(deadlineFrame());
-  gate.setDeadlineListener(rereadFrame);
+  let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
+  const rereadFrame = () => rejudgeListener?.(deadlineFrame());
+  gate.setFrameRejudgeListener(rereadFrame);
   return {
     ...gate,
-    setDeadlineListener: (listener) => {
-      deadlineListener = listener;
+    setFrameRejudgeListener: (listener) => {
+      rejudgeListener = listener;
     },
     rereadFrame,
     ready: {

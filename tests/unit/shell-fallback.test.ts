@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
+import { launchHandoffScript } from "../../src/pty/launch-handoff.ts";
 import { probeCommandStartLine, probeExec } from "../../src/runtime/probe/start.ts";
 import { loginShellCommand, probeShellCommand, probeShellStatus } from "../../src/runtime/shell.ts";
 
@@ -23,11 +24,16 @@ describe("user shell", () => {
     const shell = await import("../../src/runtime/shell.ts");
     expect(shell.userShell()).toBe("/bin/zsh");
     expect(os.userInfo).toHaveBeenCalled();
-    expect(shell.loginShellCommand("codex")).toEqual(["-l", "-i", "-c", "codex"]);
+    expect(shell.loginShellCommand("codex")).toEqual([
+      "-l",
+      "-i",
+      "-c",
+      `${launchHandoffScript}codex`,
+    ]);
   });
 
   test("C-PTY-08 the agent PTY and probes use the same interactive login shell", () => {
-    expect(loginShellCommand("claude")).toEqual(["-l", "-i", "-c", "claude"]);
+    expect(loginShellCommand("claude")).toEqual(["-l", "-i", "-c", `${launchHandoffScript}claude`]);
     // Same shell and flags; the probe writes its start line on descriptor 3, or on stdout if
     // the shell already closed descriptor 3, closes it, then runs the command (C-PERF-05).
     const line = probeCommandStartLine;
