@@ -1,15 +1,14 @@
 /**
- * Bundles a session's initial-readiness wiring so both adapters share one blocking-
- * aware gate. `ready` fires the pre-input hook/deadline readiness; a per-frame
- * `observeReadinessFrame` combines human and automation-owned input gates so readiness never
- * drains the queue INTO a dialog (even one shown during `starting`, which never
- * latched `blocked`) and is never starved BY it — it reconciles once the dialog
- * clears to a positive idle composer — and marks resume-composer readiness. Before the
- * first readiness it also holds physical writes until a configured composer is seen; the
- * first readiness, from a hook or otherwise, ends that hold too. No readiness source
- * judges a frame that received PTY output can still replace (`render-wait.ts`). From the
- * deadline until that readiness it classifies unrecognized startup screens (§5.4,
- * C-ATTN-11). Implements PRD §5.3 (C-API-28).
+ * Bundles a session's initial-readiness wiring so both adapters share one blocking-aware gate.
+ * `ready` fires the pre-input hook/deadline readiness; a per-frame `observeReadinessFrame`
+ * combines human and automation-owned input gates so readiness never drains the queue INTO a
+ * dialog (even one shown during `starting`, which never latched `blocked`) and is never starved
+ * BY it — it reconciles once the dialog clears to a positive idle composer — and marks
+ * resume-composer readiness. Before the first readiness it also holds physical writes until a
+ * configured composer is seen; the first readiness, from a hook or otherwise, ends that hold
+ * too. No readiness source judges a frame that received PTY output can still replace
+ * (`render-wait.ts`). From the deadline until that readiness it classifies unrecognized startup
+ * screens (§5.4, C-ATTN-11). Implements PRD §5.3 (C-API-28, C-API-75).
  */
 
 import { runContained } from "../../core/contained.ts";
@@ -37,14 +36,13 @@ export type InitialReadinessHold = {
    */
   readonly holdsReadiness: () => boolean;
   /**
-   * A physical write waits: a blocking hold, or no configured composer seen yet. The
-   * session consults it from launch until the first readiness, which an adapter's
-   * readiness hook can also bring. Operations that bypass the readiness queue
-   * (`sendPrompt`, picker commands, `login`) would otherwise write onto a startup screen
-   * before the composer, such as an update offer. The release is one-shot: once any
-   * write has seen the configured composer the startup screen is past, so later writes
-   * before readiness (the Enter after a paste, picker keys) do not wait for the composer
-   * to look idle again.
+   * A physical write waits: a blocking hold, or no configured composer seen yet. The session
+   * consults it from launch until the first readiness, which an adapter's readiness hook can
+   * also bring. Operations that bypass the readiness queue (`sendPrompt`, picker commands,
+   * `login`) would otherwise write onto a startup screen before the composer, such as an update
+   * offer. The release is one-shot: once any write has seen the configured composer the startup
+   * screen is past, so later writes before readiness (the Enter after a paste, picker keys) do
+   * not wait for the composer to look idle again.
    */
   readonly holdsWrites: () => boolean;
 };
@@ -83,17 +81,18 @@ export type SettledFrame = { readonly text: string; readonly cols: number };
 /**
  * An adapter's `composer.configured`, when supplied, is its readiness evidence for a rendered
  * composer: for Codex, its status footer, with the requested effort's label once Codex applied
- * one (§5.3). The initial deadline then marks only onto such a frame, and
- * the resume composer marks on nothing else: without it, a resume waits for a hook or
- * the deadline, and every write before readiness waits for a hook (C-API-28). The
- * latest frame is checked only when readiness or a held write asks, and only once the
- * PTY output received so far has rendered: until then it can still be replaced.
+ * one (§5.3). The initial deadline then marks only onto such a frame, and the resume composer
+ * marks on nothing else: without it, a resume waits for a hook or the deadline, and every write
+ * before readiness waits for a hook (C-API-28). The latest frame is checked only when readiness
+ * or a held write asks, once the PTY output received so far has rendered: until then it can
+ * still be replaced. `composer.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop`
+ * learns whether a recognized dialog or startup automation holds readiness then.
  */
 export function createReadinessGate(
   onReady: () => void,
   resumed: boolean,
   composer?: StartupScreenEvidence & {
-    /** `recognizedHold`: a recognized dialog or startup automation holds readiness. */
+    readonly backstopMs?: number;
     readonly onBackstop: (recognizedHold: boolean) => void;
   },
 ): ReadinessGate {
@@ -148,6 +147,7 @@ export function createReadinessGate(
     });
     evidence = {
       shown,
+      ...(composer.backstopMs === undefined ? {} : { backstopMs: composer.backstopMs }),
       onBackstop: backstop.fall,
       onDeadline: () => {
         startup.deadlinePassed();

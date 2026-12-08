@@ -1,7 +1,9 @@
 /**
  * A real Codex started on a home with no login opens on its sign-in screen, which Elwood
  * does not recognize. From the readiness deadline the session is `blocked` on it with its
- * text, and nothing is written to it. Implements C-E2E-31 (PRD §5.4, C-ATTN-11).
+ * text, and nothing is written to it. With `readinessBackstopMs` at 15 seconds, the backstop
+ * warns then, naming that time, and nothing is written after it either. Implements C-E2E-31
+ * (PRD §5.4, C-ATTN-11, C-API-75).
  *
  * The test never moves past the first sign-in page: Codex's API-key page prefills the key
  * from the environment, which the launch shell's startup files can export, and would show
@@ -16,7 +18,10 @@ import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import { makeProject, skipIf, skipReason } from "./helpers.ts";
 import { recordPty } from "./pty-record.ts";
 import { sandboxedCodexHome } from "./scratch.ts";
-import { awaitStartupBlock } from "./unrecognized-startup.ts";
+import { awaitStartupBlock, watchBackstop } from "./unrecognized-startup.ts";
+
+/** The host's backstop: past the readiness deadline, well short of the 60-second default. */
+const readinessBackstopMs = 15_000;
 
 test("C-E2E-31 Codex's sign-in screen blocks the session, and nothing is written to it", {
   skip: skipIf(skipReason("codex")),
@@ -34,22 +39,32 @@ test("C-E2E-31 Codex's sign-in screen blocks the session, and nothing is written
     // The sandbox is removed only once the session is confirmed gone, and kept otherwise.
     await runCodexTest({ sessions: () => [session], sandbox, launches }, async () => {
       session = await launches.track(
-        startCodex({ cwd: project.cwd, stateDir: project.stateDir, autotrust: true }),
+        startCodex({
+          cwd: project.cwd,
+          stateDir: project.stateDir,
+          autotrust: true,
+          readinessBackstopMs,
+        }),
       );
       const active = session;
+      const backstopOnTime = watchBackstop(active, record, readinessBackstopMs);
       const sent = active.sendMessage("Reply with the single word PONG.");
       const { observed, outcome, input } = await awaitStartupBlock(active, record, sent, {
         label: "codex-unrecognized-startup",
         screen: "Sign in with ChatGPT",
       });
-      // A second later: still blocked on the same screen, the message still held.
+      // The backstop warns at the host's time, and still holds the screen.
+      await backstopOnTime();
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       assert.equal(active.status, "blocked");
       assert.ok(active.terminal.snapshot().text.includes("Sign in with ChatGPT"));
       assert.equal(outcome.current, "pending", "the queued message is still held");
       assert.deepEqual(input(), [], "nothing was written to the sign-in screen");
-      const reports = observed.activities.filter((event) => event.kind === "unrecognized_startup");
-      assert.equal(reports.length, 1, "the animated screen was reported once");
+      // Once from the deadline, however it animates, and once more by the backstop (C-ATTN-06).
+      const reports = observed.activities.flatMap((event) =>
+        event.kind === "unrecognized_startup" ? [event.label] : [],
+      );
+      assert.deepEqual(reports, ["initial_ready_deadline", "initial_ready_backstop"]);
     });
   } finally {
     resetRuntimeSeamsForTests();

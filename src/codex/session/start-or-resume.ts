@@ -42,6 +42,7 @@ function resumeOptions(elwoodSessionId: string, start: StartCodexOptions): Resum
     autotrust: start.autotrust,
     highTrust: start.highTrust,
     hookTimeoutMs: start.hookTimeoutMs,
+    readinessBackstopMs: start.readinessBackstopMs,
     strictVersionCheck: start.strictVersionCheck,
   });
   return { elwoodSessionId, cwd: start.cwd, ...forwarded };

@@ -59,6 +59,12 @@ export type StartCodexOptions = {
   readonly autoupdate?: boolean;
   readonly autotrust?: boolean;
   readonly hookTimeoutMs?: number;
+  /**
+   * Milliseconds after the first frame at which `initial_ready_backstop` warns that no
+   * configured composer appeared: 10,000 to 3,600,000, 60,000 by default. It only warns;
+   * readiness and queued input stay held. Not persisted (C-API-75).
+   */
+  readonly readinessBackstopMs?: number;
   readonly strictVersionCheck?: boolean;
 };
 
@@ -78,6 +84,12 @@ export type ResumeCodexOptions = {
   readonly autoupdate?: boolean;
   readonly autotrust?: boolean;
   readonly hookTimeoutMs?: number;
+  /**
+   * Milliseconds after the first frame at which `initial_ready_backstop` warns that no
+   * configured composer appeared: 10,000 to 3,600,000, 60,000 by default. It only warns;
+   * readiness and queued input stay held. Not persisted (C-API-75).
+   */
+  readonly readinessBackstopMs?: number;
   readonly strictVersionCheck?: boolean;
 };
 

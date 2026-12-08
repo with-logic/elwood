@@ -8,6 +8,7 @@ import { queuePersonaMessage } from "../../core/persona.ts";
 import { codexReasoningEfforts, validateReasoningEffort } from "../../core/reasoning-effort.ts";
 import { validateSpeed } from "../../core/speed/validate.ts";
 import { snapshotEnvironment } from "../../runtime/environment.ts";
+import { validateReadinessBackstop } from "../../runtime/readiness/backstop-option.ts";
 import {
   type CheckedLaunchDirectory,
   prepareLaunchDirectory,
@@ -75,6 +76,7 @@ export async function startCodexWithId(
   );
   assertCwdUnchanged();
   validateSpeed("codex", options.serviceTier);
+  validateReadinessBackstop(options.readinessBackstopMs, "codex_invalid_readiness_backstop");
   const stateDir = canonicalStatePath(stateDirPath);
   const { warning, supportsFileProfiles } = await recheckLaunchDirectoryOnFailure(directory, () =>
     preflight.preflightCodexLaunch(

@@ -14,6 +14,7 @@ Initial required error names:
 | `claude_not_authenticated` | Startup output or status indicates Claude is not authenticated. |
 | `claude_version_unsupported` | Installed Claude version lacks required features. |
 | `claude_invalid_reasoning_effort` | `reasoningEffort` was not one of the valid `ClaudeReasoningEffort` values; rejected before spawn. |
+| `claude_invalid_readiness_backstop` | `readinessBackstopMs` was not a whole number of milliseconds from 10,000 to 3,600,000; rejected before preflight or spawn. |
 | `claude_high_trust_conflict` | `highTrust: true` was combined with an explicit `permissionMode`; rejected before spawn. |
 | `codex_not_found` | `codex` could not be resolved or spawned. |
 | `codex_start_failed` | Codex started but exited or failed before the session was usable, or the session's `cwd` is not an existing directory (C-API-61). |
@@ -21,6 +22,7 @@ Initial required error names:
 | `codex_not_authenticated` | Startup output or status indicates Codex is not authenticated. |
 | `codex_version_unsupported` | Installed Codex version lacks required features. |
 | `codex_invalid_reasoning_effort` | `reasoningEffort` was not one of the valid `CodexReasoningEffort` values; rejected before spawn (Codex would otherwise fail server-side at the first turn). |
+| `codex_invalid_readiness_backstop` | `readinessBackstopMs` was not a whole number of milliseconds from 10,000 to 3,600,000; rejected before preflight or spawn. |
 | `codex_invalid_config_overrides` | `configOverrides` was not an array of strings; rejected before preflight or spawn. |
 | `codex_high_trust_conflict` | `highTrust: true` was combined with an explicit `sandbox` or `approvalPolicy`; rejected before spawn. |
 | `state_not_found` | A requested Elwood session record does not exist. |

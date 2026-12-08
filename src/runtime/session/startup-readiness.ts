@@ -1,7 +1,7 @@
 /**
  * Publish an unrecognized startup screen from the readiness deadline, and the
- * initial-readiness backstop with its last settled screen (PRD §5.4, C-ATTN-06, C-ATTN-11,
- * C-CODEX-26).
+ * initial-readiness backstop, at the host's `readinessBackstopMs`, with its last settled
+ * screen (PRD §5.4, C-ATTN-06, C-ATTN-11, C-CODEX-26, C-API-75).
  */
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
 import { unrecognizedStartupActivity } from "../../core/activity/startup.ts";
@@ -13,14 +13,18 @@ import {
   settledLiveSnapshot,
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
-import { initialBackstopMs } from "../readiness/initial-ready.ts";
+import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
 import { createReadinessGate, type ReadinessGate, type SettledFrame } from "./readiness.ts";
 
 type StartupDiagnostics = {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
+  /** The host's `readinessBackstopMs`; 60 seconds when absent (C-API-75). */
+  readonly backstopMs?: number | undefined;
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
+  /** An own screen that a wait of the adapter's holds, which the backstop does not report. */
+  readonly ownStartupHold?: (frame: string, cols?: number) => boolean;
   readonly warnings: {
     emitWarnings(warnings: readonly InitialReadyBackstopWarning[]): void;
     duringDelivery?(deliver: () => void): void;
@@ -32,9 +36,9 @@ type StartupDiagnostics = {
 
 /**
  * Retain the last settled startup screen until readiness, cancellation, or the backstop.
- * The backstop emits a content-free warning. When no recognized dialog or startup
- * automation holds readiness it also emits a bounded copy of the captured screen as
- * activity. An unrecognized startup screen's report is activity too, emitted while a frame
+ * The backstop emits a content-free warning. When no recognized dialog, startup automation
+ * or wait of the adapter's own holds readiness it also emits a bounded copy of the captured
+ * screen as activity. An unrecognized startup screen's report is activity too, emitted while a frame
  * is observed. The deadline re-reads the terminal, which a resize can have reflowed, and so
  * does `rereadFrame`, for an adapter whose evidence changes with time rather than a repaint.
  */
@@ -43,8 +47,10 @@ export function createStartupReadinessGate(
   resumed: boolean,
   {
     session: { agent, elwoodSessionId },
+    backstopMs = defaultReadinessBackstopMs,
     configured,
     nativeStartupScreen,
+    ownStartupHold = () => false,
     warnings,
     events,
   }: StartupDiagnostics,
@@ -54,6 +60,7 @@ export function createStartupReadinessGate(
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
   let screen = "";
+  let screenCols: number | undefined;
   let capture = true;
   // Frames are watched until readiness or cancellation.
   let watching = true;
@@ -74,7 +81,10 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    if (settled && capture) screen = settled.text;
+    if (settled && capture) {
+      screen = settled.text;
+      screenCols = ptyDrawnCols(from);
+    }
     return settled;
   };
   // At the deadline a resize can have reflowed the screen without the CLI repainting it. Its
@@ -100,6 +110,7 @@ export function createStartupReadinessGate(
     },
     resumed,
     {
+      backstopMs,
       configured,
       // Codex may have drawn a footer that only reached the host after the resize.
       // Its previous width is evidence for this diagnostic only.
@@ -116,10 +127,11 @@ export function createStartupReadinessGate(
         ),
       onBackstop: (recognizedHold) => {
         const backstopScreen = screen;
+        const ownHold = ownStartupHold(backstopScreen, screenCols);
         stopCapture();
         duringDelivery(() => {
           try {
-            if (!recognizedHold)
+            if (!(recognizedHold || ownHold))
               events.emit(
                 "activity",
                 unrecognizedStartupActivity(agent, elwoodSessionId, backstopScreen),
@@ -133,7 +145,7 @@ export function createStartupReadinessGate(
                 source: "lifecycle",
                 code: "initial_ready_backstop",
                 severity: "warning",
-                message: `No configured ${agent === "claude" ? "Claude" : "Codex"} composer was recognized within ${initialBackstopMs / 1_000} seconds of the first frame; readiness and queued input remain held.`,
+                message: `No configured ${agent === "claude" ? "Claude" : "Codex"} composer was recognized within ${backstopMs / 1_000} seconds of the first frame; readiness and queued input remain held.`,
                 raw: "initial_ready_backstop",
               },
             ]);

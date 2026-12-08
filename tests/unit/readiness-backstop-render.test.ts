@@ -5,7 +5,7 @@
  * C-API-28).
  */
 import { afterEach, expect, test, vi } from "vitest";
-import { initialBackstopMs } from "../../src/runtime/readiness/initial-ready.ts";
+import { defaultReadinessBackstopMs } from "../../src/runtime/readiness/initial-ready.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { ptyOutputPending } from "../../src/terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../src/terminal/headless.ts";
@@ -41,7 +41,7 @@ function beforeTimer({
   onBackstop = vi.fn(),
   leadMs = 1,
   first = loadingFrame,
-  timerMs = initialBackstopMs,
+  timerMs = defaultReadinessBackstopMs,
   ready = vi.fn(),
 } = {}) {
   vi.useFakeTimers();
