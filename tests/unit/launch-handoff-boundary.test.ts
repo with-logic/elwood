@@ -1,19 +1,13 @@
 /**
  * The launch's handoff marker never reaches a session's consumers: its PTY's output, with the
- * marker the launch shell wrote before the CLI's first output, reaches `terminal:data` and the
- * rendered terminal without it, on either adapter (PRD §4.2, C-PTY-10).
+ * marker the launch shell wrote before the CLI's first output, reaches `terminal:data` without
+ * it, on either adapter, and the terminal draws only the output around it (PRD §4.2, C-PTY-10).
  */
 import { afterEach, expect, test } from "vitest";
-import { startClaude, startCodex } from "../../src/index.ts";
+import { type ElwoodAgentSession, startClaude, startCodex } from "../../src/index.ts";
+import { registeredLaunchMarker } from "../../src/pty/launch-handoff.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
-
-/** What this test reads of either adapter's session. */
-type ObservedSession = {
-  readonly terminal: { settled(): Promise<void>; snapshot(): { readonly text: string } };
-  on(event: "terminal:data", handler: (event: { readonly data: string }) => void): unknown;
-  teardown(): Promise<void>;
-};
 
 afterEach(async () => {
   await claude.resetFakes();
@@ -23,16 +17,20 @@ afterEach(async () => {
 test.each([
   ["Claude", claude, () => startClaude({ cwd: claude.tempDir() })],
   ["Codex", codex, () => startCodex({ cwd: codex.tempDir() })],
-] as const)("C-PTY-10 %s's terminal and terminal:data never carry the marker", async (_, fakes, start) => {
+] as const)("C-PTY-10 %s's terminal:data never carries the marker", async (_, fakes, start) => {
   fakes.installFakes();
-  const session: ObservedSession = await start();
+  const session: ElwoodAgentSession = await start();
+  const pty = fakes.ptys[0]!;
+  const raw: string[] = [];
+  pty.onData((data) => raw.push(data));
   const data: string[] = [];
   session.on("terminal:data", (event) => data.push(event.data));
-  fakes.ptys[0]!.emitStartupFileOutput("from the startup files\r\n");
-  fakes.ptys[0]!.emitData("the CLI");
+  pty.emitStartupFileOutput("from the startup files\r\n");
+  pty.emitData("the CLI");
   await session.terminal.settled();
+  // The PTY wrote the launch's marker, and no consumer saw it.
+  expect(raw.join("")).toContain(registeredLaunchMarker(pty));
   expect(data.join("")).toBe("from the startup files\r\nthe CLI");
   expect(session.terminal.snapshot().text).toContain("the CLI");
-  expect(session.terminal.snapshot().text).not.toMatch(/7766|elwood-launch/);
   await session.teardown();
 });

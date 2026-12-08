@@ -12,12 +12,11 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
-- A session's launch now hands off to Claude or Codex through a clean `/bin/sh -p`, which
-  marks the handoff on the terminal with a private sequence just before the CLI starts.
-  Elwood removes it, so neither `terminal:data` nor the terminal shows it. Nothing from your
-  login shell's startup files runs after the marker, not even a `DEBUG` trap. The CLI is
-  now found on the exported `PATH`, the way Elwood's version probes already found it
-  (PRD §4.2, C-PTY-10).
+- A session's launch now hands off to Claude or Codex through a clean `/bin/sh -p`. It finds
+  the CLI on the exported `PATH`, the way Elwood's version probes already did, and passes on
+  the environment your startup files export, `DYLD_*` variables included. It marks the
+  handoff on the terminal with a private sequence that Elwood removes, so neither
+  `terminal:data` nor the terminal shows it (PRD §4.2, C-PTY-10).
 - Startup screens where a key is a choice now hold readiness, and so queued input, against
   any readiness signal that arrives while one is on screen, until the CLI's configured
   composer follows them. The

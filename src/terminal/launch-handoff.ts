@@ -4,17 +4,21 @@
  * (`src/pty/launch-handoff.ts`), whole or split across reads, before it reads anything, so
  * neither they nor `terminal:data` see it.
  */
-import { expectedLaunchMarker } from "../pty/launch-handoff.ts";
+import { registeredLaunchMarker } from "../pty/launch-handoff.ts";
 import type { PtyProcess } from "../pty/types.ts";
 
 /** How many characters at the end of `text` could begin `marker`. */
-function markerPrefixAtEnd(marker: string, text: string): number {
+function markerPrefixLengthAtEnd(marker: string, text: string): number {
   for (let length = Math.min(marker.length - 1, text.length); length > 0; length--)
     if (marker.startsWith(text.slice(-length))) return length;
   return 0;
 }
 
-/** One reader's view of a PTY's output: its launch's marker removed. */
+/**
+ * One reader's view of a PTY's output: its launch's marker removed. A launch that ends before
+ * its marker can leave the last few bytes of its output held, when they began like the marker;
+ * they are dropped. They are never the marker itself, which the clean shell writes at once.
+ */
 export class LaunchHandoffFilter {
   readonly #marker: string | undefined;
   #markerSeen = false;
@@ -37,7 +41,7 @@ export class LaunchHandoffFilter {
       this.#carry = "";
       return text.slice(0, at) + text.slice(at + marker.length);
     }
-    const held = markerPrefixAtEnd(marker, text);
+    const held = markerPrefixLengthAtEnd(marker, text);
     this.#carry = text.slice(text.length - held);
     return text.slice(0, text.length - held);
   }
@@ -47,5 +51,5 @@ export class LaunchHandoffFilter {
 export function launchHandoffFilter(
   pty: Pick<PtyProcess, "onData"> | undefined,
 ): LaunchHandoffFilter {
-  return new LaunchHandoffFilter(pty === undefined ? undefined : expectedLaunchMarker(pty));
+  return new LaunchHandoffFilter(pty === undefined ? undefined : registeredLaunchMarker(pty));
 }

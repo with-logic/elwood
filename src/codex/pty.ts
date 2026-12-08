@@ -71,7 +71,7 @@ export async function spawnCodexPty(
   ]);
   const reportPath = codexHomeReportPath(runtime);
   // The verified resume cursor supplies model evidence from its pre-spawn file snapshot.
-  const launch = buildCodexShellCommand(
+  const command = buildCodexShellCommand(
     { ...record, cwd: options.launchDirectory.cwd },
     runtime.bridgeScriptPath,
     options,
@@ -81,7 +81,7 @@ export async function spawnCodexPty(
   let pty: PtyProcess;
   try {
     pty = spawnSessionPty(
-      { before: reportCodexHomeCommand(reportPath), command: launch },
+      { before: reportCodexHomeCommand(reportPath), command },
       {
         cwd: options.launchDirectory.cwd,
         directoryIdentity: options.launchDirectory.identity,

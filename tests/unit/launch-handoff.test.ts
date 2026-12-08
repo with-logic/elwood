@@ -3,11 +3,10 @@
  * launch's marker on its terminal after the startup files (`launch-handoff-shells.test.ts`);
  * each reader removes it, whole or split across reads; and output before it that writes the
  * marker's OSC with any other nonce, as a startup file could, passes as output. A nonce not a
- * launch's own is refused.
+ * launch's own is refused when it is malformed.
  */
-import { randomBytes } from "node:crypto";
 import { describe, expect, test } from "vitest";
-import { createLaunchHandoff, expectLaunchHandoff } from "../../src/pty/launch-handoff.ts";
+import { createLaunchHandoff, registerLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import type { PtyProcess } from "../../src/pty/types.ts";
 import { LaunchHandoffFilter, launchHandoffFilter } from "../../src/terminal/launch-handoff.ts";
 
@@ -22,7 +21,7 @@ const idlePty = (): PtyProcess => ({
   kill: () => {},
 });
 /** The marker's OSC with a nonce that is not its launch's, as earlier output could write it. */
-const forged = createLaunchHandoff(randomBytes(16).toString("hex")).marker;
+const forged = createLaunchHandoff().marker;
 
 describe("C-PTY-10 a launch's handoff", () => {
   test("is random for each launch, and its step writes its own marker, then runs the CLI", () => {
@@ -42,8 +41,10 @@ describe("C-PTY-10 a launch's handoff", () => {
     "0123",
     `${"0".repeat(31)}g`,
     "A".repeat(32),
-  ])("refuses a nonce that is not a launch's own: %j", (nonce) => {
-    expect(() => createLaunchHandoff(nonce)).toThrow("A launch nonce is 32 hexadecimal digits.");
+  ])("refuses a malformed nonce: %j", (nonce) => {
+    expect(() => createLaunchHandoff(nonce)).toThrow(
+      "A launch nonce is 32 lowercase hexadecimal digits.",
+    );
   });
 });
 
@@ -91,14 +92,14 @@ describe("C-PTY-10 a reader of the PTY's output", () => {
   test("removes the marker its PTY's launch writes", () => {
     const handoff = createLaunchHandoff();
     const pty = idlePty();
-    expectLaunchHandoff(pty, handoff);
+    registerLaunchHandoff(pty, handoff);
     expect(launchHandoffFilter(pty).strip(`profile${handoff.marker}the CLI`)).toBe(
       "profilethe CLI",
     );
   });
 
   test("of a PTY whose launch writes no marker, or of no PTY, passes everything", () => {
-    const output = `profile\u001b]7766;elwood-launch;${forged}the CLI`;
+    const output = `profile${forged}the CLI`;
     expect(launchHandoffFilter(idlePty()).strip(output)).toBe(output);
     expect(launchHandoffFilter(undefined).strip(output)).toBe(output);
   });

@@ -64,7 +64,7 @@ test.each(variants)("C-E2E-17 accepts a quoted report path for $guarded/$resumed
 
 test.each(
   variants,
-)("C-E2E-17 pins only the exec model and preserves the preamble for $guarded/$resumed", (variant) => {
+)("C-E2E-17 pins only Codex's model and preserves the preamble for $guarded/$resumed", (variant) => {
   const { command, launch } = commandFor(variant);
   const prefix = command.slice(0, -launch.length);
   const pinned = pinResponseLaunchCommand(command, {

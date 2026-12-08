@@ -43,7 +43,7 @@ export class FakePty implements PtyProcess {
   resizeError: Error | undefined;
   failOnWrite: string | undefined;
   /** The handoff marker a session launch's shell has yet to write. */
-  private handoffPending: string | undefined;
+  private pendingHandoffMarker: string | undefined;
 
   /**
    * Adapter helpers pass `FAKE_PID + registry.length`; ad-hoc factories get a fresh pid.
@@ -52,7 +52,7 @@ export class FakePty implements PtyProcess {
   constructor(options: PtySpawnOptions, pid: number = anonymousPid++) {
     if (pid <= LARGEST_OS_PID) throw new Error(`fake pid ${pid} is one an OS can assign`);
     answerCodexHomeReport(options);
-    this.handoffPending = launchMarker(options.args);
+    this.pendingHandoffMarker = launchMarker(options.args);
     this.options = options;
     this.size = options.size;
     this.pid = pid;
@@ -87,8 +87,8 @@ export class FakePty implements PtyProcess {
 
   /** The CLI's output: a session launch's shell writes its handoff marker first. */
   emitData(data: string): void {
-    const marker = this.handoffPending ?? "";
-    this.handoffPending = undefined;
+    const marker = this.pendingHandoffMarker ?? "";
+    this.pendingHandoffMarker = undefined;
     this.dispatch(marker + data);
   }
 

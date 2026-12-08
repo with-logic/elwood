@@ -1015,9 +1015,23 @@ Elwood marks the moment the CLI, not the user's startup files, owns the terminal
   printed every trap run before the marker and only the CLI after it
   (`tests/unit/launch-handoff-shells.test.ts`).
 - **`-p` keeps that shell clean.** A privileged `sh` reads no `ENV` or `BASH_ENV` and
-  imports no exported function, so neither a `printf` nor an `exec` function reaches
-  it. The probes already ran their CLI this way (C-PERF-05), so the PTY and the probes
-  now find the CLI the same way, on the exported `PATH`.
+  imports no exported function: with bash's `export -f printf` in `.bash_profile`, the
+  step without `-p` ran the function and never wrote the marker. The probes already ran
+  their CLI this way (C-PERF-05), so the PTY and the probes now find the CLI the same
+  way, on the exported `PATH`.
+- **macOS strips `DYLD_*` at `/bin/sh`.** System Integrity Protection removes every
+  `DYLD_*` variable when a protected binary such as `/bin/sh` starts, so a
+  `DYLD_FALLBACK_LIBRARY_PATH` a startup file exports would not reach the CLI through
+  the clean shell. The login shell copies each exported `DYLD_*` variable (read from
+  `export -p`) to `ELWOOD_DYLD_<name>`, and the clean shell exports it back before it
+  runs the CLI; a variable set there reaches an unprotected program such as Claude or
+  Codex.
+- **A startup file's background processes outlive the handoff.** The handoff ends the
+  login shell, not a job a startup file put in the background. Real zsh and bash both
+  printed such a job's output after the marker. Reading differs: zsh's interactive `-c`
+  launch runs the job in a process group of its own, so a job that reads `/dev/tty`
+  after the handoff stops on `SIGTTIN` and the CLI gets the input; bash's runs it in the
+  CLI's process group, and the job read the line written for the CLI.
 - **A POSIX login shell is required, as before.** Fish rejects the probe script's
   POSIX syntax: on `origin/main`, with fish 4.0.2 as the login shell, `claude --version`
   exits 127 with `Unsupported use of '='`, and `startClaude` and `startCodex` reject

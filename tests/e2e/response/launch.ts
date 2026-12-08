@@ -12,9 +12,10 @@ export function parseResponseLaunchCommand(command: string | undefined) {
   const before = `${homeGuardScript("session")}${reportCodexHomeCommand(reportPath)}; `;
   // The launch's handoff step (C-PTY-10), whose nonce is its own.
   const handoff = new RegExp(`^${handoffStep.source}`).exec(command.slice(before.length))?.[0];
+  if (handoff === undefined) throw new Error("Unexpected native command");
   const prefix = `${before}${handoff}`;
   const launch = command.slice(prefix.length);
-  if (!(handoff && command.startsWith(prefix) && launch.startsWith("codex ")))
+  if (!(command.startsWith(prefix) && launch.startsWith("codex ")))
     throw new Error("Unexpected native command");
   return { prefix, launch };
 }

@@ -2,12 +2,15 @@
  * The launch shell's handoff to the agent CLI (PRD §4.2, C-PTY-10). After the user's startup
  * files and every other step of the launch, the login shell replaces itself with a clean
  * `/bin/sh` (`cleanShellExec`), which writes its launch's marker to its terminal and replaces
- * itself with the CLI. Nothing of the user's runs between the marker and the CLI: the login
- * shell, and with it every startup file's function, alias and trap, is gone, and the clean
- * shell reads and imports none. So output after the marker comes from the CLI. The marker
- * carries a random nonce of its launch, so output before it cannot match it by chance, or by
- * replaying another launch's. The readers of the session's PTY output remove it
- * (`src/terminal/launch-handoff.ts`).
+ * itself with the CLI. Nothing of the user's runs in the launch between the marker and the
+ * CLI: the login shell, and with it every startup file's function, alias and trap, is gone, and
+ * the clean shell reads and imports none. A process a startup file left running in the
+ * background is not the launch's: it can still write to the terminal after the marker. The
+ * marker carries a random nonce of its launch, so output before it cannot match it by chance,
+ * or by replaying another launch's. The readers of the session's PTY output remove it
+ * (`src/terminal/launch-handoff.ts`). The marker tells a reader of that output where the
+ * startup files, which can draw a prompt of their own, handed the terminal to the CLI; today
+ * Elwood only removes it, and the readiness backstop's release is to read it (LOG-8988).
  */
 import { randomBytes } from "node:crypto";
 import { cleanShellExec } from "../core/shell.ts";
@@ -26,12 +29,14 @@ export type LaunchHandoff = {
 };
 
 /**
- * A launch's handoff. The clean shell writes the marker to `/dev/tty`, which a startup file's
- * redirection of stdout does not move; one with no terminal to write it on runs the CLI
- * unmarked. `nonce` is a launch's own, or this throws.
+ * A launch's handoff, with a random nonce of its own. The clean shell writes the marker to
+ * `/dev/tty`, which a startup file's redirection of stdout does not move; one with no terminal
+ * to write it on runs the CLI unmarked. `nonce`, for tests that rebuild a launch's marker, must
+ * be 32 lowercase hexadecimal digits, or this throws.
  */
 export function createLaunchHandoff(nonce = randomBytes(16).toString("hex")): LaunchHandoff {
-  if (!launchNonce.test(nonce)) throw new TypeError("A launch nonce is 32 hexadecimal digits.");
+  if (!launchNonce.test(nonce))
+    throw new TypeError("A launch nonce is 32 lowercase hexadecimal digits.");
   const script = `{ printf "\\033]${handoffOsc};${nonce}\\007" >/dev/tty; } 2>/dev/null; exec "$@"`;
   return {
     marker: `\u001b]${handoffOsc};${nonce}\u0007`,
@@ -42,14 +47,14 @@ export function createLaunchHandoff(nonce = randomBytes(16).toString("hex")): La
 /** A PTY whose output a reader reads. */
 type ReadPty = Pick<PtyProcess, "onData">;
 // The marker each session PTY's launch writes, for the readers of its output.
-const expectedMarkers = new WeakMap<ReadPty, string>();
+const launchMarkers = new WeakMap<ReadPty, string>();
 
-/** `pty` runs a launch that writes `handoff`'s marker. */
-export function expectLaunchHandoff(pty: PtyProcess, handoff: LaunchHandoff): void {
-  expectedMarkers.set(pty, handoff.marker);
+/** Record that `pty` runs a launch that writes `handoff`'s marker. */
+export function registerLaunchHandoff(pty: ReadPty, handoff: LaunchHandoff): void {
+  launchMarkers.set(pty, handoff.marker);
 }
 
 /** The marker `pty`'s launch writes; a PTY no session launched has none. */
-export function expectedLaunchMarker(pty: ReadPty): string | undefined {
-  return expectedMarkers.get(pty);
+export function registeredLaunchMarker(pty: ReadPty): string | undefined {
+  return launchMarkers.get(pty);
 }

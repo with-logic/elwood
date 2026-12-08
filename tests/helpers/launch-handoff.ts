@@ -6,10 +6,8 @@
 import { createLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 
 const placeholder = "0".repeat(32);
-const [first, ...rest] = createLaunchHandoff(placeholder)
-  .exec("")
-  .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  .split(placeholder);
 
 /** A launch's handoff step, anywhere in a command, up to the CLI's words. */
-export const handoffStep = new RegExp(`${first}([0-9a-f]{32})${rest.join("\\1")}`);
+export const handoffStep = new RegExp(
+  RegExp.escape(createLaunchHandoff(placeholder).exec("")).replace(placeholder, "([0-9a-f]{32})"),
+);

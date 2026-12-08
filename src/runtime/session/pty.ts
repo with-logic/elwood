@@ -4,7 +4,7 @@
  * step the script runs and the marker the PTY's readers remove come from the one handoff drawn
  * here, so no launch can write one marker while its readers expect another.
  */
-import { createLaunchHandoff, expectLaunchHandoff } from "../../pty/launch-handoff.ts";
+import { createLaunchHandoff, registerLaunchHandoff } from "../../pty/launch-handoff.ts";
 import type { PtyProcess, PtySpawnOptions } from "../../pty/types.ts";
 import { currentPtyFactory } from "../seams.ts";
 import { loginShellCommand, userShell } from "../shell.ts";
@@ -27,6 +27,6 @@ export function spawnSessionPty(
     command: userShell(),
     args: loginShellCommand(`${before}${handoff.exec(launch.command)}`),
   });
-  expectLaunchHandoff(pty, handoff);
+  registerLaunchHandoff(pty, handoff);
   return pty;
 }

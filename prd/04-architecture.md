@@ -100,8 +100,14 @@ function from the environment. That shell writes a private OSC,
 `ESC ] 7766 ; elwood-launch ; <nonce> BEL`, to its terminal (`/dev/tty`, which a
 startup file's redirection of stdout does not move), then replaces itself with the
 CLI, which it finds on the `PATH` the startup files exported, as the probes do
-(§9.2). So nothing of the user's runs between the marker and the CLI: the login
-shell is gone, and with it every startup file's function, alias and trap. The nonce
+(§9.2). The CLI receives the environment the startup files exported, `DYLD_*`
+variables included, which macOS strips from `/bin/sh` itself: the login shell
+passes them across under other names. So nothing of the launch runs between the
+marker and the CLI: the login shell is gone, and with it every startup file's
+function, alias and trap. A process a startup file left running in the background
+is not part of the launch: it can still write to the terminal after the marker,
+and under bash, whose `-c` launch gives it no process group of its own, read from
+it. The nonce
 is 32 lowercase hexadecimal digits from a cryptographically random source, new for
 each launch, so the marker is that launch's alone: output before it that writes the
 OSC with any other nonce, by accident or by replaying another launch's marker,
@@ -110,7 +116,7 @@ user in the launch shell. Elwood removes the launch's marker from the PTY's outp
 whole or split across reads, before the session's terminal, `terminal:data`, or its
 startup output sees it. Output before the marker belongs to the startup files, which
 can draw a prompt of their own and read the answer from the terminal; output after
-it, to the CLI. A shell with no terminal to write the marker on, even one a startup
+it is the CLI's, apart from what such a background process writes. A shell with no terminal to write the marker on, even one a startup
 file set to exit on error, still runs the CLI, unmarked. Probes (§9.2) have no
 terminal and write no marker. C-PTY-10.
 
