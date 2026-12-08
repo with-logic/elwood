@@ -80,7 +80,8 @@ export function markReadyOnResumeComposer(
 
 /** How long after the first rendered frame the deadline falls. */
 export const initialDeadlineMs = 10_000;
-export const initialBackstopMs = 60_000;
+/** `readinessBackstopMs` when a start or resume omits it (C-API-75). */
+export const defaultReadinessBackstopMs = 60_000;
 
 export type ConfiguredComposerEvidence = {
   /** The latest frame shows a configured session's composer outside any blocking dialog. */
@@ -172,7 +173,7 @@ export function initialReady(
         } catch {
           // Observer failure must not release unsafe input.
         }
-      }, composer?.backstopMs ?? initialBackstopMs);
+      }, composer?.backstopMs ?? defaultReadinessBackstopMs);
     },
   };
 }

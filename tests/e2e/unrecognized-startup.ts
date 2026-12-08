@@ -2,17 +2,44 @@
  * The checks the real-CLI unrecognized startup proofs share. Within 20 s of the CLI's first
  * output the session is `blocked` with the screen's attention and has reported the screen
  * once with the deadline label. It holds the message queued at start and has written
- * nothing to the screen (C-E2E-30, C-E2E-31, PRD §5.4, C-ATTN-11).
+ * nothing to the screen. A host's `readinessBackstopMs` warns on time (C-E2E-30, C-E2E-31,
+ * PRD §5.4, C-ATTN-11, C-API-75).
  */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Both proofs share these assertions.
 import assert from "node:assert/strict";
-import type { ElwoodAgentKind } from "../../src/index.ts";
+import type { ElwoodAgentKind, ElwoodAgentSession } from "../../src/index.ts";
 import { type E2eSession, observeSession, waitFor } from "./helpers.ts";
 import type { PtyRecord } from "./pty-record.ts";
 import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 
 /** The deadline is 10 s after the first frame; the rest is slack for a loaded host. */
 const reportWithinMs = 20_000;
+/** How much later than the host's backstop a loaded host may see it fall. */
+const backstopSlackMs = 10_000;
+
+/**
+ * Time the backstop warning as it is emitted, watching from before it can fall. It falls
+ * `backstopMs` after the first frame, which follows the CLI's first output, so a warning
+ * sooner than that after the output fell early. The returned check awaits and judges it.
+ */
+export function watchBackstop(session: ElwoodAgentSession, record: PtyRecord, backstopMs: number) {
+  let warning: { readonly at: number; readonly message: string } | undefined;
+  session.on("warning", ({ code, message }) => {
+    if (code === "initial_ready_backstop") warning ??= { at: performance.now(), message };
+  });
+  return async () => {
+    const { at, message } = await waitFor(
+      () => warning,
+      "the backstop warning",
+      backstopMs + backstopSlackMs,
+    );
+    const { firstOutputAt } = record;
+    assert.ok(firstOutputAt !== undefined, "the recorder saw the CLI's first output");
+    assert.ok(at - firstOutputAt >= backstopMs, "the backstop fell early");
+    assert.ok(at - firstOutputAt <= backstopMs + backstopSlackMs, "the backstop was late");
+    assert.ok(message.includes(`within ${backstopMs / 1_000} seconds of the first frame`));
+  };
+}
 
 /** Assertion messages never print the screen, which can show account details or a key. */
 export async function awaitStartupBlock(

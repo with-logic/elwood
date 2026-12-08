@@ -4,11 +4,12 @@
  * the footer counts only once its label is not `default`, or once the wait for that label
  * ends: 50 seconds after launch, or at the deadline, 10 seconds after the first frame, when
  * that is later. An effort Elwood does not recognize holds no wait. It is reported once, as is
- * missing evidence at the separate 60-second backstop, as a content-free warning (PRD §5.3,
- * §5.7, C-API-28).
+ * missing evidence at the backstop (`readinessBackstopMs` after the first frame, 60 seconds
+ * by default), as a content-free warning (PRD §5.3, §5.7, C-API-28, C-API-75).
  * Its header drawn alone, its boot composer, its resume placeholder and its footer before it
  * shows the requested effort are startup screens Codex draws before that composer, not
- * unrecognized ones (§5.4, C-ATTN-11).
+ * unrecognized ones (§5.4, C-ATTN-11). A backstop shorter than the wait for the label can
+ * fall on that footer: it still warns, but reports no `unrecognized_startup` activity.
  */
 import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
@@ -25,13 +26,18 @@ import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexUnconfiguredComposerVisible } from "../update/repaint.ts";
 import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
-import type { CodexEventMap } from "./types.ts";
+import type { CodexEventMap, StartCodexOptions } from "./types.ts";
 
 /** Codex's header drawn alone while it loads (C-ATTN-11). */
 export const isCodexBootFrame = createNativeBootFrameMatcher(/>_ OpenAI Codex \(v\d+\.\d+\.\d+/);
 
-/** The launch facts the gate reads: a resume, the session id and the options that set an effort. */
-export type CodexReadinessLaunch = CodexEffortLaunch;
+/**
+ * The launch facts the gate reads: a resume, the session id, the options that set an effort,
+ * and the host's `readinessBackstopMs`.
+ */
+export type CodexReadinessLaunch = CodexEffortLaunch & {
+  readonly options: Pick<StartCodexOptions, "readinessBackstopMs">;
+};
 
 /** Room left for a render still in flight before a default host wait can expire. */
 const hostWaitHeadroomMs = 10_000;
@@ -146,12 +152,16 @@ export function createCodexReadinessGate(
     resumed,
     {
       session: { agent: "codex", elwoodSessionId },
+      backstopMs: launch.options.readinessBackstopMs,
       configured: check.configured,
       // A footer still waiting for the requested effort is Codex's own, not unrecognized.
       nativeStartupScreen: (frame, cols) =>
         isCodexBootFrame(frame) ||
         codexUnconfiguredComposerVisible(frame, cols) ||
         codexReadinessEvidence(frame, cols),
+      ownStartupHold: (frame, cols) =>
+        codexReadinessEvidence(frame, cols) &&
+        !codexReadinessEvidence(frame, cols, requested.effort()),
       warnings,
       events,
     },

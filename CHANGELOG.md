@@ -12,6 +12,15 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- New `readinessBackstopMs` option on `ClaudeSession`, `CodexSession`, `startClaude`,
+  `resumeClaude`, `startCodex`, `resumeCodex` and the start-or-resume forms sets when
+  the `initial_ready_backstop` warning fires if no configured composer has appeared:
+  from 10,000 to 3,600,000 milliseconds after the first frame (default 60,000). The
+  backstop only warns: readiness and queued input stay held. Other values are rejected
+  before preflight with `claude_invalid_readiness_backstop` or
+  `codex_invalid_readiness_backstop`. It is not persisted, so a resume must pass it
+  again (C-API-75).
+
 ## [0.9.1] - 2026-12-08
 
 - Codex 0.174 sessions work again. Codex 0.174 draws a `─` rule beneath its

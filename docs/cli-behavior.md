@@ -146,6 +146,11 @@ the session reached `ready`, submitted the queued message once, and recorded bot
 hook and the rendered turn end. Captures: `tests/fixtures/codex-0.174.0/composer/`.
 C-API-28, C-TRUST-01, C-TURN-01, C-CODEX-27, C-CODEX-29, C-E2E-41.
 
+0.174.0 also asks its terminal for an ANSI mode's report (`CSI 8 $ p`, without the DEC `?`),
+which Elwood's headless terminal answers with `CSI 8 ; 0 $ y`. The real-CLI e2e input
+guards counted that reply as input written to the sign-in screen, until they accepted
+ANSI mode reports beside the DEC ones (`tests/e2e/terminal-protocol-reply.ts`, C-E2E-31).
+
 0.174.0's Folder access gate ends in `enter continue · esc back · ⌃c quit`, where 0.173.0
 draws `enter continue · esc back`; header, explanation and options are unchanged. Both
 releases drew the `Back to Agent Command Center` decline even with Elwood's hook-trust
@@ -175,7 +180,8 @@ Because `SessionStart` is Elwood's authoritative Codex readiness signal
 comes from that hook, with **timers that check readiness evidence** armed on the
 first render frame (`src/runtime/readiness/initial-ready.ts`): after 10 s
 (`initialDeadlineMs`) Codex readiness waits for a configured composer, described
-below, and after 60 s (`initialBackstopMs`) it warns if that evidence is still missing.
+below, and after 60 s (`defaultReadinessBackstopMs`, or the host's
+`readinessBackstopMs`, C-API-75) it warns if that evidence is still missing.
 Readiness and queued input remain held; the backstop cannot establish input safety. C-API-28.
 
 **Claude 2.1.331's theme selection can wait indefinitely before any composer

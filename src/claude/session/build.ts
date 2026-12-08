@@ -67,6 +67,7 @@ export async function buildClaudeSession(
     isLive: () => session?.closing.signal.aborted === false,
     manualTrust: !autotrust,
   });
+  const gateWiring = { warnings: warnGate, events: emitter, configured: idleComposerClearance };
   const readiness = createClaudeReadinessGate(
     () => {
       dialogs.discovery.endStartup();
@@ -74,7 +75,7 @@ export async function buildClaudeSession(
       void session?.completeInitialReady();
     },
     resumed,
-    { elwoodSessionId, warnings: warnGate, events: emitter, configured: idleComposerClearance },
+    { ...gateWiring, elwoodSessionId, backstopMs: options.readinessBackstopMs },
   );
   const bridge = await startClaudeHookBridge(
     runtime.socketPath,

@@ -1,54 +1,8 @@
 /** Stable public error names and error class (PRD §10). */
 import type { ElwoodAgentKind } from "./activity/index.ts";
+import type { ElwoodErrorName } from "./error-names.ts";
 
-export type ElwoodErrorName =
-  | "invalid_speed"
-  | "unsupported_platform"
-  | "claude_not_found"
-  | "claude_start_failed"
-  | "claude_update_failed"
-  | "claude_not_authenticated"
-  | "claude_version_unsupported"
-  | "claude_invalid_reasoning_effort"
-  | "claude_high_trust_conflict"
-  | "codex_not_found"
-  | "codex_start_failed"
-  | "codex_update_failed"
-  | "codex_not_authenticated"
-  | "codex_version_unsupported"
-  | "codex_invalid_reasoning_effort"
-  | "codex_invalid_config_overrides"
-  | "codex_high_trust_conflict"
-  | "state_not_found"
-  | "state_corrupt"
-  | "adapter_mismatch"
-  | "resume_unavailable"
-  | "pty_start_failed"
-  | "hook_bridge_failed"
-  | "session_not_running"
-  | "input_queue_full"
-  | "termination_failed"
-  | "teardown_failed"
-  | "compact_failed"
-  | "interrupt_failed"
-  | "model_automation_failed"
-  | "dialog_not_found"
-  | "invalid_dialog_answer"
-  | "dialog_answer_failed"
-  | "question_not_found"
-  | "invalid_question_answer"
-  | "question_answer_failed"
-  | "login_failed"
-  | "login_timeout"
-  | "invalid_image"
-  | "image_attach_failed"
-  | "invalid_loop"
-  | "loop_limit_reached"
-  | "loop_not_found"
-  | "loop_persistence_failed"
-  | "loop_submission_failed"
-  | "turn_failed"
-  | "wait_timeout";
+export type { ElwoodErrorName };
 
 export class ElwoodError extends Error {
   override readonly name = "ElwoodError";

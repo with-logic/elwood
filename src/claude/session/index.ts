@@ -10,6 +10,7 @@ import { validateSpeed } from "../../core/speed/validate.ts";
 import type { StartClaudeOptions } from "../../core/types.ts";
 import { snapshotEnvironment } from "../../runtime/environment.ts";
 import type { ProbeDirectory } from "../../runtime/probe/directory-key.ts";
+import { validateReadinessBackstop } from "../../runtime/readiness/backstop-option.ts";
 import {
   type CheckedLaunchDirectory,
   prepareLaunchDirectory,
@@ -88,6 +89,7 @@ export async function startClaudeWithId(
   );
   assertCwdUnchanged();
   validateSpeed("claude", options.fastMode);
+  validateReadinessBackstop(options.readinessBackstopMs, "claude_invalid_readiness_backstop");
   const stateDir = canonicalStatePath(stateDirPath);
   const strict = options.strictVersionCheck ?? false;
   const probeDirectory = { ...directory, env: options.env };
