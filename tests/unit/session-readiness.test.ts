@@ -71,23 +71,23 @@ describe("C-API-28 createReadinessGate per-frame", () => {
       configured: () => shown,
       onBackstop: () => {},
     });
-    expect(gate.holdsWrites()).toBe(true); // no frame yet
+    expect(gate.holdsWrites(false)).toBe(true); // no frame yet
     gate.observeReadinessFrame(facts(true, false), false, "");
-    expect(gate.holdsWrites()).toBe(true); // a composer marker the adapter did not confirm
+    expect(gate.holdsWrites(false)).toBe(true); // a composer marker the adapter did not confirm
     expect(gate.holdsReadiness()).toBe(false); // a readiness hook may still mark ready
     shown = true;
-    expect(gate.holdsWrites()).toBe(false);
+    expect(gate.holdsWrites(false)).toBe(false);
     shown = false; // the operation's own draft or picker is no configured composer
-    expect(gate.holdsWrites()).toBe(false);
+    expect(gate.holdsWrites(false)).toBe(false);
     gate.observeReadinessFrame(facts(true, true), false, "");
-    expect(gate.holdsWrites()).toBe(true); // a dialog still holds every write
+    expect(gate.holdsWrites(false)).toBe(true); // a dialog still holds every write
     gate.ready.cancel();
   });
 
   test("before readiness a gate without adapter evidence holds every write", () => {
     const gate = createReadinessGate(() => {}, false);
     gate.observeReadinessFrame(facts(true, false), false, "");
-    expect(gate.holdsWrites()).toBe(true);
+    expect(gate.holdsWrites(false)).toBe(true);
     gate.ready.cancel();
   });
 

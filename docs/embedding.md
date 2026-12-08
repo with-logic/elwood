@@ -229,7 +229,7 @@ the first frame, or after the start's or resume's `readinessBackstopMs` (C-API-7
 From then on queued text goes to the first screen without a hold. A screen on the
 startup refusal list keeps it held for you to answer: Claude's text-style picker,
 terminal-setup offer, trust question, MCP server prompt or checklist, API key question
-and login method choice, and Codex's sign-in screen, update offer and trust prompt. Any
+and login method choice, and Codex's sign-in screens, update offer and trust prompt. Any
 other screen Elwood does not recognize receives it, Claude's first-launch `Security
 notes:` included, so answer first-launch screens before the backstop, or with
 `sendKeys`, which moves the release to a full backstop after your last key (C-API-76). If no recognized dialog or other recognized

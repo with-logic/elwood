@@ -15,8 +15,11 @@ const table = claudeScreenFactTableForTrustPolicy(true);
 const approval = "Do you want to create file?\n❯ 1. Yes\n  3. No\nEsc to cancel";
 function harness() {
   const classify = createAttentionClearance(claudeTrustClearance);
-  return (text: string, automation = false, releasedAtBackstop = false) =>
-    classify(readScreenFacts(table, { text, title: "" }), text, automation, releasedAtBackstop);
+  return (text: string, automationInputBlocking = false, releasedAtBackstop = false) =>
+    classify(readScreenFacts(table, { text, title: "" }), text, {
+      automationInputBlocking,
+      releasedAtBackstop,
+    });
 }
 
 test("C-ATTN-02 ordinary cold composer evidence remains unchanged", () => {

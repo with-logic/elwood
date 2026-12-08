@@ -6,13 +6,19 @@
 import type { ScreenFactReading } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 
+/** The frame's holds outside its facts. */
+export type AttentionClearanceHolds = {
+  readonly automationInputBlocking: boolean;
+  /** This frame took the backstop's release (C-API-76). */
+  readonly releasedAtBackstop?: boolean;
+};
+
 export function createAttentionClearance(isIdleComposer: TrustClearance) {
   let held = false;
   return (
     reading: ScreenFactReading,
     text: string,
-    automationInputBlocking: boolean,
-    releasedAtBackstop = false,
+    { automationInputBlocking, releasedAtBackstop = false }: AttentionClearanceHolds,
   ): ScreenFactReading => {
     const { facts } = reading;
     if (releasedAtBackstop) {

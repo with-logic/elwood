@@ -16,14 +16,15 @@ export type InitialReadinessHold = {
    */
   readonly holdsReadiness: () => boolean;
   /**
-   * A physical write waits: a blocking hold, or no input target seen yet. The session consults
-   * it from launch until the first readiness, which an adapter's readiness hook can also bring.
-   * Operations that bypass the readiness queue (`sendPrompt`, picker commands, `login`) would
-   * otherwise write onto a startup screen before the composer, such as an update offer. The
-   * write hold ends once: after any write has seen an input target, later writes before
-   * readiness (the Enter after a paste, picker keys) do not wait for it to show again.
+   * A physical write waits. Until `everReady`, which an adapter's readiness hook can also bring:
+   * a blocking hold, or no input target seen yet. Operations that bypass the readiness queue
+   * (`sendPrompt`, picker commands, `login`) would otherwise write onto a startup screen before
+   * the composer, such as an update offer. That hold ends once: after any write has seen an
+   * input target, later writes before readiness (the Enter after a paste, picker keys) do not
+   * wait for it to show again. From the backstop's release until the CLI shows work or its
+   * configured composer, a frame with a hold holds every write too (C-API-76).
    */
-  readonly holdsWrites: () => boolean;
+  readonly holdsWrites: (everReady: boolean) => boolean;
   /** The cause a status decision brought by the backstop's release carries (C-API-76). */
   readonly statusCause: BackstopRelease["statusCause"];
 };
@@ -47,13 +48,13 @@ export type ReadinessGate = InitialReadinessHold & {
     cols?: number,
   ) => void;
   /**
-   * From the backstop, whether this frame, judged on the adapter's own facts, takes held input:
-   * true once, on the first frame without a recognized hold, which consumes the release
-   * (C-API-76).
+   * From the backstop, judge each settled frame once on the adapter's own facts: whether it takes
+   * held input. The first frame without a hold does; until the CLI shows work or its configured
+   * composer, so does the first frame without a hold after a blocking or refused one (C-API-76).
    */
-  readonly releaseAtBackstop: BackstopRelease["tryRelease"];
-  /** After the release, a refused screen until the CLI confirms it took input (C-API-76). */
-  readonly refusedAfterRelease: BackstopRelease["refusedAfterRelease"];
+  readonly releaseAtBackstop: BackstopRelease["judge"];
+  /** After the release, a refused screen's block, held until a frame without a hold (C-API-76). */
+  readonly blockedAfterRelease: BackstopRelease["blocked"];
   /** Raw caller input re-arms the backstop's release (C-API-76). */
   readonly callerInput: () => void;
   /** Unrecognized startup screens; without adapter evidence none is classified (C-ATTN-11). */

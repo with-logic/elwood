@@ -186,7 +186,7 @@ then on, held input goes to the first completed screen that shows no hold (PRD �
 is not on the startup refusal list (PRD §5.4): Codex 0.174.0's ruled composer showed what
 holding costs, since a composer Elwood could no longer read held every queued message for
 good. The refusal list keeps input off the screens below where a key is a choice: Claude's
-text-style picker and terminal-setup offer, Codex's sign-in screen (all three in the next
+text-style picker and terminal-setup offer, Codex's sign-in screens (all in the next
 sections), Codex's update offer, whose Enter upgraded Codex 0.167.2 for an embedder
 (2026-11-16), both CLIs' trust prompts ("Trust prompts" below), and Claude's MCP server,
 API key and login method screens (next paragraph). Each is matched by text the captured
@@ -202,7 +202,9 @@ with both servers checked and `Space to select · Esc to reject all`; a single s
 draws the recognized `New MCP server found in this project: <name>` prompt, defaulting
 to `Continue without using this MCP server`. A custom `ANTHROPIC_API_KEY` draws
 `Do you want to use this API key?`, defaulting to `No (recommended)`, with the key masked
-to its last 20 characters. On a config with no login, answering the text-style picker
+to its last 20 characters; its `Enter to confirm · Esc to cancel` footer already reads as a
+recognized dialog, which holds it, and the list keeps it held if that footer changes. On a
+config with no login, answering the text-style picker
 leads to `Select login method:`, whose Enter starts a sign-in; with a login it leads to
 `Security notes:` / `Press Enter to continue`, which only continues onboarding and is not
 refused. At 40 columns the checklist, API key and picker titles wrap; none of the
@@ -248,6 +250,15 @@ first frame (C-E2E-30, C-E2E-31):
   screens that show an API key" below). That page's screen carries the key, so
   C-E2E-31 stays on the first page and never prints the screen. Reports replace
   `sk-` key-shaped tokens with `sk-[REDACTED]` (§5.4).
+- Codex 0.174.0's `3. Sign in another way` opens a submenu (`Use an OpenAI API key`,
+  `Use Amazon Bedrock`, `Use Google Cloud Vertex AI`, `Use a custom provider or
+  gateway`; 0.173.0 offers the first two), and its first choice the API key page:
+  `Paste or type your API key below.`, a bordered `API key` field and `Press enter to
+  save`. Pasted text goes into the field and Enter saves it as the key. Every page of
+  the flow keeps the first page's `Welcome to Codex, OpenAI's command-line coding agent`
+  header, which no other captured Codex screen draws, so that header puts the whole flow
+  on the startup refusal list (captures: `tests/fixtures/codex-0.174.0/startup/`,
+  2026-12-08). C-API-76.
 
 Both CLIs also draw their own header alone while they load, and a slow boot can hold
 that frame past the deadline. It is a boot frame, not an unrecognized screen: the

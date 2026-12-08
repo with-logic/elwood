@@ -1,11 +1,12 @@
 /**
  * From the initial-readiness backstop, held input goes to the first frame with visible text that
- * shows no recognized hold: a recognized dialog or trust prompt, startup automation, visible work,
- * a screen the CLI draws before its input loop is live, a wait of the adapter's own, or a screen
- * on the startup refusal list. A screen a late startup gate can still replace takes it only from
- * the default backstop, and raw caller input re-arms it. Until the CLI shows work or its
- * configured composer a refused screen still holds, and once a hold clears the next frame without
- * one takes the release again. Implements PRD §5.3 and §5.4 (C-API-76).
+ * shows no hold: a recognized dialog or trust prompt, startup automation, visible work, a screen
+ * the CLI draws before its input loop is live, a wait of the adapter's own, or a screen on the
+ * startup refusal list. A screen a late startup gate can still replace takes it only from the
+ * default backstop after the first frame, and raw caller input re-arms it. Until the CLI shows
+ * work or its configured composer, every frame is judged again: one with a hold holds input, a
+ * refused screen blocks until a frame without one, and after a blocking frame that frame takes
+ * the release again. Implements PRD §5.3 and §5.4 (C-API-76).
  */
 import type { StatusEvidenceKind } from "../status-evidence.ts";
 import type { ComposerReadyFacts } from "./initial-ready.ts";
@@ -38,32 +39,31 @@ export type BackstopReleaseTiming = {
   /** When, after the first frame, a late startup gate's screen can take the release. */
   readonly lateGateMs: number;
   /** A timer changed what the current frame can take; an idle CLI does not repaint. */
-  readonly onArmed: () => void;
+  readonly onRejudge: () => void;
 };
 
 export type BackstopRelease = {
-  /** The backstop fell with the configured composer still missing. */
+  /** The backstop's timer fired, `backstopMs` after the first frame. */
+  readonly fell: () => void;
+  /** The backstop judged its frame with the configured composer still missing. */
   readonly arm: () => void;
   /** Raw caller input: the release waits a full backstop after the caller's last key. */
   readonly callerInput: () => void;
   readonly released: () => boolean;
   /**
-   * Whether this settled frame takes held input. The first such frame consumes the release, so
-   * only the frame observer that then writes to it may ask; after a hold that followed it, so
-   * does the first frame without one, until the CLI confirms it took input.
+   * Judge a settled frame, once; it returns whether this frame takes held input. The first frame
+   * without a hold takes it. Until the CLI shows work or its configured composer, so does the
+   * first frame without a hold after a blocking or refused one.
    */
-  readonly tryRelease: (
+  readonly judge: (
     facts: ComposerReadyFacts,
     automationInputBlocking: boolean,
     frame: Frame,
   ) => boolean;
-  /**
-   * A frame after the release: work or the configured composer confirms the CLI took input;
-   * before that, a blocking frame is a hold the release outlasts.
-   */
-  readonly observe: (facts: ComposerReadyFacts, frame: Frame) => void;
-  /** After the release and before that confirmation, a refused screen still holds. */
-  readonly refusedAfterRelease: (frame: Frame) => boolean;
+  /** From the release until that confirmation, the last judged frame shows a hold. */
+  readonly holdsInput: () => boolean;
+  /** From the release until that confirmation, a refused screen blocks until a frame without one. */
+  readonly blocked: () => boolean;
   /** The cause a status decision the release brings carries in `statusDecisions()`. */
   readonly statusCause: (kind: StatusEvidenceKind) => string | undefined;
   readonly cancel: () => void;
@@ -78,7 +78,9 @@ export function createBackstopRelease(
   let lateGatesPassed = false;
   let released = false;
   let confirmed = false;
-  let heldAfterRelease = false;
+  let heldFrame = false;
+  let attentionHeld = false;
+  let refusedBlock = false;
   let rearm: ReturnType<typeof setTimeout> | undefined;
   let lateGates: ReturnType<typeof setTimeout> | undefined;
   const cancel = () => {
@@ -90,21 +92,35 @@ export function createBackstopRelease(
     automationInputBlocking ||
     facts.working_visible === true ||
     frame.text.trim() === "" ||
-    evidence.refusedStartupScreen(frame.text, frame.cols) ||
     evidence.ownStartupHold(frame.text, frame.cols) ||
     evidence.preInputScreen(frame.text, frame.cols) ||
     (!lateGatesPassed && evidence.lateGateScreen(frame.text, frame.cols));
+  /** A frame after the release, before the CLI confirmed it took input. */
+  const judgeAfterRelease = (held: boolean, blocking: boolean, refused: boolean) => {
+    heldFrame = held;
+    if (held) {
+      attentionHeld ||= blocking;
+      refusedBlock ||= refused;
+      return false;
+    }
+    refusedBlock = false;
+    const again = attentionHeld;
+    attentionHeld = false;
+    return again;
+  };
   return {
-    arm: () => {
-      backstopFell = true;
-      armed = rearm === undefined;
+    fell: () => {
       const wait = timing.lateGateMs - timing.backstopMs;
       if (wait <= 0) lateGatesPassed = true;
       else
         lateGates = setTimeout(() => {
           lateGatesPassed = true;
-          timing.onArmed();
+          timing.onRejudge();
         }, wait);
+    },
+    arm: () => {
+      backstopFell = true;
+      armed = rearm === undefined;
     },
     callerInput: () => {
       if (released) return;
@@ -113,25 +129,28 @@ export function createBackstopRelease(
       rearm = setTimeout(() => {
         rearm = undefined;
         armed = backstopFell;
-        if (armed) timing.onArmed();
+        if (armed) timing.onRejudge();
       }, timing.backstopMs);
     },
     released: () => released,
-    tryRelease: (facts, automationInputBlocking, frame) => {
-      if (!armed || (released && !heldAfterRelease)) return false;
-      if (holds(facts, automationInputBlocking, frame)) return false;
+    judge: (facts, automationInputBlocking, frame) => {
+      if (!armed || confirmed) return false;
+      const { text, cols } = frame;
+      if (released && (facts.working_visible === true || evidence.configured(text, cols))) {
+        confirmed = true;
+        return false;
+      }
+      const refused = evidence.refusedStartupScreen(text, cols);
+      const held = refused || holds(facts, automationInputBlocking, frame);
+      if (released)
+        return judgeAfterRelease(held, facts.blocking_prompt_visible || refused, refused);
+      if (held) return false;
+      // The late-gate timer stays: a frame judged after the release can still be that screen.
       released = true;
-      heldAfterRelease = false;
-      cancel();
       return true;
     },
-    observe: (facts, frame) => {
-      if (!released || confirmed) return;
-      confirmed = facts.working_visible === true || evidence.configured(frame.text, frame.cols);
-      heldAfterRelease ||= !confirmed && facts.blocking_prompt_visible;
-    },
-    refusedAfterRelease: ({ text, cols }) =>
-      released && !confirmed && evidence.refusedStartupScreen(text, cols),
+    holdsInput: () => released && !confirmed && heldFrame,
+    blocked: () => released && !confirmed && refusedBlock,
     statusCause: (kind) => (released && releaseKinds.has(kind) ? releaseCause : undefined),
     cancel,
   };

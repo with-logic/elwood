@@ -84,8 +84,12 @@ export const initialDeadlineMs = 10_000;
 /** `readinessBackstopMs` when a start or resume omits it (C-API-75). */
 export const defaultReadinessBackstopMs = 60_000;
 
-export type ConfiguredComposerEvidence = {
-  /** The latest frame shows a configured session's composer outside any blocking dialog. */
+/**
+ * Where held input can go. Before the backstop's release that is only the configured composer;
+ * the release adds its frames without a hold, so `shown` is no proof of a configured composer.
+ */
+export type InputTargetEvidence = {
+  /** The latest frame is an input target outside any blocking dialog. */
   readonly shown: () => boolean;
   readonly onBackstop: () => void;
   /** The deadline passed without readiness (C-ATTN-11). */
@@ -94,21 +98,21 @@ export type ConfiguredComposerEvidence = {
 };
 
 /**
- * Deadline marks require configured-composer evidence when supplied. The backstop
- * warns once if that evidence is missing; `composer.shown` then also accepts the frame the
- * gate's backstop release falls on (C-API-76). Elapsed time alone never writes into a dialog.
+ * Deadline marks require input-target evidence when supplied. The backstop warns once if it is
+ * missing; `target.shown` then also accepts the frames the gate's backstop release falls on
+ * (C-API-76). Elapsed time alone never writes into a dialog.
  */
 export function initialReady(
   callback: () => void,
   deadlineMs = initialDeadlineMs,
   isReadinessHeld: () => boolean = () => false,
-  composer?: ConfiguredComposerEvidence,
+  target?: InputTargetEvidence,
 ): InitialReady {
-  const isComposerConfigured = () => composer === undefined || composer.shown();
+  const isInputTargetShown = () => target === undefined || target.shown();
   let ready = false;
   let cancelled = false;
   let deferredByHold = false;
-  let awaitingComposer = false;
+  let awaitingTarget = false;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let backstop: ReturnType<typeof setTimeout> | undefined;
   /**
@@ -117,8 +121,8 @@ export function initialReady(
    */
   const markFromTimer = () => {
     try {
-      awaitingComposer = !isComposerConfigured();
-      if (!awaitingComposer) mark();
+      awaitingTarget = !isInputTargetShown();
+      if (!awaitingTarget) mark();
     } catch {
       // Retried by a later readiness hook or timer, as above.
     }
@@ -153,8 +157,8 @@ export function initialReady(
     retryWhenReleased: (readinessHeld) => {
       if (ready || readinessHeld) return;
       // A hold-deferred mark retries when the hold releases. A deadline waiting on
-      // composer evidence retries when the adapter verifies that composer.
-      if (deferredByHold || (awaitingComposer && isComposerConfigured())) mark();
+      // input-target evidence retries when the adapter shows a target.
+      if (deferredByHold || (awaitingTarget && isInputTargetShown())) mark();
     },
     replay: () => void (!cancelled && ready && callback()),
     // Timer readiness still requires the adapter's input evidence; the backstop reports
@@ -165,16 +169,16 @@ export function initialReady(
       deadline ??= setTimeout(() => {
         markFromTimer();
         // Observer failure must not stop the timer path, as below.
-        if (!ready) runContained(() => composer?.onDeadline?.());
+        if (!ready) runContained(() => target?.onDeadline?.());
       }, deadlineMs);
       backstop ??= setTimeout(() => {
         markFromTimer();
         try {
-          if (!ready && composer && !composer.shown()) composer.onBackstop();
+          if (!ready && target && !target.shown()) target.onBackstop();
         } catch {
           // A throwing evidence check arms no release; a throwing report still arms it.
         }
-      }, composer?.backstopMs ?? defaultReadinessBackstopMs);
+      }, target?.backstopMs ?? defaultReadinessBackstopMs);
     },
   };
 }

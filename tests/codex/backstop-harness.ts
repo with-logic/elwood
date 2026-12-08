@@ -1,6 +1,6 @@
 /**
- * A fake-PTY Codex session for the backstop's release tests, with a 20-second backstop, and the
- * screens they paint (PRD §5.3, §5.4, C-API-76).
+ * A fake-PTY Codex session for the readiness backstop's tests, with a 20-second backstop unless
+ * a test sets one, and the screens they paint (PRD §5.3, §5.4, C-API-76, C-ATTN-11).
  */
 import { afterEach, vi } from "vitest";
 import {
@@ -17,6 +17,7 @@ import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   await Promise.all(sessions.splice(0).map((session) => session.teardown()));
   resetFakes();
 });
@@ -50,5 +51,12 @@ export async function start(options: Partial<StartCodexOptions> = {}) {
     await vi.advanceTimersByTimeAsync(0);
     await settled;
   };
-  return { session, statuses, activities, warnings, paint, writes: () => ptys[0]!.writes };
+  /** Attention labels and screen reports, in order. */
+  const reports = () =>
+    activities.flatMap((event) =>
+      event.kind === "attention" || event.kind === "unrecognized_startup"
+        ? [`${event.kind} ${event.label}`]
+        : [],
+    );
+  return { session, statuses, activities, warnings, paint, reports, writes: () => ptys[0]!.writes };
 }

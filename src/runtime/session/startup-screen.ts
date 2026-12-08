@@ -1,8 +1,10 @@
 /**
  * One frame's startup-screen reading: an unrecognized startup screen's block from the readiness
- * deadline (§5.4, C-ATTN-11), the backstop's release onto the first screen without a recognized
- * hold, and a refused screen's block after that release (§5.3, C-API-76).
+ * deadline (§5.4, C-ATTN-11), the backstop's release onto the first screen without a hold,
+ * and a refused screen's block after that release (§5.3, C-API-76).
  */
+
+import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { withBlockingRules } from "../../core/rendered-observers.ts";
 import type { RenderedFrame, ScreenFactReading } from "../../core/screen-facts.ts";
 import type { ReadinessGate } from "./readiness-types.ts";
@@ -19,7 +21,7 @@ export type StartupScreenReading = {
  */
 export function readStartupScreen(
   readiness: ReadinessGate,
-  agent: string,
+  agent: ElwoodAgentKind,
   rendered: ScreenFactReading,
   automationInputBlocking: boolean,
   frame: RenderedFrame,
@@ -33,7 +35,7 @@ export function readStartupScreen(
     frame,
   );
   const blocked =
-    (startup.blocking() || readiness.refusedAfterRelease(frame)) &&
+    (startup.blocking() || readiness.blockedAfterRelease()) &&
     !rendered.facts.blocking_prompt_visible;
   if (!blocked) return { reading: rendered, releasedAtBackstop };
   const ruleIds = startup.framePending() ? pendingRuleIds : [`${agent}-unrecognized-startup`];

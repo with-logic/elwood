@@ -2,45 +2,16 @@
  * Codex's backstop warns and releases held input onto an unrecognized screen; ordinary
  * readiness does not warn (C-API-28, C-API-76).
  */
-import { afterEach, expect, test, vi } from "vitest";
-import {
-  type CodexSessionApi,
-  type ElwoodActivityEvent,
-  type ElwoodSessionStatus,
-  type ElwoodWarningEvent,
-  startCodex,
-} from "../../src/index.ts";
+import { expect, test, vi } from "vitest";
+import type { CodexSessionApi } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { boot, start as startSession } from "./backstop-harness.ts";
+import { ptys } from "./helpers.ts";
 
-const sessions: CodexSessionApi[] = [];
-afterEach(async () => {
-  vi.useRealTimers();
-  await Promise.all(sessions.splice(0).map((session) => session.teardown()));
-  resetFakes();
-});
-
-/** Codex 0.164's boot composer: painted before the session is configured, without the footer. */
-const boot = capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd();
 /** Screen text the content-free warning must never carry. */
 const sentinel = "elwood-backstop-sentinel";
-
-async function start() {
-  installFakes();
-  const session = await startCodex({ cwd: tempDir() });
-  sessions.push(session);
-  const warnings: ElwoodWarningEvent[] = [];
-  const statuses: ElwoodSessionStatus[] = [];
-  const activities: ElwoodActivityEvent[] = [];
-  session.on("warning", (warning) => warnings.push(warning));
-  session.on("status", ({ status }) => statuses.push(status));
-  session.on("activity", (event) => activities.push(event));
-  // The startup warning gate opens on a real timer before this test takes over the clock.
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  vi.useFakeTimers();
-  return { session, warnings, statuses, activities };
-}
+const start = () => startSession({ readinessBackstopMs: 60_000 });
 
 /** Render the frame so its readiness timer is armed before fake time advances. */
 async function settleFrame(session: CodexSessionApi): Promise<void> {

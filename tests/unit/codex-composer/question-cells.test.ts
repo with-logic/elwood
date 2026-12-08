@@ -39,7 +39,9 @@ test("C-ATTN-02 a queued panel that ends with its turn clears to the idle compos
   try {
     const classify = createAttentionClearance(liveCodexClearance(() => terminal));
     const read = (text: string) =>
-      classify(readScreenFacts(table, { text, title: "" }), text, false);
+      classify(readScreenFacts(table, { text, title: "" }), text, {
+        automationInputBlocking: false,
+      });
     expect(read(queued.text).facts.blocking_prompt_visible).toBe(true);
     const idle = read(terminal.snapshot().text).facts;
     expect([idle.blocking_prompt_visible, idle.composer_visible]).toEqual([false, true]);

@@ -22,9 +22,9 @@ back each entry are listed in `prd/14-conformance.md`.
   60 seconds (a late trust prompt can follow it), and a short startup refusal list of
   screens where a key is a choice: Claude's text-style picker, terminal-setup offer,
   trust question, MCP server prompt and checklist, API key question and login method
-  choice, and Codex's sign-in screen, update offer and trust prompt. Those wait for
-  you, and if one appears after the release, before the CLI shows it took the input,
-  the session is `blocked` again. Your own `sendKeys` before the release moves it to a
+  choice, and Codex's sign-in screens, update offer and trust prompt. Those wait for
+  you. Until the CLI shows it took the input, a hold after the release holds the
+  Enter and later writes too, and a refused screen makes the session `blocked` again. Your own `sendKeys` before the release moves it to a
   full backstop after your last key. `statusDecisions()` names the release. The
   warning's message now says the input will be sent. `elwood run` still fails an
   unrecognized startup screen at the 10-second deadline (C-API-76).

@@ -20,8 +20,8 @@ import {
 } from "../readiness/backstop-release.ts";
 import type { ComposerReadyFacts } from "../readiness/initial-ready.ts";
 import {
-  type ConfiguredComposerEvidence,
   defaultReadinessBackstopMs,
+  type InputTargetEvidence,
   initialReady,
   markReadyOnResumeComposer,
 } from "../readiness/initial-ready.ts";
@@ -86,7 +86,7 @@ export function createReadinessGate(
   let readyFired = false;
   // Claude verifies an idle composer. Codex can verify its configured composer
   // during background work such as an MCP server retry.
-  let evidence: ConfiguredComposerEvidence | undefined;
+  let evidence: InputTargetEvidence | undefined;
   let watch: UnrecognizedStartupWatch | undefined;
   let deadlineListener: ((current?: SettledFrame) => void) | undefined;
   // Without adapter evidence nothing is released at the backstop.
@@ -101,7 +101,7 @@ export function createReadinessGate(
     const backstopRelease = createBackstopRelease(composer, {
       backstopMs: composer.backstopMs ?? defaultReadinessBackstopMs,
       lateGateMs: defaultReadinessBackstopMs,
-      onArmed: rejudge,
+      onRejudge: rejudge,
     });
     release = backstopRelease;
     // The input target: the configured composer, or from the release a frame with no hold.
@@ -109,8 +109,9 @@ export function createReadinessGate(
       !render.rendering() &&
       latest !== undefined &&
       !latest.facts.blocking_prompt_visible &&
-      (backstopRelease.released() ||
-        (latest.facts.composer_visible && composer.configured(latest.frame, latest.cols)));
+      (backstopRelease.released()
+        ? !backstopRelease.holdsInput()
+        : latest.facts.composer_visible && composer.configured(latest.frame, latest.cols));
     backstop = createDeferredBackstop(render, () => {
       // During an open synchronized update no composer is shown, so it reports.
       if (readyFired || inputTargetShown()) return;
@@ -127,7 +128,11 @@ export function createReadinessGate(
     evidence = {
       shown: inputTargetShown,
       ...(composer.backstopMs === undefined ? {} : { backstopMs: composer.backstopMs }),
-      onBackstop: backstop.fall,
+      // The late gate counts from the timer, not from a judge a render deferred.
+      onBackstop: () => {
+        backstopRelease.fell();
+        backstop?.fall();
+      },
       onDeadline: () => {
         startup.deadlinePassed();
         deadlineListener?.();
@@ -164,23 +169,21 @@ export function createReadinessGate(
     },
     bindTerminal: render.bind,
     holdsReadiness: () => readinessHeld || backstopHold?.() === true,
-    holdsWrites: () => readinessHeld || !sawInputTarget(),
+    holdsWrites: (everReady) =>
+      (!everReady && (readinessHeld || !sawInputTarget())) || release?.holdsInput() === true,
     // The session asks only before its first readiness.
     statusCause: (kind) => release?.statusCause(kind),
-    observeFrameHold: (facts, automationInputBlocking, frame, cols) => {
-      observeFrameHold(facts, automationInputBlocking, frame, cols);
-      release?.observe(facts, { text: frame, cols });
-    },
+    observeFrameHold,
     callerInput: () => release?.callerInput(),
     releaseAtBackstop: (facts, automationInputBlocking, frame) => {
       // After a readiness the release did not bring, no frame takes it.
       if (render.rendering() || (readyFired && release?.released() !== true)) return false;
-      if (release?.tryRelease(facts, automationInputBlocking, frame) !== true) return false;
+      if (release?.judge(facts, automationInputBlocking, frame) !== true) return false;
       // The released frame ends an unrecognized startup screen's block (C-API-76).
       watch?.end();
       return true;
     },
-    refusedAfterRelease: (frame) => release?.refusedAfterRelease(frame) === true,
+    blockedAfterRelease: () => release?.blocked() === true,
     observeReadinessFrame: (facts, automationInputBlocking, frame, cols) => {
       observeFrameHold(facts, automationInputBlocking, frame, cols);
       if (!readyFired) markReadyOnResumeComposer(ready, resumed, facts, inputTarget, readinessHeld);

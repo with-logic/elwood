@@ -4,10 +4,13 @@
  * names it (PRD §5.3, §5.4, C-API-76).
  */
 import { expect, test, vi } from "vitest";
-import { tty } from "../fixtures/trust-composer.ts";
+import { deadlineClock } from "../../src/core/timers.ts";
+import { codexTty, tty } from "../fixtures/trust-composer.ts";
 import { paste, signIn, start, unknown } from "./backstop-harness.ts";
+import { effortDefault, effortLow, initialSize } from "./effort-footer.ts";
 
 const released = "the readiness backstop released held input";
+const updateOffer = "Codex 9.0 is here\n\n  [ Update now ]    [ Later ]";
 
 test.each([
   [
@@ -59,7 +62,7 @@ test("C-API-76 a refused screen after the release blocks writes and the pending 
   await vi.advanceTimersByTimeAsync(20_000);
   expect(writes()).toEqual([paste("first")]);
   // The paste took the release, and an update offer replaced the screen before its Enter.
-  await paint(tty("Codex 9.0 is here\n\n  [ Update now ]    [ Later ]"));
+  await paint(tty(updateOffer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(session.status).toBe("blocked");
   const prompt = session.sendPrompt("second");
@@ -84,4 +87,40 @@ test("C-API-76 a listener that throws at the backstop still lets held input go",
   await vi.advanceTimersByTimeAsync(21_000);
   await sent;
   expect(writes()).toEqual([paste("despite the listener"), "\r"]);
+});
+
+test("C-API-76 a screen before input between the paste and its Enter holds the Enter", async () => {
+  const { session, paint, writes } = await start();
+  const sent = session.sendMessage("first");
+  await paint(tty(unknown));
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(writes()).toEqual([paste("first")]);
+  await paint(tty("Resuming session…"));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(writes()).toEqual([paste("first")]);
+  expect(session.status).not.toBe("blocked");
+  await paint(tty(unknown));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(writes()).toEqual([paste("first"), "\r"]);
+});
+
+test("C-API-76 a refused screen that clears to Codex's effort wait blocks until the effort shows", async () => {
+  // The effort wait counts from launch on the monotonic clock, which fake timers restart at 0.
+  vi.spyOn(deadlineClock, "now").mockImplementation(() => Date.now());
+  const { session, paint, writes } = await start({ reasoningEffort: "low", initialSize });
+  const sent = session.sendMessage("first");
+  await paint(tty(unknown));
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(writes()).toEqual([paste("first")]);
+  await paint(tty(updateOffer));
+  await paint(codexTty(effortDefault, true));
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(session.status).toBe("blocked");
+  expect(writes()).toEqual([paste("first")]);
+  await paint(codexTty(effortLow, true));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(session.status).not.toBe("blocked");
+  expect(writes()).toEqual([paste("first"), "\r"]);
 });

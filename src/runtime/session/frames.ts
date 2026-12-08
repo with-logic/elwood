@@ -94,12 +94,10 @@ export function createSessionFrameObserver(
       current,
       ruleIds,
     );
-    const reading = attentionClearance(
-      startup.reading,
-      current.text,
-      state.inputBlocking,
-      startup.releasedAtBackstop,
-    );
+    const reading = attentionClearance(startup.reading, current.text, {
+      automationInputBlocking: state.inputBlocking,
+      releasedAtBackstop: startup.releasedAtBackstop,
+    });
     const automationReleased = active.automationInputBlocking && !state.inputBlocking;
     active.automationInputBlocking = state.inputBlocking;
     active.inputBlocking =

@@ -17,6 +17,17 @@ test.each([
   ["0.155.1 update offer", capturedFrame("codex-0.155.1/update-100x30")],
   ["0.164.0 Folder access", capturedFrame("codex-0.164.0/trust/folder-access")],
   ["0.156.1 Folder access", capturedFrame("codex-0.156.1/folder-access")],
+  ["0.174.0 sign-in submenu", capturedFrame("codex-0.174.0/startup/sign-in-other-100")],
+  [
+    "0.174.0 sign-in submenu at 40 columns",
+    capturedFrame("codex-0.174.0/startup/sign-in-other-40"),
+  ],
+  ["0.174.0 API key page", capturedFrame("codex-0.174.0/startup/api-key-page-100")],
+  ["0.174.0 API key page at 40 columns", capturedFrame("codex-0.174.0/startup/api-key-page-40")],
+  [
+    "0.174.0 API key page with a detected key",
+    capturedFrame("codex-0.174.0/startup/api-key-page-detected-70"),
+  ],
   ["0.142 trust question", codexTrust142],
   ["0.142 trust question wrapped at 30 columns", wrap(codexTrust142, 30)],
 ])("C-API-76 Codex refuses its %s", (_, frame) => {
@@ -28,11 +39,15 @@ const codexTurn = capturedFrame("codex-0.174.0/composer/after-turn-70");
 test.each([
   ["0.174.0 idle composer", capturedFrame("codex-0.174.0/composer/idle-70")],
   ["0.174.0 boot composer", capturedFrame("codex-0.174.0/update/start-boot-composer")],
+  ["0.172.0 passive update notice", capturedFrame("codex-0.172.0/update/start-notice-partial")],
   [
     "0.174.0 transcript quoting the phrases",
     codexTurn
       .replace("› Reply with just: ok", "› Should I pick Trust and continue?")
-      .replace("• ok", "• Choose Update now, then Sign in with ChatGPT."),
+      .replace(
+        "• ok",
+        "• Welcome to Codex, OpenAI's agent. Choose Update now, then Sign in with ChatGPT.",
+      ),
   ],
 ])("C-API-76 Codex does not refuse its %s", (_, frame) => {
   expect(codexRefusedStartupScreen(frame)).toBe(false);
@@ -44,6 +59,7 @@ test.each([
     "2.1.339 text-style picker at 40 columns",
     capturedFrame("claude-2.1.339/startup/text-style-40"),
   ],
+  ["2.1.332 single MCP server prompt", capturedFrame("claude-2.1.332/trust/mcp-server-100")],
   ["2.1.339 MCP server checklist", capturedFrame("claude-2.1.339/startup/mcp-servers-100")],
   [
     "2.1.339 MCP server checklist at 40 columns",

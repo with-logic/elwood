@@ -147,7 +147,7 @@ export abstract class SessionLifecycle {
     const held =
       this.inputBlocking ||
       this.automationInputBlocking ||
-      (!this.everReady && this.initialReadinessHold?.holdsWrites() === true);
+      this.initialReadinessHold?.holdsWrites(this.everReady) === true;
     return this.closing.signal.aborted || held || this.status === "blocked";
   }
   bindInitialReadinessHold(hold: import("./readiness.ts").InitialReadinessHold): void {
