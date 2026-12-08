@@ -47,6 +47,7 @@ export function codexEffortArguments(
   return [["-c", `model_reasoning_effort="${reasoningEffort}"`]];
 }
 
+/** Codex's command line as shell words, which the launch's handoff runs (C-PTY-10). */
 export function buildCodexShellCommand(
   record: SessionRecord,
   bridgeScriptPath: string,
@@ -54,7 +55,7 @@ export function buildCodexShellCommand(
   capabilities: CodexCliCapabilities = { supportsHookTrustBypass: true },
   resumeModel?: string,
 ): string {
-  const parts = ["exec", "codex"];
+  const parts = ["codex"];
   const launch = codexLaunchArguments({
     ...options,
     cwd: record.cwd,

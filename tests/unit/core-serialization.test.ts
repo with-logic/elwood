@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { buildClaudeShellCommand, shellLaunch } from "../../src/claude/command.ts";
+import { buildClaudeShellCommand } from "../../src/claude/command.ts";
 import { claudeHookEventNames } from "../../src/claude/hooks/index.ts";
 import { minimumClaudeVersion, preflightClaude } from "../../src/claude/preflight.ts";
 import { serializeHookResult } from "../../src/claude/serialize.ts";
@@ -171,7 +171,6 @@ describe("settings and command construction", () => {
       "--tools ''",
     );
     expect(command).toContain("--name 'demo'");
-    expect(shellLaunch("/bin/zsh", command).args).toContain("-c");
     const settings = generateClaudeSettings({
       bridgeScriptPath: "/tmp/bridge.mjs",
       timeoutSeconds: 3,

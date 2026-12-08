@@ -68,7 +68,7 @@ shell starts in (`$PWD`), whether it has a terminal, or the session's environmen
 (`ELWOOD_SESSION_ID`). Elwood therefore never reads Codex's home from its own
 process environment, and does not ask a second shell, which would have neither
 the terminal nor the session's environment. The Codex launch script itself, after
-the startup files load and immediately before `exec codex`, writes the
+the startup files load and immediately before its handoff to Codex, writes the
 `CODEX_HOME` and `HOME` that a child process receives (only exported values,
 exactly what Codex inherits), and the directory it starts Codex in (`$PWD`), to a
 per-launch report in the session's private socket home (§8.1). If that write
@@ -91,6 +91,37 @@ exist, fails `listModels` and `setModel` with `model_automation_failed`, whose
 Codex never persists a selection that Elwood could not restore. Elwood does not
 fall back to its own environment: guessing would read and restore a file that
 Codex might not use. C-CODEX-24.
+
+A session's launch shell marks its handoff to the agent CLI. After the user's
+startup files, Elwood's directory and home checks and Codex's home report, the
+launch shell replaces itself, with its own `exec` (never a startup file's function
+of that name), with `/bin/sh -p`, which reads no startup file and imports no
+function from the environment. That shell writes a private OSC,
+`ESC ] 7766 ; elwood-launch ; <nonce> BEL`, to its terminal (`/dev/tty`, which a
+startup file's redirection of stdout does not move), then replaces itself with the
+CLI, which it finds on the `PATH` the startup files exported, as the probes do
+(§9.2). The CLI receives the environment the startup files exported, `DYLD_*`
+variables included, which macOS strips from `/bin/sh` itself: the login shell
+passes them across as arguments, and changes no other variable. So nothing of the launch runs between the
+marker and the CLI: the login shell is gone, and with it every startup file's
+function, alias and trap. A process a startup file left running in the background
+is not part of the launch: it can still write to the terminal after the marker,
+and under bash, whose `-c` launch gives it no process group of its own, read from
+it. The nonce
+is 32 lowercase hexadecimal digits from a cryptographically random source, new for
+each launch, so the marker is that launch's alone: output before it that writes the
+OSC with any other nonce, by accident or by replaying another launch's marker,
+passes as output. The nonce is no secret from the startup files, which run as the
+user in the launch shell. Elwood removes the launch's marker from the PTY's output,
+whole or split across reads, before the session's terminal, `terminal:data`, or its
+startup output sees it. Output before the marker belongs to the startup files, which
+can draw a prompt of their own and read the answer from the terminal; output after
+it is the CLI's, apart from what such a background process writes. The shell writes
+the marker before its `exec`, so the marker does not prove the CLI started: should
+the CLI fail to start, the shell's error follows the marker. A shell with no
+terminal to write the marker on, even one a startup file set to exit on error,
+still runs the CLI, unmarked. Probes (§9.2) have no
+terminal and write no marker. C-PTY-10.
 
 ### 4.3 Claude settings behavior
 

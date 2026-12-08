@@ -33,7 +33,7 @@ describe("CodexSessionApi startup and terminal control", () => {
     expect(session.status).toBe("running");
     expect(ptys[0]!.size).toEqual({ cols: 189, rows: 48 });
     expect(session.terminal.size).toEqual({ cols: 189, rows: 48 });
-    expect(command).toContain("exec codex");
+    expect(command).toContain(' elwood-launch "$@" elwood-dyld-end codex ');
     expect(command).toContain("--cd");
     expect(command).toContain("--model");
     expect(command).toContain("--sandbox");

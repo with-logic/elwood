@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, test } from "vitest";
+import { createLaunchHandoff, registerLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import { homeGuardStopMarker } from "../../src/runtime/home-guard/index.ts";
 import { assertStartupThenRelease, createStartupBuffer } from "../../src/runtime/startup/buffer.ts";
 import {
@@ -34,6 +35,23 @@ describe("createStartupBuffer (§9.1, §9.4)", () => {
     expect(buffer.read()).toBe("banner");
     buffer.release();
     expect(handlers).toEqual([]);
+  });
+
+  test("C-PTY-10 never collects its launch's handoff marker, even split across reads", () => {
+    const handlers: ((data: string) => void)[] = [];
+    const source = {
+      onData: (handler: (data: string) => void) => {
+        handlers.push(handler);
+        return () => handlers.splice(handlers.indexOf(handler), 1);
+      },
+    };
+    const handoff = createLaunchHandoff();
+    registerLaunchHandoff(source, handoff);
+    const buffer = createStartupBuffer({ source });
+    for (const handler of handlers) handler(`profile${handoff.marker.slice(0, 5)}`);
+    for (const handler of handlers) handler(`${handoff.marker.slice(5)}the CLI`);
+    expect(buffer.read()).toBe("profilethe CLI");
+    buffer.release();
   });
 
   test("release stops collecting and clears the retained buffer", () => {

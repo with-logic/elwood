@@ -19,13 +19,12 @@ import type {
 import type { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyExit, PtyProcess } from "../../pty/types.ts";
 import type { ChildEnvironment } from "../../runtime/environment.ts";
-import { currentPtyFactory } from "../../runtime/seams.ts";
 import { finishSessionExit } from "../../runtime/session/exit.ts";
 import type { CheckedLaunchDirectory } from "../../runtime/session/launch-directory.ts";
-import { userShell } from "../../runtime/shell.ts";
+import { spawnSessionPty } from "../../runtime/session/pty.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import type { SessionRecord } from "../../state/store.ts";
-import { buildClaudeShellCommand, shellLaunch } from "../command.ts";
+import { buildClaudeShellCommand } from "../command.ts";
 import type { ClaudePreflightWarning } from "../preflight.ts";
 import type { ProbeTrustOptions } from "../probe-trust.ts";
 import { claudeScreenFactTableForTrustPolicy } from "../screen-table.ts";
@@ -102,22 +101,20 @@ export function spawnClaudePty(
   settingsPath: string,
   options: ClaudeLaunchOptions & { readonly initialSize: TerminalSize },
 ): PtyProcess {
-  const launch = shellLaunch(
-    userShell(),
-    buildClaudeShellCommand(settingsPath, options, record.claude.resumeId),
-  );
   try {
-    return currentPtyFactory()({
-      command: launch.command,
-      args: launch.args,
-      cwd: options.launchDirectory.cwd,
-      directoryIdentity: options.launchDirectory.identity,
-      env: {
-        ...options.env,
-        ELWOOD_SESSION_ID: record.elwoodSessionId,
+    const command = buildClaudeShellCommand(settingsPath, options, record.claude.resumeId);
+    return spawnSessionPty(
+      { command },
+      {
+        cwd: options.launchDirectory.cwd,
+        directoryIdentity: options.launchDirectory.identity,
+        env: {
+          ...options.env,
+          ELWOOD_SESSION_ID: record.elwoodSessionId,
+        },
+        size: options.initialSize,
       },
-      size: options.initialSize,
-    });
+    );
   } catch (error) {
     throw elwoodError("pty_start_failed", "Could not start Claude PTY.", causeDetails(error));
   }

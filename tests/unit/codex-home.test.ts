@@ -18,7 +18,7 @@ import { elwoodError } from "../../src/core/errors.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 /**
- * Runs `startup`, then the report step and a stand-in for `exec codex`, in `cwd` with `env`.
+ * Runs `startup`, then the report step and a stand-in for the handoff to Codex, in `cwd` with `env`.
  * Returns the report path, whether the stand-in ran, and the shell's exit status.
  */
 function launch(startup: string, env: NodeJS.ProcessEnv, cwd = realpathSync(tempDir())) {
