@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-08
+
 - Codex 0.174 sessions work again. Codex 0.174 draws a `─` rule beneath its
   composer, and Elwood 0.9.0 did not recognize the composer above it: the
   session never reached `ready`, queued messages stayed held, turn ends were
