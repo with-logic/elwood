@@ -27,7 +27,7 @@ import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexUnconfiguredComposerVisible } from "../update/repaint.ts";
 import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
-import { codexDeniedStartupScreen } from "./startup-denylist.ts";
+import { matchesCodexStartupDenylist } from "./startup-denylist.ts";
 import type { CodexEventMap, StartCodexOptions } from "./types.ts";
 
 /** Codex's header drawn alone while it loads (C-ATTN-11). */
@@ -161,7 +161,7 @@ export function createCodexReadinessGate(
         isCodexBootFrame(frame) ||
         codexUnconfiguredComposerVisible(frame, cols) ||
         codexReadinessEvidence(frame, cols),
-      deniedStartupScreen: codexDeniedStartupScreen,
+      matchesStartupDenylist: matchesCodexStartupDenylist,
       ownStartupHold: (frame, cols) =>
         codexReadinessEvidence(frame, cols) &&
         !codexReadinessEvidence(frame, cols, requested.effort()),

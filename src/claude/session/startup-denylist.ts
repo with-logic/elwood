@@ -9,15 +9,11 @@
  */
 import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
 
-export const claudeDeniedStartupScreen = createStartupDenylistMatcher(
-  new RegExp(
-    [
-      "Choose the text style",
-      "Use Claude Code's terminal setup\\?",
-      "Yes, I trust this folder",
-      "[Nn]ew MCP servers? found in this project",
-      "Do you want to use this API key\\?",
-      "Select login method:",
-    ].join("|"),
-  ),
-);
+export const matchesClaudeStartupDenylist = createStartupDenylistMatcher([
+  "Choose the text style",
+  "Use Claude Code's terminal setup\\?",
+  "Yes, I trust this folder",
+  "[Nn]ew MCP servers? found in this project",
+  "Do you want to use this API key\\?",
+  "Select login method:",
+]);

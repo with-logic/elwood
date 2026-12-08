@@ -11,6 +11,7 @@ import type { ClaudeSessionApi } from "../../src/index.ts";
 import { resumeClaude, startClaude } from "../../src/index.ts";
 import { claudeComposer, claudeTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paintSettled } from "../helpers/paint-settled.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import { ready } from "./login-helpers.ts";
 
@@ -22,12 +23,9 @@ afterEach(async () => {
   resetFakes();
 });
 
-async function paint(session: ClaudeSessionApi, bytes: string, pty = 0): Promise<void> {
-  ptys[pty]!.emitData(`\u001b[2J\u001b[H${bytes}`);
-  const settled = session.terminal.settled();
-  await vi.advanceTimersByTimeAsync(0);
-  await settled;
-}
+const paint = (session: ClaudeSessionApi, bytes: string, pty = 0) =>
+  paintSettled(ptys[pty]!, session, bytes);
+const capture = (name: string) => capturedFrame(`claude-2.1.339/startup/${name}`).trimEnd();
 
 async function started(): Promise<ClaudeSessionApi> {
   installFakes();
@@ -39,16 +37,20 @@ async function started(): Promise<ClaudeSessionApi> {
 }
 
 test.each([
-  ["MCP server checklist", "mcp-servers-100"],
-  ["MCP server checklist at 40 columns", "mcp-servers-40"],
-  ["text-style picker at 40 columns", "text-style-40"],
-  ["terminal-setup offer", "terminal-setup-100"],
-  ["API key question", "api-key-100"],
-  ["login method choice", "login-method-100"],
-])("C-ATTN-14 InstructionsLoaded under Claude's %s writes nothing until its composer", async (_, capture) => {
+  ["MCP server checklist", capture("mcp-servers-100")],
+  ["MCP server checklist at 40 columns", capture("mcp-servers-40")],
+  ["text-style picker at 40 columns", capture("text-style-40")],
+  ["terminal-setup offer", capture("terminal-setup-100")],
+  // Its footer makes it a recognized dialog; without that footer only the denylist holds it.
+  [
+    "API key question without its dialog footer",
+    capture("api-key-100").replace("Enter to confirm · Esc to cancel", ""),
+  ],
+  ["login method choice", capture("login-method-100")],
+])("C-ATTN-14 InstructionsLoaded under Claude's %s writes nothing until its composer", async (_, screen) => {
   const session = await started();
   const sent = session.sendMessage("hello");
-  await paint(session, tty(capturedFrame(`claude-2.1.339/startup/${capture}`).trimEnd()));
+  await paint(session, tty(screen));
   await ready(session.cwd, session);
   await vi.advanceTimersByTimeAsync(5_000);
   expect(ptys[0]!.writes).toEqual([]);
@@ -69,7 +71,7 @@ test("C-ATTN-14 C-API-43 login before the first readiness answers the login meth
   ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   await expect.poll(enters).toBe(1);
   expect(ptys[0]!.writes).toEqual(["/login", "\r"]);
-  const picker = capturedFrame("claude-2.1.339/startup/login-method-100").trimEnd();
+  const picker = capture("login-method-100");
   ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(picker)}`);
   await expect.poll(enters).toBe(2);
 });

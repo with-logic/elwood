@@ -24,8 +24,8 @@ type StartupDiagnostics = {
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
-  /** A screen on the adapter's startup denylist (§5.4, C-ATTN-14). */
-  readonly deniedStartupScreen: (frame: string) => boolean;
+  /** The frame contains a startup-denylist phrase (§5.4, C-ATTN-14), quoted in a transcript too. */
+  readonly matchesStartupDenylist: (frame: string) => boolean;
   /**
    * A screen of the adapter's own that a wait of its own still holds, such as Codex's footer
    * before its requested effort: the backstop reports no `unrecognized_startup` activity for
@@ -57,7 +57,7 @@ export function createStartupReadinessGate(
     backstopMs = defaultReadinessBackstopMs,
     configured,
     nativeStartupScreen,
-    deniedStartupScreen,
+    matchesStartupDenylist,
     ownStartupHold = () => false,
     warnings,
     events,
@@ -125,7 +125,7 @@ export function createStartupReadinessGate(
       nativeStartupScreen: (frame, cols) =>
         nativeStartupScreen(frame, cols) ||
         (previousCodexWidth !== undefined && nativeStartupScreen(frame, previousCodexWidth)),
-      deniedStartupScreen,
+      matchesStartupDenylist,
       completed: frameCompleted,
       // A listener that throws reaches the frame observer, which reports it (C-API-72).
       report: (text) =>

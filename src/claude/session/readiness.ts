@@ -6,7 +6,7 @@
  */
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
-import { claudeDeniedStartupScreen } from "./startup-denylist.ts";
+import { matchesClaudeStartupDenylist } from "./startup-denylist.ts";
 
 /** Claude's version banner drawn alone while it loads (C-ATTN-11). */
 export const isClaudeBootFrame = createNativeBootFrameMatcher(/Claude Code v\d+\.\d+\.\d+/);
@@ -14,7 +14,7 @@ export const isClaudeBootFrame = createNativeBootFrameMatcher(/Claude Code v\d+\
 /** The gate tags its reports with Claude itself, and Claude supplies its own screens. */
 type ClaudeStartupDiagnostics = Omit<
   Parameters<typeof createStartupReadinessGate>[2],
-  "nativeStartupScreen" | "deniedStartupScreen" | "session"
+  "nativeStartupScreen" | "matchesStartupDenylist" | "session"
 > & { readonly elwoodSessionId: string };
 
 export function createClaudeReadinessGate(
@@ -27,6 +27,6 @@ export function createClaudeReadinessGate(
     ...rest,
     session: { agent: "claude", elwoodSessionId },
     nativeStartupScreen: isClaudeBootFrame,
-    deniedStartupScreen: claudeDeniedStartupScreen,
+    matchesStartupDenylist: matchesClaudeStartupDenylist,
   });
 }

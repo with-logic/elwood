@@ -10,14 +10,14 @@ import { noStartupScreens } from "../helpers/startup-screens.ts";
 const idle = { composer_visible: true, blocking_prompt_visible: false };
 
 function gateWith(onReady: () => void) {
-  const deniedStartupScreen = vi.fn((frame: string) => frame === "listed screen");
+  const matchesStartupDenylist = vi.fn((frame: string) => frame === "listed screen");
   const gate = createReadinessGate(onReady, false, {
     ...noStartupScreens,
-    deniedStartupScreen,
+    matchesStartupDenylist,
     configured: (frame) => frame === "configured composer",
     onBackstop: () => {},
   });
-  return { gate, deniedStartupScreen };
+  return { gate, matchesStartupDenylist };
 }
 
 test("C-ATTN-14 a listed screen holds readiness, not writes, until a configured composer", () => {
@@ -59,10 +59,10 @@ test("C-ATTN-14 a listed screen startup automation answers holds as that automat
 });
 
 test("C-ATTN-14 the denylist reads no frame once readiness fires", () => {
-  const { gate, deniedStartupScreen } = gateWith(() => {});
+  const { gate, matchesStartupDenylist } = gateWith(() => {});
   gate.ready.mark();
-  deniedStartupScreen.mockClear();
+  matchesStartupDenylist.mockClear();
   gate.observeReadinessFrame(idle, false, "listed screen");
-  expect(deniedStartupScreen).not.toHaveBeenCalled();
+  expect(matchesStartupDenylist).not.toHaveBeenCalled();
   expect(gate.holdsReadiness()).toBe(false);
 });

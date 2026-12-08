@@ -4,7 +4,8 @@
  * combines human and automation-owned input gates so readiness never drains the queue INTO a
  * dialog (even one shown during `starting`, which never latched `blocked`) or a screen on the
  * adapter's startup denylist (C-ATTN-14), and is never starved BY it — it reconciles once the
- * dialog clears to a positive idle composer — and marks resume-composer readiness. Before the
+ * dialog clears to a positive idle composer, or once a configured composer follows a listed
+ * screen Elwood does not recognize as a dialog — and marks resume-composer readiness. Before the
  * first readiness it also holds physical writes until a configured composer is seen; the first
  * readiness, from a hook or otherwise, ends that hold too. No readiness source judges a frame
  * that received PTY output can still replace (`render-wait.ts`). From the deadline until that
@@ -29,42 +30,46 @@ import {
 import { createDeferredBackstop, createRenderWait, type DeferredBackstop } from "./render-wait.ts";
 
 /**
- * The `adapter`'s `configured`, when supplied, is its readiness evidence for a rendered
+ * `adapter`, when supplied, carries `configured`, its readiness evidence for a rendered
  * composer: for Codex, its status footer, with the requested effort's label once Codex applied
  * one (§5.3). The initial deadline then marks only onto such a frame, and the resume composer
- * marks on nothing else: without it, a resume waits for a hook or the deadline, and every write
- * before readiness waits for a hook (C-API-28). The latest frame is checked only when readiness
- * or a held write asks, once the PTY output received so far has rendered: until then it can
- * still be replaced. `adapter.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop`
- * learns whether a recognized dialog or startup automation holds readiness then. Without it, no
- * screen holds as one on the startup denylist either.
+ * marks on nothing else. Without `adapter`, a resume waits for a hook or the deadline, every
+ * write before readiness waits for a hook (C-API-28), and no screen holds as a startup-denylist
+ * screen. The latest frame is checked only when readiness or a held write asks, once the PTY
+ * output received so far has rendered: until then it can still be replaced.
+ * `adapter.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop` learns whether a
+ * recognized dialog or startup automation holds readiness then.
  */
 export function createReadinessGate(
   onReady: () => void,
   resumed: boolean,
   adapter?: StartupScreenEvidence & {
-    /** A screen on the adapter's startup denylist (C-ATTN-14). */
-    readonly deniedStartupScreen: (frame: string) => boolean;
+    /** The frame contains a startup-denylist phrase (C-ATTN-14), quoted in a transcript too. */
+    readonly matchesStartupDenylist: (frame: string) => boolean;
     readonly backstopMs?: number;
     readonly onBackstop: (recognizedHold: boolean) => void;
   },
 ): ReadinessGate {
-  let readinessHeld = false;
-  // A denylisted screen Elwood does not recognize as a dialog, or answer itself, holds readiness
-  // until a configured composer follows it (C-ATTN-14); a recognized one holds as before. No listed screen
-  // draws a configured composer, so a transcript quoting an entry above one holds nothing.
-  let denied = false;
+  // A recognized dialog, startup automation or an unrecognized startup screen's block (C-ATTN-11);
+  // it holds writes too.
+  let blockingHeld = false;
+  // A listed screen Elwood does not recognize as a dialog, or answer itself, holds readiness, not
+  // writes, until a configured composer follows it (C-ATTN-14); a recognized one holds as that
+  // dialog or automation does. No listed screen draws a configured composer, so a transcript
+  // quoting an entry above one holds nothing.
+  let denylistHeld = false;
   // `mark()` is idempotent; this only stops the per-frame startup checks after readiness. It
   // latches after `onReady`, so a throwing listener retries (C-API-28).
   let readyFired = false;
-  const held = () => readinessHeld || denied;
+  const readinessHeld = () => blockingHeld || denylistHeld;
+  let watch: UnrecognizedStartupWatch | undefined;
   let backstopHold: (() => boolean) | undefined;
   let backstop: DeferredBackstop | undefined;
   // A failed render draws no frame, so its last frame stands in: a deferred mark retries,
   // and a deferred backstop judges. This runs in a microtask, so nothing may escape it; a
   // throwing ready listener leaves, as at the deadline, a later hook or timer to retry.
   const render = createRenderWait(() => {
-    runContained(() => ready.retryWhenReleased(held()));
+    runContained(() => ready.retryWhenReleased(readinessHeld()));
     backstop?.settle();
   });
   let latest: { facts: ComposerReadyFacts; frame: string; cols: number | undefined } | undefined;
@@ -75,22 +80,24 @@ export function createReadinessGate(
     cols?: number,
   ) => {
     if (adapter && !readyFired) {
-      const recognized = facts.blocking_prompt_visible || automationInputBlocking;
-      const listed = !recognized && adapter.deniedStartupScreen(frame);
-      denied = (denied || listed) && !adapter.configured(frame, cols);
+      // After the deadline the unrecognized-startup block reaches this frame as a blocking prompt
+      // too, but it is Elwood's own hold: a recognized dialog has already ended it (C-ATTN-11).
+      const recognized =
+        automationInputBlocking || (facts.blocking_prompt_visible && watch?.blocking() !== true);
+      const listed = !recognized && adapter.matchesStartupDenylist(frame);
+      denylistHeld = (denylistHeld || listed) && !adapter.configured(frame, cols);
     }
     // A dialog's deferred mark waits for idle; ordinary cold-start work still
     // retains the existing hook/deadline path instead of waiting on itself.
-    readinessHeld =
+    blockingHeld =
       facts.blocking_prompt_visible ||
       automationInputBlocking ||
-      (readinessHeld && (facts.working_visible === true || !facts.composer_visible));
+      (blockingHeld && (facts.working_visible === true || !facts.composer_visible));
     latest = { facts, frame, cols };
   };
   // Claude verifies an idle composer. Codex can verify its configured composer
   // during background work such as an MCP server retry.
   let evidence: ConfiguredComposerEvidence | undefined;
-  let watch: UnrecognizedStartupWatch | undefined;
   let deadlineListener: ((current?: SettledFrame) => void) | undefined;
   if (adapter) {
     const startup = createUnrecognizedStartupWatch(adapter);
@@ -106,7 +113,7 @@ export function createReadinessGate(
       backstopHold = () => !shown();
       // An unrecognized startup screen's block holds readiness, but it is no recognized
       // dialog, including on a blank, incomplete or native startup frame inside it.
-      adapter.onBackstop(held() && !startup.blocking());
+      adapter.onBackstop(blockingHeld && !startup.blocking());
     });
     evidence = {
       shown,
@@ -129,7 +136,7 @@ export function createReadinessGate(
     undefined,
     // A mark waits for received PTY output to render, so the frame replacing the last one
     // is classified first; that frame retries it (C-API-28).
-    () => held() || render.rendering(),
+    () => readinessHeld() || render.rendering(),
     evidence,
   );
   let configuredComposerSeen = false;
@@ -146,13 +153,14 @@ export function createReadinessGate(
       },
     },
     bindTerminal: render.bind,
-    holdsReadiness: () => held() || backstopHold?.() === true,
-    holdsWrites: () => readinessHeld || !sawConfiguredComposer(),
+    holdsReadiness: () => readinessHeld() || backstopHold?.() === true,
+    holdsWrites: () => blockingHeld || !sawConfiguredComposer(),
     observeFrameHold,
     observeReadinessFrame: (facts, automationInputBlocking, frame, cols) => {
       observeFrameHold(facts, automationInputBlocking, frame, cols);
-      if (!readyFired) markReadyOnResumeComposer(ready, resumed, facts, configured, held());
-      ready.retryWhenReleased(held());
+      if (!readyFired)
+        markReadyOnResumeComposer(ready, resumed, facts, configured, readinessHeld());
+      ready.retryWhenReleased(readinessHeld());
       backstop?.settle();
     },
     unrecognizedStartup: watch ?? noUnrecognizedStartup,

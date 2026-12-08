@@ -5,7 +5,7 @@
  */
 export const noStartupScreens = {
   nativeStartupScreen: () => false,
-  deniedStartupScreen: () => false,
+  matchesStartupDenylist: () => false,
   completed: () => true,
   report: () => undefined,
 } as const;

@@ -199,9 +199,12 @@ screens share across versions, with whitespace collapsed, so a redrawn or narrow
 stays held. No captured listed screen, on either CLI at any width, passes the
 configured-composer check, so a frame that does is never a listed screen: a resumed
 transcript, a prompt in Claude's `❯ ` history, a later reply paragraph or Codex 0.174's
-footer thread title can quote an entry without holding anything. That rule replaced
-per-adapter transcript filters, which missed Claude's `❯ ` prompt rows and every reply
-paragraph after a blank row. The list holds readiness only: writes that bypass the queue
+footer thread title can quote an entry without holding anything. Do not filter quoted
+transcript rows instead: Claude's `❯ ` prompt rows and reply paragraphs after a blank row
+have no reliable transcript boundary. After the readiness deadline, Elwood's own
+unrecognized-startup block reaches the readiness gate as a blocking prompt; the gate does
+not count it as recognition, so a listed screen first drawn then holds the same way. The
+list holds readiness only: writes that bypass the queue
 already wait for a configured composer, and Claude's `login` must answer the
 `Select login method:` list it opens. Codex's passive boxed `Update available!` notice is
 deliberately not an entry: it sits above a working composer. Real Claude 2.1.339 fired no

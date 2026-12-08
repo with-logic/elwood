@@ -8,14 +8,10 @@
  */
 import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
 
-export const codexDeniedStartupScreen = createStartupDenylistMatcher(
-  new RegExp(
-    [
-      "Sign in with ChatGPT",
-      "Welcome to Codex, OpenAI's",
-      "Update now",
-      "Trust and continue",
-      "Do you trust the contents of this directory",
-    ].join("|"),
-  ),
-);
+export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
+  "Sign in with ChatGPT",
+  "Welcome to Codex, OpenAI's",
+  "Update now",
+  "Trust and continue",
+  "Do you trust the contents of this directory",
+]);
