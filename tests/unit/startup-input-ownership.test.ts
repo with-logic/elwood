@@ -4,7 +4,8 @@ import { startClaude, startCodex } from "../../src/index.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
-import { claudeTrust, codexTrust, tty } from "../fixtures/trust-composer.ts";
+import { legacyTrustFor } from "../codex/launch-trust-frames.ts";
+import { claudeTrust, tty } from "../fixtures/trust-composer.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -29,15 +30,13 @@ test.each([
     }
     return signal;
   });
-  const session = await (agent === "claude" ? startClaude : startCodex)({
-    cwd: fake.tempDir(),
-    autotrust: true,
-  });
+  const cwd = fake.tempDir();
+  const session = await (agent === "claude" ? startClaude : startCodex)({ cwd, autotrust: true });
   try {
     const frame =
       agent === "claude"
         ? `${tty(claudeTrust)}\r\n❯ Yes, I trust this folder`
-        : `${tty(codexTrust)}\r\n› 1. Yes, continue`;
+        : tty(legacyTrustFor(cwd));
     fake.ptys[0]!.emitData(frame);
     await expect.poll(() => fake.ptys[0]!.writes.length).toBeGreaterThan(0);
     expect(signals[0]!.aborted).toBe(false);

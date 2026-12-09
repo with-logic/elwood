@@ -17,7 +17,10 @@ export type LaunchEvidence = {
   readonly targets: readonly CheckedTrustTarget[];
 };
 
-type Row = { readonly index: number; readonly text: string };
+/** A disclosure row's text without padding, and the column its text starts at. */
+type Row = { readonly index: number; readonly text: string; readonly startColumn: number };
+/** Path rows end before a two-cell margin; one whose last cell there is blank ends its path. */
+const pathRowInset = { rightInsetCols: 1 } as const;
 /** Certifies that the path at a zero-based snapshot row fits before the right inset without clipping or wrapping. */
 export type RowFits = (position: {
   readonly rowIndex: number;
@@ -50,7 +53,8 @@ function disclosureRows(
 
   return lines.slice(start, headerRow).flatMap((line, offset) => {
     const text = stripRowPadding(line);
-    return text.length === 0 ? [] : [{ index: start + offset, text }];
+    const row = { index: start + offset, text, startColumn: line.length - line.trimStart().length };
+    return text.length === 0 ? [] : [row];
   });
 }
 
@@ -112,12 +116,35 @@ export function matchesLaunchDisclosure(
   );
 }
 
+/**
+ * Codex wraps a long path at the row's width, so each of its rows but the last fills the row
+ * and the next row continues it from the same column. A joined path keeps its last row's index,
+ * which must fit. A space at a wrap point leaves its row unfilled or shifts the next row's start,
+ * so that path is never joined and never matches; neither is one that exactly fills its last row
+ * (C-TRUST-02).
+ */
+function joinWrappedPaths(details: readonly Row[], fits: RowFits): Row[] {
+  const rows: Row[] = [];
+  for (const row of details) {
+    const last = rows.at(-1);
+    const continues =
+      last?.text.startsWith("/") === true &&
+      row.index === last.index + 1 &&
+      row.startColumn === last.startColumn &&
+      !fits({ rowIndex: last.index, ...pathRowInset });
+    if (continues) rows[rows.length - 1] = { ...row, text: last.text + row.text };
+    else rows.push(row);
+  }
+  return rows;
+}
+
 function parseFolderAccess(
-  details: readonly Row[],
+  wrapped: readonly Row[],
   fits: RowFits,
 ): WorkspaceDisclosure | undefined {
+  const details = joinWrappedPaths(wrapped, fits);
   const target = details.at(-1);
-  if (!(target?.text.startsWith("/") && fits({ rowIndex: target.index, rightInsetCols: 2 })))
+  if (!(target?.text.startsWith("/") && fits({ rowIndex: target.index, ...pathRowInset })))
     return undefined;
   const beforeTarget = details.slice(0, -1);
   const [first, ...note] = beforeTarget;
@@ -127,7 +154,7 @@ function parseFolderAccess(
   if (
     first.text.startsWith("/") &&
     noteText(note) === repositoryNote &&
-    fits({ rowIndex: first.index, rightInsetCols: 2 })
+    fits({ rowIndex: first.index, ...pathRowInset })
   )
     return { kind: "repository", targetPath, launchPath: first.text };
   return undefined;

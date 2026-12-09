@@ -12,7 +12,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type LaggedLaunch, startLaggedCodex } from "./codex-trust-lag.ts";
+import { type CodexTrustLaunchState, startLaggedCodex } from "./codex-trust-lag.ts";
 import {
   bogusCodexModel,
   codexAuthMissing,
@@ -39,7 +39,7 @@ function watchComposer() {
   const composer = Promise.withResolvers<"held" | "shown">();
   const composerUngated = outputMatcher(composerOutput);
   const composerAnswered = outputMatcher(composerOutput);
-  const observe = (data: string, held: HeldOutput, launch: LaggedLaunch) => {
+  const observe = (data: string, held: HeldOutput, launch: CodexTrustLaunchState) => {
     // Behind a gate, only output after the answer can show the configured composer.
     const drawn = launch.displayed
       ? launch.answerWritten && composerAnswered(data)

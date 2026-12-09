@@ -6,10 +6,13 @@ const trustEvidenceWaitMs = 500;
 /**
  * Resolve undefined on expiry or cancellation and signal the collector to stop.
  * Pre-cancelled calls skip collection. Native filesystem calls in flight may finish later.
+ * With `alongside`, work the caller waits for anyway, expiry also waits for it to settle, so
+ * proof that finishes first is kept without delaying the caller (C-TRUST-02).
  */
 export async function boundedTrustEvidence<T>(
   collect: (signal: AbortSignal) => Promise<T>,
   cancellation?: AbortSignal,
+  alongside?: Promise<unknown>,
 ): Promise<T | undefined> {
   if (cancellation?.aborted) return undefined;
   const stop = new AbortController();
@@ -19,7 +22,10 @@ export async function boundedTrustEvidence<T>(
     expired.resolve(undefined);
     stop.abort();
   };
-  const timer = setTimeout(expire, trustEvidenceWaitMs);
+  const timer = setTimeout(
+    alongside ? () => void alongside.then(expire, expire) : expire,
+    trustEvidenceWaitMs,
+  );
   cancellation?.addEventListener("abort", expire, { once: true });
   try {
     return await Promise.race([collect(stop.signal), expired.promise]);

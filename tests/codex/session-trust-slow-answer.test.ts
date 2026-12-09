@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { folderAccessFor } from "./launch-trust-frames.ts";
 
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
@@ -20,22 +21,25 @@ afterEach(async () => {
 
 const screen = (path: string) =>
   `\u001b[2J\u001b[H${tty(readFileSync(new URL(path, import.meta.url), "utf8").trimEnd())}`;
-/** The folder-access gate Codex 0.156.1 introduced and 0.164 still draws. */
-const folderAccess = screen("../fixtures/codex-0.156.1/folder-access.txt");
+/** The folder-access gate Codex 0.156.1 introduced and 0.164 still draws, for `cwd`. */
+const folderAccess = (cwd: string) =>
+  `\u001b[2J\u001b[H${tty(folderAccessFor(cwd, "codex-0.156.1/folder-access"))}`;
 /** Its caret starts on "Review hooks", not on the affirmative "Trust all and continue". */
 const hooks = screen("../fixtures/codex-0.154.0/hooks.txt");
 const composer = `\u001b[2J\u001b[H${codexTty(codexComposer)}`;
 
-async function startAt(gate: string) {
+/** Start where Codex draws `gate` for the session's launch folder. */
+async function startAt(gate: (cwd: string) => string) {
   installFakes({ supportsHookTrustBypass: false });
-  const session = await startCodex({ cwd: tempDir(), autotrust: true });
+  const cwd = tempDir();
+  const session = await startCodex({ cwd, autotrust: true });
   sessions.push(session);
   const reports: string[] = [];
   session.on("activity", (event) => {
     if (event.kind === "startup_prompt" && event.text !== undefined) reports.push(event.text);
   });
   vi.useFakeTimers();
-  ptys[0]!.emitData(gate);
+  ptys[0]!.emitData(gate(cwd));
   await vi.advanceTimersByTimeAsync(20);
   return reports;
 }
@@ -56,7 +60,7 @@ test("C-TRUST-01 a numbered answer is retried as Enter alone while the caret is 
 });
 
 test("C-TRUST-01 with the caret elsewhere, the answer repeats only once output shows the gate kept", async () => {
-  const reports = await startAt(hooks);
+  const reports = await startAt(() => hooks);
   expect(ptys[0]!.writes).toEqual(["2\r"]);
   // No output since the answer: the CLI may still be processing it.
   await vi.advanceTimersByTimeAsync(1_000);

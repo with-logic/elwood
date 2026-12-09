@@ -25,7 +25,7 @@ import {
   claudeMcpOptions,
   claudeWorkspaceOptions,
   codexFolderAccessAccept,
-  codexFolderAccessFooter,
+  codexFolderAccessBackFooters,
   codexFolderAccessOptions,
   codexHooksFooter,
   codexHooksOptions,
@@ -120,7 +120,7 @@ export const trustPromptAllowlist = [
     optionPattern: claudeMcpOptions,
     accept: claudeMcpAccept,
     answerPolicy: "autotrust",
-    footer: claudeMcpFooter,
+    footers: [claudeMcpFooter],
   },
   {
     // Claude's one-time bypassPermissions disclaimer: "WARNING: Claude Code
@@ -155,7 +155,8 @@ export const trustPromptAllowlist = [
     optionPattern: codexFolderAccessOptions,
     accept: codexFolderAccessAccept,
     answerPolicy: "autotrust",
-    footer: codexFolderAccessFooter,
+    // Codex 0.174 and later add `⌃c quit` to it (C-TRUST-02).
+    footers: codexFolderAccessBackFooters,
   },
   // Codex trusts every configured hook, including third-party hooks, because the
   // bridge requires hook trust. This is session-wide and independent of autotrust.
@@ -169,6 +170,6 @@ export const trustPromptAllowlist = [
     // generic "Yes" that could belong to a different dialog in the same frame.
     accept: trustHooksOption,
     answerPolicy: "always",
-    footer: codexHooksFooter,
+    footers: [codexHooksFooter],
   },
 ] as const satisfies readonly TrustPromptSpec[];

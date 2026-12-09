@@ -6,6 +6,7 @@ import { CodexStartupPromptResponder } from "../../../src/codex/startup-prompts.
 import { TrustPromptResponder } from "../../../src/core/trust/responder.ts";
 import { createHeadlessTerminal } from "../../../src/terminal/headless.ts";
 import { codexComposer, codexTrust, codexTty, tty } from "../../fixtures/trust-composer.ts";
+import { launchFolderAdmitted } from "../../fixtures/workspace-trust-hooks.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -39,6 +40,8 @@ test("C-TRUST-01 live trust revalidation includes title-only working evidence", 
     true,
     undefined,
     liveCodexClearance(() => terminal),
+    undefined,
+    launchFolderAdmitted,
   );
   try {
     const initial = terminal.writeOutput(tty(frame));

@@ -2,8 +2,9 @@
 
 import { afterEach, expect, test, vi } from "vitest";
 import { startCodex } from "../../src/index.ts";
-import { codexComposer, codexTrust, codexTty, tty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { legacyTrustFor } from "./launch-trust-frames.ts";
 
 afterEach(resetFakes);
 
@@ -33,7 +34,7 @@ test("C-TRUST-01 a ready session holds input while only the trust header is visi
     expect(pty.writes).toEqual([]);
     expect(attention).toEqual([]);
 
-    pty.emitData(`\u001b[2J\u001b[H${tty(codexTrust)}\r\n› 1. Yes, continue`);
+    pty.emitData(`\u001b[2J\u001b[H${tty(legacyTrustFor(cwd))}`);
     await vi.waitFor(() => expect(pty.writes).toEqual(["1\r"]));
     pty.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
     await vi.advanceTimersByTimeAsync(500);

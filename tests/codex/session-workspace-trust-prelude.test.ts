@@ -4,18 +4,12 @@ import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { rewordedGate } from "../helpers/unknown-gate.ts";
 import { resetFakes } from "./helpers.ts";
+import { directoryTrustFor } from "./launch-trust-frames.ts";
 import { menu, setup } from "./workspace-trust-discovery-fixture.ts";
 
 afterEach(resetFakes);
 
-function legacyWorkspaceMenu(cwd: string): string {
-  return tty(
-    capturedFrame("codex-0.154.0/directory").replace(
-      "/private/tmp/elwood-native-codex-CAPTURE/project",
-      cwd,
-    ),
-  );
-}
+const legacyWorkspaceMenu = (cwd: string): string => tty(directoryTrustFor(cwd));
 
 test.each([
   ["folder access", menu, "  Trust this folder?"],

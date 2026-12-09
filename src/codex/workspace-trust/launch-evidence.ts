@@ -53,9 +53,16 @@ export async function captureLaunchTrustEvidence(
   };
 }
 
-/** Gate optional startup proof on a bounded wait while filesystem work proceeds asynchronously. */
-export function captureStartupTrustEvidence(directory: CheckedLaunchDirectory) {
-  return boundedTrustEvidence((signal) => captureLaunchTrustEvidence(directory, signal));
+/**
+ * Gate optional startup proof on a bounded wait while filesystem work proceeds asynchronously,
+ * and keep it for as long as the launch waits on `alongside` anyway.
+ */
+export function captureStartupTrustEvidence(
+  directory: CheckedLaunchDirectory,
+  alongside?: Promise<unknown>,
+) {
+  const capture = (signal: AbortSignal) => captureLaunchTrustEvidence(directory, signal);
+  return boundedTrustEvidence(capture, undefined, alongside);
 }
 
 async function captureLaunchTrustPaths(

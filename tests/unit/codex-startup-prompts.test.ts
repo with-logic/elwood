@@ -11,6 +11,7 @@ import {
 } from "../../src/codex/startup-prompts.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { codexHooks, codexTrust } from "../fixtures/trust-composer.ts";
+import { launchFolderAdmitted } from "../fixtures/workspace-trust-hooks.ts";
 import { codexStartupFrame } from "../helpers/codex-startup-frame.ts";
 
 /** The bare outcomes of a settled-outcome list, for concise assertions. */
@@ -86,7 +87,14 @@ describe("Codex startup prompt responder", () => {
     // gate. A destructive-rider option is still rejected (see the Claude rider
     // test); a clean 'Yes' affirmative is selected.
     const writes: string[] = [];
-    const responder = new CodexStartupPromptResponder("s1", true);
+    const responder = new CodexStartupPromptResponder(
+      "s1",
+      true,
+      undefined,
+      undefined,
+      undefined,
+      launchFolderAdmitted,
+    );
     const result = responder.handle(
       `${codexTrust}\n› 1. Yes, continue\n  2. No, quit`,
       writer(writes),
@@ -108,17 +116,16 @@ describe("Codex startup prompt responder", () => {
     expect(outcomesOf(result.outcomes)).toEqual([]);
   });
 
-  test("C-CODEX-11 trusts directory prompts when autotrust is enabled", () => {
+  test("C-TRUST-02 without its launch-folder check, autotrust leaves a directory prompt to a person", () => {
     const writes: string[] = [];
     const responder = new CodexStartupPromptResponder("s1", true);
     const result = responder.handle(
       `${codexTrust}\n› 1. Yes, continue\n  2. No, quit`,
       writer(writes),
     );
-    expect(outcomesOf(result.outcomes)).toEqual([
-      { kind: "attempted", prompt: "workspace_trust", input: "1" },
-    ]);
-    expect(writes).toEqual(["1\r"]);
+    expect(outcomesOf(result.outcomes)).toEqual([]);
+    expect(writes).toEqual([]);
+    expect(responder.blockedPrompt).toBe("workspace_trust");
   });
 
   test("C-CODEX-12 skips recognized update prompts", () => {

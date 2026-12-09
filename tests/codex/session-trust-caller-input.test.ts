@@ -8,6 +8,7 @@ import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { folderAccessFor } from "./launch-trust-frames.ts";
 
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
@@ -18,8 +19,9 @@ afterEach(async () => {
 
 const screen = (path: string) =>
   `\u001b[2J\u001b[H${tty(readFileSync(new URL(path, import.meta.url), "utf8").trimEnd())}`;
-/** The folder-access gate Codex 0.156.1 introduced and 0.164 still draws. */
-const folderAccess = screen("../fixtures/codex-0.156.1/folder-access.txt");
+/** The folder-access gate Codex 0.156.1 introduced and 0.164 still draws, for `cwd`. */
+const folderAccess = (cwd: string) =>
+  `\u001b[2J\u001b[H${tty(folderAccessFor(cwd, "codex-0.156.1/folder-access"))}`;
 const hooks = screen("../fixtures/codex-0.154.0/hooks.txt");
 const update = screen("../fixtures/codex-0.155.1/update-100x30.txt");
 const composer = `\u001b[2J\u001b[H${codexTty(codexComposer)}`;
@@ -34,7 +36,7 @@ async function start() {
 
 test("C-TRUST-01 caller keys during a trust answer stop its retries and leave the gate to the caller", async () => {
   const session = await start();
-  ptys[0]!.emitData(folderAccess);
+  ptys[0]!.emitData(folderAccess(session.cwd));
   await vi.advanceTimersByTimeAsync(20);
   expect(ptys[0]!.writes).toEqual(["1\r"]);
   // Codex may already have taken the answer and drawn its composer while Elwood's frame
@@ -48,7 +50,7 @@ test("C-TRUST-01 caller keys during a trust answer stop its retries and leave th
   // Nor does the gate repainting after it left the frame return it to automation.
   ptys[0]!.emitData("\u001b[2J\u001b[H");
   await vi.advanceTimersByTimeAsync(20);
-  ptys[0]!.emitData(folderAccess);
+  ptys[0]!.emitData(folderAccess(session.cwd));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(ptys[0]!.writes).toEqual(["1\r", "hello"]);
 });
@@ -56,7 +58,7 @@ test("C-TRUST-01 caller keys during a trust answer stop its retries and leave th
 test("C-TRUST-01 caller keys own only the gate on screen; the next gate is answered", async () => {
   const session = await start();
   await session.sendKeys("x"); // no gate yet: nothing to own
-  ptys[0]!.emitData(folderAccess);
+  ptys[0]!.emitData(folderAccess(session.cwd));
   await vi.advanceTimersByTimeAsync(20);
   expect(ptys[0]!.writes).toEqual(["x", "1\r"]);
   await session.sendKeys("1\r"); // the caller answers the gate itself
@@ -78,7 +80,7 @@ test("C-CODEX-12 caller keys during an update skip stop its retries; the next pr
   await vi.advanceTimersByTimeAsync(1_000);
   expect(ptys[0]!.writes).toEqual(["2", "hello"]);
   await session.sendKeys("x"); // the cancelled attempt has nothing left to stop
-  ptys[0]!.emitData(folderAccess);
+  ptys[0]!.emitData(folderAccess(session.cwd));
   await vi.advanceTimersByTimeAsync(20);
   expect(ptys[0]!.writes).toEqual(["2", "hello", "x", "1\r"]);
 });

@@ -155,3 +155,22 @@ test("C-ATTN-07 closing discovery cancels pending proof and clears its deadline"
   expect(capture).toHaveBeenCalledOnce();
   settled.resolve(true);
 });
+
+test.each([
+  ["resolves", (probe: PromiseWithResolvers<unknown>) => probe.resolve("capabilities")],
+  ["rejects", (probe: PromiseWithResolvers<unknown>) => probe.reject(new Error("probe failed"))],
+])("C-TRUST-02 proof outlasting 500 ms is kept until the work beside it %s", async (_, settle) => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const probe = Promise.withResolvers<unknown>();
+  probe.promise.catch(() => undefined);
+  const proof = Promise.withResolvers<string>();
+  const late = boundedTrustEvidence(() => proof.promise, undefined, probe.promise);
+  await vi.advanceTimersByTimeAsync(900);
+  proof.resolve("evidence");
+  await expect(late).resolves.toBe("evidence");
+  const pending = new Promise<never>(() => undefined);
+  const unfinished = boundedTrustEvidence(() => pending, undefined, probe.promise);
+  await vi.advanceTimersByTimeAsync(500);
+  settle(probe);
+  await expect(unfinished).resolves.toBeUndefined();
+});

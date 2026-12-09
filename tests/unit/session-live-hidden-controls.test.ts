@@ -10,12 +10,12 @@ import { cachedLiveSnapshot, settledLiveSnapshot } from "../../src/terminal/curs
 import * as claude from "../claude/helpers.ts";
 import { instructionsLoaded } from "../claude/login-helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { legacyTrustFor } from "../codex/launch-trust-frames.ts";
 import {
   claudeComposer,
   claudeTrust,
   claudeTty,
   codexComposer,
-  codexTrust,
   codexTty,
   tty,
 } from "../fixtures/trust-composer.ts";
@@ -46,11 +46,7 @@ test.each([
     const terminal = session.terminal;
     const { isScrolled, paint } = await viewTerminalHistory(terminal, pty);
     await paint(
-      tty(
-        agent === "claude"
-          ? `${claudeTrust}\n1. Yes, I trust this folder`
-          : `${codexTrust}\n› 1. Yes, continue`,
-      ),
+      tty(agent === "claude" ? `${claudeTrust}\n1. Yes, I trust this folder` : legacyTrustFor(cwd)),
     );
     await expect.poll(() => pty.writes).toEqual(["1\r"]);
     expect(isScrolled()).toBe(true);

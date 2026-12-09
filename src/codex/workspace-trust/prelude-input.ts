@@ -30,11 +30,6 @@ function hasTrustCandidateOrUnknownGate(view: TrustView): boolean {
   }
 }
 
-export type CodexWorkspaceTrustHooks = {
-  readonly prelude: ReturnType<typeof trackWorkspacePreludeInput>;
-  readonly onTakeover: () => void;
-};
-
 /**
  * Remember the last settled native prelude until a settled replacement, loss of
  * provenance, or startup end. Raw input claims it even while native output is

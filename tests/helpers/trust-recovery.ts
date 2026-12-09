@@ -26,10 +26,20 @@ type Harness = {
   readonly start: () => Promise<{
     readonly session: Session;
     readonly pty: FakePty;
+    /**
+     * The session's launch folder. A workspace prompt that automation answers must name it, or
+     * the repository root Codex trusts for it.
+     */
+    readonly cwd: string;
     readonly markReady: () => ReturnType<FakePty["dispatchHook"]>;
   }>;
-  readonly native: string;
-  readonly cursor: string;
+  /** The numbered trust prompt, as the CLI draws it for the launch folder `cwd`. */
+  readonly native: (cwd: string) => string;
+  /**
+   * The same prompt as a cursor list with its caret on the decline, where the CLI draws one.
+   * Codex draws its workspace prompts numbered, and automation answers only those (C-TRUST-02).
+   */
+  readonly cursor?: (cwd: string) => string;
   readonly clear: string;
   readonly renderClear?: (frame: string) => string;
   /** The guard the adapter handed its mocked image driver, once an attach ran. */
@@ -58,7 +68,7 @@ async function withSession(
 
 export function trustRecoveryTests(harness: Harness): void {
   test("C-TRUST-01 an automation-owned trust gate holds image attachment", async () => {
-    await withSession(harness, async ({ session, pty, markReady }) => {
+    await withSession(harness, async ({ session, pty, cwd, markReady }) => {
       const image = join(tempDir("elwood-trust-"), "shot.png");
       writeFileSync(image, PNG);
       repaint(pty, harness.clear, harness.renderClear);
@@ -66,7 +76,7 @@ export function trustRecoveryTests(harness: Harness): void {
       await session.sendMessage("look", { images: [{ path: image }] });
       const guard = harness.attachGuard();
       expect(guard?.()).toBe(false);
-      repaint(pty, harness.native);
+      repaint(pty, harness.native(cwd));
       await vi.waitFor(() => expect(guard?.()).toBe(true));
       expect(session.status).not.toBe("blocked");
     });
@@ -76,7 +86,7 @@ export function trustRecoveryTests(harness: Harness): void {
     "automatic",
     "raw keys",
   ])("C-TRUST-01 unsupported static layout blocks then recovers via %s", async (recovery) => {
-    await withSession(harness, async ({ session, pty }) => {
+    await withSession(harness, async ({ session, pty, cwd }) => {
       const attention: string[] = [];
       const answered: string[] = [];
       const warnings: string[] = [];
@@ -87,8 +97,13 @@ export function trustRecoveryTests(harness: Harness): void {
       session.on("warning", (event) => warnings.push(event.code));
       const queued = session.sendMessage("held until native clearance");
       vi.useFakeTimers();
-      const nativeRows = harness.native.split("\n");
-      nativeRows.splice(1, 0, "Unknown native copy");
+      const nativeRows = harness.native(cwd).split("\n");
+      // Unknown copy inside the question, right after its first row.
+      nativeRows.splice(
+        nativeRows.findIndex((row) => row.includes("Do you trust")) + 1,
+        0,
+        "Unknown native copy",
+      );
       const unsupported = nativeRows.join("\n");
       repaint(pty, unsupported);
       await vi.advanceTimersByTimeAsync(4_900);
@@ -107,7 +122,7 @@ export function trustRecoveryTests(harness: Harness): void {
           write(input);
           if (input === "1\r") repaint(pty, harness.clear, harness.renderClear);
         });
-        repaint(pty, harness.native);
+        repaint(pty, harness.native(cwd));
       } else {
         await session.sendKeys("manual recovery");
         expect(pty.writes).toEqual(["manual recovery"]);
@@ -127,16 +142,16 @@ export function trustRecoveryTests(harness: Harness): void {
     "kill",
     "teardown",
     "exit",
-  ] as const)("C-TRUST-01 %s cancels both navigation styles before further input", async (action) => {
-    for (const frame of [harness.native, harness.cursor]) {
-      await withSession(harness, async ({ session, pty }) => {
+  ] as const)("C-TRUST-01 %s cancels each navigation style before further input", async (action) => {
+    for (const frame of harness.cursor ? [harness.native, harness.cursor] : [harness.native]) {
+      await withSession(harness, async ({ session, pty, cwd }) => {
         const late: string[] = [];
         session.on("activity", (event) => {
           if (event.kind === "startup_prompt" || event.kind === "attention") late.push(event.kind);
         });
         session.on("warning", (event) => late.push(event.code));
         vi.useFakeTimers();
-        repaint(pty, frame);
+        repaint(pty, frame(cwd));
         await vi.advanceTimersByTimeAsync(100);
         expect(pty.writes.length).toBeGreaterThan(0);
         const count = pty.writes.length;

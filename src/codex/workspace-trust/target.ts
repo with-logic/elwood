@@ -1,6 +1,6 @@
 /** Match Codex's native folder-access disclosure to a checked launch target (PRD §5.5). */
 import { isGenericTrustDialogFooter } from "../../core/trust/dialog.ts";
-import { codexFolderAccessFooter, codexFolderAccessLabels } from "../../core/trust/options.ts";
+import { codexFolderAccessBackFooters, codexFolderAccessLabels } from "../../core/trust/options.ts";
 import { trustView } from "../../core/trust/view.ts";
 import type { TerminalSnapshot } from "../../terminal/headless.ts";
 import {
@@ -29,13 +29,18 @@ const codexWorkspaceLayouts = [
     declineOutcome: "exit",
     footer: "enter continue · esc quit",
   },
-  {
-    ...folderAccess,
-    declineLabel: codexFolderAccessLabels.back,
-    declineOutcome: "back",
-    footer: codexFolderAccessFooter,
-  },
+  ...codexFolderAccessBackFooters.map(
+    (footer) =>
+      ({
+        ...folderAccess,
+        declineLabel: codexFolderAccessLabels.back,
+        declineOutcome: "back",
+        footer,
+      }) as const,
+  ),
 ] as const;
+/** A recognized Codex workspace menu: its header row, layout and numbered choices. */
+export type WorkspaceMenu = NonNullable<ReturnType<typeof matchWorkspaceMenu>>;
 export type CodexWorkspaceTrustMatcher = ReturnType<typeof createCodexWorkspaceTrustMatcher>;
 
 /** Match a native frame against independent captured launch evidence. */
@@ -43,8 +48,11 @@ export function createCodexWorkspaceTrustMatcher({
   launchDirectoryPaths,
   targets,
 }: LaunchEvidence) {
-  return ({ lines }: Pick<TerminalSnapshot, "lines">, rowFits: RowFits) => {
-    const menu = matchWorkspaceMenu(lines);
+  return (
+    { lines }: Pick<TerminalSnapshot, "lines">,
+    rowFits: RowFits,
+    menu = matchWorkspaceMenu(lines),
+  ) => {
     if (!menu) return undefined;
     const { headerRow, layout } = menu;
     const disclosure = parseWorkspaceDisclosure(lines, headerRow, layout.preludeLayout, rowFits);

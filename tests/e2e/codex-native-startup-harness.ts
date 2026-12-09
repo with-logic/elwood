@@ -28,6 +28,9 @@ export async function unauthenticatedMcp() {
   };
 }
 
+/** The width native Codex draws at here; Codex 0.174's composer rule counts only with it. */
+export const nativeCodexCols = 100;
+
 /** Omit hook-trust bypass deliberately: this test must see both native trust gates. */
 export function nativeCodex(mcpUrl: string) {
   const project = makeProject("codex");
@@ -57,7 +60,7 @@ startup_timeout_sec = 2
       {
         cwd: project.cwd,
         env: { ...process.env, TERM: "xterm-256color" },
-        cols: 100,
+        cols: nativeCodexCols,
         rows: 40,
         name: "xterm-256color",
       },
@@ -66,7 +69,7 @@ startup_timeout_sec = 2
     sandbox.dispose();
     throw error;
   }
-  const terminal = createHeadlessTerminal({ cols: 100, rows: 40 }, (input) =>
+  const terminal = createHeadlessTerminal({ cols: nativeCodexCols, rows: 40 }, (input) =>
     child.write(typeof input === "string" ? input : Buffer.from(input)),
   );
   // Every frame Codex rendered, one per output chunk once the terminal has drawn it.
