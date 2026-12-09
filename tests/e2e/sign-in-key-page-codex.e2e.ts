@@ -3,7 +3,7 @@
  * start with `sk-` set only in this process's environment, is taken by raw keys to its API key
  * page before the readiness deadline. Codex shows the key there unmasked; neither the
  * deadline's nor the backstop's `unrecognized_startup` activity carries it, as both carry
- * `[REDACTED: sign-in screen]`. Implements C-E2E-49 (PRD §5.4, C-ATTN-06, C-ATTN-11).
+ * `[REDACTED: start showed a sign-in screen]`. Implements C-E2E-49 (PRD §5.4, C-ATTN-06, C-ATTN-11).
  *
  * The CLI starts through a private, empty `ZDOTDIR`, so none of the user's startup files can
  * export a real key over the fake one. The test confirms that the page shows the fake key
@@ -67,16 +67,17 @@ test("C-E2E-49 Codex's API key page is reported without the key it shows", {
         observed.activities.flatMap((event) =>
           event.kind === "unrecognized_startup" ? [event] : [],
         );
-      // `waitFor` waits for a value other than `undefined`, so each wait returns `true` or that.
-      const shown = (text: string, label: string, timeoutMs: number) =>
+      // `waitFor` resolves on the first value other than `undefined`, so the probe returns
+      // `undefined` until the text shows; a bare `false` would end the wait at once.
+      const painted = (text: string, label: string, timeoutMs: number) =>
         waitFor(() => (screen().includes(text) ? true : undefined), label, timeoutMs);
       // `3` opens Sign in another way, and Enter its first choice: the OpenAI API key page.
-      await shown("Sign in with ChatGPT", "the sign-in screen", 20_000);
+      await painted("Sign in with ChatGPT", "the sign-in screen", 20_000);
       await active.sendKeys(keys[0]);
-      await shown("Use an OpenAI API key", "the sign-in choices", 5_000);
+      await painted("Use an OpenAI API key", "the sign-in choices", 5_000);
       await active.sendKeys(keys[1]);
       // The key is in the page's field from its first frame; Enter there would save it.
-      await shown(fakeKey, "the API key page showing the fake key", 5_000);
+      await painted(fakeKey, "the API key page showing the fake key", 5_000);
       assert.deepEqual(reports(), [], "the API key page was up before the readiness deadline");
 
       await backstopOnTime();

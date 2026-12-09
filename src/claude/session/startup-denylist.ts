@@ -25,8 +25,11 @@ export const matchesClaudeStartupDenylist = createStartupDenylistMatcher([
   ...claudeSignInPhrases,
 ]);
 
-/** The startup readiness gate's two screen matchers for Claude (C-ATTN-06, C-ATTN-14). */
-export const claudeStartupScreenMatchers = {
+/**
+ * The gate's matchers built from Claude's startup denylist: the whole list and its sign-in
+ * entries (C-ATTN-06, C-ATTN-14).
+ */
+export const claudeStartupDenylistMatchers = {
   matchesStartupDenylist: matchesClaudeStartupDenylist,
   signInScreen: matchesClaudeSignInScreen,
 } as const;

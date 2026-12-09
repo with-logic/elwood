@@ -1,11 +1,12 @@
 /**
  * Once a start has shown one of Codex's sign-in pages, its reports at the readiness deadline
- * and at the backstop carry `[REDACTED: sign-in screen]`, not a screen: above all its API key
- * page, which shows a key from `OPENAI_API_KEY` unmasked in whatever format it has, which the
- * `sk-` rule cannot know. That holds after a resize Codex does not repaint, which can break
+ * and at the backstop carry `[REDACTED: start showed a sign-in screen]`, not a screen: above
+ * all its API key page, which shows a key from `OPENAI_API_KEY` unmasked in whatever format it
+ * has, which the `sk-` rule cannot know. A frame that quotes a sign-in phrase counts too. That holds after a resize Codex does not repaint, which can break
  * the page's phrases while part of the key stays (PRD §5.4, C-ATTN-06, C-ATTN-11).
  */
 import { expect, test, vi } from "vitest";
+import { codexStartupDenylistMatchers } from "../../src/codex/session/startup-denylist.ts";
 import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import type { ElwoodActivityEvent } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
@@ -30,7 +31,7 @@ const reported = (activities: readonly ElwoodActivityEvent[]) =>
   );
 
 test("C-ATTN-06 the text in place of a sign-in screen is the one the PRD publishes", () => {
-  expect(redactedSignInScreenText).toBe("[REDACTED: sign-in screen]");
+  expect(redactedSignInScreenText).toBe("[REDACTED: start showed a sign-in screen]");
 });
 
 test.each([
@@ -52,12 +53,21 @@ test.each([
   const { session, activities, paint } = await start({ readinessBackstopMs: 20_000 });
   await paint(tty(keyPage));
   await vi.advanceTimersByTimeAsync(5_000);
-  // The terminal cuts `OpenAI's` mid-word, while part of the key stays on screen.
+  // The terminal splits the welcome phrase mid-word, while part of the key stays on screen.
   await session.resize({ cols, rows: 30 });
   await vi.advanceTimersByTimeAsync(15_000);
-  expect(session.terminal.snapshot().text).toContain("azk-elwood");
+  const narrowed = session.terminal.snapshot().text;
+  expect(codexStartupDenylistMatchers.signInScreen(narrowed)).toBe(false);
+  expect(narrowed).toContain("azk-elwood");
   expect(reported(activities)).toEqual(bothRedacted);
   expect(JSON.stringify(activities)).not.toMatch(/azk-elwood|0123456789/);
+});
+
+test("C-ATTN-06 a frame quoting a sign-in phrase is reported without its text", async () => {
+  const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
+  await paint(tty("• Choose Sign in with ChatGPT, then rerun.\n\n› Ask anything"));
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reported(activities)).toEqual(bothRedacted);
 });
 
 test("C-ATTN-06 a screen after a sign-in screen is not reported either", async () => {

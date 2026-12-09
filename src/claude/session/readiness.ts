@@ -9,7 +9,7 @@ import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
 import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
 import { browserToolsPromptVisible } from "../startup-prompts.ts";
-import { claudeStartupScreenMatchers } from "./startup-denylist.ts";
+import { claudeStartupDenylistMatchers } from "./startup-denylist.ts";
 
 /** Claude's version banner drawn alone while it loads (C-ATTN-11). */
 export const isClaudeBootFrame = createNativeBootFrameMatcher(/Claude Code v\d+\.\d+\.\d+/);
@@ -35,7 +35,7 @@ export function createClaudeReadinessGate(
     ...rest,
     session: { agent: "claude", elwoodSessionId },
     nativeStartupScreen: isClaudeBootFrame,
-    ...claudeStartupScreenMatchers,
+    ...claudeStartupDenylistMatchers,
     // Claude draws no wait of its own, and no screen a late startup gate replaces.
     preInputScreen: isClaudeBootFrame,
     automatedPrompt: (frame) =>

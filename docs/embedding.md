@@ -222,7 +222,7 @@ normalized assistant activity.
 From the 10-second readiness deadline, a startup screen Elwood does not recognize makes
 the session `blocked` with `claude-unrecognized-startup` or `codex-unrecognized-startup`
 attention, and an `unrecognized_startup` activity labelled `initial_ready_deadline`
-carries the screen's bounded text, or `[REDACTED: sign-in screen]` once the start has
+carries the screen's bounded text, or `[REDACTED: start showed a sign-in screen]` once the start has
 shown one of the agent's sign-in screens. Answer it with `sendKeys`, or stop the session.
 
 Before the backstop, queued input waits for a verified composer. A screen where a key is
@@ -262,7 +262,7 @@ startup hold, such as trust automation or Codex's repaint after an update skip, 
 active, the matching `unrecognized_startup` activity carries bounded live screen text
 for display. Once a start has shown one of the agent's sign-in screens (any page of
 Codex's sign-in flow, or Claude's API key question or login method choice), both reports
-of that start carry `[REDACTED: sign-in screen]` in place of the screen, since Codex's API
+of that start carry `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API
 key page shows a key from `OPENAI_API_KEY` unmasked, in whatever format it has. Otherwise
 Elwood replaces `sk-` API-key-shaped tokens in either text, including a key wrapped across
 rows, with `sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.

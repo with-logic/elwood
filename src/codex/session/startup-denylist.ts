@@ -24,8 +24,11 @@ export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
   "Do you trust the contents of this directory",
 ]);
 
-/** The startup readiness gate's two screen matchers for Codex (C-ATTN-06, C-ATTN-14). */
-export const codexStartupScreenMatchers = {
+/**
+ * The gate's matchers built from Codex's startup denylist: the whole list and its sign-in
+ * entries (C-ATTN-06, C-ATTN-14).
+ */
+export const codexStartupDenylistMatchers = {
   matchesStartupDenylist: matchesCodexStartupDenylist,
   signInScreen: matchesCodexSignInScreen,
 } as const;

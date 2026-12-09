@@ -17,7 +17,7 @@ const apiKeyQuestion = capturedFrame("claude-2.1.339/startup/api-key-100")
   .replace("sk-ant-...KEFAKE-elwoodcapture", key)
   .replace("Enter to confirm · Esc to cancel", "");
 
-test("C-ATTN-06 the API key question shows the key it found", () => {
+test("the edited API key question carries the test key", () => {
   expect(apiKeyQuestion).toContain(key);
 });
 

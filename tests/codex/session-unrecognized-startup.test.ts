@@ -1,6 +1,6 @@
 /**
  * A Codex startup screen Elwood does not recognize blocks the session from the readiness
- * deadline, reported with its screen text, or with `[REDACTED: sign-in screen]` once the start
+ * deadline, reported with its screen text, or with `[REDACTED: start showed a sign-in screen]` once the start
  * has shown a sign-in screen, until a verified composer (PRD §5.4, C-ATTN-06, C-ATTN-11).
  */
 import { expect, test, vi } from "vitest";

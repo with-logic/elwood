@@ -77,11 +77,11 @@ export function createStartupReadinessGate(
   rereadFrame(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
-  // Latched: a later frame, such as a resize Codex did not repaint, can break the phrases while
-  // part of a key stays on screen (C-ATTN-06).
+  // Latched in `settle`, which every reported text passes first: a later frame, such as a resize
+  // Codex did not repaint, can break the phrases while part of a key stays (C-ATTN-06).
   let signInShown = false;
   const report = (frameText: string, label?: "initial_ready_deadline") => {
-    const text = signInShown || signInScreen(frameText) ? redactedSignInScreenText : frameText;
+    const text = signInShown ? redactedSignInScreenText : frameText;
     events.emit("activity", unrecognizedStartupActivity(agent, elwoodSessionId, text, label), true);
   };
   let screen = "";

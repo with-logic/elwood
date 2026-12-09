@@ -14,7 +14,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - The `unrecognized_startup` activity no longer carries the text of an agent's sign-in
   screen. Once a start has shown one (any page of Codex's sign-in flow, or Claude's API key
-  question or login method choice), its `text` is `[REDACTED: sign-in screen]` in every
+  question or login method choice), its `text` is `[REDACTED: start showed a sign-in screen]` in every
   report of that start, at the readiness deadline and at the backstop. Before, only keys
   starting with `sk-` were masked, so Codex's API key page, which shows a key it found in
   `OPENAI_API_KEY` unmasked, could send a key in any other format whole to the host

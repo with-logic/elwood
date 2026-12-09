@@ -307,7 +307,7 @@ first frame (C-E2E-30, C-E2E-31):
   `3` leads to an API-key page that shows `OPENAI_API_KEY` in full (see "Startup
   screens that show an API key" below). That page's screen carries the key, so
   C-E2E-31 stays on the first page and never prints the screen. Reports of any page
-  of the sign-in flow carry `[REDACTED: sign-in screen]` instead of the screen (§5.4).
+  of the sign-in flow carry `[REDACTED: start showed a sign-in screen]` instead of the screen (§5.4).
 - Codex 0.174.0's `3. Sign in another way` opens a submenu (`Use an OpenAI API key`,
   `Use Amazon Bedrock`, `Use Google Cloud Vertex AI`, `Use a custom provider or
   gateway`; 0.173.0 offers the first two), and its first choice opens the API key page:
@@ -995,7 +995,7 @@ probed. Claude 2.1.332 shows a custom `ANTHROPIC_API_KEY` masked with dots (`sk-
 and its last characters) when it asks whether to use it. Elwood recognizes neither
 screen, so a session left on one is reported from the readiness deadline (C-ATTN-11)
 and again at the initial-readiness backstop. Both activities carry
-`[REDACTED: sign-in screen]` instead of either screen, since a key in a shape the `sk-`
+`[REDACTED: start showed a sign-in screen]` instead of either screen, since a key in a shape the `sk-`
 rule does not know would otherwise stay whole (§5.4, C-ATTN-06). The terminal stream
 carries the screen as drawn.
 
