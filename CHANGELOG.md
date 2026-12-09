@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-09
+
 - When the readiness backstop sends a paste to an unrecognized screen, Elwood now
   warns once with `backstop_input_unconfirmed` if the CLI fails to confirm it within
   30 seconds of Enter. A matching `UserPromptSubmit` confirms it. A `Stop` also
