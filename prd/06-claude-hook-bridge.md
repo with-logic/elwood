@@ -96,19 +96,22 @@ queue-backed input to that same live session. Promise continuations and async wo
 created within the callback carry this boundary. Registering a callback on a
 pre-existing event source does not bind that source to the Stop context; input
 from its later independently dispatched callbacks is treated as unrelated caller
-input. Session status changes are not hook-scoped, even when a `Stop` produces
-them: `status` listeners and observers of the `activity` derived from a status
-change, together with the timers and Promise continuations they start, keep the
-authority to send to that session after the `Stop` is finalized.
+input.
 Later `sendPrompt`, `sendMessage`, or `sendGuidance` calls from that context reject with
 `wait_timeout` before image capture, attachment, or queue admission, including the
 lazy session facade. The boundary identifies the live runtime instance, so another
 adapter or state directory may reuse the same Elwood ID without sharing authority.
 Already admitted input remains valid; the bridge does not wait for unawaited observers
 or timed-out user code. Unrelated caller contexts, other sessions, non-Stop hooks,
-raw keys, and independent non-turn controls are unaffected. Internal queue
-notifications, loop scheduling and settlement, and persistent transcript polling
-do not inherit this authority. This includes queue admission, cancellation, wakeup,
+raw keys, and independent non-turn controls are unaffected. Session status changes do
+not carry this input boundary, even when a `Stop` produces them: `status` listeners
+and observers of the `activity` derived from a status change, together with the
+timers and Promise continuations they start, keep the authority to send to that
+session after the `Stop` is finalized. A failure of one of those listeners during the
+hook is still reported under §6.4, and the `hook_observer_failed` it produces keeps
+the boundary.
+Internal queue notifications, loop scheduling and settlement, and persistent
+transcript polling do not inherit this authority. This includes queue admission, cancellation, wakeup,
 dispatch, and settlement for non-turn controls such as compaction and model
 selection. A caller registering a Promise continuation on one of these controls
 inside Stop still carries the original Stop boundary; internal detachment does

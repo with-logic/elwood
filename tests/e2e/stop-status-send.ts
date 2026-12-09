@@ -7,14 +7,17 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Both CLIs' proofs share these assertions.
 import assert from "node:assert/strict";
 import type { ElwoodAgentSession } from "../../src/index.ts";
-import { waitFor } from "./helpers.ts";
+import { sendWithin, waitForCondition } from "./bounded-steps.ts";
 
 const ONE = "Reply exactly: ONE. Do not use tools.";
 const TWO = "Reply exactly: TWO. Do not use tools.";
 const READY_MS = 60_000;
-const TURN_MS = 90_000;
+const SEND_MS = 30_000;
+const TURN_MS = 60_000;
 /** The host's own delay before it sends, as Coal Harbor's delivery recheck waits. */
 const HOST_DELAY_MS = 1_000;
+/** Every step's bound together, inside the runner's timeout for either CLI's test. */
+export const proofMs = READY_MS + SEND_MS + TURN_MS + SEND_MS + TURN_MS;
 
 /** Prove that a send from a timer started on the Stop-made `ready` is taken. */
 export async function proveStatusTimerSend(session: ElwoodAgentSession): Promise<void> {
@@ -24,25 +27,33 @@ export async function proveStatusTimerSend(session: ElwoodAgentSession): Promise
     if (event.kind === "user_message" && event.source === "hook") prompts.push(event.text);
     if (event.kind === "hook" && event.label === "Stop") stops += 1;
   });
-  await waitFor(() => (session.status === "ready" ? true : undefined), "initial ready", READY_MS);
+  await waitForCondition(session, () => session.status === "ready", "initial ready", READY_MS);
   let hostSend: Promise<unknown> | undefined;
   let stopsAtReady: number | undefined;
   session.on("status", ({ status }) => {
-    if (status !== "ready" || stops < 1 || stopsAtReady !== undefined) return;
+    const readyAfterStop = status === "ready" && stops >= 1;
+    const alreadyArmed = stopsAtReady !== undefined;
+    if (!readyAfterStop || alreadyArmed) return;
     stopsAtReady = stops;
     setTimeout(() => {
-      hostSend = session.sendMessage(TWO).then(
+      hostSend = sendWithin(session, TWO, "TWO from the host's timer", SEND_MS).then(
         () => "sent",
         (error: unknown) => error,
       );
     }, HOST_DELAY_MS);
   });
-  await session.sendMessage(ONE);
-  const outcome = await waitFor(() => hostSend, "the host's timer to send TWO", TURN_MS);
+  await sendWithin(session, ONE, "ONE", SEND_MS);
+  await waitForCondition(
+    session,
+    () => hostSend !== undefined,
+    "the host's timer to send TWO",
+    TURN_MS,
+  );
   assert.equal(stopsAtReady, 1, "the timer started on the ready the first Stop produced");
-  assert.equal(await outcome, "sent", "the send from the host's timer was taken");
-  await waitFor(
-    () => (stops >= 2 && session.status === "ready" ? true : undefined),
+  assert.equal(await hostSend, "sent", "the send from the host's timer was taken");
+  await waitForCondition(
+    session,
+    () => stops >= 2 && session.status === "ready",
     "TWO's turn to end",
     TURN_MS,
   );

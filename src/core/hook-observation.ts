@@ -1,4 +1,10 @@
-/** Contains hook notifications without changing wire decisions or lifecycle (C-HOOK-22). */
+/**
+ * Contains hook notifications without changing wire decisions or lifecycle (C-HOOK-22). The
+ * warning a failure produces is a diagnostic of the hook call: it carries that call's async
+ * context, and with it a Stop's input boundary, even when the failing listener ran outside
+ * it, such as a status listener on the `ready` the Stop made (C-HOOK-04).
+ */
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   activityFromWarning,
   type ElwoodActivityEvent,
@@ -39,6 +45,7 @@ function observationBoundary(
   agent: ElwoodAgentKind,
   initialReady: boolean,
 ) {
+  const inHookCall = AsyncLocalStorage.snapshot();
   let failedPhase: Phase | undefined;
   let finished = false;
   let reported = false;
@@ -83,14 +90,16 @@ function observationBoundary(
             raw: `hook_observer_failed phase=${failedPhase}`,
           });
       const activity = activityFromWarning(warning);
-      emitter.observeErrors(
-        () => {
-          /* Diagnostic throws and rejections must not recursively warn. */
-        },
-        () => {
-          emitter.emit("warning", warning);
-          emitter.emit("activity", activity);
-        },
+      inHookCall(() =>
+        emitter.observeErrors(
+          () => {
+            /* Diagnostic throws and rejections must not recursively warn. */
+          },
+          () => {
+            emitter.emit("warning", warning);
+            emitter.emit("activity", activity);
+          },
+        ),
       );
     },
   };

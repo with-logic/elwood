@@ -1,7 +1,7 @@
 /**
  * Real Codex 0.174.0: a host's `status` listener starts a timer on the `ready` that a turn's
- * `Stop` produces, and the message that timer sends is taken and answered. Elwood 0.9.0
- * refused it as late Stop input, which left Coal Harbor unable to deliver to its agents.
+ * `Stop` produces, and the message that timer sends is taken and answered. Releases through
+ * 0.9.1 refused it as late Stop input, which left Coal Harbor unable to deliver to its agents.
  * Implements C-E2E-44 (PRD §6.3, §7A.4, C-HOOK-04).
  */
 
@@ -11,7 +11,7 @@ import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import { codexAuthMissing, makeProject, skipIf, skipReason, skipTurns } from "./helpers.ts";
 import { installedCodexBinary, pinCodexBinary } from "./pinned/codex.ts";
 import { sandboxedCodexHome } from "./scratch.ts";
-import { proveStatusTimerSend } from "./stop-status-send.ts";
+import { proofMs, proveStatusTimerSend } from "./stop-status-send.ts";
 
 const version = "0.174.0";
 const binary = installedCodexBinary(version);
@@ -26,7 +26,7 @@ test(`C-E2E-44 real Codex ${version} takes a send from a timer started on the re
     codexAuthMissing(),
     binary === undefined && `requires the installed standalone Codex ${version}`,
   ),
-  timeout: 240_000,
+  timeout: proofMs + 60_000,
 }, async (t) => {
   if (binary === undefined) throw new Error(`Codex ${version} is not installed.`);
   t.after(pinCodexBinary(binary));
