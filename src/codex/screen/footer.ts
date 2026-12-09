@@ -103,9 +103,11 @@ function isComposerRule(row: string, cols: number): boolean {
  * 30 to 160 columns). So `row` was cut only if that word, after one space, could not have
  * fitted beside it. Codex also breaks inside a word (after `/` or `-`), which leaves a
  * shorter piece; the whole word is the test that every real cut passes, whatever the rule.
+ * Codex carries its ` · ` separator with the item after it (0.175.0, 40 columns), so a
+ * separator that starts the row is tested with that word.
  */
 function rowWasCut(row: string, next: string, cols: number): boolean {
-  const word = next.trim().replace(/\s.*$/, "");
+  const word = next.trim().replace(/^((?:· )?\S*).*$/, "$1");
   return displayColumns(row) + 1 + displayColumns(word) > cols;
 }
 

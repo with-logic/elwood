@@ -25,6 +25,11 @@ back each entry are listed in `prd/14-conformance.md`.
   for that gate, so `autotrust` sessions in a folder Codex has not trusted start again
   instead of reporting `blocked`, including in narrow terminals where the path wraps
   (PRD §5.4, §5.7, C-TRUST-02, C-E2E-47).
+- A Codex session in a narrow terminal reaches `ready` from its composer again when Codex
+  wraps its status footer at a ` · ` separator, which it carries to the next row with the
+  item after it. Elwood read that row as not wrapped, so the session waited for the
+  60-second readiness backstop, and after an automatic trust answer never became ready
+  (PRD C-CODEX-26, C-E2E-48).
 
 ## [0.9.2] - 2026-12-09
 
