@@ -42,7 +42,7 @@ function watchComposer() {
   const observe = (data: string, held: HeldOutput, launch: CodexTrustLaunchState) => {
     // Behind a gate, only output after the answer can show the configured composer.
     const drawn = launch.displayed
-      ? launch.answerWritten && composerAnswered(data)
+      ? launch.trustOptionOneWritten && composerAnswered(data)
       : composerUngated(data);
     if (drawn) composer.resolve(held.holding ? "held" : "shown");
   };

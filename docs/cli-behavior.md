@@ -1127,6 +1127,27 @@ ordinary input remains held. The same isolated launches reached the
 composer and saved trust for the disclosed repository after affirmative
 consent.
 
+Codex 0.174.0 and 0.175.0 draw the Agent Command Center in one of three layouts, by width
+(captured with a private `CODEX_HOME` after Back and after a raw Esc on Folder access, which
+lead to the same screen: `tests/fixtures/codex-0.174.0/trust/`, `tests/fixtures/codex-0.175.0/trust/`):
+
+- At 70 columns it is the full-width layout above, titled
+  `Agent command center  Group: Project  g`.
+- At 40 columns it is full width too, but titled `Command Center  by Project  g`, with fewer
+  counters.
+- From 100 columns, Elwood's default 189 included, it is a left pane 36 columns wide titled
+  `Command Center  by Project  g`, its divider spanning the pane, beside a session preview with
+  its own composer and status footer. A `│` border at zero-based column 36, after the pane's
+  36 columns, splits each row.
+
+`g` cycles the grouping through Project, Directory, Status and Model in each layout. Elwood
+knew only the 70-column layout, so on both releases a Back answered with `answerDialog()` at
+Elwood's default size or at 40 columns failed with `dialog_answer_failed` and the session
+stayed `blocked`. In the split view the list, not the preview's composer, has the keyboard
+(`↑/↓ move · enter open`): a paste and Enter written there reach no prompt and leave the
+screen unchanged. C-E2E-51 declines Folder access with Back on the installed Codex at all
+three widths; before the split and 40-column layouts were recognized it failed at both.
+
 A viewport resize after PTY output begins can turn clipped text into a
 seemingly complete path row. A later partial repaint can retain those cells.
 Elwood retires structured workspace trust discovery for that terminal after
