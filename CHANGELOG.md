@@ -28,8 +28,9 @@ back each entry are listed in `prd/14-conformance.md`.
 - A Codex session in a narrow terminal reaches `ready` from its composer again when Codex
   wraps its status footer at a ` · ` separator, which it carries to the next row with the
   item after it. Elwood read that row as not wrapped, so the session waited for the
-  60-second readiness backstop, and after an automatic trust answer never became ready
-  (PRD C-CODEX-26, C-E2E-48).
+  60-second readiness backstop, and after an automatic trust answer never became ready.
+  With a model that is not a GPT name, the carried directory now also proves the status
+  row it left (PRD C-CODEX-26, C-CODEX-28, C-E2E-48).
 
 ## [0.9.2] - 2026-12-09
 

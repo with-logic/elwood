@@ -42,7 +42,11 @@ const tierBadges = codexServiceTierChoices
   .filter((tier) => tier !== "default")
   .map((tier) => tier.replace(/^./, (first) => `[${first.toUpperCase()}${first}]`))
   .join("|");
-const directory = String.raw` · (?:~?\/|[A-Z]:[\\/])[^\n]*`;
+/** The status footer's directory item: an absolute path after its ` · ` separator. */
+const directoryItem = String.raw`· (?:~?\/|[A-Z]:[\\/])[^\n]*`;
+const directory = ` ${directoryItem}`;
+/** A row that starts with the directory item, which Codex 0.175.0 carries past a cut. */
+const carriedDirectory = new RegExp(`^ {2}${directoryItem}$`);
 /** A GPT model's name or display name, such as `gpt-6-luna` or `GPT-6.2-Sol`. */
 const gptModel = String.raw`(?:gpt|GPT)-[\w.-]+(?: Terra)?`;
 /** Any other model's name, as Codex shows it: a custom provider's `llama3.2` or `qwen2.5:7b`. */
@@ -55,11 +59,19 @@ const statusFooter = new RegExp(
 /**
  * The effort label of a status row, or undefined when `row` is not one. A GPT model's name
  * proves the row is Codex's status footer. Any other model's name, like a bare effort word,
- * needs its directory: an indented row such as a composer's `  priority high` proves nothing.
+ * needs its directory: on the row, or carried to the `next` row (C-CODEX-28), which counts
+ * only as a continuation of a row the width cut. An indented row such as a composer's
+ * `  priority high` proves nothing.
  */
-function statusEffortLabel(row: string): CodexFooterEffortLabel | undefined {
+function statusEffortLabel(
+  row: string,
+  next: string | undefined,
+): CodexFooterEffortLabel | undefined {
   const groups = statusFooter.exec(row)?.groups ?? {};
-  const anchored = groups["gptModel"] !== undefined || groups["directory"] !== undefined;
+  const anchored =
+    groups["gptModel"] !== undefined ||
+    groups["directory"] !== undefined ||
+    (next !== undefined && carriedDirectory.test(next));
   return anchored ? codexFooterEffortLabels.find((label) => label === groups["effort"]) : undefined;
 }
 
@@ -103,12 +115,16 @@ function isComposerRule(row: string, cols: number): boolean {
  * 30 to 160 columns). So `row` was cut only if that word, after one space, could not have
  * fitted beside it. Codex also breaks inside a word (after `/` or `-`), which leaves a
  * shorter piece; the whole word is the test that every real cut passes, whatever the rule.
- * Codex carries its ` · ` separator with the item after it (0.175.0, 40 columns), so a
- * separator that starts the row is tested with that word.
+ *
+ * Codex 0.175.0 carries a ` · ` separator to the next row with the item after it, even when
+ * ` ·` would fit, so when `next` starts with `· `, its first word is the separator and the
+ * word after it, up to the next space (C-CODEX-26). At 40 columns, `  · /private/var/` under
+ * a 38-column row measures `· /private/var/`: 38 + 1 + 15 > 40, a cut. The bare `·` would
+ * measure 38 + 1 + 1 = 40, no cut. The `s` flag keeps a line separator from ending the match.
  */
 function rowWasCut(row: string, next: string, cols: number): boolean {
-  const word = next.trim().replace(/^((?:· )?\S*).*$/, "$1");
-  return displayColumns(row) + 1 + displayColumns(word) > cols;
+  const firstWord = next.trim().replace(/^((?:· )?\S*).*$/s, "$1");
+  return displayColumns(row) + 1 + displayColumns(firstWord) > cols;
 }
 
 /** Native footer rows beneath a composer, with the effort label of their status row if any. */
@@ -136,8 +152,8 @@ export function classifyCodexFooter(
   let effortLabel: CodexFooterEffortLabel | undefined;
   // The status row, or continuation, that the current row would continue.
   let open: string | undefined;
-  for (const row of footerRows) {
-    const rowEffortLabel = statusEffortLabel(row);
+  for (const [index, row] of footerRows.entries()) {
+    const rowEffortLabel = statusEffortLabel(row, footerRows[index + 1]);
     const hasContinuationShape = continuation.test(row) && !unknownBadge.test(row);
     const continuesOpenRow =
       open !== undefined && hasContinuationShape && rowWasCut(open, row, cols);

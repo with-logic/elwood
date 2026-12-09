@@ -100,19 +100,6 @@ word are wider than the terminal. The whole word is the test because every real 
 it, whatever break rule Codex used inside the word. The width comes from the terminal that
 drew the frame; a frame with no known width proves no cut.
 
-**Codex carries the ` · ` separator with the item after it (0.175.0, 2026-12-09).** At
-40 columns, with the 28-character model name the e2e suite uses and `default` effort, the
-status row `  gpt-elwood-nonexistent-model default` ends at 38 columns, and the next row
-starts `  · /private/var/folders/…`. ` ·` would have fitted in the last two columns; Codex
-moved it with the path. Taking the bare `·` as the continuation's first word, Elwood found
-room for it beside the row above, read the row as uncut and rejected the footer, so the
-composer was never recognized: the session waited for the 60-second backstop, and after a
-trust answer, whose confirmation needs that composer, it never became ready. A
-continuation that starts with `· ` is now tested with the separator and the word after it.
-The capture is `tests/fixtures/codex-footer-captures-175.ts`; `tests/e2e/codex-separator-footer.e2e.ts`
-reaches `ready` in about 12 seconds, and timed out at 40 seconds before the fix.
-C-CODEX-26, C-E2E-48.
-
 Not captured here, so their tests use constructed frames: the agent label
 (` · <name> [<role>]`) that follows the thread name after a helper agent has run, a footer
 with no badge, and a badge on the last status row with no hint row beneath it. Windows and
@@ -194,6 +181,25 @@ differences any rule reads are the three above: the composer rules, the streamin
 the Folder access footer. 0.174.0 also draws tool cells indented (`    ▸ Running touch x`),
 which no rule reads. The update offer, the ruled boot composer Codex repaints after the
 skip, and the configured composer that follows are in `tests/fixtures/codex-0.174.0/update/`.
+
+**Codex carries the ` · ` separator with the item after it (0.175.0, 2026-12-09).** At
+40 columns, with the 28-character model name the e2e suite uses and `default` effort, the
+status row `  gpt-elwood-nonexistent-model default` ends at 38 columns, and the next row
+starts `  · /private/var/folders/…`. ` ·` would have fitted in the last two columns; Codex
+moved it with the path. Taking the bare `·` as the continuation's first word, Elwood found
+room for it beside the row above, read the row as uncut and rejected the footer, so the
+composer was never recognized: the session waited for the 60-second backstop, and after a
+trust answer, whose confirmation needs that composer, it never became ready. A
+continuation that starts with `· ` is now tested with the separator and the word after it.
+So a wrapped first row no longer always keeps the start of its directory, as it did in the
+0.170 captures. With `elwood-footer-model-nonexist`, also 28 characters and not a GPT name,
+Codex drew the same rows, and its status row was left with no directory to prove it
+(C-CODEX-28): the session still had not reached `ready` 40 seconds after launch. A
+directory Codex carried to the row beneath, cut by the width, now proves such a row. Both
+captures are in `tests/fixtures/codex-footer-captures-175.ts`;
+`tests/e2e/codex-separator-wrap-footer.e2e.ts` starts each name and reaches `ready` in about
+12 seconds, where the GPT name timed out at 40 seconds before the fix. C-CODEX-26,
+C-CODEX-28, C-E2E-48.
 
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
