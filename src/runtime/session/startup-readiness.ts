@@ -5,7 +5,7 @@
  * C-API-75, C-API-76).
  */
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
-import { unrecognizedStartupActivity } from "../../core/activity/startup.ts";
+import { signInScreenText, unrecognizedStartupActivity } from "../../core/activity/startup.ts";
 import { agentDisplayName } from "../../core/agent-display-name.ts";
 import type { InitialReadyBackstopWarning } from "../../core/warnings/lifecycle.ts";
 import {
@@ -35,6 +35,8 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
+  /** The agent's sign-in screens, whose text the activity never carries (C-ATTN-06). */
+  readonly signInScreen: (frame: string) => boolean;
   readonly warnings: {
     emitWarnings(warnings: readonly InitialReadyBackstopWarning[]): void;
     duringDelivery?(deliver: () => void): void;
@@ -61,6 +63,7 @@ export function createStartupReadinessGate(
     backstopMs = defaultReadinessBackstopMs,
     configured,
     nativeStartupScreen,
+    signInScreen,
     warnings,
     events,
     ...releaseEvidence
@@ -70,6 +73,7 @@ export function createStartupReadinessGate(
   rereadFrame(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
+  const reported = (screen: string) => (signInScreen(screen) ? signInScreenText : screen);
   let screen = "";
   let screenCols: number | undefined;
   let capture = true;
@@ -134,7 +138,12 @@ export function createStartupReadinessGate(
       report: (text) =>
         events.emit(
           "activity",
-          unrecognizedStartupActivity(agent, elwoodSessionId, text, "initial_ready_deadline"),
+          unrecognizedStartupActivity(
+            agent,
+            elwoodSessionId,
+            reported(text),
+            "initial_ready_deadline",
+          ),
           true,
         ),
       onBackstop: (recognizedHold) => {
@@ -146,7 +155,7 @@ export function createStartupReadinessGate(
             if (!(recognizedHold || ownHold))
               events.emit(
                 "activity",
-                unrecognizedStartupActivity(agent, elwoodSessionId, backstopScreen),
+                unrecognizedStartupActivity(agent, elwoodSessionId, reported(backstopScreen)),
                 true,
               );
           } finally {

@@ -9,11 +9,23 @@
  */
 import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
 
+/**
+ * The API key question and login method choice, whose screen text startup activity never
+ * carries, as either can show a credential (C-ATTN-06).
+ */
+const claudeSignInPhrases = ["Do you want to use this API key\\?", "Select login method:"];
+export const matchesClaudeSignInScreen = createStartupDenylistMatcher(claudeSignInPhrases);
+
 export const matchesClaudeStartupDenylist = createStartupDenylistMatcher([
   "Choose the text style",
   "Use Claude Code's terminal setup\\?",
   "Yes, I trust this folder",
   "[Nn]ew MCP servers? found in this project",
-  "Do you want to use this API key\\?",
-  "Select login method:",
+  ...claudeSignInPhrases,
 ]);
+
+/** The startup readiness gate's two screen lists for Claude (C-ATTN-06, C-ATTN-14). */
+export const claudeStartupScreenLists = {
+  matchesStartupDenylist: matchesClaudeStartupDenylist,
+  signInScreen: matchesClaudeSignInScreen,
+} as const;

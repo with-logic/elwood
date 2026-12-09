@@ -13,8 +13,8 @@ import {
 } from "../../src/index.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
-import { capturedFrame } from "../helpers/captured-frames.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { notSignIn, signIn } from "./sign-in-frames.ts";
 
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
@@ -22,8 +22,6 @@ afterEach(async () => {
   await Promise.all(sessions.splice(0).map((session) => session.teardown()));
   resetFakes();
 });
-
-const signIn = capturedFrame("codex-0.171.0/startup/sign-in").trimEnd();
 
 async function startSignInSession() {
   installFakes();
@@ -68,7 +66,7 @@ test("C-ATTN-11 a SessionStart hook during the block waits for the verified comp
 
 test("C-PTY-09 C-ATTN-11 a deadline inside a resize's repaint wait blocks once it ends", async () => {
   const { session, statuses, activities, paint } = await startSignInSession();
-  await paint(tty(signIn));
+  await paint(tty(notSignIn));
   await vi.advanceTimersByTimeAsync(9_900);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(100);

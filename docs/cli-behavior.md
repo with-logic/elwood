@@ -306,8 +306,8 @@ first frame (C-E2E-30, C-E2E-31):
   not the composer's `›`. The animation means a run of frames, which reports once.
   `3` leads to an API-key page that shows `OPENAI_API_KEY` in full (see "Startup
   screens that show an API key" below). That page's screen carries the key, so
-  C-E2E-31 stays on the first page and never prints the screen. Reports replace
-  `sk-` key-shaped tokens with `sk-[REDACTED]` (§5.4).
+  C-E2E-31 stays on the first page and never prints the screen. Reports of any page
+  of the sign-in flow carry `[REDACTED: sign-in screen]` instead of the screen (§5.4).
 - Codex 0.174.0's `3. Sign in another way` opens a submenu (`Use an OpenAI API key`,
   `Use Amazon Bedrock`, `Use Google Cloud Vertex AI`, `Use a custom provider or
   gateway`; 0.173.0 offers the first two), and its first choice opens the API key page:
@@ -994,8 +994,18 @@ redaction (§5.4, C-ATTN-06) are defensive; other widths and later versions were
 probed. Claude 2.1.332 shows a custom `ANTHROPIC_API_KEY` masked with dots (`sk-ant-...`
 and its last characters) when it asks whether to use it. Elwood recognizes neither
 screen, so a session left on one is reported from the readiness deadline (C-ATTN-11)
-and again at the initial-readiness backstop. Both activities carry the screen redacted.
-The terminal stream carries it as drawn.
+and again at the initial-readiness backstop. Both activities carry
+`[REDACTED: sign-in screen]` instead of either screen, since a key in a shape the `sk-`
+rule does not know would otherwise stay whole (§5.4, C-ATTN-06). The terminal stream
+carries the screen as drawn.
+
+Codex 0.175.0 (C-E2E-49, 2026-12-09), launched through a private, empty `ZDOTDIR` so
+that no startup file could export a real key, with a fake 32-character key that does not
+start with `sk-` in the host's environment: `3`, Enter and Enter lead from the sign-in
+screen to the API key page. Codex draws the page, `Press enter to save` included, a
+moment before the `Detected OPENAI_API_KEY environment variable.` line and the
+prefilled key, which were both on screen 500 ms later. At 189 columns the field showed
+the whole key unmasked.
 
 ## Login-shell `CODEX_HOME` (2026-10-25)
 

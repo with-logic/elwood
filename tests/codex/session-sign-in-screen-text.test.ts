@@ -1,0 +1,49 @@
+/**
+ * Codex's sign-in pages are reported without their text at the readiness deadline and at the
+ * backstop: above all its API key page, which shows a key from `OPENAI_API_KEY` unmasked in
+ * whatever format it has, which the `sk-` rule cannot know (PRD §5.4, C-ATTN-06, C-ATTN-11).
+ */
+import { expect, test, vi } from "vitest";
+import { signInScreenText } from "../../src/core/activity/startup.ts";
+import { tty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
+import { notSignIn, signIn, start } from "./backstop-harness.ts";
+
+/** A key that does not start with `sk-`, which the `sk-` rule leaves whole. */
+const key = "azk-elwood-fake-0123456789abcdef";
+const page = (name: string) => capturedFrame(`codex-0.174.0/startup/${name}`).trimEnd();
+/** The detected-key capture, its masked key replaced by `key`, padded to the field's width. */
+const keyPage = page("api-key-page-detected-70").replace(/sk-\[REDACTED\] */, (field) =>
+  key.padEnd(field.length),
+);
+
+const reported = (activities: readonly { kind: string; label: string; text?: string }[]) =>
+  activities.flatMap(({ kind, label, text }) =>
+    kind === "unrecognized_startup" ? [[label, text]] : [],
+  );
+
+test.each([
+  ["API key page with a detected key", keyPage],
+  ["API key page at 40 columns", page("api-key-page-40")],
+  ["other sign-in choices at 40 columns", page("sign-in-other-40")],
+  ["sign-in screen", signIn],
+])("C-ATTN-06 C-ATTN-11 Codex's %s is reported without its text", async (_, screen) => {
+  const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
+  await paint(tty(screen));
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reported(activities)).toEqual([
+    ["initial_ready_deadline", signInScreenText],
+    ["initial_ready_backstop", signInScreenText],
+  ]);
+  expect(JSON.stringify(activities)).not.toContain(key);
+});
+
+test("C-ATTN-06 C-ATTN-11 a screen that is not a sign-in screen is reported with its text", async () => {
+  const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
+  await paint(tty(notSignIn));
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reported(activities)).toEqual([
+    ["initial_ready_deadline", notSignIn],
+    ["initial_ready_backstop", notSignIn],
+  ]);
+});

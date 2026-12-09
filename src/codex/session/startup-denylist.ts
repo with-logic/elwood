@@ -8,10 +8,22 @@
  */
 import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
 
+/**
+ * The sign-in screen and every page after it, whose screen text startup activity never
+ * carries: its API key page shows a key from `OPENAI_API_KEY` unmasked (C-ATTN-06).
+ */
+const codexSignInPhrases = ["Sign in with ChatGPT", "Welcome to Codex, OpenAI's"];
+export const matchesCodexSignInScreen = createStartupDenylistMatcher(codexSignInPhrases);
+
 export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
-  "Sign in with ChatGPT",
-  "Welcome to Codex, OpenAI's",
+  ...codexSignInPhrases,
   "Update now",
   "Trust and continue",
   "Do you trust the contents of this directory",
 ]);
+
+/** The startup readiness gate's two screen lists for Codex (C-ATTN-06, C-ATTN-14). */
+export const codexStartupScreenLists = {
+  matchesStartupDenylist: matchesCodexStartupDenylist,
+  signInScreen: matchesCodexSignInScreen,
+} as const;

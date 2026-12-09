@@ -48,7 +48,12 @@ export async function awaitStartupBlock(
   session: E2eSession,
   record: PtyRecord,
   sent: Promise<unknown>,
-  expected: { readonly label: `${ElwoodAgentKind}-unrecognized-startup`; readonly screen: string },
+  expected: {
+    readonly label: `${ElwoodAgentKind}-unrecognized-startup`;
+    readonly screen: string;
+    /** The report's exact text when it may not carry the screen; otherwise it holds `screen`. */
+    readonly reported?: string;
+  },
 ) {
   const observed = observeSession(session);
   // A held send stays pending: neither submitted nor refused.
@@ -76,7 +81,14 @@ export async function awaitStartupBlock(
     [expected.label],
   );
   assert.equal(report.label, "initial_ready_deadline");
-  assert.ok(report.text.includes(expected.screen), "the report holds the screen");
+  if (expected.reported === undefined) {
+    assert.ok(report.text.includes(expected.screen), "the report holds the screen");
+  } else {
+    assert.ok(
+      report.text === expected.reported,
+      "the report carries its fixed text, not the screen",
+    );
+  }
   const { firstOutputAt } = record;
   assert.ok(firstOutputAt !== undefined, "the recorder saw the CLI's first output");
   assert.ok(reportedAt - firstOutputAt <= reportWithinMs, "the screen was reported late");

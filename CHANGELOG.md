@@ -12,6 +12,13 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- The `unrecognized_startup` activity no longer carries the screen of an agent's sign-in
+  screen. Its `text` is `[REDACTED: sign-in screen]` instead, at the readiness deadline and
+  at the backstop, on every page of Codex's sign-in flow and on Claude's API key question
+  and login method choice. Before, only keys starting with `sk-` were masked, so Codex's API
+  key page, which shows a key it found in `OPENAI_API_KEY` unmasked, could send a key in any
+  other format whole to the host (PRD §5.4, C-ATTN-06, C-E2E-49).
+
 - Under `autotrust`, Elwood answers Codex's workspace trust prompt (Folder access, or the
   earlier `You are in` prompt) only when the folder it names is the session's launch target,
   checked against the same launch evidence as Elwood's workspace trust requests. This applies

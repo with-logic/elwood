@@ -1,10 +1,10 @@
 /**
  * A real Codex started on a home with no login opens on its sign-in screen, which Elwood
- * does not recognize. From the readiness deadline the session is `blocked` on it with its
- * text, and nothing is written to it. With `readinessBackstopMs` at 15 seconds, the backstop
+ * does not recognize. From the readiness deadline the session is `blocked` on it, reported
+ * as `[REDACTED: sign-in screen]` rather than its text, and nothing is written to it. With `readinessBackstopMs` at 15 seconds, the backstop
  * warns then, naming that time, and nothing is written after it either: the sign-in screen is
  * on the startup denylist, so the backstop's release never falls on it. Implements
- * C-E2E-31 (PRD §5.4, C-ATTN-11, C-API-75, C-API-76).
+ * C-E2E-31 (PRD §5.4, C-ATTN-06, C-ATTN-11, C-API-75, C-API-76).
  *
  * The test never moves past the first sign-in page: Codex's API-key page prefills the key
  * from the environment, which the launch shell's startup files can export, and would show
@@ -13,6 +13,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { signInScreenText } from "../../src/core/activity/startup.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
@@ -53,6 +54,7 @@ test("C-E2E-31 Codex's sign-in screen blocks the session, and nothing is written
       const { observed, outcome, input } = await awaitStartupBlock(active, record, sent, {
         label: "codex-unrecognized-startup",
         screen: "Sign in with ChatGPT",
+        reported: signInScreenText,
       });
       // The backstop warns at the host's time, and still holds the screen.
       await backstopOnTime();
@@ -66,6 +68,13 @@ test("C-E2E-31 Codex's sign-in screen blocks the session, and nothing is written
         event.kind === "unrecognized_startup" ? [event.label] : [],
       );
       assert.deepEqual(reports, ["initial_ready_deadline", "initial_ready_backstop"]);
+      const texts = observed.activities.flatMap((event) =>
+        event.kind === "unrecognized_startup" ? [event.text] : [],
+      );
+      assert.ok(
+        texts.every((text) => text === signInScreenText),
+        "each report carries its fixed text, not the screen",
+      );
     });
   } finally {
     resetRuntimeSeamsForTests();
