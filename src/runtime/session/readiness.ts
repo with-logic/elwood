@@ -170,6 +170,7 @@ export function createReadinessGate(
     holdsWrites: (everReady) =>
       (!everReady && (hold.blocking() || !sawInputTarget())) || release?.holdsInput() === true,
     statusCause: (kind) => release?.statusCause(kind),
+    releaseOwnsFrame: () => release?.ownsFrame() === true,
     observeFrameHold,
     callerInput: () => release?.callerInput(),
     releaseAtBackstop: (facts, automationInputBlocking, frame) => {

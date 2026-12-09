@@ -3,11 +3,14 @@
  * so the real CLI looks like a release Elwood does not recognize, the session is `blocked` and
  * has written nothing of a message queued at start when the host's backstop falls; the message
  * is then submitted once, within 10 seconds of it, its turn ends, and a second message is
- * answered (PRD §5.3, C-API-76).
+ * answered. Its hooks confirmed it, so no `backstop_input_unconfirmed` warning follows (PRD
+ * §5.3, C-API-76, C-API-77).
  */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Both CLIs' proofs share these assertions.
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
+import { setTimeout as delay } from "node:timers/promises";
+import { backstopInputConfirmMs } from "../../src/core/warnings/backstop-input.ts";
 import type { ElwoodAgentSession, ElwoodSessionStatus } from "../../src/index.ts";
 import { waitFor } from "./helpers.ts";
 import type { PtyRecord } from "./pty-record.ts";
@@ -22,6 +25,8 @@ export const releaseBackstopMs = 15_000;
  */
 const releaseWithinMs = 10_000;
 const turnMs = 90_000;
+/** ONE's hook follows its Enter, so this long after the hook its confirmation bound has passed. */
+const confirmedAfterHookMs = backstopInputConfirmMs + 5_000;
 const ONE = "Reply exactly: ONE. Do not use tools.";
 const TWO = "Reply exactly: TWO. Do not use tools.";
 
@@ -53,7 +58,9 @@ export async function proveBackstopRelease(
         readonly at: number;
       }
     | undefined;
+  let unconfirmed = 0;
   session.on("warning", ({ code }) => {
+    if (code === "backstop_input_unconfirmed") unconfirmed += 1;
     if (code === "initial_ready_backstop")
       atBackstop ??= {
         status: session.status,
@@ -92,4 +99,6 @@ export async function proveBackstopRelease(
     turns.prompts.map(({ prompt }) => prompt),
     [ONE, TWO],
   );
+  await delay(Math.max(0, first.at + confirmedAfterHookMs - performance.now()));
+  assert.equal(unconfirmed, 0, "a send the hooks confirmed was reported unconfirmed");
 }

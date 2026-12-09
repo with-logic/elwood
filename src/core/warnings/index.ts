@@ -3,6 +3,7 @@
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import type { StartupPromptLabelFor } from "../startup/automation.ts";
 import type { LoginExpiredWarning, LoginExpiringWarning } from "./auth.ts";
+import type { BackstopInputUnconfirmedWarning } from "./backstop-input.ts";
 import type { DeliveryObserverFailedWarning } from "./delivery.ts";
 import type { DialogObserverFailedWarning } from "./dialogs.ts";
 import type { ImageCopyRemovalFailedWarning } from "./images.ts";
@@ -27,6 +28,7 @@ export type ElwoodWarningEvent =
   | QuestionObserverFailedWarning
   | DialogObserverFailedWarning
   | DeliveryObserverFailedWarning
+  | BackstopInputUnconfirmedWarning
   | LoginExpiringWarning
   | transcript.TranscriptListenerErrorWarning
   | transcript.ClaudePromptListenerErrorWarning

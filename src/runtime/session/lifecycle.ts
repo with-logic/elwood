@@ -3,7 +3,6 @@ import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
 import type { PasteGuard, RecoveryComposer } from "../../core/input/index.ts";
 import { registerPrivateOutputSecrets } from "../../core/private-output-secrets.ts";
-import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
 import type { PtyProcess } from "../../pty/types.ts";
@@ -71,6 +70,7 @@ export abstract class SessionLifecycle {
     this.reapPolicy = new SessionReapPolicy(agent, record.elwoodSessionId, pty.pid);
     const controls = bindSessionControl(this, input, statusEvents, {
       agent,
+      releaseOwnsFrame: () => this.initialReadinessHold?.releaseOwnsFrame() === true,
       resumed: record[agent].resumeId !== undefined,
       promptNormalizer: this.promptNormalizer(),
       composer: () => this.recoveryComposer,
@@ -84,7 +84,6 @@ export abstract class SessionLifecycle {
     this.controlQueue = controls.controlQueue;
     this.pasteGuard = controls.pasteGuard;
     this.promptSubmissions = controls.promptSubmissions;
-    registerTurnLoopHold(this, () => this.controlQueue.holdLoops());
     this.loops = new SessionLoops({
       stateDir,
       elwoodSessionId: record.elwoodSessionId,
@@ -177,7 +176,7 @@ export abstract class SessionLifecycle {
   protected abstract readonly recoveryComposer: RecoveryComposer;
   protected abstract queuedInputBlocked(): boolean;
   protected abstract stopRuntime(): Promise<void>;
-  protected abstract emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
+  abstract emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   protected replayFor(event: string, handler: (event: never) => unknown): void {
     this.terminalReplay.replayFor(event, handler);
   }

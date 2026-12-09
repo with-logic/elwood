@@ -4,10 +4,12 @@ import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
+import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { type IdleSource, registerNativeIdle } from "../../core/simple/native-idle.ts";
 import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
+import { watchBackstopInput } from "./backstop-input.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { notRunningError } from "./not-running.ts";
 import { PasteRecoveryRevocation } from "./paste-recovery.ts";
@@ -72,6 +74,7 @@ export function bindSessionControl(
   events: SessionStatusEmitter,
   options: {
     readonly agent: ElwoodAgentKind;
+    readonly releaseOwnsFrame: () => boolean;
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
     readonly blocked: () => boolean;
@@ -90,7 +93,7 @@ export function bindSessionControl(
     options.blocked,
     session.stopCompletion.prepareRenderedReset,
   );
-  const pasteGuard = prompts?.guard(guard) ?? guard;
+  const pasteGuard = watchBackstopInput(prompts?.guard(guard) ?? guard, session, events, options);
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
   const controlQueue = new ControlQueue(
@@ -102,6 +105,7 @@ export function bindSessionControl(
     input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared),
     native.admit,
   );
+  registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard, promptSubmissions: prompts };
 }
 
