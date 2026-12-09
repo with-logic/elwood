@@ -72,7 +72,7 @@ C-API-28, C-TRUST-01.
 and a loopback Responses provider (no model quota), in a long directory, a short
 directory and a directory with wide (CJK) names. Each ran one turn so that the footer
 also carried the thread name (the first prompt, cut with an ellipsis). The captures are
-`tests/fixtures/codex-footer-captures-170.ts`. They show:
+`tests/fixtures/codex-footer-captures/0.170.ts`. They show:
 
 - Codex moves a word to the next row only when it does not fit, and it fills a row to
   the last column (a 60-cell row at 60 columns). It breaks at a space, after `/` and
@@ -196,7 +196,7 @@ So a wrapped first row no longer always keeps the start of its directory, as it 
 Codex drew the same rows, and its status row was left with no directory to prove it
 (C-CODEX-28): the session still had not reached `ready` 40 seconds after launch. A
 directory Codex carried to the row beneath, cut by the width, now proves such a row. Both
-captures are in `tests/fixtures/codex-footer-captures-175.ts`;
+captures are in `tests/fixtures/codex-footer-captures/0.175.ts`;
 `tests/e2e/codex-separator-wrap-footer.e2e.ts` starts each name and reaches `ready` in about
 12 seconds, where the GPT name timed out at 40 seconds before the fix. C-CODEX-26,
 C-CODEX-28, C-E2E-48.
@@ -4501,7 +4501,7 @@ the end of the status row. Footer grammar that refuses the new row leaves a Plan
 turn unsettled: the session reaches `ready`, but the idle composer that a `send()` needs
 at its native end never matches, so `send()` timed out after 90 s. Elwood now reads
 either badge form on the hint row, but only in front of a warnings badge, the only
-layout captured. In those captures (`tests/fixtures/codex-footer-captures-172.ts`),
+layout captured. In those captures (`tests/fixtures/codex-footer-captures/0.172.ts`),
 F2 explained the warnings badge with `Codex is ignoring 1 unrecognized configuration
 setting` for `session-flags: hookTrust`. C-CODEX-26, C-E2E-19.
 

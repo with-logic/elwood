@@ -52,22 +52,29 @@ for (const [kind, model] of models) {
     );
     session = live;
     live.on("warning", (warning) => warnings.push(warning));
-    const screen = () => live.terminal.snapshot().text;
+    const rows = () =>
+      live.terminal
+        .snapshot()
+        .text.split("\n")
+        .map((row) => row.trimEnd());
+    // Failures name the status and row widths only: the screen can show account details.
+    const summary = () => `status ${live.status}; row widths ${rows().map((row) => row.length)}`;
     await live
       .waitForStatus((status) => status === "ready", readyWithinMs)
       .catch((error) => {
-        throw new Error(`${String(error)}\n${screen()}`, { cause: error });
+        throw new Error(`not ready within ${readyWithinMs} ms (${summary()})`, { cause: error });
       });
-    const rows = screen()
-      .split("\n")
-      .map((row) => row.trimEnd());
-    const statusRow = rows.findIndex((row) => row.startsWith(`  ${model} `));
+    const footer = rows();
+    const statusRowIndex = footer.findIndex((row) => row.startsWith(`  ${model} `));
     // The geometry under test: the status row ends with room for ` ·`, the next row starts with it.
     assert.ok(
-      statusRow > 0 && rows[statusRow]!.length + 2 <= cols,
-      `no short status row:\n${screen()}`,
+      statusRowIndex > 0 && footer[statusRowIndex]!.length + 2 <= cols,
+      `no short status row (${summary()})`,
     );
-    assert.match(rows[statusRow + 1] ?? "", /^ {2}· \//, `no separator row:\n${screen()}`);
+    assert.ok(
+      /^ {2}· \//.test(footer[statusRowIndex + 1] ?? ""),
+      `no separator row (${summary()})`,
+    );
     assert.deepEqual(
       warnings.map(({ code }) => code).filter((code) => code === "initial_ready_backstop"),
       [],

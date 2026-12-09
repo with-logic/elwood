@@ -5,7 +5,7 @@
  * one that is not (C-CODEX-28). The temp-folder id was replaced with text of the same length,
  * so every row length and break point is as Codex drew it.
  */
-import type { CapturedFooter } from "./codex-footer-captures-170.ts";
+import type { CapturedFooter } from "./types.ts";
 
 /**
  * Codex wraps its ` · ` separator with the item after it: the status row ends at 38 columns,

@@ -17,13 +17,12 @@ const otherStatus = "  elwood-footer-model-nonexist default";
 function screen(footer: readonly string[]): string {
   return ["• reply text", "", "› Ask Codex to do anything", "", ...footer].join("\n");
 }
-const verdict = (footer: readonly string[], width: number) => [
-  codexReadinessEvidence(screen(footer), width),
-  codexComposerClearance(screen(footer), { cols: width }),
+const verdict = (footer: readonly string[], cols: number) => [
+  codexReadinessEvidence(screen(footer), cols),
+  codexComposerClearance(screen(footer), { cols }),
 ];
-const accepted = (footer: readonly string[], width: number) =>
-  verdict(footer, width).every(Boolean);
-const refused = (footer: readonly string[], width: number) => !verdict(footer, width).some(Boolean);
+const accepted = (footer: readonly string[], cols: number) => verdict(footer, cols).every(Boolean);
+const refused = (footer: readonly string[], cols: number) => !verdict(footer, cols).some(Boolean);
 
 test.each([
   ["a GPT name", gptStatus],
@@ -37,11 +36,15 @@ test.each([
   expect(accepted([status, "  · ~/abc"], 45)).toBe(true);
 });
 
-test("C-CODEX-28 a carried row that is not an absolute directory does not anchor the status row", () => {
-  for (const carried of ["  · priority high", "  · docs/readme", "  ·/private/var"]) {
-    expect(refused([otherStatus, carried], 40)).toBe(true);
-  }
-  // A GPT name proves its own row, so the same cut continuation reads beneath it.
+test.each([
+  "  · priority high",
+  "  · docs/readme",
+  "  ·/private/var",
+])("C-CODEX-28 a carried row that is not an absolute directory, %j, does not anchor the status row", (carried) => {
+  expect(refused([otherStatus, carried], 40)).toBe(true);
+});
+
+test("C-CODEX-28 a GPT name proves its own row, so a cut continuation reads beneath it", () => {
   expect(accepted([gptStatus, "  · priority high"], 40)).toBe(true);
 });
 
@@ -50,10 +53,11 @@ test("C-CODEX-28 a name that is not a GPT name with nothing carried is not a sta
   expect(refused([otherStatus, ""], 40)).toBe(true);
 });
 
-test("C-CODEX-26 a line separator in a continuation row does not make the whole row its first word", () => {
+test.each([
+  ["U+2028 LINE SEPARATOR", "\u2028"],
+  ["U+2029 PARAGRAPH SEPARATOR", "\u2029"],
+])("C-CODEX-26 a %s in a continuation row does not make the whole row its first word", (_, separator) => {
   // `ab` fits beside the 22-column status row, so the width did not cut it.
-  for (const separator of [" ", " "]) {
-    const row = `  ab${separator}cdefghijklmnopqrstuvwxyz`;
-    expect(refused(["  gpt-5 default · /tmp", row], 40)).toBe(true);
-  }
+  const row = `  ab${separator}cdefghijklmnopqrstuvwxyz`;
+  expect(refused(["  gpt-5 default · /tmp", row], 40)).toBe(true);
 });

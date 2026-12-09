@@ -6,7 +6,7 @@
  * ignoring the `hookTrust` flag), and 0.172 draws the Plan-mode badge in front of it, in its
  * short form at 60 columns and below and, at times, at 140.
  */
-import type { CapturedFooter } from "./codex-footer-captures-170.ts";
+import type { CapturedFooter } from "./types.ts";
 
 /** None of these status footers wrapped: 0.172 shows only the model and effort. */
 export const codexPlanModeFooters172: readonly CapturedFooter[] = [

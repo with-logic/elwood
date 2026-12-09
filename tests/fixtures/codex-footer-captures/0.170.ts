@@ -5,14 +5,7 @@
  * one turn carry the thread name. The temp-folder id and random suffix were replaced with
  * text of the same length, so every row length and break point is as Codex drew it.
  */
-export type CapturedFooter = {
-  readonly shape: string;
-  /** The terminal's width when Codex drew the rows. */
-  readonly cols: number;
-  /** Whether Codex wrapped the status footer onto continuation rows. */
-  readonly wrapped: boolean;
-  readonly rows: readonly string[];
-};
+import type { CapturedFooter } from "./types.ts";
 
 export const codexFooterCaptures170: readonly CapturedFooter[] = [
   {

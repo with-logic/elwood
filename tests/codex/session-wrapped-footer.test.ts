@@ -8,10 +8,8 @@ import {
   startCodex,
 } from "../../src/index.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
-import {
-  type CapturedFooter,
-  codexFooterCaptures170,
-} from "../fixtures/codex-footer-captures-170.ts";
+import { codexFooterCaptures170 } from "../fixtures/codex-footer-captures/0.170.ts";
+import type { CapturedFooter } from "../fixtures/codex-footer-captures/types.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { type FakePty, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";

@@ -10,12 +10,10 @@ import { CodexRetainedComposerHold } from "../../../src/codex/screen/retained-cl
 import { codexInputStaged } from "../../../src/codex/screen/staged-input.ts";
 import { cachedLiveSnapshot } from "../../../src/terminal/cursor.ts";
 import { createHeadlessTerminal } from "../../../src/terminal/headless.ts";
-import {
-  type CapturedFooter,
-  codexFooterCaptures170,
-} from "../../fixtures/codex-footer-captures-170.ts";
-import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures-172.ts";
-import { codexSeparatorWrapFooters175 } from "../../fixtures/codex-footer-captures-175.ts";
+import { codexFooterCaptures170 } from "../../fixtures/codex-footer-captures/0.170.ts";
+import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures/0.172.ts";
+import { codexSeparatorWrapFooters175 } from "../../fixtures/codex-footer-captures/0.175.ts";
+import type { CapturedFooter } from "../../fixtures/codex-footer-captures/types.ts";
 import { codexTty } from "../../fixtures/trust-composer.ts";
 
 const captures = [

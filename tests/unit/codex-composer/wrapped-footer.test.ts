@@ -10,7 +10,7 @@ import {
   codexComposerRowsEmpty,
   codexReadinessEvidence,
 } from "../../../src/codex/screen/clearance.ts";
-import { codexFooterCaptures170 } from "../../fixtures/codex-footer-captures-170.ts";
+import { codexFooterCaptures170 } from "../../fixtures/codex-footer-captures/0.170.ts";
 
 const cols = 160;
 const longDirectory = `~/${[

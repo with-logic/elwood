@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { codexReadinessEvidence } from "../../../src/codex/screen/clearance.ts";
 import { classifyCodexFooter, codexFooterShowsEffort } from "../../../src/codex/screen/footer.ts";
 import { codexReasoningEfforts } from "../../../src/core/reasoning-effort.ts";
-import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures-172.ts";
+import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures/0.172.ts";
 import { capturedFrame } from "../../helpers/captured-frames.ts";
 
 const effortDefault = capturedFrame("codex-0.172.0/boot/effort-default");
