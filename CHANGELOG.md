@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-08
+
 - A `status` listener, or an `activity` listener reacting to a status change, and the
   timers and Promise chains it starts, can now send to the session after a `Stop` that made
   it `ready`. Earlier releases ran those listeners inside the finalized Stop's input
