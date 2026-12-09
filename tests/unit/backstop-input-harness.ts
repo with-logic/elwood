@@ -1,6 +1,6 @@
 /** Exercise a released paste and its first Enter separately (C-API-77). */
 import { vi } from "vitest";
-import type { PasteGuard } from "../../src/core/input/index.ts";
+import type { PasteDispatch, PasteGuard } from "../../src/core/input/paste-guard.ts";
 import type { TurnBoundaryHook } from "../../src/core/simple/turn-types.ts";
 import type { ElwoodCommonEventMap, ElwoodWarningEvent } from "../../src/core/types.ts";
 import { TypedEmitter } from "../../src/events/emitter.ts";
@@ -8,7 +8,7 @@ import {
   type BackstopInputHooks,
   watchBackstopInput,
 } from "../../src/runtime/session/backstop-input.ts";
-import { PasteRecoveryRevocation } from "../../src/runtime/session/paste-recovery.ts";
+import { PasteSubmissionTracker } from "../../src/runtime/session/paste-submission-tracker.ts";
 export const prompt = (text: string): TurnBoundaryHook => ({
   hook_event_name: "UserPromptSubmit",
   prompt: text,
@@ -27,27 +27,33 @@ export function watched(inner: Partial<PasteGuard> = {}, owns = true) {
   const events = new TypedEmitter<ElwoodCommonEventMap & { hook: TurnBoundaryHook }>();
   const emitWarnings = vi.fn<(warnings: readonly ElwoodWarningEvent[]) => void>();
   const session = { elwoodSessionId: "s-1", closing: new AbortController() };
-  const recovery = new PasteRecoveryRevocation(events, session.closing.signal);
+  const submissions = new PasteSubmissionTracker(events, session.closing.signal);
   const guard = watchBackstopInput(
     { snapshot: () => "", staged: () => false, ...inner },
     session,
     hooks,
     {
       agent: "codex",
-      submissionOrder: recovery,
+      submissionOrder: submissions,
       releaseOwnsFrame: () => owns,
       emitWarnings,
     },
   );
-  const dispatch = vi.fn();
+  const dispatch = vi.fn<() => void>();
+  let observe: PasteDispatch | undefined;
   /** Write "hello" through the guard: its paste, then, separately, its first Enter. */
   const paste = async (payload = "hello") => {
-    await guard.observePaste?.(payload, undefined)?.("paste", dispatch);
+    observe = guard.observePaste?.(payload, undefined);
+    if (observe) await observe("paste", dispatch);
+    else dispatch();
   };
-  const enter = () => guard.beforeEnter?.();
+  const enter = () => {
+    guard.beforeEnter?.();
+    return observe ? observe("\r", dispatch) : dispatch();
+  };
   const send = async (payload?: string) => {
     await paste(payload);
-    enter();
+    await enter();
   };
   const hook = (event: TurnBoundaryHook) => {
     events.emit("hook", event);

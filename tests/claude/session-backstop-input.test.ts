@@ -69,12 +69,15 @@ test("C-API-77 Claude's UserPromptSubmit echoing input the backstop sent confirm
   expect(unconfirmed()).toEqual([]);
 });
 
-test("C-API-77 Claude's echo of a tabbed, CRLF message the backstop sent confirms it, as §5.8 compares them", async () => {
+test.each([
+  ["tab    here\nsecond", 0],
+  ["tab    here", 1],
+])("C-API-77 Claude's hook prompt %j for a tabbed CRLF paste leaves the warning count at %i", async (nativePrompt, warningCount) => {
   // Claude's composer writes a tab as four spaces and CRLF as LF; the exact text would not match.
   const { prompt, unconfirmed } = await released("tab\there\r\nsecond");
-  await prompt("tab    here\nsecond");
+  await prompt(nativePrompt);
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(unconfirmed()).toEqual([]);
+  expect(unconfirmed()).toHaveLength(warningCount);
 });
 
 test("C-API-77 a Claude session stopped before the bound warns about nothing", async () => {

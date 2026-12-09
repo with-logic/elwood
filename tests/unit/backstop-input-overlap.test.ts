@@ -65,3 +65,15 @@ test("C-API-77 a second matching echo can confirm the remaining identical paste"
   vi.advanceTimersByTime(30_000);
   expect(emitWarnings).not.toHaveBeenCalled();
 });
+
+test("C-API-77 closing with two pending pastes cancels both deadlines and their shared listener", async () => {
+  const { send, session, handlers, emitWarnings } = watched();
+  await send("first");
+  vi.advanceTimersByTime(1_000);
+  await send("second");
+  expect(handlers.size).toBe(1);
+  session.closing.abort();
+  expect(handlers.size).toBe(0);
+  vi.advanceTimersByTime(30_000);
+  expect(emitWarnings).not.toHaveBeenCalled();
+});

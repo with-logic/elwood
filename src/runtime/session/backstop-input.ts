@@ -7,7 +7,7 @@
  */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
-import type { PasteGuard } from "../../core/input/index.ts";
+import type { PasteDispatch, PasteGuard } from "../../core/input/paste-guard.ts";
 import {
   acceptanceSignalForSession,
   isNativePromptSubmit,
@@ -19,7 +19,7 @@ import {
   backstopInputUnconfirmedWarning,
 } from "../../core/warnings/backstop-input.ts";
 import { backstopInputDroppedForTests } from "./backstop-input-seam.ts";
-import type { PasteRecoveryRevocation } from "./paste-recovery.ts";
+import type { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 
 /**
  * The live session itself, not a stand-in: its adapter's paste-echo reader is registered on
@@ -41,13 +41,14 @@ export type BackstopInputOptions = {
   readonly releaseOwnsFrame: () => boolean;
   /** Counted by the recovery listener even between writing a paste and its first Enter. */
   readonly submissionOrder: Pick<
-    PasteRecoveryRevocation,
-    "nativeSubmissions" | "stopFollowsSubmit"
+    PasteSubmissionTracker,
+    "nativeSubmissionCount" | "stopFollowsSubmit"
   >;
   readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
 };
 
 const dropWrite = () => undefined;
+const forwardWrite: PasteDispatch = (_data, dispatch) => dispatch();
 
 /** Track entered pastes by digest, in physical Enter order, under a single hook listener. */
 function createConfirmationTracker(
@@ -57,7 +58,7 @@ function createConfirmationTracker(
 ) {
   const closing = session.closing.signal;
   // FIFO sends wait pasteSettleDelayMs before Enter. That cadence bounds how many deadlines
-  // overlap during backstopInputConfirmMs; each retains only a fixed-size digest.
+  // overlap during backstopInputConfirmMs. Each retains only a fixed-size digest.
   const byPrompt = new Map<string, Set<Unsubscribe>>();
   const eligibleForStop = new Set<Unsubscribe>();
   let stopHooks: Unsubscribe;
@@ -76,23 +77,40 @@ function createConfirmationTracker(
     // Insertion order is Enter order. One echo can confirm only the oldest matching paste.
     byPrompt.get(digest)?.values().next().value?.();
   };
-  return (digest: string, submissions: number): void => {
+  return async (
+    digest: string,
+    nativeSubmissionCountAtPaste: number,
+    dispatch: () => void | Promise<void>,
+  ): Promise<void> => {
     if (byPrompt.size === 0) {
       stopHooks = hooks.on("hook", onHook);
       closing.addEventListener("abort", cancelAll, { once: true });
     }
     const watches = byPrompt.get(digest) ?? new Set<Unsubscribe>();
+    let timer: NodeJS.Timeout | undefined;
     const end = () => {
+      if (!watches.delete(end)) return;
       clearTimeout(timer);
       eligibleForStop.delete(end);
-      watches.delete(end);
       if (watches.size === 0) byPrompt.delete(digest);
       if (byPrompt.size === 0) {
         stopHooks();
         closing.removeEventListener("abort", cancelAll);
       }
     };
-    const timer = setTimeout(() => {
+    watches.add(end);
+    byPrompt.set(digest, watches);
+    if (options.submissionOrder.nativeSubmissionCount === nativeSubmissionCountAtPaste)
+      eligibleForStop.add(end);
+    try {
+      await dispatch();
+    } catch (error) {
+      end();
+      throw error;
+    }
+    // The write can synchronously deliver its echo or close the session.
+    if (!watches.has(end)) return;
+    timer = setTimeout(() => {
       end();
       runContained(() =>
         options.emitWarnings([
@@ -101,9 +119,6 @@ function createConfirmationTracker(
       );
     }, backstopInputConfirmMs);
     timer.unref();
-    watches.add(end);
-    byPrompt.set(digest, watches);
-    if (options.submissionOrder.nativeSubmissions === submissions) eligibleForStop.add(end);
   };
 }
 
@@ -119,25 +134,23 @@ export function watchBackstopInput(
   options: BackstopInputOptions,
 ): PasteGuard {
   const watch = createConfirmationTracker(session, hooks, options);
-  let staged: { readonly digest: string; readonly submissions: number } | undefined;
   return {
     ...guard,
     observePaste: (payload, empty) => {
       const observe = guard.observePaste?.(payload, empty);
-      // The adapter registers its echo reader after construction and before any paste.
-      staged = options.releaseOwnsFrame()
-        ? {
-            digest: acceptanceSignalForSession(session).pastedDigest(payload),
-            submissions: options.submissionOrder.nativeSubmissions,
-          }
-        : undefined;
-      if (!(staged && backstopInputDroppedForTests())) return observe;
-      return (data) => observe?.(data, dropWrite);
-    },
-    beforeEnter: () => {
-      guard.beforeEnter?.();
-      if (staged && !session.closing.signal.aborted) watch(staged.digest, staged.submissions);
-      staged = undefined;
+      if (!options.releaseOwnsFrame()) return observe;
+      const digest = acceptanceSignalForSession(session).pastedDigest(payload);
+      const nativeSubmissionCountAtPaste = options.submissionOrder.nativeSubmissionCount;
+      const dropped = backstopInputDroppedForTests();
+      const forward = observe ?? forwardWrite;
+      let firstEnter = true;
+      return (data, dispatch) => {
+        const write = dropped ? dropWrite : dispatch;
+        if (data !== "\r" || !firstEnter || session.closing.signal.aborted)
+          return forward(data, write);
+        firstEnter = false;
+        return forward(data, () => watch(digest, nativeSubmissionCountAtPaste, write));
+      };
     },
   };
 }

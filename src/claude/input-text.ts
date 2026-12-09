@@ -3,6 +3,8 @@ import { digestPromptChunks } from "../core/input/prompt-digest.ts";
 
 const fullwidthLessThan = String.fromCodePoint(0xff1c);
 const tabExpansion = "    ";
+/** Feed SHA-256 in blocks and limit a tab-only block to 64 Ki UTF-16 code units after expansion. */
+export const claudeDigestChunkCodeUnits = 16 * 1024;
 
 /**
  * Normalize newlines, trailing whitespace and the two forms of Claude's tag escapes.
@@ -46,10 +48,9 @@ export function digestClaudePastedPayload(text: string): string {
 }
 
 function* expandedChunks(text: string): Generator<string> {
-  const chunkSize = 16 * 1024;
   let start = 0;
   while (start < text.length) {
-    let end = start + chunkSize;
+    let end = start + claudeDigestChunkCodeUnits;
     // LF can finish CRLF, and backslash can finish either form of Claude's less-than escape.
     if (text[end] === "\n" || text[end] === "\\") end++;
     yield normalizeEscapes(text.slice(start, end)).replaceAll("\t", tabExpansion);

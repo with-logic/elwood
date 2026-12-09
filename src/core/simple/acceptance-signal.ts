@@ -9,7 +9,10 @@ import { sanitizePasteText } from "../input/sanitize.ts";
 import { hasSynthesizedPrompt } from "./synthesized-prompt.ts";
 import type { AcceptanceSignalReader, TurnBoundaryHook } from "./turn-types.ts";
 
-type NativeSubmit = TurnBoundaryHook & { readonly prompt: string };
+type NativeSubmit = TurnBoundaryHook & {
+  readonly hook_event_name: "UserPromptSubmit";
+  readonly prompt: string;
+};
 
 const unchanged = (text: string) => text;
 

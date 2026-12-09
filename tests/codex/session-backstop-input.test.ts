@@ -36,6 +36,7 @@ test("C-API-77 Codex input the backstop sent that no hook confirms warns once, 3
   expect(unconfirmed()).toEqual([]);
   const expected = [{ sendId: "backstop", outcome: "unconfirmed", reason: "untracked" }];
   expect(receipts).toMatchObject(expected);
+  const statusBeforeWarning = session.status;
   await vi.advanceTimersByTimeAsync(2_000);
   expect(unconfirmed()).toEqual([
     expect.objectContaining({
@@ -46,6 +47,7 @@ test("C-API-77 Codex input the backstop sent that no hook confirms warns once, 3
         "Elwood sent input at the readiness backstop, but neither Codex's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Codex may not have received it. Elwood does not resend it: check the screen, and send it again if it was lost.",
     }),
   ]);
+  expect(session.status).toBe(statusBeforeWarning);
   expect(receipts).toMatchObject(expected);
 });
 

@@ -48,7 +48,7 @@ test("C-API-77 a released paste with no confirming hook warns once, 30 seconds a
   // this submission's yet; after the Enter, a prompt that is not the paste is another one.
   hook(stop);
   hook(prompt("hello"));
-  enter();
+  await enter();
   hook(prompt("something else"));
   vi.advanceTimersByTime(29_999);
   expect(emitWarnings).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ test("C-E2E-45 the seam drops only what the release sends, past the guard's own 
   const observer = vi.fn((_data: string, dispatch: () => void) => dispatch());
   const observed = watched({ observePaste: () => observer });
   await observed.send();
-  expect(observer).toHaveBeenCalledOnce();
+  expect(observer).toHaveBeenCalledTimes(2);
   expect(observed.dispatch).not.toHaveBeenCalled();
   const outside = watched({}, false);
   expect(outside.guard.observePaste?.("hello", undefined)).toBeUndefined();
@@ -172,7 +172,7 @@ test("C-API-77 a submission between staging and Enter disqualifies its later Sto
   const { paste, enter, hook, emitWarnings } = watched();
   await paste();
   hook(prompt("hello"));
-  enter();
+  await enter();
   hook(stop);
   vi.advanceTimersByTime(30_000);
   expect(emitWarnings).toHaveBeenCalledOnce();

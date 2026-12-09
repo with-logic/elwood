@@ -13,7 +13,7 @@ import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts
 import { watchBackstopInput } from "./backstop-input.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { notRunningError } from "./not-running.ts";
-import { PasteRecoveryRevocation } from "./paste-recovery.ts";
+import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
@@ -89,8 +89,8 @@ export function bindSessionControl(
   const prompts = options.resumed
     ? undefined
     : new PromptSubmissions(input.caller, closing, options.promptNormalizer);
-  const recovery = new PasteRecoveryRevocation(events, closing);
-  const guard = recovery.createGuard(
+  const submissions = new PasteSubmissionTracker(events, closing);
+  const guard = submissions.createGuard(
     input.caller,
     options.composer,
     options.blocked,
@@ -98,7 +98,7 @@ export function bindSessionControl(
   );
   const pasteGuard = watchBackstopInput(prompts?.guard(guard) ?? guard, session, events, {
     ...options,
-    submissionOrder: recovery,
+    submissionOrder: submissions,
   });
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);

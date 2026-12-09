@@ -5,13 +5,13 @@ import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
-export class PasteRecoveryRevocation {
+export class PasteSubmissionTracker {
   private generation = 0;
-  private nativeSubmissionCount = 0;
+  private observedSubmitCount = 0;
   private lastBoundary: "clear" | "submit" | "paired-stop" = "clear";
 
-  get nativeSubmissions(): number {
-    return this.nativeSubmissionCount;
+  get nativeSubmissionCount(): number {
+    return this.observedSubmitCount;
   }
 
   /** Read during synchronous Stop delivery, after this session's permanent hook listener. */
@@ -24,7 +24,7 @@ export class PasteRecoveryRevocation {
       // Conservative revocation, not proof of prompt/turn correlation.
       if (event.hook_event_name === "UserPromptSubmit") this.generation += 1;
       if (isNativePromptSubmit(event)) {
-        this.nativeSubmissionCount += 1;
+        this.observedSubmitCount += 1;
         this.lastBoundary = "submit";
       } else if (event.hook_event_name === "Stop") {
         // A CLI failure may omit its Stop. Multiple submits therefore reserve only the next Stop.

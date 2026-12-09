@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { writeQueuedInput } from "../../src/core/input/index.ts";
 import type { ClaudeEventMap } from "../../src/core/types.ts";
 import { TypedEmitter } from "../../src/events/emitter.ts";
-import { PasteRecoveryRevocation } from "../../src/runtime/session/paste-recovery.ts";
+import { PasteSubmissionTracker } from "../../src/runtime/session/paste-submission-tracker.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -11,7 +11,7 @@ test("C-API-31 native submission during pending Enter permanently revokes recove
   vi.useFakeTimers();
   const events = new TypedEmitter<ClaudeEventMap>();
   const closing = new AbortController();
-  const recovery = new PasteRecoveryRevocation(events, closing.signal);
+  const submissions = new PasteSubmissionTracker(events, closing.signal);
   const dispatched = Promise.withResolvers<void>();
   const writes: string[] = [];
   const input = {
@@ -25,7 +25,7 @@ test("C-API-31 native submission during pending Enter permanently revokes recove
     const sent = writeQueuedInput(input, "draft", "pasted_input", {
       snapshot: () => "draft",
       staged: () => true,
-      captureRecovery: () => recovery.captureRevocationGuard(),
+      captureRecovery: () => submissions.captureRevocationGuard(),
     });
     await vi.advanceTimersByTimeAsync(150);
     expect(writes).toEqual(["\u001b[200~draft\u001b[201~", "\r"]);
@@ -35,7 +35,7 @@ test("C-API-31 native submission during pending Enter permanently revokes recove
       cwd: "/project",
       prompt: "",
     });
-    expect(recovery.captureRevocationGuard().revoked()).toBe(false);
+    expect(submissions.captureRevocationGuard().revoked()).toBe(false);
     dispatched.resolve();
     await sent;
     await vi.advanceTimersByTimeAsync(3_000);

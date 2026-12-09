@@ -3,12 +3,12 @@ import { createHash, Hash } from "node:crypto";
 import { expect, test, vi } from "vitest";
 import { claudeAcceptanceSignal } from "../../src/claude/accepted-turn.ts";
 import {
+  claudeDigestChunkCodeUnits,
   digestClaudePastedPayload,
   normalizeClaudePastedPayload,
 } from "../../src/claude/input-text.ts";
 import { claudePasteEnvelope } from "../fixtures/claude-paste.ts";
 
-const boundary = 16 * 1024;
 const digestOf = (text: string) =>
   createHash("sha256").update(normalizeClaudePastedPayload(text), "utf16le").digest("hex");
 
@@ -19,15 +19,15 @@ test.each([
   ["surrogate pair", "😀"],
   ["lone surrogates", "\ud800\t\udfff"],
 ])("C-API-77 Claude hashes %s at a chunk boundary like its composer", (_name, pair) => {
-  const text = `${"x".repeat(boundary - 1)}${pair}\tinside\r\n\uFEFF\t`;
+  const text = `${"x".repeat(claudeDigestChunkCodeUnits - 1)}${pair}\tinside\r\n\uFEFF\t`;
   expect(digestClaudePastedPayload(text)).toBe(digestOf(text));
 });
 
 test("C-API-77 Claude digests a tab-heavy paste and its native envelope in bounded chunks", () => {
-  const text = `\t${"\t".repeat(boundary * 3)}z `;
+  const text = `\t${"\t".repeat(claudeDigestChunkCodeUnits * 3)}z `;
   const expected = digestOf(text);
   const hook = {
-    hook_event_name: "UserPromptSubmit",
+    hook_event_name: "UserPromptSubmit" as const,
     prompt: claudePasteEnvelope(text, "c26a"),
     session_id: "claude-1",
   };
@@ -36,7 +36,7 @@ test("C-API-77 Claude digests a tab-heavy paste and its native envelope in bound
     expect(claudeAcceptanceSignal.pastedDigest(text)).toBe(expected);
     expect(claudeAcceptanceSignal.submittedDigest(hook)).toBe(expected);
     const largest = Math.max(...update.mock.calls.map(([chunk]) => chunk.length));
-    expect(largest).toBeLessThanOrEqual(4 * (boundary + 1));
+    expect(largest).toBeLessThanOrEqual(4 * (claudeDigestChunkCodeUnits + 1));
   } finally {
     update.mockRestore();
   }
