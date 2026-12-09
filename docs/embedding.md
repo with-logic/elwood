@@ -261,8 +261,9 @@ full backstop after your last one (C-API-76). If no recognized dialog or other r
 startup hold, such as trust automation or Codex's repaint after an update skip, is
 active, the matching `unrecognized_startup` activity carries bounded live screen text
 for display. Once a start has shown one of the agent's sign-in screens (any page of
-Codex's sign-in flow, or Claude's API key question or login method choice), both reports
-of that start carry `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API
+Codex's sign-in flow, or Claude's API key question or login method choice), every
+`unrecognized_startup` report of that start, including its deadline and backstop reports,
+carries `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API
 key page shows a key from `OPENAI_API_KEY` unmasked, in whatever format it has. Otherwise
 Elwood replaces `sk-` API-key-shaped tokens in either text, including a key wrapped across
 rows, with `sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.

@@ -9,9 +9,9 @@ import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
   boot as bootComposer,
-  notSignIn,
   signIn,
   start as startSession,
+  unmatchedSignIn,
 } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 
@@ -127,14 +127,14 @@ test("C-ATTN-11 Codex's header drawn alone while it loads is no unrecognized scr
 
 test("C-ATTN-11 a resize before the deadline that Codex does not repaint still blocks on time", async () => {
   const { session, statuses, activities, paint } = await start();
-  await paint(tty(notSignIn));
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(5_000);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(5_000);
   expect(statuses).toEqual(["blocked"]);
   // The report holds the screen as the resize reflowed it.
   const reflowed = session.terminal.snapshot().text.trimEnd();
-  expect(reflowed).not.toBe(notSignIn);
+  expect(reflowed).not.toBe(unmatchedSignIn);
   expect(activities.find(({ kind }) => kind === "unrecognized_startup")).toMatchObject({
     label: "initial_ready_deadline",
     text: reflowed,

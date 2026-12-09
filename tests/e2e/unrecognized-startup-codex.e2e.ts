@@ -55,7 +55,6 @@ test("C-E2E-31 Codex's sign-in screen blocks the session, and nothing is written
       const { observed, outcome, input } = await awaitStartupBlock(active, record, sent, {
         label: "codex-unrecognized-startup",
         screen: "Sign in with ChatGPT",
-        reported: redactedSignInScreenText,
       });
       // The backstop warns at the host's time, and still holds the screen.
       await backstopOnTime();
@@ -65,16 +64,19 @@ test("C-E2E-31 Codex's sign-in screen blocks the session, and nothing is written
       assert.equal(outcome.current, "pending", "the queued message is still held");
       assert.deepEqual(input(), [], "nothing was written to the sign-in screen");
       // Once from the deadline, however it animates, and once more by the backstop (C-ATTN-06).
+      // Each report carries its fixed text, compared here so no failure prints the screen.
       const reports = observed.activities.flatMap((event) =>
-        event.kind === "unrecognized_startup" ? [event.label] : [],
+        event.kind === "unrecognized_startup"
+          ? [[event.label, event.text === redactedSignInScreenText]]
+          : [],
       );
-      assert.deepEqual(reports, ["initial_ready_deadline", "initial_ready_backstop"]);
-      const texts = observed.activities.flatMap((event) =>
-        event.kind === "unrecognized_startup" ? [event.text] : [],
-      );
-      assert.ok(
-        texts.every((text) => text === redactedSignInScreenText),
-        "each report carries its fixed text, not the screen",
+      assert.deepEqual(
+        reports,
+        [
+          ["initial_ready_deadline", true],
+          ["initial_ready_backstop", true],
+        ],
+        "one report from the deadline and one from the backstop, each with its fixed text",
       );
     });
   } finally {

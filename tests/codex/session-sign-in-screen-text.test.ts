@@ -11,7 +11,7 @@ import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import type { ElwoodActivityEvent } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { notSignIn, signIn, start } from "./backstop-harness.ts";
+import { signIn, start, unmatchedSignIn } from "./backstop-harness.ts";
 
 /** A key that does not start with `sk-`, which the `sk-` rule leaves whole. */
 const key = "azk-elwood-fake-0123456789abcdef";
@@ -74,17 +74,17 @@ test("C-ATTN-06 a screen after a sign-in screen is not reported either", async (
   const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
   await paint(tty(signIn));
   await vi.advanceTimersByTimeAsync(2_000);
-  await paint(tty(notSignIn));
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(18_000);
   expect(reported(activities)).toEqual(bothRedacted);
 });
 
-test("C-ATTN-06 C-ATTN-11 a start that shows no sign-in screen is reported with its text", async () => {
+test("C-ATTN-06 C-ATTN-11 a sign-in frame with its matched phrases changed is reported with its text", async () => {
   const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
-  await paint(tty(notSignIn));
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(20_000);
   expect(reported(activities)).toEqual([
-    ["initial_ready_deadline", notSignIn],
-    ["initial_ready_backstop", notSignIn],
+    ["initial_ready_deadline", unmatchedSignIn],
+    ["initial_ready_backstop", unmatchedSignIn],
   ]);
 });

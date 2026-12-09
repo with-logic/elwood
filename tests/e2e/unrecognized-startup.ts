@@ -51,8 +51,6 @@ export async function awaitStartupBlock(
   expected: {
     readonly label: `${ElwoodAgentKind}-unrecognized-startup`;
     readonly screen: string;
-    /** The report's exact text when it may not carry the screen; otherwise it holds `screen`. */
-    readonly reported?: string;
   },
 ) {
   const observed = observeSession(session);
@@ -81,14 +79,6 @@ export async function awaitStartupBlock(
     [expected.label],
   );
   assert.equal(report.label, "initial_ready_deadline");
-  if (expected.reported === undefined) {
-    assert.ok(report.text.includes(expected.screen), "the report holds the screen");
-  } else {
-    assert.ok(
-      report.text === expected.reported,
-      "the report carries its fixed text, not the screen",
-    );
-  }
   const { firstOutputAt } = record;
   assert.ok(firstOutputAt !== undefined, "the recorder saw the CLI's first output");
   assert.ok(reportedAt - firstOutputAt <= reportWithinMs, "the screen was reported late");
@@ -96,5 +86,5 @@ export async function awaitStartupBlock(
   assert.equal(outcome.current, "pending", "the queued message is held");
   const input = () => record.writes.filter(({ data }) => !isTerminalProtocolReply(data));
   assert.deepEqual(input(), [], "nothing was written to the screen");
-  return { observed, outcome, input };
+  return { observed, outcome, input, report };
 }

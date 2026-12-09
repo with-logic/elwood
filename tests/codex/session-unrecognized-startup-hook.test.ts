@@ -14,7 +14,7 @@ import {
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
-import { notSignIn, signIn } from "./sign-in-frames.ts";
+import { signIn, unmatchedSignIn } from "./sign-in-frames.ts";
 
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
@@ -66,7 +66,7 @@ test("C-ATTN-11 a SessionStart hook during the block waits for the verified comp
 
 test("C-PTY-09 C-ATTN-11 a deadline inside a resize's repaint wait blocks once it ends", async () => {
   const { session, statuses, activities, paint } = await startCodexSession();
-  await paint(tty(notSignIn));
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(9_900);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(100);
@@ -94,7 +94,7 @@ test("C-PTY-09 the readiness backstop describes the frame after a resize settles
   const { session, activities, warnings, paint } = await startCodexSession();
   // Not a sign-in screen: after one, every report would carry the fixed text, not
   // `replacement` (C-ATTN-06).
-  await paint(tty(notSignIn));
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(59_900);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(100);

@@ -3,7 +3,8 @@
  * start with `sk-` set only in this process's environment, is taken by raw keys to its API key
  * page before the readiness deadline. Codex shows the key there unmasked; neither the
  * deadline's nor the backstop's `unrecognized_startup` activity carries it, as both carry
- * `[REDACTED: start showed a sign-in screen]`. Implements C-E2E-49 (PRD §5.4, C-ATTN-06, C-ATTN-11).
+ * `[REDACTED: start showed a sign-in screen]`. Implements C-E2E-49 (PRD §5.4, C-ATTN-06,
+ * C-ATTN-11).
  *
  * The CLI starts through a private, empty `ZDOTDIR`, so none of the user's startup files can
  * export a real key over the fake one. The test confirms that the page shows the fake key
@@ -28,7 +29,6 @@ import { watchBackstop } from "./unrecognized-startup.ts";
 /** A key in no `sk-` shape, which only the sign-in screen rule keeps out of the reports. */
 const fakeKey = "azk-elwood-fake-0123456789abcdef";
 const readinessBackstopMs = 15_000;
-const keys = ["3", "\r"] as const;
 
 /** Sets `name` in this process's environment and returns the function that restores it. */
 function setEnv(name: string, value: string): () => void {
@@ -71,33 +71,45 @@ test("C-E2E-49 Codex's API key page is reported without the key it shows", {
       // `undefined` until the text shows; a bare `false` would end the wait at once.
       const painted = (text: string, label: string, timeoutMs: number) =>
         waitFor(() => (screen().includes(text) ? true : undefined), label, timeoutMs);
-      // `3` opens Sign in another way, and Enter its first choice: the OpenAI API key page.
+      const sent: string[] = [];
+      const send = (key: string) => {
+        sent.push(key);
+        return active.sendKeys(key);
+      };
+      // On 0.175.0 `3` opens Sign in another way, and Enter its first choice, the API key page;
+      // on 0.171.0 `3` opened the API key page itself (docs/cli-behavior.md).
       await painted("Sign in with ChatGPT", "the sign-in screen", 20_000);
-      await active.sendKeys(keys[0]);
-      await painted("Use an OpenAI API key", "the sign-in choices", 5_000);
-      await active.sendKeys(keys[1]);
+      await send("3");
+      await waitFor(
+        () =>
+          screen().includes(fakeKey) || screen().includes("Use an OpenAI API key")
+            ? true
+            : undefined,
+        "the sign-in choices or the API key page",
+        5_000,
+      );
+      if (!screen().includes(fakeKey)) await send("\r");
       // The key is in the page's field from its first frame; Enter there would save it.
       await painted(fakeKey, "the API key page showing the fake key", 5_000);
       assert.deepEqual(reports(), [], "the API key page was up before the readiness deadline");
 
       await backstopOnTime();
       assert.ok(screen().includes(fakeKey), "the API key page is still up at the backstop");
+      // Compared as booleans, so no failure prints the page.
       assert.deepEqual(
-        reports().map(({ label }) => label),
-        ["initial_ready_deadline", "initial_ready_backstop"],
+        reports().map(({ label, text }) => [label, text === redactedSignInScreenText]),
+        [
+          ["initial_ready_deadline", true],
+          ["initial_ready_backstop", true],
+        ],
+        "one report from the deadline and one from the backstop, each with its fixed text",
       );
-      for (const { text } of reports()) {
-        assert.ok(
-          text === redactedSignInScreenText,
-          "the report carries its fixed text, not the page",
-        );
-      }
       assert.ok(!JSON.stringify(observed.activities).includes(fakeKey), "no activity has the key");
       // Only the test's own keys reached the page: Elwood wrote nothing to it.
       const written = record.writes
         .map(({ data }) => data)
         .filter((data) => !isTerminalProtocolReply(data));
-      assert.deepEqual(written, [...keys]);
+      assert.deepEqual(written, sent);
     });
   } finally {
     for (const undo of restore.reverse()) undo();

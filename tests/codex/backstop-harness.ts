@@ -19,7 +19,7 @@ afterEach(async () => {
 /** Codex 0.164's boot composer: Codex's own startup screen, which a late trust gate can follow. */
 export const boot = capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd();
 /** Codex 0.171.0's sign-in screen (on the startup denylist), and a long screen on no list. */
-export { notSignIn, signIn } from "./sign-in-frames.ts";
+export { signIn, unmatchedSignIn } from "./sign-in-frames.ts";
 /** Codex 0.164.0's Folder access prompt: a recognized dialog. */
 export const folderAccess = capturedFrame("codex-0.164.0/trust/folder-access").trimEnd();
 /** A screen a future Codex might draw, which no rule recognizes. */
