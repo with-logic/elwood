@@ -7,9 +7,8 @@
  */
 import { afterEach, expect, test, vi } from "vitest";
 import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
-import { startCodex } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { resetFakes, startAutotrustCodex, tempDir } from "./helpers.ts";
 import {
   clear,
   folderAccess175,
@@ -24,11 +23,7 @@ afterEach(() => {
   resetFakes();
 });
 
-async function launch(cols = 100, cwd = tempDir()) {
-  installFakes();
-  const session = await startCodex({ cwd, autotrust: true, initialSize: { cols, rows: 30 } });
-  return { cwd, session, pty: ptys.at(-1)! };
-}
+const launch = (cols = 100, cwd = tempDir()) => startAutotrustCodex(cwd, cols);
 
 /** Codex's path rows are `cols − 4` wide, so a 90-character path takes one, two and three. */
 test.each([

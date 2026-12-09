@@ -9,7 +9,7 @@ import { afterEach } from "vitest";
 import { resetCodexPreflightCacheForTests } from "../../src/codex/preflight.ts";
 import { resetCodexSessionSeamsForTests } from "../../src/codex/session/index.ts";
 import { unsafeWriteRetryMs } from "../../src/core/input/constants.ts";
-import type { CodexHookEventFor } from "../../src/index.ts";
+import { type CodexHookEventFor, startCodex } from "../../src/index.ts";
 import {
   resetRuntimeSeamsForTests,
   setCommandRunnerForTests,
@@ -88,6 +88,13 @@ export function resetFakes(): void {
 /** A fresh scratch directory (removed after the current test). */
 export function tempDir(): string {
   return scratch.make();
+}
+
+/** Start a Codex session under `autotrust` in `cwd`, `cols` wide, with the fakes installed. */
+export async function startAutotrustCodex(cwd: string, cols = 100) {
+  installFakes();
+  const session = await startCodex({ cwd, autotrust: true, initialSize: { cols, rows: 30 } });
+  return { cwd, session, pty: ptys.at(-1)! };
 }
 
 /**

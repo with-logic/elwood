@@ -18,7 +18,7 @@ export type LaunchEvidence = {
 };
 
 /** A disclosure row's text without padding, and the column its text starts at. */
-type Row = { readonly index: number; readonly text: string; readonly start: number };
+type Row = { readonly index: number; readonly text: string; readonly startColumn: number };
 /** Path rows end before a two-cell margin; one whose last cell there is blank ends its path. */
 const pathRowInset = { rightInsetCols: 1 } as const;
 /** Certifies that the path at a zero-based snapshot row fits before the right inset without clipping or wrapping. */
@@ -53,7 +53,7 @@ function disclosureRows(
 
   return lines.slice(start, headerRow).flatMap((line, offset) => {
     const text = stripRowPadding(line);
-    const row = { index: start + offset, text, start: line.length - line.trimStart().length };
+    const row = { index: start + offset, text, startColumn: line.length - line.trimStart().length };
     return text.length === 0 ? [] : [row];
   });
 }
@@ -130,7 +130,7 @@ function joinWrappedPaths(details: readonly Row[], fits: RowFits): Row[] {
     const continues =
       last?.text.startsWith("/") === true &&
       row.index === last.index + 1 &&
-      row.start === last.start &&
+      row.startColumn === last.startColumn &&
       !fits({ rowIndex: last.index, ...pathRowInset });
     if (continues) rows[rows.length - 1] = { ...row, text: last.text + row.text };
     else rows.push(row);
