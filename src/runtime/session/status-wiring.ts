@@ -63,7 +63,7 @@ export function createSessionStatusEngine(input: StatusWiringInput): SessionStat
     emitStatus: (status) =>
       emitStatusEvents(input.emitter, input.agent, input.elwoodSessionId, status),
     queueRunning: suspend,
-    // Released internal work outlives Stop; direct status/activity observers do not.
+    // Released internal work outlives Stop, as status observers do.
     queueReady: () =>
       outsideStopInput(() => {
         input.loops.ready();
@@ -81,6 +81,9 @@ export function createSessionStatusEngine(input: StatusWiringInput): SessionStat
 /**
  * Deliver status and derived activity. A throwing status listener does not skip the
  * activity; the first failure propagates outside hook observation scopes (C-API-72).
+ * Status changes are not hook-scoped, even when a Stop makes them: their listeners, and
+ * the timers and Promise continuations those start, keep the authority to send to the
+ * session after that Stop is finalized (C-HOOK-04).
  */
 export function emitStatusEvents(
   emitter: SessionStatusEmitter,
@@ -88,8 +91,10 @@ export function emitStatusEvents(
   id: string,
   status: ElwoodSessionStatus,
 ): void {
-  runEach(
-    () => emitter.emit("status", { elwoodSessionId: id, status }),
-    () => emitter.emit("activity", activityFromStatus(agent, id, status)),
+  outsideStopInput(() =>
+    runEach(
+      () => emitter.emit("status", { elwoodSessionId: id, status }),
+      () => emitter.emit("activity", activityFromStatus(agent, id, status)),
+    ),
   );
 }

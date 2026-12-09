@@ -12,6 +12,12 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A `status` listener, and the timers and Promise chains it starts, can now send to the
+  session after a `Stop` that made it `ready`. Earlier releases ran status listeners inside the
+  finalized Stop's input boundary, so a host that sent from a timer started on `ready`, as
+  Coal Harbor does to recheck delivery, got `wait_timeout` ("The Stop input boundary has
+  already completed") on every send. Hook-scoped observers keep that boundary
+  (PRD §6.3, C-HOOK-04, C-E2E-44).
 - A session's launch now hands off to Claude or Codex through a clean `/bin/sh -p`. It finds
   the CLI on the exported `PATH`, the way Elwood's version probes already did, and passes on
   the environment your startup files export, `DYLD_*` variables included. It marks the

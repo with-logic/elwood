@@ -96,7 +96,10 @@ queue-backed input to that same live session. Promise continuations and async wo
 created within the callback carry this boundary. Registering a callback on a
 pre-existing event source does not bind that source to the Stop context; input
 from its later independently dispatched callbacks is treated as unrelated caller
-input.
+input. Session status changes are not hook-scoped, even when a `Stop` produces
+them: `status` listeners and observers of the `activity` derived from a status
+change, together with the timers and Promise continuations they start, keep the
+authority to send to that session after the `Stop` is finalized.
 Later `sendPrompt`, `sendMessage`, or `sendGuidance` calls from that context reject with
 `wait_timeout` before image capture, attachment, or queue admission, including the
 lazy session facade. The boundary identifies the live runtime instance, so another
