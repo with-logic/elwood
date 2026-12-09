@@ -115,9 +115,9 @@ The finalized-Stop input boundary in §6.3 also applies to Codex: late registere
 Stop-handler and hook-scoped observer continuations that preserve their async
 execution context cannot admit new queue-backed input to the same live runtime
 instance after the result is finalized.
-Independent callbacks dispatched by pre-existing event sources, internal queue
-and loop work, and persistent transcript polling remain outside that short-lived
-authority.
+Independent callbacks dispatched by pre-existing event sources, session status
+changes and their activity, internal queue and loop work, and persistent
+transcript polling remain outside that short-lived authority.
 
 ### 7A.5 Native questions
 
