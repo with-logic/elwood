@@ -6,7 +6,13 @@
  * AsyncLocalStorage context, which is how earlier Stop tests missed this.
  */
 import { afterEach, expect, test, vi } from "vitest";
-import { type ElwoodAgentSession, startClaude, startCodex } from "../../src/index.ts";
+import {
+  type ClaudeHookEventFor,
+  type CodexHookEventFor,
+  type ElwoodAgentSession,
+  startClaude,
+  startCodex,
+} from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 
@@ -24,20 +30,33 @@ async function afterOneTurn(agent: "claude" | "codex") {
     cwd,
   });
   const pty = helper.ptys[0]!;
-  helper.showComposer(pty);
-  await session.sendPrompt("prior turn");
+  try {
+    helper.showComposer(pty);
+    await session.sendPrompt("prior turn");
+  } catch (error) {
+    await session.teardown();
+    throw error;
+  }
+  const stop =
+    agent === "claude"
+      ? ({
+          hook_event_name: "Stop",
+          session_id: "claude-1",
+          cwd,
+          stop_hook_active: false,
+        } satisfies ClaudeHookEventFor<"Stop">)
+      : ({
+          hook_event_name: "Stop",
+          session_id: "codex-1",
+          cwd,
+          turn_id: "prior-turn",
+          stop_hook_active: false,
+        } satisfies CodexHookEventFor<"Stop">);
   const outcomes = new Map<string, Promise<unknown>>();
   return {
     session,
     written: () => pty.writes.join(""),
-    stop: () =>
-      pty.dispatchHook(session.elwoodSessionId, {
-        hook_event_name: "Stop",
-        session_id: `${agent}-1`,
-        cwd,
-        turn_id: "prior-turn",
-        stop_hook_active: false,
-      }),
+    stop: () => pty.dispatchHook(session.elwoodSessionId, stop),
     /** A callback that sends `<name> send after Stop` and records how that send ends. */
     sendLater: (name: string) => () => {
       const outcome = session.sendMessage(`${name} send after Stop`);

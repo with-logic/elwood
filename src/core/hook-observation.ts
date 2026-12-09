@@ -1,7 +1,8 @@
 /**
- * Contains hook notifications without changing wire decisions or lifecycle (C-HOOK-22). The
- * warning a failure produces is a diagnostic of the hook call: it carries that call's async
- * context, and with it a Stop's input boundary, even when the failing listener ran outside
+ * Contains hook notifications without changing wire decisions or lifecycle (C-HOOK-22). Hook
+ * calls and Codex's standalone initial readiness share this boundary. The warning a failure
+ * produces is reported in the async context where the boundary was opened. For a hook call
+ * that context carries a Stop's input boundary, even when the failing listener ran outside
  * it, such as a status listener on the `ready` the Stop made (C-HOOK-04).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -45,7 +46,7 @@ function observationBoundary(
   agent: ElwoodAgentKind,
   initialReady: boolean,
 ) {
-  const inHookCall = AsyncLocalStorage.snapshot();
+  const inObservationContext = AsyncLocalStorage.snapshot();
   let failedPhase: Phase | undefined;
   let finished = false;
   let reported = false;
@@ -90,7 +91,7 @@ function observationBoundary(
             raw: `hook_observer_failed phase=${failedPhase}`,
           });
       const activity = activityFromWarning(warning);
-      inHookCall(() =>
+      inObservationContext(() =>
         emitter.observeErrors(
           () => {
             /* Diagnostic throws and rejections must not recursively warn. */
