@@ -1,8 +1,8 @@
 /**
  * A resumed Codex session that opens on a screen Elwood does not recognize blocks from the
  * readiness deadline and releases queued input on a verified composer (PRD §5.4, C-ATTN-11), or
- * from the backstop onto that screen (C-API-76). A transcript that quotes a startup-denylist
- * phrase holds the release, as the denylist reads the frame's text (C-ATTN-14).
+ * from the backstop onto that screen, where a matching submit hook confirms the paste (C-API-76,
+ * C-API-77). A transcript that quotes a startup-denylist phrase holds the release (C-ATTN-14).
  */
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -91,8 +91,11 @@ test("C-API-76 C-ATTN-14 a resumed Codex transcript quoting listed phrases above
   expect(ptys[1]!.writes).toEqual([]);
 });
 
-test("C-API-76 a resumed Codex session sends held input at the backstop onto a screen it does not recognize", async () => {
-  const { session } = await resumed({ readinessBackstopMs: 20_000 });
+test.each([
+  ["sent on a resumed screen", 0],
+  ["another message", 1],
+])("C-API-76 C-API-77 a resumed Codex backstop send followed by hook prompt %j leaves the warning count at %i", async (nativePrompt, warningCount) => {
+  const { session, activities } = await resumed({ readinessBackstopMs: 20_000 });
   const sent = session.sendMessage("sent on a resumed screen");
   await paint(session, tty("• Picked up where we left off.\n\n› Ask anything"));
   await vi.advanceTimersByTimeAsync(19_000);
@@ -101,4 +104,18 @@ test("C-API-76 a resumed Codex session sends held input at the backstop onto a s
   await sent;
   expect(ptys[1]!.writes).toEqual(["\u001b[200~sent on a resumed screen\u001b[201~", "\r"]);
   expect(session.status).not.toBe("blocked");
+  await ptys[1]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-resume",
+    cwd: session.cwd,
+    model: "fixture",
+    turn_id: "turn-2",
+    prompt: nativePrompt,
+  });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(
+    activities.filter(
+      (event) => event.kind === "warning" && event.label === "backstop_input_unconfirmed",
+    ),
+  ).toHaveLength(warningCount);
 });

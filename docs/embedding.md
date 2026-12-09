@@ -248,7 +248,8 @@ recognize receives it, Claude's first-launch `Security notes:` included.
 Text sent this way went to a screen Elwood did not recognize, so Elwood waits for the
 CLI's hooks after Enter. A `UserPromptSubmit` carrying the paste confirms it. A
 `Stop` also confirms it if no competing submission was observed since the paste
-write, including during the gap before Enter. If neither confirmation comes within
+write and the `Stop` does not close an earlier observed submission. Each hook
+confirms at most one pending paste, in submission order. If neither confirmation comes within
 30 seconds of Enter, `backstop_input_unconfirmed` warns that the CLI may have lost the input. Elwood does not resend it and the status does not
 change, so look at the screen and send again if the text was lost (C-API-77).
 

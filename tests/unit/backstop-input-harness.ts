@@ -2,7 +2,7 @@
 import { vi } from "vitest";
 import type { PasteGuard } from "../../src/core/input/index.ts";
 import type { TurnBoundaryHook } from "../../src/core/simple/turn-types.ts";
-import type { ElwoodCommonEventMap } from "../../src/core/types.ts";
+import type { ElwoodCommonEventMap, ElwoodWarningEvent } from "../../src/core/types.ts";
 import { TypedEmitter } from "../../src/events/emitter.ts";
 import {
   type BackstopInputHooks,
@@ -25,7 +25,7 @@ export function watched(inner: Partial<PasteGuard> = {}, owns = true) {
     },
   } satisfies BackstopInputHooks;
   const events = new TypedEmitter<ElwoodCommonEventMap & { hook: TurnBoundaryHook }>();
-  const emitWarnings = vi.fn();
+  const emitWarnings = vi.fn<(warnings: readonly ElwoodWarningEvent[]) => void>();
   const session = { elwoodSessionId: "s-1", closing: new AbortController() };
   const recovery = new PasteRecoveryRevocation(events, session.closing.signal);
   const guard = watchBackstopInput(
@@ -34,7 +34,7 @@ export function watched(inner: Partial<PasteGuard> = {}, owns = true) {
     hooks,
     {
       agent: "codex",
-      nativeSubmissions: () => recovery.nativeSubmissions,
+      submissionOrder: recovery,
       releaseOwnsFrame: () => owns,
       emitWarnings,
     },

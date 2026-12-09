@@ -23,7 +23,7 @@ async function settleFrame(session: CodexSessionApi): Promise<void> {
 test.each([
   "sendMessage",
   "sendPrompt",
-] as const)("C-API-28 C-API-76 Codex backstop warns once and sends %s held on its boot composer", async (method) => {
+] as const)("C-API-28 C-API-76 C-API-77 Codex backstop warns once and sends %s held on its boot composer", async (method) => {
   const { session, warnings, statuses, activities } = await start();
   ptys[0]!.emitData(codexTty(boot.replace("loading", `loading ${sentinel}`)));
   await settleFrame(session);

@@ -1,15 +1,17 @@
 /**
  * A bracketed paste the initial-readiness backstop's release sends goes to a screen Elwood did
- * not recognize, so only the agent's own hooks confirm it, after its first Enter: a
- * `UserPromptSubmit` echoing it, or a `Stop` before any other submission's `UserPromptSubmit`.
- * The screen does not, nor does the session log, whose path a new session learns from a hook.
- * With neither within 30 seconds of that Enter, one content-free `backstop_input_unconfirmed`
- * warning for that paste (PRD §5.3, §5.7, C-API-77).
+ * not recognize. After Enter, a native submit echo or an unpaired Stop confirms one eligible
+ * paste in FIFO order. A new session learns its Claude transcript or Codex rollout path from a
+ * hook, so that file cannot independently confirm the submission. Each unconfirmed paste gets
+ * one content-free warning after 30 seconds (PRD §5.3, §5.7, C-API-77).
  */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
 import type { PasteGuard } from "../../core/input/index.ts";
-import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
+import {
+  acceptanceSignalForSession,
+  isNativePromptSubmit,
+} from "../../core/simple/acceptance-signal.ts";
 import type { TurnBoundaryHook } from "../../core/simple/turn-types.ts";
 import type { ElwoodWarningEvent, Unsubscribe } from "../../core/types.ts";
 import {
@@ -17,7 +19,7 @@ import {
   backstopInputUnconfirmedWarning,
 } from "../../core/warnings/backstop-input.ts";
 import { backstopInputDroppedForTests } from "./backstop-input-seam.ts";
-import { digestPrompt } from "./prompt-digest.ts";
+import type { PasteRecoveryRevocation } from "./paste-recovery.ts";
 
 /**
  * The live session itself, not a stand-in: its adapter's paste-echo reader is registered on
@@ -38,46 +40,43 @@ export type BackstopInputOptions = {
   /** From the backstop's release until the CLI shows work or its configured composer. */
   readonly releaseOwnsFrame: () => boolean;
   /** Counted by the recovery listener even between writing a paste and its first Enter. */
-  readonly nativeSubmissions: () => number;
+  readonly submissionOrder: Pick<
+    PasteRecoveryRevocation,
+    "nativeSubmissions" | "stopFollowsSubmit"
+  >;
   readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
 };
 
 const dropWrite = () => undefined;
 
-/**
- * Wrap a session's paste guard. The release's ownership is read as each paste is written, and
- * the watch starts at that paste's first Enter, never a recovery retry's, so a hook from before
- * it confirms nothing.
- */
-export function watchBackstopInput(
-  guard: PasteGuard,
+/** Track entered pastes by digest, in physical Enter order, under a single hook listener. */
+function createConfirmationTracker(
   session: BackstopInputSession,
   hooks: BackstopInputHooks,
   options: BackstopInputOptions,
-): PasteGuard {
+) {
   const closing = session.closing.signal;
-  // FIFO physical sends each spend 150 ms settling before Enter. The 30 s window therefore
-  // bounds the number of deadlines, and each retains only a fixed-size digest.
+  // FIFO sends wait pasteSettleDelayMs before Enter. That cadence bounds how many deadlines
+  // overlap during backstopInputConfirmMs; each retains only a fixed-size digest.
   const byPrompt = new Map<string, Set<Unsubscribe>>();
   const eligibleForStop = new Set<Unsubscribe>();
   let stopHooks: Unsubscribe;
-  let staged: { readonly digest: string; readonly submissions: number } | undefined;
 
   const cancelAll = () => {
     for (const watches of byPrompt.values()) for (const end of watches) end();
   };
   const onHook = (hook: TurnBoundaryHook) => {
     if (hook.hook_event_name === "Stop") {
-      for (const end of eligibleForStop) end();
+      if (!options.submissionOrder.stopFollowsSubmit) eligibleForStop.values().next().value?.();
       return;
     }
-    const echo = acceptanceSignalForSession(session).submittedText(hook);
-    if (echo === undefined) return;
+    if (!isNativePromptSubmit(hook)) return;
+    const digest = acceptanceSignalForSession(session).submittedDigest(hook);
     eligibleForStop.clear();
-    const matching = byPrompt.get(digestPrompt(echo));
-    if (matching) for (const end of matching) end();
+    // Insertion order is Enter order. One echo can confirm only the oldest matching paste.
+    byPrompt.get(digest)?.values().next().value?.();
   };
-  function watch(digest: string, submissions: number): void {
+  return (digest: string, submissions: number): void => {
     if (byPrompt.size === 0) {
       stopHooks = hooks.on("hook", onHook);
       closing.addEventListener("abort", cancelAll, { once: true });
@@ -104,9 +103,23 @@ export function watchBackstopInput(
     timer.unref();
     watches.add(end);
     byPrompt.set(digest, watches);
-    if (options.nativeSubmissions() === submissions) eligibleForStop.add(end);
-  }
+    if (options.submissionOrder.nativeSubmissions === submissions) eligibleForStop.add(end);
+  };
+}
 
+/**
+ * Wrap a session's paste guard. The release's ownership is read as each paste is written, and
+ * the watch starts at that paste's first Enter, never a recovery retry's, so a hook from before
+ * it confirms nothing.
+ */
+export function watchBackstopInput(
+  guard: PasteGuard,
+  session: BackstopInputSession,
+  hooks: BackstopInputHooks,
+  options: BackstopInputOptions,
+): PasteGuard {
+  const watch = createConfirmationTracker(session, hooks, options);
+  let staged: { readonly digest: string; readonly submissions: number } | undefined;
   return {
     ...guard,
     observePaste: (payload, empty) => {
@@ -114,8 +127,8 @@ export function watchBackstopInput(
       // The adapter registers its echo reader after construction and before any paste.
       staged = options.releaseOwnsFrame()
         ? {
-            digest: digestPrompt(acceptanceSignalForSession(session).pastedText(payload)),
-            submissions: options.nativeSubmissions(),
+            digest: acceptanceSignalForSession(session).pastedDigest(payload),
+            submissions: options.submissionOrder.nativeSubmissions,
           }
         : undefined;
       if (!(staged && backstopInputDroppedForTests())) return observe;
@@ -123,7 +136,7 @@ export function watchBackstopInput(
     },
     beforeEnter: () => {
       guard.beforeEnter?.();
-      if (staged && !closing.aborted) watch(staged.digest, staged.submissions);
+      if (staged && !session.closing.signal.aborted) watch(staged.digest, staged.submissions);
       staged = undefined;
     },
   };

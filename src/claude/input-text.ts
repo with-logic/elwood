@@ -1,4 +1,6 @@
 /** Compare Claude composer text for native acceptance and API attribution (C-CLAUDE-25 and C-API-71). */
+import { digestPromptChunks } from "../core/input/prompt-digest.ts";
+
 const fullwidthLessThan = String.fromCodePoint(0xff1c);
 const tabExpansion = "    ";
 
@@ -21,11 +23,7 @@ export function normalizeClaudePastedPayload(
     text.length > tabExpansion.length * maxNormalizedCodeUnits
   )
     return undefined;
-  const base = text
-    .replace(/\r\n?/gu, "\n")
-    .replaceAll(fullwidthLessThan, "<")
-    .replaceAll("<\\", "<")
-    .trimEnd();
+  const base = normalizeEscapes(text).trimEnd();
   if (maxNormalizedCodeUnits !== undefined) {
     let length = base.length;
     if (length > maxNormalizedCodeUnits) return undefined;
@@ -35,4 +33,26 @@ export function normalizeClaudePastedPayload(
     }
   }
   return base.replaceAll("\t", tabExpansion);
+}
+
+function normalizeEscapes(text: string): string {
+  return text.replace(/\r\n?/gu, "\n").replaceAll(fullwidthLessThan, "<").replaceAll("<\\", "<");
+}
+
+/** Digest the comparison text while bounding tab expansion to one chunk (C-API-77). */
+export function digestClaudePastedPayload(text: string): string {
+  // All rewrites preserve whether a trailing code unit is whitespace.
+  return digestPromptChunks(expandedChunks(text.trimEnd()));
+}
+
+function* expandedChunks(text: string): Generator<string> {
+  const chunkSize = 16 * 1024;
+  let start = 0;
+  while (start < text.length) {
+    let end = start + chunkSize;
+    // LF can finish CRLF, and backslash can finish either form of Claude's less-than escape.
+    if (text[end] === "\n" || text[end] === "\\") end++;
+    yield normalizeEscapes(text.slice(start, end)).replaceAll("\t", tabExpansion);
+    start = end;
+  }
 }

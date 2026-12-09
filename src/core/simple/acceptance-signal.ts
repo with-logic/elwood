@@ -4,16 +4,17 @@
  * C-API-48, C-CLAUDE-25).
  */
 
+import { digestPrompt } from "../input/prompt-digest.ts";
 import { sanitizePasteText } from "../input/sanitize.ts";
 import { hasSynthesizedPrompt } from "./synthesized-prompt.ts";
 import type { AcceptanceSignalReader, TurnBoundaryHook } from "./turn-types.ts";
 
+type NativeSubmit = TurnBoundaryHook & { readonly prompt: string };
+
 const unchanged = (text: string) => text;
 
-/** A synthesized prompt carries no native evidence, including for another submission's Stop. */
-export function isNativePromptSubmit(
-  event: TurnBoundaryHook,
-): event is TurnBoundaryHook & { readonly prompt: string } {
+/** Only a native submission counts as competition when deciding whether a later Stop confirms a paste. */
+export function isNativePromptSubmit(event: TurnBoundaryHook): event is NativeSubmit {
   return (
     event.hook_event_name === "UserPromptSubmit" &&
     event.prompt !== undefined &&
@@ -25,6 +26,10 @@ export function isNativePromptSubmit(
 export function createAcceptanceSignal(
   pastedText: (payload: string) => string,
   nativeText: (prompt: string, hook: TurnBoundaryHook) => string = unchanged,
+  digests = {
+    pastedDigest: (payload: string) => digestPrompt(pastedText(payload)),
+    submittedDigest: (hook: NativeSubmit) => digestPrompt(nativeText(hook.prompt, hook)),
+  },
 ) {
   const submittedText = (hook: TurnBoundaryHook) =>
     isNativePromptSubmit(hook) ? nativeText(hook.prompt, hook) : undefined;
@@ -33,7 +38,7 @@ export function createAcceptanceSignal(
     const submitted = submittedText(hook);
     return submitted !== undefined && submitted === pastedText(sanitizePasteText(prompt));
   };
-  return Object.assign(accepts, { pastedText, submittedText });
+  return Object.assign(accepts, { pastedText, submittedText }, digests);
 }
 
 export const defaultAcceptanceSignal = createAcceptanceSignal(unchanged);

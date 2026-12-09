@@ -98,7 +98,7 @@ export function bindSessionControl(
   );
   const pasteGuard = watchBackstopInput(prompts?.guard(guard) ?? guard, session, events, {
     ...options,
-    nativeSubmissions: () => recovery.nativeSubmissions,
+    submissionOrder: recovery,
   });
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);

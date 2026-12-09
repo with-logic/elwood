@@ -9,6 +9,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { markSynthesizedPrompt } from "../../src/core/simple/synthesized-prompt.ts";
 import type { TurnBoundaryHook } from "../../src/core/simple/turn-types.ts";
+import type { ElwoodWarningEvent } from "../../src/core/types.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
@@ -64,7 +65,7 @@ test("C-API-77 a released paste with no confirming hook warns once, 30 seconds a
           message:
             "Elwood sent input at the readiness backstop, but neither Codex's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Codex may not have received it. Elwood does not resend it: check the screen, and send it again if it was lost.",
           raw: "backstop_input_unconfirmed",
-        },
+        } satisfies Extract<ElwoodWarningEvent, { readonly code: "backstop_input_unconfirmed" }>,
       ],
     ],
   ]);
@@ -72,13 +73,22 @@ test("C-API-77 a released paste with no confirming hook warns once, 30 seconds a
 });
 
 test.each([
-  ["a prompt that echoes it", [prompt("hello")]],
-  ["a Stop", [stop]],
-  ["a Stop after a synthesized prompt", [markedPrompt(), stop]],
-])("C-API-77 %s after its Enter confirms a released paste", async (_, confirming) => {
+  ["a prompt that echoes it", prompt("hello")],
+  ["a Stop", stop],
+] as const)("C-API-77 %s after its Enter confirms a released paste", async (_, confirming) => {
   const { send, hook, handlers, emitWarnings } = watched();
   await send();
-  for (const event of confirming) hook(event);
+  hook(confirming);
+  expect(handlers.size).toBe(0);
+  vi.advanceTimersByTime(60_000);
+  expect(emitWarnings).not.toHaveBeenCalled();
+});
+
+test("C-API-77 a synthesized prompt leaves its next Stop eligible", async () => {
+  const { send, hook, handlers, emitWarnings } = watched();
+  await send();
+  hook(markedPrompt());
+  hook(stop);
   expect(handlers.size).toBe(0);
   vi.advanceTimersByTime(60_000);
   expect(emitWarnings).not.toHaveBeenCalled();
@@ -118,8 +128,9 @@ test("C-API-77 a paste the release does not own, or one in a closed session, is 
   expect(closing.handlers.size).toBe(0);
   vi.advanceTimersByTime(60_000);
   expect(outside.handlers.size + closed.handlers.size).toBe(0);
-  for (const { emitWarnings } of [outside, closed, closing])
-    expect(emitWarnings).not.toHaveBeenCalled();
+  expect(outside.emitWarnings).not.toHaveBeenCalled();
+  expect(closed.emitWarnings).not.toHaveBeenCalled();
+  expect(closing.emitWarnings).not.toHaveBeenCalled();
 });
 
 test("C-API-77 a failing warning listener is contained", async () => {
@@ -144,7 +155,9 @@ test("C-E2E-45 the seam drops only what the release sends, past the guard's own 
   expect(observed.dispatch).not.toHaveBeenCalled();
   const outside = watched({}, false);
   expect(outside.guard.observePaste?.("hello", undefined)).toBeUndefined();
-  for (const { session } of [bare, observed, outside]) session.closing.abort();
+  bare.session.closing.abort();
+  observed.session.closing.abort();
+  outside.session.closing.abort();
 });
 
 test("C-API-77 a staged paste without Enter starts no warning deadline", async () => {

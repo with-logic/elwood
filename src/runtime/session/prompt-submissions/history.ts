@@ -1,5 +1,5 @@
 /** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
-import { digestPrompt } from "../prompt-digest.ts";
+import { digestPrompt } from "../../../core/input/prompt-digest.ts";
 
 const maxNativeTurnIds = 1_024;
 const maxNativeTurnIdCodeUnits = 128;
