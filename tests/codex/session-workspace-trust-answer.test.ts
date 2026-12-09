@@ -5,7 +5,7 @@ import { CodexSession } from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
-import { menu, setupWorkspaceAnswer, watch } from "./workspace-trust-answer-helpers.ts";
+import { menu, setupWorkspaceAnswer, watchSettlement } from "./workspace-trust-answer-helpers.ts";
 import { clear, menuWithQuitSelected } from "./workspace-trust-discovery-fixture.ts";
 
 afterEach(resetFakes);
@@ -13,7 +13,7 @@ test("C-ATTN-07 native acceptance survives raw keys from the ready callback", as
   const { cwd, session, pty, render, request } = await setupWorkspaceAnswer();
   try {
     const answer = session.answerDialog(request.id, request.choices[0]!.id);
-    const completion = watch(answer);
+    const completion = watchSettlement(answer);
     await expect.poll(() => pty.writes).toEqual(["\r"]);
     await becomeReady(session.elwoodSessionId, cwd);
     let pendingAtReady: boolean | undefined;
@@ -129,7 +129,7 @@ test.each([
   const { session, pty, render, request } = await setupWorkspaceAnswer();
   try {
     const answer = session.answerDialog(request.id, request.choices[0]!.id);
-    const completed = watch(answer);
+    const completed = watchSettlement(answer);
     await expect.poll(() => pty.writes).toEqual(["\r"]);
     await render("repainting");
     expect(completed.settled).toBe(false);

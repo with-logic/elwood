@@ -1,9 +1,9 @@
 /**
  * The launch shared by the Codex trust e2e tests (C-TRUST-01, C-TRUST-02, §5.4, and §5.13's
- * C-ATTN-07 through C-E2E-51): a fresh untrusted git folder, a sandboxed home, autotrust unless
+ * C-ATTN-07 and C-E2E-51): a fresh untrusted git folder, a sandboxed home, autotrust unless
  * the caller's `startOptions` turn it off so the host answers Folder access with `answerDialog()`,
  * and a bogus model, so a stray turn is refused before using quota. With a lag, Codex's output
- * is held from Elwood for that long once autotrust writes its first answer, while Codex itself
+ * is held from Elwood for that long once the first `1\r` is written, while Codex itself
  * runs normally. Teardown removes the scratch only once every Codex process is confirmed gone.
  */
 
@@ -21,8 +21,11 @@ const directoryTrustOutput = /trustthisfolder\?|trustthecontentsofthisdirectory/
 export type CodexTrustLaunchState = {
   /** Codex's raw output, held or not, drew its directory-trust gate. */
   readonly displayed: boolean;
-  /** Autotrust wrote its first `1\r` answer. Codex can discard it while its gate paints. */
-  readonly autotrustAnswerWritten: boolean;
+  /**
+   * A `1\r` was written: autotrust's first answer when autotrust is on, though caller input can
+   * write one too. Codex can discard it while its gate paints.
+   */
+  readonly trustOptionOneWritten: boolean;
   /** Every string Elwood wrote to Codex, in order. */
   readonly writes: readonly string[];
 };
@@ -34,8 +37,8 @@ export type CodexTrustLaunch = {
 
 export type UntrustedLaunch = {
   /**
-   * How long Elwood sees none of Codex's output after autotrust's first `1\r` answer; no effect
-   * when `startOptions` turn autotrust off.
+   * How long Elwood sees none of Codex's output after the first `1\r` written, which is
+   * autotrust's first answer when autotrust is on.
    */
   readonly lagMs?: number;
   readonly cols?: number;
@@ -66,7 +69,7 @@ export async function startUntrustedCodex(
   const cwd = pathLength === undefined ? project.cwd : paddedFolder(project.cwd, pathLength);
   execFileSync("git", ["init", "-q", cwd]);
   const sandbox = sandboxedCodexHome(project, "check_for_update_on_startup = false\n");
-  const launch = { displayed: false, autotrustAnswerWritten: false, writes: [] as string[] };
+  const launch = { displayed: false, trustOptionOneWritten: false, writes: [] as string[] };
   const gate = outputMatcher(directoryTrustOutput);
   holdCliOutput({
     output(data, held) {
@@ -75,8 +78,8 @@ export async function startUntrustedCodex(
     },
     input(data, held) {
       launch.writes.push(data);
-      if (data !== "1\r" || launch.autotrustAnswerWritten) return;
-      launch.autotrustAnswerWritten = true;
+      if (data !== "1\r" || launch.trustOptionOneWritten) return;
+      launch.trustOptionOneWritten = true;
       if (lagMs !== undefined) held.hold(lagMs);
     },
   });

@@ -1137,7 +1137,8 @@ lead to the same screen: `tests/fixtures/codex-0.174.0/trust/`, `tests/fixtures/
   counters.
 - From 100 columns, Elwood's default 189 included, it is a left pane 36 columns wide titled
   `Command Center  by Project  g`, its divider spanning the pane, beside a session preview with
-  its own composer and status footer. A `│` border in column 36 splits each row.
+  its own composer and status footer. A `│` border at zero-based column 36, after the pane's
+  36 columns, splits each row.
 
 `g` cycles the grouping through Project, Directory, Status and Model in each layout. Elwood
 knew only the 70-column layout, so on both releases a Back answered with `answerDialog()` at

@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { codexStartupDenylistMatchers } from "../../src/codex/session/startup-denylist.ts";
 import { isCodexAgentCommandCenter } from "../../src/codex/workspace-trust/command-center-frame.ts";
-import type { ElwoodSessionStatus } from "../../src/index.ts";
+import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../src/index.ts";
 import { recordTurns, releaseBackstopMs } from "./backstop-release.ts";
 import { startUntrustedCodex } from "./codex-trust-lag.ts";
 import { codexAuthMissing, skipIf, skipReason, waitFor } from "./helpers.ts";
@@ -28,7 +28,14 @@ const heldForMs = 2 * releaseBackstopMs + 5_000;
 const screenTailChars = 2_000;
 const ONE = "Reply exactly: ONE. Do not use tools.";
 
-for (const cols of [undefined, 70, 40]) {
+/** Each width's layout: its title row, and whether a pane border splits it (docs/cli-behavior.md). */
+const layouts = [
+  { cols: undefined, title: /^ {2}Command Center {2}by /, split: true },
+  { cols: 70, title: /^ {2}Agent command center {2}Group: /, split: false },
+  { cols: 40, title: /^ {2}Command Center {2}by /, split: false },
+] as const;
+
+for (const { cols, title, split } of layouts) {
   const width = cols === undefined ? "Elwood's default width" : `${cols} columns`;
   test(`C-E2E-51 real Codex confirms Back on Folder access at ${width} and keeps held input off its Agent Command Center`, {
     skip: skipIf(skipReason("codex"), codexAuthMissing()),
@@ -41,7 +48,7 @@ for (const cols of [undefined, 70, 40]) {
     });
     const statuses: ElwoodSessionStatus[] = [session.status];
     session.on("status", ({ status }) => statuses.push(status));
-    const warnings: string[] = [];
+    const warnings: ElwoodWarningEvent["code"][] = [];
     session.on("warning", ({ code }) => warnings.push(code));
     // The launch shell can export a real key, which Codex's sign-in pages show unmasked.
     const screen = () => {
@@ -53,7 +60,7 @@ for (const cols of [undefined, 70, 40]) {
     const state = () =>
       `writes ${JSON.stringify(launch.writes)}, statuses ${statuses.join(" → ")}, screen:\n${screen()}`;
     const failWithState = (error: unknown): never => {
-      throw new Error(`${String(error)}; ${state()}`);
+      throw new Error(`${String(error)}; ${state()}`, { cause: error });
     };
     let settled = false;
     const queued = session.sendMessage(ONE).finally(() => {
@@ -71,7 +78,12 @@ for (const cols of [undefined, 70, 40]) {
     await session
       .answerDialog(request.id, back.id, { timeoutMs: answerWithinMs })
       .catch(failWithState);
-    assert.ok(isCodexAgentCommandCenter(session.terminal.snapshot()), state());
+    const center = session.terminal.snapshot();
+    assert.ok(isCodexAgentCommandCenter(center), state());
+    // Each width draws its own layout; the default is wide enough for the split view.
+    assert.ok(cols === undefined ? center.cols >= 100 : center.cols === cols, state());
+    assert.match(center.lines[0] ?? "", title, state());
+    assert.equal(center.lines[0]?.includes("│"), split, state());
     const answeredAt = launch.writes.length;
     await new Promise((resolve) => setTimeout(resolve, heldForMs));
     assert.ok(warnings.includes("initial_ready_backstop"), `the backstop never fell: ${state()}`);

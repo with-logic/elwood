@@ -36,7 +36,7 @@ test("C-TRUST-01 a Codex whose screen trails its trust answer never receives the
   // A launch that never shows the gate stays ready unanswered; it skips once the wait ends.
   const reached = await waitFor(
     () =>
-      (launch.autotrustAnswerWritten && live.status === "ready") ||
+      (launch.trustOptionOneWritten && live.status === "ready") ||
       live.status === "exited" ||
       undefined,
     "the launch reaches ready after its answer write",

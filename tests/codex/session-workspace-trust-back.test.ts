@@ -8,7 +8,7 @@ import { afterEach, assert, expect, test } from "vitest";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { resetFakes } from "./helpers.ts";
-import { menu, setupWorkspaceAnswer, watch } from "./workspace-trust-answer-helpers.ts";
+import { menu, setupWorkspaceAnswer, watchSettlement } from "./workspace-trust-answer-helpers.ts";
 
 afterEach(resetFakes);
 
@@ -39,9 +39,9 @@ test.each(
     );
     const [request] = await session.listDialogs();
     assert.isDefined(request);
-    const queued = watch(session.sendMessage("queued before Back"));
+    const queued = watchSettlement(session.sendMessage("queued before Back"));
     const answer = session.answerDialog(request.id, request.choices[1]!.id);
-    const completed = watch(answer);
+    const completed = watchSettlement(answer);
     await expect.poll(() => pty.writes).toEqual(["\r"]);
     expect(completed.settled).toBe(false);
     await render(tty(center(session.terminal.snapshot().cols)));
