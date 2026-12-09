@@ -5,13 +5,21 @@
  * which no `unrecognized_startup` activity reports; without it only the denylist holds it.
  */
 import { expect, test, vi } from "vitest";
-import { signInScreenText } from "../../src/core/activity/startup.ts";
+import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { loginMethod, start } from "./backstop-harness.ts";
 
+/** A key that does not start with `sk-`, which the `sk-` rule leaves whole. */
+const key = "azk-elwood-fake-0123456789abcdef";
+/** The capture's masked key replaced by `key`, and its dialog footer removed. */
 const apiKeyQuestion = capturedFrame("claude-2.1.339/startup/api-key-100")
   .trimEnd()
+  .replace("sk-ant-...KEFAKE-elwoodcapture", key)
   .replace("Enter to confirm · Esc to cancel", "");
+
+test("C-ATTN-06 the API key question shows the key it found", () => {
+  expect(apiKeyQuestion).toContain(key);
+});
 
 test.each([
   ["API key question without its dialog footer", apiKeyQuestion],
@@ -25,8 +33,8 @@ test.each([
       kind === "unrecognized_startup" ? [[label, text]] : [],
     ),
   ).toEqual([
-    ["initial_ready_deadline", signInScreenText],
-    ["initial_ready_backstop", signInScreenText],
+    ["initial_ready_deadline", redactedSignInScreenText],
+    ["initial_ready_backstop", redactedSignInScreenText],
   ]);
-  expect(JSON.stringify(activities)).not.toContain("KEFAKE");
+  expect(JSON.stringify(activities)).not.toContain(key);
 });

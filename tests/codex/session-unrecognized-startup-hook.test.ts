@@ -92,7 +92,8 @@ test("C-PTY-09 C-API-28 a readiness hook waits for the resize repaint", async ()
 
 test("C-PTY-09 the readiness backstop describes the frame after a resize settles", async () => {
   const { session, activities, warnings, paint } = await startSignInSession();
-  await paint(tty(signIn));
+  // A start that has shown a sign-in screen reports no screen at all (C-ATTN-06).
+  await paint(tty(notSignIn));
   await vi.advanceTimersByTimeAsync(59_900);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(100);

@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { signInScreenText } from "../../src/core/activity/startup.ts";
+import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
@@ -28,7 +28,7 @@ import { watchBackstop } from "./unrecognized-startup.ts";
 /** A key in no `sk-` shape, which only the sign-in screen rule keeps out of the reports. */
 const fakeKey = "azk-elwood-fake-0123456789abcdef";
 const readinessBackstopMs = 15_000;
-const keys = ["3", "\r", "\r"] as const;
+const keys = ["3", "\r"] as const;
 
 /** Sets `name` in this process's environment and returns the function that restores it. */
 function setEnv(name: string, value: string): () => void {
@@ -67,18 +67,16 @@ test("C-E2E-49 Codex's API key page is reported without the key it shows", {
         observed.activities.flatMap((event) =>
           event.kind === "unrecognized_startup" ? [event] : [],
         );
-      // Sign in another way, then its first choice: the OpenAI API key page.
-      await waitFor(() => screen().includes("Sign in with ChatGPT"), "the sign-in screen", 20_000);
+      // `waitFor` waits for a value other than `undefined`, so each wait returns `true` or that.
+      const shown = (text: string, label: string, timeoutMs: number) =>
+        waitFor(() => (screen().includes(text) ? true : undefined), label, timeoutMs);
+      // `3` opens Sign in another way, and Enter its first choice: the OpenAI API key page.
+      await shown("Sign in with ChatGPT", "the sign-in screen", 20_000);
       await active.sendKeys(keys[0]);
+      await shown("Use an OpenAI API key", "the sign-in choices", 5_000);
       await active.sendKeys(keys[1]);
-      await waitFor(() => screen().includes("Use an OpenAI API key"), "the sign-in choices", 5_000);
-      await active.sendKeys(keys[2]);
-      // Codex draws the page a moment before the line naming the key it found, and the key.
-      await waitFor(
-        () => screen().includes(fakeKey),
-        "the API key page showing the fake key",
-        5_000,
-      );
+      // The key is in the page's field from its first frame; Enter there would save it.
+      await shown(fakeKey, "the API key page showing the fake key", 5_000);
       assert.deepEqual(reports(), [], "the API key page was up before the readiness deadline");
 
       await backstopOnTime();
@@ -88,7 +86,10 @@ test("C-E2E-49 Codex's API key page is reported without the key it shows", {
         ["initial_ready_deadline", "initial_ready_backstop"],
       );
       for (const { text } of reports()) {
-        assert.ok(text === signInScreenText, "the report carries its fixed text, not the page");
+        assert.ok(
+          text === redactedSignInScreenText,
+          "the report carries its fixed text, not the page",
+        );
       }
       assert.ok(!JSON.stringify(observed.activities).includes(fakeKey), "no activity has the key");
       // Only the test's own keys reached the page: Elwood wrote nothing to it.

@@ -1,10 +1,13 @@
 /**
- * Codex's sign-in pages are reported without their text at the readiness deadline and at the
- * backstop: above all its API key page, which shows a key from `OPENAI_API_KEY` unmasked in
- * whatever format it has, which the `sk-` rule cannot know (PRD §5.4, C-ATTN-06, C-ATTN-11).
+ * Once a start has shown one of Codex's sign-in pages, its reports at the readiness deadline
+ * and at the backstop carry `[REDACTED: sign-in screen]`, not a screen: above all its API key
+ * page, which shows a key from `OPENAI_API_KEY` unmasked in whatever format it has, which the
+ * `sk-` rule cannot know. That holds after a resize Codex does not repaint, which can break
+ * the page's phrases while part of the key stays (PRD §5.4, C-ATTN-06, C-ATTN-11).
  */
 import { expect, test, vi } from "vitest";
-import { signInScreenText } from "../../src/core/activity/startup.ts";
+import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
+import type { ElwoodActivityEvent } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { notSignIn, signIn, start } from "./backstop-harness.ts";
@@ -16,11 +19,19 @@ const page = (name: string) => capturedFrame(`codex-0.174.0/startup/${name}`).tr
 const keyPage = page("api-key-page-detected-70").replace(/sk-\[REDACTED\] */, (field) =>
   key.padEnd(field.length),
 );
+const bothRedacted = [
+  ["initial_ready_deadline", redactedSignInScreenText],
+  ["initial_ready_backstop", redactedSignInScreenText],
+];
 
-const reported = (activities: readonly { kind: string; label: string; text?: string }[]) =>
+const reported = (activities: readonly ElwoodActivityEvent[]) =>
   activities.flatMap(({ kind, label, text }) =>
     kind === "unrecognized_startup" ? [[label, text]] : [],
   );
+
+test("C-ATTN-06 the text in place of a sign-in screen is the one the PRD publishes", () => {
+  expect(redactedSignInScreenText).toBe("[REDACTED: sign-in screen]");
+});
 
 test.each([
   ["API key page with a detected key", keyPage],
@@ -31,14 +42,34 @@ test.each([
   const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
   await paint(tty(screen));
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(reported(activities)).toEqual([
-    ["initial_ready_deadline", signInScreenText],
-    ["initial_ready_backstop", signInScreenText],
-  ]);
+  expect(reported(activities)).toEqual(bothRedacted);
   expect(JSON.stringify(activities)).not.toContain(key);
 });
 
-test("C-ATTN-06 C-ATTN-11 a screen that is not a sign-in screen is reported with its text", async () => {
+test.each([
+  24, 16,
+])("C-ATTN-06 the API key page narrowed to %i columns with no repaint is still reported without its text", async (cols) => {
+  const { session, activities, paint } = await start({ readinessBackstopMs: 20_000 });
+  await paint(tty(keyPage));
+  await vi.advanceTimersByTimeAsync(5_000);
+  // The terminal cuts `OpenAI's` mid-word, while part of the key stays on screen.
+  await session.resize({ cols, rows: 30 });
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(session.terminal.snapshot().text).toContain("azk-elwood");
+  expect(reported(activities)).toEqual(bothRedacted);
+  expect(JSON.stringify(activities)).not.toMatch(/azk-elwood|0123456789/);
+});
+
+test("C-ATTN-06 a screen after a sign-in screen is not reported either", async () => {
+  const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
+  await paint(tty(signIn));
+  await vi.advanceTimersByTimeAsync(2_000);
+  await paint(tty(notSignIn));
+  await vi.advanceTimersByTimeAsync(18_000);
+  expect(reported(activities)).toEqual(bothRedacted);
+});
+
+test("C-ATTN-06 C-ATTN-11 a start that shows no sign-in screen is reported with its text", async () => {
   const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
   await paint(tty(notSignIn));
   await vi.advanceTimersByTimeAsync(20_000);

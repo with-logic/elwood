@@ -1001,11 +1001,10 @@ carries the screen as drawn.
 
 Codex 0.175.0 (C-E2E-49, 2026-12-09), launched through a private, empty `ZDOTDIR` so
 that no startup file could export a real key, with a fake 32-character key that does not
-start with `sk-` in the host's environment: `3`, Enter and Enter lead from the sign-in
-screen to the API key page. Codex draws the page, `Press enter to save` included, a
-moment before the `Detected OPENAI_API_KEY environment variable.` line and the
-prefilled key, which were both on screen 500 ms later. At 189 columns the field showed
-the whole key unmasked.
+start with `sk-` in the host's environment: `3` alone opens `Sign in another way`, and
+Enter there opens the API key page, whose first frame already shows the `Detected
+OPENAI_API_KEY environment variable.` line and the key in its field. A second Enter saves
+the key and leaves the page. At 189 columns the field showed the whole key unmasked.
 
 ## Login-shell `CODEX_HOME` (2026-10-25)
 

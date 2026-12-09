@@ -1,9 +1,10 @@
 /**
  * A Codex startup screen Elwood does not recognize blocks the session from the readiness
- * deadline, with its screen text, until a verified composer (PRD §5.4, C-ATTN-11).
+ * deadline, reported with its screen text, or with `[REDACTED: sign-in screen]` once the start
+ * has shown a sign-in screen, until a verified composer (PRD §5.4, C-ATTN-06, C-ATTN-11).
  */
 import { expect, test, vi } from "vitest";
-import { signInScreenText } from "../../src/core/activity/startup.ts";
+import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
@@ -41,7 +42,7 @@ test("C-ATTN-11 Codex's sign-in screen blocks at the readiness deadline until a 
     kind: "unrecognized_startup",
     label: "initial_ready_deadline",
     // A sign-in screen can show a credential in any format, so its text is never sent.
-    text: signInScreenText,
+    text: redactedSignInScreenText,
   });
   // Raw caller input answers the screen; nothing else is written to it.
   await session.sendKeys("3");

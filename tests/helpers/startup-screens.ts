@@ -7,7 +7,6 @@
 export const noStartupScreens = {
   nativeStartupScreen: () => false,
   matchesStartupDenylist: () => false,
-  signInScreen: () => false,
   completed: () => true,
   report: () => undefined,
   ownStartupHold: () => false,

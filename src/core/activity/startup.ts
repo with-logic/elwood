@@ -3,8 +3,11 @@ import type { InitialReadyBackstopWarning } from "../warnings/lifecycle.ts";
 import type { ElwoodAgentKind } from "./index.ts";
 
 const maxStartupScreenCodeUnits = 8_192;
-/** The text reported for an agent's sign-in screen, which can show a credential in any format. */
-export const signInScreenText = "[REDACTED: sign-in screen]";
+/**
+ * What a report carries in place of the screen once a start has shown one of the agent's
+ * sign-in screens, which can show a credential in any format (C-ATTN-06).
+ */
+export const redactedSignInScreenText = "[REDACTED: sign-in screen]";
 /**
  * A whole `sk-` key-shaped token has at least this many characters after `sk-`, so a short
  * token such as `sk-short` passes, while a key the agent masked with dots
@@ -72,8 +75,8 @@ export type UnrecognizedStartupActivity = {
    * The screen, trailing whitespace removed and limited to its last 8,192 UTF-16 units.
    * Only `sk-` API-key-shaped tokens are redacted, including a key wrapped across rows,
    * whose continuing runs are redacted even when they are words. Account details and
-   * other credentials the agent showed can remain, except on a sign-in screen, which is
-   * reported as `signInScreenText` (C-ATTN-06).
+   * other credentials the agent showed can remain. Once the start has shown one of the
+   * agent's sign-in screens, the text is `[REDACTED: sign-in screen]` instead (C-ATTN-06).
    */
   readonly text: string;
 };
