@@ -2682,6 +2682,27 @@ The receipt followed in the same millisecond each time. That leaves the 15 s rec
 more than ten times the slowest delay observed. Caller input with `sendKeys` before a later
 send left that send untracked on both CLIs, as specified.
 
+### Codex's first hooks come seconds after a send at the backstop (0.174.0, 2026-12-08)
+
+With the configured-composer evidence hidden and a 15 s backstop (the C-E2E-42 setup), the
+release sent a queued `sendMessage` at the backstop on both CLIs. Claude 2.1.340's
+`UserPromptSubmit` arrived 65 ms after the send resolved. Codex 0.174.0 fires its first
+hooks lazily, with its first prompt, so its `SessionStart` and `UserPromptSubmit` arrived
+together 5.15 s after the send resolved. Its rollout's user record and `item_completed`
+came 179 ms after that hook. On a new session Elwood learns the rollout's path from that
+hook, so the log was no evidence independent of it. Both screens drew a turn start, which
+is no evidence either: Codex 0.153.3 drew a startup spinner after swallowing a paste
+(see "Codex 0.153.3 can still swallow the deadline-released first paste under load").
+So `backstop_input_unconfirmed` reads only the hooks, and its 30 s bound is about six
+times Codex's delay. One run each, at load 2 (C-API-77, C-E2E-42, C-E2E-45,
+`tests/e2e/backstop-release-*.e2e.ts`).
+
+With a model each CLI rejects, a message with outer whitespace and a CRLF break sent at
+the backstop drew a `UserPromptSubmit` whose prompt was not the pasted text, and no
+`Stop` within 35 s of it, on both Claude 2.1.340 and Codex 0.174.0. So the echo has to be
+compared the way each adapter's turn reader compares it: an exact match warned falsely on
+both (C-E2E-46, one run each, 2026-12-08).
+
 ## Hook bridge request FIN and delayed decisions
 
 The generated bridge child calls `client.end(request)` after connecting. That FIN

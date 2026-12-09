@@ -1,4 +1,12 @@
-/** Normalize authenticated Codex UPS and Stop identity for collection (PRD §5.8). */
+/**
+ * Read Codex turn identity and compare native submit hooks with the pasted prompt
+ * (PRD §5.3, §5.8, C-API-77).
+ */
+import {
+  createAcceptanceSignal,
+  registerAcceptanceSignal,
+} from "../core/simple/acceptance-signal.ts";
+import { registerNativeTurnReader } from "../core/simple/submission-context.ts";
 import type { NativeTurnReader } from "../core/simple/turn-identity.ts";
 import type { TurnBoundaryHook } from "../core/simple/turn-types.ts";
 import type { CodexHookEventFor } from "./hooks/index.ts";
@@ -15,13 +23,20 @@ function turnId(event: TurnBoundaryHook): string | undefined {
     : undefined;
 }
 
+/** Codex echoes the pasted text after trimming and normalizing line breaks. */
+const codexAcceptanceSignal = createAcceptanceSignal(normalizeCodexPastedPayload);
+
 export const codexTurnIdentity: NativeTurnReader = {
   prepareAcceptance: (payload) => {
     // Payload is already sanitized by the physical paste writer: normalize once per owner.
-    const submitted = normalizeCodexPastedPayload(payload);
+    const submitted = codexAcceptanceSignal.pastedText(payload);
     return (event) =>
-      event.hook_event_name === "UserPromptSubmit" && event.prompt === submitted
-        ? turnId(event)
-        : undefined;
+      codexAcceptanceSignal.submittedText(event) === submitted ? turnId(event) : undefined;
   },
 };
+
+/** A live Codex session's turn identity and paste echo, keyed on the session. */
+export function registerCodexTurnReaders(session: object): void {
+  registerNativeTurnReader(session, codexTurnIdentity);
+  registerAcceptanceSignal(session, codexAcceptanceSignal);
+}

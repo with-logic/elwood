@@ -4,13 +4,16 @@ import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
+import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { type IdleSource, registerNativeIdle } from "../../core/simple/native-idle.ts";
 import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
+import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
+import { watchBackstopInput } from "./backstop-input.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { notRunningError } from "./not-running.ts";
-import { PasteRecoveryRevocation } from "./paste-recovery.ts";
+import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
@@ -72,6 +75,8 @@ export function bindSessionControl(
   events: SessionStatusEmitter,
   options: {
     readonly agent: ElwoodAgentKind;
+    readonly releaseOwnsFrame: () => boolean;
+    readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
     readonly blocked: () => boolean;
@@ -84,13 +89,17 @@ export function bindSessionControl(
   const prompts = options.resumed
     ? undefined
     : new PromptSubmissions(input.caller, closing, options.promptNormalizer);
-  const guard = new PasteRecoveryRevocation(events, closing).createGuard(
+  const submissions = new PasteSubmissionTracker(events, closing);
+  const guard = submissions.createGuard(
     input.caller,
     options.composer,
     options.blocked,
     session.stopCompletion.prepareRenderedReset,
   );
-  const pasteGuard = prompts?.guard(guard) ?? guard;
+  const pasteGuard = watchBackstopInput(prompts?.guard(guard) ?? guard, session, events, {
+    ...options,
+    submissionOrder: submissions,
+  });
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
   const controlQueue = new ControlQueue(
@@ -102,6 +111,7 @@ export function bindSessionControl(
     input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared),
     native.admit,
   );
+  registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard, promptSubmissions: prompts };
 }
 
