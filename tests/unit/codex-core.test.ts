@@ -54,15 +54,23 @@ describe("Codex core helpers", () => {
       command.indexOf("model_reasoning_effort"),
     );
     expect(command.lastIndexOf("features.hooks=true")).toBeGreaterThan(command.indexOf("model="));
-    expect(command.lastIndexOf("hookTrust")).toBeGreaterThan(command.indexOf("model="));
-    expect(command.lastIndexOf("hookTrust")).toBeGreaterThan(
-      command.indexOf("features.hooks=true"),
-    );
     expect(command).toContain("resume");
     expect(command).toContain("command=\"'");
-    expect(
-      buildCodexShellCommand(record, bridgeScriptPath, { cwd }, { supportsHookTrustBypass: false }),
-    ).not.toContain("--dangerously-bypass-hook-trust");
+  });
+
+  test("C-CODEX-06 uses the advertised hook-trust flag or the legacy override", () => {
+    const cwd = tempDirForUnit();
+    const record = createSessionRecord({ cwd, id: "s1", adapter: "codex" });
+    const launch = (supportsHookTrustBypass: boolean) =>
+      buildCodexShellCommand(record, `${cwd}/bridge.mjs`, { cwd }, { supportsHookTrustBypass });
+
+    const modern = launch(true);
+    expect(modern).toContain("--dangerously-bypass-hook-trust");
+    expect(modern).not.toContain("hookTrust");
+
+    const legacy = launch(false);
+    expect(legacy).not.toContain("--dangerously-bypass-hook-trust");
+    expect(legacy).toMatch(/-c 'features\.hooks=true' -c 'hookTrust="trust-all"'$/);
   });
 
   test("§7A the CLI-side hook timeout carries 5 s of slack past Elwood's fail-open deadline", () => {

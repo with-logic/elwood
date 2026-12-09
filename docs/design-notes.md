@@ -17,8 +17,8 @@ about, plus what Elwood does and does not persist.
   `claude --help` documents comma or space-separated lists.
 - **Claude settings.** Session-scoped settings are passed with `--settings`.
   Elwood does not mutate `.claude/settings.local.json`.
-- **Codex hook enablement.** Elwood reserves `features.hooks=true` and
-  `hookTrust="trust-all"` because the library is not useful unless hooks run.
+- **Codex hook enablement.** Elwood sets `features.hooks=true` and trusts hooks with
+  the advertised bypass flag or the legacy `hookTrust="trust-all"` override.
 - **Workspace trust.** `autotrust` is an explicit opt-in because answering
   Claude or Codex workspace trust prompts changes the security posture of the
   launched agent. The gate is independent of Claude's permission mode.
