@@ -10,15 +10,15 @@ import { tty } from "../fixtures/trust-composer.ts";
 import { paste, start, unknown } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 
-/** A session whose backstop released a `sendPrompt` onto a screen Elwood does not recognize. */
-async function released() {
+/** A session whose backstop released a `sendPrompt` of `text` onto a screen it does not know. */
+async function released(text = "hello") {
   const started = await start();
-  const sent = started.session.sendPrompt("hello");
+  const sent = started.session.sendPrompt(text);
   await started.paint(tty(unknown));
   await vi.advanceTimersByTimeAsync(21_100);
   await sent;
   // The release sent the paste and its Enter.
-  if (started.writes().join("") !== `${paste("hello")}\r`)
+  if (started.writes().join("") !== `${paste(text)}\r`)
     throw new Error("The backstop's release did not send the message.");
   const { cwd, elwoodSessionId } = started.session;
   const hook = (event: CodexHookEventFor<"UserPromptSubmit"> | CodexHookEventFor<"Stop">) =>
@@ -39,7 +39,7 @@ test("C-API-77 Codex input the backstop sent that no hook confirms warns once, 3
       agent: "codex",
       code: "backstop_input_unconfirmed",
       message:
-        "Elwood sent input at the readiness backstop, but neither Codex's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Codex may not have received it.",
+        "Elwood sent input at the readiness backstop, but neither Codex's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Codex may not have received it. Elwood does not resend it: check the screen, and send it again if it was lost.",
     }),
   ]);
 });
@@ -53,6 +53,21 @@ test("C-API-77 Codex's UserPromptSubmit echoing input the backstop sent confirms
     model: "gpt-5.3-codex",
     turn_id: "turn-1",
     prompt: "hello",
+  });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(unconfirmed()).toEqual([]);
+});
+
+test("C-API-77 Codex's trimmed, LF echo alone confirms a padded CRLF message the backstop sent", async () => {
+  // A rejected turn fires no Stop: only the echo, compared as §5.8 does, can confirm it.
+  const { cwd, hook, unconfirmed } = await released("  line one\r\nline two\n");
+  await hook({
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-1",
+    cwd,
+    model: "gpt-5.3-codex",
+    turn_id: "turn-1",
+    prompt: "line one\nline two",
   });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(unconfirmed()).toEqual([]);

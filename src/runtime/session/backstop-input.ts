@@ -1,59 +1,77 @@
 /**
  * A bracketed paste the initial-readiness backstop's release sends goes to a screen Elwood did
- * not recognize, so only the agent's own hooks confirm it: a `UserPromptSubmit` echoing it, or a
- * `Stop`, after its first Enter. The screen does not, nor does the session log, whose path a new
- * session learns from a hook. With neither within 30 seconds of that Enter, one content-free
- * `backstop_input_unconfirmed` warning for that paste (PRD §5.3, §5.7, C-API-77).
+ * not recognize, so only the agent's own hooks confirm it, after its first Enter: a
+ * `UserPromptSubmit` echoing it, or a `Stop` before any other submission's `UserPromptSubmit`.
+ * The screen does not, nor does the session log, whose path a new session learns from a hook.
+ * With neither within 30 seconds of that Enter, one content-free `backstop_input_unconfirmed`
+ * warning for that paste (PRD §5.3, §5.7, C-API-77).
  */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
 import type { PasteGuard } from "../../core/input/index.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
-import type { ElwoodWarningEvent } from "../../core/types.ts";
+import { hasSynthesizedPrompt } from "../../core/simple/synthesized-prompt.ts";
+import type { TurnBoundaryHook } from "../../core/simple/turn-types.ts";
+import type { ElwoodWarningEvent, Unsubscribe } from "../../core/types.ts";
 import {
   backstopInputConfirmMs,
   backstopInputUnconfirmedWarning,
 } from "../../core/warnings/backstop-input.ts";
 import { backstopInputDroppedForTests } from "./backstop-input-seam.ts";
-import type { SessionStatusEmitter } from "./status-wiring.ts";
 
-/** What the watch reads from its session, which is also the key its acceptance reader has. */
+/**
+ * The live session itself, not a stand-in: its adapter's paste-echo reader is registered on
+ * this object (`acceptanceSignalForSession`), and any other object gets the exact-match default.
+ */
 export type BackstopInputSession = {
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
-  readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
+};
+
+/** The session's hook stream, which is all the watch reads of its events. */
+export type BackstopInputHooks = {
+  on(event: "hook", handler: (event: TurnBoundaryHook) => void): Unsubscribe;
 };
 
 export type BackstopInputOptions = {
   readonly agent: ElwoodAgentKind;
   /** From the backstop's release until the CLI shows work or its configured composer. */
   readonly releaseOwnsFrame: () => boolean;
+  readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
 };
 
 const dropWrite = () => undefined;
 
-/** Watch one released paste from just before its first Enter until a hook confirms it. */
-function confirmReleasedPaste(
+/** From one released paste's first Enter: warn unless a hook confirms it in time. */
+function warnUnlessConfirmed(
   payload: string,
   session: BackstopInputSession,
-  events: Pick<SessionStatusEmitter, "on">,
-  agent: ElwoodAgentKind,
+  hooks: BackstopInputHooks,
+  options: BackstopInputOptions,
 ): void {
   const closing = session.closing.signal;
   if (closing.aborted) return;
-  const accepts = acceptanceSignalForSession(session);
+  // Read at the Enter, not when the guard is built: the guard is built in the session's base
+  // constructor, before the adapter registers its reader on the session.
+  const echoes = acceptanceSignalForSession(session);
+  // After another submission's prompt, a Stop can be that turn's rather than this paste's.
+  let otherSubmission = false;
   const end = () => {
     clearTimeout(timer);
     stopHooks();
     closing.removeEventListener("abort", end);
   };
-  const stopHooks = events.on("hook", (hook) => {
-    if (accepts(hook, payload)) end();
+  const stopHooks = hooks.on("hook", (hook) => {
+    const name = hook.hook_event_name;
+    if (name === "Stop" ? !otherSubmission : echoes(hook, payload)) end();
+    else if (name === "UserPromptSubmit" && !hasSynthesizedPrompt(hook)) otherSubmission = true;
   });
   const timer = setTimeout(() => {
     end();
     runContained(() =>
-      session.emitWarnings([backstopInputUnconfirmedWarning(session.elwoodSessionId, agent)]),
+      options.emitWarnings([
+        backstopInputUnconfirmedWarning(session.elwoodSessionId, options.agent),
+      ]),
     );
   }, backstopInputConfirmMs);
   timer.unref();
@@ -68,23 +86,23 @@ function confirmReleasedPaste(
 export function watchBackstopInput(
   guard: PasteGuard,
   session: BackstopInputSession,
-  events: Pick<SessionStatusEmitter, "on">,
+  hooks: BackstopInputHooks,
   options: BackstopInputOptions,
 ): PasteGuard {
   // The last paste written while the release owned the screen, until its first Enter.
-  let released: string | undefined;
+  let releasedPaste: string | undefined;
   return {
     ...guard,
     observePaste: (payload, empty) => {
       const observe = guard.observePaste?.(payload, empty);
-      released = options.releaseOwnsFrame() ? payload : undefined;
-      if (released === undefined || !backstopInputDroppedForTests()) return observe;
+      releasedPaste = options.releaseOwnsFrame() ? payload : undefined;
+      if (releasedPaste === undefined || !backstopInputDroppedForTests()) return observe;
       return (data) => observe?.(data, dropWrite);
     },
     beforeEnter: () => {
       guard.beforeEnter?.();
-      if (released !== undefined) confirmReleasedPaste(released, session, events, options.agent);
-      released = undefined;
+      if (releasedPaste !== undefined) warnUnlessConfirmed(releasedPaste, session, hooks, options);
+      releasedPaste = undefined;
     },
   };
 }

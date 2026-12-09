@@ -11,15 +11,15 @@ import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { paste, start, unknown } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 
-/** A session whose backstop released "hello" onto a screen Elwood does not recognize. */
-async function released() {
+/** A session whose backstop released `text` onto a screen Elwood does not recognize. */
+async function released(text = "hello") {
   const started = await start();
-  const sent = started.session.sendMessage("hello");
+  const sent = started.session.sendMessage(text);
   await started.paint(unknown);
   await vi.advanceTimersByTimeAsync(16_000);
   await sent;
   // The release sent the paste and its Enter.
-  if (started.writes().join("") !== `${paste("hello")}\r`)
+  if (started.writes().join("") !== `${paste(text)}\r`)
     throw new Error("The backstop's release did not send the message.");
   const { cwd, elwoodSessionId } = started.session;
   const prompt = (text: string) =>
@@ -48,7 +48,7 @@ test("C-API-77 Claude input the backstop sent that no hook confirms warns once, 
       code: "backstop_input_unconfirmed",
       severity: "warning",
       message:
-        "Elwood sent input at the readiness backstop, but neither Claude's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Claude may not have received it.",
+        "Elwood sent input at the readiness backstop, but neither Claude's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Claude may not have received it. Elwood does not resend it: check the screen, and send it again if it was lost.",
       raw: "backstop_input_unconfirmed",
     },
   ]);
@@ -60,6 +60,14 @@ test("C-API-77 Claude input the backstop sent that no hook confirms warns once, 
 test("C-API-77 Claude's UserPromptSubmit echoing input the backstop sent confirms it", async () => {
   const { prompt, unconfirmed } = await released();
   await prompt("hello");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(unconfirmed()).toEqual([]);
+});
+
+test("C-API-77 Claude's echo of a tabbed, CRLF message the backstop sent confirms it, as §5.8 compares them", async () => {
+  // Claude's composer writes a tab as four spaces and CRLF as LF; the exact text would not match.
+  const { prompt, unconfirmed } = await released("tab\there\r\nsecond");
+  await prompt("tab    here\nsecond");
   await vi.advanceTimersByTimeAsync(60_000);
   expect(unconfirmed()).toEqual([]);
 });

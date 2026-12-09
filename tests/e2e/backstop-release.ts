@@ -26,7 +26,7 @@ export const releaseBackstopMs = 15_000;
 const releaseWithinMs = 10_000;
 const turnMs = 90_000;
 /** ONE's hook follows its Enter, so this long after the hook its confirmation bound has passed. */
-const confirmedAfterHookMs = backstopInputConfirmMs + 5_000;
+const noWarningAfterHookMs = backstopInputConfirmMs + 5_000;
 const ONE = "Reply exactly: ONE. Do not use tools.";
 const TWO = "Reply exactly: TWO. Do not use tools.";
 
@@ -99,6 +99,6 @@ export async function proveBackstopRelease(
     turns.prompts.map(({ prompt }) => prompt),
     [ONE, TWO],
   );
-  await delay(Math.max(0, first.at + confirmedAfterHookMs - performance.now()));
+  await delay(Math.max(0, first.at + noWarningAfterHookMs - performance.now()));
   assert.equal(unconfirmed, 0, "a send the hooks confirmed was reported unconfirmed");
 }

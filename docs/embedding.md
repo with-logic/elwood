@@ -246,8 +246,8 @@ answers trust prompts it can read automatically. Any other screen Elwood does no
 recognize receives it, Claude's first-launch `Security notes:` included.
 
 Text sent this way went to a screen Elwood did not recognize, so Elwood waits for the
-CLI's own confirmation: a `UserPromptSubmit` hook carrying the text, or a `Stop`. If
-neither comes within 30 seconds of the Enter, the `backstop_input_unconfirmed` warning
+CLI's own confirmation: a `UserPromptSubmit` hook carrying the text, or the `Stop` of
+its turn. If neither comes within 30 seconds of the Enter, the `backstop_input_unconfirmed` warning
 says the CLI may not have received it. Elwood does not resend it and the status does not
 change, so look at the screen and send again if the text was lost (C-API-77).
 

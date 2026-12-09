@@ -8,6 +8,7 @@ import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { type IdleSource, registerNativeIdle } from "../../core/simple/native-idle.ts";
 import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
+import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
 import { watchBackstopInput } from "./backstop-input.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
@@ -75,6 +76,7 @@ export function bindSessionControl(
   options: {
     readonly agent: ElwoodAgentKind;
     readonly releaseOwnsFrame: () => boolean;
+    readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
     readonly blocked: () => boolean;

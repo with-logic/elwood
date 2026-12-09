@@ -1,16 +1,20 @@
 /**
  * The backstop's release owns the screen from the release until the CLI shows work or its
  * configured composer, and a paste written then is watched from its first Enter: a hook that
- * echoes it or a Stop confirms it; with neither within 30 seconds the session warns once. A hook
- * before the Enter, a paste written outside the release, and a closed session warn about
- * nothing. The C-E2E-45 seam drops only released writes (PRD §5.3, §5.7, C-API-77). The
- * release harness runs every test on fake timers.
+ * echoes it, or a Stop before any other submission's prompt, confirms it; with neither within 30
+ * seconds the session warns once. A hook before the Enter, a paste written outside the release,
+ * and a closed session warn about nothing. The C-E2E-45 seam drops only released writes (PRD
+ * §5.3, §5.7, C-API-77). The release harness runs every test on fake timers.
  */
 import { afterEach, expect, test, vi } from "vitest";
 import type { PasteGuard } from "../../src/core/input/index.ts";
+import { markSynthesizedPrompt } from "../../src/core/simple/synthesized-prompt.ts";
 import type { TurnBoundaryHook } from "../../src/core/simple/turn-types.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
-import { watchBackstopInput } from "../../src/runtime/session/backstop-input.ts";
+import {
+  type BackstopInputHooks,
+  watchBackstopInput,
+} from "../../src/runtime/session/backstop-input.ts";
 import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { fallen, idle, screen, unarmedRelease } from "./backstop-release-harness.ts";
@@ -27,30 +31,39 @@ const stop: TurnBoundaryHook = { hook_event_name: "Stop" };
 
 /** A guard over `inner` whose release ownership is `owns`, and what it reports and dispatches. */
 function watched(inner: Partial<PasteGuard> = {}, owns = true) {
-  const hooks = new Set<(hook: TurnBoundaryHook) => void>();
+  const handlers = new Set<(hook: TurnBoundaryHook) => void>();
+  const hooks = {
+    on: (_event, handler) => {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+  } satisfies BackstopInputHooks;
   const emitWarnings = vi.fn();
-  const session = { elwoodSessionId: "s-1", closing: new AbortController(), emitWarnings };
+  const session = { elwoodSessionId: "s-1", closing: new AbortController() };
   const guard = watchBackstopInput(
     { snapshot: () => "", staged: () => false, ...inner },
     session,
+    hooks,
     {
-      on: (_event: "hook", handler: (hook: TurnBoundaryHook) => void) => {
-        hooks.add(handler);
-        return () => hooks.delete(handler);
-      },
-    } as never,
-    { agent: "codex", releaseOwnsFrame: () => owns },
+      agent: "codex",
+      releaseOwnsFrame: () => owns,
+      emitWarnings,
+    },
   );
   const dispatch = vi.fn();
-  /** Write "hello" through the guard: its paste, then its first Enter. */
-  const send = async () => {
+  /** Write "hello" through the guard: its paste, then, separately, its first Enter. */
+  const paste = async () => {
     await guard.observePaste?.("hello", undefined)?.("paste", dispatch);
-    guard.beforeEnter?.();
+  };
+  const enter = () => guard.beforeEnter?.();
+  const send = async () => {
+    await paste();
+    enter();
   };
   const hook = (event: TurnBoundaryHook) => {
-    for (const handler of hooks) handler(event);
+    for (const handler of handlers) handler(event);
   };
-  return { guard, session, send, hook, hooks, dispatch, emitWarnings };
+  return { guard, session, paste, enter, send, hook, handlers, dispatch, emitWarnings };
 }
 
 test("C-API-77 the release owns the screen from its release until the CLI shows work", () => {
@@ -75,11 +88,13 @@ test("C-API-77 the release owns no screen after its configured composer, or a re
 });
 
 test("C-API-77 a released paste with no confirming hook warns once, 30 seconds after its Enter", async () => {
-  const { send, hook, hooks, emitWarnings } = watched();
-  // A Stop before the Enter belongs to an earlier turn, and a prompt that is not the paste is
-  // another submission: neither confirms it.
+  const { paste, enter, hook, handlers, emitWarnings } = watched();
+  await paste();
+  // Between the paste and its Enter, a Stop belongs to an earlier turn and the echo cannot be
+  // this submission's yet; after the Enter, a prompt that is not the paste is another one.
   hook(stop);
-  await send();
+  hook(prompt("hello"));
+  enter();
   hook(prompt("something else"));
   vi.advanceTimersByTime(29_999);
   expect(emitWarnings).not.toHaveBeenCalled();
@@ -94,25 +109,43 @@ test("C-API-77 a released paste with no confirming hook warns once, 30 seconds a
           code: "backstop_input_unconfirmed",
           severity: "warning",
           message:
-            "Elwood sent input at the readiness backstop, but neither Codex's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Codex may not have received it.",
+            "Elwood sent input at the readiness backstop, but neither Codex's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Codex may not have received it. Elwood does not resend it: check the screen, and send it again if it was lost.",
           raw: "backstop_input_unconfirmed",
         },
       ],
     ],
   ]);
-  expect(hooks.size).toBe(0);
+  expect(handlers.size).toBe(0);
 });
 
 test.each([
-  ["a prompt that echoes it", prompt("hello")],
-  ["a Stop", stop],
+  ["a prompt that echoes it", [prompt("hello")]],
+  ["a Stop", [stop]],
+  ["a Stop after a synthesized prompt", [markedPrompt(), stop]],
 ])("C-API-77 %s after its Enter confirms a released paste", async (_, confirming) => {
-  const { send, hook, hooks, emitWarnings } = watched();
+  const { send, hook, handlers, emitWarnings } = watched();
   await send();
-  hook(confirming);
-  expect(hooks.size).toBe(0);
+  for (const event of confirming) hook(event);
+  expect(handlers.size).toBe(0);
   vi.advanceTimersByTime(60_000);
   expect(emitWarnings).not.toHaveBeenCalled();
+});
+
+/** A prompt Elwood synthesized for a hook that carried none: no submission of its own. */
+function markedPrompt(): TurnBoundaryHook {
+  const event = prompt("");
+  markSynthesizedPrompt(event);
+  return event;
+}
+
+test("C-API-77 a Stop after another submission's prompt does not confirm a released paste", async () => {
+  const { send, hook, handlers, emitWarnings } = watched();
+  await send();
+  hook(prompt("a later prompt"));
+  hook(stop);
+  expect(handlers.size).toBe(1);
+  vi.advanceTimersByTime(30_000);
+  expect(emitWarnings).toHaveBeenCalledOnce();
 });
 
 test("C-API-77 a paste the release does not own, or one in a closed session, is not watched", async () => {
@@ -129,9 +162,9 @@ test("C-API-77 a paste the release does not own, or one in a closed session, is 
   const closing = watched();
   await closing.send();
   closing.session.closing.abort();
-  expect(closing.hooks.size).toBe(0);
+  expect(closing.handlers.size).toBe(0);
   vi.advanceTimersByTime(60_000);
-  expect(outside.hooks.size + closed.hooks.size).toBe(0);
+  expect(outside.handlers.size + closed.handlers.size).toBe(0);
   for (const { emitWarnings } of [outside, closed, closing])
     expect(emitWarnings).not.toHaveBeenCalled();
 });

@@ -71,6 +71,7 @@ export abstract class SessionLifecycle {
     const controls = bindSessionControl(this, input, statusEvents, {
       agent,
       releaseOwnsFrame: () => this.initialReadinessHold?.releaseOwnsFrame() === true,
+      emitWarnings: (warnings) => this.emitWarnings(warnings),
       resumed: record[agent].resumeId !== undefined,
       promptNormalizer: this.promptNormalizer(),
       composer: () => this.recoveryComposer,
@@ -176,7 +177,7 @@ export abstract class SessionLifecycle {
   protected abstract readonly recoveryComposer: RecoveryComposer;
   protected abstract queuedInputBlocked(): boolean;
   protected abstract stopRuntime(): Promise<void>;
-  abstract emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
+  protected abstract emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   protected replayFor(event: string, handler: (event: never) => unknown): void {
     this.terminalReplay.replayFor(event, handler);
   }

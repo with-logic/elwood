@@ -13,11 +13,11 @@ back each entry are listed in `prd/14-conformance.md`.
 ## [Unreleased]
 
 - Input that the readiness backstop's release sends to a screen Elwood did not recognize is
-  now checked against the CLI's own hooks. If neither a `UserPromptSubmit` carrying it nor a
-  `Stop` follows within 30 seconds of its Enter, the session emits one content-free
-  `backstop_input_unconfirmed` warning, so a host learns the message may have been lost
-  instead of seeing a session that just stays `running`. Elwood does not resend it (PRD
-  §5.3, §5.7, C-API-77, C-E2E-45).
+  now checked against the CLI's own hooks. If neither a `UserPromptSubmit` carrying it, as
+  that CLI rewrites it, nor its turn's `Stop` follows within 30 seconds of its Enter, the
+  session emits one content-free `backstop_input_unconfirmed` warning, so a host learns the
+  message may have been lost instead of seeing a session that just stays `running`. Elwood
+  does not resend it (PRD §5.3, §5.7, C-API-77, C-E2E-45, C-E2E-46).
 - A `status` listener, or an `activity` listener reacting to a status change, and the
   timers and Promise chains it starts, can now send to the session after a `Stop` that made
   it `ready`. Earlier releases ran those listeners inside the finalized Stop's input

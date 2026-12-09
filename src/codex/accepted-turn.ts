@@ -1,4 +1,12 @@
-/** Normalize authenticated Codex UPS and Stop identity for collection (PRD §5.8). */
+/**
+ * Normalize authenticated Codex UPS and Stop identity for collection, and the paste echo its
+ * `UserPromptSubmit` carries (PRD §5.3, §5.8, C-API-77).
+ */
+import {
+  createAcceptanceSignal,
+  registerAcceptanceSignal,
+} from "../core/simple/acceptance-signal.ts";
+import { registerNativeTurnReader } from "../core/simple/submission-context.ts";
 import type { NativeTurnReader } from "../core/simple/turn-identity.ts";
 import type { TurnBoundaryHook } from "../core/simple/turn-types.ts";
 import type { CodexHookEventFor } from "./hooks/index.ts";
@@ -25,3 +33,14 @@ export const codexTurnIdentity: NativeTurnReader = {
         : undefined;
   },
 };
+
+/** Codex's `UserPromptSubmit` echoes a paste trimmed and with LF line breaks. */
+export const codexAcceptanceSignal = createAcceptanceSignal(
+  (nativePrompt, payload) => nativePrompt === normalizeCodexPastedPayload(payload),
+);
+
+/** A live Codex session's turn identity and paste echo, keyed on the session. */
+export function registerCodexTurnReaders(session: object): void {
+  registerNativeTurnReader(session, codexTurnIdentity);
+  registerAcceptanceSignal(session, codexAcceptanceSignal);
+}
