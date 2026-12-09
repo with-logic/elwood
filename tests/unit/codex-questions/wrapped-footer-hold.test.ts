@@ -1,6 +1,6 @@
 /** A wrapped footer releases the question hold at the frame's own width (C-CODEX-26, C-API-56). */
 import { expect, test } from "vitest";
-import { codexFooterCaptures170 } from "../../fixtures/codex-footer-captures-170.ts";
+import { codexFooterCaptures170 } from "../../fixtures/codex-footer-captures/0.170.ts";
 import { harness } from "./adapter-helpers.ts";
 import { captured, frame } from "./helpers.ts";
 

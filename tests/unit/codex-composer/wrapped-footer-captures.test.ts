@@ -1,4 +1,4 @@
-/** Real Codex 0.170.0 and 0.172.0 footers, read at the width of the terminal that drew them (C-CODEX-26). */
+/** Real Codex 0.170.0, 0.172.0 and 0.175.0 footers, read at the width of the terminal that drew them (C-CODEX-26). */
 import { expect, test } from "vitest";
 import {
   codexComposerClearance,
@@ -10,14 +10,17 @@ import { CodexRetainedComposerHold } from "../../../src/codex/screen/retained-cl
 import { codexInputStaged } from "../../../src/codex/screen/staged-input.ts";
 import { cachedLiveSnapshot } from "../../../src/terminal/cursor.ts";
 import { createHeadlessTerminal } from "../../../src/terminal/headless.ts";
-import {
-  type CapturedFooter,
-  codexFooterCaptures170,
-} from "../../fixtures/codex-footer-captures-170.ts";
-import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures-172.ts";
+import { codexFooterCaptures170 } from "../../fixtures/codex-footer-captures/0.170.ts";
+import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures/0.172.ts";
+import { codexSeparatorWrapFooters175 } from "../../fixtures/codex-footer-captures/0.175.ts";
+import type { CapturedFooter } from "../../fixtures/codex-footer-captures/types.ts";
 import { codexTty } from "../../fixtures/trust-composer.ts";
 
-const captures = [...codexFooterCaptures170, ...codexPlanModeFooters172];
+const captures = [
+  ...codexFooterCaptures170,
+  ...codexPlanModeFooters172,
+  ...codexSeparatorWrapFooters175,
+];
 const wrapped = captures.filter((capture) => capture.wrapped);
 const unwrapped = captures.filter((capture) => !capture.wrapped);
 /** Each wrapped capture in its own terminal, and in one four times as wide that cut no row. */

@@ -9,7 +9,7 @@ import {
 } from "../../../src/codex/screen/clearance.ts";
 import { liveCodexClearance } from "../../../src/codex/screen/live-clearance.ts";
 import { createHeadlessTerminal } from "../../../src/terminal/headless.ts";
-import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures-172.ts";
+import { codexPlanModeFooters172 } from "../../fixtures/codex-footer-captures/0.172.ts";
 import { snapshot } from "../codex-questions/snapshot-fixtures.ts";
 
 const planSnapshot = snapshot("plan-completed.json");

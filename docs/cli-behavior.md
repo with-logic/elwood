@@ -72,7 +72,7 @@ C-API-28, C-TRUST-01.
 and a loopback Responses provider (no model quota), in a long directory, a short
 directory and a directory with wide (CJK) names. Each ran one turn so that the footer
 also carried the thread name (the first prompt, cut with an ellipsis). The captures are
-`tests/fixtures/codex-footer-captures-170.ts`. They show:
+`tests/fixtures/codex-footer-captures/0.170.ts`. They show:
 
 - Codex moves a word to the next row only when it does not fit, and it fills a row to
   the last column (a 60-cell row at 60 columns). It breaks at a space, after `/` and
@@ -181,6 +181,25 @@ differences any rule reads are the three above: the composer rules, the streamin
 the Folder access footer. 0.174.0 also draws tool cells indented (`    ▸ Running touch x`),
 which no rule reads. The update offer, the ruled boot composer Codex repaints after the
 skip, and the configured composer that follows are in `tests/fixtures/codex-0.174.0/update/`.
+
+**Codex carries the ` · ` separator with the item after it (0.175.0, 2026-12-09).** At
+40 columns, with the 28-character model name the e2e suite uses and `default` effort, the
+status row `  gpt-elwood-nonexistent-model default` ends at 38 columns, and the next row
+starts `  · /private/var/folders/…`. ` ·` would have fitted in the last two columns; Codex
+moved it with the path. Taking the bare `·` as the continuation's first word, Elwood found
+room for it beside the row above, read the row as uncut and rejected the footer, so the
+composer was never recognized: the session waited for the 60-second backstop, and after a
+trust answer, whose confirmation needs that composer, it never became ready. A
+continuation that starts with `· ` is now tested with the separator and the word after it.
+So a wrapped first row no longer always keeps the start of its directory, as it did in the
+0.170 captures. With `elwood-footer-model-nonexist`, also 28 characters and not a GPT name,
+Codex drew the same rows, and its status row was left with no directory to prove it
+(C-CODEX-28): the session still had not reached `ready` 40 seconds after launch. A
+directory Codex carried to the row beneath, cut by the width, now proves such a row. Both
+captures are in `tests/fixtures/codex-footer-captures/0.175.ts`;
+`tests/e2e/codex-separator-wrap-footer.e2e.ts` starts each name and reaches `ready` in about
+12 seconds, where the GPT name timed out at 40 seconds before the fix. C-CODEX-26,
+C-CODEX-28, C-E2E-48.
 
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
@@ -4482,7 +4501,7 @@ the end of the status row. Footer grammar that refuses the new row leaves a Plan
 turn unsettled: the session reaches `ready`, but the idle composer that a `send()` needs
 at its native end never matches, so `send()` timed out after 90 s. Elwood now reads
 either badge form on the hint row, but only in front of a warnings badge, the only
-layout captured. In those captures (`tests/fixtures/codex-footer-captures-172.ts`),
+layout captured. In those captures (`tests/fixtures/codex-footer-captures/0.172.ts`),
 F2 explained the warnings badge with `Codex is ignoring 1 unrecognized configuration
 setting` for `session-flags: hookTrust`. C-CODEX-26, C-E2E-19.
 
