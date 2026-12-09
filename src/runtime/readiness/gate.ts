@@ -29,6 +29,8 @@ export type InitialReadinessHold = {
   readonly holdsWrites: (everReady: boolean) => boolean;
   /** The cause a status decision the release brings carries, also after readiness (C-API-76). */
   readonly statusCause: BackstopRelease["statusCause"];
+  /** The backstop's release owns the screen: input written now went to an unrecognized one. */
+  readonly releaseOwnsFrame: BackstopRelease["ownsFrame"];
 };
 
 export type ReadinessGate = InitialReadinessHold & {

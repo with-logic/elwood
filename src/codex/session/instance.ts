@@ -3,7 +3,6 @@ import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
 import { sessionWaitForActivity, sessionWaitForStatus } from "../../core/session-wait.ts";
-import { registerNativeTurnReader } from "../../core/simple/submission-context.ts";
 import { deliverFrameWarnings } from "../../core/startup/frame.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
@@ -16,7 +15,7 @@ import type { PersistedLoopDefinition } from "../../state/loop-store.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import { codexTurnIdentity } from "../accepted-turn.ts";
+import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import { type CodexModelConfig, enrichCodexModels } from "../config/default-model.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { attachCodexImages } from "../images/attach.ts";
@@ -86,7 +85,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
       terminalReplay,
       loopDefinitions,
     );
-    registerNativeTurnReader(this, codexTurnIdentity);
+    registerCodexTurnReaders(this);
     this.configureQuestions((registry) =>
       codexSessionQuestions(registry, this.elwoodSessionId, emitter),
     );

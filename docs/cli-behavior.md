@@ -20,6 +20,15 @@ When a fact drives an implementation decision, the code and the matching PRD
 conformance criterion are cited. If you change behavior here, update `prd/`
 first (see `CLAUDE.md` / `AGENTS.md`), then this file.
 
+## Codex 0.175.0 rejects the legacy hook-trust override
+
+On macOS, Codex 0.175.0 rejects `hookTrust` as an unknown configuration field
+when passed `-c 'hookTrust="trust-all"'`, even alongside `--dangerously-bypass-hook-trust`.
+With the advertised bypass flag alone for hook trust, an Elwood PTY session reached
+`ready`, submitted one prompt, delivered the reply as `assistant_message`, and
+returned to `ready`. Elwood uses the legacy override only when the CLI lacks the
+flag (`src/codex/command.ts`, C-CODEX-06). Workspace trust still follows `autotrust`.
+
 ## Approval policy compatibility
 
 Codex 0.155.1 rejects `--ask-for-approval untrusted`; its accepted values are
@@ -74,8 +83,8 @@ also carried the thread name (the first prompt, cut with an ellipsis). The captu
   code points.
 - Below 59 columns the hint row had no room beside the warnings badge, and Codex drew
   `← for agents` alone. Below 44 columns it also drew the badge as `⚠ 3 · f2`.
-- An Elwood session always has a badge on 0.170.0: Codex warns that it ignores the
-  `hookTrust` session flag that Elwood passes.
+- In these 0.170.0 captures Codex warned that it ignored the `hookTrust` override,
+  so every session had a badge.
 
 A footer that the grammar does not recognize keeps the session from `ready`: it never
 types a queued prompt, and a host that waits for `ready` before it calls `stop()` never
@@ -140,7 +149,9 @@ as footer chrome, so the composer still reads as empty input for paste recovery,
 working token (`codex-working-hint`), so the composer is not idle even when no title is
 available. Only as the last row Codex draws is the hint a working token: a reply that
 quotes it sits above the composer. `tests/e2e/codex-ruled-composer.e2e.ts` (C-E2E-41)
-launches the installed 0.174.0 release by its path:
+launches the installed 0.174.0 release in a 70-column color terminal. With
+`TERM=dumb` and `NO_COLOR=1` in the host environment, the same release answered
+the prompt but left the row beneath the composer blank. In the ruled layout,
 before the fix it timed out with the session `blocked` and the message held, and after it
 the session reached `ready`, submitted the queued message once, and recorded both the
 hook and the rendered turn end. Captures: `tests/fixtures/codex-0.174.0/composer/`.
@@ -2671,6 +2682,27 @@ The receipt followed in the same millisecond each time. That leaves the 15 s rec
 more than ten times the slowest delay observed. Caller input with `sendKeys` before a later
 send left that send untracked on both CLIs, as specified.
 
+### Codex's first hooks come seconds after a send at the backstop (0.174.0, 2026-12-08)
+
+With the configured-composer evidence hidden and a 15 s backstop (the C-E2E-42 setup), the
+release sent a queued `sendMessage` at the backstop on both CLIs. Claude 2.1.340's
+`UserPromptSubmit` arrived 65 ms after the send resolved. Codex 0.174.0 fires its first
+hooks lazily, with its first prompt, so its `SessionStart` and `UserPromptSubmit` arrived
+together 5.15 s after the send resolved. Its rollout's user record and `item_completed`
+came 179 ms after that hook. On a new session Elwood learns the rollout's path from that
+hook, so the log was no evidence independent of it. Both screens drew a turn start, which
+is no evidence either: Codex 0.153.3 drew a startup spinner after swallowing a paste
+(see "Codex 0.153.3 can still swallow the deadline-released first paste under load").
+So `backstop_input_unconfirmed` reads only the hooks, and its 30 s bound is about six
+times Codex's delay. One run each, at load 2 (C-API-77, C-E2E-42, C-E2E-45,
+`tests/e2e/backstop-release-*.e2e.ts`).
+
+With a model each CLI rejects, a message with outer whitespace and a CRLF break sent at
+the backstop drew a `UserPromptSubmit` whose prompt was not the pasted text, and no
+`Stop` within 35 s of it, on both Claude 2.1.340 and Codex 0.174.0. So the echo has to be
+compared the way each adapter's turn reader compares it: an exact match warned falsely on
+both (C-E2E-46, one run each, 2026-12-08).
+
 ## Hook bridge request FIN and delayed decisions
 
 The generated bridge child calls `client.end(request)` after connecting. That FIN
@@ -4426,10 +4458,9 @@ the end of the status row. Footer grammar that refuses the new row leaves a Plan
 turn unsettled: the session reaches `ready`, but the idle composer that a `send()` needs
 at its native end never matches, so `send()` timed out after 90 s. Elwood now reads
 either badge form on the hint row, but only in front of a warnings badge, the only
-layout captured. The captures are `tests/fixtures/codex-footer-captures-172.ts`. The
-warnings badge is still on every Elwood session: F2 shows `Codex is ignoring 1
-unrecognized configuration setting` for `session-flags: hookTrust`. C-CODEX-26,
-C-E2E-19.
+layout captured. In those captures (`tests/fixtures/codex-footer-captures-172.ts`),
+F2 explained the warnings badge with `Codex is ignoring 1 unrecognized configuration
+setting` for `session-flags: hookTrust`. C-CODEX-26, C-E2E-19.
 
 **The hidden cursor parks after the last working-row cell Codex changed.** With a queued
 choice panel open below a running turn, 0.172 redraws only the cells of the working row

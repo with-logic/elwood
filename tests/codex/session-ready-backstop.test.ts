@@ -1,6 +1,6 @@
 /**
  * Codex's backstop warns and releases held input onto an unrecognized screen; ordinary
- * readiness does not warn (C-API-28, C-API-76).
+ * readiness does not warn (C-API-28, C-API-76, C-API-77).
  */
 import { expect, test, vi } from "vitest";
 import type { CodexSessionApi } from "../../src/index.ts";
@@ -23,7 +23,7 @@ async function settleFrame(session: CodexSessionApi): Promise<void> {
 test.each([
   "sendMessage",
   "sendPrompt",
-] as const)("C-API-28 C-API-76 Codex backstop warns once and sends %s held on its boot composer", async (method) => {
+] as const)("C-API-28 C-API-76 C-API-77 Codex backstop warns once and sends %s held on its boot composer", async (method) => {
   const { session, warnings, statuses, activities } = await start();
   ptys[0]!.emitData(codexTty(boot.replace("loading", `loading ${sentinel}`)));
   await settleFrame(session);
@@ -65,7 +65,11 @@ test.each([
     },
   ]);
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(warnings).toHaveLength(1);
+  // The backstop warned once. No hook confirmed the message it sent, which warns too (C-API-77).
+  expect(warnings.map(({ code }) => code)).toEqual([
+    "initial_ready_backstop",
+    "backstop_input_unconfirmed",
+  ]);
   expect(unrecognized()).toHaveLength(1);
   expect(ptys[0]!.writes).toEqual(["\u001b[200~message behind unknown startup\u001b[201~", "\r"]);
 });

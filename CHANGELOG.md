@@ -12,8 +12,17 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
-## [0.9.2] - 2026-12-08
+## [0.9.2] - 2026-12-09
 
+- When the readiness backstop sends a paste to an unrecognized screen, Elwood now
+  warns once with `backstop_input_unconfirmed` if the CLI fails to confirm it within
+  30 seconds of Enter. A matching `UserPromptSubmit` confirms it. A `Stop` also
+  can confirm one pending paste if it does not belong to another observed submission.
+  The warning contains no input text. The host decides whether to resend
+  (PRD §5.3, §5.7, C-API-77, C-E2E-45, C-E2E-46).
+- Codex 0.175.0 sessions can start and take a first turn again. Elwood uses the
+  advertised hook-trust flag and sends the legacy `hookTrust` override only to
+  CLIs without that flag (C-CODEX-06).
 - A `status` listener, or an `activity` listener reacting to a status change, and the
   timers and Promise chains it starts, can now send to the session after a `Stop` that made
   it `ready`. Earlier releases ran those listeners inside the finalized Stop's input
