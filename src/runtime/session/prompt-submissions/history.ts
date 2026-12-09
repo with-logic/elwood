@@ -1,5 +1,5 @@
 /** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
-import { createHash } from "node:crypto";
+import { digestPrompt } from "../prompt-digest.ts";
 
 const maxNativeTurnIds = 1_024;
 const maxNativeTurnIdCodeUnits = 128;
@@ -60,13 +60,14 @@ export class PromptSubmissionHistory {
 
   /** Retain replay evidence for the session. An overflow ends association instead of evicting it. */
   retirePrompt(normalizedPrompt: string): boolean {
-    this.retiredPromptDigests.add(digest(normalizedPrompt));
+    this.retiredPromptDigests.add(digestPrompt(normalizedPrompt));
     return this.retiredPromptDigests.size <= maxRetiredPrompts;
   }
 
   hasRetiredPrompt(normalizedPrompt: string): boolean {
     return (
-      this.retiredPromptDigests.size > 0 && this.retiredPromptDigests.has(digest(normalizedPrompt))
+      this.retiredPromptDigests.size > 0 &&
+      this.retiredPromptDigests.has(digestPrompt(normalizedPrompt))
     );
   }
 
@@ -75,8 +76,4 @@ export class PromptSubmissionHistory {
     this.turnIds.clear();
     this.retiredPromptDigests.clear();
   }
-}
-
-function digest(text: string): string {
-  return createHash("sha256").update(text, "utf16le").digest("hex");
 }

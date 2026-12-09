@@ -246,9 +246,10 @@ answers trust prompts it can read automatically. Any other screen Elwood does no
 recognize receives it, Claude's first-launch `Security notes:` included.
 
 Text sent this way went to a screen Elwood did not recognize, so Elwood waits for the
-CLI's own confirmation: a `UserPromptSubmit` hook carrying the text, or the `Stop` of
-its turn. If neither comes within 30 seconds of the Enter, the `backstop_input_unconfirmed` warning
-says the CLI may not have received it. Elwood does not resend it and the status does not
+CLI's hooks after Enter. A `UserPromptSubmit` carrying the paste confirms it. A
+`Stop` also confirms it if no competing submission was observed since the paste
+write, including during the gap before Enter. If neither confirmation comes within
+30 seconds of Enter, `backstop_input_unconfirmed` warns that the CLI may have lost the input. Elwood does not resend it and the status does not
 change, so look at the screen and send again if the text was lost (C-API-77).
 
 Answer a screen Elwood does not recognize with `sendKeys`, and a dialog it recognizes

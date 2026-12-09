@@ -5,7 +5,7 @@
  * session warns once (PRD §5.3, §5.7, C-API-77).
  */
 import { expect, test, vi } from "vitest";
-import type { CodexHookEventFor } from "../../src/index.ts";
+import type { CodexHookEventFor, ElwoodDeliveryEvent } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { paste, start, unknown } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
@@ -13,7 +13,9 @@ import { ptys } from "./helpers.ts";
 /** A session whose backstop released a `sendPrompt` of `text` onto a screen it does not know. */
 async function released(text = "hello") {
   const started = await start();
-  const sent = started.session.sendPrompt(text);
+  const receipts: ElwoodDeliveryEvent[] = [];
+  started.session.on("delivery", (event) => receipts.push(event));
+  const sent = started.session.sendPrompt(text, { sendId: "backstop" });
   await started.paint(tty(unknown));
   await vi.advanceTimersByTimeAsync(21_100);
   await sent;
@@ -25,13 +27,15 @@ async function released(text = "hello") {
     ptys[0]!.dispatchHook(elwoodSessionId, event);
   const unconfirmed = () =>
     started.warnings.filter(({ code }) => code === "backstop_input_unconfirmed");
-  return { ...started, cwd, hook, unconfirmed };
+  return { ...started, receipts, cwd, hook, unconfirmed };
 }
 
 test("C-API-77 Codex input the backstop sent that no hook confirms warns once, 30 s after its Enter", async () => {
-  const { session, unconfirmed } = await released();
+  const { session, receipts, unconfirmed } = await released();
   await vi.advanceTimersByTimeAsync(28_000);
   expect(unconfirmed()).toEqual([]);
+  const expected = [{ sendId: "backstop", outcome: "unconfirmed", reason: "untracked" }];
+  expect(receipts).toMatchObject(expected);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(unconfirmed()).toEqual([
     expect.objectContaining({
@@ -42,6 +46,7 @@ test("C-API-77 Codex input the backstop sent that no hook confirms warns once, 3
         "Elwood sent input at the readiness backstop, but neither Codex's UserPromptSubmit hook nor a Stop confirmed it within 30 seconds, so Codex may not have received it. Elwood does not resend it: check the screen, and send it again if it was lost.",
     }),
   ]);
+  expect(receipts).toMatchObject(expected);
 });
 
 test("C-API-77 Codex's UserPromptSubmit echoing input the backstop sent confirms it", async () => {
@@ -58,7 +63,10 @@ test("C-API-77 Codex's UserPromptSubmit echoing input the backstop sent confirms
   expect(unconfirmed()).toEqual([]);
 });
 
-test("C-API-77 Codex's trimmed, LF echo alone confirms a padded CRLF message the backstop sent", async () => {
+test.each([
+  ["line one\nline two", 0],
+  ["line one\nline two plus a suffix", 1],
+])("C-API-77 Codex's hook echo %j for a padded CRLF paste produces %i unconfirmed warnings", async (nativePrompt, warnings) => {
   // A rejected turn fires no Stop: only the echo, compared as §5.8 does, can confirm it.
   const { cwd, hook, unconfirmed } = await released("  line one\r\nline two\n");
   await hook({
@@ -67,10 +75,10 @@ test("C-API-77 Codex's trimmed, LF echo alone confirms a padded CRLF message the
     cwd,
     model: "gpt-5.3-codex",
     turn_id: "turn-1",
-    prompt: "line one\nline two",
+    prompt: nativePrompt,
   });
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(unconfirmed()).toEqual([]);
+  expect(unconfirmed()).toHaveLength(warnings);
 });
 
 test("C-API-77 Codex's Stop after input the backstop sent confirms it", async () => {

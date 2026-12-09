@@ -3,7 +3,7 @@
  * hook echoes the pasted payload as Claude's composer left it, inside the standalone
  * `<pasted_content>` envelope of §5.4 when Claude wrapped it (C-API-67).
  */
-import { createAcceptanceSignal, type PasteEcho } from "../core/simple/acceptance-signal.ts";
+import { createAcceptanceSignal } from "../core/simple/acceptance-signal.ts";
 import type { TurnBoundaryHook } from "../core/simple/turn-types.ts";
 import type { ClaudeHookEventFor } from "./hooks/index.ts";
 import { normalizeClaudePastedPayload as comparable } from "./input-text.ts";
@@ -21,14 +21,21 @@ function nativeSessionId(hookEvent: TurnBoundaryHook): string {
 }
 
 /**
- * Whether a native Claude prompt is what Claude's composer makes of one paste of `payload`, as
- * the body of the session's standalone envelope or unwrapped.
+ * Claude echoes a paste directly or inside its session's standalone envelope.
  */
-export const echoesClaudePaste: PasteEcho = (nativePrompt, payload, hookEvent) => {
+function normalizedEcho(nativePrompt: string, hookEvent: TurnBoundaryHook): string {
   const envelopeId = claudePasteEnvelopeId(nativeSessionId(hookEvent));
   // The hook handler already presented this event's `user_message`; reuse it.
   const { text: echoed } = claudeSubmitPresentation(hookEvent, nativePrompt, envelopeId);
-  return comparable(echoed) === comparable(payload);
-};
+  return comparable(echoed);
+}
 
-export const claudeAcceptanceSignal = createAcceptanceSignal(echoesClaudePaste);
+export function echoesClaudePaste(
+  nativePrompt: string,
+  payload: string,
+  hookEvent: TurnBoundaryHook,
+): boolean {
+  return normalizedEcho(nativePrompt, hookEvent) === comparable(payload);
+}
+
+export const claudeAcceptanceSignal = createAcceptanceSignal(comparable, normalizedEcho);

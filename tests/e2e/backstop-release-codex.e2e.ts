@@ -35,7 +35,7 @@ const binary = installedCodexBinary(version);
 const CODEX_CONFIG =
   'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
 const missing = binary === undefined && `requires the installed standalone Codex ${version}`;
-const timeout = 240_000;
+const testTimeoutMs = 240_000;
 
 type Turns = ReturnType<typeof recordTurns>["turns"];
 type Proof = (session: CodexSessionApi, record: PtyRecord, turns: Turns) => Promise<void>;
@@ -82,7 +82,7 @@ test(
   `C-E2E-42 real Codex ${version} gets held input at the backstop when its composer goes unrecognized`,
   {
     skip: skipIf(skipReason("codex"), skipTurns, codexAuthMissing(), missing),
-    timeout,
+    timeout: testTimeoutMs,
   },
   (t) => withUnrecognizedComposer(t, proveBackstopRelease),
 );
@@ -92,7 +92,7 @@ test(
   `C-E2E-45 real Codex ${version} input the backstop sent and lost is reported unconfirmed`,
   {
     skip: skipIf(skipReason("codex"), codexAuthMissing(), missing),
-    timeout,
+    timeout: testTimeoutMs,
   },
   (t) =>
     withUnrecognizedComposer(
@@ -106,7 +106,7 @@ test(
   `C-E2E-46 real Codex ${version} confirms a padded message the backstop sent by its echo alone`,
   {
     skip: skipIf(skipReason("codex"), skipTurns, codexAuthMissing(), missing),
-    timeout,
+    timeout: testTimeoutMs,
   },
   (t) => withUnrecognizedComposer(t, proveEchoConfirms, { model: bogusCodexModel }),
 );

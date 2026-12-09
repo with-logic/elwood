@@ -89,13 +89,17 @@ export function bindSessionControl(
   const prompts = options.resumed
     ? undefined
     : new PromptSubmissions(input.caller, closing, options.promptNormalizer);
-  const guard = new PasteRecoveryRevocation(events, closing).createGuard(
+  const recovery = new PasteRecoveryRevocation(events, closing);
+  const guard = recovery.createGuard(
     input.caller,
     options.composer,
     options.blocked,
     session.stopCompletion.prepareRenderedReset,
   );
-  const pasteGuard = watchBackstopInput(prompts?.guard(guard) ?? guard, session, events, options);
+  const pasteGuard = watchBackstopInput(prompts?.guard(guard) ?? guard, session, events, {
+    ...options,
+    nativeSubmissions: () => recovery.nativeSubmissions,
+  });
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
   const controlQueue = new ControlQueue(

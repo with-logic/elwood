@@ -27,7 +27,7 @@ import {
 } from "./helpers.ts";
 import { type PtyRecord, recordPty } from "./pty-record.ts";
 
-const timeout = 240_000;
+const testTimeoutMs = 240_000;
 
 type Turns = ReturnType<typeof recordTurns>["turns"];
 type Proof = (session: ClaudeSessionApi, record: PtyRecord, turns: Turns) => Promise<void>;
@@ -65,7 +65,7 @@ test(
   "C-E2E-42 real Claude gets held input at the backstop when its composer goes unrecognized",
   {
     skip: skipIf(skipReason("claude"), skipTurns),
-    timeout,
+    timeout: testTimeoutMs,
   },
   () => withUnrecognizedComposer(proveBackstopRelease),
 );
@@ -75,7 +75,7 @@ test(
   "C-E2E-45 real Claude input the backstop sent and lost is reported unconfirmed",
   {
     skip: skipIf(skipReason("claude")),
-    timeout,
+    timeout: testTimeoutMs,
   },
   () =>
     withUnrecognizedComposer(
@@ -88,7 +88,7 @@ test(
   "C-E2E-46 real Claude confirms a padded message the backstop sent by its echo alone",
   {
     skip: skipIf(skipReason("claude"), skipTurns),
-    timeout,
+    timeout: testTimeoutMs,
   },
   () => withUnrecognizedComposer(proveEchoConfirms, { model: bogusClaudeModel }),
 );

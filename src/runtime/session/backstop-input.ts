@@ -10,7 +10,6 @@ import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
 import type { PasteGuard } from "../../core/input/index.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
-import { hasSynthesizedPrompt } from "../../core/simple/synthesized-prompt.ts";
 import type { TurnBoundaryHook } from "../../core/simple/turn-types.ts";
 import type { ElwoodWarningEvent, Unsubscribe } from "../../core/types.ts";
 import {
@@ -18,6 +17,7 @@ import {
   backstopInputUnconfirmedWarning,
 } from "../../core/warnings/backstop-input.ts";
 import { backstopInputDroppedForTests } from "./backstop-input-seam.ts";
+import { digestPrompt } from "./prompt-digest.ts";
 
 /**
  * The live session itself, not a stand-in: its adapter's paste-echo reader is registered on
@@ -37,46 +37,12 @@ export type BackstopInputOptions = {
   readonly agent: ElwoodAgentKind;
   /** From the backstop's release until the CLI shows work or its configured composer. */
   readonly releaseOwnsFrame: () => boolean;
+  /** Counted by the recovery listener even between writing a paste and its first Enter. */
+  readonly nativeSubmissions: () => number;
   readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
 };
 
 const dropWrite = () => undefined;
-
-/** From one released paste's first Enter: warn unless a hook confirms it in time. */
-function warnUnlessConfirmed(
-  payload: string,
-  session: BackstopInputSession,
-  hooks: BackstopInputHooks,
-  options: BackstopInputOptions,
-): void {
-  const closing = session.closing.signal;
-  if (closing.aborted) return;
-  // Read at the Enter, not when the guard is built: the guard is built in the session's base
-  // constructor, before the adapter registers its reader on the session.
-  const echoes = acceptanceSignalForSession(session);
-  // After another submission's prompt, a Stop can be that turn's rather than this paste's.
-  let otherSubmission = false;
-  const end = () => {
-    clearTimeout(timer);
-    stopHooks();
-    closing.removeEventListener("abort", end);
-  };
-  const stopHooks = hooks.on("hook", (hook) => {
-    const name = hook.hook_event_name;
-    if (name === "Stop" ? !otherSubmission : echoes(hook, payload)) end();
-    else if (name === "UserPromptSubmit" && !hasSynthesizedPrompt(hook)) otherSubmission = true;
-  });
-  const timer = setTimeout(() => {
-    end();
-    runContained(() =>
-      options.emitWarnings([
-        backstopInputUnconfirmedWarning(session.elwoodSessionId, options.agent),
-      ]),
-    );
-  }, backstopInputConfirmMs);
-  timer.unref();
-  closing.addEventListener("abort", end, { once: true });
-}
 
 /**
  * Wrap a session's paste guard. The release's ownership is read as each paste is written, and
@@ -89,20 +55,76 @@ export function watchBackstopInput(
   hooks: BackstopInputHooks,
   options: BackstopInputOptions,
 ): PasteGuard {
-  // The last paste written while the release owned the screen, until its first Enter.
-  let releasedPaste: string | undefined;
+  const closing = session.closing.signal;
+  // FIFO physical sends each spend 150 ms settling before Enter. The 30 s window therefore
+  // bounds the number of deadlines, and each retains only a fixed-size digest.
+  const byPrompt = new Map<string, Set<Unsubscribe>>();
+  const eligibleForStop = new Set<Unsubscribe>();
+  let stopHooks: Unsubscribe;
+  let staged: { readonly digest: string; readonly submissions: number } | undefined;
+
+  const cancelAll = () => {
+    for (const watches of byPrompt.values()) for (const end of watches) end();
+  };
+  const onHook = (hook: TurnBoundaryHook) => {
+    if (hook.hook_event_name === "Stop") {
+      for (const end of eligibleForStop) end();
+      return;
+    }
+    const echo = acceptanceSignalForSession(session).submittedText(hook);
+    if (echo === undefined) return;
+    eligibleForStop.clear();
+    const matching = byPrompt.get(digestPrompt(echo));
+    if (matching) for (const end of matching) end();
+  };
+  function watch(digest: string, submissions: number): void {
+    if (byPrompt.size === 0) {
+      stopHooks = hooks.on("hook", onHook);
+      closing.addEventListener("abort", cancelAll, { once: true });
+    }
+    const watches = byPrompt.get(digest) ?? new Set<Unsubscribe>();
+    const end = () => {
+      clearTimeout(timer);
+      eligibleForStop.delete(end);
+      watches.delete(end);
+      if (watches.size === 0) byPrompt.delete(digest);
+      if (byPrompt.size === 0) {
+        stopHooks();
+        closing.removeEventListener("abort", cancelAll);
+      }
+    };
+    const timer = setTimeout(() => {
+      end();
+      runContained(() =>
+        options.emitWarnings([
+          backstopInputUnconfirmedWarning(session.elwoodSessionId, options.agent),
+        ]),
+      );
+    }, backstopInputConfirmMs);
+    timer.unref();
+    watches.add(end);
+    byPrompt.set(digest, watches);
+    if (options.nativeSubmissions() === submissions) eligibleForStop.add(end);
+  }
+
   return {
     ...guard,
     observePaste: (payload, empty) => {
       const observe = guard.observePaste?.(payload, empty);
-      releasedPaste = options.releaseOwnsFrame() ? payload : undefined;
-      if (releasedPaste === undefined || !backstopInputDroppedForTests()) return observe;
+      // The adapter registers its echo reader after construction and before any paste.
+      staged = options.releaseOwnsFrame()
+        ? {
+            digest: digestPrompt(acceptanceSignalForSession(session).pastedText(payload)),
+            submissions: options.nativeSubmissions(),
+          }
+        : undefined;
+      if (!(staged && backstopInputDroppedForTests())) return observe;
       return (data) => observe?.(data, dropWrite);
     },
     beforeEnter: () => {
       guard.beforeEnter?.();
-      if (releasedPaste !== undefined) warnUnlessConfirmed(releasedPaste, session, hooks, options);
-      releasedPaste = undefined;
+      if (staged && !closing.aborted) watch(staged.digest, staged.submissions);
+      staged = undefined;
     },
   };
 }

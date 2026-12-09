@@ -6,7 +6,7 @@
  * (PRD §5.3, §5.7, C-API-77).
  */
 import { expect, test, vi } from "vitest";
-import type { ClaudeHookEventFor } from "../../src/index.ts";
+import type { ClaudeHookEventFor, ElwoodDeliveryEvent } from "../../src/index.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { paste, start, unknown } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
@@ -14,7 +14,9 @@ import { ptys } from "./helpers.ts";
 /** A session whose backstop released `text` onto a screen Elwood does not recognize. */
 async function released(text = "hello") {
   const started = await start();
-  const sent = started.session.sendMessage(text);
+  const receipts: ElwoodDeliveryEvent[] = [];
+  started.session.on("delivery", (event) => receipts.push(event));
+  const sent = started.session.sendMessage(text, { sendId: "backstop" });
   await started.paint(unknown);
   await vi.advanceTimersByTimeAsync(16_000);
   await sent;
@@ -31,14 +33,16 @@ async function released(text = "hello") {
     } satisfies ClaudeHookEventFor<"UserPromptSubmit">);
   const unconfirmed = () =>
     started.warnings.filter(({ code }) => code === "backstop_input_unconfirmed");
-  return { ...started, prompt, unconfirmed };
+  return { ...started, receipts, prompt, unconfirmed };
 }
 
 test("C-API-77 Claude input the backstop sent that no hook confirms warns once, 30 s after its Enter", async () => {
-  const { session, statuses, prompt, unconfirmed } = await released();
+  const { session, statuses, receipts, prompt, unconfirmed } = await released();
   await prompt("not the message");
   await vi.advanceTimersByTimeAsync(28_000);
   expect(unconfirmed()).toEqual([]);
+  const expected = [{ sendId: "backstop", outcome: "unconfirmed", reason: "untracked" }];
+  expect(receipts).toMatchObject(expected);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(unconfirmed()).toEqual([
     {
@@ -55,6 +59,7 @@ test("C-API-77 Claude input the backstop sent that no hook confirms warns once, 
   expect(statuses.at(-1)).toBe("running");
   await vi.advanceTimersByTimeAsync(60_000);
   expect(unconfirmed()).toHaveLength(1);
+  expect(receipts).toMatchObject(expected);
 });
 
 test("C-API-77 Claude's UserPromptSubmit echoing input the backstop sent confirms it", async () => {

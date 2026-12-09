@@ -7,64 +7,17 @@
  * §5.3, §5.7, C-API-77). The release harness runs every test on fake timers.
  */
 import { afterEach, expect, test, vi } from "vitest";
-import type { PasteGuard } from "../../src/core/input/index.ts";
 import { markSynthesizedPrompt } from "../../src/core/simple/synthesized-prompt.ts";
 import type { TurnBoundaryHook } from "../../src/core/simple/turn-types.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
-import {
-  type BackstopInputHooks,
-  watchBackstopInput,
-} from "../../src/runtime/session/backstop-input.ts";
 import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
+import { prompt, stop, watched } from "./backstop-input-harness.ts";
 import { fallen, idle, screen, unarmedRelease } from "./backstop-release-harness.ts";
 
 afterEach(() => {
   resetRuntimeSeamsForTests();
 });
-
-const prompt = (text: string): TurnBoundaryHook => ({
-  hook_event_name: "UserPromptSubmit",
-  prompt: text,
-});
-const stop: TurnBoundaryHook = { hook_event_name: "Stop" };
-
-/** A guard over `inner` whose release ownership is `owns`, and what it reports and dispatches. */
-function watched(inner: Partial<PasteGuard> = {}, owns = true) {
-  const handlers = new Set<(hook: TurnBoundaryHook) => void>();
-  const hooks = {
-    on: (_event, handler) => {
-      handlers.add(handler);
-      return () => handlers.delete(handler);
-    },
-  } satisfies BackstopInputHooks;
-  const emitWarnings = vi.fn();
-  const session = { elwoodSessionId: "s-1", closing: new AbortController() };
-  const guard = watchBackstopInput(
-    { snapshot: () => "", staged: () => false, ...inner },
-    session,
-    hooks,
-    {
-      agent: "codex",
-      releaseOwnsFrame: () => owns,
-      emitWarnings,
-    },
-  );
-  const dispatch = vi.fn();
-  /** Write "hello" through the guard: its paste, then, separately, its first Enter. */
-  const paste = async () => {
-    await guard.observePaste?.("hello", undefined)?.("paste", dispatch);
-  };
-  const enter = () => guard.beforeEnter?.();
-  const send = async () => {
-    await paste();
-    enter();
-  };
-  const hook = (event: TurnBoundaryHook) => {
-    for (const handler of handlers) handler(event);
-  };
-  return { guard, session, paste, enter, send, hook, handlers, dispatch, emitWarnings };
-}
 
 test("C-API-77 the release owns the screen from its release until the CLI shows work", () => {
   const gate = fallen();
@@ -192,4 +145,40 @@ test("C-E2E-45 the seam drops only what the release sends, past the guard's own 
   const outside = watched({}, false);
   expect(outside.guard.observePaste?.("hello", undefined)).toBeUndefined();
   for (const { session } of [bare, observed, outside]) session.closing.abort();
+});
+
+test("C-API-77 a staged paste without Enter starts no warning deadline", async () => {
+  const { paste, handlers, emitWarnings } = watched();
+  await paste();
+  vi.advanceTimersByTime(60_000);
+  expect(handlers.size).toBe(0);
+  expect(emitWarnings).not.toHaveBeenCalled();
+});
+
+test("C-API-77 a submission between staging and Enter disqualifies its later Stop", async () => {
+  const { paste, enter, hook, emitWarnings } = watched();
+  await paste();
+  hook(prompt("hello"));
+  enter();
+  hook(stop);
+  vi.advanceTimersByTime(30_000);
+  expect(emitWarnings).toHaveBeenCalledOnce();
+});
+
+test("C-API-77 overlapping watches share a listener and keep separate deadlines", async () => {
+  const { send, hook, handlers, emitWarnings } = watched();
+  await send("first");
+  vi.advanceTimersByTime(1000);
+  await send("second");
+  await send("first");
+  expect(handlers.size).toBe(1);
+  hook(prompt("second"));
+  vi.advanceTimersByTime(29_000);
+  expect(emitWarnings).toHaveBeenCalledOnce();
+  // The older identical paste expired; its successor can still be confirmed by echo.
+  expect(handlers.size).toBe(1);
+  hook(prompt("first"));
+  expect(handlers.size).toBe(0);
+  vi.advanceTimersByTime(1000);
+  expect(emitWarnings).toHaveBeenCalledOnce();
 });

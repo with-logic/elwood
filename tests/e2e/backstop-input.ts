@@ -57,6 +57,11 @@ export async function proveLostBackstopInput(
   agentName: AgentDisplayName,
 ): Promise<void> {
   const unconfirmed = recordUnconfirmed(session);
+  // Startup automation may send Enter before the release.
+  let writesBeforeRelease = 0;
+  session.on("warning", ({ code }) => {
+    if (code === "initial_ready_backstop") writesBeforeRelease = record.writes.length;
+  });
   // The release wrote LOST's paste and Enter, which the seam dropped before the PTY.
   const backstopAt = await releaseAtBackstop(session, record, LOST);
   const warning = await waitFor(() => unconfirmed[0], "the unconfirmed warning", warnedWithinMs);
@@ -69,11 +74,15 @@ export async function proveLostBackstopInput(
   // Once: no second warning by the end of the window the criterion allows.
   await delay(Math.max(0, backstopAt + warnedWithinMs - performance.now()));
   assert.equal(unconfirmed.length, 1);
-  // The CLI never received LOST: no hook took it, and no paste reached the PTY.
+  // The CLI received neither the paste nor its separate Enter.
   assert.deepEqual(turns.prompts, []);
   assert.ok(
     !record.writes.some(({ data }) => data.includes("LOST") || data.includes("\u001b[200~")),
     "the seam let the paste through",
+  );
+  assert.ok(
+    !record.writes.slice(writesBeforeRelease).some(({ data }) => data === "\r"),
+    "the seam let Enter through",
   );
 }
 

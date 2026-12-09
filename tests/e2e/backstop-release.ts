@@ -58,9 +58,9 @@ export async function proveBackstopRelease(
         readonly at: number;
       }
     | undefined;
-  let unconfirmed = 0;
+  let unconfirmedWarningCount = 0;
   session.on("warning", ({ code }) => {
-    if (code === "backstop_input_unconfirmed") unconfirmed += 1;
+    if (code === "backstop_input_unconfirmed") unconfirmedWarningCount += 1;
     if (code === "initial_ready_backstop")
       atBackstop ??= {
         status: session.status,
@@ -100,5 +100,5 @@ export async function proveBackstopRelease(
     [ONE, TWO],
   );
   await delay(Math.max(0, first.at + noWarningAfterHookMs - performance.now()));
-  assert.equal(unconfirmed, 0, "a send the hooks confirmed was reported unconfirmed");
+  assert.equal(unconfirmedWarningCount, 0, "a send the hooks confirmed was reported unconfirmed");
 }
