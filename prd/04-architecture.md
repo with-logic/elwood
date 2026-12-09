@@ -171,25 +171,24 @@ Elwood MUST NOT mutate `.codex/config.toml`, `.codex/hooks.json`,
 For each Codex session, Elwood generates only Elwood-owned runtime files under
 the Elwood session metadata directory, then launches Codex with session-scoped
 `--config` overrides that install hook bridge handlers for every supported Codex
-hook event. Elwood reserves `features.hooks=true` and `hookTrust="trust-all"`
-as session-scoped Codex overrides because Codex hooks must be enabled and trusted
-for Elwood to function. User, project, managed, and system Codex config must
-still merge through Codex's normal precedence rules.
+hook event. Elwood reserves `features.hooks=true` to enable hooks and selects the
+session-scoped trust argument described below. User, project, managed, and system
+Codex config must still merge through Codex's normal precedence rules.
 
 Decision note: `features.hooks=true` is treated as Elwood-owned configuration,
 not caller configuration. Without it, some Codex versions can parse hook config
 without running hooks, which would make Elwood observe less than the parent app
 expects. Elwood-owned hook command overrides may be emitted before caller
-`configOverrides`, but reserved enablement/trust overrides MUST be emitted after
-caller overrides so callers cannot accidentally disable the bridge.
+`configOverrides`, but `features.hooks=true` and the legacy trust override (when
+used) MUST follow caller overrides so callers cannot accidentally disable the bridge.
 
 Codex hook trust is a Codex security feature, but Elwood is not useful without
-trusted hooks. Elwood MUST always allow Codex hooks to run. It should use
-`hookTrust="trust-all"` in its session-scoped Codex config and should also use
-Codex's invocation-scoped hook-trust bypass flag when the installed CLI
-advertises it. If Codex still shows an interactive `Hooks need review` prompt,
-Elwood MUST select the numbered option whose label is `Trust all and continue`
-through PTY input; it must not assume that option always has the same number.
+trusted hooks. Elwood MUST always allow Codex hooks to run. When the installed CLI
+advertises `--dangerously-bypass-hook-trust`, Elwood uses that flag alone for hook trust.
+Otherwise it appends the legacy `-c 'hookTrust="trust-all"'` override.
+If Codex still shows an interactive `Hooks need review` prompt, Elwood MUST select
+the numbered option whose label is `Trust all and continue` through PTY input;
+it must not assume that option always has the same number.
 Prompt detection MUST operate on raw PTY output, including ANSI-styled and
 cursor-addressed full-screen output where menu text may arrive as `2.Skip`
 rather than as line-oriented `2. Skip` text.
@@ -217,8 +216,8 @@ Concretely:
   because CLI `-c hooks.*` overrides combine with `config.toml` hook groups
   (verified against codex-cli 0.142).
 - Known deviations MUST be documented rather than silent. Current deviations:
-  Codex hook trust is bypassed inside Elwood sessions because Elwood's reserved
-  `hookTrust="trust-all"` and trust-bypass flag apply to the whole session, so
+  Codex hook trust is bypassed inside Elwood sessions because the selected
+  hook-trust argument applies to the whole session, so
   a user hook that Codex would normally prompt about runs without a prompt; and
   caller-provided `settingsOverrides` (§5.1) may intentionally shadow
   project-level Claude settings keys because the generated `--settings` file is

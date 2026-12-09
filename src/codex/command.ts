@@ -82,7 +82,7 @@ export function buildCodexShellCommand(
   if (options.serviceTier !== undefined)
     parts.push("-c", shellQuote(`service_tier="${options.serviceTier}"`));
   parts.push("-c", shellQuote("features.hooks=true"));
-  parts.push("-c", shellQuote('hookTrust="trust-all"'));
+  if (!capabilities.supportsHookTrustBypass) parts.push("-c", shellQuote('hookTrust="trust-all"'));
   return parts.join(" ");
 }
 
