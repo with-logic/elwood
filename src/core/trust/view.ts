@@ -26,8 +26,11 @@ export type TrustView =
   | { readonly kind: "clear" }
   | { readonly kind: "unknown"; readonly gate?: true };
 
-/** A present reader with unavailable output must never become the permissive no-reader mode. */
-/** A candidate that `admit` does not admit is unavailable evidence, so a retry writes nothing. */
+/**
+ * A present reader with unavailable output must never become the permissive no-reader mode.
+ * A candidate that `admit` does not answer (`"wait"` or `"human"`) is unavailable evidence
+ * too, so a retry writes nothing (C-TRUST-02).
+ */
 export function readTrustView(
   readFrame: () => string | undefined,
   agent: ElwoodAgentKind,
@@ -35,8 +38,10 @@ export function readTrustView(
   admit?: (view: TrustCandidate) => TrustAdmission,
 ): TrustView | undefined {
   const frame = readFrame();
-  const view = frame === undefined ? undefined : trustView(frame, agent, clearance);
-  return view?.kind === "candidate" && admit && admit(view) !== "answer" ? undefined : view;
+  if (frame === undefined) return undefined;
+  const view = trustView(frame, agent, clearance);
+  if (view.kind !== "candidate" || admit === undefined) return view;
+  return admit(view) === "answer" ? view : undefined;
 }
 
 /** Strict visibility remains distinct from the weaker candidate input guard. */

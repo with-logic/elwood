@@ -1,10 +1,12 @@
 /**
- * Under `autotrust`, a Codex session answers its workspace prompt only for its own launch
- * folder, at any width its path wraps to, and holds a complete prompt naming another folder
- * for a person. A prompt naming none gets no key and is held at the trust deadline
- * (PRD §5.4, C-TRUST-02).
+ * Under `autotrust`, a Codex session launched outside a Git repository answers its workspace
+ * prompt only for its own launch folder, at any width its path wraps to, and holds a complete
+ * prompt naming another folder for a person. A prompt naming none gets no key and is held at
+ * the trust deadline (PRD §5.4, C-TRUST-02). The repository-root target is covered in
+ * `session-autotrust-launch-evidence.test.ts`.
  */
 import { afterEach, expect, test, vi } from "vitest";
+import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
 import { startCodex } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -58,7 +60,7 @@ test.each([
   const filled = await launch(cols, launchFolderOfLength(full));
   vi.useFakeTimers();
   filled.pty.emitData(clear + tty(folderAccess175(cols, physicalPath(filled.cwd))));
-  await vi.advanceTimersByTimeAsync(5_100);
+  await vi.advanceTimersByTimeAsync(gateBudgetMs + 100);
   expect([filled.pty.writes, filled.session.status]).toEqual([[], "blocked"]);
 });
 
@@ -80,7 +82,7 @@ test("C-TRUST-02 a Folder access naming no folder gets no key and is held at the
   const named = folderAccessFor(cwd).split("\n");
   const noFolder = named.filter((line) => line.trim() !== physicalPath(cwd)).join("\n");
   pty.emitData(clear + tty(noFolder));
-  await vi.advanceTimersByTimeAsync(4_900);
+  await vi.advanceTimersByTimeAsync(gateBudgetMs - 100);
   expect(pty.writes).toEqual([]);
   expect(session.status).not.toBe("blocked");
   await vi.advanceTimersByTimeAsync(200);

@@ -134,8 +134,10 @@ export function isGenericTrustDialogFooter(line: string): boolean {
 }
 
 /**
- * Native headers start capitalized below a blank or separator row. A lowercase header-like row
- * right under prose is that prose wrapped (`trust these files.` at 70 columns; C-TRUST-02).
+ * Header words match in any case, so a row is told apart by what is above it: a row that starts
+ * lowercase directly under prose, not under a blank or separator row, is that prose wrapped
+ * (`trust these files.` at 70 columns; C-TRUST-02) and starts no dialog. Any other row with
+ * header words, capitalized or not, may start one.
  */
 function continuesProse(line: string, above: string | undefined): boolean {
   return /^\p{Ll}/u.test(line.trim()) && above !== undefined && !isSeparator(above);

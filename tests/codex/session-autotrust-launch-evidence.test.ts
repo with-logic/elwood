@@ -10,6 +10,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import * as launchEvidence from "../../src/codex/workspace-trust/launch-evidence.ts";
+import { retryMs } from "../../src/core/trust/step.ts";
 import { type ElwoodWarningEvent, startCodex } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -69,6 +70,21 @@ test("C-TRUST-02 without launch evidence a complete prompt is held, with one con
   ]);
 });
 
+test("C-TRUST-02 a prompt naming another folder after an answer reports that answer nowhere", async () => {
+  const { cwd, session, pty } = await launch();
+  const activity: string[] = [];
+  session.on("activity", (event) => activity.push(`${event.kind}:${event.label}`));
+  pty.emitData(clear + tty(folderAccess175(100, physicalPath(cwd))));
+  await expect.poll(() => pty.writes).toEqual(["1\r"]);
+  pty.emitData(clear + tty(folderAccessFor(tempDir())));
+  await expect.poll(() => session.status).toBe("blocked");
+  await session.terminal.settled();
+  // A prompt the check declined is no proof Codex took the earlier answer.
+  expect(pty.writes).toEqual(["1\r"]);
+  expect(activity).toContain("attention:codex-workspace_trust-prompt");
+  expect(activity).not.toContain("startup_prompt:workspace_trust");
+});
+
 /** The same prompt naming no folder, as Codex draws it while the path row is still painting. */
 const namingNoFolder = (cwd: string): string =>
   folderAccessFor(cwd)
@@ -80,12 +96,11 @@ test.each([
   ["naming no folder", namingNoFolder],
   // A path exactly filling its row ends no row, so the check cannot read it as complete.
   ["naming another folder that fills its row", () => folderAccess175(100, `/${"o".repeat(95)}`)],
-  ["naming another folder", () => folderAccessFor(tempDir())],
 ] as const)("C-TRUST-02 an answer's retry writes nothing into the same prompt %s", async (_, next) => {
   const { cwd, pty } = await launch();
   pty.emitData(clear + tty(folderAccess175(100, physicalPath(cwd))));
   await expect.poll(() => pty.writes).toEqual(["1\r"]);
   pty.emitData(clear + tty(next(cwd)));
-  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  await new Promise((resolve) => setTimeout(resolve, retryMs * 4));
   expect(pty.writes).toEqual(["1\r"]);
 });

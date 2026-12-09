@@ -157,7 +157,8 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     const automatic = this.autotrust || view.spec.answerPolicy === "always";
     const admission = automatic ? (this.hooks.admitAutomatic?.(view) ?? "answer") : "human";
     if (admission === "human") {
-      this.release(view.valid);
+      // A prompt the adapter's check declined is no proof an earlier answer landed (C-TRUST-02).
+      this.release(!automatic && view.valid);
       this.humanPrompt = view.spec.id;
       return admission;
     }

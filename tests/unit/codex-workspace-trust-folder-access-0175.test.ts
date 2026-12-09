@@ -75,24 +75,22 @@ test("C-TRUST-02 a launch path exactly filling its last row reads as continuing,
   });
 });
 
-test("C-TRUST-02 a path with a space at a wrap point never matches, with or without the space", () => {
-  const tail = "b".repeat(20);
+const tail = "b".repeat(20);
+const short = row("a", 35);
+const full = row("a");
+
+test.each([
   // Codex may end a row at the space, leaving the row one cell short of full...
-  const short = row("a", 35);
-  const endsRow = folderAccessRows(40, [`${short} `, tail]);
+  ["ends one row", short, folderAccessRows(40, [`${short} `, tail])],
   // ...or fill the row and carry the space to the start of the next.
-  const full = row("a");
-  const startsRow = folderAccessRows(40, [full, ` ${tail}`]);
-  for (const [head, drawn] of [
-    [short, endsRow],
-    [full, startsRow],
-  ] as const) {
-    expect(launchMatcher(`${head} ${tail}`, 40)(drawn)).toBeUndefined();
-    expect(launchMatcher(`${head}${tail}`, 40)(drawn)).toBeUndefined();
-    expect(
-      launchMatcher(`${head}${tail}`, 40)(folderAccess175(40, `${head}${tail}`)),
-    ).toMatchObject({ target: { targetPath: `${head}${tail}` } });
-  }
+  ["starts the next row", full, folderAccessRows(40, [full, ` ${tail}`])],
+] as const)("C-TRUST-02 a path whose space at a wrap point %s never matches, with or without the space", (_, head, drawn) => {
+  expect(launchMatcher(`${head} ${tail}`, 40)(drawn)).toBeUndefined();
+  expect(launchMatcher(`${head}${tail}`, 40)(drawn)).toBeUndefined();
+  const unspaced = `${head}${tail}`;
+  expect(launchMatcher(unspaced, 40)(folderAccess175(40, unspaced))).toMatchObject({
+    target: { targetPath: unspaced },
+  });
 });
 
 test("C-TRUST-02 the quit footer ends only the Folder access menu whose decline is Back", () => {

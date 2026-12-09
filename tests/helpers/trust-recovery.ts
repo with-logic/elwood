@@ -26,7 +26,10 @@ type Harness = {
   readonly start: () => Promise<{
     readonly session: Session;
     readonly pty: FakePty;
-    /** The session's launch folder. A trust prompt that automation answers must name it. */
+    /**
+     * The session's launch folder. A workspace prompt that automation answers must name it, or
+     * the repository root Codex trusts for it.
+     */
     readonly cwd: string;
     readonly markReady: () => ReturnType<FakePty["dispatchHook"]>;
   }>;

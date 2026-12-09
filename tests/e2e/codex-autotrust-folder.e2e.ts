@@ -8,6 +8,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { ElwoodSessionStatus } from "../../src/index.ts";
 import { startUntrustedCodex } from "./codex-trust-lag.ts";
 import { codexAuthMissing, skipIf, skipReason } from "./helpers.ts";
 
@@ -25,7 +26,7 @@ for (const cols of [100, 70]) {
       cols,
       pathLength: launchPathLength,
     });
-    const statuses: string[] = [session.status];
+    const statuses: ElwoodSessionStatus[] = [session.status];
     session.on("status", ({ status }) => statuses.push(status));
     const state = () =>
       `drawn ${launch.displayed}, writes ${JSON.stringify(launch.writes)}, statuses ${statuses.join(" → ")}`;

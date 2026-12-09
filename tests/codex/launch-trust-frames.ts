@@ -3,10 +3,10 @@
  * `autotrust`, Elwood answers one only when the folder it names is the launch target, so a
  * test that expects an answer draws the prompt for its session's folder (PRD §5.4, C-TRUST-02).
  */
-import { mkdirSync, realpathSync } from "node:fs";
-import { join } from "node:path";
-import { codexTrust, tty } from "../fixtures/trust-composer.ts";
+import { realpathSync } from "node:fs";
+import { codexTrust } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paddedFolder } from "../helpers/padded-folder.ts";
 import { tempDir } from "./helpers.ts";
 
 /** The folder the 0.156.1 and 0.164.0 captures were taken in, which a test's prompt replaces. */
@@ -31,11 +31,6 @@ export function folderAccessFor(
   return captureFor(physicalPath(cwd), capture).trimEnd();
 }
 
-/** The same frame drawn on a cleared screen. */
-export function folderAccessScreen(cwd: string, capture?: string): string {
-  return `${clear}${tty(folderAccessFor(cwd, capture))}`;
-}
-
 /** Codex 0.154.0's directory prompt naming `cwd`. */
 export function directoryTrustFor(cwd: string): string {
   const placeholder = "/private/tmp/elwood-native-codex-CAPTURE/project";
@@ -54,11 +49,5 @@ export function legacyTrustFor(cwd: string): string {
 export { folderAccess175 } from "../helpers/codex-folder-access.ts";
 
 /** A new folder whose physical path is exactly `length` characters, on any platform's temp root. */
-export function launchFolderOfLength(length: number): string {
-  const base = physicalPath(tempDir());
-  const name = length - base.length - 1;
-  if (name < 1) throw new Error(`${base} is too long for a ${length}-character launch folder`);
-  const folder = join(base, "p".repeat(name));
-  mkdirSync(folder);
-  return folder;
-}
+export const launchFolderOfLength = (length: number): string =>
+  paddedFolder(physicalPath(tempDir()), length);
