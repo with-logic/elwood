@@ -26,7 +26,7 @@ type Harness = {
   readonly start: () => Promise<{
     readonly session: Session;
     readonly pty: FakePty;
-    /** The session's launch folder, which a prompt automation answers names. */
+    /** The session's launch folder. A trust prompt that automation answers must name it. */
     readonly cwd: string;
     readonly markReady: () => ReturnType<FakePty["dispatchHook"]>;
   }>;

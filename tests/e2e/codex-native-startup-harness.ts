@@ -28,10 +28,10 @@ export async function unauthenticatedMcp() {
   };
 }
 
-/** Omit hook-trust bypass deliberately: this test must see both native trust gates. */
 /** The width native Codex draws at here; Codex 0.174's composer rule counts only with it. */
 export const nativeCodexCols = 100;
 
+/** Omit hook-trust bypass deliberately: this test must see both native trust gates. */
 export function nativeCodex(mcpUrl: string) {
   const project = makeProject("codex");
   // Codex 0.164 asks for folder trust only inside a Git repository (docs/cli-behavior.md).

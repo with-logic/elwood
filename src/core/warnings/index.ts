@@ -3,15 +3,13 @@
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import type { StartupPromptLabelFor } from "../startup/automation.ts";
 import type { LoginExpiredWarning, LoginExpiringWarning } from "./auth.ts";
+import type { AutotrustUnverifiedWarning } from "./autotrust.ts";
 import type { BackstopInputUnconfirmedWarning } from "./backstop-input.ts";
 import type { DeliveryObserverFailedWarning } from "./delivery.ts";
 import type { DialogObserverFailedWarning } from "./dialogs.ts";
 import type { ImageCopyRemovalFailedWarning } from "./images.ts";
 import type * as lifecycle from "./lifecycle.ts";
-import type {
-  QuestionAutomationDisabledWarning,
-  QuestionObserverFailedWarning,
-} from "./questions.ts";
+import type * as questions from "./questions.ts";
 import type {
   DropCause,
   PollErrorReason,
@@ -24,11 +22,12 @@ import type { TurnEndHoldExpiredWarning } from "./turn-end-hold.ts";
 
 export type ElwoodWarningEvent =
   | TurnEndHoldExpiredWarning
-  | QuestionAutomationDisabledWarning
-  | QuestionObserverFailedWarning
+  | questions.QuestionAutomationDisabledWarning
+  | questions.QuestionObserverFailedWarning
   | DialogObserverFailedWarning
   | DeliveryObserverFailedWarning
   | BackstopInputUnconfirmedWarning
+  | AutotrustUnverifiedWarning
   | LoginExpiringWarning
   | transcript.TranscriptListenerErrorWarning
   | transcript.ClaudePromptListenerErrorWarning

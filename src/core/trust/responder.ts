@@ -6,6 +6,7 @@ import { GateDeadline, gateBudgetMs } from "./deadline.ts";
 import type { TrustPromptId, TrustPromptIdFor } from "./prompts.ts";
 import type {
   Episode,
+  TrustAdmission,
   TrustFrameEvidence,
   TrustHooks,
   TrustPromptResult,
@@ -57,7 +58,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     if (this.disposed) return undefined;
     const priorIdentity = this.episode?.lastIdentity;
     const view = trustView(frame, this.agent, this.clearance);
-    this.observe(view);
+    const admission = this.observe(view);
     if (this.hooks.claimCallerOwnership?.(view)) this.callerInput();
     if (this.episode !== undefined) noteFrame(this.episode, evidence);
     const episode = this.episode;
@@ -88,13 +89,11 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       episode.attempt !== undefined ||
       episode.legacyAnswered ||
       episode.attemptedIdentity === identity;
-    const admissionPending = this.hooks.admitAutomatic?.(view) === "wait";
-    if (episode.expired || episode.callerOwned || attemptAlreadyHandled || admissionPending)
+    if (episode.expired || episode.callerOwned || attemptAlreadyHandled || admission !== "answer")
       return undefined;
+    const { admitAutomatic } = this.hooks;
     const read =
-      readFrame === undefined
-        ? undefined
-        : () => readTrustView(readFrame, this.agent, this.clearance);
+      readFrame && (() => readTrustView(readFrame, this.agent, this.clearance, admitAutomatic));
     const attempt = new TrustAttempt(view, identity, episode.phase, this.hooks.numberedRetry);
     episode.attempt = attempt;
     episode.attemptedIdentity = identity;
@@ -147,28 +146,25 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     this.episode = undefined;
     this.humanPrompt = undefined;
   }
-  private observe(view: TrustView): void {
-    if (view.kind === "clear") {
-      this.release(true);
-      return;
+  /** A candidate's admission, computed once per frame (C-TRUST-02); none for other views. */
+  private observe(view: TrustView): TrustAdmission | undefined {
+    if (view.kind === "clear") this.release(true);
+    else if (view.kind === "unknown" && this.episode) {
+      leaveFrame(this.episode, view.gate === true);
+      this.deadline.pause();
     }
-    if (view.kind === "unknown") {
-      if (this.episode) {
-        leaveFrame(this.episode, view.gate === true);
-        this.deadline.pause();
-      }
-      return;
-    }
+    if (view.kind !== "candidate") return undefined;
     const automatic = this.autotrust || view.spec.answerPolicy === "always";
-    if (!automatic || this.hooks.admitAutomatic?.(view) === "hold") {
+    const admission = automatic ? (this.hooks.admitAutomatic?.(view) ?? "answer") : "human";
+    if (admission === "human") {
       this.release(view.valid);
       this.humanPrompt = view.spec.id;
-      return;
+      return admission;
     }
     if (this.episode?.candidate.key === view.key) {
       this.episode.lastIdentity = choiceIdentity(view);
       this.deadline.resume();
-      return;
+      return admission;
     }
     const blocked = this.blockedPrompt !== undefined;
     this.release(view.valid);
@@ -179,6 +175,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     const episode = newEpisode(view, blocked);
     this.episode = episode;
     this.arm(episode);
+    return admission;
   }
   private arm(episode: Episode): void {
     episode.expired = false;

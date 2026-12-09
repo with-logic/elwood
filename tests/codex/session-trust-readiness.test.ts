@@ -6,18 +6,10 @@ import { startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { asScreen } from "../helpers/model-pickers.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
-import { nativePath } from "./launch-trust-frames.ts";
+import { directoryTrustFor } from "./launch-trust-frames.ts";
 
 /** Codex 0.154.0's directory gate, drawn for the session's own launch folder `cwd`. */
-const codexDirectoryTrustFrame = (cwd: string) => {
-  const frame = readFileSync(
-    new URL("../fixtures/codex-0.154.0/directory.txt", import.meta.url),
-    "utf8",
-  );
-  const capturePath = "/private/tmp/elwood-native-codex-CAPTURE/project";
-  if (!frame.includes(capturePath)) throw new Error(`directory.txt does not name ${capturePath}`);
-  return frame.replace(capturePath, nativePath(cwd));
-};
+const codexDirectoryTrustFrame = directoryTrustFor;
 /** Codex 0.154.0's hook gate, which names no folder. */
 const codexHooksTrustFrame = () =>
   readFileSync(new URL("../fixtures/codex-0.154.0/hooks.txt", import.meta.url), "utf8");

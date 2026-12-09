@@ -41,11 +41,15 @@ export const codexFolderAccessOptions = new RegExp(
 // Codex 0.174's, which adds `⌃c quit`, and Claude's MCP server prompt's.
 export const codexFolderAccessFooter = "enter continue · esc back";
 export const codexFolderAccessQuitFooter = "enter continue · esc back · ⌃c quit";
+/** The footers of Folder access whose decline is Back, in the allowlist and the matcher alike. */
+export const codexFolderAccessBackFooters = [
+  codexFolderAccessFooter,
+  codexFolderAccessQuitFooter,
+] as const;
 export const codexHooksFooter = "enter confirm · esc skip";
 export const claudeMcpFooter = "Enter to confirm · Esc to reject";
 export const gateFooters = [
-  codexFolderAccessFooter,
-  codexFolderAccessQuitFooter,
+  ...codexFolderAccessBackFooters,
   codexHooksFooter,
   claudeMcpFooter,
 ] as const;

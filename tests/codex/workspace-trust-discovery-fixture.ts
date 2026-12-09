@@ -6,14 +6,14 @@ import { vi } from "vitest";
 import { CodexWorkspaceTrustDiscovery } from "../../src/codex/workspace-trust/discovery.ts";
 import { startCodex } from "../../src/index.ts";
 import { tty } from "../fixtures/trust-composer.ts";
-import { capturedFrame } from "../helpers/captured-frames.ts";
 import { installFakes, ptys, tempDir } from "./helpers.ts";
+import { captureFor, clear } from "./launch-trust-frames.ts";
 
-export const clear = "\x1b[2J\x1b[H";
-const capturePath = "/tmp/elwood-native-CAPTURE";
+export { clear };
 
+/** A 0.164.0 capture naming `cwd` as given, which tests also set to other folders. */
 export function menu(cwd: string, name = "folder-access"): string {
-  return tty(capturedFrame(`codex-0.164.0/trust/${name}`).replace(capturePath, cwd));
+  return tty(captureFor(cwd, `codex-0.164.0/trust/${name}`));
 }
 
 export function menuWithQuitSelected(cwd: string): string {

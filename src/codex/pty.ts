@@ -65,9 +65,14 @@ export async function spawnCodexPty(
   options: CodexLaunchOptions,
   prepareResume: () => string | undefined,
 ): Promise<CodexLaunch> {
+  // Launch evidence may take as long as the capability probe the launch waits for (C-TRUST-02).
+  const probe = preflight.detectCodexCliCapabilities({
+    ...options.launchDirectory,
+    env: options.env,
+  });
   const [capabilities, trustEvidence] = await Promise.all([
-    preflight.detectCodexCliCapabilities({ ...options.launchDirectory, env: options.env }),
-    captureStartupTrustEvidence(options.launchDirectory),
+    probe,
+    captureStartupTrustEvidence(options.launchDirectory, probe),
   ]);
   const reportPath = codexHomeReportPath(runtime);
   // The verified resume cursor supplies model evidence from its pre-spawn file snapshot.

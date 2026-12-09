@@ -25,9 +25,8 @@ import {
   claudeMcpOptions,
   claudeWorkspaceOptions,
   codexFolderAccessAccept,
-  codexFolderAccessFooter,
+  codexFolderAccessBackFooters,
   codexFolderAccessOptions,
-  codexFolderAccessQuitFooter,
   codexHooksFooter,
   codexHooksOptions,
   codexWorkspaceOptions,
@@ -157,7 +156,7 @@ export const trustPromptAllowlist = [
     accept: codexFolderAccessAccept,
     answerPolicy: "autotrust",
     // Codex 0.174 and later add `⌃c quit` to it (C-TRUST-02).
-    footers: [codexFolderAccessFooter, codexFolderAccessQuitFooter],
+    footers: codexFolderAccessBackFooters,
   },
   // Codex trusts every configured hook, including third-party hooks, because the
   // bridge requires hook trust. This is session-wide and independent of autotrust.

@@ -11,9 +11,9 @@ export type TrustPromptAutomation<A extends ElwoodAgentKind = ElwoodAgentKind> =
   readonly prompt: TrustPromptIdFor<A>;
   readonly input: string;
 };
+/** Whether automatic trust answers a candidate now, waits for more of it, or hands it to a person. */
+export type TrustAdmission = "answer" | "wait" | "human";
 /** What an adapter supplies beside its clearance grammar (C-TRUST-01). */
-/** Whether automatic trust answers a candidate now, waits for more of it, or leaves it to a person. */
-export type TrustAdmission = "answer" | "wait" | "hold";
 export type TrustHooks = {
   /** Told when blocking state changes without a frame (expiry, settlement). */
   readonly onStateChange?: (() => void) | undefined;
@@ -22,8 +22,12 @@ export type TrustHooks = {
   /** Observe each rendered view and tell the responder when the caller owns the
    * current gate. Checked before automatic input can be scheduled. */
   readonly claimCallerOwnership?: ((view: TrustView) => boolean) | undefined;
-  /** Under `autotrust`, the adapter's own check of a candidate before any key (C-TRUST-02). */
-  readonly admitAutomatic?: ((view: TrustView) => TrustAdmission) | undefined;
+  /**
+   * Before every automatic key, retries included, the adapter's own check of a candidate: under
+   * `autotrust`, or for an `answerPolicy: "always"` gate such as Codex hook trust. A gate it does
+   * not judge returns `"answer"`; anything else writes no key (C-TRUST-02).
+   */
+  readonly admitAutomatic?: ((view: TrustCandidate) => TrustAdmission) | undefined;
 };
 /** Raw PTY result; the coordinator separately owns cancellation and clearance. */
 export type TrustWriteResult = void | Promise<void>;

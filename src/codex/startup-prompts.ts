@@ -2,14 +2,15 @@
 import type { AutomationWriteResult } from "../core/startup/barrier.ts";
 import type { SettledStartupOutcome } from "../core/startup/write.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
-import type { TrustFrameEvidence } from "../core/trust/types.ts";
+import type { TrustAdmission, TrustFrameEvidence } from "../core/trust/types.ts";
+import type { TrustCandidate } from "../core/trust/view.ts";
 import type { ElwoodWarningEvent } from "../core/types.ts";
 import type { CodexClearance } from "./screen/live-clearance.ts";
 import { codexTrustClearance } from "./screen-table.ts";
 import { codexBannerKey, codexWarningsFromText } from "./startup-warnings.ts";
 import { codexNumberedRetry } from "./trust-retry.ts";
 import { CodexUpdateSkips } from "./update/skips.ts";
-import type { CodexWorkspaceTrustHooks } from "./workspace-trust/prelude-input.ts";
+import type { CodexWorkspaceTrustHooks } from "./workspace-trust/hooks.ts";
 
 export { codexWarningsFromText } from "./startup-warnings.ts";
 /** A Codex startup outcome paired with its PTY-write completion (§5.4, §5.7). */
@@ -20,6 +21,9 @@ type CodexStartupPromptResult = {
   readonly outcomes: readonly SettledCodexStartupOutcome[];
   readonly updateGeneration?: number;
 };
+
+const withoutLaunchCheck = (view: TrustCandidate): TrustAdmission =>
+  view.spec.id === "workspace_trust" ? "human" : "answer";
 
 export class CodexStartupPromptResponder {
   private readonly elwoodSessionId: string;
@@ -54,7 +58,8 @@ export class CodexStartupPromptResponder {
       onStateChange,
       numberedRetry: codexNumberedRetry,
       claimCallerOwnership: workspaceTrust?.prelude.consumePendingClaim,
-      admitAutomatic: workspaceTrust?.prelude.admitAutomatic,
+      // Without the launch-folder check, no workspace prompt is answered (C-TRUST-02).
+      admitAutomatic: workspaceTrust?.admitAutomatic ?? withoutLaunchCheck,
     });
   }
 

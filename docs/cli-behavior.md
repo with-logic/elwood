@@ -1325,7 +1325,7 @@ fresh `CODEX_HOME`:
 
 Without this grammar the unknown option and footers left both gates' option tails
 invalid, so the responder held each gate and never answered it. The two footers are
-bound to their gates (`TrustPromptSpec.footer`): each ends a dialog only under the
+bound to their gates (`TrustPromptSpec.footers`): each ends a dialog only under the
 header, explanation, and options of the gate that draws it, and never counts as one of
 the generic native footers that let an off-allowlist gate hold input. Under any other
 dialog, or in conversation text, they make no frame a trust gate. The sanitized

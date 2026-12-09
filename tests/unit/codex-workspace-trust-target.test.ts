@@ -104,8 +104,8 @@ test("reports the exact Git root on short and full modern displays", () => {
   expect(read(resolve, full)).toEqual(expected);
   const clippedCwd = vi.fn<RowFits>(({ rowIndex }) => rowIndex !== 1);
   expect(read(resolve, full, clippedCwd)).toBeUndefined();
-  expect(clippedCwd).toHaveBeenCalledWith({ rowIndex: 5, rightInsetCols: 2 });
-  expect(clippedCwd).toHaveBeenCalledWith({ rowIndex: 1, rightInsetCols: 2 });
+  expect(clippedCwd).toHaveBeenCalledWith({ rowIndex: 5, rightInsetCols: 1 });
+  expect(clippedCwd).toHaveBeenCalledWith({ rowIndex: 1, rightInsetCols: 1 });
   expect(read(resolve, full, ({ rowIndex }) => rowIndex !== 5)).toBeUndefined();
   expect(read(resolve, full.replace(cwd, join(root, "other")))).toBeUndefined();
   expect(read(resolve, folderFixture.replace(workspace, cwd))).toBeUndefined();

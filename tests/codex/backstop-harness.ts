@@ -26,7 +26,7 @@ export const folderAccess = capturedFrame("codex-0.164.0/trust/folder-access").t
 export const unknown = "Welcome to a Codex Elwood has never seen\n\n› Ask anything";
 export const paste = (text: string) => `\u001b[200~${text}\u001b[201~`;
 
-/** Start a session; `cwd` is its launch folder, which a trust prompt it answers names. */
+/** Start a session in `cwd`, its launch folder. A trust prompt that automation answers must name it. */
 export async function start(options: Partial<StartCodexOptions> = {}) {
   installFakes();
   const { cwd = tempDir() } = options;

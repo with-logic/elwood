@@ -12,6 +12,7 @@ import { codexNumberedRetry } from "../../src/codex/trust-retry.ts";
 import { selectableOptions } from "../../src/core/terminal-options.ts";
 import { TrustPromptResponder } from "../../src/core/trust/responder.ts";
 import { claudeTrust, codexTrust } from "../fixtures/trust-composer.ts";
+import { launchFolderAdmitted } from "../fixtures/workspace-trust-hooks.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -130,7 +131,14 @@ test("C-TRUST-01 Codex's adapter retypes no answer on a frame read again", async
   // With its caret off the affirmative, Codex's retry is the number, and only after output.
   const frame = `${codexTrust}\n  1. Yes, continue\n› 2. No, quit\nPress enter to continue`;
   const write = vi.fn<(input: string) => void>();
-  const responder = new CodexStartupPromptResponder("s1", true);
+  const responder = new CodexStartupPromptResponder(
+    "s1",
+    true,
+    undefined,
+    undefined,
+    undefined,
+    launchFolderAdmitted,
+  );
   const read = () => frame;
   responder.handle(frame, write, read);
   await vi.advanceTimersByTimeAsync(1_000);
