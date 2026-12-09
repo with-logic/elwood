@@ -60,6 +60,8 @@ export type BackstopReleaseGate = ReleaseTiming & {
 export type BackstopRelease = {
   /** The backstop judged its frame with the configured composer still missing. */
   readonly arm: () => void;
+  /** The backstop fell, no raw input or `answerDialog` re-arm is pending, and it has not ended. */
+  readonly armed: () => boolean;
   /** Raw caller input or a host's `answerDialog` call: the release waits a full backstop after. */
   readonly callerInput: () => void;
   /** Readiness fired. Unless the release brought it, the release can no longer fall. */
@@ -100,9 +102,8 @@ type FrameAfterRelease = {
 };
 
 /**
- * A frame after the release: any hold holds input, a blocking or listed frame means the release
- * is owed again, and a listed one blocks; the next frame without a hold ends the block and, if
- * owed, takes the release again.
+ * After the release, a held frame holds input; a blocking or listed one owes the release again,
+ * and a listed one blocks. The next frame without a hold ends the block and takes an owed release.
  */
 function judgeAfterRelease(after: AfterRelease, frame: FrameAfterRelease): boolean {
   after.lastFrameHeld = frame.held;
@@ -146,6 +147,7 @@ export function createBackstopRelease(
   };
   return {
     arm: timers.arm,
+    armed: timers.armed,
     callerInput: () => {
       if (!released) timers.callerInput();
     },

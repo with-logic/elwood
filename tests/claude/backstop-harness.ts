@@ -21,10 +21,16 @@ export const unknown = " Welcome to a Claude Elwood has never seen\n\n > ";
 /** Claude 2.1.339's login method choice: held only by the startup denylist. */
 export const loginMethod = capturedFrame("claude-2.1.339/startup/login-method-100").trimEnd();
 export const paste = (text: string) => `\u001b[200~${text}\u001b[201~`;
+/** The backstop these sessions start with. */
+export const backstopMs = 15_000;
 
 export async function start(options: Partial<StartClaudeOptions> = {}) {
   installFakes();
-  const session = await startClaude({ cwd: tempDir(), readinessBackstopMs: 15_000, ...options });
+  const session = await startClaude({
+    cwd: tempDir(),
+    readinessBackstopMs: backstopMs,
+    ...options,
+  });
   sessions.push(session);
   const observed = await observeBackstopSession(session, () => ptys[0]!);
   // Claude's screens are painted as on a TTY.

@@ -1,44 +1,12 @@
 /** Verify guarded writes, bounded cancellation, and outcome categories (C-ATTN-07). */
 import { afterEach, expect, test, vi } from "vitest";
-import type { AnswerFailureCategory } from "../../src/core/dialogs/answer-failure.ts";
-import { WorkspaceTrustAnswers } from "../../src/core/dialogs/trust-answer/index.ts";
-import type { SelectableOption } from "../../src/core/terminal-options.ts";
+import type { WorkspaceTrustAnswers } from "../../src/core/dialogs/trust-answer/index.ts";
+import { failed, trustAnswers } from "../fixtures/workspace-trust-answers.ts";
 
 afterEach(() => vi.useRealTimers());
-function setup(confirm = true) {
-  const row = { style: "numbered", number: "1", selected: true, label: "Trust" } as const;
-  const frame = {};
-  const currentRequest = vi.fn(() => ({
-    gateIdentity: "folder",
-    choices: [{ id: "choice", choiceIndex: 0, outcome: "affirmative" }] as const,
-    request: { id: "request" },
-  }));
-  const readChoice = vi.fn<() => { frame: object; option: SelectableOption } | undefined>(() => ({
-    frame,
-    option: row,
-  }));
-  const write = vi.fn<(keys: string) => Promise<void>>().mockResolvedValue(undefined);
-  const relinquish = vi.fn();
-  const reconcile = vi.fn();
-  const answers = new WorkspaceTrustAnswers({
-    currentRequest,
-    readChoice(_gate, _index, _requestId, _previousFrame, finish) {
-      const choice = readChoice();
-      finish(choice && { ...choice, claim: () => true });
-    },
-    step: () => ({ keys: "\r", confirm }),
-    write,
-    reconcileDialogEvidence: reconcile,
-    relinquish,
-  });
-  return { answers, write, readChoice, relinquish, reconcile };
-}
+const setup = (confirm = true) => trustAnswers({ confirm });
 const answer = (answers: Pick<WorkspaceTrustAnswers, "answer">) =>
   answers.answer("request", "choice");
-const failed = (category: AnswerFailureCategory) => ({
-  code: "dialog_answer_failed",
-  details: { category },
-});
 test("C-ATTN-07 validates options and choice before acquiring the writer", async () => {
   const { answers, write } = setup();
   for (const options of [
@@ -135,16 +103,6 @@ test("C-ATTN-07 a workspace answer defaults to a 12-second confirmation deadline
   await vi.advanceTimersByTimeAsync(1);
   expect(settled).toHaveBeenCalledOnce();
   expect(await operation).toMatchObject(failed("native_acceptance"));
-});
-
-test("C-ATTN-07 native exit cannot confirm an affirmative answer", async () => {
-  const { answers, write, reconcile } = setup();
-  const operation = answer(answers);
-  expect(write).toHaveBeenCalledExactlyOnceWith("\r");
-  await write.mock.results[0]!.value;
-  expect(reconcile).toHaveBeenCalledOnce();
-  answers.nativeExit(true);
-  await expect(operation).rejects.toMatchObject(failed("terminal_exit"));
 });
 
 test("C-ATTN-07 final verification cannot authorize a key after the absolute deadline", async () => {

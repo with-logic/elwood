@@ -5,7 +5,8 @@
  * Elwood's default terminal and full width at 70 and 40 columns. The answer resolves there, and a
  * message queued at start stays queued and is never typed into it, through two of the host's
  * 15-second backstops, nor does the session reach `ready` (PRD §5.13, C-ATTN-07, C-E2E-51). A
- * bogus model keeps any stray turn from using quota, and Codex's `UserPromptSubmit` hook records
+ * raw Escape on Folder access, whose choice Elwood cannot know, leads to the same Command Center
+ * and keeps the message held there too (§5.3, C-API-76). A bogus model keeps any stray turn from using quota, and Codex's `UserPromptSubmit` hook records
  * a stray prompt before the model rejects it, so `turns.prompts` still catches one.
  */
 
@@ -22,7 +23,7 @@ import { codexAuthMissing, skipIf, skipReason, waitFor } from "./helpers.ts";
 const gateWithinMs = 45_000;
 /** `answerDialog()`'s deadline: Codex draws its Agent Command Center well within it. */
 const answerWithinMs = 15_000;
-/** The host's answer re-arms the backstop's release a backstop later; wait out a second one too. */
+/** The host's answer or keys re-arm the release a backstop later; wait out a second backstop. */
 const heldForMs = 2 * releaseBackstopMs + 5_000;
 /** The tail of the screen a failure reports. */
 const screenTailChars = 2_000;
@@ -35,9 +36,15 @@ const layouts = [
   { cols: 40, title: /^ {2}Command Center {2}by /, split: false },
 ] as const;
 
-for (const { cols, title, split } of layouts) {
+const cases = [
+  ...layouts.map((layout) => ({ ...layout, decline: "answerDialog" as const })),
+  { ...layouts[0], decline: "escape" as const },
+];
+
+for (const { cols, title, split, decline } of cases) {
   const width = cols === undefined ? "Elwood's default width" : `${cols} columns`;
-  test(`C-E2E-51 real Codex confirms Back on Folder access at ${width} and keeps held input off its Agent Command Center`, {
+  const declined = decline === "escape" ? "takes a raw Escape on" : "confirms Back on";
+  test(`C-E2E-51 real Codex ${declined} Folder access at ${width} and keeps held input off its Agent Command Center`, {
     skip: skipIf(skipReason("codex"), codexAuthMissing()),
     timeout: gateWithinMs + answerWithinMs + heldForMs + 60_000,
   }, async (t) => {
@@ -73,11 +80,20 @@ for (const { cols, title, split } of layouts) {
       "Folder access listed",
       gateWithinMs,
     ).catch(failWithState);
-    const back = request.choices.find((choice) => choice.label.startsWith("Back"));
-    assert.ok(back, `Folder access offered no Back: ${JSON.stringify(request.choices)}`);
-    await session
-      .answerDialog(request.id, back.id, { timeoutMs: answerWithinMs })
-      .catch(failWithState);
+    if (decline === "escape") {
+      await session.sendKeys("\u001b");
+      await waitFor(
+        () => isCodexAgentCommandCenter(session.terminal.snapshot()) || undefined,
+        "the Agent Command Center",
+        answerWithinMs,
+      ).catch(failWithState);
+    } else {
+      const back = request.choices.find((choice) => choice.label.startsWith("Back"));
+      assert.ok(back, `Folder access offered no Back: ${JSON.stringify(request.choices)}`);
+      await session
+        .answerDialog(request.id, back.id, { timeoutMs: answerWithinMs })
+        .catch(failWithState);
+    }
     const center = session.terminal.snapshot();
     assert.ok(isCodexAgentCommandCenter(center), state());
     // Each width draws its own layout; the default is wide enough for the split view.

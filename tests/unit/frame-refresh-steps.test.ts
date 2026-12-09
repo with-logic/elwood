@@ -12,6 +12,7 @@ import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts"
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import type { StatusEvidenceKind } from "../../src/runtime/status-evidence.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
+import { idleStartupAutomation } from "../fixtures/startup-automation.ts";
 import { claudeComposer } from "../fixtures/trust-composer.ts";
 
 // Observing a frame arms the readiness deadline, which a failed assertion would leave running.
@@ -46,7 +47,7 @@ function harness(failing: StatusEvidenceKind, status: ElwoodSessionStatus) {
       return { evidence: kind, from, to: active.status, reason: "test" };
     },
   };
-  const automation = { inputBlocking: false, blockedPrompt: undefined, dispose() {} };
+  const automation = idleStartupAutomation();
   const readiness = createReadinessGate(() => {}, false);
   gates.push(readiness);
   const observedByReadiness = vi.spyOn(readiness, "observeReadinessFrame");

@@ -1,8 +1,11 @@
 /** Owns trust episodes, on-screen budgets, and recoverable blocking (PRD §5.4/C-TRUST-01). */
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import { runContained } from "../contained.ts";
+import { AnsweredPrompt } from "./answered.ts";
 import type { TrustClearance } from "./clearance.ts";
+import { clearanceUnlessHidden } from "./clearance-seam.ts";
 import { GateDeadline, gateBudgetMs } from "./deadline.ts";
+import { automationWritesNothing, dropStaleAttempt, rearmsAfterExpiry } from "./episode-rules.ts";
 import type { TrustPromptId, TrustPromptIdFor } from "./prompts.ts";
 import type {
   Episode,
@@ -23,6 +26,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   private humanPrompt: TrustPromptId | undefined;
   private readonly deadline = new GateDeadline();
   private readonly attempts = new Set<TrustAttempt>();
+  private readonly answered = new AnsweredPrompt();
   private disposed = false;
   private readonly agent: A;
   private readonly autotrust: boolean;
@@ -30,12 +34,16 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   private readonly clearance: TrustClearance;
   constructor(agent: A, clearance: TrustClearance, autotrust = false, hooks: TrustHooks = {}) {
     this.agent = agent;
-    this.clearance = clearance;
+    this.clearance = clearanceUnlessHidden(clearance);
     this.autotrust = autotrust;
     this.hooks = hooks;
   }
   get inputBlocking(): boolean {
     return this.humanPrompt !== undefined || this.episode !== undefined;
+  }
+  /** From the backstop, no hold: its prompt was answered and not drawn since (C-API-76). */
+  get answeredPromptGone(): boolean {
+    return this.inputBlocking && this.answered.gone(this.episode);
   }
   get blockedPrompt(): TrustPromptIdFor<A> | undefined {
     const id = this.episode?.blocked ? this.episode.candidate.spec.id : undefined;
@@ -66,31 +74,18 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       return undefined;
     const identity = choiceIdentity(view);
     episode.lastIdentity = identity;
-    if (
-      episode.expired &&
-      identity !== undefined &&
-      (identity !== episode.expiredIdentity || priorIdentity === undefined)
-    ) {
+    if (rearmsAfterExpiry(episode, identity, priorIdentity)) {
       episode.attemptedIdentity = undefined;
       this.arm(episode);
     }
     if (readFrame === undefined && episode.attempt) return undefined;
-    if (episode.attempt && episode.attempt.identity !== identity) {
-      episode.attempt.cancel();
-      episode.attempt = undefined;
-      episode.attemptedIdentity = undefined;
-    }
+    dropStaleAttempt(episode, identity);
     if (identity === undefined) {
       if (!view.valid || episode.reportedPending) return undefined;
       episode.reportedPending = true;
       return { kind: "option_pending", prompt: view.spec.id as TrustPromptIdFor<A> };
     }
-    const attemptAlreadyHandled =
-      episode.attempt !== undefined ||
-      episode.legacyAnswered ||
-      episode.attemptedIdentity === identity;
-    if (episode.expired || episode.callerOwned || attemptAlreadyHandled || admission !== "answer")
-      return undefined;
+    if (automationWritesNothing(episode, identity) || admission !== "answer") return undefined;
     const { admitAutomatic } = this.hooks;
     const read =
       readFrame && (() => readTrustView(readFrame, this.agent, this.clearance, admitAutomatic));
@@ -134,9 +129,14 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   }
   /** Raw caller input revokes automation for this gate before its keys are written. */
   callerInput(): void {
+    this.hostAnswer();
     if (this.episode === undefined) return;
     this.episode.callerOwned = true;
     this.episode.attempt?.cancel();
+  }
+  /** Raw caller input, or a host's accepted `answerDialog()` answer, reached the hold (C-API-76). */
+  hostAnswer(): void {
+    if (this.inputBlocking) this.answered.answeredByHost();
   }
   /** Session closing owns all cancellation, including writes whose promises settle late. */
   dispose(): void {
@@ -148,6 +148,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   }
   /** A candidate's admission, computed once per frame (C-TRUST-02); none for other views. */
   private observe(view: TrustView): TrustAdmission | undefined {
+    this.answered.frame(view.kind === "candidate" ? view.key : undefined);
     if (view.kind === "clear") this.release(true);
     else if (view.kind === "unknown" && this.episode) {
       leaveFrame(this.episode, view.gate === true);

@@ -17,6 +17,19 @@ back each entry are listed in `prd/14-conformance.md`.
   Elwood recognized only the 70-column layout, so at its default size or at 40 columns the
   call failed with `dialog_answer_failed`. Queued input stays held on the Command Center as
   before (PRD §5.13, C-ATTN-07, C-E2E-51).
+- An answered trust prompt no longer holds queued input past the readiness backstop. Before,
+  after Elwood (under `autotrust`) or the host answered a Claude or Codex trust prompt, input
+  stayed held until Elwood recognized the CLI's composer, so a CLI that drew a composer Elwood
+  could not read never became `ready` and its queued input was never sent. From the backstop,
+  a trust prompt that was answered, by Elwood, by raw input (`sendKeys`, `terminal.sendInput`
+  or `xterm.input`) or by an `answerDialog` call that accepts trust, and that no frame has
+  drawn since stops holding the release. An `answerDialog` call that declines trust (Codex's
+  Back or Quit, Claude's No) answers nothing, and Codex's Agent Command Center keeps the hold
+  while it is on screen. The trust prompt itself still holds while it is on screen, before or
+  after the release, so nothing queued is typed into it. Such a session's backstop now also
+  reports its screen in an `unrecognized_startup` activity, unless the host's raw input or
+  `answerDialog` call moved the release past the backstop (PRD §5.3, §5.4, C-API-76,
+  C-TRUST-01, C-E2E-50, C-E2E-51, C-E2E-52).
 
 - The `unrecognized_startup` activity no longer carries the text of an agent's sign-in
   screen. Once a start has shown one (any page of Codex's sign-in flow, or Claude's API key

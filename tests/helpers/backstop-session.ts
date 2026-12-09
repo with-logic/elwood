@@ -20,6 +20,13 @@ type ObservedSession = {
   on(event: "warning", handler: (event: ElwoodWarningEvent) => void): unknown;
 };
 
+/** Labels of the startup screen reports in `activities`: the deadline's and the backstop's. */
+export function startupScreenReports(activities: readonly ElwoodActivityEvent[]): string[] {
+  return activities.flatMap((event) =>
+    event.kind === "unrecognized_startup" ? [event.label] : [],
+  );
+}
+
 /** Observe `session`, whose PTY is `pty`, then take over the clock. */
 export async function observeBackstopSession(session: ObservedSession, pty: () => FakePty) {
   const statuses: ElwoodSessionStatus[] = [];

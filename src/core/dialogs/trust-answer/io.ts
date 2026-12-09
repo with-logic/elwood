@@ -39,5 +39,7 @@ export type AnswerIo<Option extends SelectableOption, ChoiceIndex extends number
   readonly write: (keys: string) => Promise<void>;
   /** Recheck native acceptance after a fulfilled confirmation write. */
   readonly reconcileDialogEvidence: () => void;
+  /** An affirmative choice's confirmation write fulfilled: the host accepted trust (C-API-76). */
+  readonly accepted: () => void;
   readonly relinquish: (gateIdentity: string) => void;
 };

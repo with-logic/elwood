@@ -6,7 +6,11 @@ import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { trustStep } from "../../core/trust/step.ts";
 import { trustView } from "../../core/trust/view.ts";
 import type { PtyExit } from "../../pty/types.ts";
-import { onCallerInput, withAutomatedInput } from "../../runtime/session/session-input.ts";
+import {
+  noteHostTrustAcceptance,
+  onCallerInput,
+  withAutomatedInput,
+} from "../../runtime/session/session-input.ts";
 import { nativeRenderEvidenceIntact, settledNativeSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
@@ -116,6 +120,7 @@ export function claudeTrustWriter(
       recordConfirmation();
       io.reconcile();
     },
+    accepted: () => noteHostTrustAcceptance(terminal()),
     relinquish: ownership.relinquish,
   });
   return {

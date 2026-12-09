@@ -121,6 +121,7 @@ export class WorkspaceTrustAnswers<
     if (!this.isCurrent(active)) return;
     if (confirm) {
       active.phase = "awaitingNativeOutcome";
+      if (active.outcome === "affirmative") this.io.accepted();
       try {
         this.io.reconcileDialogEvidence();
       } catch {

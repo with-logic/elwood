@@ -244,7 +244,15 @@ held while it is up: Claude's text-style picker, terminal-setup offer, trust que
 MCP server prompt or checklist, API key question and login method choice, and Codex's
 sign-in screens, update offer and trust prompt. When `autotrust` is enabled, Elwood
 answers trust prompts it can read automatically. Any other screen Elwood does not
-recognize receives it, Claude's first-launch `Security notes:` included.
+recognize receives the text, Claude's first-launch `Security notes:` included.
+
+An answered trust prompt holds queued text until Elwood sees the CLI's composer, or, from
+the backstop, until no frame draws the prompt. Elwood's own answer, your raw input
+(`sendKeys`, `terminal.sendInput` or `xterm.input`), or an `answerDialog` call that accepts
+trust counts as answering the prompt, so a CLI whose composer Elwood cannot read still gets
+the text. An `answerDialog` call that declines trust answers nothing, and Codex's Agent
+Command Center, where its Back leads, keeps the text held while it is on screen. A trust
+prompt drawn again holds the text again.
 
 Text sent this way went to a screen Elwood did not recognize, so Elwood waits for the
 CLI's hooks after Enter. A `UserPromptSubmit` carrying the paste confirms it. A
@@ -260,7 +268,8 @@ with `answerDialog`, before the backstop. From the backstop, raw input (`sendKey
 full backstop after your last one (C-API-76). If no recognized dialog or other recognized
 startup hold, such as trust automation or Codex's repaint after an update skip, is
 active, the matching `unrecognized_startup` activity carries bounded live screen text
-for display. Once a start has shown one of the agent's sign-in screens (any page of
+for display. At the backstop, an answered trust prompt no frame draws is no such hold,
+unless your raw input or `answerDialog` call has moved the release past it. Once a start has shown one of the agent's sign-in screens (any page of
 Codex's sign-in flow, or Claude's API key question or login method choice), every
 `unrecognized_startup` report of that start, including its deadline and backstop reports,
 carries `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API

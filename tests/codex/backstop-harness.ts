@@ -25,6 +25,8 @@ export const folderAccess = capturedFrame("codex-0.164.0/trust/folder-access").t
 /** A screen a future Codex might draw, which no rule recognizes. */
 export const unknown = "Welcome to a Codex Elwood has never seen\n\n› Ask anything";
 export const paste = (text: string) => `\u001b[200~${text}\u001b[201~`;
+/** The backstop these sessions start with. */
+export const backstopMs = 20_000;
 
 /**
  * Start a session in `cwd`, its launch folder. A workspace prompt that automation answers must
@@ -33,7 +35,7 @@ export const paste = (text: string) => `\u001b[200~${text}\u001b[201~`;
 export async function start(options: Partial<StartCodexOptions> = {}) {
   installFakes();
   const { cwd = tempDir() } = options;
-  const session = await startCodex({ readinessBackstopMs: 20_000, ...options, cwd });
+  const session = await startCodex({ readinessBackstopMs: backstopMs, ...options, cwd });
   sessions.push(session);
   return { cwd, session, ...(await observeBackstopSession(session, () => ptys[0]!)) };
 }

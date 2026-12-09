@@ -11,6 +11,7 @@ import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts"
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
+import { idleStartupAutomation } from "../fixtures/startup-automation.ts";
 import { claudeComposer } from "../fixtures/trust-composer.ts";
 
 test("C-PTY-09 the frame observer classifies no frame during the repaint wait", async () => {
@@ -26,7 +27,7 @@ test("C-PTY-09 the frame observer classifies no frame during the repaint wait", 
     status: "ready" as const,
     submitEvidence: vi.fn(),
   };
-  const automation = { inputBlocking: false, blockedPrompt: undefined, dispose() {} };
+  const automation = idleStartupAutomation();
   const frames = createSessionFrameObserver(
     {
       turn: new TurnStateWatcher(),

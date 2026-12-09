@@ -1,0 +1,84 @@
+/**
+ * Real Claude, as installed, launched with `autotrust` in a project its private home has not
+ * trusted, draws its folder trust question, and Elwood answers it. With trust clearance and the
+ * startup gate's configured-composer evidence hidden by test seams, and no instructions file to
+ * fire `InstructionsLoaded`, Claude's composer stands in for one Elwood cannot read, so the answer
+ * is never confirmed. A message queued at start is still submitted once at the host's 15-second
+ * backstop, once the answered question has left the screen, and the session reaches `ready`;
+ * a second message then flows as usual (PRD §5.3, §5.4, C-API-76, C-TRUST-01, C-E2E-52).
+ */
+
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { setTrustClearanceHiddenForTests } from "../../src/core/trust/clearance-seam.ts";
+import { type ClaudeSessionApi, startClaude } from "../../src/index.ts";
+import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
+import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
+import {
+  lateSubmitSlackMs,
+  noWarningAfterHookMs,
+  proveAnsweredTrustRelease,
+  recordTurns,
+  releaseBackstopMs,
+  releaseWithinMs,
+  turnMs,
+} from "./backstop-release.ts";
+import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
+import { recordPty } from "./pty-record.ts";
+import { folderTrustScreenVisible } from "./trust-screens.ts";
+
+/** Claude draws its trust question within seconds; the backstop falls 15 seconds after that. */
+const backstopWithinMs = 45_000;
+
+test("C-E2E-52 real Claude under autotrust gets held input at the backstop after its answered trust question, its composer unread", {
+  skip: skipIf(skipReason("claude"), skipTurns),
+  timeout:
+    2 * backstopWithinMs + releaseWithinMs + lateSubmitSlackMs + 3 * turnMs + noWarningAfterHookMs,
+}, async (t) => {
+  let session: ClaudeSessionApi | undefined;
+  t.after(async () => {
+    try {
+      await cleanup(session);
+    } finally {
+      resetRuntimeSeamsForTests();
+    }
+  });
+  setConfiguredComposerHiddenForTests(true);
+  setTrustClearanceHiddenForTests(true);
+  const project = makeProject("claude");
+  // Claude reports a loaded instructions file as readiness; without one only the backstop can.
+  rmSync(join(project.cwd, "AGENTS.md"));
+  const record = recordPty();
+  const { turns, hooks } = recordTurns();
+  session = await startClaude({
+    cwd: project.cwd,
+    stateDir: project.stateDir,
+    model: "haiku",
+    permissionMode: "bypassPermissions",
+    autotrust: true,
+    readinessBackstopMs: releaseBackstopMs,
+    hooks,
+  });
+  const live = session;
+  let trustDrawn = false;
+  live.on("terminal:data", () => {
+    if (folderTrustScreenVisible(live.terminal.snapshot().text)) trustDrawn = true;
+  });
+  const writes = () => record.writes.map(({ data }) => data);
+  await proveAnsweredTrustRelease({
+    session: live,
+    writes,
+    turns,
+    // Elwood's answer is its first write.
+    answered: () =>
+      waitFor(
+        () => (trustDrawn && writes().length > 0) || undefined,
+        "the trust answer",
+        backstopWithinMs,
+      ),
+    backstopWithinMs,
+    answersTurns: true,
+    state: () => `trust drawn ${trustDrawn}, writes ${JSON.stringify(writes())}`,
+  });
+});

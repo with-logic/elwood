@@ -10,7 +10,7 @@ import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts"
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { SessionStatusEngine } from "../../src/runtime/status-evidence.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
-
+import { idleStartupAutomation } from "../fixtures/startup-automation.ts";
 import { claudeComposer } from "../fixtures/trust-composer.ts";
 
 const approval = "Do you want to create elwood.txt?\n❯ 1. Yes\n  3. No\nEsc to cancel";
@@ -45,7 +45,7 @@ function harness(started = true) {
     submitEvidence: (kind: Parameters<typeof engine.submit>[0], workingVisible = false) =>
       engine.submit(kind, { inputBlocked: active.automationInputBlocking, workingVisible }),
   };
-  const trust = { inputBlocking: false, blockedPrompt: undefined, dispose() {} };
+  const trust = idleStartupAutomation();
   const turn = new TurnStateWatcher();
   turn.arm(true);
   const observer = createSessionFrameObserver(

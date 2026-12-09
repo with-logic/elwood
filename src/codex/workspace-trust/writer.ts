@@ -1,7 +1,7 @@
 /** Confirm verified Codex workspace trust choices through the live PTY (C-ATTN-07). */
 import { WorkspaceTrustAnswers } from "../../core/dialogs/trust-answer/index.ts";
 import type { ElwoodDialogAnswerOptions } from "../../core/dialogs/types.ts";
-import { onCallerInput } from "../../runtime/session/session-input.ts";
+import { noteHostTrustAcceptance, onCallerInput } from "../../runtime/session/session-input.ts";
 import { onNativeRenderEvidenceInvalidated } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexTrustConfirmation } from "./answer-confirmation.ts";
@@ -85,6 +85,7 @@ export function codexTrustWriter({
     step: codexWorkspaceTrustStep,
     write,
     reconcileDialogEvidence: () => confirmation.recordConfirmation("write-completion"),
+    accepted: () => noteHostTrustAcceptance(terminal()),
     relinquish: () => {
       relinquished = true;
     },

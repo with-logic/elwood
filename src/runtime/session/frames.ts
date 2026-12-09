@@ -1,6 +1,7 @@
 /**
  * Session-owned frame and trust-deadline observation, an unrecognized startup screen's block
- * and its backstop release (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11, C-PTY-09, C-API-76).
+ * and its backstop release, from which an answered trust prompt no frame has drawn since holds
+ * nothing (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11, C-PTY-09, C-API-76).
  */
 import { activityFromAttention, blockingRuleIds } from "../../core/attention.ts";
 import { runEach } from "../../core/contained.ts";
@@ -17,21 +18,15 @@ import { repaintGeneration, repaintPending } from "../../terminal/cursor.ts";
 import type { ReadinessGate } from "../readiness/gate.ts";
 import { createAttentionClearance } from "./attention-clearance.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
-import { onCallerInput, onHostAnswerDialogCall } from "./session-input.ts";
+import type { StartupAutomationState } from "./startup-lifetime.ts";
 import { observeStartupScreen } from "./startup-screen.ts";
+
+export { bindStartupLifetime } from "./startup-lifetime.ts";
 
 type FrameSession = Pick<
   SessionLifecycle,
   "closing" | "inputBlocking" | "automationInputBlocking" | "submitEvidence" | "status" | "terminal"
 >;
-
-/** The startup prompt responder: trust automation and Codex's update-skip repaint (C-CODEX-27). */
-type StartupAutomationState = {
-  readonly inputBlocking: boolean;
-  readonly blockedPrompt: string | undefined;
-  dispose(): void;
-  observeClearance?(frame: string): void;
-};
 
 /**
  * Timers and PTY frames use the same guards, facts, and attention edge owner. A frame whose
@@ -79,7 +74,9 @@ export function createSessionFrameObserver(
     if (!active || active.closing.signal.aborted || !current) return;
     observeResize(active.terminal);
     if (repaintPending(active.terminal)) return;
-    const state = trust();
+    const live = trust();
+    // From the backstop, an answered trust prompt no frame has drawn since holds nothing.
+    const state = readiness.releaseArmed() ? live.fromBackstop : live;
     const rendered = readRenderedFrame(
       observers,
       current,
@@ -107,8 +104,16 @@ export function createSessionFrameObserver(
     if (currentRuleIds.length > 0 || !active.inputBlocking) ruleIds = currentRuleIds;
     if (automationReleased && active.status === "blocked") pendingAutomationClearance = true;
     // Settle automation against this frame before evidence/readiness releases input.
-    state.observeClearance?.(current.text);
+    live.observeClearance?.(current.text);
     // Publish this frame's hold before evidence listeners can submit readiness.
+    // From the backstop, an answered trust hold gone with a recognized dialog left in its
+    // place still holds as that dialog.
+    const view = live.fromBackstop;
+    readiness.observeAnsweredTrustHoldGone(
+      live.inputBlocking &&
+        !view.inputBlocking &&
+        !readRenderedFrame(observers, current).facts.blocking_prompt_visible,
+    );
     readiness.observeFrameHold(
       reading.facts,
       active.automationInputBlocking,
@@ -167,32 +172,4 @@ export function createSessionFrameObserver(
         );
     },
   };
-}
-
-/**
- * Cancel automation synchronously before signaling or disposing its PTY, and hand the startup
- * prompt on screen to the caller as soon as raw caller input reaches the session's terminal.
- */
-export function bindStartupLifetime(
-  session: Pick<SessionLifecycle, "closing" | "bindInitialReadinessHold" | "terminal">,
-  trust: StartupAutomationState & { callerInput(): void },
-  readiness: ReadinessGate,
-): void {
-  // Bound synchronously after the terminal attaches, before PTY output can arrive.
-  readiness.bindTerminal(session.terminal);
-  session.bindInitialReadinessHold(readiness);
-  const stopCallerInput = onCallerInput(session.terminal, () => {
-    trust.callerInput();
-    readiness.callerInput();
-  });
-  onHostAnswerDialogCall(session.terminal, readiness.callerInput);
-  session.closing.signal.addEventListener(
-    "abort",
-    () => {
-      stopCallerInput();
-      trust.dispose();
-      readiness.ready.cancel();
-    },
-    { once: true },
-  );
 }

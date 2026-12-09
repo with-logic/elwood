@@ -47,6 +47,10 @@ test("C-TRUST-01 a timer block is observable without a frame, with guards latche
     inputBlocking: true,
     blockedPrompt: undefined as string | undefined,
     dispose: vi.fn(),
+    // No trust prompt here was answered, so the backstop leaves its holds as they are.
+    get fromBackstop() {
+      return this;
+    },
   };
   const activity = vi.fn(() => {
     expect(active.inputBlocking).toBe(true);
@@ -83,7 +87,11 @@ test("C-TRUST-01 a timer block is observable without a frame, with guards latche
   );
   observe.blockOnceLive(active); // already blocked: the startup replay never duplicates attention
   expect(activity).toHaveBeenCalledTimes(1);
-  bindStartupLifetime(active, { ...trust, callerInput: vi.fn() }, readiness);
+  bindStartupLifetime(
+    active,
+    { ...trust, callerInput: vi.fn(), hostAcceptedTrust: vi.fn() },
+    readiness,
+  );
   expect(active.bindInitialReadinessHold).toHaveBeenCalledWith(readiness);
   active.closing.abort();
   active.closing.abort();
@@ -121,6 +129,10 @@ test("C-TRUST-01 replays a consumed human clear edge when automation finally rel
     inputBlocking: true,
     blockedPrompt: "workspace_trust" as string | undefined,
     dispose() {},
+    // No trust prompt here was answered, so the backstop leaves its holds as they are.
+    get fromBackstop() {
+      return this;
+    },
   };
   const readiness = createReadinessGate(vi.fn(), false);
   const observer = createSessionFrameObserver(

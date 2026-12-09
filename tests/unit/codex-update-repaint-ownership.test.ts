@@ -102,6 +102,8 @@ test("C-CODEX-27 the grace bound releases a repaint that never shows Codex's com
 test("C-CODEX-27 the answered bound releases a repaint that never shows the configured composer", async () => {
   const s = await skipped();
   expect(await s.holdsInputAfter(start[1]!)).toBe(true);
+  // It is no trust hold, so the initial-readiness backstop keeps it too (C-API-76).
+  expect(s.responder.fromBackstop).toEqual({ inputBlocking: true, blockedPrompt: undefined });
   expect(s.settled()).toBe("answered");
   await vi.advanceTimersByTimeAsync(answeredRepaintBoundMs - 1);
   expect(s.responder.inputBlocking).toBe(true);

@@ -9,6 +9,7 @@ import {
   withAutomatedInput,
 } from "../../src/runtime/session/session-input.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
+import { idleStartupAutomation } from "../fixtures/startup-automation.ts";
 
 test("C-API-55 terminal observation and picker-owned writes preserve input authority", async () => {
   const writes: string[] = [];
@@ -89,12 +90,16 @@ test("C-TRUST-01 a closed session stops handing caller input to its startup prom
   const owner = new SessionInputOwnership(inner);
   const other = vi.fn();
   const stopOther = onCallerInput(owner.caller, other);
-  const trust = { inputBlocking: false, blockedPrompt: undefined, dispose: vi.fn() };
+  const trust = idleStartupAutomation(vi.fn());
   const callerInput = vi.fn();
   const closing = new AbortController();
   const session = { closing, bindInitialReadinessHold: vi.fn(), terminal: owner.caller };
   try {
-    bindStartupLifetime(session, { ...trust, callerInput }, createReadinessGate(vi.fn(), false));
+    bindStartupLifetime(
+      session,
+      { ...trust, callerInput, hostAcceptedTrust: vi.fn() },
+      createReadinessGate(vi.fn(), false),
+    );
     owner.caller.xterm.input("1");
     expect(callerInput).toHaveBeenCalledTimes(1);
     closing.abort();

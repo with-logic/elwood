@@ -1607,10 +1607,12 @@ the same gate's return resumes the remainder rather than a fresh five seconds,
 so a gate that flickers still exhausts one budget. Only a gate that stays absent
 from its departure through verified clearance is guaranteed never to block. The
 input hold does not change: it lasts until verified composer or successor
-clearance. No separate post-answer
-bound replaces the old one. Boot time grows with load, so any fixed bound only
-moves the false attention later. A CLI that never paints after an answered gate
-leaves the session held, as before, but no longer reported as a trust prompt.
+clearance, except from the initial-readiness backstop (below). No separate
+post-answer bound replaces the old one. Boot time grows with load, so any fixed
+bound only moves the false attention later. A CLI that never paints a composer
+Elwood can verify after an answered gate leaves input held until the backstop's
+release, which still needs a frame with visible text and no other hold, so one
+that stays blank stays held. It is no longer reported as a trust prompt.
 Interleaved under the same load, 16 at once, the old rule blocked 10 of 16
 launches and this one 0 of 16, with 10 boots over 5 s in each arm. Sixteen
 launches matter: eight on a quiet machine all booted in under 4 s and never
@@ -1620,6 +1622,18 @@ reached the condition. The sanitized PTY bytes of the slowest launch are in
 times. `tests/e2e/trust-slow-boot-claude.e2e.ts` launches 16 fresh folders at
 once against the real CLI and logs how many boots exceeded 5 s. C-ATTN-03,
 C-TRUST-01.
+
+**An answered gate stops holding input from the backstop (Codex 0.175.0, Claude
+2.1.340, 2026-12-09).** On Codex 0.175.0 a composer Elwood could not read kept an
+answered Folder access hold until verified clearance, which never came, so the
+session never became `ready` and its queued message was never sent (C-E2E-50).
+From the backstop, an answered gate that no frame has drawn since no longer holds
+input: the queued message reached Codex's `UserPromptSubmit` hook and the
+session became `ready`, and Claude 2.1.340 behaved the same (C-E2E-52). Back on
+Folder access, through `answerDialog()` or a raw Escape, leads to Codex's Agent
+Command Center, where a paste and Enter reach no prompt; a declining
+`answerDialog()` answer therefore never counts, and the Command Center keeps the
+hold while it is on screen (C-E2E-51).
 
 **An answer is reported when the composer verifies it, not when the dialog
 leaves (Claude 2.1.310, 2026-10-25).** The blank and banner-only frames between

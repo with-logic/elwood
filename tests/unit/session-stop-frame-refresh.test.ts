@@ -10,6 +10,7 @@ import { StopCompletion } from "../../src/runtime/session/stop-completion.ts";
 import { bindTurnSubmission } from "../../src/runtime/session/turn-submission.ts";
 import { SessionStatusEngine } from "../../src/runtime/status-evidence.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
+import { idleStartupAutomation } from "../fixtures/startup-automation.ts";
 
 for (const agent of ["claude", "codex"] as const) {
   test(`C-TURN-04 ${agent} cached Working refresh cannot authorize a fresh idle completion`, async () => {
@@ -53,7 +54,7 @@ for (const agent of ["claude", "codex"] as const) {
     const frames = createSessionFrameObserver(
       observers,
       () => active,
-      () => ({ inputBlocking: false, blockedPrompt: undefined, dispose() {} }),
+      () => idleStartupAutomation(),
       readiness,
       agent === "claude" ? claudeTrustClearance : codexTrustClearance,
     );
