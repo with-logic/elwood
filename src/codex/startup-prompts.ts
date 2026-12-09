@@ -54,6 +54,7 @@ export class CodexStartupPromptResponder {
       onStateChange,
       numberedRetry: codexNumberedRetry,
       claimCallerOwnership: workspaceTrust?.prelude.consumePendingClaim,
+      admitAutomatic: workspaceTrust?.prelude.admitAutomatic,
     });
   }
 

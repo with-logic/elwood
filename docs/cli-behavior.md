@@ -165,9 +165,10 @@ ANSI mode reports beside the DEC ones (`tests/e2e/terminal-protocol-reply.ts`, C
 0.174.0's Folder access gate ends in `enter continue · esc back · ⌃c quit`, where 0.173.0
 draws `enter continue · esc back`; header, explanation and options are unchanged. Both
 releases drew the `Back to Agent Command Center` decline even with Elwood's hook-trust
-flags. Elwood does not accept the new footer, so even under `autotrust` a 0.174.0 session
-in a folder Codex has not trusted yet holds its input at that gate without typing, and
-after the gate's budget reports it blocked for a person (C-TRUST-01's recoverable fallback).
+flags. Until C-TRUST-02, Elwood did not accept the new footer, so even under `autotrust` a
+0.174.0 session in a folder Codex had not trusted yet held its input at that gate without
+typing, and after the gate's budget reported it blocked for a person (C-TRUST-01's
+recoverable fallback). Elwood now accepts it for that gate only (Trust prompts, below).
 
 Both releases were captured, with Elwood's launch flags and a private `CODEX_HOME`, in
 each state and run through every Codex screen rule: the idle composer at 100, 70, 60, 50
@@ -1056,6 +1057,29 @@ Elwood marks the moment the CLI, not the user's startup files, owns the terminal
   with `claude_start_failed` and `codex_start_failed` before any PTY exists.
 
 ## Trust prompts
+
+### Folder access names the folder it trusts (0.175.0, 2026-12-09)
+
+Codex 0.175.0 draws the same Folder access gate as 0.174.0, footer
+`enter continue · esc back · ⌃c quit` included. It was captured with Elwood's launch flags
+and a private `CODEX_HOME` in a new `git init` repository at 100, 70 and 40 columns
+(`tests/fixtures/codex-0.175.0/trust/`). Elwood used to answer this gate under `autotrust`
+from its wording alone; it now answers only when the folder the gate names is the session's
+launch target (C-TRUST-02), and a gate naming another folder or none is held for a person.
+Two layout facts matter for that check:
+
+- Codex wraps the folder path at `cols − 4` characters under its two-column indent. Every
+  path row but the last fills to the right inset of two cells, and the last is padded. A
+  macOS temporary path takes one row at 100 columns, two at 70 and three at 40. Elwood joins
+  a path row to the next only when it fills to the inset, so a path that exactly fills its
+  last row, or a space at a wrap point, fails closed and the gate is held for a person.
+- At 70 columns the explanation wraps so that a row begins `trust these files.`, which
+  the trust header pattern `/Trust the/i` read as a second dialog. A lowercase header-like
+  row directly under prose now continues that prose.
+
+C-E2E-47 launches the installed Codex under `autotrust` in an untrusted repository at 100
+and 70 columns, and C-E2E-09 answers the same gate natively. Both were red on 0.175.0
+before C-TRUST-02: the session or the test never got past Folder access.
 
 Codex 0.172's command-center path can show the checkout root in the folder
 access menu for a checkout initialized with `git init --separate-git-dir`.

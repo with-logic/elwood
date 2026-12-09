@@ -36,11 +36,12 @@ trustRecoveryTests({
     return {
       session,
       pty,
+      cwd,
       markReady: () => pty.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd)),
     };
   },
-  native: `${claudeTrust}\n1. Yes\n2. No`,
-  cursor: `${claudeTrust}\n❯ No, exit\n  Yes, I trust this folder`,
+  native: () => `${claudeTrust}\n1. Yes\n2. No`,
+  cursor: () => `${claudeTrust}\n❯ No, exit\n  Yes, I trust this folder`,
   attachGuard: () => attachGuard,
   clear: claudeComposer,
   renderClear: claudeTty,

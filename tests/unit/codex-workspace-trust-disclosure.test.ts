@@ -58,7 +58,8 @@ test.each([
   {
     layout: "folder access",
     lines: [folder, "/project/child", repoNote, "/project"],
-    checkedRows: [3, 1],
+    // Row 1 is checked first for a path wrapping onto row 2 (C-TRUST-02), then as the launch path.
+    checkedRows: [1, 3, 1],
     inset: 2,
   },
   {

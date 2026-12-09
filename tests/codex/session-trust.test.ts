@@ -14,6 +14,7 @@ import {
   tty,
 } from "../fixtures/trust-composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { folderAccessFor, legacyTrustFor } from "./launch-trust-frames.ts";
 
 afterEach(resetFakes);
 
@@ -22,12 +23,9 @@ describe("CodexSessionApi trust prompts", () => {
     false,
     true,
   ])("C-TRUST-01 Codex 0.156.1 folder access keeps queued input held (autotrust=%s)", async (autotrust) => {
-    const frame = readFileSync(
-      new URL("../fixtures/codex-0.156.1/folder-access.txt", import.meta.url),
-      "utf8",
-    );
     installFakes();
     const cwd = tempDir();
+    const frame = folderAccessFor(cwd, "codex-0.156.1/folder-access");
     const session = await startCodex({ cwd, autotrust });
     let settled: Promise<void> | undefined;
     try {
@@ -91,10 +89,11 @@ describe("CodexSessionApi trust prompts", () => {
 
   test("C-CODEX-11 autotrust answers Codex directory prompts", async () => {
     installFakes();
-    const session = await startCodex({ cwd: tempDir(), autotrust: true });
+    const cwd = tempDir();
+    const session = await startCodex({ cwd, autotrust: true });
     const activity: string[] = [];
     session.on("activity", (event) => activity.push(`${event.kind}:${event.label}`));
-    ptys[0]!.emitData(`${tty(codexTrust)}\r\n› 1. Yes, continue`);
+    ptys[0]!.emitData(tty(legacyTrustFor(cwd)));
     await expect.poll(() => ptys[0]!.writes).toEqual(["1\r"]);
     expect(activity).not.toContain("startup_prompt:workspace_trust");
     ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
@@ -103,19 +102,20 @@ describe("CodexSessionApi trust prompts", () => {
 
   test("C-CODEX-17 a rejected trust-prompt write stays retryable and warns", async () => {
     installFakes();
-    const session = await startCodex({ cwd: tempDir(), autotrust: true });
+    const cwd = tempDir();
+    const session = await startCodex({ cwd, autotrust: true });
     const warnings: string[] = [];
     session.on("warning", (event) => warnings.push(event.code));
     // The PTY rejects the trust answer write: the prompt stays retryable and
     // surfaces the bounded warning rather than being reported as answered.
     ptys[0]!.failOnWrite = "1\r";
-    ptys[0]!.emitData(`${tty(codexTrust)}\r\n› 1. Yes, continue`);
+    ptys[0]!.emitData(tty(legacyTrustFor(cwd)));
     await expect.poll(() => warnings).toContain("startup_prompt_write_failed");
     // Retryable: a later frame re-attempts the answer with a now-succeeding write. A
     // rejected write may still have reached Codex, so the retry is Enter alone on the
     // affirmative under the caret, never the number again (C-TRUST-01).
     ptys[0]!.failOnWrite = undefined;
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(codexTrust)}\r\n› 1. Yes, continue`);
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(legacyTrustFor(cwd))}`);
     await expect.poll(() => ptys[0]!.writes).toContain("\r");
     expect(ptys[0]!.writes).not.toContain("1\r");
   });
@@ -157,7 +157,8 @@ describe("CodexSessionApi trust prompts", () => {
 
   test("C-CODEX-15 a partial frame followed by a complete frame ANSWERS the prompt, no stale warning", async () => {
     installFakes();
-    const session = await startCodex({ cwd: tempDir(), autotrust: true });
+    const cwd = tempDir();
+    const session = await startCodex({ cwd, autotrust: true });
     const warnings: string[] = [];
     const attention: string[] = [];
     session.on("warning", (event) => warnings.push(event.code));
@@ -167,7 +168,7 @@ describe("CodexSessionApi trust prompts", () => {
     await expect.poll(() => attention).toContain("workspace_trust");
     expect(ptys[0]!.writes).toEqual([]);
     // Frame 2 redraws the same dialog with its affirmative.
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(codexTrust)}\r\n› 1. Yes, continue`);
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(legacyTrustFor(cwd))}`);
     await expect.poll(() => ptys[0]!.writes).toEqual(["1\r"]);
     expect(warnings).not.toContain("trust_prompt_unanswerable");
   });

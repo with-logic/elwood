@@ -78,7 +78,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   const startupOutput = createStartupBuffer({ source: pty, directory: options.launchDirectory });
   const autotrust = options.autotrust ?? false;
   const clearance = liveCodexClearance(() => terminal);
-  const prelude = trackWorkspacePreludeInput(() => terminal);
+  const prelude = trackWorkspacePreludeInput(() => terminal, launched.trustEvidence);
   const send = (keys: string): Promise<void> =>
     withAutomatedInput(terminal, () => callerInput.automation(keys));
   const dialogs: CodexSessionDialogs = new CodexSessionDialogs({

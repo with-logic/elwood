@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { startCodex } from "../../src/index.ts";
 import { codexTrust, tty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { legacyTrustFor } from "./launch-trust-frames.ts";
 
 afterEach(resetFakes);
 
@@ -21,7 +22,7 @@ describe("CodexSessionApi attention wiring", () => {
     session.on("activity", (event) => {
       if (event.kind === "attention") attention.push(event.label);
     });
-    ptys[0]!.emitData(trustPrompt);
+    ptys[0]!.emitData(tty(legacyTrustFor(cwd)));
     // Wait on the processed outcome (the autotrust answer written), not a sleep.
     await vi.waitFor(() => expect(ptys[0]!.writes).toContain("1\r"));
     expect(attention).toEqual([]);

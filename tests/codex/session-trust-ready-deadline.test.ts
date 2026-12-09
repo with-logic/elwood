@@ -4,6 +4,7 @@ import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { folderAccessFor } from "./launch-trust-frames.ts";
 
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
@@ -16,12 +17,13 @@ const fixture = (path: string) => capturedFrame(path).trimEnd();
 /** Codex 0.164's boot composer: painted before the gate, without the model footer. */
 const boot = fixture("codex-0.164.0/boot/boot-composer");
 const paste = "\u001b[200~hello\u001b[201~";
-/** The folder-access gate Codex 0.156.1 introduced and 0.164 still draws. */
-const folderAccess = fixture("codex-0.156.1/folder-access");
+/** The folder-access gate Codex 0.156.1 introduced and 0.164 still draws, for `cwd`. */
+const folderAccess = (cwd: string) => folderAccessFor(cwd, "codex-0.156.1/folder-access");
 
 test("C-API-28 a trust gate painted after the readiness deadline still precedes ready", async () => {
   installFakes();
-  const session = await startCodex({ cwd: tempDir(), autotrust: true });
+  const cwd = tempDir();
+  const session = await startCodex({ cwd, autotrust: true });
   sessions.push(session);
   const statuses: string[] = [];
   session.on("status", ({ status }) => statuses.push(status));
@@ -33,7 +35,7 @@ test("C-API-28 a trust gate painted after the readiness deadline still precedes 
   await vi.advanceTimersByTimeAsync(10_500);
   expect(statuses).toEqual([]);
   expect(ptys[0]!.writes).toEqual([]);
-  ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(folderAccess)}`);
+  ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(folderAccess(cwd))}`);
   await vi.advanceTimersByTimeAsync(20);
   expect(ptys[0]!.writes).toEqual(["1\r"]);
   ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);

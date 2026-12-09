@@ -7,16 +7,17 @@
  */
 import { afterEach, expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
-import { codexComposer, codexTrust, codexTty, tty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { paste, start } from "./backstop-harness.ts";
+import { legacyTrustFor } from "./launch-trust-frames.ts";
 
 afterEach(() => setConfiguredComposerHiddenForTests(false));
 
 test("C-API-76 startup automation still answering the trust prompt holds the release past the backstop", async () => {
   setConfiguredComposerHiddenForTests(true);
-  const { session, statuses, paint, writes } = await start({ autotrust: true });
+  const { cwd, session, statuses, paint, writes } = await start({ autotrust: true });
   const sent = session.sendMessage("held behind the trust answer");
-  await paint(`${tty(codexTrust)}\r\n› 1. Yes, continue`);
+  await paint(tty(legacyTrustFor(cwd)));
   expect(writes()).toEqual(["1\r"]);
   // Codex is still applying the answer: its composer is back, but not its input cursor.
   await paint(codexTty(codexComposer, false));

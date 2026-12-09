@@ -17,9 +17,10 @@ vi.mock("../../src/codex/images/attach.ts", () => ({
 }));
 const { startCodex } = await import("../../src/index.ts");
 
-import { codexComposer, codexTrust, codexTty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { trustRecoveryTests } from "../helpers/trust-recovery.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { legacyTrustFor } from "./launch-trust-frames.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -34,11 +35,11 @@ trustRecoveryTests({
     return {
       session,
       pty: ptys.at(-1)!,
+      cwd,
       markReady: () => becomeReady(session.elwoodSessionId, cwd),
     };
   },
-  native: `${codexTrust}\n1. Yes, continue\n2. No, quit`,
-  cursor: `${codexTrust}\n❯ No, quit\n  Yes, continue`,
+  native: legacyTrustFor,
   attachGuard: () => attachGuard,
   clear: codexComposer,
   renderClear: codexTty,

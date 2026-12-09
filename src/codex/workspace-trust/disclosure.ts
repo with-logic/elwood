@@ -112,10 +112,30 @@ export function matchesLaunchDisclosure(
   );
 }
 
+/**
+ * Codex wraps a long path at the row's width, so each of its rows but the last fills the row
+ * and the next row continues it. A joined path keeps its last row's index, which must fit. A
+ * space at a wrap point is padding to `stripRowPadding`, so that path never matches (C-TRUST-02).
+ */
+function joinWrappedPaths(details: readonly Row[], fits: RowFits): Row[] {
+  const rows: Row[] = [];
+  for (const row of details) {
+    const last = rows.at(-1);
+    const continues =
+      last?.text.startsWith("/") === true &&
+      row.index === last.index + 1 &&
+      !fits({ rowIndex: last.index, rightInsetCols: 2 });
+    if (continues) rows[rows.length - 1] = { index: row.index, text: last.text + row.text };
+    else rows.push(row);
+  }
+  return rows;
+}
+
 function parseFolderAccess(
-  details: readonly Row[],
+  wrapped: readonly Row[],
   fits: RowFits,
 ): WorkspaceDisclosure | undefined {
+  const details = joinWrappedPaths(wrapped, fits);
   const target = details.at(-1);
   if (!(target?.text.startsWith("/") && fits({ rowIndex: target.index, rightInsetCols: 2 })))
     return undefined;

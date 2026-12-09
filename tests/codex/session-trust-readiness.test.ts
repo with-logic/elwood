@@ -6,15 +6,21 @@ import { startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { asScreen } from "../helpers/model-pickers.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { nativePath } from "./launch-trust-frames.ts";
 
-const codexDirectoryTrustFrame = readFileSync(
-  new URL("../fixtures/codex-0.154.0/directory.txt", import.meta.url),
-  "utf8",
-);
-const codexHooksTrustFrame = readFileSync(
-  new URL("../fixtures/codex-0.154.0/hooks.txt", import.meta.url),
-  "utf8",
-);
+/** Codex 0.154.0's directory gate, drawn for the session's own launch folder `cwd`. */
+const codexDirectoryTrustFrame = (cwd: string) => {
+  const frame = readFileSync(
+    new URL("../fixtures/codex-0.154.0/directory.txt", import.meta.url),
+    "utf8",
+  );
+  const capturePath = "/private/tmp/elwood-native-codex-CAPTURE/project";
+  if (!frame.includes(capturePath)) throw new Error(`directory.txt does not name ${capturePath}`);
+  return frame.replace(capturePath, nativePath(cwd));
+};
+/** Codex 0.154.0's hook gate, which names no folder. */
+const codexHooksTrustFrame = () =>
+  readFileSync(new URL("../fixtures/codex-0.154.0/hooks.txt", import.meta.url), "utf8");
 
 afterEach(() => {
   vi.useRealTimers();
@@ -29,7 +35,8 @@ test.each([
   [false, codexHooksTrustFrame, "2\r", undefined],
 ] as const)("C-TRUST-01 Codex native trust replacing an update holds readiness after ignored numbered writes (%s)", async (autotrust, frame, answer, retry) => {
   installFakes({ supportsHookTrustBypass: false });
-  const session = await startCodex({ cwd: tempDir(), autotrust });
+  const cwd = tempDir();
+  const session = await startCodex({ cwd, autotrust });
   try {
     const attention: string[] = [];
     const answered: string[] = [];
@@ -47,7 +54,7 @@ test.each([
     await vi.advanceTimersByTimeAsync(50);
     expect(session.status).toBe("blocked");
     attention.length = 0;
-    ptys[0]!.emitData(asScreen(frame));
+    ptys[0]!.emitData(asScreen(frame(cwd)));
     await vi.advanceTimersByTimeAsync(500);
     // The prior update owns the existing block until native clearance; trust
     // automation must not create a new human-attention episode meanwhile.
@@ -61,7 +68,7 @@ test.each([
     );
     await vi.advanceTimersByTimeAsync(50);
     expect(attention).toEqual(["codex-unknown_gate-prompt"]);
-    ptys[0]!.emitData(asScreen(frame));
+    ptys[0]!.emitData(asScreen(frame(cwd)));
     await vi.advanceTimersByTimeAsync(10_500);
     // Both appearances of the gate get the number once; only Enter ever repeats it.
     expect(ptys[0]!.writes.filter((input) => input !== retry)).toEqual([answer, answer]);

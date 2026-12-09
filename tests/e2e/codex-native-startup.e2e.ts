@@ -4,7 +4,11 @@ import test from "node:test";
 import { codexTrustClearance } from "../../src/codex/screen-table.ts";
 import { codexWarningsFromText } from "../../src/codex/startup-prompts.ts";
 import { TrustPromptResponder } from "../../src/core/trust/responder.ts";
-import { nativeCodex, unauthenticatedMcp } from "./codex-native-startup-harness.ts";
+import {
+  nativeCodex,
+  nativeCodexCols,
+  unauthenticatedMcp,
+} from "./codex-native-startup-harness.ts";
 import { codexAuthMissing, skipIf, skipReason, waitFor } from "./helpers.ts";
 import { codexFolderTrust } from "./trust-screens.ts";
 
@@ -20,7 +24,13 @@ test("C-E2E-09 real Codex trust gates clear and native MCP warnings keep their d
 }, async (t) => {
   const mcp = await unauthenticatedMcp();
   let native: ReturnType<typeof nativeCodex> | undefined;
-  const responder = new TrustPromptResponder("codex", codexTrustClearance, true);
+  // Clearance with the drawn width, as the live session reads it: without it, Codex 0.174's rule
+  // under the composer is not evidence (C-CODEX-29), and no gate would ever clear.
+  const responder = new TrustPromptResponder(
+    "codex",
+    (text) => codexTrustClearance(text, { cols: nativeCodexCols }),
+    true,
+  );
   try {
     native = nativeCodex(mcp.url);
     const active = native;
@@ -71,7 +81,10 @@ test("C-E2E-09 real Codex trust gates clear and native MCP warnings keep their d
       // never opens and where conversation also renders, so a session sees the count alone:
       // the frame reads as the composer, and no frame Codex rendered on the way there yields
       // an MCP warning (PRD §5.7).
-      assert.ok(codexTrustClearance(startup), `the badge frame reads as the composer:\n${startup}`);
+      assert.ok(
+        codexTrustClearance(startup, { cols: nativeCodexCols }),
+        `the badge frame reads as the composer:\n${startup}`,
+      );
       const rendered = active.frames();
       t.diagnostic(`${rendered.length} rendered startup frames`);
       for (const frame of rendered)

@@ -88,7 +88,9 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       episode.attempt !== undefined ||
       episode.legacyAnswered ||
       episode.attemptedIdentity === identity;
-    if (episode.expired || episode.callerOwned || attemptAlreadyHandled) return undefined;
+    const admissionPending = this.hooks.admitAutomatic?.(view) === "wait";
+    if (episode.expired || episode.callerOwned || attemptAlreadyHandled || admissionPending)
+      return undefined;
     const read =
       readFrame === undefined
         ? undefined
@@ -157,7 +159,8 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       }
       return;
     }
-    if (!(this.autotrust || view.spec.answerPolicy === "always")) {
+    const automatic = this.autotrust || view.spec.answerPolicy === "always";
+    if (!automatic || this.hooks.admitAutomatic?.(view) === "hold") {
       this.release(view.valid);
       this.humanPrompt = view.spec.id;
       return;

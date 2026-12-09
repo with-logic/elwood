@@ -6,7 +6,9 @@ import type { TrustView } from "../../core/trust/view.ts";
 import { nativeRenderEvidenceIntact, settledNativeSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
+import { codexAutotrustAdmission } from "./autotrust-admission.ts";
 import { readWorkspacePrelude, type WorkspacePrelude } from "./disclosure.ts";
+import type { CodexLaunchTrustEvidence } from "./launch-evidence.ts";
 
 type Layout = WorkspacePrelude["layout"];
 
@@ -39,13 +41,18 @@ export type CodexWorkspaceTrustHooks = {
  * Remember the last settled native prelude until a settled replacement, loss of
  * provenance, or startup end. Raw input claims it even while native output is
  * queued, and only the compatible workspace question can consume that claim.
+ * Under `autotrust`, the folder the prelude names must be the launch target (C-TRUST-02).
  */
-export function trackWorkspacePreludeInput(terminal: () => ElwoodTerminal) {
+export function trackWorkspacePreludeInput(
+  terminal: () => ElwoodTerminal,
+  evidence?: CodexLaunchTrustEvidence,
+) {
   let active: { visible: Layout | undefined; pending: Layout | undefined } | undefined = {
     visible: undefined,
     pending: undefined,
   };
   return {
+    admitAutomatic: codexAutotrustAdmission(terminal, evidence),
     record(): void {
       if (!active) return;
       const current = terminal();

@@ -69,7 +69,12 @@ export function parseTrustCandidates(frame: string): readonly Candidate[] {
       continue;
     if (numberedRow.test(line)) insideNumberedOption = true;
     else if (isSeparator(line)) insideNumberedOption = false;
-    else if (!insideNumberedOption && isTrustDialogHeader(line)) starts.unshift(row);
+    else if (
+      !insideNumberedOption &&
+      isTrustDialogHeader(line) &&
+      !continuesProse(line, lines[row - 1])
+    )
+      starts.unshift(row);
   }
   return starts.flatMap((start, index) => {
     const candidate = candidateAt(lines, start);
@@ -96,7 +101,7 @@ function candidateAt(lines: readonly string[], start: number): Candidate | undef
   const unknownTail = tail.some((line) => /^\s*(?:[●•]|(?:user|assistant)\s*:)/i.test(line));
   const lastRow = tail.findLastIndex((line) => line.trim() !== "");
   const gateFooter = gateFooters.find((footer) => tail[lastRow]?.trim() === footer);
-  // Set aside here: only the allowlisted gate whose `TrustPromptSpec.footer` names it accepts it.
+  // Set aside here: only the allowlisted gate whose `TrustPromptSpec.footers` names it accepts it.
   const body = gateFooter === undefined ? tail : tail.slice(0, lastRow);
   const text = tail.join("\n");
   const header = nonOptionText(text);
@@ -126,6 +131,14 @@ function candidateAt(lines: readonly string[], start: number): Candidate | undef
 /** Recognizes generic native footer copy on one row. Callers check its placement. */
 export function isGenericTrustDialogFooter(line: string): boolean {
   return footerRow.test(line);
+}
+
+/**
+ * Native headers start capitalized below a blank or separator row. A lowercase header-like row
+ * right under prose is that prose wrapped (`trust these files.` at 70 columns; C-TRUST-02).
+ */
+function continuesProse(line: string, above: string | undefined): boolean {
+  return /^\p{Ll}/u.test(line.trim()) && above !== undefined && !isSeparator(above);
 }
 
 function isSeparator(line: string): boolean {

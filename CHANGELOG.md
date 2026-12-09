@@ -12,6 +12,16 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Under `autotrust`, Elwood answers Codex's workspace trust prompt (Folder access, or the
+  earlier `You are in` prompt) only when the folder it names is the session's launch target,
+  checked against the same launch evidence as Elwood's workspace trust requests. A prompt
+  that names another folder or none is held for a person exactly as with `autotrust` off:
+  the session reports `blocked` and no key is typed. Codex 0.174 and later end Folder access
+  in `enter continue · esc back · ⌃c quit`, which Elwood now accepts for that gate, so
+  `autotrust` sessions in a folder Codex has not trusted start again instead of reporting
+  `blocked`, including in narrow terminals where the path wraps (PRD §5.4, C-TRUST-02,
+  C-E2E-47).
+
 ## [0.9.2] - 2026-12-09
 
 - When the readiness backstop sends a paste to an unrecognized screen, Elwood now

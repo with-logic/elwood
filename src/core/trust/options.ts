@@ -37,10 +37,16 @@ export const codexFolderAccessOptions = new RegExp(
 );
 
 // Unlike the generic native footers, each of these belongs to one gate and ends a dialog only
-// under that gate (`TrustPromptSpec.footer`): Codex 0.164's when hook trust is not bypassed,
-// and Claude's MCP server prompt's.
+// under that gate (`TrustPromptSpec.footers`): Codex 0.164's when hook trust is not bypassed,
+// Codex 0.174's, which adds `⌃c quit`, and Claude's MCP server prompt's.
 export const codexFolderAccessFooter = "enter continue · esc back";
+export const codexFolderAccessQuitFooter = "enter continue · esc back · ⌃c quit";
 export const codexHooksFooter = "enter confirm · esc skip";
 export const claudeMcpFooter = "Enter to confirm · Esc to reject";
-export const gateFooters = [codexFolderAccessFooter, codexHooksFooter, claudeMcpFooter] as const;
+export const gateFooters = [
+  codexFolderAccessFooter,
+  codexFolderAccessQuitFooter,
+  codexHooksFooter,
+  claudeMcpFooter,
+] as const;
 export type GateFooter = (typeof gateFooters)[number];
