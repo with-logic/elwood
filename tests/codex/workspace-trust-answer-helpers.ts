@@ -8,6 +8,16 @@ import {
 
 export { menu };
 
+/** Whether `operation` has settled yet, either way, without consuming its rejection. */
+export function watch(operation: Promise<unknown>) {
+  const state = { settled: false };
+  const settled = () => {
+    state.settled = true;
+  };
+  void operation.then(settled, settled);
+  return state;
+}
+
 export async function setupWorkspaceAnswer() {
   const { cwd, session, pty, render } = await setup();
   await render(menu(cwd));

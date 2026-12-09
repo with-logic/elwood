@@ -12,6 +12,12 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Declining Codex 0.174 or 0.175's Folder access prompt with Back through `answerDialog()`
+  now resolves. Codex draws its Agent Command Center differently by terminal width, and
+  Elwood recognized only the 70-column layout, so at its default size or at 40 columns the
+  call failed with `dialog_answer_failed`. Queued input stays held on the Command Center as
+  before (PRD §5.13, C-ATTN-07, C-E2E-51).
+
 - The `unrecognized_startup` activity no longer carries the text of an agent's sign-in
   screen. Once a start has shown one (any page of Codex's sign-in flow, or Claude's API key
   question or login method choice), its `text` is `[REDACTED: start showed a sign-in screen]` in every

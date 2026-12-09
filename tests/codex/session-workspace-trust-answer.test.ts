@@ -5,18 +5,10 @@ import { CodexSession } from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
-import { menu, setupWorkspaceAnswer } from "./workspace-trust-answer-helpers.ts";
+import { menu, setupWorkspaceAnswer, watch } from "./workspace-trust-answer-helpers.ts";
 import { clear, menuWithQuitSelected } from "./workspace-trust-discovery-fixture.ts";
 
 afterEach(resetFakes);
-function watch(operation: Promise<unknown>) {
-  const state = { settled: false };
-  const settled = () => {
-    state.settled = true;
-  };
-  void operation.then(settled, settled);
-  return state;
-}
 test("C-ATTN-07 native acceptance survives raw keys from the ready callback", async () => {
   const { cwd, session, pty, render, request } = await setupWorkspaceAnswer();
   try {
@@ -147,42 +139,6 @@ test.each([
     await render(tty(hookReview));
     await expect(answer).resolves.toBeUndefined();
     expect(await session.listDialogs()).toEqual([]);
-  } finally {
-    await session.teardown();
-  }
-});
-
-test("C-ATTN-07 Back confirms the native Agent Command Center and retains the hold", async () => {
-  const { cwd, session, pty, render } = await setupWorkspaceAnswer();
-  try {
-    await render(
-      menu(cwd, "folder-access-no-hook-bypass").replace("› 1.", "  1.").replace("  2.", "› 2."),
-    );
-    const [request] = await session.listDialogs();
-    assert.isDefined(request);
-    const queued = watch(session.sendMessage("queued before Back"));
-    const answer = session.answerDialog(request.id, request.choices[1]!.id);
-    const completed = watch(answer);
-    await expect.poll(() => pty.writes).toEqual(["\r"]);
-    expect(completed.settled).toBe(false);
-    const rule = "─".repeat(session.terminal.snapshot().cols - 4);
-    await render(tty(`  Agent command center  Group: Status\n   All 10   Needs you 2\n  ${rule}`));
-    await expect(answer).resolves.toBeUndefined();
-    expect(session.status).toBe("blocked");
-    expect(queued.settled).toBe(false);
-    expect(await session.listDialogs()).toEqual([]);
-    expect(pty.writes).toEqual(["\r"]);
-    const reopened = Promise.withResolvers<string>();
-    session.on("dialog", (event) => {
-      if (event.phase === "raised") reopened.resolve(event.request.id);
-    });
-    await session.sendKeys("n");
-    await render(menu(cwd, "folder-access-no-hook-bypass"));
-    const [next] = await session.listDialogs();
-    assert.isDefined(next);
-    expect(next.id).not.toBe(request.id);
-    await expect(reopened.promise).resolves.toBe(next.id);
-    expect(pty.writes).toEqual(["\r", "n"]);
   } finally {
     await session.teardown();
   }

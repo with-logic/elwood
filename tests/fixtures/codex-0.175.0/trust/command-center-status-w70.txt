@@ -1,0 +1,30 @@
+  Agent command center  Group: Status  g
+   All 0   Needs you 0   Working 0   Ready 0   Inactive 0
+  ──────────────────────────────────────────────────────────────────
+  No tasks yet
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ? help · ↑/↓ move · enter open · n new
