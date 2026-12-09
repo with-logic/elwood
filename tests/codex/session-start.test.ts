@@ -39,7 +39,7 @@ describe("CodexSessionApi startup and terminal control", () => {
     expect(command).toContain("--sandbox");
     expect(command).toContain('model_reasoning_effort="xhigh"');
     expect(command).toContain("--dangerously-bypass-hook-trust");
-    expect(command).toContain("hookTrust");
+    expect(command).not.toContain("hookTrust");
     expect(command).toContain("hooks.Stop");
     expect(existsSync(join(cwd, ".elwood", ".gitignore"))).toBe(true);
     expect(readFileSync(codexConfig, "utf8")).toBe('model="unchanged"\n');

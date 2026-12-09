@@ -12,6 +12,9 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Codex 0.175.0 sessions can start and take a first turn again. Elwood uses the
+  advertised hook-trust flag and sends the legacy `hookTrust` override only to
+  CLIs without that flag (C-CODEX-06).
 - A `status` listener, or an `activity` listener reacting to a status change, and the
   timers and Promise chains it starts, can now send to the session after a `Stop` that made
   it `ready`. Earlier releases ran those listeners inside the finalized Stop's input

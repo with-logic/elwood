@@ -59,6 +59,9 @@ describe("CodexSessionApi trust prompts", () => {
     // — automatic handling gets its bounded window before human fallback (C-ATTN-03).
     installFakes({ supportsHookTrustBypass: false });
     const session = await startCodex({ cwd: tempDir() });
+    const command = ptys[0]!.options.args.join(" ");
+    expect(command).toContain('hookTrust="trust-all"');
+    expect(command).not.toContain("--dangerously-bypass-hook-trust");
     const attention: string[] = [];
     session.on("activity", (e) => e.kind === "attention" && attention.push(e.label));
     ptys[0]!.emitData(`${tty(codexHooks)}\r\n  1. Review hooks\r\n› 2. Trust all and continue`);

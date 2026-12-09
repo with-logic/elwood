@@ -58,6 +58,8 @@ test(`C-E2E-41 real Codex ${version} reaches ready on its ruled composer, submit
         sandbox: "read-only",
         approvalPolicy: "never",
         autotrust: true,
+        // A monochrome terminal can render a blank row even on 0.174.0.
+        env: { TERM: "xterm-256color", COLORTERM: "truecolor", NO_COLOR: undefined },
         initialSize: size,
         hooks: {
           UserPromptSubmit: (event) => {

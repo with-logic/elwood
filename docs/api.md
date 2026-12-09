@@ -84,10 +84,12 @@ codex.on("codex:transcript", (event) => {
 });
 ```
 
-Codex uses session-scoped `-c` overrides for hooks. Elwood reserves
-`features.hooks=true` and `hookTrust="trust-all"` because the library is not
-useful if the bridge hooks do not run. If Codex still shows a hook-review
-prompt, Elwood answers it through the PTY. `reasoningEffort` is forwarded as
+Codex uses session-scoped `-c` overrides for hooks. Elwood enables hooks with
+`features.hooks=true` and trusts them with the advertised bypass flag or, on
+older CLIs without the flag, the `hookTrust="trust-all"` override. Remove any
+explicit `hookTrust` entry from `configOverrides` for Codex 0.175.0, which rejects
+that CLI override. If Codex still shows a hook-review prompt, Elwood answers it
+through the PTY. `reasoningEffort` is forwarded as
 `-c model_reasoning_effort=<value>` and validated against Codex's enum before
 spawn.
 
