@@ -217,11 +217,32 @@ prompt. It does not wait for `ready`: it dispatches as soon as no other
 submission is in flight, like a human typing into the TUI. It may overtake
 readiness-waiting messages but never interleaves with an in-flight paste/Enter
 sequence. Before the session's first readiness, the write waits for a
-configured composer or readiness hook, so it never lands on a startup screen
-Elwood does not recognize. `listModels`, `setModel` and Claude's `login` wait
-the same way. If no configured composer appears, a backstop warns 60 seconds after
-the first frame; `readinessBackstopMs` on a start or resume moves it, to a whole number of
-milliseconds from 10,000 to 3,600,000.
+configured composer or readiness hook, so before the backstop it never lands on a
+startup screen Elwood does not recognize. `listModels`, `setModel` and Claude's
+`login` wait the same way. If no configured composer appears, a backstop warns 60
+seconds after the first frame; `readinessBackstopMs` on a start or resume moves it, to
+a whole number of milliseconds from 10,000 to 3,600,000.
+
+From the backstop, Elwood sends held writes and queued messages without waiting for a
+composer it recognizes. It sends them on the first screen that has no hold. These screens
+hold them:
+
+- a recognized dialog, a trust hold, startup automation or a menu it declines;
+- visible work;
+- a screen the CLI draws before it takes input;
+- a screen on the startup denylist (PRD §5.4);
+- Codex's unconfigured composer, until 60 seconds after the CLI's first frame, because its
+  trust prompt can follow it.
+
+Elwood sends nothing until visible text has followed the launch shell's handoff marker
+(C-PTY-10), so a question your login shell's startup files ask before the handoff never
+receives your input. Text a process your startup files left in the background writes
+after the marker counts too, and the screen it draws is judged by the holds above. A
+launch shell that cannot mark its handoff turns off only this release: a recognized
+configured composer or a readiness hook still makes the session ready, as without a
+backstop. Your own raw input (`sendKeys`, `terminal.sendInput` or `xterm.input`) and
+`answerDialog` calls move the release to a full backstop after the last of them. A new CLI version whose composer Elwood
+cannot read still gets its input this way.
 
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.

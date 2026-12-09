@@ -6,6 +6,7 @@
 
 import { claudeLaunchArguments } from "../../claude/command.ts";
 import { codexEffortArguments, codexLaunchArguments } from "../../codex/command.ts";
+import { agentDisplayName } from "../../core/agent-display-name.ts";
 import { elwoodError } from "../../core/errors.ts";
 import {
   claudeReasoningEfforts,
@@ -90,7 +91,7 @@ function selected<T>(value: T | undefined, source: string | undefined): T | unde
 function conversationId(stored: SessionRecord, agent: "claude" | "codex"): string {
   const id = stored[agent].resumeId;
   if (id === undefined) {
-    const name = agent === "claude" ? "Claude" : "Codex";
+    const name = agentDisplayName(agent);
     throw elwoodError("resume_unavailable", `Cannot resume ${name} without a ${name} session id.`);
   }
   return id;

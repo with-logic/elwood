@@ -118,10 +118,20 @@ startup output sees it. Output before the marker belongs to the startup files, w
 can draw a prompt of their own and read the answer from the terminal; output after
 it is the CLI's, apart from what such a background process writes. The shell writes
 the marker before its `exec`, so the marker does not prove the CLI started: should
-the CLI fail to start, the shell's error follows the marker. A shell with no
-terminal to write the marker on, even one a startup file set to exit on error,
-still runs the CLI, unmarked. Probes (§9.2) have no
-terminal and write no marker. C-PTY-10.
+the CLI fail to start, the shell's error follows the marker. The readiness
+backstop's release (§5.3) falls only on a frame drawn once visible text has followed
+the marker, so input Elwood holds never answers a prompt that a startup file's own
+commands draw. Control sequences alone, such as the CLI hiding its cursor before it
+paints, leave the startup files' screen in place and hand nothing off. Text inside
+an OSC or DCS string that output before the marker left open does not count either:
+the terminal draws none of it, so the release waits until the string closes and the
+terminal draws text. Text a startup file's background process writes after the
+marker does count; the release still judges the frame it draws by its holds. A
+shell with no terminal to write the marker on, even one a startup file set to exit
+on error, still runs the CLI, unmarked, and the release never falls: such a session
+holds input until a configured composer or readiness hook makes it ready, as it
+would without a backstop. Probes (§9.2) have no terminal and write no marker.
+C-PTY-10.
 
 ### 4.3 Claude settings behavior
 

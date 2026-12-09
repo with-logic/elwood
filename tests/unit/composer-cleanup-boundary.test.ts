@@ -174,9 +174,9 @@ test.each([
     () => terminal.sendInput.mock.calls.at(-1),
     () => () => true,
   );
-  expect(owner.holdsUnsubmittedInput).toBe(false);
-  stageComposer(terminal);
-  expect(owner.holdsUnsubmittedInput).toBe(true);
+  expect(owner.unsubmittedText).toBeUndefined();
+  stageComposer(terminal, "staged");
+  expect(owner.unsubmittedText).toBe("staged");
   await settle(terminal);
-  expect(owner.holdsUnsubmittedInput).toBe(false);
+  expect(owner.unsubmittedText).toBeUndefined();
 });

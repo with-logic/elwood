@@ -13,6 +13,7 @@ import { describe, expect, test } from "vitest";
 import { createLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import { loginShellCommand } from "../../src/runtime/shell.ts";
+import { LaunchHandoffFilter } from "../../src/terminal/launch-handoff.ts";
 import {
   handoffShells,
   launchOutput,
@@ -74,6 +75,13 @@ describe.each(handoffShells)("C-PTY-10 the real login shell %s", (shell) => {
       expect.stringContaining(`${forged}Continue? `),
       "the CLI",
     ]);
+    // The terminal's reader hands off only at the launch's own marker (C-API-76).
+    const filter = new LaunchHandoffFilter(marker);
+    const [beforeHandoff, afterHandoff] = output.split(marker);
+    filter.strip(beforeHandoff ?? "");
+    expect(filter.paintedAfterHandoff).toBe(false);
+    filter.strip(`${marker}${afterHandoff}`);
+    expect(filter.paintedAfterHandoff).toBe(true);
   });
 
   test("runs the command unmarked when it has no terminal, even under a startup file's set -e", async () => {

@@ -29,7 +29,11 @@ const composerOwners = new WeakMap<object, ComposerCleanup>();
  * or abandoned: its Enter has not gone out, so a dialog painted over it is holding it.
  */
 export function stagedInputPending(terminal: { readonly xterm: object }): boolean {
-  return composerOwners.get(terminal.xterm)?.holdsUnsubmittedInput === true;
+  return stagedInputText(terminal) !== undefined;
+}
+/** The text of that staged input, which the CLI echoes in its composer until it is submitted. */
+export function stagedInputText(terminal: { readonly xterm: object }): string | undefined {
+  return composerOwners.get(terminal.xterm)?.unsubmittedText;
 }
 
 /**
@@ -45,6 +49,21 @@ export function onCallerInput(
   return () => {
     listeners?.delete(listener);
   };
+}
+
+/** Keyed the same way: what a host's `answerDialog` call re-arms (C-API-76). */
+const dialogAnswerListeners = new WeakMap<object, () => void>();
+
+/**
+ * A host called `answerDialog`, answered or refused: the backstop's release waits a full backstop
+ * after the call. Adapters note it before they check or write the answer.
+ */
+export function noteHostAnswerDialogCall(terminal: { readonly xterm: object }): void {
+  dialogAnswerListeners.get(terminal.xterm)?.();
+}
+/** Run `listener` on each of this session's `answerDialog` calls, whatever their outcome. */
+export function onHostAnswerDialogCall(terminal: { readonly xterm: object }, listener: () => void) {
+  dialogAnswerListeners.set(terminal.xterm, listener);
 }
 
 /** Preserve the same ownership scope for startup writers that retain their own input policy. */

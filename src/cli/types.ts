@@ -10,13 +10,11 @@ import type { ClaudePermissionMode, TerminalSize } from "../core/types.ts";
 import type { ParsedInteractiveCommand, ParsedListCommand } from "./command-types.ts";
 import type { CliRequestResolution } from "./request/resolution-types.ts";
 
+/** Human-facing adapter name for diagnostics and progress lines. */
+export { agentDisplayName } from "../core/agent-display-name.ts";
 export type { CliRequestResolution, CliSettingSources } from "./request/resolution-types.ts";
 export { type CliValidationCode, CliValidationError } from "./validation-error.ts";
 export const cliAgents = ["claude", "codex"] as const;
-/** Human-facing adapter name for diagnostics and progress lines. */
-export function agentDisplayName(agent: CliAgent): "Claude" | "Codex" {
-  return agent === "claude" ? "Claude" : "Codex";
-}
 export const usageDirections = ["left", "used"] as const;
 export type UsageDirection = (typeof usageDirections)[number];
 export const cliOutputModes = ["text", "json", "jsonl"] as const;

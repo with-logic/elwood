@@ -17,9 +17,10 @@ back each entry are listed in `prd/14-conformance.md`.
   the environment your startup files export, `DYLD_*` variables included. It marks the
   handoff on the terminal with a private sequence that Elwood removes, so neither
   `terminal:data` nor the terminal shows it (PRD §4.2, C-PTY-10).
-- Startup screens where a key is a choice now hold readiness, and so queued input, against
-  any readiness signal that arrives while one is on screen, until the CLI's configured
-  composer follows them. The
+- Before the readiness backstop (next entry), startup screens where a key is a choice now
+  hold readiness, and so queued input, against any readiness signal that arrives while one
+  is on screen, until the CLI's configured composer follows them. From the backstop, they
+  hold input only while they are on screen. The
   startup denylist: Claude's text-style picker, terminal-setup offer, trust question, MCP
   server prompt and checklist, API key question and login method choice, and Codex's
   sign-in screens, update offer and trust prompt. Before, a readiness hook that fired while
@@ -29,12 +30,36 @@ back each entry are listed in `prd/14-conformance.md`.
   screens, so a resumed conversation that quotes one does not delay readiness. The list holds
   readiness, not writes, so `login` before readiness still answers its own login method
   choice.
+- When no configured composer appears by the `initial_ready_backstop` (60 seconds by
+  default), Elwood now sends held input instead of holding it for good. Queued
+  `sendMessage` text, `sendPrompt`, the model-picker commands and Claude's `login` go to
+  the first screen without a hold, and the session leaves `blocked`. A new CLI version
+  whose composer Elwood can no longer read, as happened with Codex 0.174.0, still gets
+  its input.
+  - **What still holds input:** recognized dialogs and trust holds, startup automation and
+    the menus it declines (Claude's browser-tools prompt and auto-mode offer), visible
+    work, a CLI's loading screens, Codex's unconfigured composer for 60 seconds after its
+    first frame (a late trust prompt can follow it), and the startup denylist above.
+    Elwood waits out its own holds (loading screens, automation, work). A denylist screen
+    or a dialog it does not answer waits for you: answer it with `sendKeys`, or
+    `answerDialog` for a recognized dialog.
+  - **Only once the CLI has started:** a question your login shell's startup files ask
+    on the terminal never receives your input. The launch shell marks its handoff to the
+    CLI with a private terminal sequence that Elwood removes from `terminal:data` (PRD
+    §4.2, C-PTY-10).
+  - **After the release:** until the CLI shows its composer or work, a screen with a hold
+    holds the Enter and later writes too, and a listed screen makes the session `blocked`
+    again. Your own message echoed in the composer does not hold its Enter, even one that
+    quotes a listed phrase.
+  - Your own `sendKeys` or `answerDialog` calls before the release move it to a full
+    backstop after the last of them. `statusDecisions()` names the release, and the
+    warning's message says where held input goes. `elwood run` still fails an
+    unrecognized startup screen at the 10-second deadline (C-API-76).
 - New `readinessBackstopMs` option on `ClaudeSession`, `CodexSession`, `startClaude`,
   `resumeClaude`, `startCodex`, `resumeCodex` and the start-or-resume forms sets when
   the `initial_ready_backstop` warning fires if no configured composer has appeared:
-  from 10,000 to 3,600,000 milliseconds after the first frame (default 60,000). The
-  backstop only warns: readiness and queued input stay held. Other values are rejected
-  before preflight with `claude_invalid_readiness_backstop` or
+  from 10,000 to 3,600,000 milliseconds after the first frame (default 60,000). Other
+  values are rejected before preflight with `claude_invalid_readiness_backstop` or
   `codex_invalid_readiness_backstop`. It is not persisted, so a resume must pass it
   again (C-API-75).
 

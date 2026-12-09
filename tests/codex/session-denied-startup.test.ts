@@ -67,14 +67,15 @@ test.each([
   expect(ptys[0]!.writes).toEqual(["\u001b[200~hello\u001b[201~", "\r"]);
 });
 
-test("C-ATTN-14 Codex's boot composer after a denylisted screen releases nothing; the backstop reports it", async () => {
+test("C-ATTN-14 C-API-76 Codex's boot composer after a denylisted screen holds until the backstop, which reports it and releases onto it", async () => {
   const { session, sent, warnings, activities } = await startHeld(
     "codex-0.174.0/startup/sign-in-other-100",
     { initialSize: { cols: 100, rows: 30 } },
   );
   await paint(session, bootComposer());
-  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(59_900);
   expect(ptys[0]!.writes).toEqual([]);
+  await vi.advanceTimersByTimeAsync(200);
   expect(warnings.map(({ code }) => code)).toEqual(["initial_ready_backstop"]);
   // The boot composer is Codex's own screen, so only the backstop reports it, and the listed
   // screen before it is no recognized hold (C-API-75).
@@ -85,6 +86,8 @@ test("C-ATTN-14 Codex's boot composer after a denylisted screen releases nothing
       text: expect.stringContaining("›"),
     }),
   ]);
+  // The listed screen is gone and Codex's late gate has passed, so the release falls here.
+  expect(ptys[0]!.writes).toEqual(["\u001b[200~hello\u001b[201~"]);
   await paint(session, codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;

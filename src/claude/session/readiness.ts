@@ -1,32 +1,43 @@
 /**
  * Claude's initial-readiness gate: its deadline needs a verified idle composer; its version
- * banner drawn alone while it loads is a startup screen, not an unrecognized one; and its
- * startup denylist holds readiness on its first-launch, trust, MCP server and credential
- * screens (PRD §5.3, §5.4, C-API-28, C-ATTN-11, C-ATTN-14).
+ * banner drawn alone while it loads is a startup screen, not an unrecognized one, and takes no
+ * held input; and its startup denylist holds readiness on, and keeps the backstop's release off,
+ * its first-launch, trust, MCP server and credential screens (PRD §5.3, §5.4, C-API-28,
+ * C-API-76, C-ATTN-11, C-ATTN-14).
  */
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
+import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
+import { browserToolsPromptVisible } from "../startup-prompts.ts";
 import { matchesClaudeStartupDenylist } from "./startup-denylist.ts";
 
 /** Claude's version banner drawn alone while it loads (C-ATTN-11). */
 export const isClaudeBootFrame = createNativeBootFrameMatcher(/Claude Code v\d+\.\d+\.\d+/);
 
 /** The gate tags its reports with Claude itself, and Claude supplies its own screens. */
-type ClaudeStartupDiagnostics = Omit<
+type ClaudeStartupReadinessInputs = Omit<
   Parameters<typeof createStartupReadinessGate>[2],
-  "nativeStartupScreen" | "matchesStartupDenylist" | "session"
+  | "nativeStartupScreen"
+  | "matchesStartupDenylist"
+  | "preInputScreen"
+  | "automatedPrompt"
+  | "session"
 > & { readonly elwoodSessionId: string };
 
 export function createClaudeReadinessGate(
   onReady: () => void,
   resumed: boolean,
-  diagnostics: ClaudeStartupDiagnostics,
+  readinessInputs: ClaudeStartupReadinessInputs,
 ) {
-  const { elwoodSessionId, ...rest } = diagnostics;
+  const { elwoodSessionId, ...rest } = readinessInputs;
   return createStartupReadinessGate(onReady, resumed, {
     ...rest,
     session: { agent: "claude", elwoodSessionId },
     nativeStartupScreen: isClaudeBootFrame,
     matchesStartupDenylist: matchesClaudeStartupDenylist,
+    // Claude draws no wait of its own, and no screen a late startup gate replaces.
+    preInputScreen: isClaudeBootFrame,
+    automatedPrompt: (frame) =>
+      browserToolsPromptVisible(frame) || isClaudeAutoModeOfferMenu(frame),
   });
 }

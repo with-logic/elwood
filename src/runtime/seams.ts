@@ -8,6 +8,7 @@ import { nodePtyFactory } from "../pty/node.ts";
 import type { PtyFactory } from "../pty/types.ts";
 import type { ProbeCleanup } from "./probe/cleanup.ts";
 import { resetProbeTimeoutsForTests, runProbe } from "./probe/index.ts";
+import { resetConfiguredComposerSeamForTests } from "./readiness/configured-composer-seam.ts";
 
 export type CommandResult = {
   /** A private lookup marker and status 127 conclusively identified a missing command. */
@@ -81,4 +82,5 @@ export function resetRuntimeSeamsForTests(): void {
   commandRunner = runProbe;
   platform = process.platform;
   resetProbeTimeoutsForTests();
+  resetConfiguredComposerSeamForTests();
 }

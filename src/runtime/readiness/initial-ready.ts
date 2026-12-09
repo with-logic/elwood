@@ -1,6 +1,6 @@
 /**
- * Shared hook-backed readiness evidence checks and a diagnostic backstop.
- * Implements PRD §5.3/§9.4, C-API-19, C-API-28, and the deadline of C-ATTN-11.
+ * Shared hook-backed readiness evidence checks and the initial-readiness backstop.
+ * Implements PRD §5.3/§9.4, C-API-19, C-API-28, C-API-76, and the deadline of C-ATTN-11.
  *
  * On a COLD start both adapters gate the first queued message on a pre-input
  * readiness hook — Claude's `InstructionsLoaded`, Codex's `SessionStart` — the CLI's
@@ -8,8 +8,8 @@
  * rendered composer is NOT a readiness signal on cold start: it paints as a boot
  * placeholder before input is accepted, so releasing the first queued message on it
  * would swallow the message. On RESUME the conversation already exists, so
- * `markReadyOnResumeComposer` releases readiness on the first CONFIGURED composer
- * instead of the deadline, subject to `createReadinessGate`'s composite hold:
+ * `markReadyOnResumeInputTarget` releases readiness on the first input target, a
+ * CONFIGURED composer or the backstop release's frame, instead of the deadline, subject to `createReadinessGate`'s composite hold:
  * human/automation gates, their working or partial clearance frames, and PTY output
  * that has not rendered yet. A composer
  * marker alone is not that evidence: a resumed CLI paints a loading placeholder with
@@ -19,7 +19,8 @@
  * Claude's `InstructionsLoaded` DOES re-fire — so a resumed Claude is a hook/composer
  * race, whichever arrives first (readiness is idempotent). A deadline provides
  * fallback readiness, subject to configured-composer evidence when supplied. Its
- * backstop reports missing evidence while retaining queued input.
+ * backstop reports missing evidence; from then on the session's gate releases held input on
+ * the first frame without a hold, never a startup-denylist screen (C-API-76).
  */
 
 import { runContained } from "../../core/contained.ts";
@@ -33,9 +34,11 @@ export type InitialReady = {
   readonly mark: () => void;
   /**
    * Per rendered frame: re-attempt a hook/deadline mark the composite readiness hold
-   * deferred, once it releases (a dialog must clear to a nonblocking idle composer, and
-   * received PTY output must render), or a deadline mark still waiting for a configured
-   * composer (C-API-28).
+   * deferred, once it releases (a dialog must clear, before the backstop's release to a
+   * nonblocking idle composer and from it to a frame without a hold, and received PTY output
+   * must render), or a deadline mark still waiting for its input target:
+   * before the backstop's release the configured composer, and from it a frame without a
+   * hold, which no configured composer need confirm (C-API-28, C-API-76).
    */
   readonly retryWhenReleased: (readinessHeld: boolean) => void;
 };
@@ -49,23 +52,25 @@ export type ComposerReadyFacts = {
 };
 
 /**
- * On RESUME, mark readiness on the first genuine composer frame: the composer is
- * visible, no blocking dialog is on screen, AND the adapter verified it as a configured
- * session's composer (`configured`, the deadline's evidence). Ordinary Codex `›` and
+ * On RESUME, mark readiness on the first input-target frame: a composer is
+ * visible, no blocking dialog is on screen, AND the frame is an input target
+ * (`inputTargetShown`): before the backstop's release, a composer the adapter verified as a
+ * configured session's (the deadline's evidence); from the release, also a frame the release
+ * fell on, which no configured composer need confirm (C-API-76). Ordinary Codex `›` and
  * Claude `❯` composers share their dialog's option caret; Codex `ultra` uses the
  * distinct `»`. A dialog frame must NOT latch readiness, or a queued message's Enter
  * could approve it; readiness waits for the composite hold owned by
  * `createReadinessGate` to release on verified idle. An unrecognized screen is no
- * dialog to the fact table, so only the configured composer keeps input off it, and a
- * caller without that evidence passes a predicate that never confirms.
+ * dialog to the fact table, so before the release only the configured composer keeps input
+ * off it, and a caller without that evidence passes a predicate that never confirms.
  * Cold start (`resumed: false`) never fires here, so the
  * composer stays an unsafe signal there (C-API-28).
  */
-export function markReadyOnResumeComposer(
+export function markReadyOnResumeInputTarget(
   ready: Pick<InitialReady, "mark">,
   resumed: boolean,
   facts: ComposerReadyFacts,
-  configured: () => boolean,
+  inputTargetShown: () => boolean,
   readinessHeld = false,
 ): void {
   if (
@@ -73,7 +78,7 @@ export function markReadyOnResumeComposer(
     facts.composer_visible &&
     !facts.blocking_prompt_visible &&
     !readinessHeld &&
-    configured()
+    inputTargetShown()
   )
     ready.mark();
 }
@@ -83,8 +88,12 @@ export const initialDeadlineMs = 10_000;
 /** `readinessBackstopMs` when a start or resume omits it (C-API-75). */
 export const defaultReadinessBackstopMs = 60_000;
 
-export type ConfiguredComposerEvidence = {
-  /** The latest frame shows a configured session's composer outside any blocking dialog. */
+/**
+ * Where held input can go. Before the backstop's release that is only the configured composer;
+ * the release adds its frames without a hold, so `shown` is no proof of a configured composer.
+ */
+export type InputTargetEvidence = {
+  /** The latest frame is an input target outside any blocking dialog. */
   readonly shown: () => boolean;
   readonly onBackstop: () => void;
   /** The deadline passed without readiness (C-ATTN-11). */
@@ -93,21 +102,21 @@ export type ConfiguredComposerEvidence = {
 };
 
 /**
- * Deadline marks require configured-composer evidence when supplied. The backstop
- * warns once if that evidence is missing, retaining input until a hook or a later
- * configured frame. Elapsed time alone cannot authorize writing into a dialog.
+ * Deadline marks require input-target evidence when supplied. The backstop warns once if it is
+ * missing; `target.shown` then also accepts the frames the gate's backstop release falls on
+ * (C-API-76). Elapsed time alone never writes into a dialog.
  */
 export function initialReady(
   callback: () => void,
   deadlineMs = initialDeadlineMs,
   isReadinessHeld: () => boolean = () => false,
-  composer?: ConfiguredComposerEvidence,
+  target?: InputTargetEvidence,
 ): InitialReady {
-  const isComposerConfigured = () => composer === undefined || composer.shown();
+  const isInputTargetShown = () => target === undefined || target.shown();
   let ready = false;
   let cancelled = false;
   let deferredByHold = false;
-  let awaitingComposer = false;
+  let awaitingTarget = false;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let backstop: ReturnType<typeof setTimeout> | undefined;
   /**
@@ -116,8 +125,8 @@ export function initialReady(
    */
   const markFromTimer = () => {
     try {
-      awaitingComposer = !isComposerConfigured();
-      if (!awaitingComposer) mark();
+      awaitingTarget = !isInputTargetShown();
+      if (!awaitingTarget) mark();
     } catch {
       // Retried by a later readiness hook or timer, as above.
     }
@@ -152,28 +161,28 @@ export function initialReady(
     retryWhenReleased: (readinessHeld) => {
       if (ready || readinessHeld) return;
       // A hold-deferred mark retries when the hold releases. A deadline waiting on
-      // composer evidence retries when the adapter verifies that composer.
-      if (deferredByHold || (awaitingComposer && isComposerConfigured())) mark();
+      // input-target evidence retries when the adapter shows a target.
+      if (deferredByHold || (awaitingTarget && isInputTargetShown())) mark();
     },
     replay: () => void (!cancelled && ready && callback()),
-    // Timer readiness still requires the adapter's input evidence; the backstop
-    // diagnoses missing evidence without authorizing input. Observer throws stay
-    // contained so later hooks or configured frames can retry.
+    // Timer readiness still requires the adapter's input evidence; the backstop reports
+    // missing evidence and arms the gate's release, which judges frames itself. Observer
+    // throws stay contained so later hooks or frames can retry.
     armDeadline: () => {
       if (cancelled || ready) return;
       deadline ??= setTimeout(() => {
         markFromTimer();
         // Observer failure must not stop the timer path, as below.
-        if (!ready) runContained(() => composer?.onDeadline?.());
+        if (!ready) runContained(() => target?.onDeadline?.());
       }, deadlineMs);
       backstop ??= setTimeout(() => {
         markFromTimer();
         try {
-          if (!ready && composer && !composer.shown()) composer.onBackstop();
+          if (!ready && target && !target.shown()) target.onBackstop();
         } catch {
-          // Observer failure must not release unsafe input.
+          // A throwing evidence check arms no release; a throwing report still arms it.
         }
-      }, composer?.backstopMs ?? defaultReadinessBackstopMs);
+      }, target?.backstopMs ?? defaultReadinessBackstopMs);
     },
   };
 }

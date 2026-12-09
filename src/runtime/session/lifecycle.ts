@@ -147,18 +147,18 @@ export abstract class SessionLifecycle {
     const held =
       this.inputBlocking ||
       this.automationInputBlocking ||
-      (!this.everReady && this.initialReadinessHold?.holdsWrites() === true);
+      this.initialReadinessHold?.holdsWrites(this.everReady) === true;
     return this.closing.signal.aborted || held || this.status === "blocked";
   }
   bindInitialReadinessHold(hold: import("../readiness/gate.ts").InitialReadinessHold): void {
     this.initialReadinessHold = hold;
   }
   submitEvidence(kind: StatusEvidenceKind, workingVisible = false, cause?: string): StatusDecision {
-    const held =
-      this.automationInputBlocking ||
-      this.closing.signal.aborted ||
-      (!this.everReady && this.initialReadinessHold?.holdsReadiness() === true);
-    return this.statusEngine.submit(kind, { inputBlocked: held, workingVisible, cause });
+    const hold = this.everReady ? undefined : this.initialReadinessHold;
+    const automationOrClosing = this.automationInputBlocking || this.closing.signal.aborted;
+    const inputBlocked = automationOrClosing || hold?.holdsReadiness() === true;
+    const reason = cause ?? this.initialReadinessHold?.statusCause(kind);
+    return this.statusEngine.submit(kind, { inputBlocked, workingVisible, cause: reason });
   }
   submitExit(): StatusDecision {
     this.closing.abort();

@@ -1,7 +1,8 @@
 /**
- * The deadline requires a configured composer; the backstop warns while retaining
- * queued input (PRD §5.3, C-API-28). Codex 0.164 paints a boot composer without its model footer before a late
- * directory-trust gate; the footer appears once the session is configured.
+ * The deadline requires a configured composer, and the backstop's warning alone releases no
+ * readiness: only the frame observer's release judgment does (PRD §5.3, C-API-28, C-API-76).
+ * Codex 0.164 paints a boot composer without its model footer before a late directory-trust
+ * gate; the footer appears once the session is configured.
  */
 
 import { afterEach, expect, test, vi } from "vitest";
@@ -78,7 +79,7 @@ test("C-API-28 without an adapter predicate the deadline marks onto any frame", 
   expect(ready).toBe(1);
 });
 
-test("C-API-28 the backstop warns at sixty seconds without releasing readiness", () => {
+test("C-API-28 the backstop warns at sixty seconds, and releases no readiness until a frame is judged", () => {
   vi.useFakeTimers();
   let ready = 0;
   const reported = vi.fn();

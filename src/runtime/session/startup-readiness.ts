@@ -1,10 +1,12 @@
 /**
  * Publish an unrecognized startup screen from the readiness deadline, and the
  * initial-readiness backstop, at the host's `readinessBackstopMs`, with its last settled
- * screen (PRD §5.4, C-ATTN-06, C-ATTN-11, C-CODEX-26, C-API-75).
+ * screen, and wire the backstop's release (PRD §5.3/§5.4, C-ATTN-06, C-ATTN-11, C-CODEX-26,
+ * C-API-75, C-API-76).
  */
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
 import { unrecognizedStartupActivity } from "../../core/activity/startup.ts";
+import { agentDisplayName } from "../../core/agent-display-name.ts";
 import type { InitialReadyBackstopWarning } from "../../core/warnings/lifecycle.ts";
 import {
   cachedLiveSnapshot,
@@ -13,25 +15,26 @@ import {
   settledLiveSnapshot,
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
+import type { BackstopReleaseEvidence } from "../readiness/backstop-release.ts";
+import { configuredUnlessHidden } from "../readiness/configured-composer-seam.ts";
 import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
 import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
 import { createReadinessGate } from "./readiness.ts";
 
-type StartupDiagnostics = {
+/**
+ * What the adapter gives the gate: the screen evidence that decides readiness and the
+ * backstop's release, including its denylist and late gate, and where the gate reports
+ * (C-ATTN-11, C-API-76). `ownStartupHold` also keeps the
+ * backstop's `unrecognized_startup` activity off its screen, though the `initial_ready_backstop`
+ * warning still fires there.
+ */
+type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
   /** The host's `readinessBackstopMs`; 60 seconds when absent (C-API-75). */
   readonly backstopMs?: number | undefined;
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
-  /** The frame contains a startup-denylist phrase (§5.4, C-ATTN-14), quoted in a transcript too. */
-  readonly matchesStartupDenylist: (frame: string) => boolean;
-  /**
-   * A screen of the adapter's own that a wait of its own still holds, such as Codex's footer
-   * before its requested effort: the backstop reports no `unrecognized_startup` activity for
-   * it, though it still emits its `initial_ready_backstop` warning.
-   */
-  readonly ownStartupHold?: (frame: string, cols?: number) => boolean;
   readonly warnings: {
     emitWarnings(warnings: readonly InitialReadyBackstopWarning[]): void;
     duringDelivery?(deliver: () => void): void;
@@ -45,8 +48,9 @@ type StartupDiagnostics = {
  * Retain the last settled startup screen until readiness, cancellation, or the backstop.
  * The backstop emits a content-free warning. When no recognized dialog, startup automation
  * or wait of the adapter's own (`ownStartupHold`) holds readiness it also emits a bounded
- * copy of the captured screen as `unrecognized_startup` activity. An unrecognized startup screen's report is activity too, emitted while a frame
- * is observed. The deadline re-reads the terminal, which a resize can have reflowed, and so
+ * copy of the captured screen as `unrecognized_startup` activity, and from then on held input
+ * goes to the first screen without a hold, never a startup-denylist screen (C-API-76). An unrecognized startup
+ * screen's report is activity too, emitted while a frame is observed. The deadline re-reads the terminal, which a resize can have reflowed, and so
  * does `rereadFrame`, for an adapter whose evidence changes with time rather than a repaint.
  */
 export function createStartupReadinessGate(
@@ -57,11 +61,10 @@ export function createStartupReadinessGate(
     backstopMs = defaultReadinessBackstopMs,
     configured,
     nativeStartupScreen,
-    matchesStartupDenylist,
-    ownStartupHold = () => false,
     warnings,
     events,
-  }: StartupDiagnostics,
+    ...releaseEvidence
+  }: StartupReadinessInputs,
 ): ReadinessGate & {
   observeStartupFrame(terminal: ElwoodTerminal): TerminalSnapshot;
   rereadFrame(): void;
@@ -119,14 +122,14 @@ export function createStartupReadinessGate(
     resumed,
     {
       backstopMs,
-      configured,
+      configured: configuredUnlessHidden(configured),
       // Codex may have drawn a footer that only reached the host after the resize.
       // Its previous width is evidence for this diagnostic only.
       nativeStartupScreen: (frame, cols) =>
         nativeStartupScreen(frame, cols) ||
         (previousCodexWidth !== undefined && nativeStartupScreen(frame, previousCodexWidth)),
-      matchesStartupDenylist,
       completed: frameCompleted,
+      ...releaseEvidence,
       // A listener that throws reaches the frame observer, which reports it (C-API-72).
       report: (text) =>
         events.emit(
@@ -136,7 +139,7 @@ export function createStartupReadinessGate(
         ),
       onBackstop: (recognizedHold) => {
         const backstopScreen = screen;
-        const ownHold = ownStartupHold(backstopScreen, screenCols);
+        const ownHold = releaseEvidence.ownStartupHold?.(backstopScreen, screenCols) === true;
         stopCapture();
         duringDelivery(() => {
           try {
@@ -154,7 +157,7 @@ export function createStartupReadinessGate(
                 source: "lifecycle",
                 code: "initial_ready_backstop",
                 severity: "warning",
-                message: `No configured ${agent === "claude" ? "Claude" : "Codex"} composer was recognized within ${backstopMs / 1_000} seconds of the first frame; readiness and queued input remain held.`,
+                message: `No configured ${agentDisplayName(agent)} composer was recognized within ${backstopMs / 1_000} seconds of the first frame. From now on, held input goes to the first screen without a hold once visible text has followed the launch's handoff marker; a launch without the marker keeps this release off, though a configured composer or readiness hook still makes the session ready. It never goes to a startup-denylist screen. Raw input (sendKeys, terminal.sendInput or xterm.input) or an answerDialog call before the release moves it to one full backstop after the last of them.`,
                 raw: "initial_ready_backstop",
               },
             ]);
@@ -163,13 +166,13 @@ export function createStartupReadinessGate(
       },
     },
   );
-  let deadlineListener: ((current?: SettledFrame) => void) | undefined;
-  const rereadFrame = () => deadlineListener?.(deadlineFrame());
-  gate.setDeadlineListener(rereadFrame);
+  let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
+  const rereadFrame = () => rejudgeListener?.(deadlineFrame());
+  gate.setFrameRejudgeListener(rereadFrame);
   return {
     ...gate,
-    setDeadlineListener: (listener) => {
-      deadlineListener = listener;
+    setFrameRejudgeListener: (listener) => {
+      rejudgeListener = listener;
     },
     rereadFrame,
     ready: {

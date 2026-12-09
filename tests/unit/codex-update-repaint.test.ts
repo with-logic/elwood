@@ -62,6 +62,10 @@ test.each([
   ["a trust prompt", codexTrust],
   ["a selected numbered choice", "Enable the new context cache?\n› 1. Enable now\n  2. Later"],
   ["a selection over a blank caret row", "Allow command?\n› 1. Yes\n  2. No\n›"],
+  [
+    "a trust prompt above a placeholder composer",
+    `${codexTrust}\n\n› Ask Codex to do anything\n\n  ? for shortcuts`,
+  ],
 ])("C-CODEX-27 %s is a dialog, not Codex's repaint", (_name, frame) => {
   expect(codexDialogVisible(frame)).toBe(true);
   expect(codexUnconfiguredComposerVisible(frame)).toBe(false);
@@ -74,6 +78,11 @@ test.each([
   ["a typed composer", "  >_ OpenAI Codex\n\n› hello\n\n  ? for shortcuts"],
   ["a placeholder without a footer", "  >_ OpenAI Codex\n\n› Ask Codex to do anything"],
   ["no composer", "  >_ OpenAI Codex\n  Resuming session…"],
+  ["a placeholder with no composer row", "  >_ OpenAI Codex\n  Try: Ask Codex to do anything"],
+  [
+    "a placeholder only in the transcript",
+    "  >_ OpenAI Codex\n\n› Ask Codex to do anything\n\n• ok\n\n› hello\n\n  ? for shortcuts",
+  ],
 ])("C-CODEX-27 %s is not Codex's repaint", (_name, frame) => {
   expect(codexUnconfiguredComposerVisible(frame)).toBe(false);
 });

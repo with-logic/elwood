@@ -1,9 +1,14 @@
 /** Publish verified Claude trust events and replay each live registration (C-ATTN-08). */
 import { runContained } from "../../core/contained.ts";
-import type { ElwoodDialogEvent, ElwoodDialogRequest } from "../../core/dialogs/types.ts";
+import type {
+  ElwoodDialogAnswerOptions,
+  ElwoodDialogEvent,
+  ElwoodDialogRequest,
+} from "../../core/dialogs/types.ts";
 import type { ClaudeEventMap } from "../../core/types.ts";
 import { observeDialogNotifications } from "../../core/warnings/dialogs.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
+import { noteHostAnswerDialogCall } from "../../runtime/session/session-input.ts";
 import { ClaudeWorkspaceTrustDiscovery, type WorkspaceTrustDiscoveryInput } from "./discovery.ts";
 import type { WorkspaceTrustFrame } from "./menu.ts";
 
@@ -29,9 +34,11 @@ export class ClaudeWorkspaceTrustEvents {
   private readonly observeDelivery: (deliver: () => void) => void;
   private observerRevision = 0;
   private proof: PublicationProof | undefined;
+  private readonly terminal: PublicationInput["terminal"];
 
   constructor(emitter: TypedEmitter<ClaudeEventMap>, input: PublicationInput) {
     this.emitter = emitter;
+    this.terminal = input.terminal;
     this.observeDelivery = observeDialogNotifications(
       emitter,
       { elwoodSessionId: input.elwoodSessionId, agent: "claude" },
@@ -44,6 +51,12 @@ export class ClaudeWorkspaceTrustEvents {
         if (request !== this.announced) this.wake();
       },
     });
+  }
+
+  /** Every call re-arms the backstop's release, as raw caller input does (C-API-76). */
+  answerDialog(requestId: string, choiceId: string, options?: ElwoodDialogAnswerOptions) {
+    noteHostAnswerDialogCall(this.terminal());
+    return this.discovery.answerDialog(requestId, choiceId, options);
   }
 
   reconcile(): void {

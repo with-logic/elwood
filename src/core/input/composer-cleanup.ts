@@ -19,9 +19,9 @@ const owners = new WeakMap<InputTerminal, ComposerCleanup>();
 type ConsumedProof = () => boolean;
 type Draft = { readonly rawInputSignal: AbortSignal; pending: boolean; consumed?: ConsumedProof };
 
-/** Register ComposerCleanup before staging; unregistered terminals deliberately record no ownership. */
-export function stageComposer(terminal: InputTerminal): AbortSignal | undefined {
-  return owners.get(terminal)?.stage();
+/** Register ComposerCleanup before staging `text`; unregistered terminals record no ownership. */
+export function stageComposer(terminal: InputTerminal, text = ""): AbortSignal | undefined {
+  return owners.get(terminal)?.stage(text);
 }
 /** Mark submission after staging; this is also a no-op without prior registration. */
 export function submittedComposer(terminal: InputTerminal): void {
@@ -49,7 +49,7 @@ export async function requestComposerCleanup(
 
 export class ComposerCleanup {
   private draft: Draft | undefined;
-  private staged = false;
+  private staged: string | undefined;
   private baseline: AbortSignal;
   private stagedGeneration: AbortSignal | undefined;
   private readonly terminal: InputTerminal;
@@ -87,31 +87,31 @@ export class ComposerCleanup {
     );
   }
 
-  /** A dialog can hold staged input until its Enter or abandonment (C-ATTN-09). */
-  get holdsUnsubmittedInput(): boolean {
+  /** Staged input a dialog can hold until its Enter or abandonment (C-ATTN-09); "" for an image. */
+  get unsubmittedText(): string | undefined {
     return this.staged;
   }
 
-  stage(): AbortSignal {
-    this.staged = true;
+  stage(text: string): AbortSignal {
+    this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
     if (this.stagedGeneration === this.baseline)
       this.draft ??= { rawInputSignal: this.stagedGeneration, pending: false };
     return this.stagedGeneration;
   }
   submitted(): void {
-    this.staged = false;
+    this.staged = undefined;
     // Only an uninterrupted submission establishes a fresh composer after raw edits.
     if (this.stagedGeneration === this.rawInputSignal()) this.baseline = this.stagedGeneration;
     this.stagedGeneration = undefined;
     this.draft = undefined;
   }
   entered(consumed?: ConsumedProof): void {
-    this.staged = false;
+    this.staged = undefined;
     if (this.draft && consumed) this.draft.consumed = consumed;
   }
   defer(): void {
-    this.staged = false;
+    this.staged = undefined;
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
 

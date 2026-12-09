@@ -111,7 +111,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
   }
   readonly listDialogs = () => this.dialogs.discovery.list();
   readonly answerDialog: ClaudeSessionApi["answerDialog"] = (requestId, choiceId, options) =>
-    this.dialogs.discovery.answerDialog(requestId, choiceId, options);
+    this.dialogs.answerDialog(requestId, choiceId, options);
   waitForStatus(match: (status: ElwoodSessionStatus) => boolean, timeoutMs?: number) {
     return sessionWaitForStatus(this, match, timeoutMs);
   }

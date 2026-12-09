@@ -9,6 +9,7 @@ import { withTrustBlockingRules } from "../core/trust/blocking.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
 import { blockingQuestionVisible } from "./questions/chrome.ts";
 import { codexComposerClearance } from "./screen/clearance.ts";
+import { codexResumeLoading } from "./screen/resume.ts";
 import {
   CodexRetainedComposerHold,
   type RetainedFrameReader,
@@ -53,7 +54,7 @@ const verifiedAgainst =
 function codexScreenFactRules(updatePromptVisible: (frame: string) => boolean): ScreenFactRule[] {
   return [
     { id: "codex-composer-marker", fact: "composer_visible", all: [/^\s*[›»]/m] },
-    { id: "codex-resume-loading", fact: "resume_loading_visible", all: [/^\s*Resuming session…/m] },
+    { id: "codex-resume-loading", fact: "resume_loading_visible", all: [codexResumeLoading] },
     { id: "codex-working-spinner", fact: "working_visible", all: [codexWorkingScreen] },
     {
       id: "codex-working-hint",

@@ -4,6 +4,7 @@ import {
   type ElwoodActivityEvent,
   type ElwoodAgentKind,
 } from "./activity/index.ts";
+import { agentDisplayName } from "./agent-display-name.ts";
 import type { HookObserverFailedWarning, ObserverFailureWarning } from "./warnings/lifecycle.ts";
 
 type Phase = HookObserverFailedWarning["phase"];
@@ -77,7 +78,7 @@ function observationBoundary(
             source: "lifecycle" as const,
             code: "hook_observer_failed" as const,
             severity: "warning" as const,
-            message: `A ${agent === "claude" ? "Claude" : "Codex"} hook notification failed; hook decisions and lifecycle were preserved.`,
+            message: `A ${agentDisplayName(agent)} hook notification failed; hook decisions and lifecycle were preserved.`,
             phase: failedPhase,
             raw: `hook_observer_failed phase=${failedPhase}`,
           });

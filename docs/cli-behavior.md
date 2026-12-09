@@ -181,13 +181,18 @@ comes from that hook, with **timers that check readiness evidence** armed on the
 first render frame (`src/runtime/readiness/initial-ready.ts`): after 10 s
 (`initialDeadlineMs`) Codex readiness waits for a configured composer, described
 below, and after 60 s (`defaultReadinessBackstopMs`, or the host's
-`readinessBackstopMs`, C-API-75) it warns if that evidence is still missing.
-Readiness and queued input remain held; the backstop cannot establish input safety. C-API-28.
+`readinessBackstopMs`, C-API-75) it warns if that evidence is still missing. From
+then on, held input goes to the first completed screen that shows no hold (PRD §5.3),
+never one on the startup denylist (next paragraph): Codex 0.174.0's ruled composer
+showed what holding costs, since a composer Elwood could no longer read held every
+queued message for good. C-API-28, C-API-76.
 
 **The startup denylist holds the screens where a key is a choice (2026-12-08).**
-A screen on it that Elwood neither recognizes as a dialog nor answers itself holds
-readiness until a configured composer follows it, so a readiness hook that fires while
-one is up waits for that composer (PRD §5.4). A recognized one, such as Codex's trust
+Before the readiness backstop, a screen on it that Elwood neither recognizes as a dialog
+nor answers itself holds readiness until a configured composer follows it, so a readiness
+hook that fires while one is up waits for that composer (PRD §5.4). From the backstop's
+release, it holds input only while it is on screen: the first frame without a hold after
+it takes the input (C-API-76). A recognized one, such as Codex's trust
 prompt under autotrust, keeps its dialog's release: its first frame reaches the gate
 owned by autotrust before it reads as a blocking dialog, and the C-TRUST-01 clearance
 after it can precede Codex's status footer. It covers Claude's
@@ -204,9 +209,9 @@ transcript rows instead: Claude's `❯ ` prompt rows and reply paragraphs after 
 have no reliable transcript boundary. After the readiness deadline, Elwood's own
 unrecognized-startup block reaches the readiness gate as a blocking prompt; the gate does
 not count it as recognition, so a listed screen first drawn then holds the same way. The
-list holds readiness only: writes that bypass the queue
-already wait for a configured composer, and Claude's `login` must answer the
-`Select login method:` list it opens. Codex's passive boxed `Update available!` notice is
+list holds readiness only: before readiness, writes that bypass the queue already wait
+for a configured composer, and from the backstop's release for a frame without a hold;
+Claude's `login` must answer the `Select login method:` list it opens. Codex's passive boxed `Update available!` notice is
 deliberately not an entry: it sits above a working composer. Real Claude 2.1.339 fired no
 hook while its MCP server checklist was up (20 s) or while its first-launch picker was up
 (27 s); the other Claude screens were not timed. Codex fires `SessionStart` only with the
@@ -240,8 +245,9 @@ readiness hook, the old ten-second deadline reported `ready` over this menu.
 Claude's deadline now requires a settled idle composer with the native input
 cursor and surrounding fence and chrome. A separately configured launch showed
 the native composer with its auto-mode footer and passed this check without a
-prompt. At the 60-second backstop, an unfamiliar screen stays held and appears
-in live-only `unrecognized_startup` activity. C-API-28, C-ATTN-06.
+prompt. At the 60-second backstop, an unfamiliar screen appears in live-only
+`unrecognized_startup` activity; this picker is on the startup denylist, so
+input stays held on it. C-API-28, C-ATTN-06, C-API-76.
 
 **Unrecognized startup screens block from the readiness deadline (2026-11-25).** A
 host learned of a screen like that text-style picker only at the 60-second backstop, with
@@ -279,7 +285,7 @@ first frame (C-E2E-30, C-E2E-31):
   the flow keeps the first page's `Welcome to Codex, OpenAI's command-line coding agent`
   header, which no other captured Codex screen draws, so that header puts the whole flow
   on the startup denylist (captures: `tests/fixtures/codex-0.174.0/startup/`,
-  2026-12-08). C-ATTN-14.
+  2026-12-08). C-ATTN-14, C-API-76.
 
 Both CLIs also draw their own header alone while they load, and a slow boot can hold
 that frame past the deadline. It is a boot frame, not an unrecognized screen: the
@@ -313,10 +319,10 @@ showing the boot composer without a footer. The other 8 painted their gate at
 8.9 to 9.0 s and readied after it, on footed composers. Unloaded, the gate came
 3.4 to 3.9 s after the first output. Codex's deadline therefore marks only onto a
 composer with its model footer (`codexReadinessEvidence`,
-`src/codex/screen/clearance.ts`), and a 60 s backstop, twice the longest measured
-gate delay, reports missing evidence without releasing readiness or queued
-input. This avoids typing into an unrecognized late gate. Fixtures:
-`tests/fixtures/codex-0.164.0/boot/`. C-API-28.
+`src/codex/screen/clearance.ts`), and the backstop's release never falls on this boot
+composer before 60 s, twice the longest measured gate delay, even when the host sets a
+shorter `readinessBackstopMs`. This avoids typing into an unrecognized late gate.
+Fixtures: `tests/fixtures/codex-0.164.0/boot/`. C-API-28, C-API-76.
 
 **Codex 0.153.3 can still swallow the deadline-released first paste under load.**
 Its cold composer may accept the paste visually, repaint another startup spinner,
@@ -3868,8 +3874,9 @@ reported these real-run behaviors. The timings below come from that report;
 scripted regressions verify Elwood's response, not a new live capture.
 
 - Codex's update offer survived the 60-second readiness backstop. A queued prompt's
-  Enter chose `Update now`, upgrading Codex to 0.169.0. Elwood now retains startup
-  input at the backstop, including direct `sendPrompt` writes. Existing native update-menu recognition only selects safe
+  Enter chose `Update now`, upgrading Codex to 0.169.0. Elwood now keeps startup input,
+  direct `sendPrompt` writes included, off the update offer at the backstop: `Update now`
+  is on the startup denylist (C-API-76). Existing native update-menu recognition only selects safe
   skip choices; ambiguous recognized menus remain blocked.
 - Claude swallowed the first Escape during every attempted turn interrupt; a
   later Escape worked regardless of TERM or kitty keyboard protocol. Elwood

@@ -7,8 +7,7 @@
  */
 
 import type { TerminalSize } from "../../src/index.ts";
-import { nodePtyFactory } from "../../src/pty/node.ts";
-import { setPtyFactoryForTests } from "../../src/runtime/seams.ts";
+import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 
 export type PtyRecord = {
@@ -23,13 +22,15 @@ export type PtyRecord = {
 };
 
 /**
- * The output, sizes, and writes of the first real PTY spawned from now on. Later PTYs run
- * unrecorded. Undo with `resetRuntimeSeamsForTests`.
+ * The output, sizes, and writes of the first real PTY spawned from now on, through the factory
+ * in place now, such as a pinned CLI's. Later PTYs run unrecorded. Undo with
+ * `resetRuntimeSeamsForTests`.
  */
 export function recordPty(): PtyRecord {
   const record: PtyRecord = { output: [], sizes: [], writes: [] };
+  const factory = currentPtyFactory();
   setPtyFactoryForTests((options) => {
-    const pty = nodePtyFactory(options);
+    const pty = factory(options);
     if (record.sizes.length > 0) return pty;
     record.sizes.push({ outputChunksBefore: 0, size: options.size });
     pty.onData((data) => {
