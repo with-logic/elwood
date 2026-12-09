@@ -61,14 +61,23 @@ describe("Codex core helpers", () => {
   test("C-CODEX-06 uses the advertised hook-trust flag or the legacy override", () => {
     const cwd = tempDirForUnit();
     const record = createSessionRecord({ cwd, id: "s1", adapter: "codex" });
-    const launch = (supportsHookTrustBypass: boolean) =>
-      buildCodexShellCommand(record, `${cwd}/bridge.mjs`, { cwd }, { supportsHookTrustBypass });
+    const launch = (supportsHookTrustBypass: boolean, configOverrides: string[] = []) =>
+      buildCodexShellCommand(
+        record,
+        `${cwd}/bridge.mjs`,
+        { cwd, configOverrides },
+        {
+          supportsHookTrustBypass,
+        },
+      );
 
     const modern = launch(true);
     expect(modern).toContain("--dangerously-bypass-hook-trust");
     expect(modern).not.toContain("hookTrust");
 
-    const legacy = launch(false);
+    const callerTrust = 'hookTrust="ask"';
+    const legacy = launch(false, [callerTrust]);
+    expect(legacy).toContain(`-c '${callerTrust}'`);
     expect(legacy).not.toContain("--dangerously-bypass-hook-trust");
     expect(legacy).toMatch(/-c 'features\.hooks=true' -c 'hookTrust="trust-all"'$/);
   });
