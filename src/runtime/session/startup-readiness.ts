@@ -5,7 +5,10 @@
  * C-API-75, C-API-76).
  */
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
-import { unrecognizedStartupActivity } from "../../core/activity/startup.ts";
+import {
+  redactedSignInScreenText,
+  unrecognizedStartupActivity,
+} from "../../core/activity/startup.ts";
 import { agentDisplayName } from "../../core/agent-display-name.ts";
 import type { InitialReadyBackstopWarning } from "../../core/warnings/lifecycle.ts";
 import {
@@ -35,6 +38,8 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
+  /** The agent's sign-in screens: once one is shown, no report carries a screen (C-ATTN-06). */
+  readonly signInScreen: (frame: string) => boolean;
   readonly warnings: {
     emitWarnings(warnings: readonly InitialReadyBackstopWarning[]): void;
     duringDelivery?(deliver: () => void): void;
@@ -45,13 +50,14 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
 };
 
 /**
- * Retain the last settled startup screen until readiness, cancellation, or the backstop.
- * The backstop emits a content-free warning. When no recognized dialog, startup automation
- * or wait of the adapter's own (`ownStartupHold`) holds readiness it also emits a bounded
- * copy of the captured screen as `unrecognized_startup` activity, and from then on held input
- * goes to the first screen without a hold, never a startup-denylist screen (C-API-76). An unrecognized startup
- * screen's report is activity too, emitted while a frame is observed. The deadline re-reads the terminal, which a resize can have reflowed, and so
- * does `rereadFrame`, for an adapter whose evidence changes with time rather than a repaint.
+ * Retain the last settled startup screen until readiness, cancellation, or the backstop. The
+ * backstop emits a content-free warning and, when no recognized dialog, startup automation or
+ * wait of the adapter's own (`ownStartupHold`) holds readiness, the screen as
+ * `unrecognized_startup` activity; from then on held input goes to the first screen without a
+ * hold, never a startup-denylist screen (C-API-76). An unrecognized startup screen is reported
+ * the same way while a frame is observed. The deadline re-reads the terminal, which a resize can
+ * have reflowed, as does `rereadFrame`, for evidence that changes with time. Once the start has
+ * shown a sign-in screen, every report carries `redactedSignInScreenText` instead (C-ATTN-06).
  */
 export function createStartupReadinessGate(
   onReady: () => void,
@@ -61,6 +67,7 @@ export function createStartupReadinessGate(
     backstopMs = defaultReadinessBackstopMs,
     configured,
     nativeStartupScreen,
+    signInScreen,
     warnings,
     events,
     ...releaseEvidence
@@ -70,6 +77,13 @@ export function createStartupReadinessGate(
   rereadFrame(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
+  // Latched in `settle`, which every reported text passes first: a later frame, such as a resize
+  // Codex did not repaint, can break the phrases while part of a key stays (C-ATTN-06).
+  let signInShown = false;
+  const report = (frameText: string, label?: "initial_ready_deadline") => {
+    const text = signInShown ? redactedSignInScreenText : frameText;
+    events.emit("activity", unrecognizedStartupActivity(agent, elwoodSessionId, text, label), true);
+  };
   let screen = "";
   let screenCols: number | undefined;
   let capture = true;
@@ -92,6 +106,7 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
+    if (settled) signInShown ||= signInScreen(settled.text);
     if (settled && capture) {
       screen = settled.text;
       screenCols = ptyDrawnCols(from);
@@ -131,24 +146,14 @@ export function createStartupReadinessGate(
       completed: frameCompleted,
       ...releaseEvidence,
       // A listener that throws reaches the frame observer, which reports it (C-API-72).
-      report: (text) =>
-        events.emit(
-          "activity",
-          unrecognizedStartupActivity(agent, elwoodSessionId, text, "initial_ready_deadline"),
-          true,
-        ),
+      report: (text) => report(text, "initial_ready_deadline"),
       onBackstop: (recognizedHold) => {
         const backstopScreen = screen;
         const ownHold = releaseEvidence.ownStartupHold?.(backstopScreen, screenCols) === true;
         stopCapture();
         duringDelivery(() => {
           try {
-            if (!(recognizedHold || ownHold))
-              events.emit(
-                "activity",
-                unrecognizedStartupActivity(agent, elwoodSessionId, backstopScreen),
-                true,
-              );
+            if (!(recognizedHold || ownHold)) report(backstopScreen);
           } finally {
             warnings.emitWarnings([
               {

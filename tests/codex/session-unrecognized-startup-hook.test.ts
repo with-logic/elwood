@@ -13,8 +13,8 @@ import {
 } from "../../src/index.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
-import { capturedFrame } from "../helpers/captured-frames.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { signIn, unmatchedSignIn } from "./sign-in-frames.ts";
 
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
@@ -23,9 +23,7 @@ afterEach(async () => {
   resetFakes();
 });
 
-const signIn = capturedFrame("codex-0.171.0/startup/sign-in").trimEnd();
-
-async function startSignInSession() {
+async function startCodexSession() {
   installFakes();
   const cwd = tempDir();
   const session = await startCodex({ cwd });
@@ -49,7 +47,7 @@ async function startSignInSession() {
 }
 
 test("C-ATTN-11 a SessionStart hook during the block waits for the verified composer", async () => {
-  const { session, cwd, statuses, paint } = await startSignInSession();
+  const { session, cwd, statuses, paint } = await startCodexSession();
   const sent = session.sendMessage("held behind the sign-in screen");
   void sent.catch(() => {});
   await paint(tty(signIn));
@@ -67,8 +65,8 @@ test("C-ATTN-11 a SessionStart hook during the block waits for the verified comp
 });
 
 test("C-PTY-09 C-ATTN-11 a deadline inside a resize's repaint wait blocks once it ends", async () => {
-  const { session, statuses, activities, paint } = await startSignInSession();
-  await paint(tty(signIn));
+  const { session, statuses, activities, paint } = await startCodexSession();
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(9_900);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(100);
@@ -82,7 +80,7 @@ test("C-PTY-09 C-ATTN-11 a deadline inside a resize's repaint wait blocks once i
 });
 
 test("C-PTY-09 C-API-28 a readiness hook waits for the resize repaint", async () => {
-  const { session, cwd, statuses, paint } = await startSignInSession();
+  const { session, cwd, statuses, paint } = await startCodexSession();
   await paint(codexTty(codexComposer));
   await session.resize({ cols: 130, rows: 34 });
   await becomeReady(session.elwoodSessionId, cwd);
@@ -93,8 +91,10 @@ test("C-PTY-09 C-API-28 a readiness hook waits for the resize repaint", async ()
 });
 
 test("C-PTY-09 the readiness backstop describes the frame after a resize settles", async () => {
-  const { session, activities, warnings, paint } = await startSignInSession();
-  await paint(tty(signIn));
+  const { session, activities, warnings, paint } = await startCodexSession();
+  // Not a sign-in screen: after one, every report would carry the fixed text, not
+  // `replacement` (C-ATTN-06).
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(59_900);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(100);
@@ -113,7 +113,7 @@ test("C-PTY-09 the readiness backstop describes the frame after a resize settles
 });
 
 test("C-PTY-09 a drag of more than one second does not strand the first Codex update key", async () => {
-  const { session, paint } = await startSignInSession();
+  const { session, paint } = await startCodexSession();
   await paint(tty("Update available! 0.153.3 -> 0.153.4\n› 1. Update now\n  2. Skip"));
   for (let rows = 40; rows < 50; rows++) {
     await session.resize({ cols: 120, rows });

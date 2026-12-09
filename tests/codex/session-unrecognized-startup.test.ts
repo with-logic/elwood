@@ -1,11 +1,18 @@
 /**
  * A Codex startup screen Elwood does not recognize blocks the session from the readiness
- * deadline, with its screen text, until a verified composer (PRD §5.4, C-ATTN-11).
+ * deadline, reported with its screen text, or with `[REDACTED: start showed a sign-in screen]` once the start
+ * has shown a sign-in screen, until a verified composer (PRD §5.4, C-ATTN-06, C-ATTN-11).
  */
 import { expect, test, vi } from "vitest";
+import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { boot as bootComposer, signIn, start as startSession } from "./backstop-harness.ts";
+import {
+  boot as bootComposer,
+  signIn,
+  start as startSession,
+  unmatchedSignIn,
+} from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 
 const signInRedrawn = signIn.replace("Welcome to Codex", "Welcome  to Codex");
@@ -34,7 +41,8 @@ test("C-ATTN-11 Codex's sign-in screen blocks at the readiness deadline until a 
     source: "terminal",
     kind: "unrecognized_startup",
     label: "initial_ready_deadline",
-    text: signIn,
+    // A sign-in screen can show a credential in any format, so its text is never sent.
+    text: redactedSignInScreenText,
   });
   // Raw caller input answers the screen; nothing else is written to it.
   await session.sendKeys("3");
@@ -119,14 +127,14 @@ test("C-ATTN-11 Codex's header drawn alone while it loads is no unrecognized scr
 
 test("C-ATTN-11 a resize before the deadline that Codex does not repaint still blocks on time", async () => {
   const { session, statuses, activities, paint } = await start();
-  await paint(tty(signIn));
+  await paint(tty(unmatchedSignIn));
   await vi.advanceTimersByTimeAsync(5_000);
   await session.resize({ cols: 40, rows: 30 });
   await vi.advanceTimersByTimeAsync(5_000);
   expect(statuses).toEqual(["blocked"]);
   // The report holds the screen as the resize reflowed it.
   const reflowed = session.terminal.snapshot().text.trimEnd();
-  expect(reflowed).not.toBe(signIn);
+  expect(reflowed).not.toBe(unmatchedSignIn);
   expect(activities.find(({ kind }) => kind === "unrecognized_startup")).toMatchObject({
     label: "initial_ready_deadline",
     text: reflowed,

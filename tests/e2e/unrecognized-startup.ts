@@ -48,7 +48,10 @@ export async function awaitStartupBlock(
   session: E2eSession,
   record: PtyRecord,
   sent: Promise<unknown>,
-  expected: { readonly label: `${ElwoodAgentKind}-unrecognized-startup`; readonly screen: string },
+  expected: {
+    readonly label: `${ElwoodAgentKind}-unrecognized-startup`;
+    readonly screen: string;
+  },
 ) {
   const observed = observeSession(session);
   // A held send stays pending: neither submitted nor refused.
@@ -76,7 +79,6 @@ export async function awaitStartupBlock(
     [expected.label],
   );
   assert.equal(report.label, "initial_ready_deadline");
-  assert.ok(report.text.includes(expected.screen), "the report holds the screen");
   const { firstOutputAt } = record;
   assert.ok(firstOutputAt !== undefined, "the recorder saw the CLI's first output");
   assert.ok(reportedAt - firstOutputAt <= reportWithinMs, "the screen was reported late");
@@ -84,5 +86,5 @@ export async function awaitStartupBlock(
   assert.equal(outcome.current, "pending", "the queued message is held");
   const input = () => record.writes.filter(({ data }) => !isTerminalProtocolReply(data));
   assert.deepEqual(input(), [], "nothing was written to the screen");
-  return { observed, outcome, input };
+  return { observed, outcome, input, report };
 }

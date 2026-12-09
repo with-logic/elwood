@@ -7,6 +7,7 @@
  * hook here stands for a version that would fire it earlier.
  */
 import { afterEach, expect, test, vi } from "vitest";
+import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import type {
   CodexSessionApi,
   ElwoodActivityEvent,
@@ -78,12 +79,13 @@ test("C-ATTN-14 C-API-76 Codex's boot composer after a denylisted screen holds u
   await vi.advanceTimersByTimeAsync(200);
   expect(warnings.map(({ code }) => code)).toEqual(["initial_ready_backstop"]);
   // The boot composer is Codex's own screen, so only the backstop reports it, and the listed
-  // screen before it is no recognized hold (C-API-75).
+  // screen before it is no recognized hold (C-API-75). This start showed a sign-in page, so
+  // the report carries no screen (C-ATTN-06).
   const unrecognized = activities.filter(({ kind }) => kind === "unrecognized_startup");
   expect(unrecognized).toEqual([
     expect.objectContaining({
       label: "initial_ready_backstop",
-      text: expect.stringContaining("›"),
+      text: redactedSignInScreenText,
     }),
   ]);
   // The listed screen is gone and Codex's late gate has passed, so the release falls here.

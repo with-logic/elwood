@@ -222,7 +222,8 @@ normalized assistant activity.
 From the 10-second readiness deadline, a startup screen Elwood does not recognize makes
 the session `blocked` with `claude-unrecognized-startup` or `codex-unrecognized-startup`
 attention, and an `unrecognized_startup` activity labelled `initial_ready_deadline`
-carries the screen's bounded text. Answer it with `sendKeys`, or stop the session.
+carries the screen's bounded text, or `[REDACTED: start showed a sign-in screen]` once the start has
+shown one of the agent's sign-in screens. Answer it with `sendKeys`, or stop the session.
 
 Before the backstop, queued input waits for a verified composer. A screen where a key is
 a choice, such as Claude's MCP server checklist or Codex's sign-in screen, holds it until
@@ -259,12 +260,17 @@ with `answerDialog`, before the backstop. From the backstop, raw input (`sendKey
 full backstop after your last one (C-API-76). If no recognized dialog or other recognized
 startup hold, such as trust automation or Codex's repaint after an update skip, is
 active, the matching `unrecognized_startup` activity carries bounded live screen text
-for display. Elwood replaces `sk-` API-key-shaped tokens in either text, including a key
-wrapped across rows, with `sk-[REDACTED]`. Only the `unrecognized_startup` activity
-text is redacted. `terminal:data`, `terminal.snapshot()` and `readScreen()` are not
-redacted: they show the screen as drawn, keys included. Even redacted, the activity text
-can include whatever else the agent showed, such as account or workspace details or
-other credentials.
+for display. Once a start has shown one of the agent's sign-in screens (any page of
+Codex's sign-in flow, or Claude's API key question or login method choice), every
+`unrecognized_startup` report of that start, including its deadline and backstop reports,
+carries `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API
+key page shows a key from `OPENAI_API_KEY` unmasked, in whatever format it has. Otherwise
+Elwood replaces `sk-` API-key-shaped tokens in either text, including a key wrapped across
+rows, with `sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.
+`terminal:data`, `terminal.snapshot()` and `readScreen()` are not redacted: they show the
+screen as drawn, keys included. Even redacted, the activity text of any other screen can
+include whatever else the agent showed, such as account or workspace details or a
+credential in another format.
 On Codex, `codex_effort_unconfirmed` means the status footer had not shown the
 reasoning effort the session requested 50 seconds after launch, or by the deadline when
 that came later, so from then on readiness counted the footer alone. Its message names

@@ -32,7 +32,7 @@ import {
   codexUnconfiguredComposerVisible,
 } from "../update/repaint.ts";
 import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
-import { matchesCodexStartupDenylist } from "./startup-denylist.ts";
+import { codexStartupDenylistMatchers } from "./startup-denylist.ts";
 import type { CodexEventMap, StartCodexOptions } from "./types.ts";
 
 /** Codex's header drawn alone while it loads (C-ATTN-11). */
@@ -169,7 +169,7 @@ export function createCodexReadinessGate(
         isCodexBootFrame(frame) ||
         codexUnconfiguredComposerVisible(frame, cols) ||
         footer(frame, cols),
-      matchesStartupDenylist: matchesCodexStartupDenylist,
+      ...codexStartupDenylistMatchers,
       ownStartupHold: (frame, cols) =>
         footer(frame, cols) && !footer(frame, cols, requested.effort()),
       preInputScreen: (frame) => isCodexBootFrame(frame) || codexResumeLoading.test(frame),

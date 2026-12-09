@@ -37,10 +37,11 @@ test("C-E2E-30 Claude's first-launch screens block the session, and raw keys ans
     });
     const active = session;
     const sent = active.sendMessage("Reply with the single word PONG and nothing else.");
-    const { observed } = await awaitStartupBlock(active, record, sent, {
+    const { observed, report } = await awaitStartupBlock(active, record, sent, {
       label: "claude-unrecognized-startup",
       screen: "Choose the text style",
     });
+    assert.ok(report.text.includes("Choose the text style"), "the report holds the picker");
 
     const reports = () =>
       observed.activities.filter((event) => event.kind === "unrecognized_startup");
@@ -92,10 +93,11 @@ test("C-E2E-30 a host's backstop warns on time over Claude's picker, and writes 
     const active = session;
     const backstopOnTime = watchBackstop(active, record, readinessBackstopMs);
     const sent = active.sendMessage("Reply with the single word PONG and nothing else.");
-    const { observed, outcome, input } = await awaitStartupBlock(active, record, sent, {
+    const { observed, outcome, input, report } = await awaitStartupBlock(active, record, sent, {
       label: "claude-unrecognized-startup",
       screen: "Choose the text style",
     });
+    assert.ok(report.text.includes("Choose the text style"), "the report holds the picker");
     await backstopOnTime();
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     assert.equal(active.status, "blocked");

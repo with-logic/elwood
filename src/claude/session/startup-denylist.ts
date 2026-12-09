@@ -5,15 +5,31 @@
  * configuration; the trust question, where Enter trusts the folder or quits; the project MCP
  * server prompt and checklist, where Enter decides which of the project's servers run; and the
  * API key question and login method choice, where Enter picks the credential Claude uses
- * (2.1.339 captures in `tests/fixtures/claude-2.1.339/startup/`).
+ * (2.1.339 captures in `tests/fixtures/claude-2.1.339/startup/`). The last two also mark the
+ * screens after which no startup report carries a screen (C-ATTN-06).
  */
 import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
+
+/**
+ * The API key question and login method choice, whose screen text startup activity never
+ * carries, as either can show a credential (C-ATTN-06).
+ */
+const claudeSignInPhrases = ["Do you want to use this API key\\?", "Select login method:"];
+const matchesClaudeSignInScreen = createStartupDenylistMatcher(claudeSignInPhrases);
 
 export const matchesClaudeStartupDenylist = createStartupDenylistMatcher([
   "Choose the text style",
   "Use Claude Code's terminal setup\\?",
   "Yes, I trust this folder",
   "[Nn]ew MCP servers? found in this project",
-  "Do you want to use this API key\\?",
-  "Select login method:",
+  ...claudeSignInPhrases,
 ]);
+
+/**
+ * The gate's matchers built from Claude's startup denylist: the whole list and its sign-in
+ * entries (C-ATTN-06, C-ATTN-14).
+ */
+export const claudeStartupDenylistMatchers = {
+  matchesStartupDenylist: matchesClaudeStartupDenylist,
+  signInScreen: matchesClaudeSignInScreen,
+} as const;
