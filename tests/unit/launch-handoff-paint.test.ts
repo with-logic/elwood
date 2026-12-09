@@ -3,15 +3,17 @@
  * (PRD §4.2, C-PTY-10, C-API-76): control sequences alone, or a marker with another nonce, are
  * no handoff, and the handoff is recorded on the terminal model the reader draws.
  */
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createLaunchHandoff, registerLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import type { PtyProcess } from "../../src/pty/types.ts";
 import {
   LaunchHandoffFilter,
   launchHandoffFilter,
   paintedAfterLaunchHandoff,
+  stopLaunchPaintTracking,
   trackLaunchHandoff,
 } from "../../src/terminal/launch-handoff.ts";
+import { PtyPaint } from "../../src/terminal/pty-paint.ts";
 
 const { marker } = createLaunchHandoff();
 /** A PTY no test writes to or reads from, only a key for its launch's marker. */
@@ -78,6 +80,21 @@ describe("C-PTY-10 C-API-76 the terminal's reader", () => {
     expect(launchHandoffFilter(undefined).paintedAfterHandoff).toBe(false);
   });
 
+  test("stops reading output for paint once told, and still removes the marker", () => {
+    const observe = vi.spyOn(PtyPaint.prototype, "observe");
+    const filter = new LaunchHandoffFilter(marker);
+    filter.strip("profile");
+    expect(observe).toHaveBeenCalledOnce();
+    filter.stopTrackingPaint();
+    // Before the marker, at it, and after it.
+    expect(filter.strip("still the profile")).toBe("still the profile");
+    expect(filter.strip(`more profile${marker}the CLI`)).toBe("more profilethe CLI");
+    filter.strip("more of the CLI");
+    expect(observe).toHaveBeenCalledOnce();
+    expect(filter.paintedAfterHandoff).toBe(false);
+    observe.mockRestore();
+  });
+
   test("records the handoff on the terminal model it draws, for the launch's own marker", () => {
     const handoff = createLaunchHandoff();
     const pty = idlePty();
@@ -88,5 +105,10 @@ describe("C-PTY-10 C-API-76 the terminal's reader", () => {
     filter.strip(`${handoff.marker}the CLI`);
     expect(paintedAfterLaunchHandoff(terminalModel)).toBe(true);
     expect(paintedAfterLaunchHandoff({})).toBe(false);
+    // Readiness stops the reading through the model; a model with no PTY has none to stop.
+    const stop = vi.spyOn(filter, "stopTrackingPaint");
+    stopLaunchPaintTracking(terminalModel);
+    stopLaunchPaintTracking({});
+    expect(stop).toHaveBeenCalledOnce();
   });
 });

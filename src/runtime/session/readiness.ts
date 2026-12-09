@@ -95,9 +95,7 @@ export function createReadinessGate(
       {
         backstopMs: adapter.backstopMs ?? defaultReadinessBackstopMs,
         onRejudge: rejudge,
-        paintedAfterHandoff: render.paintedAfterHandoff,
-        withoutStagedEcho: render.withoutStagedEcho,
-        forgetStagedEcho: render.forgetStagedEcho,
+        ...render.releaseGate,
       },
     );
     release = backstopRelease;

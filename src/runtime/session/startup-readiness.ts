@@ -22,11 +22,13 @@ import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
 import { createReadinessGate } from "./readiness.ts";
 
 /**
- * The adapter's screen evidence (C-ATTN-11, C-API-76). `ownStartupHold` also keeps the
+ * What the adapter gives the gate: the screen evidence that decides readiness and the
+ * backstop's release, including its denylist and late gate, and where the gate reports
+ * (C-ATTN-11, C-API-76). `ownStartupHold` also keeps the
  * backstop's `unrecognized_startup` activity off its screen, though the `initial_ready_backstop`
  * warning still fires there.
  */
-type StartupDiagnostics = Omit<BackstopReleaseEvidence, "configured"> & {
+type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
   /** The host's `readinessBackstopMs`; 60 seconds when absent (C-API-75). */
   readonly backstopMs?: number | undefined;
@@ -62,7 +64,7 @@ export function createStartupReadinessGate(
     warnings,
     events,
     ...releaseEvidence
-  }: StartupDiagnostics,
+  }: StartupReadinessInputs,
 ): ReadinessGate & {
   observeStartupFrame(terminal: ElwoodTerminal): TerminalSnapshot;
   rereadFrame(): void;
@@ -155,7 +157,7 @@ export function createStartupReadinessGate(
                 source: "lifecycle",
                 code: "initial_ready_backstop",
                 severity: "warning",
-                message: `No configured ${agentDisplayName(agent)} composer was recognized within ${backstopMs / 1_000} seconds of the first frame. Once Elwood sees the CLI start, held input goes to the first screen without a hold; if it never sees the CLI start, the input stays held. It never goes to a startup-denylist screen. After your last sendKeys or answerDialog, it waits one full backstop before it goes.`,
+                message: `No configured ${agentDisplayName(agent)} composer was recognized within ${backstopMs / 1_000} seconds of the first frame. From now on, held input goes to the first screen without a hold once visible text has followed the launch's handoff marker; a launch without the marker keeps this release off, though a configured composer or readiness hook still makes the session ready. It never goes to a startup-denylist screen. Raw input (sendKeys, terminal.sendInput or xterm.input) or an answerDialog call before the release moves it to one full backstop after the last of them.`,
                 raw: "initial_ready_backstop",
               },
             ]);

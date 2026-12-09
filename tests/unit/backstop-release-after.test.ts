@@ -91,6 +91,36 @@ test("C-API-76 the release drops its copy of the staged input once it judges no 
   expect(forget).toHaveBeenCalledTimes(2);
 });
 
+test("C-API-76 the release reads the staged input's echo only on a frame with a listed phrase", () => {
+  // Elwood's own echo, which a listed phrase in the message would be.
+  const withoutStagedEcho = vi.fn((text: string) => text.replace("listed draft", ""));
+  const gate = unarmedRelease(20_000, undefined, undefined, undefined, withoutStagedEcho);
+  vi.advanceTimersByTime(20_000);
+  gate.arm();
+  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(withoutStagedEcho).not.toHaveBeenCalled();
+  // Its own echo quoting a listed phrase does not hold the Enter.
+  expect(gate.judge(idle, false, { text: "› listed draft", cols: 80 })).toBe(false);
+  expect(withoutStagedEcho).toHaveBeenCalledOnce();
+  expect(gate.holdsInput()).toBe(false);
+});
+
+test.each([
+  ["readiness without the release stops", false, 1],
+  ["the release's own readiness keeps", true, 0],
+] as const)("C-API-76 %s reading the handoff's paint", (_, release, stops) => {
+  const stop = vi.fn();
+  const gate = unarmedRelease(20_000, undefined, undefined, undefined, undefined, stop);
+  if (release) {
+    vi.advanceTimersByTime(20_000);
+    gate.arm();
+    expect(gate.judge(idle, false, screen)).toBe(true);
+  }
+  // The release judges the frames after its own readiness, so it still reads the handoff.
+  gate.readied();
+  expect(stop).toHaveBeenCalledTimes(stops);
+});
+
 const idleFacts = {
   composer_visible: true,
   working_visible: false,

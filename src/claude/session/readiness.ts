@@ -15,7 +15,7 @@ import { matchesClaudeStartupDenylist } from "./startup-denylist.ts";
 export const isClaudeBootFrame = createNativeBootFrameMatcher(/Claude Code v\d+\.\d+\.\d+/);
 
 /** The gate tags its reports with Claude itself, and Claude supplies its own screens. */
-type ClaudeStartupDiagnostics = Omit<
+type ClaudeStartupReadinessInputs = Omit<
   Parameters<typeof createStartupReadinessGate>[2],
   | "nativeStartupScreen"
   | "matchesStartupDenylist"
@@ -27,9 +27,9 @@ type ClaudeStartupDiagnostics = Omit<
 export function createClaudeReadinessGate(
   onReady: () => void,
   resumed: boolean,
-  diagnostics: ClaudeStartupDiagnostics,
+  readinessInputs: ClaudeStartupReadinessInputs,
 ) {
-  const { elwoodSessionId, ...rest } = diagnostics;
+  const { elwoodSessionId, ...rest } = readinessInputs;
   return createStartupReadinessGate(onReady, resumed, {
     ...rest,
     session: { agent: "claude", elwoodSessionId },

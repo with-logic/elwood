@@ -27,6 +27,7 @@ export class LaunchHandoffFilter {
   readonly #marker: string | undefined;
   #markerSeen = false;
   #paintedAfterHandoff = false;
+  #trackingPaint = true;
   // Every byte the reader passes on, so a string the startup files left open is still open at
   // the marker, as in the terminal; only paint after the marker counts.
   readonly #paint = new PtyPaint();
@@ -43,11 +44,17 @@ export class LaunchHandoffFilter {
     return this.#paintedAfterHandoff;
   }
 
+  /** Nothing reads the handoff's paint any more: stop reading output for it, for good. */
+  stopTrackingPaint(): void {
+    this.#trackingPaint = false;
+  }
+
   /** `data` without the marker; output before the marker is the startup files'. */
   strip(data: string): string {
     const marker = this.#marker;
     if (this.#markerSeen || marker === undefined) {
-      this.#paintedAfterHandoff ||= this.#markerSeen && this.#paint.observe(data);
+      this.#paintedAfterHandoff ||=
+        this.#markerSeen && this.#trackingPaint && this.#paint.observe(data);
       return data;
     }
     const text = this.#carry + data;
@@ -57,14 +64,16 @@ export class LaunchHandoffFilter {
       this.#carry = "";
       const before = text.slice(0, at);
       const after = text.slice(at + marker.length);
-      this.#paint.observe(before);
-      this.#paintedAfterHandoff = this.#paint.observe(after);
+      if (this.#trackingPaint) {
+        this.#paint.observe(before);
+        this.#paintedAfterHandoff = this.#paint.observe(after);
+      }
       return before + after;
     }
     const held = markerPrefixLengthAtEnd(marker, text);
     this.#carry = text.slice(text.length - held);
     const passed = text.slice(0, text.length - held);
-    this.#paint.observe(passed);
+    if (this.#trackingPaint) this.#paint.observe(passed);
     return passed;
   }
 }
@@ -100,4 +109,9 @@ export function trackLaunchHandoff(
  */
 export function paintedAfterLaunchHandoff(terminalModel: HeadlessTerminalModel): boolean {
   return modelHandoffs.get(terminalModel)?.paintedAfterHandoff === true;
+}
+
+/** Readiness no longer reads the handoff of the PTY `terminalModel` parses (C-API-76). */
+export function stopLaunchPaintTracking(terminalModel: HeadlessTerminalModel): void {
+  modelHandoffs.get(terminalModel)?.stopTrackingPaint();
 }

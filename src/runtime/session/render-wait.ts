@@ -7,8 +7,13 @@
 import { runContained } from "../../core/contained.ts";
 import { ptyOutputPending, repaintPending, settledCursorVisible } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import { paintedAfterLaunchHandoff } from "../../terminal/launch-handoff.ts";
+import {
+  paintedAfterLaunchHandoff,
+  stopLaunchPaintTracking,
+} from "../../terminal/launch-handoff.ts";
 import { onRenderFailed } from "../../terminal/render-failure.ts";
+import type { BackstopReleaseGate } from "../readiness/backstop-release.ts";
+import type { ReleaseTiming } from "../readiness/release-timers.ts";
 import { stagedEcho, withoutStagedEcho } from "../readiness/startup-denylist.ts";
 import { stagedInputText } from "./session-input.ts";
 
@@ -19,15 +24,12 @@ export type RenderWait = {
   readonly awaitingFrame: () => boolean;
   /** Also includes an open synchronized update, which the agent might never end. */
   readonly rendering: () => boolean;
-  /** The launch shell handed off to the CLI, which drew after it (C-PTY-10). */
-  readonly paintedAfterHandoff: () => boolean;
   /**
-   * `text`, when it is the live frame, without Elwood's staged input the CLI echoes at its
-   * visible input cursor (C-API-76); otherwise `text` as it is.
+   * What the backstop's release reads of the terminal (C-PTY-10, C-API-76): the launch's
+   * handoff, and, when `text` is the live frame, `text` without Elwood's staged input the CLI
+   * echoes at its visible input cursor, whose normalized copy it keeps while frames are judged.
    */
-  readonly withoutStagedEcho: (text: string) => string;
-  /** Drop the staged input's normalized copy, kept only while frames are judged for its echo. */
-  readonly forgetStagedEcho: () => void;
+  readonly releaseGate: Omit<BackstopReleaseGate, keyof ReleaseTiming>;
 };
 
 /** `afterFailedRender` judges, on the last frame, what waited for a render that failed. */
@@ -48,19 +50,25 @@ export function createRenderWait(afterFailedRender: () => void): RenderWait {
     awaitingFrame,
     rendering: () =>
       awaitingFrame() || terminalIfRenderHealthy()?.xterm.modes.synchronizedOutputMode === true,
-    paintedAfterHandoff: () => terminal !== undefined && paintedAfterLaunchHandoff(terminal.xterm),
-    withoutStagedEcho: (text) => {
-      const staged = terminal === undefined ? undefined : stagedInputText(terminal);
-      // Up to 8 MiB of staged text, normalized once while it stays staged.
-      if (!staged) echo = undefined;
-      else if (echo?.staged !== staged) echo = { staged, echo: stagedEcho(staged) };
-      if (terminal === undefined || echo === undefined || !settledCursorVisible(terminal.xterm))
-        return text;
-      const [before, after] = splitAtCursor(terminal.xterm, text);
-      return withoutStagedEcho(before, after, echo.echo) ?? text;
-    },
-    forgetStagedEcho: () => {
-      echo = undefined;
+    releaseGate: {
+      paintedAfterHandoff: () =>
+        terminal !== undefined && paintedAfterLaunchHandoff(terminal.xterm),
+      stopPaintTracking: () => {
+        if (terminal !== undefined) stopLaunchPaintTracking(terminal.xterm);
+      },
+      withoutStagedEcho: (text) => {
+        const staged = terminal === undefined ? undefined : stagedInputText(terminal);
+        // Up to 8 MiB of staged text, normalized once while it stays staged.
+        if (!staged) echo = undefined;
+        else if (echo?.staged !== staged) echo = { staged, echo: stagedEcho(staged) };
+        if (terminal === undefined || echo === undefined || !settledCursorVisible(terminal.xterm))
+          return text;
+        const [before, after] = splitAtCursor(terminal.xterm, text);
+        return withoutStagedEcho(before, after, echo.echo) ?? text;
+      },
+      forgetStagedEcho: () => {
+        echo = undefined;
+      },
     },
   };
 }

@@ -53,6 +53,8 @@ export type BackstopReleaseGate = ReleaseTiming & {
   readonly withoutStagedEcho: (text: string) => string;
   /** No frame is judged for that echo any more: drop what it kept of the staged input. */
   readonly forgetStagedEcho: () => void;
+  /** Readiness came without the release, which reads the handoff's paint no more. */
+  readonly stopPaintTracking: () => void;
 };
 
 export type BackstopRelease = {
@@ -147,7 +149,9 @@ export function createBackstopRelease(
     },
     // The release's own readiness keeps the late gate, which its later frames still read.
     readied: () => {
-      if (!released) timers.end();
+      if (released) return;
+      timers.end();
+      gate.stopPaintTracking();
     },
     released: () => released,
     judge: (facts, automationInputBlocking, frame) => {
@@ -165,7 +169,11 @@ export function createBackstopRelease(
         causeOwedAtComposer = facts.working_visible !== true && after.releaseOwed;
         return causeOwedAtComposer;
       }
-      const listed = evidence.matchesStartupDenylist(gate.withoutStagedEcho(text));
+      // A frame with no listed phrase is no listed screen, whatever Elwood staged, so only a
+      // frame with one pays for leaving out the echo of a draft that can be megabytes.
+      const listed =
+        evidence.matchesStartupDenylist(text) &&
+        evidence.matchesStartupDenylist(gate.withoutStagedEcho(text));
       const held = listed || holds(facts, automationInputBlocking, frame);
       if (released)
         return judgeAfterRelease(after, { held, blocking: facts.blocking_prompt_visible, listed });

@@ -9,6 +9,8 @@ test("C-API-76 an unbound render wait reports no render, no handoff and no stage
   const render = createRenderWait(() => {});
   expect(render.awaitingFrame()).toBe(false);
   expect(render.rendering()).toBe(false);
-  expect(render.paintedAfterHandoff()).toBe(false);
-  expect(render.withoutStagedEcho("› Update now")).toBe("› Update now");
+  expect(render.releaseGate.paintedAfterHandoff()).toBe(false);
+  expect(render.releaseGate.withoutStagedEcho("› Update now")).toBe("› Update now");
+  // Nothing is bound to stop.
+  render.releaseGate.stopPaintTracking();
 });

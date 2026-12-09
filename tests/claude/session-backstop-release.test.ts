@@ -1,10 +1,13 @@
 /**
  * From the readiness backstop, a Claude session sends held input onto a screen Elwood does not
  * recognize, but never onto its first launch's terminal-setup offer or trust question, only a
- * full backstop after a person's last key, and not past a listed screen that follows the
- * release (PRD §5.3, §5.4, C-API-76).
+ * full backstop after a person's last key, not past a listed screen that follows the release,
+ * and not onto its banner drawn alone. A launch that never marks its handoff keeps the release
+ * off, and Claude's verified composer still makes it ready (PRD §4.2, §5.3, §5.4, C-API-76,
+ * C-PTY-10).
  */
 import { expect, test, vi } from "vitest";
+import { claudeComposer, claudeTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { loginMethod, paste, start, unknown } from "./backstop-harness.ts";
 
@@ -100,4 +103,32 @@ test("C-API-76 a host's answerDialog call re-arms Claude's release a full backst
   await vi.advanceTimersByTimeAsync(1_500);
   expect(writes()).toEqual([paste("after the host's answer"), "\r"]);
   await sent;
+});
+
+test("C-API-76 Claude's banner drawn alone holds input past the backstop", async () => {
+  const { session, statuses, paint, writes } = await start();
+  const sent = session.sendMessage("hello");
+  await paint(capturedFrame("claude-2.1.310/trust-slow-boot/banner-only").trimEnd());
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(statuses).not.toContain("ready");
+  expect(writes()).toEqual([]);
+  await paint(unknown);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(writes()).toEqual([paste("hello"), "\r"]);
+});
+
+test("C-PTY-10 C-API-76 a Claude launch that never marks its handoff keeps the release off, and its composer still readies it", async () => {
+  const { session, statuses, paintStartupFile, writes } = await start();
+  const sent = session.sendMessage("hello");
+  // The launch shell had no terminal to write its marker on, so none of its output is marked.
+  await paintStartupFile(`\u001b[2J\u001b[H${tty(unknown)}`);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(statuses).toEqual(["blocked"]);
+  expect(writes()).toEqual([]);
+  await paintStartupFile(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(statuses).toContain("ready");
+  expect(writes()).toEqual([paste("hello"), "\r"]);
 });

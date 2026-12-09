@@ -234,11 +234,14 @@ hold them:
 - Codex's unconfigured composer, until 60 seconds after the CLI's first frame, because its
   trust prompt can follow it.
 
-Elwood sends nothing until the CLI itself has drawn text. A question your login shell's
-startup files ask never receives your input. A launch shell that cannot mark its handoff to
-the CLI turns off only this release: a recognized configured composer or a readiness hook
-still makes the session ready, as without a backstop (C-PTY-10). Your own `sendKeys` or `answerDialog` calls move the
-release to a full backstop after the last of them. A new CLI version whose composer Elwood
+Elwood sends nothing until visible text has followed the launch shell's handoff marker
+(C-PTY-10), so a question your login shell's startup files ask before the handoff never
+receives your input. Text a process your startup files left in the background writes
+after the marker counts too, and the screen it draws is judged by the holds above. A
+launch shell that cannot mark its handoff turns off only this release: a recognized
+configured composer or a readiness hook still makes the session ready, as without a
+backstop. Your own raw input (`sendKeys`, `terminal.sendInput` or `xterm.input`) and
+`answerDialog` calls move the release to a full backstop after the last of them. A new CLI version whose composer Elwood
 cannot read still gets its input this way.
 
 `sendGuidance` is for a coordinator intervening in an active turn. It queues

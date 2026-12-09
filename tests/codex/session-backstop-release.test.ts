@@ -1,7 +1,9 @@
 /**
  * From the readiness backstop, a Codex session releases held input onto a screen Elwood does
  * not recognize, unless a recognized dialog or a startup-denylist screen is on it, and onto its
- * boot composer only once its 60-second late gate passes (PRD §5.3, §5.4, C-API-76).
+ * boot composer only once its 60-second late gate passes. A launch that never marks its
+ * handoff keeps the release off, and Codex's configured composer still makes it ready (PRD
+ * §4.2, §5.3, §5.4, C-API-76, C-PTY-10).
  */
 import { expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
@@ -16,7 +18,7 @@ test("C-API-76 Codex's boot composer takes held input only once its 60-second la
   expect(writes()).toEqual([]);
   expect(statuses).toEqual([]);
   expect(warnings.map(({ message }) => message)).toEqual([
-    "No configured Codex composer was recognized within 20 seconds of the first frame. Once Elwood sees the CLI start, held input goes to the first screen without a hold; if it never sees the CLI start, the input stays held. It never goes to a startup-denylist screen. After your last sendKeys or answerDialog, it waits one full backstop before it goes.",
+    "No configured Codex composer was recognized within 20 seconds of the first frame. From now on, held input goes to the first screen without a hold once visible text has followed the launch's handoff marker; a launch without the marker keeps this release off, though a configured composer or readiness hook still makes the session ready. It never goes to a startup-denylist screen. Raw input (sendKeys, terminal.sendInput or xterm.input) or an answerDialog call before the release moves it to one full backstop after the last of them.",
   ]);
   await vi.advanceTimersByTimeAsync(1_100);
   await sent;
@@ -123,4 +125,19 @@ test.each([
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(writes()).toEqual([paste("never an answer"), "\r"]);
+});
+
+test("C-PTY-10 C-API-76 a Codex launch that never marks its handoff keeps the release off, and its composer still readies it", async () => {
+  const { session, statuses, paintStartupFile, writes } = await start();
+  const sent = session.sendMessage("hello");
+  // The launch shell had no terminal to write its marker on, so none of its output is marked.
+  await paintStartupFile(`\u001b[2J\u001b[H${tty(unknown)}`);
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(statuses).toEqual(["blocked"]);
+  expect(writes()).toEqual([]);
+  await paintStartupFile(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(statuses).toContain("ready");
+  expect(writes()).toEqual([paste("hello"), "\r"]);
 });

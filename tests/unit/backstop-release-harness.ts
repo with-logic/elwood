@@ -37,6 +37,8 @@ export function unarmedRelease(
   onRejudge = () => {},
   paintedAfterHandoff = () => true,
   forgetStagedEcho = () => {},
+  withoutStagedEcho = (text: string) => text,
+  stopPaintTracking = () => {},
 ) {
   const gate = createBackstopRelease(
     {
@@ -54,8 +56,9 @@ export function unarmedRelease(
       backstopMs,
       onRejudge,
       paintedAfterHandoff,
-      withoutStagedEcho: (text) => text,
+      withoutStagedEcho,
       forgetStagedEcho,
+      stopPaintTracking,
     },
   );
   gate.judge(idle, false, screen);
