@@ -2,6 +2,7 @@
 import type { IBufferCell } from "@xterm/headless";
 import type { WorkspaceTrustFacts } from "../../core/dialogs/types.ts";
 import { workspaceTrustMenuIdentity } from "../../core/dialogs/workspace-trust-request.ts";
+import { matchesFooter } from "../../core/footer-text.ts";
 import type { SelectableOption } from "../../core/terminal-options.ts";
 import { isClaudeWorkspaceQuestionPrefix } from "../../core/trust/allowlist.ts";
 import { claudeWorkspaceDisclosesHooks } from "../../core/trust/copy/claude-workspace.ts";
@@ -156,7 +157,10 @@ function hasWorkspaceMenu(
     labels.includes(claudeTrustExitLabel) &&
     labels.includes("Yes, I trust this folder") &&
     hasWorkspaceOptionLayout(first, second) &&
-    frame.lines.findLast((line) => line.trim().length > 0)?.trim() === claudeTrustFooter
+    matchesFooter(
+      frame.lines.findLast((line) => line.trim().length > 0),
+      claudeTrustFooter,
+    )
   );
 }
 

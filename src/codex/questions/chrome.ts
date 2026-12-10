@@ -3,13 +3,14 @@ export const composerInputPrefix = /^[›»] /;
 export const queuedPanelHeader = "• Queued follow-up inputs";
 export const questionHeader = /^\s*Question (\d+)\/(\d+) \(\d+ unanswered\)$/;
 
+// Footers match in any letter case (C-TRUST-03).
 const modalFooterWithNavigation =
-  /^tab to add notes \| enter to submit (?:answer|all) \| ←\/→ to navigate questions \| esc to interrupt$/;
+  /^tab to add notes \| enter to submit (?:answer|all) \| ←\/→ to navigate questions \| esc to interrupt$/i;
 const modalFooterWithoutNavigation =
-  /^tab to add notes \| enter to submit answer \| esc to interrupt$/;
-const notesFooter = /^tab or esc to clear notes \| enter to submit (?:answer|all)$/;
+  /^tab to add notes \| enter to submit answer \| esc to interrupt$/i;
+const notesFooter = /^tab or esc to clear notes \| enter to submit (?:answer|all)$/i;
 const queuedFooter =
-  /^enter submit {3}⌃\] skip {3}⇧→ (?:main prompt|prev question)(?: {3}⇧← next question)?$/;
+  /^enter submit {3}⌃\] skip {3}⇧→ (?:main prompt|prev question)(?: {3}⇧← next question)?$/i;
 export type ModalQuestionFooterKind = "withNavigation" | "withoutNavigation" | "notes";
 /** A queued panel's footer, or the layout of a modal editor's. */
 export type QuestionFooterKind = "queued" | ModalQuestionFooterKind;

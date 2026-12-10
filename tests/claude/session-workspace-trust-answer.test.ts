@@ -71,7 +71,12 @@ test.each([
   }
 });
 
-test("C-ATTN-07 the incomplete bypass successor cannot acknowledge workspace acceptance", async () => {
+test.each([
+  "Enter to confirm · Esc to cancel",
+  // Claude 2.1.341 writes its dialog footers in lower case (C-TRUST-03).
+  "enter to confirm · esc to cancel",
+  "enter to confirm",
+])("C-ATTN-07 C-TRUST-03 only the whole bypass successor, footer %j, acknowledges workspace acceptance", async (footer) => {
   const { session, pty, render, menu, request, settle } = await setupClaudeAnswer();
   await render(menu("yes"));
   const opened = await request();
@@ -89,7 +94,9 @@ test("C-ATTN-07 the incomplete bypass successor cannot acknowledge workspace acc
     await render(tty(partial));
     expect(settled).not.toHaveBeenCalled();
   }
-  await render(tty(bypass));
+  const whole = bypass.replace("Enter to confirm · Esc to cancel", footer);
+  expect(whole).toContain(footer);
+  await render(tty(whole));
   await done;
   expect(pty.writes).toEqual([`${selectYes}\r`]);
   expect(session.status).toBe("blocked");

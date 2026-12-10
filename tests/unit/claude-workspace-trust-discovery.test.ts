@@ -7,7 +7,10 @@ import { settledLiveSnapshot } from "../../src/terminal/cursor.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { claudeWorkspaceTrustScreen } from "../helpers/claude-workspace-trust-screen.ts";
+import {
+  atLaunchPath,
+  claudeWorkspaceTrustScreen,
+} from "../helpers/claude-workspace-trust-screen.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
 const width = 189;
@@ -39,6 +42,22 @@ test("C-ATTN-07 Claude disclosure shows the verified scope and native choices", 
     expect(read()).toMatchObject({
       targetPath: repo,
       targetScope: "repository",
+      choices: [{ label: "No, exit" }, { label: "Yes, I trust this folder" }],
+    });
+  } finally {
+    terminal.dispose();
+  }
+});
+
+test("C-TRUST-03 C-ATTN-07 Claude 2.1.341's lower-case workspace prompt shows its choices", async () => {
+  const cwd = realpathSync(tempDir());
+  const { terminal, read, render } = launchScope(cwd);
+  try {
+    const screen = capturedFrame("claude-2.1.341/trust/workspace-permissions-189");
+    expect(screen).toContain("enter to confirm · esc to cancel");
+    await render(atLaunchPath(screen, cwd));
+    expect(read()).toMatchObject({
+      targetPath: cwd,
       choices: [{ label: "No, exit" }, { label: "Yes, I trust this folder" }],
     });
   } finally {

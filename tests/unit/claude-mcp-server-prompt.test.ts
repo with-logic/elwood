@@ -31,9 +31,14 @@ function selectUseThisServer(screen: string): string {
 }
 
 test.each([
-  ["120", claudeMcpServerPrompt],
-  ["100", claudeMcpServerPromptNarrow],
-])("C-CLAUDE-28 autotrust selects the single-server option of Claude's MCP server prompt, at %s columns", async (_, frame) => {
+  ["at 120 columns", claudeMcpServerPrompt],
+  ["at 100 columns", claudeMcpServerPromptNarrow],
+  // Claude 2.1.341 writes the footer in lower case (C-TRUST-03).
+  [
+    "as Claude 2.1.341 draws it at 189 columns",
+    capturedFrame("claude-2.1.341/trust/mcp-server-189"),
+  ],
+])("C-CLAUDE-28 C-TRUST-03 autotrust selects the single-server option of Claude's MCP server prompt, %s", async (_, frame) => {
   expect(trustView(frame, "claude", claudeTrustClearance)).toMatchObject({
     kind: "candidate",
     valid: true,

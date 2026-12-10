@@ -1,11 +1,9 @@
 /** Verify that a Codex trust request names its exact native launch target (PRD §5.5). */
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import {
-  type CodexWorkspaceTrustMatcher,
-  createCodexWorkspaceTrustMatcher,
-} from "../../src/codex/workspace-trust/target.ts";
+import { createCodexWorkspaceTrustMatcher } from "../../src/codex/workspace-trust/target.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { folder, type RowFits, read, repository } from "../helpers/codex-workspace-trust.ts";
 
 const folderFixture = capturedFrame("codex-0.164.0/trust/folder-access");
 const backFixture = capturedFrame("codex-0.164.0/trust/folder-access-no-hook-bypass");
@@ -16,32 +14,6 @@ const rootNote =
   "Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository root:";
 const root = "/tmp/workspace";
 const project = join(root, "project");
-type RowFits = Parameters<CodexWorkspaceTrustMatcher>[1];
-
-function folder(...launchDirectoryPaths: string[]) {
-  return createCodexWorkspaceTrustMatcher({
-    launchDirectoryPaths,
-    targets: launchDirectoryPaths.map((targetPath) => ({
-      target: { targetPath, targetScope: "folder" },
-      requiresRepositoryNote: false,
-    })),
-  });
-}
-
-function repository(
-  launchDirectoryPaths: readonly string[],
-  repo: string,
-  requiresRepositoryNote = false,
-) {
-  return createCodexWorkspaceTrustMatcher({
-    launchDirectoryPaths,
-    targets: [{ target: { targetPath: repo, targetScope: "repository" }, requiresRepositoryNote }],
-  });
-}
-
-function read(resolve: CodexWorkspaceTrustMatcher, text: string, rowFits: RowFits = () => true) {
-  return resolve({ lines: text.split("\n") }, rowFits)?.target;
-}
 
 test("preserves meaningful ASCII spaces beside the modern renderer's padding", () => {
   const cwd = join(root, "project ");
@@ -90,6 +62,17 @@ test.each([
   const text = frame.replace(path, project);
   expect(read(resolve, text)).toEqual({ targetPath: project, targetScope: "folder" });
   expect(read(resolve, text.replace("› 1.", "  1."))).toBeUndefined();
+});
+
+test.each([
+  "Press enter to continue",
+  "Press Enter to continue",
+])("C-TRUST-03 C-CODEX-15 reads the legacy menu with its footer %j", (footer) => {
+  const text = legacyFixture
+    .replace(legacyWorkspace, project)
+    .replace("Press enter to continue", footer);
+  expect(text).toContain(footer);
+  expect(read(folder(project), text)).toEqual({ targetPath: project, targetScope: "folder" });
 });
 
 test("reports the exact Git root on short and full modern displays", () => {
