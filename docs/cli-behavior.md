@@ -4110,6 +4110,25 @@ avoids charging for that response more than once. Claude reports uncached input,
 cache reads, and cache writes separately. No quota window was observed in the
 interactive Claude records inspected.
 
+## Claude 2.1.341 model picker hints and fast-mode notice (2026-12-10)
+
+Claude Code 2.1.341 changed three things on its `/model` picker, and every picker
+operation timed out until Elwood read them: `listClaudeModels`, `session.listModels`,
+`session.setModel` and `elwood models`.
+
+- The key hints open with a new clause, `↑/↓ to navigate`: `↑/↓ to navigate · s to use
+  this session only · enter to save · esc to cancel` on a model, and `↑/↓ to navigate ·
+  enter to expand · esc to cancel` on `More models`.
+- The hints are in lower case. Elwood read the disclosure's `Enter to expand` with its
+  capital, so it never confirmed the selected disclosure.
+- The fast-mode notice names the current model, whatever its family: `Use /fast to turn
+  on fast mode (Fable 5.2).` with Fable 5.2 current. Elwood accepted only an Opus model.
+
+`enter to save` makes the pick the default for new sessions; Elwood still applies with
+`s`, for this session only. At 60 and 40 columns, Claude wraps the descriptions, the
+effort row, the notice and the hints, and Elwood does not read that picker. Fixtures:
+`tests/fixtures/claude-2.1.341/model-picker/`. C-API-23, C-API-24, C-API-55.
+
 ## Native model picker layout changes (2026-11-17)
 
 Claude 2.1.327 folds legacy models under a selectable, non-numbered `More models`
