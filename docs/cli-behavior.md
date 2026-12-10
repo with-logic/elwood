@@ -4860,6 +4860,9 @@ Claude Code 2.1.341 draws in lower case the footers its earlier releases capital
 `enter to confirm · esc to cancel` under the workspace trust prompt and
 `enter to confirm · esc to reject` under the MCP server prompt
 (`tests/fixtures/claude-2.1.341/trust/`), like the model picker's `enter to expand`
-(see "Claude 2.1.341 model picker hints and fast-mode notice"). The words did not change. Elwood matches every trust and question dialog footer
-in any letter case (`matchesFooter` in `src/core/footer-text.ts`, C-TRUST-03); before that, `listDialogs()` did
-not list the workspace prompt and `autotrust` left the MCP server prompt unanswered.
+(see "Claude 2.1.341 model picker hints and fast-mode notice"). The words did not change.
+Elwood matches trust and dialog footers in any letter case through `matchesFooter` in
+`src/core/footer-text.ts`, and native question footers (`listQuestions()`) through each
+adapter's own case-insensitive pattern (`src/claude/questions/footer.ts`,
+`src/codex/questions/chrome.ts`), C-TRUST-03. Before that, `listDialogs()` did not list the
+workspace prompt and `autotrust` left the MCP server prompt unanswered.

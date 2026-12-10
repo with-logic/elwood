@@ -75,6 +75,7 @@ test.each([
   "Enter to confirm · Esc to cancel",
   // Claude 2.1.341 writes its dialog footers in lower case (C-TRUST-03).
   "enter to confirm · esc to cancel",
+  "enter to confirm",
 ])("C-ATTN-07 C-TRUST-03 only the whole bypass successor, footer %j, acknowledges workspace acceptance", async (footer) => {
   const { session, pty, render, menu, request, settle } = await setupClaudeAnswer();
   await render(menu("yes"));
