@@ -721,6 +721,27 @@ extracts assistant `final_answer` records as `assistant_message` and
 string/final `agent_message` support. Explicit non-final legacy mirrors keep
 only their raw observation. C-CODEX-16, C-CODEX-22.
 
+## Codex exec snippets are model-written JavaScript (2026-12-10)
+
+- **The `exec` tool's input is code the model writes, not a template.** It records a
+  `custom_tool_call` whose `input` is a JS snippet that varies per call. Real records include
+  `text((await tools.exec_command({cmd:"…"})).output)` (Codex 0.175.0),
+  `const r = await tools.exec_command({cmd:"/bin/sleep 40", yield_time_ms:1000}); text(JSON.stringify(r));`
+  (0.163.0, in `tests/fixtures/codex-0.163.0/`), backtick templates for multi-line commands,
+  and snippets that run several calls through `Promise.all` or `jobs.map`.
+- **Keys are bare.** No exec snippet in this machine's Codex rollouts (3,444 calls in 116
+  sessions, 2026-12-10) quotes the `cmd` key. Elwood's unwrap had been written for
+  `{"cmd":"…"}` and parsed the object as strict JSON, so it unwrapped none of them, and every
+  exec `tool_call` carried the whole snippet as its `toolInput`.
+- **What Elwood reads now.** It finds the snippet's one `tools.exec_command({…})` call and reads
+  the object as JavaScript would: a later property wins, a spread may carry its own `cmd`, and
+  shorthand `{cmd}` is a variable. If the winning `cmd`/`command` is a whole plain string
+  literal, that string is the `toolInput`. On the same 3,444 calls this unwraps 1,677.
+- **What stays raw, on purpose.** 1,507 snippets make more than one tool call, and reporting one
+  command would hide the others. 260 build the command with code (a variable, shorthand,
+  concatenation or `${…}`). Their `toolInput` is the snippet itself.
+- The output side (`custom_tool_call_output`) is unaffected. C-CODEX-19.
+
 ## Model selection persistence
 
 - **A configured legacy Codex model may be absent from `/model`.** On Codex

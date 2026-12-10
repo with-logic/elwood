@@ -15,9 +15,9 @@ function summary(payload: Record<string, unknown>) {
 
 describe("Codex shell/exec transcript summaries (C-CODEX-19)", () => {
   test("C-CODEX-19 modern exec unwraps the bare command from the JS harness", () => {
-    // The exact shape real Codex emits: a JS snippet wrapping tools.exec_command with
-    // the command in `cmd` plus harness fields (workdir, yield_time_ms). Only the
-    // command survives — not the JS, not the workdir/limits.
+    // Quoted keys: a JS snippet wrapping tools.exec_command with the command in `cmd` plus
+    // harness fields (workdir, yield_time_ms). Only the command survives — not the JS, not the
+    // workdir/limits. Bare keys and other snippet shapes: codex-exec-snippet.test.ts.
     expect(
       summary({
         type: "custom_tool_call",
@@ -65,10 +65,15 @@ describe("Codex shell/exec transcript summaries (C-CODEX-19)", () => {
     expect(summary({ type: "custom_tool_call", name: "exec", input: unbalanced }).text).toBe(
       unbalanced,
     );
-    // Brace-BALANCED but not valid JSON (unquoted key) → JSON.parse throws → raw.
-    const balancedBadJson = "tools.exec_command({cmd: ls})";
-    expect(summary({ type: "custom_tool_call", name: "exec", input: balancedBadJson }).text).toBe(
-      balancedBadJson,
+    // A string that never closes swallows the rest of the input → raw fallback.
+    const unterminated = 'tools.exec_command({cmd:"ls})';
+    expect(summary({ type: "custom_tool_call", name: "exec", input: unterminated }).text).toBe(
+      unterminated,
+    );
+    // A `cmd` that is code, not a string literal (the bare word `ls`) → raw.
+    const bareValue = "tools.exec_command({cmd: ls})";
+    expect(summary({ type: "custom_tool_call", name: "exec", input: bareValue }).text).toBe(
+      bareValue,
     );
     // A non-string `input` (no command) yields no text.
     expect(summary({ type: "custom_tool_call", name: "exec", input: 42 }).text).toBeUndefined();
