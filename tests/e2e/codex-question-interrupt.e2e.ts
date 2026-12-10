@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { type CodexSessionApi, type ElwoodQuestionEvent, startCodex } from "../../src/index.ts";
 import { sendWithin, waitForCondition } from "./bounded-steps.ts";
+import { smallModelCodexConfig } from "./codex-small-model-config.ts";
 import { codexLaunches, runCodexTest, teardownOrKillCodex } from "./codex-test-end.ts";
 import { codexAuthMissing, makeProject, skipIf, skipReason, skipTurns } from "./helpers.ts";
 import { installedCodexBinary, pinCodexBinary } from "./pinned/codex.ts";
@@ -21,8 +22,7 @@ import { waitFor } from "./wait-for.ts";
 
 const version = "0.175.0";
 const binary = installedCodexBinary(version);
-const CODEX_CONFIG =
-  'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
+const CODEX_CONFIG = smallModelCodexConfig;
 // Long enough to wrap at 70 columns, so the prompt's continuation rows sit above the banner.
 const questionPrompt =
   'Call the BLOCKING request_user_input tool exactly once. Ask exactly one question: id "color", ' +
@@ -78,13 +78,18 @@ test(`C-E2E-55 real Codex ${version} takes the next message after a question is 
           }),
         );
         session = started;
-        const raised = await raiseQuestionInPlanMode(started);
-        if (raised.request.delivery === "blocking") return started;
+        const { delivery } = (await raiseQuestionInPlanMode(started)).request;
+        if (delivery === "blocking") return started;
+        if (delivery !== "queued") {
+          const unexpected: never = delivery;
+          throw new Error(`Unexpected question delivery: ${String(unexpected)}`);
+        }
         // A queued question means the model called request_user_input_async: start afresh.
         const planMode = screenRowsOf(started).some((row) => row.includes("Plan mode"));
+        const next = launch < maxLaunches ? "starting a fresh session" : "no launches left";
         t.diagnostic(
           `launch ${launch} of ${maxLaunches}: Codex asked with request_user_input_async, ` +
-            `Plan mode ${planMode ? "still shown" : "no longer shown"}; starting a fresh session`,
+            `Plan mode ${planMode ? "still shown" : "no longer shown"}; ${next}`,
         );
         const failures = await teardownOrKillCodex(started);
         if (failures.length > 0) throw new AggregateError(failures, "Codex teardown failed");
