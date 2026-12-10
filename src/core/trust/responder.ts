@@ -148,7 +148,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   }
   /** A candidate's admission, computed once per frame (C-TRUST-02); none for other views. */
   private observe(view: TrustView): TrustAdmission | undefined {
-    this.answered.frame(view.kind === "candidate" ? view.key : undefined);
+    this.answered.frame(view.kind === "candidate" ? view.key : undefined, this.episode);
     if (view.kind === "clear") this.release(true);
     else if (view.kind === "unknown" && this.episode) {
       leaveFrame(this.episode, view.gate === true);

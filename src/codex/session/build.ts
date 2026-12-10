@@ -8,8 +8,9 @@ import { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyExit } from "../../pty/types.ts";
 import { loadRuntimeLoopDefinitions as loadLoops } from "../../runtime/loop-restore.ts";
 import { finishSessionExit } from "../../runtime/session/exit.ts";
-import { bindStartupLifetime, createSessionFrameObserver } from "../../runtime/session/frames.ts";
+import { createSessionFrameObserver } from "../../runtime/session/frames.ts";
 import { withAutomatedInput } from "../../runtime/session/session-input.ts";
+import { bindStartupLifetime } from "../../runtime/session/startup-lifetime.ts";
 import { bindTurnSubmission } from "../../runtime/session/turn-submission.ts";
 import { assertStartupThenRelease, createStartupBuffer } from "../../runtime/startup/buffer.ts";
 import { cleanupStartupResources, guardStartupRegion } from "../../runtime/startup/cleanup.ts";
@@ -79,8 +80,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   const autotrust = options.autotrust ?? false;
   const clearance = liveCodexClearance(() => terminal);
   const workspaceTrust = codexWorkspaceTrust(elwoodSessionId, () => terminal, launched, warnGate);
-  const send = (keys: string): Promise<void> =>
-    withAutomatedInput(terminal, () => callerInput.automation(keys));
+  const send = (keys: string) => withAutomatedInput(terminal, () => callerInput.automation(keys));
   const dialogs: CodexSessionDialogs = new CodexSessionDialogs({
     elwoodSessionId,
     evidence: launched.trustEvidence,

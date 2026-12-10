@@ -8,11 +8,9 @@ import { AttentionWatcher } from "../../src/core/attention.ts";
 import type { TrustPromptId } from "../../src/core/trust/prompts.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import type { ElwoodStatusEvidence } from "../../src/core/types.ts";
-import {
-  bindStartupLifetime,
-  createSessionFrameObserver,
-} from "../../src/runtime/session/frames.ts";
+import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
+import { bindStartupLifetime } from "../../src/runtime/session/startup-lifetime.ts";
 import { SessionStatusEngine } from "../../src/runtime/status-evidence.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { claudeComposer } from "../fixtures/trust-composer.ts";

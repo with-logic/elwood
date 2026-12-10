@@ -8,6 +8,7 @@
  * a second message then flows as usual (PRD §5.3, §5.4, C-API-76, C-TRUST-01, C-E2E-52).
  */
 
+import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
@@ -38,11 +39,8 @@ test("C-E2E-52 real Claude under autotrust gets held input at the backstop after
 }, async (t) => {
   let session: ClaudeSessionApi | undefined;
   t.after(async () => {
-    try {
-      await cleanup(session);
-    } finally {
-      resetRuntimeSeamsForTests();
-    }
+    const stopped = await cleanup(session).finally(resetRuntimeSeamsForTests);
+    assert.ok(stopped, "Claude's stop was not confirmed, so its CLI may still be running");
   });
   setConfiguredComposerHiddenForTests(true);
   setTrustClearanceHiddenForTests(true);

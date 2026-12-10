@@ -5,6 +5,7 @@
  * (PRD §5.3, §5.4, C-API-76, C-TRUST-01).
  */
 import type { TrustPromptId } from "./prompts.ts";
+import { suspendAnswer } from "./step.ts";
 import type { Episode } from "./types.ts";
 
 /** What startup automation holds: input, and a trust prompt a person must answer. */
@@ -27,11 +28,15 @@ export class AnsweredPrompt {
   private key: string | undefined;
   private drawn = false;
 
-  /** Each trust view: the key of the prompt it draws, or none. */
-  frame(key: string | undefined): void {
-    // Another prompt, or this one drawn again after its answer left, needs an answer of its own.
-    const returned = this.hostAnswered && !this.drawn;
+  /**
+   * Each trust view: the key of the prompt it draws, or none, and the gate's episode. A prompt
+   * drawn again after frames without it, like another prompt, needs an answer of its own: the
+   * host's earlier answer no longer counts, nor does Elwood's for that episode's gate.
+   */
+  frame(key: string | undefined, episode?: Episode): void {
+    const returned = key !== undefined && key === this.key && !this.drawn;
     if (key !== undefined && (key !== this.key || returned)) this.hostAnswered = false;
+    if (returned && episode?.candidate.key === key) suspendAnswer(episode.phase);
     if (key !== undefined) this.key = key;
     this.drawn = key !== undefined;
   }
@@ -46,14 +51,12 @@ export class AnsweredPrompt {
 
   /**
    * Whether the prompt has gone answered. While a frame draws it, it has not. Once none does,
-   * it has if the host answered it, or if Elwood's confirming write fulfilled for an attempt
-   * that still waits for verified clearance and no later confirming write of that attempt is
-   * still on its way (C-TRUST-01).
+   * it has if the host answered it, or if Elwood's answer stands for an attempt that still
+   * waits for verified clearance: its latest write confirmed and fulfilled, with no later
+   * write and no return of the prompt since (`TrustPhase.answerStands`, C-TRUST-01).
    */
   gone(episode: Episode | undefined): boolean {
     if (this.drawn) return false;
-    const phase = episode?.attempt === undefined ? undefined : episode.phase;
-    const confirmed = phase?.confirmationWriteFulfilled === true && !phase.confirmationWritePending;
-    return this.hostAnswered || confirmed;
+    return this.hostAnswered || (episode?.attempt !== undefined && episode.phase.answerStands);
   }
 }

@@ -253,7 +253,8 @@ the backstop, until no frame draws the prompt. Elwood's own answer, your raw inp
 composer Elwood cannot read still gets the text. Raw input to another screen answers
 nothing. An `answerDialog` call that declines trust answers nothing, and Codex's Agent
 Command Center, where its Back leads, keeps the text held while it is on screen. A trust
-prompt drawn again holds the text again.
+prompt drawn again holds the text again until it is answered again: no earlier answer,
+yours or Elwood's, counts for it.
 
 Text sent this way went to a screen Elwood did not recognize, so Elwood waits for the
 CLI's hooks after Enter. A `UserPromptSubmit` carrying the paste confirms it. A

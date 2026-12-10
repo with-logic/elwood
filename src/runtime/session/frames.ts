@@ -21,8 +21,6 @@ import type { SessionLifecycle } from "./lifecycle.ts";
 import type { StartupAutomationState } from "./startup-lifetime.ts";
 import { observeStartupScreen } from "./startup-screen.ts";
 
-export { bindStartupLifetime } from "./startup-lifetime.ts";
-
 type FrameSession = Pick<
   SessionLifecycle,
   "closing" | "inputBlocking" | "automationInputBlocking" | "submitEvidence" | "status" | "terminal"

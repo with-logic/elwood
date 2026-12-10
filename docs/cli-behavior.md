@@ -1629,7 +1629,7 @@ answered Folder access hold until verified clearance, which never came, so the
 session never became `ready` and its queued message was never sent (C-E2E-50).
 From the backstop, an answered gate that no frame has drawn since no longer holds
 input: the queued message reached Codex's `UserPromptSubmit` hook and the
-session became `ready`, and Claude 2.1.340 behaved the same (C-E2E-52). Back on
+session became `ready`, and Claude 2.1.340 and 2.1.341 behaved the same (C-E2E-52). Back on
 Folder access, through `answerDialog()` or a raw Escape, leads to Codex's Agent
 Command Center, where a paste and Enter reach no prompt; a declining
 `answerDialog()` answer therefore never counts, and the Command Center keeps the
@@ -1649,6 +1649,22 @@ Escape, sent the moment `listDialogs()` listed the gate, once lost this race, so
 it now waits for the screen to stop repainting. Elwood writes a lone Escape only
 inside `/model` and Claude's sign-in, never at a Codex startup gate, but a host's
 raw Escape at that moment ends the session.
+
+**Claude's refused Enter resets its trust question in place (Claude 2.1.341,
+2026-12-09).** Elwood's answer to a trust prompt counts for the prompt's current
+appearance only, and a prompt drawn again after a frame without it needs a new
+answer. Real Claude never started a new appearance. In 12 `autotrust` launches
+(6 with the composer and trust clearance hidden by test seams, 6 as shipped),
+replaying Claude's raw output showed the folder trust question exactly once per
+launch. Elwood wrote Home and Down, then Home, Down and Enter. Claude's input
+guard refused that Enter and put the caret back on `No, exit` without erasing the
+question, and Elwood wrote both again, which Claude accepted. Every trust write
+landed on the question, in the raw output and on Elwood's screen alike. The
+first launch in each fresh config home also drew Claude's bypass-permissions
+warning, which Elwood answered with the same keys while it was on screen. None
+reached the composer. With the composer hidden, the held message went out 205–214
+ms after the backstop. A resize written 20 ms after Elwood's first Enter did not
+make Claude redraw the question either (3 of 3 launches).
 
 **An answer is reported when the composer verifies it, not when the dialog
 leaves (Claude 2.1.310, 2026-10-25).** The blank and banner-only frames between

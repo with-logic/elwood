@@ -1,8 +1,9 @@
 /**
  * The host's answer to a trust hold's prompt, and whether a frame has drawn the prompt since:
  * only an answered prompt that no frame draws any more stops holding input from the backstop.
- * Input to another screen answers nothing, and Elwood's answer to a returned prompt counts once
- * its write fulfills (PRD §5.4, C-API-76, C-TRUST-01).
+ * Input to another screen answers nothing. Elwood's answer counts while its latest write to
+ * the prompt confirmed and fulfilled, and a prompt drawn again after leaving needs a new answer
+ * (PRD §5.4, C-API-76, C-TRUST-01).
  */
 import { expect, test, vi } from "vitest";
 import { claudeTrustClearance } from "../../src/claude/screen-table.ts";
@@ -85,4 +86,78 @@ test("C-API-76 C-TRUST-01 Elwood's answer to a returned prompt counts once its w
   expect(responder.answeredPromptGone).toBe(true);
   responder.dispose();
   vi.useRealTimers();
+});
+
+const onYes = `${claudeTrust}\n❯ Yes\n  No`;
+const onNo = `${claudeTrust}\n  Yes\n❯ No`;
+const confirmYes = "\u001b[H\r";
+
+/** A Claude responder whose writes the test answers; each `show` draws a frame, read live. */
+function claudeResponder(write: (keys: string) => Promise<void> | undefined) {
+  vi.useFakeTimers();
+  const responder = new TrustPromptResponder("claude", claudeTrustClearance, true);
+  const writes = vi.fn(write);
+  let current = "";
+  const show = (frame: string) => {
+    current = frame;
+    responder.handle(frame, writes, () => current);
+  };
+  const done = () => {
+    responder.dispose();
+    vi.useRealTimers();
+  };
+  return { responder, writes, show, done };
+}
+
+test("C-API-76 C-TRUST-01 a selection Elwood writes after its answer suspends it until it confirms again", async () => {
+  const { responder, writes, show, done } = claudeResponder(() => undefined);
+  show(onYes);
+  expect(writes.mock.calls).toEqual([[confirmYes]]);
+  // Claude refuses an Enter inside its input guard and puts the caret back on "No" in place.
+  show(onNo);
+  await vi.advanceTimersByTimeAsync(20);
+  expect(writes.mock.calls).toEqual([[confirmYes], ["\u001b[H"]]);
+  show("");
+  expect(responder.answeredPromptGone).toBe(false);
+  show(onYes);
+  await vi.advanceTimersByTimeAsync(20);
+  expect(writes.mock.calls.at(-1)).toEqual([confirmYes]);
+  show("");
+  expect(responder.answeredPromptGone).toBe(true);
+  done();
+});
+
+test("C-API-76 C-TRUST-01 a prompt drawn again after Elwood's answer left needs a new answer", () => {
+  const { responder, writes, show, done } = claudeResponder(() => undefined);
+  show(onYes);
+  show("");
+  expect(responder.answeredPromptGone).toBe(true);
+  // Back within the retry interval, so Elwood does not type the same answer again yet.
+  show(onYes);
+  show("");
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(responder.answeredPromptGone).toBe(false);
+  done();
+});
+
+test("C-API-76 C-TRUST-01 Elwood's write that fulfills after its prompt returned answers nothing", async () => {
+  const retry = Promise.withResolvers<void>();
+  const { responder, writes, show, done } = claudeResponder(() =>
+    writes.mock.calls.length > 1 ? retry.promise : undefined,
+  );
+  show(onYes);
+  show("");
+  // Past the retry interval, so the returned question is answered again at once.
+  await vi.advanceTimersByTimeAsync(5_000);
+  show(onYes);
+  await vi.advanceTimersByTimeAsync(20);
+  expect(writes).toHaveBeenCalledTimes(2);
+  // The question leaves and returns again while that answer is still on its way.
+  show("");
+  show(onYes);
+  retry.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  show("");
+  expect(responder.answeredPromptGone).toBe(false);
+  done();
 });

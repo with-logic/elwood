@@ -26,7 +26,8 @@ back each entry are listed in `prd/14-conformance.md`.
   drawn since stops holding the release. An `answerDialog` call that declines trust (Codex's
   Back or Quit, Claude's No) answers nothing, and Codex's Agent Command Center keeps the hold
   while it is on screen. The trust prompt itself still holds while it is on screen, before or
-  after the release, so nothing queued is typed into it. Such a session's backstop now also
+  after the release, so nothing queued is typed into it, and a prompt drawn again needs a new
+  answer. Such a session's backstop now also
   reports its screen in an `unrecognized_startup` activity, unless another recognized dialog
   is on screen or the host's raw input or `answerDialog` call moved the release past the
   backstop. Raw input counts as answering the trust prompt only while the prompt is on

@@ -85,7 +85,7 @@ for (const { cols, title, split, decline } of cases) {
       gateWithinMs,
     ).catch(failWithState);
     if (decline === "escape") {
-      await waitForQuietScreen(session);
+      assert.ok(await waitForQuietScreen(session), `Folder access kept repainting: ${state()}`);
       await session.sendKeys("\u001b");
       await waitFor(
         () => isCodexAgentCommandCenter(session.terminal.snapshot()) || undefined,

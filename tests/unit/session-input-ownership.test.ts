@@ -1,13 +1,13 @@
 /** Private picker input views preserve terminal behavior and revoke only raw input (C-API-55). */
 import { expect, test, vi } from "vitest";
 import { stageComposer } from "../../src/core/input/composer-cleanup.ts";
-import { bindStartupLifetime } from "../../src/runtime/session/frames.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import {
   onCallerInput,
   SessionInputOwnership,
   withAutomatedInput,
 } from "../../src/runtime/session/session-input.ts";
+import { bindStartupLifetime } from "../../src/runtime/session/startup-lifetime.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { idleStartupAutomation } from "../fixtures/startup-automation.ts";
 

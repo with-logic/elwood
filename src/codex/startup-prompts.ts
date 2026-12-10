@@ -91,7 +91,7 @@ export class CodexStartupPromptResponder {
 
   /** Trust automation, or Codex's repaint after an update skip, holds input (C-CODEX-27). */
   get inputBlocking(): boolean {
-    return this.withUpdateRepaintHold(this.trust).inputBlocking;
+    return this.trust.inputBlocking || this.updates.ownsRepaint();
   }
 
   /**

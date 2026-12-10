@@ -7,8 +7,9 @@
  * unchanged with no working marker for a SUSTAINED streak of frames — not one quiet
  * frame, and not a fixed sleep. Codex 0.164 first paints a "Resuming session…"
  * placeholder for up to 1.6 s and only then loads the conversation under a title
- * spinner, so neither counts as quiet. Best-effort: at its deadline it returns rather
- * than fails, so a never-settling screen still reaches the caller's assertion.
+ * spinner, so neither counts as quiet. Resolves whether it saw that streak: at its
+ * deadline it resolves false rather than failing, so a caller that needs a quiet screen
+ * asserts it, and a never-settling screen still reaches another caller's assertion.
  */
 
 import type { CodexSessionApi } from "../../src/index.ts";
@@ -18,7 +19,7 @@ const QUIET_STREAK_MS = 2_000;
 export const QUIET_DEADLINE_MS = 15_000;
 const FRAME_MS = 250;
 
-export async function waitForQuietScreen(session: CodexSessionApi): Promise<void> {
+export async function waitForQuietScreen(session: CodexSessionApi): Promise<boolean> {
   const started = Date.now();
   let last = "";
   let quietSince = Date.now();
@@ -28,8 +29,9 @@ export async function waitForQuietScreen(session: CodexSessionApi): Promise<void
     const unsettled = /esc to interrupt|Resuming session…/i.test(text) || /^[⠀-⣿]/.test(title);
     const quiet = text === last && !unsettled;
     if (!quiet) quietSince = Date.now();
-    if (Date.now() - quietSince >= QUIET_STREAK_MS) return;
+    if (Date.now() - quietSince >= QUIET_STREAK_MS) return true;
     last = text;
     await new Promise((resolve) => setTimeout(resolve, FRAME_MS));
   }
+  return false;
 }

@@ -44,8 +44,14 @@ export type TrustPhase = {
   confirmationWriteAttempted: boolean;
   /** A confirming write fulfilled. That is not clearance, which only a frame verifies. */
   confirmationWriteFulfilled: boolean;
-  /** A confirming write is on its way; until it fulfills, an earlier one answers no return. */
-  confirmationWritePending: boolean;
+  /**
+   * Elwood's answer stands: its latest write to the gate confirmed and fulfilled, and the gate
+   * has not been drawn again after leaving since. Any later write, or that return, suspends it
+   * until a later confirming write fulfills (C-API-76).
+   */
+  answerStands: boolean;
+  /** Counts writes and returns, so only the latest write's fulfilment can make an answer stand. */
+  answerEpoch: number;
   /** Native draw evidence after a write. A resize reread alone cannot authorize a retry. */
   writeEvidence: "initial" | "drawn" | "awaiting_draw" | "reread";
   resizeGeneration: number;
@@ -56,10 +62,24 @@ export function freshPhase(): TrustPhase {
   return {
     confirmationWriteAttempted: false,
     confirmationWriteFulfilled: false,
-    confirmationWritePending: false,
+    answerStands: false,
+    answerEpoch: 0,
     writeEvidence: "initial",
     resizeGeneration: 0,
   };
+}
+
+/** A write is starting or the gate came back: no earlier answer stands; returns the new epoch. */
+export function suspendAnswer(phase: TrustPhase): number {
+  phase.answerStands = false;
+  phase.answerEpoch += 1;
+  return phase.answerEpoch;
+}
+
+/** A confirming write of `epoch` fulfilled: it stands unless a later write or return came first. */
+export function confirmAnswer(phase: TrustPhase, epoch: number): void {
+  phase.confirmationWriteFulfilled = true;
+  if (phase.answerEpoch === epoch) phase.answerStands = true;
 }
 
 type SelectableNumberedOption = Extract<SelectableOption, { style: "numbered" }>;
