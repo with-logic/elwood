@@ -4915,3 +4915,88 @@ fresh session when a question comes back queued, up to 3 launches, and reports e
 whether the screen still showed Plan mode, which separates the model's choice from a Plan mode
 that was lost. A run in which no question was raised (1 of the 17, not seen again in 15 more)
 is not retried: a missed question could be Elwood's.
+
+## Codex 0.175.0 signals, from the survey (2026-12-10)
+
+The signal survey (C-E2E-56, `tests/e2e/signal-survey-codex.e2e.ts`) records every hook, every
+rollout record from the file's first line, terminal protocol events and Elwood's statuses for ten
+scripted scenarios. The recordings are `tests/fixtures/codex-0.175.0/signals/*.jsonl`. What they
+show, at 100×40 on macOS:
+
+**Turn end.** The `Stop` hook fires only when a reply completes, 0–200 ms before the rollout's
+`event_msg/task_complete`. An Escape during a tool call, on an approval prompt or on a blocking
+question fires no `Stop`; the rollout writes `event_msg/turn_aborted` with reason `interrupted`.
+A refused model fires no `Stop`; the rollout writes `task_complete` with
+`error.codex_error_info`. The rollout covers every turn end; `Stop` covers only the first kind.
+
+**Turn start.** The rollout writes `event_msg/task_started` 150–210 ms after Enter, before any
+hook, then `turn_context` with the turn's model and effort. `UserPromptSubmit` follows 200–750 ms
+after Enter (at the first prompt, just after the lazy `SessionStart`). The terminal title gains a
+braille spinner about 200 ms after Enter and loses it at every turn end. Elwood's
+`codex:transcript` stream starts after these records (its first delivered record is ordinal
+11–12), so Elwood does not see `task_started` today.
+
+**A submit that starts no turn.** Text and `\r` written together can arrive as a paste, so the
+`\r` becomes a newline in the composer instead of a submit. When the survey sent `/model …\r` that
+way, the command stayed in the composer, Elwood's next prompt was appended to it, and Codex
+refused the whole line as a `/model` command with an error row. In another run, a `/model` that
+did submit was refused, an Escape followed, and the next prompt vanished with no new row. Both
+times no `task_started` or hook followed, and Elwood stayed `running` for the 90 seconds the
+survey waited. An Escape on an idle composer by itself is harmless: the next prompt ran normally.
+
+**Blocked.** An approval prompt fires `PreToolUse` then `PermissionRequest`, 20 ms before
+Elwood's screen rule. A blocking question fires `PreToolUse` for `request_user_input` and the
+rollout's `function_call`. While either waits, the title reads `[ ! ] Action Required | …`,
+alternating with `[ . ]` each second, and returns to the spinner once answered or cancelled.
+
+**Startup.** Bracketed paste turns on 2.1–2.3 s after launch and the boot spinner leaves the
+title at about 3.8 s (6.5 s on a resume). A fresh launch reaches `ready` only at Elwood's
+deadline, 10 s after the first frame, with Codex idle for the last 8 s of it. A resume is `ready`
+1.8 s after it starts. With autotrust off in a Git repository, the trust prompt fires no hook
+(hooks start at the first prompt); Codex turns mouse reporting off while the prompt shows and on
+again after the answer, then writes `trust_level = "trusted"` for the project to `config.toml`.
+After that answer, the first turn's status went `running → ready → running` within 10 ms at the
+lazy `SessionStart`.
+
+**Model and effort.** `/model <model> --reasoning=<level>` writes `thread_settings_applied` with
+the new model and effort about a second later, with no turn. 0.175.0 refuses the older form
+`/model <model> <level>` ("Unexpected argument").
+
+## Claude 2.1.341 signals, from the survey (2026-12-10)
+
+The Claude half of the survey (`tests/e2e/signal-survey-claude.e2e.ts`) runs ten scenarios
+with Code Mode off and again with it on, on Haiku at 100×40. The recordings are
+`tests/fixtures/claude-2.1.341/signals/<scenario>.code-mode-<off|on>.jsonl`. Code Mode changed how
+tools run but added no prompt, at startup or mid-turn.
+
+**Turn end.** `Stop` fires when a reply completes and carries `background_tasks`, the commands
+still running. An Escape during a tool call or on a permission prompt fires no `Stop`. A refused
+model fires `StopFailure` with `error: model_not_found`. Elwood's `ready` came from the screen
+each time, up to 40 ms before the hook.
+
+**Turn start.** The transcript writes a `user` record 150–320 ms after Enter, and
+`UserPromptSubmit` fires 20–40 ms after that record. With Code Mode off, a turn that ended while a
+`run_in_background` command ran was followed, when the command finished, by a turn Claude started
+by itself: the transcript wrote `queue-operation` enqueue and dequeue, then `user`, and
+`UserPromptSubmit` fired. With Code Mode on, tools run through its REPL: each Bash call fires two
+`PreToolUse`, the `user` record lists `detachedToolUseIds`, results return as `queue-operation`
+records, and the transcript writes `repl-mode` records. In this run Haiku waited inside one turn
+for its background command, so the self-started turn without `UserPromptSubmit` described under
+"Claude Code Mode runs tools in the background" was not observed here.
+
+**Blocked.** A permission prompt fires `PreToolUse` then `PermissionRequest` and offers four
+choices, the third "Yes, and switch to auto mode", with Code Mode off and on. An AskUserQuestion
+prompt fires the same two hooks, but Elwood reported `ready` and raised no question while it
+showed. After a turn, `/model` shows the "Switch model?" cache warning, whose copy now ends "…means
+the full history gets re-read." without "on your next message"; Elwood's `setModel` does not
+recognize it as the cache warning and times out. The transcript records the command as
+`system/local_command` with `commandRun`.
+
+**Startup.** `SessionStart` fires at boot, about 2 s after launch (1.9–2.4 s), and the title becomes
+`✳ Claude Code`. A fresh launch with autotrust reaches `ready` only at the 10 s deadline, with
+Claude idle from about 2.5 s; after an explicit trust answer it is `ready` at once. With
+`bypassPermissions` and autotrust off, a prompt to accept bypass mode follows the trust answer;
+Elwood reports it as attention but `listDialogs()` does not return it. A resume is `ready` about
+1.3 s after it starts. The title shows `✳` while idle and no glyph while working. A
+`Notification` hook fires about 60 s after the last turn ends. Bash refuses a standalone
+`sleep 30` and points the model to background commands instead.

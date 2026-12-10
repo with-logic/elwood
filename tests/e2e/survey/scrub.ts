@@ -1,0 +1,52 @@
+/**
+ * Turns a raw signal-survey recording into its content-free fixture (C-E2E-56, PRD §12). The
+ * recorder keeps what it saw as it was; this is the only place content is removed, so a scrubber
+ * fix is a re-run over saved raw recordings, not another pass against the real CLIs. Ids are
+ * numbered in the order they were recorded, so a fixture can show that a Stop names a turn no hook
+ * started. A title change that reads the same once scrubbed is dropped.
+ */
+
+import type { SurveyEntry } from "./recorder.ts";
+import { Ordinals, recordDetail, shapeOf } from "./shapes.ts";
+import { titleText } from "./terminal-signals.ts";
+
+type Fields = Readonly<Record<string, unknown>>;
+
+/** One entry's content-free detail; scripted steps are the survey's own words and stay. */
+function scrubDetail(entry: SurveyEntry, ids: Ordinals): unknown {
+  switch (entry.source) {
+    case "step":
+      return entry.detail;
+    case "log":
+      return recordDetail(entry.name, entry.detail, ids);
+    case "terminal": {
+      if (entry.name !== "title") return entry.detail;
+      const { title, ...rest } = entry.detail as Fields;
+      return { ...rest, text: titleText(String(title)) };
+    }
+    default:
+      return shapeOf(entry.detail, ids);
+  }
+}
+
+/** The fixture for a raw recording given in the order it was recorded, sorted by time. */
+export function scrub(raw: readonly SurveyEntry[]): SurveyEntry[] {
+  const ids = new Ordinals();
+  const entries = raw.map((entry): SurveyEntry => {
+    const { t, source, name } = entry;
+    return entry.detail === undefined
+      ? { t, source, name }
+      : { t, source, name, detail: scrubDetail(entry, ids) };
+  });
+  let lastTitle = "";
+  return entries
+    .sort((a, b) => a.t - b.t)
+    .filter((entry) => {
+      if (entry.source !== "terminal" || entry.name !== "title") return true;
+      const { replayed: _replayed, ...title } = entry.detail as Fields;
+      const key = JSON.stringify(title);
+      if (key === lastTitle) return false;
+      lastTitle = key;
+      return true;
+    });
+}

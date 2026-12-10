@@ -1,0 +1,84 @@
+{"t":0,"source":"step","name":"start","detail":{"codeMode":false}}
+{"t":1420,"source":"step","name":"state before","detail":{"projectEntries":18,"trustAccepted":false,"signedIn":true,"credentialsFile":true}}
+{"t":1650,"source":"status","name":"blocked"}
+{"t":1650,"source":"activity","name":"status","detail":{"label":"blocked","source":"lifecycle"}}
+{"t":1650,"source":"activity","name":"attention","detail":{"label":"claude-workspace_trust-prompt","source":"terminal"}}
+{"t":1650,"source":"terminal","name":"bracketed-paste","detail":{"on":true}}
+{"t":1650,"source":"terminal","name":"focus-reporting","detail":{"on":true}}
+{"t":1650,"source":"status","name":"dialog","detail":{"phase":"raised","request":{"agent":"claude","choices":[{"id":"id#1","label":"<text:8>"},{"id":"id#2","label":"<text:24>"}],"disclosesHooks":false,"elwoodSessionId":"id#3","id":"id#4","kind":"trust","label":"workspace_trust","targetPath":"id#5","targetScope":"folder","text":"<text:285>"}}}
+{"t":1650,"source":"terminal","name":"quiet","detail":{"ms":1520}}
+{"t":1730,"source":"step","name":"dialogs listed","detail":{"count":1}}
+{"t":1730,"source":"step","name":"answer trust"}
+{"t":3180,"source":"terminal","name":"focus-reporting","detail":{"on":false}}
+{"t":3180,"source":"terminal","name":"bracketed-paste","detail":{"on":false}}
+{"t":3180,"source":"status","name":"dialog","detail":{"phase":"closed","reason":"unavailable","request":{"agent":"claude","choices":[{"id":"id#1","label":"<text:8>"},{"id":"id#2","label":"<text:24>"}],"disclosesHooks":false,"elwoodSessionId":"id#3","id":"id#4","kind":"trust","label":"workspace_trust","targetPath":"id#5","targetScope":"folder","text":"<text:285>"}}}
+{"t":3210,"source":"terminal","name":"bracketed-paste","detail":{"on":true}}
+{"t":3210,"source":"terminal","name":"focus-reporting","detail":{"on":true}}
+{"t":3210,"source":"terminal","name":"title","detail":{"glyph":"none","text":"Claude Code"}}
+{"t":3210,"source":"status","name":"ready"}
+{"t":3210,"source":"activity","name":"status","detail":{"label":"ready","source":"lifecycle"}}
+{"t":3240,"source":"terminal","name":"title","detail":{"glyph":"star","text":"Claude Code"}}
+{"t":3240,"source":"terminal","name":"quiet","detail":{"ms":2990}}
+{"t":3250,"source":"hook","name":"SessionStart","detail":{"cwd":"id#5","hook_event_name":"SessionStart","model":"claude-haiku-5-5","scratchpad_dir":"<text:116>","session_id":"id#6","source":"startup","transcript_path":"id#7"}}
+{"t":3250,"source":"activity","name":"hook","detail":{"label":"SessionStart","source":"hook"}}
+{"t":3250,"source":"activity","name":"hook_result","detail":{"label":"<text:11>","source":"hook"}}
+{"t":6220,"source":"step","name":"state after","detail":{"projectEntries":19,"trustAccepted":true,"signedIn":true,"credentialsFile":true}}
+{"t":6220,"source":"step","name":"send prompt"}
+{"t":6220,"source":"status","name":"running"}
+{"t":6220,"source":"activity","name":"status","detail":{"label":"running","source":"lifecycle"}}
+{"t":6390,"source":"log","name":"user","detail":{"cwd":"id#5","dataFlowOn":true,"entrypoint":"cli","gitBranch":"<text:4>","isSidechain":false,"message":{"content":"<text:39>","role":"user"},"origin":{"kind":"human"},"parentUuid":null,"permissionMode":"default","promptId":"id#8","promptSource":"typed","sessionId":"id#6","timestamp":"<text:24>","turnOrigin":"human","turnPosition":{"promptIndex":1,"turnIndex":1},"turnPromptId":"id#8","type":"user","userType":"<text:8>","uuid":"id#9","version":"<text:7>"}}
+{"t":6390,"source":"log","name":"attachment/environment","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","timestamp","type","userType","uuid","version"]}}
+{"t":6390,"source":"log","name":"attachment/model","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","timestamp","type","userType","uuid","version"]}}
+{"t":6390,"source":"log","name":"attachment/deferred_tools_delta","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","timestamp","type","userType","uuid","version"]}}
+{"t":6390,"source":"log","name":"attachment/agent_listing_delta","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","timestamp","type","userType","uuid","version"]}}
+{"t":6390,"source":"log","name":"attachment/mcp_instructions_delta","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","timestamp","type","userType","uuid","version"]}}
+{"t":6390,"source":"log","name":"attachment/skill_listing","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","timestamp","type","userType","uuid","version"]}}
+{"t":6390,"source":"log","name":"attachment/total_tokens_reminder","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","timestamp","type","userType","uuid","version"]}}
+{"t":6410,"source":"terminal","name":"title","detail":{"glyph":"none","text":"<text:13>"}}
+{"t":6430,"source":"hook","name":"UserPromptSubmit","detail":{"cwd":"id#5","hook_event_name":"UserPromptSubmit","permission_mode":"default","prompt":"<text:39>","prompt_id":"id#8","scratchpad_dir":"<text:116>","session_id":"id#6","transcript_path":"id#7"}}
+{"t":6430,"source":"activity","name":"user_message","detail":{"label":"user","source":"hook"}}
+{"t":6450,"source":"activity","name":"hook_result","detail":{"label":"<text:11>","source":"hook"}}
+{"t":6450,"source":"log","name":"attachment/instructions","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","session_id","timestamp","type","userType","uuid","version"]}}
+{"t":6450,"source":"log","name":"attachment/session_context","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","session_id","timestamp","type","userType","uuid","version"]}}
+{"t":6450,"source":"log","name":"attachment/date","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedRole","sessionId","session_id","timestamp","type","userType","uuid","version"]}}
+{"t":6450,"source":"log","name":"attachment/credential_org","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","sessionId","session_id","timestamp","type","userType","uuid","version"]}}
+{"t":6450,"source":"log","name":"attachment/remote_session_change","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","rendered","renderedBesideToolResult","renderedRole","sessionId","session_id","timestamp","type","userType","uuid","version"]}}
+{"t":6450,"source":"log","name":"attachment/prompt_snapshot","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","sessionId","session_id","timestamp","type","userType","uuid","version"]}}
+{"t":6460,"source":"log","name":"api-request-shape","detail":{"keys":["sessionId","shape","shapeHash","timestamp","type","version"]}}
+{"t":6460,"source":"log","name":"api-request","detail":{"keys":["account","cacheControl","echoWireToolInputs","id","keep","params","querySource","requestDigest","sessionId","shapeHash","tail","thread","timestamp","type","version"]}}
+{"t":6470,"source":"log","name":"mode","detail":{"mode":"normal","sessionId":"id#6","type":"mode"}}
+{"t":6470,"source":"log","name":"permission-mode","detail":{"permissionMode":"default","sessionId":"id#6","type":"permission-mode"}}
+{"t":6470,"source":"log","name":"session-owner","detail":{"keys":["accountUuid","organizationUuid","sessionId","type","via"]}}
+{"t":6470,"source":"log","name":"atis-latch","detail":{"atis":"<text:0>","sessionId":"id#6","type":"atis-latch"}}
+{"t":6470,"source":"log","name":"api-request-route","detail":{"keys":["credential","provider","sessionId","type"]}}
+{"t":6680,"source":"log","name":"file-history-snapshot","detail":{"keys":["isSnapshotUpdate","messageId","snapshot","type"]}}
+{"t":6680,"source":"log","name":"data-flow-records","detail":{"keys":["records","sessionId","type","v"]}}
+{"t":6680,"source":"log","name":"api-request-blob","detail":{"keys":["hash","message","sessionId","type"]}}
+{"t":6680,"source":"log","name":"api-request-blob","detail":{"keys":["hash","message","sessionId","type"]}}
+{"t":6680,"source":"log","name":"last-prompt","detail":{"lastPrompt":"<text:39>","leafUuid":"id#10","sessionId":"id#6","type":"last-prompt"}}
+{"t":6680,"source":"log","name":"mode","detail":{"mode":"normal","sessionId":"id#6","type":"mode"}}
+{"t":6680,"source":"log","name":"permission-mode","detail":{"permissionMode":"default","sessionId":"id#6","type":"permission-mode"}}
+{"t":6680,"source":"log","name":"session-owner","detail":{"keys":["accountUuid","organizationUuid","sessionId","type","via"]}}
+{"t":6680,"source":"log","name":"atis-latch","detail":{"atis":"<text:0>","sessionId":"id#6","type":"atis-latch"}}
+{"t":6680,"source":"log","name":"api-request-route","detail":{"keys":["credential","provider","sessionId","type"]}}
+{"t":6880,"source":"terminal","name":"title","detail":{"glyph":"none","text":"<text:16>"}}
+{"t":6880,"source":"log","name":"ai-title","detail":{"aiTitle":"<text:14>","sessionId":"id#6","type":"ai-title"}}
+{"t":7510,"source":"log","name":"assistant","detail":{"advisorModel":"claude-opus-5-5","apiBlockIndex":0,"cwd":"id#5","dataFlowOn":true,"effort":"medium","entrypoint":"cli","gitBranch":"<text:4>","isSidechain":false,"madeBy":"model","message":{"container":null,"content":[{"text":"<text:2>","type":"text"}],"context_management":null,"diagnostics":null,"id":"id#11","input_transformations":[],"model":"claude-haiku-5-5","role":"assistant","stop_details":null,"stop_reason":"end_turn","stop_sequence":null,"type":"message","usage":{"cache_creation":{"ephemeral_1h_input_tokens":19458,"ephemeral_5m_input_tokens":0},"cache_creation_input_tokens":19458,"cache_read_input_tokens":20626,"fallback_credit":null,"inference_geo":"<text:6>","input_tokens":2,"iterations":[{"cache_creation":"<object>","cache_creation_input_tokens":19458,"cache_read_input_tokens":20626,"input_tokens":2,"output_tokens":4,"type":"message"}],"output_tokens":4,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_fetch_requests":0,"web_search_requests":0},"service_tier":"<text:8>","speed":"<text:8>"}},"parentUuid":"id#10","perTurnEffort":"medium","promptCacheRequested":"<text:2>","requestId":"id#12","requestRef":"id#13","requestedModel":"claude-haiku-5-5","serverClassifierRequest":"id#14","sessionId":"id#6","session_id":"id#6","timestamp":"<text:24>","type":"assistant","userType":"<text:8>","uuid":"id#15","version":"<text:7>"}}
+{"t":7530,"source":"log","name":"attachment/prompt_snapshot","detail":{"keys":["attachment","cwd","dataFlowOn","entrypoint","gitBranch","isSidechain","parentUuid","sessionId","session_id","timestamp","type","userType","uuid","version"]}}
+{"t":7570,"source":"hook","name":"Stop","detail":{"background_tasks":[],"cwd":"id#5","effort":{"level":"medium"},"hook_event_name":"Stop","last_assistant_message":"<text:2>","permission_mode":"default","prompt_id":"id#8","scratchpad_dir":"<text:116>","session_crons":[],"session_id":"id#6","stop_hook_active":false,"transcript_path":"id#7"}}
+{"t":7570,"source":"activity","name":"hook","detail":{"label":"Stop","source":"hook"}}
+{"t":7570,"source":"activity","name":"hook_result","detail":{"label":"<text:11>","source":"hook"}}
+{"t":7570,"source":"status","name":"ready"}
+{"t":7570,"source":"activity","name":"status","detail":{"label":"ready","source":"lifecycle"}}
+{"t":7580,"source":"log","name":"system/stop_hook_summary","detail":{"cwd":"id#5","dataFlowOn":true,"entrypoint":"cli","failedHookErrorIndexes":[],"gitBranch":"<text:4>","hasOutput":false,"hookAdditionalContext":[],"hookCount":1,"hookErrors":[],"hookInfos":[{"command":"id#16","durationMs":47}],"isSidechain":false,"level":"suggestion","parentUuid":"id#17","preventedContinuation":false,"sessionId":"id#6","session_id":"id#6","stopReason":"<text:0>","subtype":"stop_hook_summary","timestamp":"<text:24>","toolUseID":"id#18","type":"system","userType":"<text:8>","uuid":"id#19","version":"<text:7>"}}
+{"t":7580,"source":"log","name":"system/turn_duration","detail":{"cwd":"id#5","dataFlowOn":true,"durationMs":1200,"entrypoint":"cli","gitBranch":"<text:4>","isMeta":false,"isSidechain":false,"messageCount":17,"parentUuid":"id#19","sessionId":"id#6","subtype":"turn_duration","timestamp":"<text:24>","type":"system","userType":"<text:8>","uuid":"id#20","version":"<text:7>"}}
+{"t":7590,"source":"terminal","name":"title","detail":{"glyph":"star","text":"<text:14>"}}
+{"t":7680,"source":"log","name":"data-flow-records","detail":{"keys":["records","sessionId","type","v"]}}
+{"t":7680,"source":"log","name":"last-prompt","detail":{"lastPrompt":"<text:39>","leafUuid":"id#20","sessionId":"id#6","type":"last-prompt"}}
+{"t":7680,"source":"log","name":"ai-title","detail":{"aiTitle":"<text:14>","sessionId":"id#6","type":"ai-title"}}
+{"t":7680,"source":"log","name":"mode","detail":{"mode":"normal","sessionId":"id#6","type":"mode"}}
+{"t":7680,"source":"log","name":"permission-mode","detail":{"permissionMode":"default","sessionId":"id#6","type":"permission-mode"}}
+{"t":7680,"source":"log","name":"session-owner","detail":{"keys":["accountUuid","organizationUuid","sessionId","type","via"]}}
+{"t":7680,"source":"log","name":"atis-latch","detail":{"atis":"<text:0>","sessionId":"id#6","type":"atis-latch"}}
+{"t":7680,"source":"log","name":"api-request-route","detail":{"keys":["credential","provider","sessionId","type"]}}
+{"t":7770,"source":"activity","name":"assistant_message","detail":{"label":"assistant","source":"transcript"}}
