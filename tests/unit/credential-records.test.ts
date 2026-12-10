@@ -56,6 +56,23 @@ describe.each(shells)("C-PTY-10 the credential step in $name", ({ shell }) => {
     expect(count).toBe(Object.keys(credentials).length);
   });
 
+  test("counts each name once, though a value's lines repeat it", async () => {
+    const env = {
+      AAA_KEY: "fake-value-aaaa",
+      // `export -p` prints this value's lines as they are: each reads as an export of AAA_KEY.
+      MULTI_LINE: Array.from(
+        { length: maxCredentialRecords + 6 },
+        () => "export AAA_KEY=forged-value",
+      ).join("\n"),
+      ZZZ_TOKEN: "fake-value-zzzz",
+    };
+    const { records, count } = await runCredentialStep(shell, env);
+    expect(records.toSorted(byDigest)).toEqual(
+      [env.AAA_KEY, env.ZZZ_TOKEN].map(recordOf).toSorted(byDigest),
+    );
+    expect(count).toBe(2);
+  });
+
   test("reports at most 64 values", async () => {
     const env = Object.fromEntries(
       Array.from({ length: maxCredentialRecords + 6 }, (_, index) => [

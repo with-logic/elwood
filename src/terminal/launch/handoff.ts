@@ -11,6 +11,7 @@
  */
 import { hash } from "node:crypto";
 import { type LaunchCredentialCheck, unreportedCredentials } from "../../core/activity/startup.ts";
+import { isNonEmpty } from "../../core/non-empty.ts";
 import { maxCredentialRecords } from "../../pty/credential-records.ts";
 import { type LaunchMarking, registeredLaunchMarking } from "../../pty/launch-handoff.ts";
 import type { PtyProcess } from "../../pty/types.ts";
@@ -26,7 +27,7 @@ import { type LaunchCredentialRecord, scanHandoff } from "./scan.ts";
 export class LaunchHandoffFilter {
   readonly #marking: LaunchMarking | undefined;
   readonly #credentialRecords: LaunchCredentialRecord[] = [];
-  #credentialCount: number | undefined;
+  #expectedCredentialCount: number | undefined;
   #markerSeen = false;
   #paintedAfterHandoff = false;
   #trackingPaint = true;
@@ -51,12 +52,13 @@ export class LaunchHandoffFilter {
     const marking = this.#marking;
     if (marking === undefined) return undefined;
     const records = this.#credentialRecords;
-    if (this.#credentialCount !== records.length) return unreportedCredentials;
-    if (records.length === 0) return undefined;
+    if (this.#expectedCredentialCount !== records.length) return unreportedCredentials;
+    const byteLengths = [...new Set(records.map(({ bytes }) => bytes))];
+    if (!isNonEmpty(byteLengths)) return undefined;
     const { salt } = marking;
     const digests = new Set(records.map(({ digest }) => digest));
     return {
-      byteLengths: [...new Set(records.map(({ bytes }) => bytes))],
+      byteLengths,
       matches: (candidate) => digests.has(hash("sha256", salt + candidate, "hex")),
     };
   }
@@ -82,7 +84,7 @@ export class LaunchHandoffFilter {
     const scan = scanHandoff(marking, this.#carry + data);
     const records = this.#credentialRecords;
     records.push(...scan.credentialRecords.slice(0, maxCredentialRecords - records.length));
-    this.#credentialCount = scan.credentialCount ?? this.#credentialCount;
+    this.#expectedCredentialCount = scan.expectedCredentialCount ?? this.#expectedCredentialCount;
     this.#carry = scan.held;
     if (this.#trackingPaint) this.#paint.observe(scan.output);
     if (scan.afterMarker === undefined) return scan.output;

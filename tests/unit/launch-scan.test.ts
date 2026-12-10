@@ -23,7 +23,7 @@ describe("C-PTY-10 scanning a launch's handoff", () => {
     expect(scanHandoff(launch, `a${value}b${head}12;${digest}${bel}${count}c${marker}d`)).toEqual({
       output: "abc",
       credentialRecords: [{ bytes: 12, digest: value.slice(-65, -1) }, first],
-      credentialCount: 2,
+      expectedCredentialCount: 2,
       afterMarker: "d",
       held: "",
     });
@@ -35,7 +35,7 @@ describe("C-PTY-10 scanning a launch's handoff", () => {
     expect(scanHandoff(launch, `plain ${forged}`)).toEqual({
       output: `plain ${forged}`,
       credentialRecords: [],
-      credentialCount: undefined,
+      expectedCredentialCount: undefined,
       afterMarker: undefined,
       held: "",
     });
@@ -60,7 +60,7 @@ describe("C-PTY-10 scanning a launch's handoff", () => {
     expect(scanHandoff(launch, `out${held}`)).toEqual({
       output: "out",
       credentialRecords: [],
-      credentialCount: undefined,
+      expectedCredentialCount: undefined,
       afterMarker: undefined,
       held,
     });
@@ -78,7 +78,7 @@ describe("C-PTY-10 scanning a launch's handoff", () => {
     expect(scanHandoff(launch, `${text}${head}12;${digest}${bel}${marker}`)).toEqual({
       output: text,
       credentialRecords: [first],
-      credentialCount: undefined,
+      expectedCredentialCount: undefined,
       afterMarker: "",
       held: "",
     });

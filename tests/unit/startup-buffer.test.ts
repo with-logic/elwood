@@ -13,6 +13,7 @@ import {
   resetStartupWaitMsForTests,
   setStartupWaitMsForTests,
 } from "../../src/runtime/startup/index.ts";
+import { credentialCountRecord, credentialRecord } from "../helpers/launch-handoff.ts";
 
 describe("createStartupBuffer (§9.1, §9.4)", () => {
   test("collects chunks until read", () => {
@@ -50,6 +51,25 @@ describe("createStartupBuffer (§9.1, §9.4)", () => {
     const buffer = createStartupBuffer({ source });
     for (const handler of handlers) handler(`profile${handoff.marker.slice(0, 5)}`);
     for (const handler of handlers) handler(`${handoff.marker.slice(5)}the CLI`);
+    expect(buffer.read()).toBe("profilethe CLI");
+    buffer.release();
+  });
+
+  test("C-PTY-10 never collects its launch's credential records, even split across reads", () => {
+    const handlers: ((data: string) => void)[] = [];
+    const source = {
+      onData: (handler: (data: string) => void) => {
+        handlers.push(handler);
+        return () => handlers.splice(handlers.indexOf(handler), 1);
+      },
+    };
+    const handoff = createLaunchHandoff();
+    registerLaunchHandoff(source, handoff);
+    const buffer = createStartupBuffer({ source });
+    const records = `${credentialRecord(handoff, "azk-elwood-fake-0123456789abcdef")}${credentialCountRecord(handoff, 1)}`;
+    const launch = `profile${records}${handoff.marker}the CLI`;
+    for (const part of [launch.slice(0, 20), launch.slice(20, 75), launch.slice(75)])
+      for (const handler of handlers) handler(part);
     expect(buffer.read()).toBe("profilethe CLI");
     buffer.release();
   });

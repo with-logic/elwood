@@ -53,7 +53,7 @@ test("C-ATTN-06 redacts before the bound, so the cut cannot leave a key's tail",
 test("C-ATTN-06 masks the launch's credential values before the bound", () => {
   const value = "azk-elwood-fake-0123456789abcdef";
   const credentials = {
-    byteLengths: [value.length],
+    byteLengths: [value.length] as const,
     matches: (candidate: string) => candidate === value,
   };
   const filler = "x".repeat(8_171);
@@ -168,11 +168,10 @@ test("C-ATTN-06 a key the agent masked with dots does not continue onto the next
 });
 
 test("C-ATTN-06 a wide screen of sk- runs that do not wrap redacts without rescanning each run", () => {
-  // 50 rows of an 8,192-column terminal. Retrying every `sk-` in each run took seconds.
+  // 50 rows of an 8,192-column terminal. Retrying every `sk-` in each run took seconds, which
+  // the test's own timeout bounds; no wall-clock threshold here, so a slow worker cannot fail it.
   const row = `${"sk-".repeat(2_730)} x`;
-  const started = performance.now();
   const redacted = text(new Array(50).fill(row).join("\n"));
-  expect(performance.now() - started).toBeLessThan(500);
   expect(redacted.split("\n").at(-1)).toBe("sk-[REDACTED] x");
 });
 

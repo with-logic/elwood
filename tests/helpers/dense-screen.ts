@@ -20,6 +20,6 @@ export function densePunctuationScreen(): string {
 
 /** Values of 64 lengths, none of which any string is. */
 export const sixtyFourLengthsNoMatch: CredentialTest = {
-  byteLengths: Array.from({ length: 64 }, (_, index) => 20 + index),
+  byteLengths: [20, ...Array.from({ length: 63 }, (_, index) => 21 + index)],
   matches: () => false,
 };

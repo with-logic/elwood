@@ -18,8 +18,8 @@ export type HandoffScan = {
   readonly output: string;
   /** The value records in that output. */
   readonly credentialRecords: readonly LaunchCredentialRecord[];
-  /** The count record's count, when that output holds one. */
-  readonly credentialCount: number | undefined;
+  /** How many values the launch meant to report, from its count record, if the output has one. */
+  readonly expectedCredentialCount: number | undefined;
 } & (
   | {
       /** The output after the marker. */
@@ -59,13 +59,13 @@ function headPrefixLengthAtEnd(head: string, text: string): number {
 export function scanHandoff(marking: LaunchMarking, text: string): HandoffScan {
   const { marker, credentialHead } = marking;
   const credentialRecords: LaunchCredentialRecord[] = [];
-  let credentialCount: number | undefined;
+  let expectedCredentialCount: number | undefined;
   let output = "";
   for (let from = 0; ; ) {
     const markerAt = text.indexOf(marker, from);
     const recordAt = text.indexOf(credentialHead, from);
     if (recordAt < 0 || (markerAt >= 0 && markerAt < recordAt)) {
-      const found = { credentialRecords, credentialCount };
+      const found = { credentialRecords, expectedCredentialCount };
       if (markerAt >= 0) {
         const afterMarker = text.slice(markerAt + marker.length);
         return { ...found, output: output + text.slice(from, markerAt), afterMarker, held: "" };
@@ -86,13 +86,13 @@ export function scanHandoff(marking: LaunchMarking, text: string): HandoffScan {
     if (record !== null) {
       const [, bytes, digest, count] = record;
       if (count === undefined) credentialRecords.push({ bytes: Number(bytes), digest: digest! });
-      else credentialCount = Number(count);
+      else expectedCredentialCount = Number(count);
       from = recordTail.lastIndex;
       continue;
     }
     recordTailStart.lastIndex = tailAt;
     if (recordTailStart.test(text)) {
-      const found = { credentialRecords, credentialCount, afterMarker: undefined };
+      const found = { credentialRecords, expectedCredentialCount, afterMarker: undefined };
       return { ...found, output, held: text.slice(recordAt) };
     }
     output += text.charAt(recordAt);

@@ -2,7 +2,8 @@
  * The credential step's hashing tool and its failures (PRD §4.2, §5.4, C-PTY-10). The step uses
  * the system's `sha256sum`, else `openssl`. With neither tool, or a tool that fails, it still
  * counts each value it meant to report, so its count outnumbers its records and Elwood treats the
- * launch as unreported. With no `/usr/bin/sed` it writes no count at all. Each value reaches the
+ * launch as unreported. With no `/usr/bin/sed`, or a `sed` that fails, it writes no count at
+ * all. Each value reaches the
  * tool on its standard input, never in its arguments, and the step writes no file.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -80,6 +81,19 @@ test("C-PTY-10 the credential step writes no count and no record without /usr/bi
   expect(step).toContain(guard);
   const noSed = step.replace(guard, "[ -x /none/sed ] || exit");
   expect(await runCredentialStep(sh, env, { step: noSed })).toEqual({ records: [] });
+});
+
+test.each([
+  ["fails", "cat >/dev/null\nexit 1"],
+  ["lists one name, then fails", `/usr/bin/sed "$@" | head -n 1\nexit 1`],
+])("C-PTY-10 the credential step writes no count when its sed %s", async (_, body) => {
+  const sed = join(tempDir("elwood-records-sed-"), "sed");
+  writeWarmExecutable(sed, `#!/bin/sh\n${body}\n`);
+  const pipe = "| /usr/bin/sed -n";
+  expect(step).toContain(pipe);
+  const twoKeys = { ...env, ZZZ_TOKEN: "fake-value-zzzz" };
+  const failing = step.replace(pipe, `| ${sed} -n`);
+  expect(await runCredentialStep(sh, twoKeys, { step: failing })).toEqual({ records: [] });
 });
 
 test("C-PTY-10 the credential step writes no file in its directory or TMPDIR", async () => {

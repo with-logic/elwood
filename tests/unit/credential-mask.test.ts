@@ -9,17 +9,25 @@ import {
   type CredentialTest,
   maskCredentialValues,
 } from "../../src/core/activity/credential-mask.ts";
+import { isNonEmpty } from "../../src/core/non-empty.ts";
 import { densePunctuationScreen, sixtyFourLengthsNoMatch } from "../helpers/dense-screen.ts";
 
 const key = "azk-elwood-fake-0123456789abcdef";
+/** A test of `count` lengths from `shortest` bytes up, that accepts nothing. */
+const noMatch = (shortest: number, count: number): CredentialTest => ({
+  byteLengths: [shortest, ...Array.from({ length: count - 1 }, (_, index) => shortest + 1 + index)],
+  matches: () => false,
+});
 const sock = "/private/tmp/com.apple.launchd.fake/Listeners";
 
 /** The test of `values`, as a launch that reported them gives it, counting what it is asked. */
 function credentialsOf(values: readonly string[]) {
   const set = new Set(values);
   const asked: string[] = [];
+  const byteLengths = [...new Set(values.map((value) => Buffer.byteLength(value)))];
+  if (!isNonEmpty(byteLengths)) throw new Error("a test needs at least one value");
   const credentials: CredentialTest = {
-    byteLengths: [...new Set(values.map((value) => Buffer.byteLength(value)))],
+    byteLengths,
     matches: (candidate) => {
       asked.push(candidate);
       return set.has(candidate);
@@ -123,8 +131,21 @@ describe("C-ATTN-06 masking the launch's credential values", () => {
     expect(asked.filter((candidate) => candidate.includes("y"))).toEqual([]);
   });
 
-  test("gives up on a screen with more strings that could be a value than it tests", () => {
-    expect(maskCredentialValues(densePunctuationScreen(), sixtyFourLengthsNoMatch)).toBeUndefined();
+  // Each screen exceeds one budget only: with that budget removed, masking finishes.
+  test("gives up on a screen with more strings to test than 200,000", () => {
+    // 26 short lengths: about 236,000 different strings, 4.8 million code units in all.
+    expect(maskCredentialValues(densePunctuationScreen(), noMatch(8, 26))).toBeUndefined();
+  });
+
+  test("gives up on strings of more than 16,000,000 code units", () => {
+    // 17 long lengths: about 152,000 different strings, but 18 million code units in all.
+    expect(maskCredentialValues(densePunctuationScreen(), noMatch(112, 17))).toBeUndefined();
+  });
+
+  test("gives up on a screen that repeats itself past 1,000,000 candidates", () => {
+    // 64 different strings of dots, taken 6.4 million times.
+    const dots = new Array(200).fill(".".repeat(500)).join("\n");
+    expect(maskCredentialValues(dots, sixtyFourLengthsNoMatch)).toBeUndefined();
   });
 
   test("merges values that overlap or touch into one mask", () => {

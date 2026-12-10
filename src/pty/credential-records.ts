@@ -4,7 +4,7 @@
  * C-ATTN-06) without ever holding them. The values are the ones the CLI receives, startup files'
  * exports included, which Elwood's own environment need not show.
  */
-import { exportedNamesMatching } from "../core/shell.ts";
+import { declaredNamesIn } from "../core/shell.ts";
 
 /** How many values one launch reports at most. */
 export const maxCredentialRecords = 64;
@@ -45,7 +45,9 @@ function anyCase(word: string): string {
  * record, `ESC ] 7766 ; elwood-credential ; <nonce> ; count ; <n> BEL`, of how many values it
  * meant to report, so Elwood knows when one is missing: a hash that failed, a shell with no
  * tool, or a record another writer split (§5.4). With no `/usr/bin/sed` to list the exported
- * names it writes no count at all. A background job of its own hashes each value and passes the
+ * names, or when `export -p` or `sed` fails, it writes no count at all. Each name counts once:
+ * `export -p` prints a value's lines as they are, so a value can repeat another variable's
+ * name, which must not use up the 64. A background job of its own hashes each value and passes the
  * result back through a pipe, in a write too short to mix with another's; then the shell writes
  * the records one at a time, so none of them can land inside another. Each value reaches the
  * tool on its standard input through the shell's own `printf`, never in a command line, and
@@ -61,8 +63,13 @@ export function credentialRecordStep(launch: { readonly nonce: string; readonly 
   return String.raw`elwood_tool=; elwood_tool_args=
 for elwood_candidate in ${hashTools}; do if [ -x "$elwood_candidate" ]; then elwood_tool=$elwood_candidate; break; fi; done
 case $elwood_tool in *openssl) elwood_tool_args="dgst -sha256" ;; esac
-elwood_records=$([ -x /usr/bin/sed ] || exit; elwood_count=0; for elwood_name in ${exportedNamesMatching("[A-Za-z_][A-Za-z0-9_]*")}; do
+elwood_records=$([ -x /usr/bin/sed ] || exit
+elwood_exports=$(export -p 2>/dev/null) || exit
+elwood_names=${declaredNamesIn("elwood_exports", "[A-Za-z_][A-Za-z0-9_]*")} || exit
+elwood_count=0; elwood_seen=" "; for elwood_name in $elwood_names; do
 case $elwood_name in (${credentialWords.map(anyCase).join("|")}) ;; (*) continue ;; esac
+case $elwood_seen in (*" $elwood_name "*) continue ;; esac
+elwood_seen="$elwood_seen$elwood_name "
 [ "$elwood_count" -lt ${maxCredentialRecords} ] || break
 eval "elwood_value=\${$elwood_name-}"
 case $elwood_value in (*[[:space:]]*) continue ;; esac

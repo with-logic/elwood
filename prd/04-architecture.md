@@ -138,8 +138,10 @@ masks in the startup screen it reports (§5.4). It takes each variable it export
 each the CLI receives, the startup files' exports included, whose name contains
 `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` in any letter case and
 whose value has at least eight characters and no whitespace, at most 64 of them. It
-lists the exported names with `/usr/bin/sed`; a system without it reports nothing, not
-even the count below. For each value it writes a record to the same terminal,
+lists the exported names from `export -p` with `/usr/bin/sed`; a system without it, or
+a shell whose `export -p` or `sed` fails, reports nothing, not even the count below.
+Each name counts once: `export -p` prints a value's lines as they are, so a value can
+repeat another variable's name, and the repeat must not use up the 64. For each value it writes a record to the same terminal,
 `ESC ] 7766 ; elwood-credential ; <nonce> ; <bytes> ; <digest> BEL`: the launch's
 nonce, the value's length in bytes, and the SHA-256 digest, in 64 lowercase
 hexadecimal digits, of the launch's salt followed by the value. Elwood's own

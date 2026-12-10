@@ -7,10 +7,16 @@
  * wrapped across rows goes on in the next row's first run.
  */
 
-/** A test of whether a string is one of a launch's credential values. */
+import type { NonEmpty } from "../non-empty.ts";
+import { newTested, type Tested, verdictOn } from "./credential-budget.ts";
+
+/**
+ * A test of whether a string is one of a launch's credential values. A launch with no values has
+ * no test, so its lengths are never empty.
+ */
 export type CredentialTest = {
   /** The values' lengths, in UTF-8 bytes. */
-  readonly byteLengths: readonly number[];
+  readonly byteLengths: NonEmpty<number>;
   /** Whether `candidate` is one of the values. */
   readonly matches: (candidate: string) => boolean;
 };
@@ -22,13 +28,6 @@ const runPattern = /[^\s─-▟]+/gu;
 const asciiPunctuation = /[!-/:-@[-`{-~]/;
 /** The rows one value spans, at most. */
 const maxWrapRows = 16;
-/**
- * The most strings one screen's masking tests, about 0.2 s of hashing, and the most UTF-16 units
- * they hold together, which bounds the hashing when the values are long: a screen that needs
- * more, such as one full of random punctuation, is not checked.
- */
-const maxTestedStrings = 200_000;
-const maxTestedUnits = 16_000_000;
 
 type Run = { readonly row: number; readonly start: number; readonly text: string };
 type Range = { readonly start: number; readonly end: number };
@@ -120,31 +119,17 @@ function chainText(chain: Chain): ChainText {
   return { text, starts, endAfter, ends };
 }
 
-/** What one screen's masking has tested: each string's verdict, and their UTF-16 units. */
-type Tested = { readonly verdicts: Map<string, boolean>; units: number };
-
-/**
- * Where in `chain`'s text each value `credentials` accepts is; `undefined` once the screen's
- * masking has tested as many strings, or as many units, as it may. `tested` keeps the test's
- * verdict on each string, which a screen often repeats.
- */
+/** Where in `chain`'s text each value `credentials` accepts is; `undefined` over budget. */
 function valuesIn(chain: Chain, credentials: CredentialTest, tested: Tested): Range[] | undefined {
-  const { verdicts } = tested;
   const { text, starts, endAfter, ends } = chainText(chain);
   const values: Range[] = [];
   for (const start of starts)
     for (const length of credentials.byteLengths) {
       const end = endAfter(start, length);
       if (end === undefined || ends[end] !== 1) continue;
-      const candidate = text.slice(start.at, end);
-      let isValue = verdicts.get(candidate);
-      if (isValue === undefined) {
-        tested.units += candidate.length;
-        if (verdicts.size === maxTestedStrings || tested.units > maxTestedUnits) return undefined;
-        isValue = credentials.matches(candidate);
-        verdicts.set(candidate, isValue);
-      }
-      if (isValue) values.push({ start: start.at, end });
+      const verdict = verdictOn(text.slice(start.at, end), credentials, tested);
+      if (verdict === undefined) return undefined;
+      if (verdict) values.push({ start: start.at, end });
     }
   return values;
 }
@@ -167,7 +152,7 @@ export function maskCredentialValues(
     })),
   );
   const masks = rows.map((): Range[] => []);
-  const tested: Tested = { verdicts: new Map(), units: 0 };
+  const tested = newTested();
   for (const chain of chainsOf(runs, Math.max(...credentials.byteLengths))) {
     const values = valuesIn(chain, credentials, tested);
     if (values === undefined) return undefined;

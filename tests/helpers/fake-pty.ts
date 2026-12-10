@@ -17,7 +17,7 @@ import type { PtyExit, PtyProcess, PtySpawnOptions } from "../../src/pty/types.t
 import { answerCodexHomeReport } from "./codex-home.ts";
 import { FAKE_PID, LARGEST_OS_PID } from "./fake-pid.ts";
 import { launchArtifactPaths } from "./launch-artifacts.ts";
-import { handoffStep } from "./launch-handoff.ts";
+import { credentialCountRecord, handoffStep } from "./launch-handoff.ts";
 import { realTmpRoot } from "./real-tmp.ts";
 
 export type BridgeReply = { exitCode: number; stdout: string; stderr: string };
@@ -28,7 +28,7 @@ let anonymousPid = FAKE_PID;
 function launchHandoffOutput(args: readonly string[]): string | undefined {
   const nonce = args.join(" ").match(handoffStep)?.[1];
   const handoff = nonce === undefined ? undefined : createLaunchHandoff({ nonce });
-  return handoff && `${handoff.credentialHead}count;0\u0007${handoff.marker}`;
+  return handoff && `${credentialCountRecord(handoff, 0)}${handoff.marker}`;
 }
 
 export class FakePty implements PtyProcess {
