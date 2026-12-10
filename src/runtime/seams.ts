@@ -5,6 +5,7 @@
 
 import type { DirectoryIdentity } from "../core/directory-identity.ts";
 import { resetTrustClearanceSeamForTests } from "../core/trust/clearance-seam.ts";
+import { resetNewestVerifiedVersionsForTests } from "../core/warnings/version.ts";
 import { nodePtyFactory } from "../pty/node.ts";
 import type { PtyFactory } from "../pty/types.ts";
 import type { ProbeCleanup } from "./probe/cleanup.ts";
@@ -89,4 +90,5 @@ export function resetRuntimeSeamsForTests(): void {
   resetSignInScreenSeamForTests();
   resetTrustClearanceSeamForTests();
   resetBackstopInputSeamForTests();
+  resetNewestVerifiedVersionsForTests();
 }

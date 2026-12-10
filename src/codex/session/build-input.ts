@@ -11,5 +11,5 @@ export type BuildCodexSessionInput = {
   readonly options: CodexLaunchOptions;
   readonly resumed: boolean;
   readonly activate: () => void;
-  readonly preflightWarning: CodexPreflightWarning | undefined;
+  readonly preflightWarnings: readonly CodexPreflightWarning[];
 };

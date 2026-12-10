@@ -19,6 +19,7 @@ import type {
 } from "./reasons.ts";
 import type * as transcript from "./transcript.ts";
 import type { TurnEndHoldExpiredWarning } from "./turn-end-hold.ts";
+import type * as version from "./version.ts";
 
 export type ElwoodWarningEvent =
   | TurnEndHoldExpiredWarning
@@ -33,15 +34,8 @@ export type ElwoodWarningEvent =
   | transcript.ClaudePromptListenerErrorWarning
   | transcript.UsageLimitWarning
   | ImageCopyRemovalFailedWarning
-  | {
-      readonly elwoodSessionId: string;
-      readonly agent: ElwoodAgentKind;
-      readonly source: "lifecycle";
-      readonly code: "version_unparseable";
-      readonly severity: "warning";
-      readonly message: string;
-      readonly raw: string;
-    }
+  | version.VersionUnparseableWarning
+  | version.AgentVersionUnverifiedWarning
   | lifecycle.CodexRolloutWarning
   | lifecycle.AgentUpdateFailedWarning
   | lifecycle.ObserverFailureWarning

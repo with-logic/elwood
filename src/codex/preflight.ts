@@ -8,6 +8,7 @@ import type { ElwoodWarningEvent } from "../core/types.ts";
 import { verifyBeforeUpdate } from "../core/update-verification.ts";
 import { compareVersions, parseVersion } from "../core/versions.ts";
 import { buildUpdateWarning, type DistributiveOmit } from "../core/warnings/update.ts";
+import { unparseableVersionWarning } from "../core/warnings/version.ts";
 import {
   createDirectoryProbeCache,
   type ProbeDirectory,
@@ -30,12 +31,13 @@ import {
 } from "../runtime/update/once.ts";
 import { supportsCodexProfileFiles } from "./config/profile.ts";
 
-// Re-exported for existing importers; the implementation lives in core/versions.ts.
-
 export const minimumCodexVersion = "0.124.0";
 export type CodexCliCapabilities = { readonly supportsHookTrustBypass: boolean };
 export type CodexPreflightWarning = DistributiveOmit<
-  Extract<ElwoodWarningEvent, { readonly code: "version_unparseable" | "agent_update_failed" }>,
+  Extract<
+    ElwoodWarningEvent,
+    { readonly code: "version_unparseable" | "agent_update_failed" | "agent_version_unverified" }
+  >,
   "elwoodSessionId"
 >;
 // Matching-directory capability reads share a run and retain only the derived boolean.
@@ -53,7 +55,10 @@ export async function preflightCodex(
   return (await preflightCodexLaunch(strictVersionCheck, autoupdate, directory)).warning;
 }
 
-/** Collects launch-time capabilities from the same version result as the compatibility gate. */
+/**
+ * Collects launch-time capabilities from the same version result as the compatibility gate, and
+ * the version it read, `null` when unparseable, for `agent_version_unverified` (C-LIFE-15).
+ */
 export async function preflightCodexLaunch(
   strictVersionCheck: boolean,
   autoupdate: boolean,
@@ -61,6 +66,7 @@ export async function preflightCodexLaunch(
 ): Promise<{
   readonly supportsFileProfiles: boolean;
   readonly warning: CodexPreflightWarning | undefined;
+  readonly version: string | null;
 }> {
   // Platform check is synchronous and first: unsupported hosts throw before
   // any subprocess is spawned.
@@ -89,7 +95,8 @@ export async function preflightCodexLaunch(
     if (strictVersionCheck) {
       throw elwoodError("codex_version_unsupported", "Could not parse Codex CLI version.");
     }
-    return { supportsFileProfiles: false, warning: versionWarning(result.stdout) };
+    const warning = unparseableVersionWarning("codex", result.stdout);
+    return { supportsFileProfiles: false, warning, version };
   }
   if (compareVersions(version, minimumCodexVersion) < 0) {
     throw elwoodError(
@@ -105,6 +112,7 @@ export async function preflightCodexLaunch(
       updateOutcome?.ok === false
         ? buildUpdateWarning("codex", version, updateOutcome.error)
         : undefined,
+    version,
   };
 }
 
@@ -180,15 +188,4 @@ async function detectCapabilities(options: CommandOptions): Promise<CodexCliCapa
 
 export function resetCodexPreflightCacheForTests(): void {
   capabilityProbe.clear();
-}
-
-function versionWarning(output: string): CodexPreflightWarning {
-  return {
-    agent: "codex",
-    source: "lifecycle",
-    code: "version_unparseable",
-    severity: "warning",
-    message: "Could not parse Codex CLI version; compatibility was not verified.",
-    raw: output,
-  };
 }

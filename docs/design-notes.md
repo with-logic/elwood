@@ -43,7 +43,9 @@ about, plus what Elwood does and does not persist.
 - **Version checks.** An unparseable CLI version becomes a `version_unparseable`
   warning and startup continues; `strictVersionCheck: true` fails closed. A
   failed `autoupdate` is non-fatal when the installed CLI meets the minimum
-  (`agent_update_failed` warning).
+  (`agent_update_failed` warning). A CLI newer than the newest version Elwood's
+  real-CLI suite ran against starts as usual with one `agent_version_unverified`
+  warning per launch.
 
 ## State, privacy, and safety
 

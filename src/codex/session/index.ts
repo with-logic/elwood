@@ -7,6 +7,7 @@ import { applyCodexHighTrust } from "../../core/high-trust.ts";
 import { queuePersonaMessage } from "../../core/persona.ts";
 import { codexReasoningEfforts, validateReasoningEffort } from "../../core/reasoning-effort.ts";
 import { validateSpeed } from "../../core/speed/validate.ts";
+import { launchWarnings } from "../../core/warnings/version.ts";
 import { snapshotEnvironment } from "../../runtime/environment.ts";
 import { validateReadinessBackstop } from "../../runtime/readiness/backstop-option.ts";
 import {
@@ -78,15 +79,17 @@ export async function startCodexWithId(
   validateSpeed("codex", options.serviceTier);
   validateReadinessBackstop(options.readinessBackstopMs, "codex_invalid_readiness_backstop");
   const stateDir = canonicalStatePath(stateDirPath);
-  const { warning, supportsFileProfiles } = await recheckLaunchDirectoryOnFailure(directory, () =>
-    preflight.preflightCodexLaunch(
-      options.strictVersionCheck ?? false,
-      options.autoupdate ?? false,
-      {
-        ...directory,
-        env: options.env,
-      },
-    ),
+  const { warning, supportsFileProfiles, version } = await recheckLaunchDirectoryOnFailure(
+    directory,
+    () =>
+      preflight.preflightCodexLaunch(
+        options.strictVersionCheck ?? false,
+        options.autoupdate ?? false,
+        {
+          ...directory,
+          env: options.env,
+        },
+      ),
   );
   const session = await recheckLaunchDirectoryOnFailure(directory, () => {
     prepareLaunchState("codex", stateDir, {
@@ -110,7 +113,7 @@ export async function startCodexWithId(
         preflightFileProfiles: supportsFileProfiles,
       },
       false,
-      warning,
+      launchWarnings("codex", warning, version),
     );
   });
   return queuePersonaMessage(session, options.persona, session.closing.signal);
@@ -121,7 +124,7 @@ export function startCodexFromRecord(
   stateDir: string,
   options: CodexLaunchOptions,
   resumed: boolean,
-  preflightWarning: preflight.CodexPreflightWarning | undefined,
+  preflightWarnings: readonly preflight.CodexPreflightWarning[],
   ownership?: LaunchReservation,
 ) {
   // Validate the effort enum before any spawn (C-CODEX-21): both start and resume funnel
@@ -161,7 +164,7 @@ export function startCodexFromRecord(
             runtime,
             options,
             resumed,
-            preflightWarning,
+            preflightWarnings,
             activate,
           }).catch((error: unknown) => {
             throw explainCodexStartFailure(error, report);

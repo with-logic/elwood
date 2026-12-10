@@ -8,6 +8,7 @@ import type { ElwoodWarningEvent } from "../core/types.ts";
 import { verifyBeforeUpdate } from "../core/update-verification.ts";
 import { compareVersions, parseVersion } from "../core/versions.ts";
 import { buildUpdateWarning, type DistributiveOmit } from "../core/warnings/update.ts";
+import { launchWarnings, unparseableVersionWarning } from "../core/warnings/version.ts";
 import { type ProbeDirectory, probeCommandOptions } from "../runtime/probe/directory-key.ts";
 import { isProbeSetupError } from "../runtime/probe/setup-error.ts";
 import { type CommandResult, currentCommandRunner, currentPlatform } from "../runtime/seams.ts";
@@ -17,8 +18,6 @@ import {
   cachedAutoupdate,
   cachedVersionRead,
 } from "../runtime/update/once.ts";
-
-// Re-exported for existing importers; the implementation lives in core/versions.ts.
 
 export const minimumClaudeVersion = "2.1.144";
 /** The first Claude whose workspace prompt discloses the folder's hooks (§5.3, §5.4). */
@@ -35,9 +34,27 @@ export async function claudeCanDiscloseHooks(directory: ProbeDirectory): Promise
 }
 
 export type ClaudePreflightWarning = DistributiveOmit<
-  Extract<ElwoodWarningEvent, { readonly code: "version_unparseable" | "agent_update_failed" }>,
+  Extract<
+    ElwoodWarningEvent,
+    { readonly code: "version_unparseable" | "agent_update_failed" | "agent_version_unverified" }
+  >,
   "elwoodSessionId"
 >;
+
+/**
+ * A launch's preflight (§9.2): `preflightClaude`'s checks, then its warning and, from the same
+ * cached `--version` read, `agent_version_unverified` when that Claude is newer than the newest
+ * verified one (C-LIFE-15).
+ */
+export async function preflightClaudeLaunch(
+  strictVersionCheck: boolean,
+  autoupdate: boolean,
+  directory: ProbeDirectory,
+): Promise<readonly ClaudePreflightWarning[]> {
+  const warning = await preflightClaude(strictVersionCheck, autoupdate, directory);
+  const version = parseVersion((await readClaudeVersion(directory)).stdout);
+  return launchWarnings("claude", warning, version);
+}
 
 export async function preflightClaude(
   strictVersionCheck: boolean,
@@ -69,7 +86,7 @@ export async function preflightClaude(
     if (strictVersionCheck) {
       throw elwoodError("claude_version_unsupported", "Could not parse Claude Code version.");
     }
-    return versionWarning(result.stdout);
+    return unparseableVersionWarning("claude", result.stdout);
   }
   if (compareVersions(version, minimumClaudeVersion) < 0) {
     throw elwoodError(
@@ -137,24 +154,14 @@ async function readClaudeVersion(directory: ProbeDirectory): Promise<CommandResu
   return result;
 }
 
-function versionWarning(output: string): ClaudePreflightWarning {
-  return {
-    agent: "claude",
-    source: "lifecycle",
-    code: "version_unparseable",
-    severity: "warning",
-    message: "Could not parse Claude Code version; compatibility was not verified.",
-    raw: output,
-  };
-}
-
 // `ClaudePreflightWarning` is a DISTRIBUTED union (see DistributiveOmit), so re-attaching
 // `elwoodSessionId` reconstructs each `ElwoodWarningEvent` member arm-by-arm.
 type WithSessionId<W> = W extends unknown ? W & { readonly elwoodSessionId: string } : never;
 
-export function preflightEvent(
+/** The launch's preflight warnings as this session's warning events. */
+export function preflightEvents(
   elwoodSessionId: string,
-  warning: ClaudePreflightWarning,
-): WithSessionId<ClaudePreflightWarning> {
-  return { elwoodSessionId, ...warning };
+  warnings: readonly ClaudePreflightWarning[],
+): WithSessionId<ClaudePreflightWarning>[] {
+  return warnings.map((warning) => ({ elwoodSessionId, ...warning }));
 }

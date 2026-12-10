@@ -25,9 +25,10 @@ export function createCodexStartupWarningGate(
 // Distribute the session id across warning variants (see DistributiveOmit and Claude).
 type WithSessionId<W> = W extends unknown ? W & { readonly elwoodSessionId: string } : never;
 
-export function preflightEvent(
+/** The launch's preflight warnings as this session's warning events. */
+export function preflightEvents(
   elwoodSessionId: string,
-  warning: CodexPreflightWarning,
-): WithSessionId<CodexPreflightWarning> {
-  return { elwoodSessionId, ...warning };
+  warnings: readonly CodexPreflightWarning[],
+): WithSessionId<CodexPreflightWarning>[] {
+  return warnings.map((warning) => ({ elwoodSessionId, ...warning }));
 }

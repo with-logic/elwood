@@ -29,7 +29,7 @@ import { withLaunchOwnership } from "../../state/startup-ownership.ts";
 import type { SessionRecord } from "../../state/store.ts";
 import { createSessionRecord, defaultStateDir } from "../../state/store.ts";
 import type { ClaudePreflightWarning } from "../preflight.ts";
-import { claudeCanDiscloseHooks, preflightClaude } from "../preflight.ts";
+import { claudeCanDiscloseHooks, preflightClaudeLaunch } from "../preflight.ts";
 import type { ProbeTrustOptions, ProbeTrustRefusal } from "../probe-trust.ts";
 import {
   type ClaudeLaunchTrustEvidence,
@@ -93,8 +93,8 @@ export async function startClaudeWithId(
   const stateDir = canonicalStatePath(stateDirPath);
   const strict = options.strictVersionCheck ?? false;
   const probeDirectory = { ...directory, env: options.env };
-  const warning = await recheckLaunchDirectoryOnFailure(directory, () =>
-    preflightClaude(strict, options.autoupdate ?? false, probeDirectory),
+  const warnings = await recheckLaunchDirectoryOnFailure(directory, () =>
+    preflightClaudeLaunch(strict, options.autoupdate ?? false, probeDirectory),
   );
   // After any update the preflight ran, so the policy follows the Claude that will launch.
   const probeTrust =
@@ -118,7 +118,7 @@ export async function startClaudeWithId(
       // Set explicitly: an untyped caller's extra option key never reaches this policy.
       { ...options, launchDirectory: directory, probeTrust },
       false,
-      { preflightWarning: warning, workspaceTrustEvidence },
+      { preflightWarnings: warnings, workspaceTrustEvidence },
     );
   });
   return queuePersonaMessage(session, options.persona, session.closing.signal);
@@ -137,7 +137,7 @@ export function startClaudeFromRecord(
   options: ClaudeLaunchOptions,
   resumed: boolean,
   evidence: {
-    readonly preflightWarning: ClaudePreflightWarning | undefined;
+    readonly preflightWarnings: readonly ClaudePreflightWarning[];
     readonly workspaceTrustEvidence: ClaudeLaunchTrustEvidence | undefined;
   },
   ownership?: LaunchReservation,

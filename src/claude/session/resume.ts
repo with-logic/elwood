@@ -22,7 +22,7 @@ import {
   withClaudeLaunch,
 } from "../../state/launch-posture.ts";
 import { defaultStateDir, readSessionRecord, sessionDir } from "../../state/store.ts";
-import { preflightClaude } from "../preflight.ts";
+import { preflightClaudeLaunch } from "../preflight.ts";
 import { captureClaudeStartupTrustEvidence } from "../workspace-trust/target.ts";
 import { startClaudeFromRecord } from "./index.ts";
 import type { ClaudeSessionApi } from "./interface.ts";
@@ -55,8 +55,8 @@ export async function resumeClaude(rawOptions: ResumeClaudeOptions): Promise<Cla
   const ownership = reserveLaunchOwnership(sessionDir(stateDir, record.elwoodSessionId));
   try {
     const directory = await checkLaunchDirectory("claude", cwd);
-    const warning = await recheckLaunchDirectoryOnFailure(directory, () =>
-      preflightClaude(options.strictVersionCheck ?? false, options.autoupdate ?? false, {
+    const warnings = await recheckLaunchDirectoryOnFailure(directory, () =>
+      preflightClaudeLaunch(options.strictVersionCheck ?? false, options.autoupdate ?? false, {
         ...directory,
         env: options.env,
       }),
@@ -98,7 +98,7 @@ export async function resumeClaude(rawOptions: ResumeClaudeOptions): Promise<Cla
             : { strictVersionCheck: options.strictVersionCheck }),
         },
         true, // resumed: mark ready on the first configured composer, symmetric with Codex
-        { preflightWarning: warning, workspaceTrustEvidence },
+        { preflightWarnings: warnings, workspaceTrustEvidence },
         ownership,
       ),
     );

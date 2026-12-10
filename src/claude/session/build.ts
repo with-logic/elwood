@@ -17,7 +17,7 @@ import { writeSessionRecord } from "../../state/store.ts";
 import { attachPtyTerminal } from "../../terminal/headless.ts";
 import { liveClaudeAttentionClearance, liveClaudeIdleComposer } from "../composer/idle.ts";
 import { LoginExpiringWatcher } from "../login/renewal.ts";
-import { preflightEvent } from "../preflight.ts";
+import { preflightEvents } from "../preflight.ts";
 import { ClaudeStartupPromptResponder } from "../startup-prompts.ts";
 import { claudeStartupSize } from "../startup-size.ts";
 import { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
@@ -39,7 +39,7 @@ import { createTranscriptWatcher, observeTranscript } from "./transcript.ts";
 export async function buildClaudeSession(
   input: BuildClaudeSessionInput,
 ): Promise<ClaudeSessionImpl> {
-  const { record, stateDir, runtime, options, resumed, preflightWarning } = input;
+  const { record, stateDir, runtime, options, resumed, preflightWarnings } = input;
   const { elwoodSessionId } = record;
   secureMkdir(runtime.sessionDir);
   const publish = runtime.stateOwnership.publishFile;
@@ -191,8 +191,7 @@ export async function buildClaudeSession(
     },
     { ...sessionCleanup, bridge, terminal, after: () => wired.watcher.stop() },
   );
-  if (preflightWarning !== undefined)
-    warnGate.emitWarnings([preflightEvent(elwoodSessionId, preflightWarning)]);
+  warnGate.emitWarnings(preflightEvents(elwoodSessionId, preflightWarnings));
   warnGate.openAfterReturn();
   terminalReplay.releaseStartupAttentionAfterReturn();
   return session;
