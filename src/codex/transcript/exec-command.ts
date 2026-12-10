@@ -26,23 +26,31 @@ const callClosing = /^\s*\)\s*\)[\s;]*$/;
 const outputClosing = /^\s*\)\s*\)\s*\.output\s*\)[\s;]*$/;
 const bareKey = /[A-Za-z_$][\w$]*/y;
 /** A number, `true`, `false` or `null`; what follows must still end the property. */
-const plainValue = /-?\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+const plainValue =
+  /-?(?:0|[1-9](?:_?\d)*)(?:\.\d(?:_?\d)*)?(?:[eE][+-]?\d(?:_?\d)*)?|true|false|null/y;
 /** `load(key)`, which Codex's exec tool documents as returning the value stored under `key`. */
 const loadCall = /load\(/y;
 const space = /\s*/y;
 
-/** One `key: value` property of the call's object; `command` is set for a string literal. */
+/** One `key: value` property of the call's object; `stringValue` is set for a string literal. */
 type Property = {
   readonly key: string;
-  readonly command: string | undefined;
+  readonly stringValue: string | undefined;
   readonly next: number;
 };
 
-/** The command `raw` runs, or undefined when the caller keeps the raw text. */
-export function extractCommand(raw: string, tool: string): string | undefined {
-  const args = jsonRecord(raw);
-  if (args !== undefined) return commandOf(args["command"] ?? args["cmd"]);
-  return tool === "exec" ? snippetCommand(raw) : undefined;
+/**
+ * The command a tool call runs, or undefined when the caller keeps the raw text: a function
+ * call's JSON `arguments`, or the `exec` tool's snippet `input`. Any other tool's `input` is
+ * never read, whatever its shape.
+ */
+export function toolCallCommand(tool: string, input: unknown, args: unknown): string | undefined {
+  // As the summary's raw text does, a null `input` is as absent as a missing one.
+  if (input === undefined || input === null) {
+    const record = typeof args === "string" ? jsonRecord(args) : undefined;
+    return record === undefined ? undefined : commandOf(record["command"] ?? record["cmd"]);
+  }
+  return tool === "exec" && typeof input === "string" ? snippetCommand(input) : undefined;
 }
 
 function commandOf(command: unknown): string | undefined {
@@ -64,7 +72,8 @@ function closingAfter(result: string | undefined, outputOf: boolean): RegExp {
   if (result === undefined) return outputOf ? outputClosing : callClosing;
   const name = RegExp.escape(result);
   const shown = String.raw`${name}(?:\.output)?|JSON\.stringify\(\s*${name}\s*\)`;
-  return new RegExp(String.raw`^\s*\)[\s;]*text\(\s*(?:${shown})\s*\)[\s;]*$`);
+  // `;` or a line break must end the `const` statement before `text(`.
+  return new RegExp(String.raw`^\s*\)[ \t]*[;\n\r][\s;]*text\(\s*(?:${shown})\s*\)[\s;]*$`);
 }
 
 /**
@@ -81,7 +90,7 @@ function readCallObject(
   while (text[at] !== "}") {
     const property = readProperty(text, at);
     if (property === undefined || property.key === "command") return undefined;
-    if (property.key === "cmd") command = property.command;
+    if (property.key === "cmd") command = property.stringValue;
     at = property.next;
   }
   return command === undefined ? undefined : { command, end: at + 1 };
@@ -99,9 +108,9 @@ function readProperty(text: string, at: number): Property | undefined {
   const value = readPlainValue(text, skipSpace(text, colon + 1));
   if (value === undefined) return undefined;
   const after = skipSpace(text, value.end);
-  if (text[after] === "}") return { key: key.value, command: value.string, next: after };
+  if (text[after] === "}") return { key: key.value, stringValue: value.string, next: after };
   if (text[after] !== ",") return undefined;
-  return { key: key.value, command: value.string, next: skipSpace(text, after + 1) };
+  return { key: key.value, stringValue: value.string, next: skipSpace(text, after + 1) };
 }
 
 /**

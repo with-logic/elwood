@@ -46,6 +46,9 @@ describe("Codex shell/exec transcript summaries (C-CODEX-19)", () => {
     expect(summary({ type: "function_call", name: "exec_command", arguments: cmdArgs }).text).toBe(
       "ls -la",
     );
+    // A null `input` is absent, as it is for the raw text.
+    const nullInput = { type: "function_call", name: "shell", input: null, arguments: cmdArgs };
+    expect(summary(nullInput).text).toBe("ls -la");
   });
 
   test("C-CODEX-19 an unparseable or command-less invocation falls back to the raw input", () => {

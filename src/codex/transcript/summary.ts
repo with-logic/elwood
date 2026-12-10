@@ -7,7 +7,7 @@
 
 import { isRecord } from "../../core/predicates.ts";
 import { hasAsyncQuestionMetadata } from "../questions/records.ts";
-import { extractCommand } from "./exec-command.ts";
+import { toolCallCommand } from "./exec-command.ts";
 import { payloadOf } from "./payload.ts";
 import type { CodexTranscriptEvent, CodexTranscriptSummary } from "./types.ts";
 
@@ -54,7 +54,7 @@ function webSearch(payload: Item): CodexTranscriptSummary {
 function toolCall(payload: Item): CodexTranscriptSummary {
   const name = stringValue(payload["name"]) ?? "tool";
   const raw = payload["input"] ?? payload["arguments"];
-  const command = typeof raw === "string" ? extractCommand(raw, name) : undefined;
+  const command = toolCallCommand(name, payload["input"], payload["arguments"]);
   return { kind: "tool_call", label: name, ...(text(command ?? raw) ?? {}) };
 }
 

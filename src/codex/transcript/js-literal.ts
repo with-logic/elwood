@@ -23,7 +23,8 @@ export function readStringLiteral(
 
 /**
  * The index just past the literal that opens at `start`. Undefined when no quote opens there,
- * the literal never closes, or a template interpolates `${…}`, which would run code.
+ * the literal never closes, a template interpolates `${…}`, which would run code, or a `"…"` or
+ * `'…'` literal holds a raw line break, which JavaScript rejects.
  */
 function literalEnd(text: string, start: number): number | undefined {
   const quote = text[start];
@@ -32,7 +33,8 @@ function literalEnd(text: string, start: number): number | undefined {
     const ch = text[i];
     if (ch === "\\") i += 1;
     else if (ch === quote) return i + 1;
-    else if (quote === "`" && ch === "$" && text[i + 1] === "{") return undefined;
+    else if (quote === "`" ? ch === "$" && text[i + 1] === "{" : ch === "\n" || ch === "\r")
+      return undefined;
   }
   return undefined;
 }

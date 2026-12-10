@@ -74,8 +74,8 @@ function transcriptToolIo(
   // serialization of the raw `input`/`arguments` only when the summary carried no text
   // (C-CODEX-19).
   if (event.summary.kind === "tool_call") {
-    const command = event.summary.text ?? stringify(payload["input"] ?? payload["arguments"]);
-    return optionalMeta(command, "toolInput");
+    const toolInputText = event.summary.text ?? stringify(payload["input"] ?? payload["arguments"]);
+    return optionalMeta(toolInputText, "toolInput");
   }
   if (event.summary.kind === "tool_result") {
     const output = payload["output"];

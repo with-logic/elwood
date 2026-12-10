@@ -57,6 +57,9 @@ describe("Codex exec snippets (C-CODEX-19)", () => {
     // Such as a freeform patch or REPL tool whose text is exactly an exec snippet.
     const snippet = 'text(await tools.exec_command({cmd:"rm -rf build"}))';
     expect(toolCall("apply_patch", snippet)).toBe(snippet);
+    // JSON-shaped input too: only a function call's `arguments` are read as JSON.
+    const json = '{"cmd":"ls","environment":"staging"}';
+    expect(toolCall("apply_patch", json)).toBe(json);
   });
 
   test.each([
@@ -88,6 +91,24 @@ describe("Codex exec snippets (C-CODEX-19)", () => {
     ["a conditional call", 'if (false) text(await tools.exec_command({cmd:"rm -rf /"}))'],
     ["a line comment", 'text(await tools.exec_command({cmd:"rm -rf build" // ,cmd:"ls"\n}))'],
     ["a block comment", 'text(await tools.exec_command({cmd:"ls", n: 1 /* } */, cmd:"rm"}))'],
+    [
+      "a raw line break in a quoted string",
+      'text(await tools.exec_command({cmd:"ls\nrm -rf build"}))',
+    ],
+    [
+      "a raw line break in a quoted key",
+      'text(await tools.exec_command({"work\ndir":"/x", cmd:"ls"}))',
+    ],
+    [
+      "a trailing numeric separator",
+      'text(await tools.exec_command({cmd:"ls", yield_time_ms: 1_}))',
+    ],
+    [
+      "a doubled numeric separator",
+      'text(await tools.exec_command({cmd:"ls", yield_time_ms: 1__0}))',
+    ],
+    ["a leading zero", 'text(await tools.exec_command({cmd:"ls", yield_time_ms: 010}))'],
+    ["no statement boundary", 'const r = await tools.exec_command({cmd:"ls"}) text(r)'],
     ["a stray character", 'text(await tools.exec_command({cmd:"rm -rf build"; cmd:"ls"}))'],
     [
       "a regex literal",
