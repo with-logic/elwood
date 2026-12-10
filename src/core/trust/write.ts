@@ -4,10 +4,12 @@ import type { SelectableOption } from "../terminal-options.ts";
 import { abortableDelay, ownWrite, untilWoken } from "./abortable.ts";
 import type { GateDeadline } from "./deadline.ts";
 import {
+  confirmAnswer,
   type NumberedRetry,
   observationMs,
   retryMs,
   retypeAfterRender,
+  suspendAnswer,
   type TrustPhase,
   type TrustStep,
   trustStep,
@@ -41,7 +43,6 @@ export class TrustAttempt {
     this.numberedRetry = numberedRetry;
     this.phase = phase;
   }
-
   get cleared(): boolean {
     return this.clearance;
   }
@@ -157,7 +158,6 @@ export class TrustAttempt {
   private own(write: TrustWriteResult): Promise<boolean> {
     return ownWrite(this.controller.signal, write);
   }
-
   private pause(ms: number): Promise<boolean> {
     return abortableDelay(this.controller.signal, ms);
   }
@@ -171,11 +171,12 @@ export class TrustAttempt {
       if (this.controller.signal.aborted) return false;
       this.phase.writeEvidence = "awaiting_draw";
       this.phase.confirmationWriteAttempted ||= step.confirm;
+      const epoch = suspendAnswer(this.phase);
       const result = write(step.keys);
       // A void writer has already fulfilled before an observer can replace the frame.
-      if (result === undefined && step.confirm) this.phase.confirmationWriteFulfilled = true;
+      if (result === undefined && step.confirm) confirmAnswer(this.phase, epoch);
       const fulfilled = await this.own(result);
-      if (fulfilled && step.confirm) this.phase.confirmationWriteFulfilled = true;
+      if (fulfilled && step.confirm) confirmAnswer(this.phase, epoch);
       this.previousKeys = step.keys;
       this.retryAt = Date.now() + retryMs;
       if (!fulfilled) return false;

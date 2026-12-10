@@ -1,6 +1,7 @@
 /** Handle blocking Codex startup prompts (PRD §4.4, §5.5, and §5.7). */
 import type { AutomationWriteResult } from "../core/startup/barrier.ts";
 import type { SettledStartupOutcome } from "../core/startup/write.ts";
+import { type AutomationHolds, holdsFromBackstop } from "../core/trust/answered.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
 import type { TrustAdmission, TrustFrameEvidence } from "../core/trust/types.ts";
 import type { TrustCandidate } from "../core/trust/view.ts";
@@ -91,6 +92,26 @@ export class CodexStartupPromptResponder {
   /** Trust automation, or Codex's repaint after an update skip, holds input (C-CODEX-27). */
   get inputBlocking(): boolean {
     return this.trust.inputBlocking || this.updates.ownsRepaint();
+  }
+
+  /**
+   * From the backstop, an answered trust prompt no frame has drawn since holds nothing, except
+   * while Codex shows its Agent Command Center, where Back leads and raw keys may have gone.
+   */
+  get fromBackstop(): AutomationHolds<"codex"> {
+    const gone = this.trust.answeredPromptGone && !this.workspaceTrust?.commandCenterShown();
+    return this.withUpdateRepaintHold(holdsFromBackstop(this.trust, gone));
+  }
+
+  /** `trust`'s holds, plus Codex's repaint after an update skip, which the backstop keeps. */
+  private withUpdateRepaintHold(trust: AutomationHolds<"codex">): AutomationHolds<"codex"> {
+    const inputBlocking = trust.inputBlocking || this.updates.ownsRepaint();
+    return { inputBlocking, blockedPrompt: trust.blockedPrompt };
+  }
+
+  /** A host's accepted `answerDialog()` answer reached the trust hold (C-API-76). */
+  hostAcceptedTrust(): void {
+    this.trust.hostAnswer();
   }
 
   /**

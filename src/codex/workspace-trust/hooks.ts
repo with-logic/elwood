@@ -3,8 +3,10 @@ import type { TrustAdmission } from "../../core/trust/types.ts";
 import type { TrustCandidate } from "../../core/trust/view.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { autotrustUnverifiedWarning } from "../../core/warnings/autotrust.ts";
+import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexAutotrustAdmission } from "./autotrust-admission.ts";
+import { isCodexAgentCommandCenter } from "./command-center-frame.ts";
 import type { CodexLaunchTrustEvidence } from "./launch-evidence.ts";
 import { trackWorkspacePreludeInput } from "./prelude-input.ts";
 
@@ -13,6 +15,8 @@ export type CodexWorkspaceTrustHooks = {
   /** Whether a workspace prompt names the launch target, for automatic answers (C-TRUST-02). */
   readonly admitAutomatic: (view: TrustCandidate) => TrustAdmission;
   readonly onTakeover: () => void;
+  /** Codex shows its Agent Command Center, where Back on a workspace prompt leads (C-API-76). */
+  readonly commandCenterShown: () => boolean;
 };
 
 /** `launched.trustEvidence` is the launch evidence, or undefined when it is unavailable. */
@@ -26,5 +30,6 @@ export function codexWorkspaceTrust(
   return {
     prelude: trackWorkspacePreludeInput(terminal),
     admitAutomatic: codexAutotrustAdmission(terminal, launched.trustEvidence, warn),
+    commandCenterShown: () => isCodexAgentCommandCenter(cachedLiveSnapshot(terminal())),
   };
 }

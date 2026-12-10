@@ -43,6 +43,8 @@ export type ReadinessGate = InitialReadinessHold & {
     frame: string,
     cols?: number,
   ) => void;
+  /** Per frame: whether its answered trust hold has gone, leaving no recognized dialog (C-API-76). */
+  readonly observeAnsweredTrustHoldGone: (gone: (() => boolean) | undefined) => void;
   /** Per rendered frame: update the blocking gate, reconcile a deferred or waiting mark,
    * and (on resume) mark readiness on the first input target: a non-blocking configured
    * composer, or from the backstop's release a frame without a hold (C-API-76). */
@@ -60,6 +62,11 @@ export type ReadinessGate = InitialReadinessHold & {
   readonly releaseAtBackstop: BackstopRelease["judge"];
   /** After the release, a listed screen's block, held until a frame without a hold (C-API-76). */
   readonly listedBlockAfterRelease: BackstopRelease["blocked"];
+  /**
+   * The backstop fell, no re-arm by raw caller input or `answerDialog` is pending, and readiness
+   * has not ended the release: an answered trust prompt that left the screen holds nothing.
+   */
+  readonly releaseArmed: () => boolean;
   /** The backstop's release brought readiness: its later frames are still judged (C-API-76). */
   readonly hasReleasedAtBackstop: () => boolean;
   /** Raw caller input, or a host's `answerDialog` call, re-arms the backstop's release (C-API-76). */

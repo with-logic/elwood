@@ -24,6 +24,7 @@ test.each([
       step: () => ({ keys: "\r", confirm: true }),
       write,
       reconcileDialogEvidence: vi.fn(),
+      accepted: vi.fn(),
       relinquish: vi.fn(),
     });
     const controller = new AbortController();

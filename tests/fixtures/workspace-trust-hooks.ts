@@ -9,4 +9,5 @@ export const launchFolderAdmitted: CodexWorkspaceTrustHooks = {
   prelude: { record: () => undefined, consumePendingClaim: () => false, end: () => undefined },
   admitAutomatic: () => "answer",
   onTakeover: () => undefined,
+  commandCenterShown: () => false,
 };

@@ -1607,10 +1607,12 @@ the same gate's return resumes the remainder rather than a fresh five seconds,
 so a gate that flickers still exhausts one budget. Only a gate that stays absent
 from its departure through verified clearance is guaranteed never to block. The
 input hold does not change: it lasts until verified composer or successor
-clearance. No separate post-answer
-bound replaces the old one. Boot time grows with load, so any fixed bound only
-moves the false attention later. A CLI that never paints after an answered gate
-leaves the session held, as before, but no longer reported as a trust prompt.
+clearance, except from the initial-readiness backstop (below). No separate
+post-answer bound replaces the old one. Boot time grows with load, so any fixed
+bound only moves the false attention later. A CLI that never paints a composer
+Elwood can verify after an answered gate leaves input held until the backstop's
+release, which still needs a frame with visible text and no other hold, so one
+that stays blank stays held. It is no longer reported as a trust prompt.
 Interleaved under the same load, 16 at once, the old rule blocked 10 of 16
 launches and this one 0 of 16, with 10 boots over 5 s in each arm. Sixteen
 launches matter: eight on a quiet machine all booted in under 4 s and never
@@ -1620,6 +1622,49 @@ reached the condition. The sanitized PTY bytes of the slowest launch are in
 times. `tests/e2e/trust-slow-boot-claude.e2e.ts` launches 16 fresh folders at
 once against the real CLI and logs how many boots exceeded 5 s. C-ATTN-03,
 C-TRUST-01.
+
+**An answered gate stops holding input from the backstop (Codex 0.175.0, Claude
+2.1.340, 2026-12-09).** On Codex 0.175.0 a composer Elwood could not read kept an
+answered Folder access hold until verified clearance, which never came, so the
+session never became `ready` and its queued message was never sent (C-E2E-50).
+From the backstop, an answered gate that no frame has drawn since no longer holds
+input: the queued message reached Codex's `UserPromptSubmit` hook and the
+session became `ready`, and Claude 2.1.340 and 2.1.341 behaved the same (C-E2E-52). Back on
+Folder access, through `answerDialog()` or a raw Escape, leads to Codex's Agent
+Command Center, where a paste and Enter reach no prompt. So a declining
+`answerDialog()` answer never counts as an answer, and while the Command Center is
+on screen it holds input whatever answered the prompt (C-E2E-51).
+
+**A lone Escape as Folder access paints makes Codex exit (Codex 0.175.0,
+2026-12-09).** Codex drains its terminal input before Folder access can take a
+decision, and fails the drain when a partial control sequence stays unresolved for
+a second (`codex-rs/tui/src/tui/input_boundary.rs`). A lone Escape that arrives
+during the drain is one: about a second later Codex queries the terminal's device
+attributes, then exits with `timed out discarding buffered terminal input`. A
+probe wrote a raw `\x1b` in the same output chunk as the gate's first frame, or
+about 500 ms before that frame, and Codex exited in 7 of 7 launches. An Escape
+written 80–210 ms after Elwood's frame first showed the gate reached the Agent
+Command Center in 3 of 3, and one written 1.5 s later did too. C-E2E-51's raw
+Escape, sent the moment `listDialogs()` listed the gate, once lost this race, so
+it now waits for the screen to stop repainting. Elwood writes a lone Escape only
+inside `/model` and Claude's sign-in, never at a Codex startup gate, but a host's
+raw Escape at that moment ends the session.
+
+**Claude's refused Enter resets its trust question in place (Claude 2.1.341,
+2026-12-09).** Elwood's answer to a trust prompt counts for the prompt's current
+appearance only, and a prompt drawn again after a frame without it needs a new
+answer. Real Claude never started a new appearance. In 12 `autotrust` launches
+(6 with the composer and trust clearance hidden by test seams, 6 as shipped),
+replaying Claude's raw output showed the folder trust question exactly once per
+launch. Elwood wrote Home and Down, then Home, Down and Enter. Claude's input
+guard refused that Enter and put the caret back on `No, exit` without erasing the
+question, and Elwood wrote both again, which Claude accepted. Every trust write
+landed on the question, in the raw output and on Elwood's screen alike. The
+first launch in each fresh config home also drew Claude's bypass-permissions
+warning, which Elwood answered with the same keys while it was on screen. None
+reached the composer. With the composer hidden, the held message went out 205–214
+ms after the backstop. A resize written 20 ms after Elwood's first Enter did not
+make Claude redraw the question either (3 of 3 launches).
 
 **An answer is reported when the composer verifies it, not when the dialog
 leaves (Claude 2.1.310, 2026-10-25).** The blank and banner-only frames between

@@ -5,13 +5,12 @@ import {
   claudeTrustClearance,
 } from "../../src/claude/screen-table.ts";
 import { AttentionWatcher } from "../../src/core/attention.ts";
+import type { TrustPromptIdFor } from "../../src/core/trust/prompts.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import type { ElwoodStatusEvidence } from "../../src/core/types.ts";
-import {
-  bindStartupLifetime,
-  createSessionFrameObserver,
-} from "../../src/runtime/session/frames.ts";
+import { createSessionFrameObserver } from "../../src/runtime/session/frames.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
+import { bindStartupLifetime } from "../../src/runtime/session/startup-lifetime.ts";
 import { SessionStatusEngine } from "../../src/runtime/status-evidence.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { claudeComposer } from "../fixtures/trust-composer.ts";
@@ -45,8 +44,12 @@ test("C-TRUST-01 a timer block is observable without a frame, with guards latche
   let attached = false;
   const trust = {
     inputBlocking: true,
-    blockedPrompt: undefined as string | undefined,
+    blockedPrompt: undefined as TrustPromptIdFor<"claude"> | undefined,
     dispose: vi.fn(),
+    // No trust prompt here was answered, so the backstop leaves its holds as they are.
+    get fromBackstop() {
+      return this;
+    },
   };
   const activity = vi.fn(() => {
     expect(active.inputBlocking).toBe(true);
@@ -83,7 +86,11 @@ test("C-TRUST-01 a timer block is observable without a frame, with guards latche
   );
   observe.blockOnceLive(active); // already blocked: the startup replay never duplicates attention
   expect(activity).toHaveBeenCalledTimes(1);
-  bindStartupLifetime(active, { ...trust, callerInput: vi.fn() }, readiness);
+  bindStartupLifetime(
+    active,
+    { ...trust, callerInput: vi.fn(), hostAcceptedTrust: vi.fn() },
+    readiness,
+  );
   expect(active.bindInitialReadinessHold).toHaveBeenCalledWith(readiness);
   active.closing.abort();
   active.closing.abort();
@@ -119,8 +126,12 @@ test("C-TRUST-01 replays a consumed human clear edge when automation finally rel
   };
   const trust = {
     inputBlocking: true,
-    blockedPrompt: "workspace_trust" as string | undefined,
+    blockedPrompt: "workspace_trust" as TrustPromptIdFor<"claude"> | undefined,
     dispose() {},
+    // No trust prompt here was answered, so the backstop leaves its holds as they are.
+    get fromBackstop() {
+      return this;
+    },
   };
   const readiness = createReadinessGate(vi.fn(), false);
   const observer = createSessionFrameObserver(

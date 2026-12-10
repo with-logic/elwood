@@ -10,8 +10,7 @@
  * readiness, from a hook or otherwise, ends that hold too, as does the backstop's release onto
  * the first screen without a hold. No readiness source judges a frame that received PTY output
  * can still replace (`render-wait.ts`). From the deadline until that readiness it classifies
- * unrecognized startup screens (§5.4, C-ATTN-11). Implements PRD §5.3 (C-API-28, C-API-75,
- * C-API-76).
+ * unrecognized startup screens (§5.4, C-ATTN-11). PRD §5.3, C-API-28, C-API-75, C-API-76.
  */
 
 import { runContained } from "../../core/contained.ts";
@@ -72,12 +71,8 @@ export function createReadinessGate(
   // `mark()` is idempotent; this only stops the resume mark and the backstop after readiness.
   // It latches after `onReady`, so a throwing listener retries (C-API-28).
   let readyFired = false;
-  const observeFrameHold: ReadinessGate["observeFrameHold"] = (
-    facts,
-    automationInputBlocking,
-    frame,
-    cols,
-  ) => hold.observe(facts, automationInputBlocking, frame, cols, watch?.blocking() === true);
+  const observeFrameHold: ReadinessGate["observeFrameHold"] = (facts, automation, frame, cols) =>
+    hold.observe(facts, automation, frame, cols, watch?.blocking() === true);
   // Claude verifies an idle composer. Codex can verify its configured composer
   // during background work such as an MCP server retry.
   let evidence: InputTargetEvidence | undefined;
@@ -119,7 +114,9 @@ export function createReadinessGate(
       try {
         // An unrecognized startup screen's block holds readiness, but it is no recognized
         // dialog, including on a blank, incomplete or native startup frame inside it.
-        adapter.onBackstop(hold.blocking() && !startup.blocking());
+        adapter.onBackstop(
+          hold.blockingFromBackstop(backstopRelease.armed()) && !startup.blocking(),
+        );
       } finally {
         rejudge();
       }
@@ -172,6 +169,7 @@ export function createReadinessGate(
     statusCause: (kind) => release?.statusCause(kind),
     releaseOwnsFrame: () => release?.ownsFrame() === true,
     observeFrameHold,
+    observeAnsweredTrustHoldGone: hold.observeAnsweredTrustHoldGone,
     callerInput: () => release?.callerInput(),
     releaseAtBackstop: (facts, automationInputBlocking, frame) => {
       if (render.rendering() || release?.judge(facts, automationInputBlocking, frame) !== true)
@@ -184,6 +182,7 @@ export function createReadinessGate(
     },
     listedBlockAfterRelease: () => release?.blocked() === true,
     hasReleasedAtBackstop: () => release?.released() === true,
+    releaseArmed: () => release?.armed() === true,
     observeReadinessFrame: (facts, automationInputBlocking, frame, cols) => {
       observeFrameHold(facts, automationInputBlocking, frame, cols);
       if (!readyFired)

@@ -15,6 +15,7 @@ import {
   type ScreenFactTable,
 } from "./screen-facts.ts";
 import { confirmNativeBoundary } from "./simple/native-boundary.ts";
+import type { TrustPromptIdFor } from "./trust/prompts.ts";
 import type { TurnStateWatcher } from "./turn-state.ts";
 import type { ElwoodSessionStatus, ElwoodStatusDecision, ElwoodStatusEvidence } from "./types.ts";
 
@@ -30,12 +31,12 @@ export type RenderedObserverTarget = {
   readonly status: ElwoodSessionStatus;
 };
 
-export type RenderedObservers = {
+export type RenderedObservers<A extends ElwoodAgentKind = ElwoodAgentKind> = {
   readonly turn: TurnStateWatcher;
   readonly attention: AttentionWatcher;
   /** The superset fact table (includes blocking/attention rules). */
   readonly table: ScreenFactTable;
-  readonly agent: ElwoodAgentKind;
+  readonly agent: A;
   readonly elwoodSessionId: string;
   readonly emitActivity: (event: ElwoodActivityEvent) => void;
 };
@@ -54,10 +55,10 @@ export function observeRenderedFrame(
  * Include a retained trust hold as an ordinary blocking fact (C-TRUST-01). The automation
  * hold is any startup automation's: a trust answer, or Codex's update-skip repaint (C-CODEX-27).
  */
-export function readRenderedFrame(
-  observers: RenderedObservers,
+export function readRenderedFrame<A extends ElwoodAgentKind>(
+  observers: RenderedObservers<A>,
   frame: RenderedFrame,
-  trustBlock?: string,
+  trustBlock?: TrustPromptIdFor<A>,
   automationInputBlocking = false,
 ): ScreenFactReading {
   // Classify the frame once; turn and attention watchers share the reading, and the

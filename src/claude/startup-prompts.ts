@@ -7,6 +7,7 @@
  */
 
 import type { SettledStartupOutcome, StartupWriteCompletion } from "../core/startup/write.ts";
+import { type AutomationHolds, holdsFromBackstop } from "../core/trust/answered.ts";
 import { trustGateVisible } from "../core/trust/blocking.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
@@ -76,6 +77,16 @@ export class ClaudeStartupPromptResponder {
 
   get inputBlocking(): boolean {
     return this.trust.inputBlocking;
+  }
+
+  /** From the backstop, an answered trust prompt no frame has drawn since holds nothing. */
+  get fromBackstop(): AutomationHolds<"claude"> {
+    return holdsFromBackstop(this.trust, this.trust.answeredPromptGone);
+  }
+
+  /** A host's accepted `answerDialog()` answer reached the trust hold (C-API-76). */
+  hostAcceptedTrust(): void {
+    this.trust.hostAnswer();
   }
 
   /** Lets the guarded writer abandon a write that is still parked on render settlement. */

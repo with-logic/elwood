@@ -66,6 +66,21 @@ export function onHostAnswerDialogCall(terminal: { readonly xterm: object }, lis
   dialogAnswerListeners.set(terminal.xterm, listener);
 }
 
+/** Keyed the same way: what a host's accepted workspace trust answer reaches (C-API-76). */
+const trustAcceptanceListeners = new WeakMap<object, () => void>();
+
+/**
+ * A host's `answerDialog()` call wrote its affirmative trust choice, so the prompt is answered.
+ * A choice that declines trust answers nothing: the person did not trust the folder.
+ */
+export function noteHostTrustAcceptance(terminal: { readonly xterm: object }): void {
+  trustAcceptanceListeners.get(terminal.xterm)?.();
+}
+/** Run `listener` when this session's host accepts workspace trust through `answerDialog()`. */
+export function onHostTrustAcceptance(terminal: { readonly xterm: object }, listener: () => void) {
+  trustAcceptanceListeners.set(terminal.xterm, listener);
+}
+
 /** Preserve the same ownership scope for startup writers that retain their own input policy. */
 export function withAutomatedInput(terminal: ElwoodTerminal, work: AutomatedWork): Promise<void> {
   return automationScopes.get(terminal.xterm)?.(work) ?? work();
