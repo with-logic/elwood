@@ -1,11 +1,29 @@
 /** Claude's native model windows, disclosures, and effort controls (PRD §5.3, C-API-24/55). */
-import { claudeHintClauses, claudeModelFooter } from "../../core/models/hints.ts";
 import { claudeModelPickerHeader } from "../../core/models/rows.ts";
 import { viewportTail } from "../../core/models/viewport/syntax.ts";
 import type { ViewportGrammar } from "../../core/models/viewport/types.ts";
 import { type ClaudeReasoningEffort, claudeReasoningEfforts } from "../../core/reasoning-effort.ts";
 
-import { claudeModelSelector, claudeModelVersion } from "./selector.ts";
+import { claudeModelSelector, claudeModelVersionPattern } from "./selector.ts";
+
+/** Claude's closing hint, matched in hint clauses only. */
+export const claudeModelFooter = /\besc to cancel\b/i;
+/**
+ * Every clause of Claude's model-picker hint row, compared ignoring case (Claude 2.1.341 draws
+ * the row in lower case and opens it with `↑/↓ to navigate`). Claude's question dialog
+ * (`Enter to select · ↑/↓ to navigate · Esc to cancel`) does not read as its picker.
+ */
+const claudeHintClauses: readonly string[] = [
+  "↑/↓ to navigate",
+  "←/→ to adjust",
+  "s to use this session only",
+  "enter to save",
+  "enter to set as default",
+  "enter to expand",
+  "enter to collapse",
+  "esc to cancel",
+];
+const isClaudeHintClause = (clause: string) => claudeHintClauses.includes(clause.toLowerCase());
 
 // The highlighted model owns this control; High's glyph is otherwise an agent-reply bullet.
 // The exhaustive map and canonical tuple keep full rows and painting prefixes in sync.
@@ -33,7 +51,7 @@ const maxEffortWarning =
 // current model as capitalized words and a version, dotted or not: `(Opus 5.5)`, `(Fable 5.2)`,
 // `(Opus 5)` (2.1.341). The family is left open; the sentence around it is fixed.
 const fastModeNotice = new RegExp(
-  String.raw`^\s*Use /fast to turn on fast mode \((?:[A-Z][a-z]+ )+${claudeModelVersion}\)\.\s*$`,
+  String.raw`^\s*Use /fast to turn on fast mode \((?:[A-Z][a-z]+ )+${claudeModelVersionPattern}\)\.\s*$`,
 );
 const paddedDownArrow = / {2,}↓$/;
 /** A hint row still painting: whole clauses of Claude's, then the start of one more. */
@@ -54,6 +72,7 @@ export const claudeViewportGrammar: ViewportGrammar = {
   selector: claudeModelSelector,
   header: claudeModelPickerHeader,
   footer: claudeModelFooter,
+  isFooterClause: isClaudeHintClause,
   clippedFooter: fastModeNotice,
   controlRow,
   // Older Claude attaches the arrows to numbered rows and counts hidden model rows below.

@@ -16,6 +16,8 @@ export type DialogGrammar = {
   readonly header: RegExp;
   /** The phrase the closing hint row carries (`Esc to cancel`), matched in hint clauses only. */
   readonly footer: RegExp;
+  /** Whether one clause of the closing hint row, trimmed, is one this CLI draws. */
+  readonly isFooterClause: (clause: string) => boolean;
   /** A row of the CLI's own that may sit between the rows and the footer. */
   readonly controlRow?: RegExp;
   /** How the CLI windows a list longer than its viewport, if it does. */
@@ -51,7 +53,7 @@ function mayAppearBesideRows(line: string, rowsStarted: boolean, grammar: Dialog
   if (rowsStarted && grammar.controlRow?.test(line) === true) return true;
   if (replyRow.test(line) || caretRow.test(line) || numberedRow.test(line)) return false;
   if (!rowsStarted) return true;
-  return blockEnd.test(line) || isModelFooter(line, grammar.footer);
+  return blockEnd.test(line) || isModelFooter(line, grammar);
 }
 
 /**
@@ -96,7 +98,7 @@ function isNativeRegion(lines: readonly string[], grammar: DialogGrammar, comple
     }
     if (block.accept(line)) continue;
     if (!mayAppearBesideRows(line, block.rowCount > 0, grammar)) return false;
-    footer = isModelFooter(line, grammar.footer);
+    footer = isModelFooter(line, grammar);
   }
   return block.cursorCount <= 1 && (!complete || (footer && block.rowCount >= minimumRows));
 }

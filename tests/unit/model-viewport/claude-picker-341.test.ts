@@ -5,29 +5,52 @@
  */
 import { expect, test } from "vitest";
 import { claudeModelPicker } from "../../../src/claude/model-picker.ts";
-import {
-  claudeModelFooter,
-  codexModelFooter,
-  isModelFooter,
-} from "../../../src/core/models/hints.ts";
+import { claudeViewportGrammar } from "../../../src/claude/models/grammar.ts";
+import { codexViewportGrammar } from "../../../src/codex/models/grammar.ts";
+import { isModelFooter } from "../../../src/core/models/hints.ts";
 import { capturedFrame } from "../../helpers/captured-frames.ts";
 
 const capture = (name: string) => capturedFrame(`claude-2.1.341/model-picker/${name}`).trimEnd();
 const tall = capture("tall-opening");
 const short = capture("short-opening");
+const model = (absoluteRowNumber: number, id: string) => ({
+  kind: "model",
+  row: { absoluteRowNumber, option: { id } },
+});
+const disclosure = (expanded: boolean) => ({ kind: "disclosure", expanded });
 
 test.each([
-  ["tall-opening", { offset: 0, remainingBelow: 0, cursorItemIndex: 2 }, 6, { kind: "model" }],
-  ["short-opening", { offset: 2, remainingBelow: 3, cursorItemIndex: 0 }, 1, { kind: "model" }],
-  ["tall-disclosure", { offset: 0, remainingBelow: 0 }, 6, { kind: "disclosure", expanded: false }],
+  [
+    "tall-opening",
+    { offset: 0, remainingBelow: 0, cursorItemIndex: 2 },
+    6,
+    model(3, "claude-fable-5-2"),
+  ],
+  [
+    "short-opening",
+    { offset: 2, remainingBelow: 3, cursorItemIndex: 0 },
+    1,
+    model(3, "claude-fable-5-2"),
+  ],
+  ["tall-disclosure", { offset: 0, remainingBelow: 0, cursorItemIndex: 5 }, 6, disclosure(false)],
   [
     "tall-expanded-selected",
-    { offset: 0, remainingBelow: 4 },
-    undefined,
-    { kind: "disclosure", expanded: true },
+    { offset: 0, remainingBelow: 4, cursorItemIndex: 5 },
+    11,
+    disclosure(true),
   ],
-  ["tall-expanded-scrolled", { offset: 1, remainingBelow: 3 }, undefined, { kind: "model" }],
-  ["tall-opus-5", { offset: 0, remainingBelow: 0 }, 7, { kind: "model" }],
+  [
+    "tall-expanded-scrolled",
+    { offset: 1, remainingBelow: 3, cursorItemIndex: 10 },
+    11,
+    model(11, "claude-opus-4-8"),
+  ],
+  [
+    "tall-opus-5",
+    { offset: 0, remainingBelow: 0, cursorItemIndex: 5 },
+    7,
+    model(6, "claude-opus-5"),
+  ],
 ] as const)("C-API-24 reads Claude 2.1.341's %s picker", (name, position, itemCount, cursorItem) => {
   const text = capture(name);
   expect(claudeModelPicker.activeDialog(text, { opened: false })).toBeUndefined();
@@ -35,19 +58,29 @@ test.each([
   expect(claudeModelPicker.isOwnPickerWindow(text, { opened: true })).toBe(true);
   const viewport = claudeModelPicker.parse(text).viewport;
   expect(viewport).toMatchObject(position);
-  if (itemCount !== undefined) expect(viewport?.items).toHaveLength(itemCount);
-  expect(viewport?.items[viewport.cursorItemIndex]).toMatchObject(cursorItem);
+  expect(viewport?.items).toHaveLength(itemCount);
+  expect(viewport?.items[position.cursorItemIndex]).toMatchObject(cursorItem);
 });
 
-test.each([
+const noticeCases = [
   ["Opus", "(Opus 5.5)."],
   ["Sonnet", "(Sonnet 5.5)."],
   ["a family of two words", "(Claude Fable 5.2)."],
-])("C-API-24 reads the fast-mode notice naming %s", (_name, noticeSuffix) => {
-  for (const frame of [tall, short]) {
-    const text = frame.replace("(Fable 5.2).", noticeSuffix);
-    expect(claudeModelPicker.activeDialog(text, { opened: true })).toBe("picker");
-  }
+].flatMap(([name, noticeSuffix]) =>
+  [
+    ["tall", tall],
+    ["short", short],
+  ].map(([size, frame]) => [
+    name,
+    size,
+    (frame as string).replace("(Fable 5.2).", noticeSuffix as string),
+  ]),
+);
+
+test.each(
+  noticeCases,
+)("C-API-24 reads the fast-mode notice naming %s in the %s picker", (_name, _size, text) => {
+  expect(claudeModelPicker.activeDialog(text as string, { opened: true })).toBe("picker");
 });
 
 test.each([
@@ -60,26 +93,32 @@ test.each([
   expect(claudeModelPicker.isCandidate(text)).toBe(false);
 });
 
-test.each([
-  "tall-opening",
-  "tall-disclosure",
-  "tall-expanded-selected",
-])("C-API-55 holds every painting prefix of 2.1.341's %s hint row", (name) => {
-  const text = capture(name);
-  for (let end = text.lastIndexOf("↑/↓") + 1; end < text.length; end += 1) {
-    const prefix = text.slice(0, end);
-    expect(claudeModelPicker.isCandidate(prefix), JSON.stringify(prefix)).toBe(true);
-    expect(claudeModelPicker.activeDialog(prefix, { opened: true })).toBeUndefined();
-  }
+/** Every frame the hint row paints through, from its first glyph to one short of complete. */
+const paintingPrefixes = ["tall-opening", "tall-disclosure", "tall-expanded-selected"].flatMap(
+  (name) => {
+    const text = capture(name);
+    const first = text.lastIndexOf("↑/↓") + 1;
+    return Array.from({ length: text.length - first }, (_, index) => [
+      name,
+      text.slice(0, first + index),
+    ]);
+  },
+);
+
+test.each(
+  paintingPrefixes,
+)("C-API-55 holds a painting prefix of 2.1.341's %s hint row: %j", (_name, prefix) => {
+  expect(claudeModelPicker.isCandidate(prefix as string)).toBe(true);
+  expect(claudeModelPicker.activeDialog(prefix as string, { opened: true })).toBeUndefined();
 });
 
 test.each([
-  ["Codex's footer", "  ↑/↓ to navigate · enter select · esc back", codexModelFooter],
+  ["Codex's footer", "  ↑/↓ to navigate · enter select · esc back", codexViewportGrammar],
   [
     "Claude's question dialog",
     "Enter to select · ↑/↓ to navigate · Esc to cancel",
-    claudeModelFooter,
+    claudeViewportGrammar,
   ],
-] as const)("C-API-24 does not read %s as a model footer", (_name, line, footer) => {
-  expect(isModelFooter(line, footer)).toBe(false);
+] as const)("C-API-24 does not read %s as a model footer", (_name, line, grammar) => {
+  expect(isModelFooter(line, grammar)).toBe(false);
 });

@@ -3,9 +3,9 @@ import type { AgentModelOption } from "../../core/models/rows.ts";
 
 const family = "(?:opus|sonnet|haiku|fable)";
 /** A Claude model version: `5`, `5.5`. */
-export const claudeModelVersion = String.raw`\d+(?:\.\d+)?`;
+export const claudeModelVersionPattern = String.raw`\d+(?:\.\d+)?`;
 const alias = new RegExp(`^(?:default|${family}(?:\\[1m\\])?)$`);
-const versioned = new RegExp(`^${family} ${claudeModelVersion}(?:\\[1m\\])?$`);
+const versioned = new RegExp(`^${family} ${claudeModelVersionPattern}(?:\\[1m\\])?$`);
 const fullSelector = /^claude-[a-z0-9]+(?:-[a-z0-9]+)*(?:\[1m\])?$/;
 
 export function claudeModelSelector(value: string): string | null {
