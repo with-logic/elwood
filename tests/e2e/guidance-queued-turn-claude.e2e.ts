@@ -14,6 +14,7 @@ import {
   type ElwoodWarningEvent,
   startClaude,
 } from "../../src/index.ts";
+import { useExportingZdotdir } from "./exporting-zdotdir.ts";
 import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
 
 const options = { skip: skipIf(skipReason("claude"), skipTurns), timeout: 280_000 };
@@ -52,6 +53,13 @@ async function turnWithGuidance(
     }),
   };
   const handler = screen?.(seen);
+  // Claude 2.1.341's experimental Code Mode, on when the launching environment or the user's
+  // shell startup files set it, runs Bash through its REPL tool in the background: the turn
+  // ends before the sleeps do, and Claude starts a turn by itself when they settle, so there is
+  // no tool boundary to deliver the note at. The launch shell turns it off last, after the
+  // user's own startup files, so each `sleep` is a Bash call the turn waits on.
+  const codeModeOff = "export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0";
+  const restoreZdotdir = useExportingZdotdir(project.cwd, codeModeOff);
   const session = await startClaude({
     cwd: project.cwd,
     stateDir: project.stateDir,
@@ -59,11 +67,12 @@ async function turnWithGuidance(
     autotrust: true,
     // A handler that answers after the essay's Stop must outlast a slow essay.
     hookTimeoutMs: 150_000,
+    env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" },
     hooks: {
       UserPromptSubmit: (event) =>
         handler && isGuidance(event.prompt) ? handler(event) : undefined,
     },
-  });
+  }).finally(restoreZdotdir);
   let started = false;
   const startHook = prompt === essay ? "UserPromptSubmit" : "PreToolUse";
   try {
