@@ -3,7 +3,6 @@
  * Implements PRD §5.7, C-API-23, and C-API-24.
  */
 
-import { codexModelFooter } from "../core/models/hints.ts";
 import { sendPickerInput } from "../core/models/input.ts";
 import { isOwnCompletePicker, type ModelPickerSpec } from "../core/models/picker.ts";
 import {
@@ -20,7 +19,11 @@ import {
   isVouchedModelViewportCandidate,
 } from "../core/models/viewport/candidate.ts";
 import { parseModelViewport } from "../core/models/viewport/parse.ts";
-import { codexViewportGrammar as pickerGrammar } from "./models/grammar.ts";
+import {
+  codexModelFooter,
+  isCodexHintClause,
+  codexViewportGrammar as pickerGrammar,
+} from "./models/grammar.ts";
 
 import { codexComposerClearance } from "./screen/clearance.ts";
 
@@ -28,7 +31,11 @@ const reasoningHeader = /Select Reasoning Level/;
 // Both screens close with `Press enter to confirm or esc to go back` on 0.154.0 and with
 // `enter select · esc back` / `enter default · s session · esc back` on 0.164.0.
 const footer = codexModelFooter;
-const reasoningGrammar: DialogGrammar = { header: reasoningHeader, footer };
+const reasoningGrammar: DialogGrammar = {
+  header: reasoningHeader,
+  footer,
+  isFooterClause: isCodexHintClause,
+};
 const changeConfirmed = /Model changed to/;
 
 export const codexModelPicker: ModelPickerSpec = {

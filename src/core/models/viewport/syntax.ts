@@ -16,7 +16,7 @@ export function viewportBody(text: string, grammar: ViewportGrammar, prefix: boo
   const footerIndex =
     grammar.wrappedDescriptionColumns === undefined
       ? body.findIndex((line) => footerPattern.test(line))
-      : body.findLastIndex((line) => isModelFooter(line, footerPattern));
+      : body.findLastIndex((line) => isModelFooter(line, grammar));
   const footer = body[footerIndex];
   if (footer === undefined) {
     const edge = body.at(-1);
@@ -25,7 +25,7 @@ export function viewportBody(text: string, grammar: ViewportGrammar, prefix: boo
     return prefix ? { lines: body, footer: "", clipped: false } : undefined;
   }
   if (
-    !isModelFooter(footer, footerPattern) ||
+    !isModelFooter(footer, grammar) ||
     body.slice(footerIndex + 1).some((line) => !blankOrRule.test(line))
   )
     return undefined;

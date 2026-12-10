@@ -1,11 +1,29 @@
 /** Claude's native model windows, disclosures, and effort controls (PRD §5.3, C-API-24/55). */
-import { claudeModelFooter } from "../../core/models/hints.ts";
 import { claudeModelPickerHeader } from "../../core/models/rows.ts";
 import { viewportTail } from "../../core/models/viewport/syntax.ts";
 import type { ViewportGrammar } from "../../core/models/viewport/types.ts";
 import { type ClaudeReasoningEffort, claudeReasoningEfforts } from "../../core/reasoning-effort.ts";
 
-import { claudeModelSelector } from "./selector.ts";
+import { claudeModelSelector, claudeModelVersionPattern } from "./selector.ts";
+
+/** Claude's closing hint, matched in hint clauses only. */
+export const claudeModelFooter = /\besc to cancel\b/i;
+/**
+ * Every clause of Claude's model-picker hint row, compared ignoring case (Claude 2.1.341 draws
+ * the row in lower case and opens it with `↑/↓ to navigate`). Claude's question dialog
+ * (`Enter to select · ↑/↓ to navigate · Esc to cancel`) does not read as its picker.
+ */
+const claudeHintClauses: readonly string[] = [
+  "↑/↓ to navigate",
+  "←/→ to adjust",
+  "s to use this session only",
+  "enter to save",
+  "enter to set as default",
+  "enter to expand",
+  "enter to collapse",
+  "esc to cancel",
+];
+const isClaudeHintClause = (clause: string) => claudeHintClauses.includes(clause.toLowerCase());
 
 // The highlighted model owns this control; High's glyph is otherwise an agent-reply bullet.
 // The exhaustive map and canonical tuple keep full rows and painting prefixes in sync.
@@ -27,26 +45,34 @@ const effortPrefixes = efforts.flatMap((effort) => [
   `${effort} ←/→ to adjust`,
   `${effort} (default) ←/→ to adjust`,
 ]);
-const hints = [
-  "←/→ to adjust · s to use this session only · Enter to save · Esc to cancel",
-  "Enter to set as default · s to use this session only · Esc to cancel",
-  "Enter to expand · Esc to cancel",
-  "Enter to collapse · Esc to cancel",
-  "Esc to cancel",
-];
 const maxEffortWarning =
   "May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks.";
-// Claude 2.1.333 reserves this row even when the pane clips the key hints below it.
-const fastModeNotice = /^\s*Use \/fast to turn on fast mode \(Opus \d+(?:\.\d+)+\)\.\s*$/;
+// Claude 2.1.333 reserves this row even when the pane clips the key hints below it. It names the
+// current model as capitalized words and a version, dotted or not: `(Opus 5.5)`, `(Fable 5.2)`,
+// `(Opus 5)` (2.1.341). The family is left open; the sentence around it is fixed.
+const fastModeNotice = new RegExp(
+  String.raw`^\s*Use /fast to turn on fast mode \((?:[A-Z][a-z]+ )+${claudeModelVersionPattern}\)\.\s*$`,
+);
 const paddedDownArrow = / {2,}↓$/;
-const hintPrefix = (line: string) =>
-  hints.some((complete) => complete.toLowerCase().startsWith(line.toLowerCase()));
+/** A hint row still painting: whole clauses of Claude's, then the start of one more. */
+const hintPrefix = (line: string) => {
+  const clauses = line
+    .toLowerCase()
+    .split("·")
+    .map((clause) => clause.trim());
+  return clauses.every((clause, index) =>
+    index < clauses.length - 1
+      ? claudeHintClauses.includes(clause)
+      : claudeHintClauses.some((complete) => complete.startsWith(clause)),
+  );
+};
 
 export const claudeViewportGrammar: ViewportGrammar = {
   agent: "claude",
   selector: claudeModelSelector,
   header: claudeModelPickerHeader,
   footer: claudeModelFooter,
+  isFooterClause: isClaudeHintClause,
   clippedFooter: fastModeNotice,
   controlRow,
   // Older Claude attaches the arrows to numbered rows and counts hidden model rows below.
@@ -69,9 +95,10 @@ export const claudeViewportGrammar: ViewportGrammar = {
       return (
         tail.length === 0 &&
         (clipped ||
-          new RegExp(`\\bEnter to ${selectedDisclosureExpanded ? "collapse" : "expand"}\\b`).test(
-            footer,
-          ))
+          new RegExp(
+            `\\bEnter to ${selectedDisclosureExpanded ? "collapse" : "expand"}\\b`,
+            "i",
+          ).test(footer))
       );
     const first = tail[0];
     return (
@@ -82,9 +109,15 @@ export const claudeViewportGrammar: ViewportGrammar = {
   },
   prefixTail: (lines) => {
     const tail = viewportTail(lines);
+    const hint = tail.at(-1);
+    if (hint !== undefined && hintPrefix(hint)) {
+      tail.pop();
+      // Since 2.1.333 the fast-mode notice sits between the controls and the hints.
+      const notice = tail.at(-1);
+      if (notice !== undefined && fastModeNotice.test(notice)) tail.pop();
+    }
     const first = tail[0];
     if (first === undefined) return true;
-    if (tail.length === 1 && hintPrefix(first)) return true;
     if (
       !(
         controlRow.test(first.replace(paddedDownArrow, "")) ||
@@ -92,9 +125,6 @@ export const claudeViewportGrammar: ViewportGrammar = {
       )
     )
       return false;
-    const rest = tail.slice(1);
-    const last = rest.at(-1);
-    if (last !== undefined && hintPrefix(last)) rest.pop();
-    return maxEffortWarning.startsWith(rest.join(" "));
+    return maxEffortWarning.startsWith(tail.slice(1).join(" "));
   },
 };

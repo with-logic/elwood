@@ -1,11 +1,17 @@
-/** Native model-dialog closing hints shared by complete/prefix readers (C-API-24/55). */
-export const claudeModelFooter = /\besc to cancel\b/i;
-export const codexModelFooter = /\besc (?:to go )?back\b/i;
+/**
+ * Reads a model dialog's closing hint row (C-API-24/55). The clauses each CLI draws belong to
+ * that CLI's adapter grammar, so one CLI's new clause cannot widen what counts as the other's.
+ */
+import type { DialogGrammar } from "./dialog-region.ts";
 
-const hintClause =
-  /^(?:esc (?:to cancel|(?:to go )?back)|enter (?:(?:to )?(?:confirm|save|select|expand|collapse)|to set as default|default)|s (?:to use this session only|session)|←\/→ to adjust|press enter to confirm or esc to go back)$/i;
-
-/** A phrase inside prose cannot grant the closing hint's write authority. */
-export function isModelFooter(line: string, footer: RegExp): boolean {
-  return footer.test(line) && line.split(/[·•]/).every((clause) => hintClause.test(clause.trim()));
+/**
+ * A phrase inside prose cannot grant the closing hint's write authority: the row must carry the
+ * grammar's closing hint, and every clause between its `·` separators must be the CLI's own.
+ */
+export function isModelFooter(
+  line: string,
+  grammar: Pick<DialogGrammar, "footer" | "isFooterClause">,
+): boolean {
+  if (!grammar.footer.test(line)) return false;
+  return line.split(/[·•]/).every((clause) => grammar.isFooterClause(clause.trim()));
 }

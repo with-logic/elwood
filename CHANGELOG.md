@@ -30,6 +30,12 @@ back each entry are listed in `prd/14-conformance.md`.
   of random punctuation, is reported as `[REDACTED: screen too dense to check for credentials]`.
   Reporting adds about 20 ms to a launch with 17 such variables (PRD §4.2, §5.4, C-PTY-10,
   C-ATTN-06, C-ATTN-11, C-E2E-53).
+- Listing and switching Claude models works again on Claude Code 2.1.341. Its `/model`
+  picker added a `↑/↓ to navigate` key hint, writes its hints in lower case, and names the
+  current model in its fast-mode notice, so `listClaudeModels`, `listModels`, `setModel` and
+  `elwood models` failed with `model_automation_failed` once their timeout ran out (20 seconds
+  by default). A current model without a dotted version, such as Opus 5, is read too
+  (C-API-23, C-API-24).
 - Declining Codex 0.174 or 0.175's Folder access prompt with Back through `answerDialog()`
   now resolves. Codex draws its Agent Command Center differently by terminal width, and
   Elwood recognized only the 70-column layout, so at its default size or at 40 columns the
