@@ -5,6 +5,9 @@
 
 import type { SignalRecording, SurveySource } from "./recorder.ts";
 
+/** The step a soft wait records when its signal never came. */
+export const timedOutStep = "timed out";
+
 /** Polls until `check` holds or `ms` passes; true when it held. */
 export async function until(check: () => boolean, ms: number): Promise<boolean> {
   const deadline = Date.now() + ms;
@@ -37,7 +40,7 @@ export async function awaitSignal(
   ms: number,
 ): Promise<boolean> {
   const seen = await until(() => recording.seen(source, name), ms);
-  if (!seen) recording.step("timed out", { waitingFor: `${source}:${String(name)}`, ms });
+  if (!seen) recording.step(timedOutStep, { waitingFor: `${source}:${String(name)}`, ms });
   return seen;
 }
 

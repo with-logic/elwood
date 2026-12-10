@@ -31,7 +31,7 @@ const brailleSpinner = /^[⠀-⣿]/u;
 const starSpinner = /^[✢✶✻✽]/u;
 const maxCarry = 512;
 /** Title parts kept as written: placeholders, Codex's waiting marker, Claude's own name. */
-const fixedTitlePart = /^(<[a-z-]+>|\[ [!.] \] Action Required|Claude Code)$/;
+export const fixedTitlePart = /^(<[a-z-]+>|\[ [!.] \] Action Required|Claude Code)$/;
 
 /** A title's parts, content-free: fixed parts stay, any other part becomes its length. */
 export function titleText(title: string): string {

@@ -29,6 +29,11 @@ export async function installedClaudeVersion(skip: string | undefined): Promise<
   return parseVersion((await runProbe(userShell(), probe)).stdout);
 }
 
+/** Whether native Claude `version` is installed, so `pinInstalledClaude` can run it. */
+export function claudeInstalled(version: string): boolean {
+  return existsSync(join(versionsDir, version));
+}
+
 /** The newest installed native Claude at or above `floor` and below `before`, if there is one. */
 export function installedClaudeBefore(before: string, floor: string): string | undefined {
   if (!existsSync(versionsDir)) return undefined;

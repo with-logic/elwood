@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { TerminalSignalParser, titleText } from "../e2e/survey/terminal-signals.ts";
+import { TerminalSignalParser, titleText } from "../../../e2e/survey/terminal-signals.ts";
 
 const esc = "\u001b";
 const redact = (text: string) => text.split("/scratch/p1").join("<project>");
@@ -33,6 +33,12 @@ describe("C-E2E-56 survey terminal signals", () => {
     ]);
     expect(parser.push(`${esc}(B${esc}`)).toEqual([]);
     expect(parser.push(`${"x".repeat(600)}`)).toEqual([]);
+  });
+
+  test("drops an unterminated sequence once it outgrows the carry bound", () => {
+    const parser = new TerminalSignalParser(redact);
+    expect(parser.push(`${esc}]0;${"x".repeat(600)}`)).toEqual([]);
+    expect(parser.push("\u0007")).toEqual([]);
   });
 
   test("records kitty keyboard pushes, sets and pops as flag changes", () => {

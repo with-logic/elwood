@@ -1,16 +1,24 @@
 /**
  * Records what a real session signals, for the signal survey (C-E2E-56, PRD §12): every hook,
  * session-log record (Codex's rollout and Claude's transcript, each tailed from its first line at
- * the path the CLI's hooks name), terminal event, status, warning, question, delivery and activity
- * kind, each with its time since recording began. A log record is timed by its own `timestamp`
- * when it has one, since records written before the first hook are read late. Gaps in output of a
- * second or more are kept as `quiet`. Startup output replayed to the first subscriber is marked
- * `replayed`: its times are not its own. Entries are kept raw, in the order recorded; `finish`
- * returns them scrubbed (`scrub.ts`), and `raw` returns them for saving outside the repository.
- * A context record (see `shapes.ts`) is kept raw as its top-level keys only.
+ * the path the CLI's hooks name), terminal event, status, warning, dialog, question, delivery and
+ * activity kind. Each entry's `atMs` is milliseconds since recording began, rounded to 10 ms. For
+ * hooks, Elwood events and terminal output it is when the event reached Elwood; for a log record
+ * it is when the CLI wrote it, from the record's own `timestamp`, since records written before the
+ * first hook are read late. A log record with no `timestamp` is timed when it was read and marked
+ * `timedAtRead`. Gaps in output of a second or more are kept as `quiet`. Startup output replayed
+ * to the first subscriber is marked `replayed`: its times are not its own. Each attached session,
+ * a resume included, gets its own terminal parser, so a resumed CLI's terminal setup is recorded.
+ *
+ * Entries are kept raw, in the order recorded; `finish` returns them scrubbed (`scrub.ts`), and
+ * `raw` returns them for saving outside the repository. Two kinds are reduced here, before they
+ * are ever saved: a context record (see `shapes.ts`) keeps only its top-level keys and its
+ * `timestamp`, since it can list the account's connectors, and an activity keeps only its kind,
+ * source and label.
  */
 
-import type { ClaudeSessionApi, CodexSessionApi } from "../../../src/index.ts";
+import type { E2eSession } from "../session-events.ts";
+import { eventSource } from "../session-events.ts";
 import { scrub } from "./scrub.ts";
 import { contextRecord, recordName } from "./shapes.ts";
 import { TerminalSignalParser } from "./terminal-signals.ts";
@@ -22,72 +30,71 @@ export type SurveySource =
   | "terminal"
   | "status"
   | "warning"
+  | "dialog"
   | "question"
   | "delivery"
   | "activity"
   | "step";
 
 export type SurveyEntry = {
-  readonly t: number;
+  readonly atMs: number;
   readonly source: SurveySource;
   readonly name: string;
   readonly detail?: unknown;
-};
-
-type Fields = Readonly<Record<string, unknown>>;
-
-/** A session of either CLI; the recorder reads its events as plain records. */
-export type SurveyedSession = ClaudeSessionApi | CodexSessionApi;
-
-type EventSource = {
-  on(event: string, handler: (event: Fields) => void): () => void;
+  /** A log record with no `timestamp` of its own, timed when the survey read it. */
+  readonly timedAtRead?: true;
 };
 
 const quietMs = 1_000;
+/** Times are rounded to this step: finer differences are scheduling noise, not ordering. */
+const roundToMs = 10;
+const round = (ms: number) => Math.round(ms / roundToMs) * roundToMs;
 
 export class SignalRecording {
   readonly #entries: SurveyEntry[] = [];
   readonly #start = performance.now();
   readonly #wallStart = Date.now();
-  readonly #terminal: TerminalSignalParser;
+  readonly #redact: (text: string) => string;
   readonly #tail: TranscriptTail;
   readonly #unsubscribers: (() => void)[] = [];
   #lastOutput: number | undefined;
-  #replaying = false;
 
   /**
    * `redact` replaces the scratch paths a title may carry. Both CLIs' logs are tailed from the
    * path their hooks name, not taken from `codex:transcript`, which starts after the first records.
    */
   constructor(redact: (text: string) => string) {
-    this.#terminal = new TerminalSignalParser(redact);
+    this.#redact = redact;
     this.#tail = new TranscriptTail((record) => this.#log(record));
   }
 
   /** Subscribes to a session; a resumed session is attached again. */
-  attach(session: SurveyedSession): void {
-    const source = session as unknown as EventSource;
-    const on = (event: string, handler: (payload: Fields) => void) =>
-      this.#unsubscribers.push(source.on(event, handler));
-    on("hook", (event) => this.#hook(event));
-    on("status", (event) => this.#add("status", String(event["status"])));
-    on("warning", (event) => this.#add("warning", String(event["code"])));
-    on("question", (event) => this.#add("question", String(event["phase"]), event));
-    on("delivery", (event) => this.#add("delivery", "delivery", event));
-    on("dialog", (event) => this.#add("status", "dialog", event));
-    // Kind, source and label only: which Elwood path reported what (such as a readiness deadline).
-    on("activity", (event) =>
-      this.#add("activity", String(event["kind"]), {
-        source: event["source"],
-        label: event["label"],
+  attach(session: E2eSession): void {
+    const source = eventSource(session);
+    const terminal = new TerminalSignalParser(this.#redact);
+    this.#lastOutput = undefined;
+    this.#unsubscribers.push(
+      source.on("hook", (event) => {
+        if (typeof event.transcript_path === "string") this.#tail.follow(event.transcript_path);
+        this.#add("hook", event.hook_event_name, event);
       }),
+      source.on("status", ({ status }) => this.#add("status", status)),
+      source.on("warning", (event) => this.#add("warning", event.code)),
+      source.on("dialog", (event) => this.#add("dialog", event.phase, event)),
+      source.on("question", (event) => this.#add("question", event.phase, event)),
+      source.on("delivery", (event) => this.#add("delivery", "delivery", event)),
+      source.on("activity", ({ kind, source: from, label }) =>
+        this.#add("activity", kind, { source: from, label }),
+      ),
     );
-    this.#replaying = true;
-    on("terminal:data", (event) => this.#output(String(event["data"])));
-    this.#replaying = false;
+    let replaying = true;
+    this.#unsubscribers.push(
+      source.on("terminal:data", ({ data }) => this.#output(terminal, data, replaying)),
+    );
+    replaying = false;
   }
 
-  /** Marks a scripted step, such as sending a prompt or pressing Escape, with content-free detail. */
+  /** Marks a scripted step, such as sending a prompt; its detail must be content-free. */
   step(name: string, detail?: Readonly<Record<string, string | number | boolean>>): void {
     this.#add("step", name, detail);
   }
@@ -119,40 +126,41 @@ export class SignalRecording {
   }
 
   #now(): number {
-    return Math.round((performance.now() - this.#start) / 10) * 10;
+    return round(performance.now() - this.#start);
   }
 
-  #add(source: SurveySource, name: string, detail?: unknown, t = this.#now()): void {
-    this.#entries.push(detail === undefined ? { t, source, name } : { t, source, name, detail });
-  }
-
-  #hook(event: Fields): void {
-    const path = event["transcript_path"];
-    if (typeof path === "string") this.#tail.follow(path);
-    this.#add("hook", String(event["hook_event_name"]), event);
+  #add(source: SurveySource, name: string, detail?: unknown, atMs = this.#now()): void {
+    this.#entries.push(
+      detail === undefined ? { atMs, source, name } : { atMs, source, name, detail },
+    );
   }
 
   #log(record: unknown): void {
-    const stamp = (record as { timestamp?: unknown } | null)?.timestamp;
+    const fields = typeof record === "object" && record !== null ? record : undefined;
+    const stamp = (fields as { timestamp?: unknown } | undefined)?.timestamp;
     const written = typeof stamp === "string" ? Date.parse(stamp) : Number.NaN;
-    const t = Number.isNaN(written)
-      ? this.#now()
-      : Math.round((written - this.#wallStart) / 10) * 10;
     const name = recordName(record);
     const kept =
-      contextRecord.test(name) && typeof record === "object" && record !== null
-        ? Object.fromEntries(Object.keys(record).map((key) => [key, null]))
+      contextRecord.test(name) && fields !== undefined
+        ? Object.fromEntries(
+            Object.keys(fields).map((key) => [key, key === "timestamp" ? stamp : null]),
+          )
         : record;
-    this.#add("log", name, kept, t);
+    if (!Number.isNaN(written)) {
+      this.#add("log", name, kept, round(written - this.#wallStart));
+      return;
+    }
+    const atMs = this.#now();
+    this.#entries.push({ atMs, source: "log", name, detail: kept, timedAtRead: true });
   }
 
-  #output(data: string): void {
+  #output(terminal: TerminalSignalParser, data: string, replaying: boolean): void {
     const now = this.#now();
-    if (!this.#replaying && this.#lastOutput !== undefined && now - this.#lastOutput >= quietMs)
+    if (!replaying && this.#lastOutput !== undefined && now - this.#lastOutput >= quietMs)
       this.#add("terminal", "quiet", { ms: now - this.#lastOutput }, this.#lastOutput);
     this.#lastOutput = now;
-    for (const signal of this.#terminal.push(data)) {
-      const detail = this.#replaying ? { ...signal.detail, replayed: true } : signal.detail;
+    for (const signal of terminal.push(data)) {
+      const detail = replaying ? { ...signal.detail, replayed: true } : signal.detail;
       this.#add("terminal", signal.name, detail, now);
     }
   }

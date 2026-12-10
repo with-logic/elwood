@@ -1,7 +1,9 @@
 /**
  * Tails a CLI session log (JSONL) for the signal survey (C-E2E-56, PRD §12): the files its hooks
- * name are read from where the last poll stopped, every 200 ms and once more at the end, and each
- * complete line is handed on parsed. A line that does not parse is reported as such, not dropped.
+ * name are read from their first line, then from where the last poll stopped, every 200 ms and
+ * once more at the end, and each complete line is handed on parsed. A line that does not parse,
+ * or a last line still unfinished at the end, is reported as such, not dropped. A file not
+ * written yet is read at the next poll; any other error reading it is thrown.
  */
 
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
@@ -26,11 +28,16 @@ export class TranscriptTail {
     this.#pollAll();
   }
 
-  /** Reads what is left once more, then stops. */
+  /** Reads what is left once more, reports any unfinished last line, then stops. */
   stop(): void {
     clearInterval(this.#timer);
     this.#timer = undefined;
     this.#pollAll();
+    for (const followed of this.#files.values()) {
+      if (followed.partial.trim() === "") continue;
+      this.#onRecord({ type: "<unfinished-line>", length: followed.partial.length });
+      followed.partial = "";
+    }
   }
 
   #pollAll(): void {
@@ -41,8 +48,9 @@ export class TranscriptTail {
     let fd: number;
     try {
       fd = openSync(path, "r");
-    } catch {
-      return; // Not written yet: the next poll reads it.
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return; // The next poll reads it.
+      throw error;
     }
     try {
       const size = fstatSync(fd).size;

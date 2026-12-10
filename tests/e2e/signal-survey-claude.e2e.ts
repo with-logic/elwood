@@ -1,22 +1,35 @@
 /**
  * The Claude half of the signal survey (C-E2E-56, PRD §12): each scenario in
  * `survey/claude-scenarios.ts` runs on the Claude on `PATH` with Code Mode off and with it on, and
- * its hooks, transcript records, terminal events and statuses are recorded. Record-only: a scenario passes once it recorded at least one hook, at least one
- * transcript record, and no content (`survey/content-free.ts`). With `ELWOOD_SURVEY_DIR` set, each
- * recording is written there (see `survey/output.ts`).
+ * its hooks, transcript records, terminal events and statuses are recorded. Record-only: a
+ * scenario passes once its steps could be driven and it recorded at least one hook, at least one
+ * transcript record, and no content (`survey/content-free.ts`). Code Mode is set through zsh
+ * startup files, so the survey needs zsh as the login shell. With `ELWOOD_SURVEY_FIXTURES_DIR`
+ * set, each recording is written there (see `survey/output.ts`). `ELWOOD_SURVEY_CLAUDE_VERSION`
+ * pins an installed native release instead of the Claude on `PATH`; a pinned Claude runs with
+ * its updater off (`pinned/claude.ts`).
  */
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { notZsh } from "./exporting-zdotdir.ts";
 import { skipIf, skipReason, skipTurns } from "./helpers.ts";
-import { installedClaudeVersion } from "./pinned/claude.ts";
+import { claudeInstalled, installedClaudeVersion, pinInstalledClaude } from "./pinned/claude.ts";
 import { claudeScenarios } from "./survey/claude-scenarios.ts";
 import { surveyClaude } from "./survey/claude-survey.ts";
-import { contentLeaks } from "./survey/content-free.ts";
+import { recordingReport } from "./survey/run.ts";
 
-const skip = skipIf(skipReason("claude"), skipTurns);
+const pinned = process.env["ELWOOD_SURVEY_CLAUDE_VERSION"];
+const unavailable = skipIf(
+  skipReason("claude"),
+  skipTurns,
+  notZsh,
+  pinned !== undefined && !claudeInstalled(pinned) && `requires the installed Claude ${pinned}`,
+);
 const version =
-  (await installedClaudeVersion(skip === false ? undefined : String(skip))) ?? "unknown";
+  pinned ?? (await installedClaudeVersion(unavailable === false ? undefined : unavailable));
+const skip =
+  unavailable || (version === null && "the installed Claude's version could not be read");
 
 for (const scenario of claudeScenarios) {
   for (const mode of ["off", "on"] as const) {
@@ -24,16 +37,12 @@ for (const scenario of claudeScenarios) {
       skip,
       timeout: 360_000,
     }, async (t) => {
+      if (version === null) throw new Error("The installed Claude's version could not be read.");
+      if (pinned !== undefined) t.after(pinInstalledClaude(pinned));
       const entries = await surveyClaude(version, scenario, mode);
-      const sources = new Set(entries.map((entry) => entry.source));
-      assert.ok(sources.has("hook"), `${scenario.name} recorded no hook`);
-      assert.ok(sources.has("log"), `${scenario.name} recorded no transcript record`);
-      const leaks = contentLeaks(entries);
-      assert.equal(leaks.length, 0, `${scenario.name} recorded content at ${leaks.join("; ")}`);
-      const timeouts = entries.filter((entry) => entry.name === "timed out").length;
-      t.diagnostic(
-        `${scenario.name} (${mode}): ${entries.length} entries, ${timeouts} soft timeouts`,
-      );
+      const report = recordingReport(entries, `${scenario.name}, Code Mode ${mode}`, "transcript");
+      t.diagnostic(report.diagnostic);
+      assert.deepEqual(report.problems, []);
     });
   }
 }

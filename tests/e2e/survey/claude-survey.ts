@@ -1,15 +1,12 @@
 /**
  * Runs one signal-survey scenario on a real Claude (C-E2E-56, PRD §12): a scratch project, one
- * session started (and resumed, if the scenario asks) with a recorder attached, the scenario's
- * steps, then the recording written and the session torn down. Code Mode is set explicitly in
- * the launch shell, after the user's own startup files, so a user's setting cannot change what a
- * scenario records. Every scenario runs with it off and with it on, since Elwood supports Claude
- * either way, and each recording is named for its mode.
+ * session started (and resumed, if the scenario asks) at the survey's size with a recorder
+ * attached, the scenario's steps, then the recording saved (`run.ts`) and the session torn down.
+ * Code Mode is set explicitly in the launch shell, after the user's own startup files, so a
+ * user's setting cannot change what a scenario records. Every scenario runs with it off and with
+ * it on, since Elwood supports Claude either way, and each recording is named for its mode.
  */
 
-import { realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename } from "node:path";
 import {
   type ClaudeSessionApi,
   resumeClaude,
@@ -18,20 +15,15 @@ import {
 } from "../../../src/index.ts";
 import { useExportingZdotdir } from "../exporting-zdotdir.ts";
 import { cleanup, type E2eProject, makeProject } from "../helpers.ts";
-import {
-  type SurveyTarget,
-  saveBlockedScreens,
-  saveScreen,
-  writeRawSurvey,
-  writeSurvey,
-} from "./output.ts";
+import { type SurveyTarget, saveBlockedScreens } from "./output.ts";
 import { SignalRecording, type SurveyEntry } from "./recorder.ts";
+import { recordScenario, redactor, surveySize } from "./run.ts";
 
 export type ClaudeScenarioContext = {
   readonly session: ClaudeSessionApi;
   readonly recording: SignalRecording;
   readonly project: E2eProject;
-  /** Tears the session down and resumes it, recording both. */
+  /** Stops the session, keeping its record, and resumes it; both are recorded. */
   resume(): Promise<ClaudeSessionApi>;
 };
 
@@ -44,17 +36,6 @@ export type ClaudeScenario = {
   run(context: ClaudeScenarioContext): Promise<void>;
 };
 
-/** Replaces the scratch paths a title may carry with placeholders. */
-function redactor(project: E2eProject): (text: string) => string {
-  const pairs: [string, string][] = [
-    [realpathSync(project.cwd), "<project>"],
-    [project.cwd, "<project>"],
-    [homedir(), "<home>"],
-    [basename(project.cwd), "<project>"],
-  ];
-  return (text) => pairs.reduce((out, [path, mark]) => out.split(path).join(mark), text);
-}
-
 /** Runs a scenario against the Claude on `PATH` under one Code Mode and returns its entries. */
 export async function surveyClaude(
   version: string,
@@ -62,15 +43,16 @@ export async function surveyClaude(
   mode: CodeMode,
 ): Promise<readonly SurveyEntry[]> {
   const project = makeProject("claude");
-  const codeMode = mode === "on" ? "1" : "0";
+  const codeModeEnvValue = mode === "on" ? "1" : "0";
+  const env = { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: codeModeEnvValue };
   const target: SurveyTarget = {
     agent: "claude",
     version,
-    scenario: `${scenario.name}.code-mode-${mode}`,
+    fileStem: `${scenario.name}.code-mode-${mode}`,
   };
   const restoreZdotdir = useExportingZdotdir(
     project.cwd,
-    `export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=${codeMode}`,
+    `export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=${codeModeEnvValue}`,
   );
   const recording = new SignalRecording(redactor(project));
   const options: StartClaudeOptions = {
@@ -80,49 +62,52 @@ export async function surveyClaude(
     // The cheapest model: the signals do not depend on it, and the survey runs on a shared quota.
     model: "haiku",
     autotrust: true,
-    env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: codeMode },
-    initialSize: { cols: 100, rows: 40 },
+    env,
+    initialSize: surveySize,
     ...scenario.start,
   };
   let current: ClaudeSessionApi | undefined;
-  let entries: readonly SurveyEntry[] = [];
+  const track = (session: ClaudeSessionApi) => {
+    current = session;
+    recording.attach(session);
+    saveBlockedScreens(session, target);
+    return session;
+  };
+  const resume = async (from: ClaudeSessionApi) => {
+    recording.step("stop");
+    await from.stop();
+    current = undefined;
+    recording.step("resume");
+    return track(
+      await resumeClaude({
+        elwoodSessionId: from.elwoodSessionId,
+        cwd: project.cwd,
+        stateDir: project.stateDir,
+        initialSize: surveySize,
+        env,
+      }),
+    );
+  };
   try {
-    recording.step("start", { codeMode: mode === "on" });
-    current = await startClaude(options);
-    recording.attach(current);
-    saveBlockedScreens(current, target);
-    const first = current;
-    await scenario.run({
-      get session() {
-        return current ?? first;
-      },
+    return await recordScenario(
       recording,
-      project,
-      resume: async () => {
-        // `stop()` keeps the session record a resume reads; `teardown()` would remove it.
-        recording.step("stop");
-        await first.stop();
-        current = undefined;
-        recording.step("resume");
-        current = await resumeClaude({
-          elwoodSessionId: first.elwoodSessionId,
-          cwd: project.cwd,
-          stateDir: project.stateDir,
-          env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: codeMode },
+      target,
+      () => current,
+      async () => {
+        recording.step("start", { codeMode: mode === "on" });
+        const first = track(await startClaude(options));
+        await scenario.run({
+          get session() {
+            return current ?? first;
+          },
+          recording,
+          project,
+          resume: () => resume(current ?? first),
         });
-        recording.attach(current);
-        saveBlockedScreens(current, target);
-        return current;
       },
-    });
+    );
   } finally {
-    if (current !== undefined && recording.seen("step", "timed out"))
-      saveScreen(current, target, "timed-out");
-    entries = recording.finish();
-    writeSurvey(target, entries);
-    writeRawSurvey(target, recording.raw());
     await cleanup(current);
     restoreZdotdir();
   }
-  return entries;
 }

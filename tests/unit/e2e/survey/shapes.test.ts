@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { Ordinals, recordDetail, recordName, shapeOf } from "../e2e/survey/shapes.ts";
+import { Ordinals, recordDetail, recordName, shapeOf } from "../../../e2e/survey/shapes.ts";
 
 describe("C-E2E-56 survey shapes", () => {
   test("keeps identifiers, numbers and booleans and hides free text and paths", () => {
@@ -76,10 +76,45 @@ describe("C-E2E-56 survey shapes", () => {
     );
     expect(shape).toEqual({
       detachedToolUseIds: ["id#1"],
-      rate_limits: { plan_type: "<text:6>" },
+      rate_limits: { plan_type: "<account>" },
       requestRef: "id#2",
       revision: "id#3",
       wireToolInputs: { "id#1": { command: "<text:2>" } },
+    });
+  });
+
+  test("keeps an account block's keys and hides every value in it, numbers and flags too", () => {
+    const shape = shapeOf(
+      {
+        payload: {
+          type: "token_count",
+          rate_limits: { primary: { used_percent: 12.5, window_minutes: 300 }, secondary: null },
+          credits: { has_credits: true, balance: "5" },
+          plan_type: "pro",
+          service_tier: "default",
+          cyber_access_program: "eligible",
+          userType: "external",
+          inference_geo: "global",
+          total_tokens: 40,
+        },
+      },
+      new Ordinals(),
+    );
+    expect(shape).toEqual({
+      payload: {
+        credits: { balance: "<account>", has_credits: "<account>" },
+        cyber_access_program: "<account>",
+        inference_geo: "<account>",
+        plan_type: "<account>",
+        rate_limits: {
+          primary: { used_percent: "<account>", window_minutes: "<account>" },
+          secondary: null,
+        },
+        service_tier: "<account>",
+        total_tokens: 40,
+        type: "token_count",
+        userType: "<account>",
+      },
     });
   });
 

@@ -7,7 +7,10 @@
  * counts, flags) stay. Ids, by key or by shape (a UUID, a tool call id), become `id#N`, numbered
  * in the order first seen, so a fixture can show that a Stop names a turn no hook started. A key
  * that is an id becomes `id#N`; a key that is not an identifier, or any key of an object keyed by
- * content such as answers keyed by their question, becomes `<key:N>`.
+ * content such as answers keyed by their question, becomes `<key:N>`. Paths and working folders
+ * are numbered like ids, so a fixture shows which records name the same file without naming it.
+ * What describes the account (its quota, credits, plan, service tier, access programs, user type
+ * and inference region) keeps its keys, but every value in it becomes `<account>`.
  */
 
 /** Numbers each distinct id value in the order first seen, across every source of a recording. */
@@ -23,8 +26,15 @@ export class Ordinals {
   }
 }
 
-const idKey = /(^|_)(id|uuid)$|Id$|Uuid$|_path$|Path$|^cwd$|^path$/;
+/** Keys whose value is numbered, not kept: ids and the paths a record names. */
+const ordinalKey = /(^|_)(id|uuid)$|Id$|Uuid$|_path$|Path$|^cwd$|^path$/;
 export const identifierLike = /^[A-Za-z][\w.:-]{0,59}$/;
+/** The placeholders the scrubber writes: an ordinal, a `<kind:N>` length, a `<+N>` item count. */
+export const placeholder = /^(?:id#\d+|<[a-z-]+(?::\d+)?>|<\+\d+>)$/;
+/** Keys that describe the account: each value under them is hidden, whatever its type. */
+export const accountKey =
+  /^(rate_limits|credits|plan_type|service_tier|cyber_access_program|userType|inference_geo)$/;
+export const accountValue = "<account>";
 /** Values that are ids whatever their key: a UUID anywhere in them, or a tool or call id. */
 export const idValue =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|^(toolu|call)_\w+$/i;
@@ -51,16 +61,17 @@ export const contentKeyed = /^answers$/;
 const maxDepth = 5;
 const maxItems = 8;
 
-/** Where a value sits: its key, its depth, whether it is in a tool payload. */
+/** Where a value sits: its key, its depth, whether it is in a tool payload or an account block. */
 interface Place {
   readonly key: string;
   readonly depth: number;
   readonly payload: boolean;
+  readonly account: boolean;
 }
 
 /** A string kept only as an identifier under a kept key, outside a payload; ids become ordinals. */
 function stringShape(value: string, ids: Ordinals, { key, payload }: Place): string {
-  if (idKey.test(key) || idValue.test(value)) return ids.of(value);
+  if (ordinalKey.test(key) || idValue.test(value)) return ids.of(value);
   const kept = payload ? kindKey.test(key) : keptValueKey.test(key);
   return kept && identifierLike.test(value) ? value : `<text:${value.length}>`;
 }
@@ -69,8 +80,10 @@ function stringShape(value: string, ids: Ordinals, { key, payload }: Place): str
 export function shapeOf(
   value: unknown,
   ids: Ordinals,
-  place: Place = { key: "", depth: 0, payload: false },
+  at: Place = { key: "", depth: 0, payload: false, account: false },
 ): unknown {
+  const place = { ...at, account: at.account || accountKey.test(at.key) };
+  if (place.account && value !== null && typeof value !== "object") return accountValue;
   if (typeof value === "string") return stringShape(value, ids, place);
   if (typeof value !== "object" || value === null) return value;
   if (place.depth >= maxDepth) return Array.isArray(value) ? `<array:${value.length}>` : "<object>";
@@ -94,6 +107,7 @@ export function shapeOf(
           key: field,
           depth,
           payload: place.payload || payloadKey.test(field),
+          account: place.account,
         }),
       ]),
   );

@@ -1,57 +1,84 @@
 /**
- * Where the signal survey (C-E2E-56, PRD §12) writes its recordings: one JSONL file per scenario
- * under `<ELWOOD_SURVEY_DIR>/<agent>-<version>/signals/`. Pointing `ELWOOD_SURVEY_DIR` at
- * `tests/fixtures` refreshes the committed fixtures; unset, the survey records and checks but
- * writes nothing, so an ordinary e2e run leaves the tree clean. With `ELWOOD_SURVEY_SCREENS`
- * set, the screen at each `blocked` status and after a soft timeout is saved there too, for a
- * person to name the prompt; screens can hold account details, so they never go into fixtures.
- * With `ELWOOD_SURVEY_RAW` set, each raw recording is saved as `<dir>/<agent>-<version>/
- * <scenario>.jsonl` (owner-only), so `rescrub.ts` can rebuild the fixtures without a CLI run. Raw
- * recordings hold prompts, replies and paths: keep that directory outside the repository.
+ * Where the signal survey (C-E2E-56, PRD §12) writes, each under a directory variable that is
+ * unset by default, so an ordinary e2e run records and checks but writes nothing:
+ * - `ELWOOD_SURVEY_FIXTURES_DIR`: the content-free fixtures, one JSONL file per scenario under
+ *   `<dir>/<agent>-<version>/signals/`. Pointing it at `tests/fixtures` refreshes the committed
+ *   ones. A fixture is written only when the scenario's steps finished and the content check
+ *   passes; `writeFixture` is the one writer, also used by `rescrub.ts`.
+ * - `ELWOOD_SURVEY_RAW_DIR`: each raw recording as `<dir>/<agent>-<version>/<scenario>.jsonl`, so
+ *   `rescrub.ts` can rebuild the fixtures without a CLI run. Raw recordings hold prompts, replies
+ *   and paths (context records and activities are reduced before this, see `recorder.ts`).
+ * - `ELWOOD_SURVEY_SCREENS_DIR`: the screen at each `blocked` status, after a soft timeout and on
+ *   a failure, for a person to name the prompt. Screens can hold account details.
+ * Raw recordings and screens are written owner-only, and a root inside the repository is refused.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { ElwoodAgentSession } from "../../../src/index.ts";
+import { contentLeaks } from "./content-free.ts";
 import type { SurveyEntry } from "./recorder.ts";
 
 export type SurveyTarget = {
   readonly agent: "claude" | "codex";
   readonly version: string;
-  readonly scenario: string;
+  /** The recording's file name without `.jsonl`: the scenario, and for Claude its Code Mode. */
+  readonly fileStem: string;
 };
 
-/** Writes a scenario's entries and returns the file, or undefined when no directory is set. */
-export function writeSurvey(
+const repositoryRoot = resolve(import.meta.dirname, "../../..");
+
+/** One JSON value per line. */
+export function jsonl(entries: readonly unknown[]): string {
+  return `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`;
+}
+
+/** Writes a fixture under `root` unless it fails the content check; returns where each leak sits. */
+export function writeFixture(
+  root: string,
   target: SurveyTarget,
   entries: readonly SurveyEntry[],
-): string | undefined {
-  const root = process.env["ELWOOD_SURVEY_DIR"];
-  if (root === undefined || root === "") return undefined;
+): string[] {
+  const leaks = contentLeaks(entries);
+  if (leaks.length > 0) return leaks;
   const dir = join(resolve(root), `${target.agent}-${target.version}`, "signals");
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${target.scenario}.jsonl`);
-  writeFileSync(file, `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`);
-  return file;
+  writeFileSync(join(dir, `${target.fileStem}.jsonl`), jsonl(entries));
+  return [];
 }
 
-/** Saves a raw recording (see the file comment) when `ELWOOD_SURVEY_RAW` is set. */
-export function writeRawSurvey(target: SurveyTarget, raw: readonly SurveyEntry[]): void {
-  const root = process.env["ELWOOD_SURVEY_RAW"];
-  if (root === undefined || root === "") return;
+/** Writes the fixture when `ELWOOD_SURVEY_FIXTURES_DIR` is set; a leaking one is not written. */
+export function writeSurvey(target: SurveyTarget, entries: readonly SurveyEntry[]): void {
+  const root = process.env["ELWOOD_SURVEY_FIXTURES_DIR"];
+  if (root !== undefined && root !== "") writeFixture(root, target, entries);
+}
+
+/** The private directory for `target` under the root `variable` names, if it is set. */
+function privateDir(variable: string, target: SurveyTarget): string | undefined {
+  const root = process.env[variable];
+  if (root === undefined || root === "") return undefined;
+  const fromRepository = relative(repositoryRoot, resolve(root));
+  const outside = fromRepository === ".." || fromRepository.startsWith(`..${sep}`);
+  if (!(outside || isAbsolute(fromRepository)))
+    throw new Error(`${variable} must be outside the repository: it holds session content.`);
   const dir = join(resolve(root), `${target.agent}-${target.version}`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const body = raw.map((entry) => JSON.stringify(entry)).join("\n");
-  writeFileSync(join(dir, `${target.scenario}.jsonl`), `${body}\n`, { mode: 0o600 });
+  return dir;
 }
 
-/** Saves the session's screen as `<scenario>.<label>.txt`, when `ELWOOD_SURVEY_SCREENS` is set. */
+/** Saves a raw recording (see the file comment) when `ELWOOD_SURVEY_RAW_DIR` is set. */
+export function writeRawSurvey(target: SurveyTarget, raw: readonly SurveyEntry[]): void {
+  const dir = privateDir("ELWOOD_SURVEY_RAW_DIR", target);
+  if (dir !== undefined)
+    writeFileSync(join(dir, `${target.fileStem}.jsonl`), jsonl(raw), { mode: 0o600 });
+}
+
+/** Saves the screen as `<scenario>.<label>.txt` when `ELWOOD_SURVEY_SCREENS_DIR` is set. */
 export function saveScreen(session: ElwoodAgentSession, target: SurveyTarget, label: string): void {
-  const root = process.env["ELWOOD_SURVEY_SCREENS"];
-  if (root === undefined || root === "") return;
-  const dir = join(resolve(root), `${target.agent}-${target.version}`);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${target.scenario}.${label}.txt`), session.terminal.snapshot().text);
+  const dir = privateDir("ELWOOD_SURVEY_SCREENS_DIR", target);
+  if (dir === undefined) return;
+  const file = join(dir, `${target.fileStem}.${label}.txt`);
+  writeFileSync(file, session.terminal.snapshot().text, { mode: 0o600 });
 }
 
 /** Saves the screen each time `session` reports `blocked` (see `saveScreen`). */

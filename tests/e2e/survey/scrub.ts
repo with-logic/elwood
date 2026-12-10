@@ -1,9 +1,10 @@
 /**
  * Turns a raw signal-survey recording into its content-free fixture (C-E2E-56, PRD §12). The
- * recorder keeps what it saw as it was; this is the only place content is removed, so a scrubber
- * fix is a re-run over saved raw recordings, not another pass against the real CLIs. Ids are
- * numbered in the order they were recorded, so a fixture can show that a Stop names a turn no hook
- * started. A title change that reads the same once scrubbed is dropped.
+ * recorder keeps what it saw as it was, except for context records and activities, which it
+ * reduces before anything is saved (see `recorder.ts`); everything else is removed here, so a
+ * scrubber fix is a re-run over saved raw recordings, not another pass against the real CLIs.
+ * Ids are numbered in the order they were recorded, so a fixture can show that a Stop names a
+ * turn no hook started. A title change that reads the same once scrubbed is dropped.
  */
 
 import type { SurveyEntry } from "./recorder.ts";
@@ -33,14 +34,15 @@ function scrubDetail(entry: SurveyEntry, ids: Ordinals): unknown {
 export function scrub(raw: readonly SurveyEntry[]): SurveyEntry[] {
   const ids = new Ordinals();
   const entries = raw.map((entry): SurveyEntry => {
-    const { t, source, name } = entry;
+    const { atMs, source, name } = entry;
+    const timing = entry.timedAtRead === true ? { timedAtRead: true as const } : {};
     return entry.detail === undefined
-      ? { t, source, name }
-      : { t, source, name, detail: scrubDetail(entry, ids) };
+      ? { atMs, source, name, ...timing }
+      : { atMs, source, name, detail: scrubDetail(entry, ids), ...timing };
   });
   let lastTitle = "";
   return entries
-    .sort((a, b) => a.t - b.t)
+    .sort((a, b) => a.atMs - b.atMs)
     .filter((entry) => {
       if (entry.source !== "terminal" || entry.name !== "title") return true;
       const { replayed: _replayed, ...title } = entry.detail as Fields;

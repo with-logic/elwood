@@ -4,12 +4,12 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { contentLeaks } from "../e2e/survey/content-free.ts";
-import type { SurveyEntry } from "../e2e/survey/recorder.ts";
+import { contentLeaks } from "../../../e2e/survey/content-free.ts";
+import type { SurveyEntry } from "../../../e2e/survey/recorder.ts";
 
 /** A hook entry with the given detail. */
 function hook(detail: unknown): SurveyEntry {
-  return { t: 0, source: "hook", name: "PostToolUse", detail };
+  return { atMs: 0, source: "hook", name: "PostToolUse", detail };
 }
 
 describe("C-E2E-56 survey content check", () => {
@@ -17,8 +17,8 @@ describe("C-E2E-56 survey content check", () => {
     const entries: SurveyEntry[] = [
       hook({ tool_name: "Bash", session_id: "id#1", tool_input: { command: "<text:2>" } }),
       hook({ tool_response: { answers: { "<key:0>": "<text:5>" }, type: "result" } }),
-      { t: 0, source: "terminal", name: "title", detail: { text: "<glyph> | Claude Code" } },
-      { t: 0, source: "step", name: "said", detail: { prompt: "Reply with OK" } },
+      { atMs: 0, source: "terminal", name: "title", detail: { text: "<glyph> | Claude Code" } },
+      { atMs: 0, source: "step", name: "said", detail: { prompt: "Reply with OK" } },
     ];
     expect(contentLeaks(entries)).toEqual([]);
   });
@@ -26,7 +26,7 @@ describe("C-E2E-56 survey content check", () => {
   test("names free text, connector tools and title text by place and length", () => {
     const entries: SurveyEntry[] = [
       hook({ prompt: "hello there", tool_name: "mcp__x" }),
-      { t: 0, source: "terminal", name: "title", detail: { text: "my project" } },
+      { atMs: 0, source: "terminal", name: "title", detail: { text: "my project" } },
     ];
     expect(contentLeaks(entries)).toEqual([
       "hook:PostToolUse:prompt (11 chars)",
@@ -51,6 +51,19 @@ describe("C-E2E-56 survey content check", () => {
       "hook:PostToolUse:plan_type (6 chars)",
       "hook:PostToolUse:<key of wireToolInputs> (11 chars)",
       "hook:PostToolUse:command (2 chars)",
+    ]);
+  });
+
+  test("names any value in an account block that is not the account placeholder", () => {
+    const entries: SurveyEntry[] = [
+      hook({ rate_limits: { primary: { used_percent: "<account>" } }, plan_type: "<account>" }),
+      hook({ rate_limits: { primary: { used_percent: 12 } }, credits: { has_credits: false } }),
+      hook({ plan_type: "<text:3>", credits: null }),
+    ];
+    expect(contentLeaks(entries)).toEqual([
+      "hook:PostToolUse:used_percent (2 chars)",
+      "hook:PostToolUse:has_credits (5 chars)",
+      "hook:PostToolUse:plan_type (8 chars)",
     ]);
   });
 
