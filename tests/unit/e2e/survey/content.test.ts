@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import { contentLeaks } from "../../../e2e/survey/content-free.ts";
-import type { SurveyEntry } from "../../../e2e/survey/recorder.ts";
+import type { SurveyEntry } from "../../../e2e/survey/entry.ts";
 
 /** A hook entry with the given detail. */
 function hook(detail: unknown): SurveyEntry {
@@ -17,10 +17,38 @@ describe("C-E2E-56 survey content check", () => {
     const entries: SurveyEntry[] = [
       hook({ tool_name: "Bash", session_id: "id#1", tool_input: { command: "<text:2>" } }),
       hook({ tool_response: { answers: { "<key:0>": "<text:5>" }, type: "result" } }),
-      { atMs: 0, source: "terminal", name: "title", detail: { text: "<glyph> | Claude Code" } },
-      { atMs: 0, source: "step", name: "said", detail: { prompt: "Reply with OK" } },
+      { atMs: 0, source: "terminal", name: "title", detail: { text: "<project> | Claude Code" } },
+      { atMs: 0, source: "log", name: "event_msg/<text:7>", detail: { type: "event_msg" } },
+      { atMs: 0, source: "step", name: "timed out", detail: { waitingFor: "hook:Stop", ms: 5 } },
+      { atMs: 0, source: "step", name: "start", detail: { codeMode: true } },
     ];
     expect(contentLeaks(entries)).toEqual([]);
+  });
+
+  test("names an unlisted step, a step detail that is not an identifier, and a bad name", () => {
+    const entries = [
+      { atMs: 0, source: "step", name: "said", detail: { prompt: "Reply with OK" } },
+      { atMs: 0, source: "step", name: "start", detail: { "two words": 1, nested: { a: 1 } } },
+      { atMs: 0, source: "step", name: "start", detail: "loose" },
+      { atMs: 0, source: "hook", name: "my secret" },
+      { atMs: 0, source: "log", name: "event_msg/mcp__gmail" },
+      { atMs: 0, source: "elsewhere", name: "x" },
+    ] as unknown as SurveyEntry[];
+    expect(contentLeaks(entries)).toEqual([
+      "<entry>:<name> (4 chars)",
+      "<entry>:<name>:prompt (13 chars)",
+      "step:start:<key> (9 chars)",
+      "step:start:nested (7 chars)",
+      "step:start:<detail> (5 chars)",
+      "<entry>:<name> (9 chars)",
+      "<entry>:<name> (20 chars)",
+      "<entry>:<name> (1 chars)",
+    ]);
+  });
+
+  test("names a title part that is not one of the redactor's placeholders or a CLI marker", () => {
+    const title = { atMs: 0, source: "terminal", name: "title", detail: { text: "<secret>" } };
+    expect(contentLeaks([title as SurveyEntry])).toEqual(["terminal:title:text (8 chars)"]);
   });
 
   test("names free text, connector tools and title text by place and length", () => {
@@ -59,11 +87,13 @@ describe("C-E2E-56 survey content check", () => {
       hook({ rate_limits: { primary: { used_percent: "<account>" } }, plan_type: "<account>" }),
       hook({ rate_limits: { primary: { used_percent: 12 } }, credits: { has_credits: false } }),
       hook({ plan_type: "<text:3>", credits: null }),
+      hook({ rate_limits: { secondary: "<account>" }, credits: "<account>" }),
     ];
     expect(contentLeaks(entries)).toEqual([
       "hook:PostToolUse:used_percent (2 chars)",
       "hook:PostToolUse:has_credits (5 chars)",
       "hook:PostToolUse:plan_type (8 chars)",
+      "hook:PostToolUse:credits (4 chars)",
     ]);
   });
 

@@ -5,15 +5,32 @@
  * paste turned on, not every repaint. An escape sequence split across chunks is carried over. A
  * title is recorded raw (its glyph class and its text with scratch paths redacted); `titleText`
  * makes it content-free when the recording is scrubbed, keeping only its ` | `-separated parts that
- * are placeholders or fixed CLI markers.
+ * are the redactor's path placeholders or fixed CLI markers.
  */
 
-export type TerminalSignal = {
-  readonly name: string;
-  readonly detail: Readonly<Record<string, string | number | boolean>>;
-};
+type ModeName =
+  | "mouse"
+  | "mouse-drag"
+  | "mouse-any"
+  | "focus-reporting"
+  | "mouse-sgr"
+  | "alternate-screen"
+  | "bracketed-paste";
+type TitleGlyph = "braille-spinner" | "star-spinner" | "star" | "none";
 
-const modeNames: Readonly<Record<string, string>> = {
+/** One change, each name with its own detail. */
+export type TerminalSignal =
+  | { readonly name: ModeName; readonly detail: { readonly on: boolean } }
+  | {
+      readonly name: "kitty-keyboard";
+      readonly detail: { readonly flags: number; readonly op: string };
+    }
+  | {
+      readonly name: "title";
+      readonly detail: { readonly glyph: TitleGlyph; readonly title: string };
+    };
+
+const modeNames: Readonly<Record<string, ModeName>> = {
   "1000": "mouse",
   "1002": "mouse-drag",
   "1003": "mouse-any",
@@ -30,8 +47,10 @@ const complete = /^\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u00
 const brailleSpinner = /^[⠀-⣿]/u;
 const starSpinner = /^[✢✶✻✽]/u;
 const maxCarry = 512;
-/** Title parts kept as written: placeholders, Codex's waiting marker, Claude's own name. */
-export const fixedTitlePart = /^(<[a-z-]+>|\[ [!.] \] Action Required|Claude Code)$/;
+/** Title parts kept as written: the redactor's path placeholders (`run.ts`), Codex's waiting
+ * marker, Claude's own name. */
+export const fixedTitlePart =
+  /^(<(project|home|codex-home)>|\[ [!.] \] Action Required|Claude Code)$/;
 
 /** A title's parts, content-free: fixed parts stay, any other part becomes its length. */
 export function titleText(title: string): string {
@@ -44,7 +63,7 @@ export function titleText(title: string): string {
 
 /** A title's leading glyph class and its text with scratch paths redacted, still raw. */
 function titleDetail(title: string, redact: (text: string) => string) {
-  const glyph = brailleSpinner.test(title)
+  const glyph: TitleGlyph = brailleSpinner.test(title)
     ? "braille-spinner"
     : starSpinner.test(title)
       ? "star-spinner"

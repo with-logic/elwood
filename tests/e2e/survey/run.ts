@@ -8,17 +8,23 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { E2eProject } from "../helpers.ts";
-import type { E2eSession } from "../session-events.ts";
 import { contentLeaks } from "./content-free.ts";
-import { type SurveyTarget, saveScreen, writeRawSurvey, writeSurvey } from "./output.ts";
-import type { SignalRecording, SurveyEntry } from "./recorder.ts";
+import type { SurveyEntry, SurveyStep } from "./entry.ts";
+import {
+  type ScreenSource,
+  type SurveyTarget,
+  saveScreen,
+  writeRawSurvey,
+  writeSurvey,
+} from "./output.ts";
+import type { SignalRecording } from "./recorder.ts";
 import { timedOutStep } from "./waits.ts";
 
 /** The terminal size of every surveyed start and resume, so recordings compare across them. */
 export const surveySize = { cols: 100, rows: 40 } as const;
 
 /** The step recorded when a scenario's steps threw. */
-export const failedStep = "failed";
+export const failedStep = "failed" satisfies SurveyStep;
 
 /** Replaces the scratch paths a title may carry, and any `extra` pairs, with placeholders. */
 export function redactor(
@@ -35,32 +41,49 @@ export function redactor(
   return (text) => pairs.reduce((out, [path, mark]) => out.split(path).join(mark), text);
 }
 
+/** Runs `action`, collecting what it throws into `errors`; true when it finished. */
+function collecting(errors: unknown[], action: () => void): boolean {
+  try {
+    action();
+    return true;
+  } catch (error) {
+    errors.push(error);
+    return false;
+  }
+}
+
 /**
  * Runs a scenario's steps, then finishes the recording and saves it while the session still
  * runs: the screen on a failure or a soft timeout, the raw recording always, and the fixture only
- * when the steps finished. A failure is recorded as a step and rethrown. The caller stops the
- * session afterwards.
+ * when nothing failed. A failed step is recorded as a step. The recording is finished even when
+ * saving the screen fails, and every failure is kept: one is rethrown as it was, several as one
+ * `AggregateError`, the steps' own first. The caller stops the session afterwards.
  */
 export async function recordScenario(
   recording: SignalRecording,
   target: SurveyTarget,
-  session: () => E2eSession | undefined,
+  session: () => ScreenSource | undefined,
   steps: () => Promise<void>,
 ): Promise<readonly SurveyEntry[]> {
-  let failure: { readonly error: unknown } | undefined;
+  const errors: unknown[] = [];
   try {
     await steps();
   } catch (error) {
-    failure = { error };
+    errors.push(error);
     recording.step(failedStep);
   }
   const current = session();
-  if (current !== undefined && failure !== undefined) saveScreen(current, target, "failed");
-  else if (current !== undefined && recording.seen("step", timedOutStep))
-    saveScreen(current, target, "timed-out");
-  const entries = recording.finish();
-  writeRawSurvey(target, recording.raw());
-  if (failure !== undefined) throw failure.error;
+  const label = errors.length > 0 ? "failed" : "timed-out";
+  if (current !== undefined && (errors.length > 0 || recording.seen("step", timedOutStep)))
+    collecting(errors, () => saveScreen(current, target, label));
+  let entries: readonly SurveyEntry[] = [];
+  collecting(errors, () => {
+    entries = recording.finish();
+  });
+  collecting(errors, () => writeRawSurvey(target, recording.raw()));
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1)
+    throw new AggregateError(errors, "The survey scenario and saving what it recorded failed.");
   writeSurvey(target, entries);
   return entries;
 }

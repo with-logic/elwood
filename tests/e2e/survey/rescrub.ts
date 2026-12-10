@@ -4,29 +4,19 @@
  * `<raw-dir>/<agent>-<version>/<scenario>.jsonl` becomes
  * `<fixtures>/<agent>-<version>/signals/<scenario>.jsonl` through the survey's one fixture writer
  * (`output.ts`). A recording whose fixture fails the content check is not written; neither is
- * one with a line that is not a survey entry. The run exits non-zero naming each problem by file,
+ * one with a line that is not a raw survey entry (`isRawSurveyEntry`: a listed source, a finite
+ * time, and for a title its glyph and text). The run exits non-zero naming each problem by file,
  * line and place, never by content. Anything under `<raw-dir>` that is not an
  * `<agent>-<version>` directory is skipped.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isRawSurveyEntry, type SurveyEntry } from "./entry.ts";
 import { type SurveyTarget, writeFixture } from "./output.ts";
-import type { SurveyEntry } from "./recorder.ts";
 import { scrub } from "./scrub.ts";
 
 const targetDir = /^(claude|codex)-(\d[\w.+-]*)$/;
-
-/** Whether a parsed line has the fields every survey entry has. */
-export function isSurveyEntry(value: unknown): value is SurveyEntry {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Readonly<Record<string, unknown>>;
-  return (
-    typeof entry["atMs"] === "number" &&
-    typeof entry["source"] === "string" &&
-    typeof entry["name"] === "string"
-  );
-}
 
 /** A raw recording's entries, or the lines that are not entries. */
 function readRaw(file: string): { entries: SurveyEntry[]; bad: number[] } {
@@ -42,7 +32,7 @@ function readRaw(file: string): { entries: SurveyEntry[]; bad: number[] } {
       } catch {
         parsed = undefined;
       }
-      if (isSurveyEntry(parsed)) entries.push(parsed);
+      if (isRawSurveyEntry(parsed)) entries.push(parsed);
       else bad.push(index + 1);
     });
   return { entries, bad };

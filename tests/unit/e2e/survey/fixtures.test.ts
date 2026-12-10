@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { contentLeaks } from "../../../e2e/survey/content-free.ts";
-import { isSurveyEntry } from "../../../e2e/survey/rescrub.ts";
+import { isSurveyEntry } from "../../../e2e/survey/entry.ts";
 
 const fixturesRoot = resolve(import.meta.dirname, "../../../fixtures");
 const files = readdirSync(fixturesRoot, { withFileTypes: true })

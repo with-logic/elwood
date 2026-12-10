@@ -16,6 +16,7 @@ import { codexLaunches, runCodexTest } from "../codex-test-end.ts";
 import type { CodexSandbox, E2eProject } from "../helpers.ts";
 import { makeProject } from "../helpers.ts";
 import { sandboxedCodexHome } from "../scratch.ts";
+import { eventSource } from "../session-events.ts";
 import { type SurveyTarget, saveBlockedScreens } from "./output.ts";
 import { SignalRecording, type SurveyEntry } from "./recorder.ts";
 import { recordScenario, redactor, surveySize } from "./run.ts";
@@ -31,7 +32,8 @@ export type CodexScenarioContext = {
 
 export type CodexScenario = {
   readonly name: string;
-  readonly start?: Partial<Omit<StartCodexOptions, "cwd" | "stateDir">>;
+  /** Start options; the survey owns the folder, state dir and terminal size. */
+  readonly start?: Partial<Omit<StartCodexOptions, "cwd" | "stateDir" | "initialSize">>;
   /** Runs before the launch, for a scenario that shapes the project. */
   readonly prepare?: (project: E2eProject) => void;
   run(context: CodexScenarioContext): Promise<void>;
@@ -47,21 +49,23 @@ export async function surveyCodex(
   const sandbox = sandboxedCodexHome(project, smallModelCodexConfig);
   const launches = codexLaunches();
   const sessions: CodexSessionApi[] = [];
-  const recording = new SignalRecording(redactor(project, [[sandbox.home, "<codex-home>"]]));
+  const recording = new SignalRecording(redactor(project, [[sandbox.home, "<codex-home>"]]), [
+    sandbox.home,
+  ]);
   const options: StartCodexOptions = {
     cwd: project.cwd,
     stateDir: project.stateDir,
     sandbox: "read-only",
     approvalPolicy: "never",
     autotrust: true,
-    initialSize: surveySize,
     ...scenario.start,
+    initialSize: surveySize,
   };
   let current: CodexSessionApi | undefined;
   const track = (session: CodexSessionApi) => {
     current = session;
     sessions.push(session);
-    recording.attach(session);
+    recording.attach(eventSource(session));
     saveBlockedScreens(session, target);
     return session;
   };

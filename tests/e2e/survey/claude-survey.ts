@@ -15,6 +15,7 @@ import {
 } from "../../../src/index.ts";
 import { useExportingZdotdir } from "../exporting-zdotdir.ts";
 import { cleanup, type E2eProject, makeProject } from "../helpers.ts";
+import { eventSource } from "../session-events.ts";
 import { type SurveyTarget, saveBlockedScreens } from "./output.ts";
 import { SignalRecording, type SurveyEntry } from "./recorder.ts";
 import { recordScenario, redactor, surveySize } from "./run.ts";
@@ -32,7 +33,8 @@ export type CodeMode = "off" | "on";
 
 export type ClaudeScenario = {
   readonly name: string;
-  readonly start?: Partial<Omit<StartClaudeOptions, "cwd" | "stateDir">>;
+  /** Start options; the survey owns the folder, state dir, terminal size and Code Mode. */
+  readonly start?: Partial<Omit<StartClaudeOptions, "cwd" | "stateDir" | "initialSize" | "env">>;
   run(context: ClaudeScenarioContext): Promise<void>;
 };
 
@@ -42,6 +44,8 @@ export async function surveyClaude(
   scenario: ClaudeScenario,
   mode: CodeMode,
 ): Promise<readonly SurveyEntry[]> {
+  const configDir = process.env["CLAUDE_CONFIG_DIR"];
+  if (configDir === undefined) throw new Error("claude-home.ts did not set CLAUDE_CONFIG_DIR");
   const project = makeProject("claude");
   const codeModeEnvValue = mode === "on" ? "1" : "0";
   const env = { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: codeModeEnvValue };
@@ -54,7 +58,7 @@ export async function surveyClaude(
     project.cwd,
     `export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=${codeModeEnvValue}`,
   );
-  const recording = new SignalRecording(redactor(project));
+  const recording = new SignalRecording(redactor(project), [configDir]);
   const options: StartClaudeOptions = {
     cwd: project.cwd,
     stateDir: project.stateDir,
@@ -62,14 +66,14 @@ export async function surveyClaude(
     // The cheapest model: the signals do not depend on it, and the survey runs on a shared quota.
     model: "haiku",
     autotrust: true,
+    ...scenario.start,
     env,
     initialSize: surveySize,
-    ...scenario.start,
   };
   let current: ClaudeSessionApi | undefined;
   const track = (session: ClaudeSessionApi) => {
     current = session;
-    recording.attach(session);
+    recording.attach(eventSource(session));
     saveBlockedScreens(session, target);
     return session;
   };

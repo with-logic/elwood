@@ -10,7 +10,9 @@
  * content such as answers keyed by their question, becomes `<key:N>`. Paths and working folders
  * are numbered like ids, so a fixture shows which records name the same file without naming it.
  * What describes the account (its quota, credits, plan, service tier, access programs, user type
- * and inference region) keeps its keys, but every value in it becomes `<account>`.
+ * and inference region) keeps its keys, but every value in it, `null` included, becomes
+ * `<account>`. An entry's name (a hook, status, warning code or record type) is kept only part by
+ * `/`-separated part, each an identifier; any other part becomes `<text:N>`.
  */
 
 /** Numbers each distinct id value in the order first seen, across every source of a recording. */
@@ -38,6 +40,21 @@ export const accountValue = "<account>";
 /** Values that are ids whatever their key: a UUID anywhere in them, or a tool or call id. */
 export const idValue =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|^(toolu|call)_\w+$/i;
+/** An MCP tool name: it names the account's connectors, so it counts as content. */
+const connectorTool = /^mcp__/;
+
+/** Whether a kept word could not carry content: an identifier, not an id or a connector. */
+export function safeWord(value: string): boolean {
+  return identifierLike.test(value) && !idValue.test(value) && !connectorTool.test(value);
+}
+
+/** An entry name with each `/`-separated part that is not a safe word replaced by its length. */
+export function nameShape(name: string): string {
+  return name
+    .split("/")
+    .map((part) => (safeWord(part) || placeholder.test(part) ? part : `<text:${part.length}>`))
+    .join("/");
+}
 /** The structural fields whose identifier-like values are kept; every other string is content. */
 export const keptValueKey = new RegExp(
   `^(${[
@@ -73,7 +90,7 @@ interface Place {
 function stringShape(value: string, ids: Ordinals, { key, payload }: Place): string {
   if (ordinalKey.test(key) || idValue.test(value)) return ids.of(value);
   const kept = payload ? kindKey.test(key) : keptValueKey.test(key);
-  return kept && identifierLike.test(value) ? value : `<text:${value.length}>`;
+  return kept && safeWord(value) ? value : `<text:${value.length}>`;
 }
 
 /** The shape of any JSON value, at most `maxDepth` deep and `maxItems` items per array. */
@@ -83,7 +100,7 @@ export function shapeOf(
   at: Place = { key: "", depth: 0, payload: false, account: false },
 ): unknown {
   const place = { ...at, account: at.account || accountKey.test(at.key) };
-  if (place.account && value !== null && typeof value !== "object") return accountValue;
+  if (place.account && (value === null || typeof value !== "object")) return accountValue;
   if (typeof value === "string") return stringShape(value, ids, place);
   if (typeof value !== "object" || value === null) return value;
   if (place.depth >= maxDepth) return Array.isArray(value) ? `<array:${value.length}>` : "<object>";

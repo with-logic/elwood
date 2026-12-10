@@ -39,8 +39,9 @@ const raw: SurveyEntry[] = [
     detail: { glyph: "none", title: "Add | <project>", replayed: true },
   },
   { atMs: 60, source: "terminal", name: "bracketed-paste", detail: { on: true } },
-  { atMs: 70, source: "step", name: "said", detail: { prompt: "Reply with OK" } },
+  { atMs: 70, source: "step", name: "send prompt", detail: { codeMode: false } },
   { atMs: 80, source: "status", name: "ready" },
+  { atMs: 85, source: "warning", name: "two words" },
   { atMs: 90, source: "log", name: "untimed", detail: { type: "untimed" }, timedAtRead: true },
 ];
 
@@ -67,8 +68,9 @@ describe("C-E2E-56 survey scrubber", () => {
         detail: { glyph: "none", text: "<text:3> | <project>" },
       },
       { atMs: 60, source: "terminal", name: "bracketed-paste", detail: { on: true } },
-      { atMs: 70, source: "step", name: "said", detail: { prompt: "Reply with OK" } },
+      { atMs: 70, source: "step", name: "send prompt", detail: { codeMode: false } },
       { atMs: 80, source: "status", name: "ready" },
+      { atMs: 85, source: "warning", name: "<text:9>" },
       {
         atMs: 90,
         source: "log",
@@ -93,17 +95,29 @@ describe("C-E2E-56 survey re-scrub", () => {
     mkdirSync(rawDir, { recursive: true });
     const lines = (entries: SurveyEntry[]) => entries.map((e) => JSON.stringify(e)).join("\n");
     writeFileSync(join(rawDir, "plain.jsonl"), `${lines(raw)}\n`);
+    // A step is the survey's own words, kept as recorded, so the check is what refuses it.
     const leaky: SurveyEntry = {
       atMs: 0,
-      source: "hook",
-      name: "Stop",
-      detail: { tool_name: "mcp__x" },
+      source: "step",
+      name: "said",
+      detail: { prompt: "hi there" },
     };
     writeFileSync(join(rawDir, "leaky.jsonl"), `${lines([leaky])}\n`);
+    const notEntries = [
+      { atMs: 0, source: "elsewhere", name: "x" },
+      { atMs: 0, source: "terminal", name: "title", detail: null },
+      { atMs: "0", source: "hook", name: "Stop" },
+    ];
+    writeFileSync(
+      join(rawDir, "bad.jsonl"),
+      `${notEntries.map((e) => JSON.stringify(e)).join("\n")}\n`,
+    );
     writeFileSync(join(rawDir, "notes.txt"), "ignored");
     const fixtures = join(root, "fixtures");
     expect(rescrubAll(join(root, "raw"), fixtures)).toEqual([
-      "codex-0.1.0/leaky.jsonl: hook:Stop:tool_name (6 chars)",
+      "codex-0.1.0/bad.jsonl: not a survey entry at line 1, 2, 3",
+      "codex-0.1.0/leaky.jsonl: <entry>:<name> (4 chars)",
+      "codex-0.1.0/leaky.jsonl: <entry>:<name>:prompt (8 chars)",
     ]);
     const written = readFileSync(join(fixtures, "codex-0.1.0", "signals", "plain.jsonl"), "utf8");
     expect(

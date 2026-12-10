@@ -7,15 +7,24 @@
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { isRecord } from "../../../src/core/predicates.ts";
+import { parseGlobalConfig } from "../claude-global-config.ts";
 import { bogusClaudeModel } from "../helpers.ts";
 import type { ClaudeScenario, ClaudeScenarioContext } from "./claude-survey.ts";
-import { answerTrust, escapeKey, escapeToTurnEnd, type TurnEnd, turn } from "./steps.ts";
-import { awaitSignal, settle, timedOutStep, until } from "./waits.ts";
+import {
+  answerTrust,
+  escapeToTurnEnd,
+  recordModelsUsed,
+  sendPrompt,
+  type TurnEnd,
+  turn,
+} from "./steps.ts";
+import { awaitSignal, named, settle, timedOutStep, until } from "./waits.ts";
 
 const turnEnd: TurnEnd = {
   source: "hook",
   name: /^(Stop|StopFailure)$/,
-  label: "a Stop or StopFailure hook",
+  label: "hook:Stop-or-StopFailure",
 };
 
 /** One prompted turn, ended by a Stop or StopFailure hook. */
@@ -26,14 +35,14 @@ const claudeTurn = (context: ClaudeScenarioContext, prompt: string, ms?: number)
 function trustState(cwd: string): Record<string, string | number | boolean> {
   const dir = process.env["CLAUDE_CONFIG_DIR"] ?? "";
   const path = join(dir, ".claude.json");
-  const config = existsSync(path)
-    ? (JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>)
+  const config = existsSync(path) ? parseGlobalConfig(readFileSync(path, "utf8"), path) : {};
+  const projects: Readonly<Record<string, unknown>> = isRecord(config["projects"])
+    ? config["projects"]
     : {};
-  const projects = (config["projects"] ?? {}) as Record<string, Record<string, unknown>>;
   const own = projects[realpathSync(cwd)] ?? projects[cwd];
   return {
     projectEntries: Object.keys(projects).length,
-    trustAccepted: own?.["hasTrustDialogAccepted"] === true,
+    trustAccepted: isRecord(own) && own["hasTrustDialogAccepted"] === true,
     signedIn: config["oauthAccount"] !== undefined,
     credentialsFile: existsSync(join(dir, ".credentials.json")),
   };
@@ -42,11 +51,17 @@ function trustState(cwd: string): Record<string, string | number | boolean> {
 /** Sends `prompt`, waits for the hook that shows it is underway, then presses Escape. */
 async function interrupted(context: ClaudeScenarioContext, prompt: string, signal: string) {
   await context.session.waitForStatus((status) => status === "ready", 60_000);
-  context.recording.step("send prompt");
-  await context.session.sendPrompt(prompt);
-  await awaitSignal(context.recording, "hook", signal, 90_000);
+  await sendPrompt(context, prompt);
+  await awaitSignal(context.recording, named("hook", signal), 90_000);
   await settle(signal === "PreToolUse" ? 2_000 : 3_000);
   await escapeToTurnEnd(context, turnEnd);
+}
+
+/** The model an `assistant` transcript record names. */
+function assistantModel(record: unknown): unknown {
+  if (!isRecord(record) || record["type"] !== "assistant") return undefined;
+  const message = record["message"];
+  return isRecord(message) ? message["model"] : undefined;
 }
 
 export const claudeScenarios: readonly ClaudeScenario[] = [
@@ -68,19 +83,20 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
   },
   {
     name: "ask-user-question",
-    run: async ({ session, recording }) => {
+    run: async (context) => {
+      const { session, recording } = context;
       await session.waitForStatus((status) => status === "ready", 60_000);
-      recording.step("send prompt");
-      await session.sendPrompt(
+      await sendPrompt(
+        context,
         'Use the AskUserQuestion tool exactly once to ask "Which color?" with the options Amber ' +
           "and Blue. Do nothing before it. After the answer, reply with the chosen color only.",
       );
-      await awaitSignal(recording, "hook", "PreToolUse", 90_000);
+      await awaitSignal(recording, named("hook", "PreToolUse"), 90_000);
       await settle(3_000);
       recording.step("answer by keys", { optionIndex: 0, keys: "Enter" });
       await session.sendKeys("\r");
-      await awaitSignal(recording, "hook", "PostToolUse", 30_000);
-      await awaitSignal(recording, "hook", turnEnd.name, 60_000);
+      await awaitSignal(recording, named("hook", "PostToolUse"), 30_000);
+      await awaitSignal(recording, turnEnd, 60_000);
       await settle();
     },
   },
@@ -112,7 +128,7 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
         120_000,
       );
       if (!(await until(() => c.recording.count("hook", "Stop") >= 2, 60_000)))
-        c.recording.step(timedOutStep, { waitingFor: "a second Stop hook", ms: 60_000 });
+        c.recording.step(timedOutStep, { waitingFor: "hook:second-Stop", ms: 60_000 });
       await settle(5_000);
     },
   },
@@ -124,10 +140,12 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
       c.recording.step("type /model with an argument");
       await c.session.sendKeys("/model sonnet\r");
       await settle(5_000);
-      c.recording.step("press Escape");
-      await c.session.sendKeys(escapeKey);
-      await settle(2_000);
+      // After a turn Claude asks before switching, with the cursor on its "Yes, switch" choice.
+      c.recording.step("accept model switch");
+      await c.session.sendKeys("\r");
+      await settle(3_000);
       await claudeTurn(c, "Reply with exactly OK again and nothing else.");
+      recordModelsUsed(c.recording, assistantModel);
     },
   },
   {

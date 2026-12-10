@@ -1,23 +1,29 @@
 /**
  * Scripted steps both CLIs' signal-survey scenarios share (C-E2E-56, PRD §12): one prompted turn,
- * an Escape followed to the turn's end, and a trust answer. Each waits with a soft bound and
- * records a `timed out` step when its signal never comes (`waits.ts`); only a start that cannot
- * be driven at all throws.
+ * an Escape followed to the turn's end, a trust answer, and a count of the models a session's log
+ * names. Each wait has a soft bound and records a `timed out` step when its signal never comes
+ * (`waits.ts`); only a start that cannot be driven at all throws. A prompt is marked twice:
+ * `send prompt` when `sendPrompt` is called and `prompt sent` when it resolves, once Elwood has
+ * written Enter (`pasteSettleDelayMs` after the paste), so a signal can be timed from either.
  */
 
 import type { ElwoodDialogRequest } from "../../../src/index.ts";
 import type { E2eSession } from "../session-events.ts";
-import type { SignalRecording, SurveySource } from "./recorder.ts";
-import { awaitSignal, listedDialogs, settle, timedOutStep, until } from "./waits.ts";
+import type { SignalRecording } from "./recorder.ts";
+import {
+  awaitSignal,
+  listedDialogs,
+  named,
+  type Signal,
+  settle,
+  timedOutStep,
+  until,
+} from "./waits.ts";
 
 export const escapeKey = "\u001b";
 
-/** What ends a turn on one CLI: the source and names to count, and how a timeout names it. */
-export type TurnEnd = {
-  readonly source: SurveySource;
-  readonly name: RegExp;
-  readonly label: string;
-};
+/** What ends a turn on one CLI: the source and names to count, and the label a timeout uses. */
+export type TurnEnd = Signal & { readonly name: RegExp };
 
 export type StepContext = {
   readonly session: E2eSession;
@@ -27,18 +33,25 @@ export type StepContext = {
 const readyMs = 60_000;
 const escapeBackMs = 30_000;
 const lateEndMs = 5_000;
+const settledStatus: Signal = {
+  source: "status",
+  name: /^(ready|blocked)$/,
+  label: "status:ready-or-blocked",
+};
 
-/** Waits for ready, sends one prompt, and waits for one more turn end than before. */
-export async function turn(
-  { session, recording }: StepContext,
-  end: TurnEnd,
-  prompt: string,
-  ms = 90_000,
-): Promise<void> {
-  await session.waitForStatus((status) => status === "ready", readyMs);
-  const ends = recording.count(end.source, end.name);
+/** Sends a prompt, marking when it was called and when Elwood had written its Enter. */
+export async function sendPrompt({ session, recording }: StepContext, prompt: string) {
   recording.step("send prompt");
   await session.sendPrompt(prompt);
+  recording.step("prompt sent");
+}
+
+/** Waits for ready, sends one prompt, and waits for one more turn end than before. */
+export async function turn(context: StepContext, end: TurnEnd, prompt: string, ms = 90_000) {
+  const { session, recording } = context;
+  await session.waitForStatus((status) => status === "ready", readyMs);
+  const ends = recording.count(end.source, end.name);
+  await sendPrompt(context, prompt);
   if (!(await until(() => recording.count(end.source, end.name) > ends, ms)))
     recording.step(timedOutStep, { waitingFor: end.label, ms });
   await settle();
@@ -57,7 +70,7 @@ export async function escapeToTurnEnd({ session, recording }: StepContext, end: 
   await session.sendKeys(escapeKey);
   const back = () => ended() || recording.count("status", "ready") > readies;
   if (!(await until(back, escapeBackMs)))
-    recording.step(timedOutStep, { waitingFor: `ready or ${end.label}`, ms: escapeBackMs });
+    recording.step(timedOutStep, { waitingFor: `ready-or-${end.label}`, ms: escapeBackMs });
   else if (!(await until(ended, lateEndMs)))
     recording.step(timedOutStep, { waitingFor: end.label, ms: lateEndMs });
   await settle(5_000);
@@ -68,7 +81,7 @@ export async function escapeToTurnEnd({ session, recording }: StepContext, end: 
  * its trusting choice. Claude lists "No, exit" first, so the choice is found by label.
  */
 export async function answerTrust({ session, recording }: StepContext): Promise<void> {
-  await awaitSignal(recording, "status", /^(ready|blocked)$/, 30_000);
+  await awaitSignal(recording, settledStatus, 30_000);
   const dialogs = await listedDialogs<ElwoodDialogRequest<"claude"> | ElwoodDialogRequest>(
     () => session.listDialogs(),
     5_000,
@@ -81,5 +94,18 @@ export async function answerTrust({ session, recording }: StepContext): Promise<
     throw new Error(`The trust dialog offers no trusting choice among ${trust.choices.length}.`);
   recording.step("answer trust");
   await session.answerDialog(trust.id, yes.id);
-  await awaitSignal(recording, "status", "ready", 30_000);
+  await awaitSignal(recording, named("status", "ready"), 30_000);
+}
+
+/**
+ * Records how many distinct models the session's log records name so far, read from the raw
+ * records with `model`, so a fixture shows plainly whether a model switch took.
+ */
+export function recordModelsUsed(recording: SignalRecording, model: (record: unknown) => unknown) {
+  const models = recording
+    .raw()
+    .filter((entry) => entry.source === "log")
+    .map((entry) => model(entry.detail))
+    .filter((name) => typeof name === "string");
+  recording.step("models used", { count: new Set(models).size });
 }

@@ -1,12 +1,28 @@
 /**
  * Soft waits for the signal survey (C-E2E-56, PRD §12): a signal that never comes is a finding,
- * recorded as a `timed out` step with what was awaited, not a test failure.
+ * recorded as a `timed out` step naming what was awaited by an identifier label, not a test
+ * failure.
  */
 
-import type { SignalRecording, SurveySource } from "./recorder.ts";
+import type { SurveySource, SurveyStep } from "./entry.ts";
+import type { SignalRecording } from "./recorder.ts";
 
 /** The step a soft wait records when its signal never came. */
-export const timedOutStep = "timed out";
+export const timedOutStep = "timed out" satisfies SurveyStep;
+
+/** A signal a step waits for, and the identifier a `timed out` step names it by. */
+export type Signal = {
+  readonly source: SurveySource;
+  readonly name: string | RegExp;
+  readonly label: string;
+};
+
+/** The signal of one named entry, labelled `source:name`. */
+export const named = (source: SurveySource, name: string): Signal => ({
+  source,
+  name,
+  label: `${source}:${name}`,
+});
 
 /** Polls until `check` holds or `ms` passes; true when it held. */
 export async function until(check: () => boolean, ms: number): Promise<boolean> {
@@ -35,12 +51,11 @@ export async function listedDialogs<T>(list: () => Promise<readonly T[]>, ms: nu
 /** Waits for a recorded signal; a timeout is recorded as a step, not thrown. */
 export async function awaitSignal(
   recording: SignalRecording,
-  source: SurveySource,
-  name: string | RegExp,
+  signal: Signal,
   ms: number,
 ): Promise<boolean> {
-  const seen = await until(() => recording.seen(source, name), ms);
-  if (!seen) recording.step(timedOutStep, { waitingFor: `${source}:${String(name)}`, ms });
+  const seen = await until(() => recording.seen(signal.source, signal.name), ms);
+  if (!seen) recording.step(timedOutStep, { waitingFor: signal.label, ms });
   return seen;
 }
 

@@ -17,33 +17,14 @@
  * source and label.
  */
 
-import type { E2eSession } from "../session-events.ts";
-import { eventSource } from "../session-events.ts";
+import type { E2eEventSource } from "../session-events.ts";
+import type { StepDetail, SurveyEntry, SurveySource, SurveyStep } from "./entry.ts";
 import { scrub } from "./scrub.ts";
 import { contextRecord, recordName } from "./shapes.ts";
 import { TerminalSignalParser } from "./terminal-signals.ts";
 import { TranscriptTail } from "./transcript-tail.ts";
 
-export type SurveySource =
-  | "hook"
-  | "log"
-  | "terminal"
-  | "status"
-  | "warning"
-  | "dialog"
-  | "question"
-  | "delivery"
-  | "activity"
-  | "step";
-
-export type SurveyEntry = {
-  readonly atMs: number;
-  readonly source: SurveySource;
-  readonly name: string;
-  readonly detail?: unknown;
-  /** A log record with no `timestamp` of its own, timed when the survey read it. */
-  readonly timedAtRead?: true;
-};
+export type { SurveyEntry, SurveySource } from "./entry.ts";
 
 const quietMs = 1_000;
 /** Times are rounded to this step: finer differences are scheduling noise, not ordering. */
@@ -61,16 +42,16 @@ export class SignalRecording {
 
   /**
    * `redact` replaces the scratch paths a title may carry. Both CLIs' logs are tailed from the
-   * path their hooks name, not taken from `codex:transcript`, which starts after the first records.
+   * path their hooks name, not taken from `codex:transcript`, which starts after the first records;
+   * only a regular file under one of `logRoots`, the CLI's private home, is read.
    */
-  constructor(redact: (text: string) => string) {
+  constructor(redact: (text: string) => string, logRoots: readonly string[]) {
     this.#redact = redact;
-    this.#tail = new TranscriptTail((record) => this.#log(record));
+    this.#tail = new TranscriptTail((record) => this.#log(record), logRoots);
   }
 
-  /** Subscribes to a session; a resumed session is attached again. */
-  attach(session: E2eSession): void {
-    const source = eventSource(session);
+  /** Subscribes to a session's events; a resumed session is attached again. */
+  attach(source: E2eEventSource): void {
     const terminal = new TerminalSignalParser(this.#redact);
     this.#lastOutput = undefined;
     this.#unsubscribers.push(
@@ -95,7 +76,7 @@ export class SignalRecording {
   }
 
   /** Marks a scripted step, such as sending a prompt; its detail must be content-free. */
-  step(name: string, detail?: Readonly<Record<string, string | number | boolean>>): void {
+  step(name: SurveyStep, detail?: StepDetail): void {
     this.#add("step", name, detail);
   }
 

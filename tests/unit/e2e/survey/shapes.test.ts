@@ -83,7 +83,7 @@ describe("C-E2E-56 survey shapes", () => {
     });
   });
 
-  test("keeps an account block's keys and hides every value in it, numbers and flags too", () => {
+  test("keeps an account block's keys and hides every value in it, numbers, flags and nulls too", () => {
     const shape = shapeOf(
       {
         payload: {
@@ -108,7 +108,7 @@ describe("C-E2E-56 survey shapes", () => {
         plan_type: "<account>",
         rate_limits: {
           primary: { used_percent: "<account>", window_minutes: "<account>" },
-          secondary: null,
+          secondary: "<account>",
         },
         service_tier: "<account>",
         total_tokens: 40,

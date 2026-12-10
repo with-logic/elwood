@@ -10,14 +10,17 @@
  *   and paths (context records and activities are reduced before this, see `recorder.ts`).
  * - `ELWOOD_SURVEY_SCREENS_DIR`: the screen at each `blocked` status, after a soft timeout and on
  *   a failure, for a person to name the prompt. Screens can hold account details.
- * Raw recordings and screens are written owner-only, and a root inside the repository is refused.
+ * Raw recordings and screens are written owner-only (`private-files.ts`), and a root inside the
+ * repository is refused. Every directory and file name comes from the target, each checked to be
+ * one plain path component.
  */
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import type { ElwoodAgentSession } from "../../../src/index.ts";
 import { contentLeaks } from "./content-free.ts";
-import type { SurveyEntry } from "./recorder.ts";
+import type { SurveyEntry } from "./entry.ts";
+import { assertComponent, privateDir, writePrivateFile } from "./private-files.ts";
 
 export type SurveyTarget = {
   readonly agent: "claude" | "codex";
@@ -26,7 +29,17 @@ export type SurveyTarget = {
   readonly fileStem: string;
 };
 
-const repositoryRoot = resolve(import.meta.dirname, "../../..");
+/** The target's directory name, `<agent>-<version>`, and its file name, both checked. */
+function targetNames(target: SurveyTarget, extension: string): { dir: string; file: string } {
+  const dir = `${target.agent}-${target.version}`;
+  const file = `${target.fileStem}${extension}`;
+  assertComponent(dir, "target");
+  assertComponent(file, "file name");
+  return { dir, file };
+}
+
+/** What a screen is saved from: a session's terminal snapshot. */
+export type ScreenSource = { readonly terminal: { snapshot(): { readonly text: string } } };
 
 /** One JSON value per line. */
 export function jsonl(entries: readonly unknown[]): string {
@@ -41,9 +54,10 @@ export function writeFixture(
 ): string[] {
   const leaks = contentLeaks(entries);
   if (leaks.length > 0) return leaks;
-  const dir = join(resolve(root), `${target.agent}-${target.version}`, "signals");
+  const names = targetNames(target, ".jsonl");
+  const dir = join(resolve(root), names.dir, "signals");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `${target.fileStem}.jsonl`), jsonl(entries));
+  writeFileSync(join(dir, names.file), jsonl(entries));
   return [];
 }
 
@@ -53,32 +67,18 @@ export function writeSurvey(target: SurveyTarget, entries: readonly SurveyEntry[
   if (root !== undefined && root !== "") writeFixture(root, target, entries);
 }
 
-/** The private directory for `target` under the root `variable` names, if it is set. */
-function privateDir(variable: string, target: SurveyTarget): string | undefined {
-  const root = process.env[variable];
-  if (root === undefined || root === "") return undefined;
-  const fromRepository = relative(repositoryRoot, resolve(root));
-  const outside = fromRepository === ".." || fromRepository.startsWith(`..${sep}`);
-  if (!(outside || isAbsolute(fromRepository)))
-    throw new Error(`${variable} must be outside the repository: it holds session content.`);
-  const dir = join(resolve(root), `${target.agent}-${target.version}`);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return dir;
-}
-
 /** Saves a raw recording (see the file comment) when `ELWOOD_SURVEY_RAW_DIR` is set. */
 export function writeRawSurvey(target: SurveyTarget, raw: readonly SurveyEntry[]): void {
-  const dir = privateDir("ELWOOD_SURVEY_RAW_DIR", target);
-  if (dir !== undefined)
-    writeFileSync(join(dir, `${target.fileStem}.jsonl`), jsonl(raw), { mode: 0o600 });
+  const names = targetNames(target, ".jsonl");
+  const dir = privateDir("ELWOOD_SURVEY_RAW_DIR", names.dir);
+  if (dir !== undefined) writePrivateFile(dir, names.file, jsonl(raw));
 }
 
 /** Saves the screen as `<scenario>.<label>.txt` when `ELWOOD_SURVEY_SCREENS_DIR` is set. */
-export function saveScreen(session: ElwoodAgentSession, target: SurveyTarget, label: string): void {
-  const dir = privateDir("ELWOOD_SURVEY_SCREENS_DIR", target);
-  if (dir === undefined) return;
-  const file = join(dir, `${target.fileStem}.${label}.txt`);
-  writeFileSync(file, session.terminal.snapshot().text, { mode: 0o600 });
+export function saveScreen(session: ScreenSource, target: SurveyTarget, label: string): void {
+  const names = targetNames(target, `.${label}.txt`);
+  const dir = privateDir("ELWOOD_SURVEY_SCREENS_DIR", names.dir);
+  if (dir !== undefined) writePrivateFile(dir, names.file, session.terminal.snapshot().text);
 }
 
 /** Saves the screen each time `session` reports `blocked` (see `saveScreen`). */
