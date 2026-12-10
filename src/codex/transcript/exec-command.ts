@@ -1,35 +1,48 @@
 /**
- * Unwraps a Codex exec call to the bare command it runs (PRD §7A.4, C-CODEX-19). A function call
- * carries JSON `arguments`: `{"command":["bash","-lc","…"]}` or `{"cmd":"…"}`. The `exec` tool
- * carries JavaScript that the model writes, such as
- * `text((await tools.exec_command({cmd:"ls"})).output)`, with bare or quoted keys (bare in every
- * record since at least Codex 0.163.0) and any kind of string literal. Only a snippet whose one
- * tool call is `tools.exec_command({…})` with a plain string `cmd` is unwrapped. Any other
- * snippet, such as one that runs several commands or builds its command with code, keeps its raw
- * text, so the caller never drops or misreports a command.
+ * Unwraps a Codex tool call to the bare command it runs (PRD §7A.4, C-CODEX-19). A function
+ * call's JSON `arguments` carry `command` (`["bash","-lc","…"]`) or `cmd`. The `exec` custom tool
+ * carries JavaScript that the model writes. Its command is read only when the whole snippet is
+ * one of the wrappers Codex's model writes around a single `tools.exec_command({…})` call whose
+ * properties are all plain values, so the snippet can run nothing but that command. Any other
+ * input keeps its raw text, so `toolInput` never names a command other than the one that ran.
+ * docs/cli-behavior.md records the real shapes.
  */
 
 import { isStringArray } from "../../core/predicates.ts";
 import { jsonRecord } from "../questions/records.ts";
-import { isQuote, literalEnd, readStringLiteral } from "./js-literal.ts";
+import { readStringLiteral } from "./js-literal.ts";
 
-const toolCall = /\btools\.([A-Za-z_$][\w$]*)\s*\(\s*/g;
-const identifier = /[A-Za-z_$][\w$]*/y;
+const resultName = String.raw`[A-Za-z_$][\w$]*`;
+/**
+ * The code before the call's object, from the snippet's first character: `text(await `,
+ * `text((await `, or `const r = await `. No statement may come before it.
+ */
+const opening = new RegExp(
+  String.raw`^\s*(?:text\(\s*(?<outputOf>\(\s*)?await\s+|const\s+(?<result>${resultName})\s*=\s*await\s+)tools\.exec_command\(\s*\{`,
+);
+/** After the object of `text(await …`: the call's `)` and `text`'s. */
+const callClosing = /^\s*\)\s*\)[\s;]*$/;
+/** After the object of `text((await …`: `)).output)`. */
+const outputClosing = /^\s*\)\s*\)\s*\.output\s*\)[\s;]*$/;
+const bareKey = /[A-Za-z_$][\w$]*/y;
+/** A number, `true`, `false` or `null`; what follows must still end the property. */
+const plainValue = /-?\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+/** `load(key)`, which Codex's exec tool documents as returning the value stored under `key`. */
+const loadCall = /load\(/y;
 const space = /\s*/y;
-const opens: ReadonlySet<string> = new Set(["(", "[", "{"]);
-const closes: ReadonlySet<string> = new Set([")", "]", "}"]);
 
-/** A property of the call's object; a spread (`...x`) has no key and may carry any. */
-type Property = { readonly key: string | undefined; readonly value: string; readonly next: number };
+/** One `key: value` property of the call's object; `command` is set for a string literal. */
+type Property = {
+  readonly key: string;
+  readonly command: string | undefined;
+  readonly next: number;
+};
 
-/** The command `input` runs, or undefined when the caller must keep the raw text. */
-export function extractCommand(input: string): string | undefined {
-  const args = jsonRecord(input);
+/** The command `raw` runs, or undefined when the caller keeps the raw text. */
+export function extractCommand(raw: string, tool: string): string | undefined {
+  const args = jsonRecord(raw);
   if (args !== undefined) return commandOf(args["command"] ?? args["cmd"]);
-  const [call, ...others] = input.matchAll(toolCall);
-  if (call === undefined || others.length > 0 || call[1] !== "exec_command") return undefined;
-  const open = call.index + call[0].length;
-  return input[open] === "{" ? commandProperty(input, open + 1) : undefined;
+  return tool === "exec" ? snippetCommand(raw) : undefined;
 }
 
 function commandOf(command: unknown): string | undefined {
@@ -37,66 +50,78 @@ function commandOf(command: unknown): string | undefined {
   return isStringArray(command) ? command.join(" ") : undefined;
 }
 
+function snippetCommand(snippet: string): string | undefined {
+  const open = opening.exec(snippet);
+  if (open === null) return undefined;
+  const call = readCallObject(snippet, open[0].length);
+  if (call === undefined) return undefined;
+  const closing = closingAfter(open.groups?.["result"], open.groups?.["outputOf"] !== undefined);
+  return closing.test(snippet.slice(call.end)) ? call.command : undefined;
+}
+
+/** What must follow the call's object: the rest of the wrapper its opening began. */
+function closingAfter(result: string | undefined, outputOf: boolean): RegExp {
+  if (result === undefined) return outputOf ? outputClosing : callClosing;
+  const name = RegExp.escape(result);
+  const shown = String.raw`${name}(?:\.output)?|JSON\.stringify\(\s*${name}\s*\)`;
+  return new RegExp(String.raw`^\s*\)[\s;]*text\(\s*(?:${shown})\s*\)[\s;]*$`);
+}
+
 /**
- * The `cmd` (or `command`) of the object literal whose body starts at `start`, read as JS reads
- * it: a later property wins, a spread may carry its own `cmd`, and shorthand `{cmd}` names a
- * variable. The command counts only when the winning value is a whole string literal, and the
- * object must parse to its closing `}`.
+ * The `cmd` of the object whose body starts at `start`, and the index just past its `}`. Every
+ * property must be plain, `cmd` a string literal, and a later `cmd` wins, as in JavaScript. A
+ * `command` property, which Codex's `exec_command` does not declare, keeps the raw text.
  */
-function commandProperty(text: string, start: number): string | undefined {
+function readCallObject(
+  text: string,
+  start: number,
+): { readonly command: string; readonly end: number } | undefined {
   let command: string | undefined;
-  for (let at = skipSpace(text, start); text[at] !== "}"; ) {
+  let at = skipSpace(text, start);
+  while (text[at] !== "}") {
     const property = readProperty(text, at);
-    if (property === undefined) return undefined;
-    if (property.key === undefined) command = undefined;
-    else if (property.key === "cmd" || property.key === "command") {
-      const literal = readStringLiteral(property.value, 0);
-      command = literal?.end === property.value.length ? literal.value : undefined;
-    }
-    at = skipSpace(text, property.next);
+    if (property === undefined || property.key === "command") return undefined;
+    if (property.key === "cmd") command = property.command;
+    at = property.next;
   }
-  return command;
+  return command === undefined ? undefined : { command, end: at + 1 };
+}
+
+/** The property at `at`, with `next` past its `,` or at the object's `}`. */
+function readProperty(text: string, at: number): Property | undefined {
+  bareKey.lastIndex = at;
+  const bare = bareKey.exec(text)?.[0];
+  const key =
+    bare === undefined ? readStringLiteral(text, at) : { value: bare, end: bareKey.lastIndex };
+  if (key === undefined) return undefined;
+  const colon = skipSpace(text, key.end);
+  if (text[colon] !== ":") return undefined;
+  const value = readPlainValue(text, skipSpace(text, colon + 1));
+  if (value === undefined) return undefined;
+  const after = skipSpace(text, value.end);
+  if (text[after] === "}") return { key: key.value, command: value.string, next: after };
+  if (text[after] !== ",") return undefined;
+  return { key: key.value, command: value.string, next: skipSpace(text, after + 1) };
 }
 
 /**
- * One property at `at`: `key: value`, a spread `...value`, or shorthand `key` (which stands for
- * `key: key`). `next` is past its `,`, or at the object's `}`.
+ * The plain value at `at`, which runs no code: a string literal (`string` is its text), a number,
+ * `true`, `false`, `null`, or `load("…")`, which only reads a stored value.
  */
-function readProperty(text: string, at: number): Property | undefined {
-  if (text.startsWith("...", at)) return propertyValue(text, undefined, at + 3);
-  identifier.lastIndex = at;
-  const bare = identifier.exec(text)?.[0];
-  const key =
-    bare === undefined ? readStringLiteral(text, at) : { value: bare, end: at + bare.length };
-  if (key === undefined) return undefined;
-  const after = skipSpace(text, key.end);
-  if (bare !== undefined && (text[after] === "," || text[after] === "}")) {
-    return { key: bare, value: bare, next: text[after] === "," ? after + 1 : after };
-  }
-  return text[after] === ":" ? propertyValue(text, key.value, after + 1) : undefined;
-}
-
-function propertyValue(text: string, key: string | undefined, start: number) {
-  const end = valueEnd(text, start);
-  if (end === undefined) return undefined;
-  const value = text.slice(start, end).trim();
-  return { key, value, next: text[end] === "," ? end + 1 : end };
-}
-
-/** The index of the `,` or `}` that ends the value starting at `start`, skipping nested code. */
-function valueEnd(text: string, start: number): number | undefined {
-  let depth = 0;
-  for (let i = start; i < text.length; i += 1) {
-    const ch = text[i] as string;
-    if (isQuote(ch)) {
-      const end = literalEnd(text, i);
-      if (end === undefined) return undefined;
-      i = end - 1;
-    } else if (depth === 0 && (ch === "," || ch === "}")) return i;
-    else if (opens.has(ch)) depth += 1;
-    else if (closes.has(ch) && --depth < 0) return undefined;
-  }
-  return undefined;
+function readPlainValue(
+  text: string,
+  at: number,
+): { readonly string: string | undefined; readonly end: number } | undefined {
+  const literal = readStringLiteral(text, at);
+  if (literal !== undefined) return { string: literal.value, end: literal.end };
+  plainValue.lastIndex = at;
+  if (plainValue.exec(text) !== null) return { string: undefined, end: plainValue.lastIndex };
+  loadCall.lastIndex = at;
+  if (loadCall.exec(text) === null) return undefined;
+  const stored = readStringLiteral(text, skipSpace(text, loadCall.lastIndex));
+  if (stored === undefined) return undefined;
+  const close = skipSpace(text, stored.end);
+  return text[close] === ")" ? { string: undefined, end: close + 1 } : undefined;
 }
 
 function skipSpace(text: string, at: number): number {

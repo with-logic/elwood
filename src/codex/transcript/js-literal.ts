@@ -1,7 +1,7 @@
 /**
  * Reads the plain JavaScript string literals in the exec snippets Codex's model writes (PRD
- * §7A.4, C-CODEX-19): `"…"`, `'…'`, and `` `…` `` templates without `${…}`. A literal that
- * would need running code, or uses an escape JSON cannot express, reads as undefined.
+ * §7A.4, C-CODEX-19): `"…"`, `'…'`, and `` `…` `` templates without `${…}`. A literal that would
+ * need running code, or uses an escape JSON lacks, reads as undefined.
  */
 
 const quotes: ReadonlySet<string> = new Set(['"', "'", "`"]);
@@ -10,17 +10,24 @@ const plainInJson: ReadonlySet<string> = new Set(["'", "`", "$"]);
 /** One backslash escape (its character captured), or a run of plain text. */
 const escapeOrText = /\\(.)|[^\\]+/gs;
 
-/** Whether `ch` opens a string literal. */
-export function isQuote(ch: string): boolean {
-  return quotes.has(ch);
+/** The decoded string literal that opens at `at`, and the index just past it. */
+export function readStringLiteral(
+  text: string,
+  at: number,
+): { readonly value: string; readonly end: number } | undefined {
+  const end = literalEnd(text, at);
+  if (end === undefined) return undefined;
+  const value = decodeLiteralBody(text.slice(at + 1, end - 1));
+  return value === undefined ? undefined : { value, end };
 }
 
 /**
- * The index just past the literal whose quote is at `start`, skipping escapes. Undefined when it
- * never closes, or when a template interpolates: its end is then code, not text.
+ * The index just past the literal that opens at `start`. Undefined when no quote opens there,
+ * the literal never closes, or a template interpolates `${…}`, which would run code.
  */
-export function literalEnd(text: string, start: number): number | undefined {
+function literalEnd(text: string, start: number): number | undefined {
   const quote = text[start];
+  if (quote === undefined || !quotes.has(quote)) return undefined;
   for (let i = start + 1; i < text.length; i += 1) {
     const ch = text[i];
     if (ch === "\\") i += 1;
@@ -30,23 +37,12 @@ export function literalEnd(text: string, start: number): number | undefined {
   return undefined;
 }
 
-/** The value of the string literal at `at`, and the index just past it. */
-export function readStringLiteral(
-  text: string,
-  at: number,
-): { readonly value: string; readonly end: number } | undefined {
-  if (!isQuote(text[at] ?? "")) return undefined;
-  const end = literalEnd(text, at);
-  const value = end === undefined ? undefined : jsonString(text.slice(at + 1, end - 1));
-  return value === undefined ? undefined : { value, end: end as number };
-}
-
 /**
- * Re-escapes a literal's body as a JSON string and parses it. Plain text is JSON-encoded; the
- * escapes JSON shares (`\"`, `\\`, `\n`, `\u…`) keep their meaning, and one JSON lacks
- * (`\x41`, `\0`) fails the parse.
+ * The string a literal's body spells, read by re-escaping it as a JSON string. Plain text is
+ * JSON-encoded; `\'`, `` \` `` and `\$` are their plain characters; the escapes JSON shares
+ * (`\"`, `\\`, `\n`, `\u…`) keep their meaning; one JSON lacks (`\x41`, `\0`) fails the parse.
  */
-function jsonString(body: string): string | undefined {
+function decodeLiteralBody(body: string): string | undefined {
   const json = body.replace(escapeOrText, (match, escaped: string | undefined) => {
     if (escaped === undefined) return JSON.stringify(match).slice(1, -1);
     return plainInJson.has(escaped) ? escaped : match;

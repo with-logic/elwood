@@ -13,11 +13,12 @@ back each entry are listed in `prd/14-conformance.md`.
 ## [Unreleased]
 
 - Codex exec tool calls now carry the command they run as `toolInput`. Codex writes each exec
-  call as JavaScript, such as `tools.exec_command({cmd:"…"})` with the key unquoted, and
-  Elwood's unwrap only read quoted keys, so every exec `tool_call` carried the whole snippet.
-  Elwood now reads the command when the snippet makes one `exec_command` call whose `cmd` is a
-  plain string. A snippet that runs several commands, or builds its command with code, still
-  carries the whole snippet.
+  call as JavaScript, such as `text((await tools.exec_command({cmd:"…"})).output)` with the key
+  unquoted, and Elwood's unwrap only read quoted keys, so every exec `tool_call` carried the
+  whole snippet. Elwood now reads the command when the snippet is one of the wrappers Codex's
+  model writes around a single `exec_command` call with plain values. A snippet that makes
+  several tool calls, has other code, or builds its command with code still carries the whole
+  snippet, and so does any other custom tool's input.
 - The `unrecognized_startup` activity now masks the CLI's credential values wherever the
   screen shows one whole, as `[REDACTED]`, in any format. Before, only `sk-` shaped keys were
   masked, so a key such as an Azure or gateway key that a CLI showed went out whole. Before it

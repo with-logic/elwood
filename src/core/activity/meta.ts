@@ -68,10 +68,11 @@ function transcriptToolIo(
   event: CodexTranscriptEvent,
   payload: Record<string, unknown>,
 ): Pick<ElwoodActivityEvent, "toolInput" | "toolOutput"> {
-  // `toolInput` is the SAME unwrapped command the summary already extracted (the bare
-  // command, not the CLI's JS/JSON harness), so both surfaces agree and the unwrap
-  // logic has one home in the summarizer; it falls back to a generic serialization of
-  // the raw `input`/`arguments` only when the summary carried no text (C-CODEX-19).
+  // `toolInput` is the SAME text the summary already extracted (the bare command when
+  // it can be read with certainty, else the raw `input`/`arguments`), so both surfaces
+  // agree and the unwrap logic has one home in the summarizer; it falls back to a generic
+  // serialization of the raw `input`/`arguments` only when the summary carried no text
+  // (C-CODEX-19).
   if (event.summary.kind === "tool_call") {
     const command = event.summary.text ?? stringify(payload["input"] ?? payload["arguments"]);
     return optionalMeta(command, "toolInput");

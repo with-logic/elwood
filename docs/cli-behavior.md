@@ -724,22 +724,31 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
 ## Codex exec snippets are model-written JavaScript (2026-12-10)
 
 - **The `exec` tool's input is code the model writes, not a template.** It records a
-  `custom_tool_call` whose `input` is a JS snippet that varies per call. Real records include
-  `text((await tools.exec_command({cmd:"…"})).output)` (Codex 0.175.0),
+  `custom_tool_call` whose `input` is a JS snippet that varies per call. Codex declares the
+  tool to the model as `tools.exec_command(args: {cmd: string, workdir?, yield_time_ms?, …})`,
+  with no `command` parameter, and gives the snippet globals such as `text`, `store` and
+  `load` (its tool text: "`load(key: string)`: returns the stored value for a string key").
+- **Keys are bare.** Real records: `text((await tools.exec_command({cmd:"…"})).output)`
+  (Codex 0.175.0) and
   `const r = await tools.exec_command({cmd:"/bin/sleep 40", yield_time_ms:1000}); text(JSON.stringify(r));`
-  (0.163.0, in `tests/fixtures/codex-0.163.0/`), backtick templates for multi-line commands,
-  and snippets that run several calls through `Promise.all` or `jobs.map`.
-- **Keys are bare.** No exec snippet in this machine's Codex rollouts (3,444 calls in 116
-  sessions, 2026-12-10) quotes the `cmd` key. Elwood's unwrap had been written for
+  (0.163.0, in `tests/fixtures/codex-0.163.0/`). No snippet in this machine's rollouts quotes
+  the `cmd` key: 4,251 `exec` records in 116 sessions (3,576 distinct call ids), 3,444 of them
+  with a `tools.exec_command(` call, 2026-12-10. Elwood's unwrap had been written for
   `{"cmd":"…"}` and parsed the object as strict JSON, so it unwrapped none of them, and every
   exec `tool_call` carried the whole snippet as its `toolInput`.
-- **What Elwood reads now.** It finds the snippet's one `tools.exec_command({…})` call and reads
-  the object as JavaScript would: a later property wins, a spread may carry its own `cmd`, and
-  shorthand `{cmd}` is a variable. If the winning `cmd`/`command` is a whole plain string
-  literal, that string is the `toolInput`. On the same 3,444 calls this unwraps 1,677.
+- **The wrappers are few.** Around a single call, the model writes `text(await CALL)` (1,154
+  times), `text((await CALL).output)` (233), or `const r = await CALL; text(r…)` (174). `workdir` is often `load("…")`, a directory an earlier call stored.
+- **What Elwood reads now.** Only when the whole snippet is one of those wrappers around one
+  `tools.exec_command({…})` call, every property is a plain value (a string literal, a number,
+  `true`, `false`, `null` or `load("…")`), and `cmd` is a string literal, is `cmd` the
+  `toolInput`. The snippet can then run nothing but that command. On the 3,444 this unwraps
+  1,579.
 - **What stays raw, on purpose.** 1,507 snippets make more than one tool call, and reporting one
-  command would hide the others. 260 build the command with code (a variable, shorthand,
-  concatenation or `${…}`). Their `toolInput` is the snippet itself.
+  command would hide the others. The other 358 put code before or after the call, build a value
+  or the command with code, or use an escape JSON lacks. A looser reader that accepted any one
+  textual call unwrapped 98 more, but it could also be made to show a command other than the
+  one that ran (an aliased second call, a call in a comment or string, a property in a
+  comment), so the snippet itself stays the `toolInput` for those.
 - The output side (`custom_tool_call_output`) is unaffected. C-CODEX-19.
 
 ## Model selection persistence

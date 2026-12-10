@@ -49,12 +49,12 @@ function webSearch(payload: Item): CodexTranscriptSummary {
 }
 
 // A `custom_tool_call` (modern `exec`) carries its command in `input`; a
-// `function_call` in JSON `arguments` — surface whichever holds it, UNWRAPPED from
-// the CLI's JS/JSON harness so consumers see the bare command (C-CODEX-19).
+// `function_call` in JSON `arguments`. Surface the bare command when it can be read
+// with certainty (C-CODEX-19), else the raw `input`/`arguments`.
 function toolCall(payload: Item): CodexTranscriptSummary {
   const name = stringValue(payload["name"]) ?? "tool";
   const raw = payload["input"] ?? payload["arguments"];
-  const command = typeof raw === "string" ? extractCommand(raw) : undefined;
+  const command = typeof raw === "string" ? extractCommand(raw, name) : undefined;
   return { kind: "tool_call", label: name, ...(text(command ?? raw) ?? {}) };
 }
 
