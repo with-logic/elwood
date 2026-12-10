@@ -8,6 +8,7 @@ import {
   constants,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   rmSync,
@@ -143,12 +144,14 @@ describe("installed CLI package", () => {
   }, () => {
     const fixture = mkdtempSync(join(tmpdir(), "elwood-package-"));
     try {
-      const packOutput = execFileSync(
-        "npm",
-        ["pack", "--ignore-scripts", "--json", "--pack-destination", fixture],
-        { encoding: "utf8" },
-      );
-      const packed = JSON.parse(packOutput) as [{ readonly filename: string }];
+      execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", fixture], {
+        encoding: "utf8",
+      });
+      // The fresh folder's one tarball, so the test does not depend on how npm reports it.
+      const tarballs = readdirSync(fixture).filter((name) => name.endsWith(".tgz"));
+      const [tarball] = tarballs;
+      if (tarballs.length !== 1 || tarball === undefined)
+        throw new Error(`npm pack wrote ${tarballs.length} tarballs`);
       const packageDir = join(fixture, "consumer", "node_modules", "@with-logic", "elwood");
       const binDir = join(fixture, "consumer", "node_modules", ".bin");
       mkdirSync(packageDir, { recursive: true });
@@ -158,7 +161,7 @@ describe("installed CLI package", () => {
       symlinkSync(join(process.cwd(), "node_modules"), join(fixture, "node_modules"));
       execFileSync("tar", [
         "-xzf",
-        join(fixture, packed[0].filename),
+        join(fixture, tarball),
         "-C",
         packageDir,
         "--strip-components=1",
