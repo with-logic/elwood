@@ -4,10 +4,17 @@
  */
 
 import { elwoodError, notFoundDetails, probeFailureDetails } from "../core/errors.ts";
-import type { ElwoodWarningEvent } from "../core/types.ts";
 import { verifyBeforeUpdate } from "../core/update-verification.ts";
 import { compareVersions, parseVersion } from "../core/versions.ts";
-import { buildUpdateWarning, type DistributiveOmit } from "../core/warnings/update.ts";
+import { buildUpdateWarning } from "../core/warnings/update.ts";
+import {
+  type LaunchPreflightOptions,
+  type LaunchWarning,
+  launchWarnings,
+  type PreflightGate,
+  type PreflightWarning,
+  versionUnparseableWarning,
+} from "../core/warnings/version.ts";
 import { type ProbeDirectory, probeCommandOptions } from "../runtime/probe/directory-key.ts";
 import { isProbeSetupError } from "../runtime/probe/setup-error.ts";
 import { type CommandResult, currentCommandRunner, currentPlatform } from "../runtime/seams.ts";
@@ -17,8 +24,6 @@ import {
   cachedAutoupdate,
   cachedVersionRead,
 } from "../runtime/update/once.ts";
-
-// Re-exported for existing importers; the implementation lives in core/versions.ts.
 
 export const minimumClaudeVersion = "2.1.144";
 /** The first Claude whose workspace prompt discloses the folder's hooks (§5.3, §5.4). */
@@ -34,16 +39,39 @@ export async function claudeCanDiscloseHooks(directory: ProbeDirectory): Promise
   return version !== null && compareVersions(version, claudeHooksDisclosureVersion) >= 0;
 }
 
-export type ClaudePreflightWarning = DistributiveOmit<
-  Extract<ElwoodWarningEvent, { readonly code: "version_unparseable" | "agent_update_failed" }>,
-  "elwoodSessionId"
->;
+export type ClaudePreflightWarning = LaunchWarning;
 
+/**
+ * A launch's preflight (§9.2): the compatibility gate's checks, then its warning and, for the
+ * version that gate read, `agent_version_newer_than_verified` when that Claude is newer than the
+ * newest verified one (C-LIFE-15).
+ */
+export async function preflightClaudeLaunch({
+  strictVersionCheck,
+  autoupdate,
+  directory,
+}: LaunchPreflightOptions): Promise<readonly ClaudePreflightWarning[]> {
+  return launchWarnings("claude", await checkClaude(strictVersionCheck, autoupdate, directory));
+}
+
+/**
+ * The compatibility gate alone, without the launch's version warning; launches call
+ * `preflightClaudeLaunch`.
+ */
 export async function preflightClaude(
   strictVersionCheck: boolean,
   autoupdate = false,
   directory?: ProbeDirectory,
-): Promise<ClaudePreflightWarning | undefined> {
+): Promise<PreflightWarning | undefined> {
+  return (await checkClaude(strictVersionCheck, autoupdate, directory)).warning;
+}
+
+/** The gate's warning and the version it read after any update step, `null` when unparseable. */
+async function checkClaude(
+  strictVersionCheck: boolean,
+  autoupdate: boolean,
+  directory: ProbeDirectory | undefined,
+): Promise<PreflightGate<"claude">> {
   // Platform check is synchronous and first: unsupported hosts throw before
   // any subprocess is spawned.
   if (currentPlatform() !== "darwin") {
@@ -69,7 +97,7 @@ export async function preflightClaude(
     if (strictVersionCheck) {
       throw elwoodError("claude_version_unsupported", "Could not parse Claude Code version.");
     }
-    return versionWarning(result.stdout);
+    return { warning: versionUnparseableWarning("claude", result.stdout), version: null };
   }
   if (compareVersions(version, minimumClaudeVersion) < 0) {
     throw elwoodError(
@@ -83,9 +111,11 @@ export async function preflightClaude(
   }
   // Installed CLI is compatible: a failed best-effort update is a warning (naming the installed
   // version that will be used), not a start failure.
-  return updateOutcome?.ok === false
-    ? buildUpdateWarning("claude", version, updateOutcome.error)
-    : undefined;
+  const warning =
+    updateOutcome?.ok === false
+      ? buildUpdateWarning("claude", version, updateOutcome.error)
+      : undefined;
+  return { warning, version };
 }
 
 async function runClaudeUpdate(directory: ProbeDirectory): Promise<void> {
@@ -135,26 +165,4 @@ async function readClaudeVersion(directory: ProbeDirectory): Promise<CommandResu
     );
   }
   return result;
-}
-
-function versionWarning(output: string): ClaudePreflightWarning {
-  return {
-    agent: "claude",
-    source: "lifecycle",
-    code: "version_unparseable",
-    severity: "warning",
-    message: "Could not parse Claude Code version; compatibility was not verified.",
-    raw: output,
-  };
-}
-
-// `ClaudePreflightWarning` is a DISTRIBUTED union (see DistributiveOmit), so re-attaching
-// `elwoodSessionId` reconstructs each `ElwoodWarningEvent` member arm-by-arm.
-type WithSessionId<W> = W extends unknown ? W & { readonly elwoodSessionId: string } : never;
-
-export function preflightEvent(
-  elwoodSessionId: string,
-  warning: ClaudePreflightWarning,
-): WithSessionId<ClaudePreflightWarning> {
-  return { elwoodSessionId, ...warning };
 }

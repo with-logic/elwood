@@ -3,41 +3,36 @@
  * Implements PRD §9.2 and §10.
  */
 
-import { elwoodError, notFoundDetails, probeFailureDetails } from "../core/errors.ts";
-import type { ElwoodWarningEvent } from "../core/types.ts";
+import { elwoodError, probeFailureDetails } from "../core/errors.ts";
 import { verifyBeforeUpdate } from "../core/update-verification.ts";
 import { compareVersions, parseVersion } from "../core/versions.ts";
-import { buildUpdateWarning, type DistributiveOmit } from "../core/warnings/update.ts";
+import { buildUpdateWarning } from "../core/warnings/update.ts";
+import {
+  type LaunchPreflightOptions,
+  type LaunchWarning,
+  launchWarnings,
+  type PreflightGate,
+  type PreflightWarning,
+  versionUnparseableWarning,
+} from "../core/warnings/version.ts";
 import {
   createDirectoryProbeCache,
   type ProbeDirectory,
-  probeCommandOptions,
   readInDirectory,
 } from "../runtime/probe/directory-key.ts";
-import { isProbeSetupError } from "../runtime/probe/setup-error.ts";
-import {
-  type CommandOptions,
-  type CommandResult,
-  currentCommandRunner,
-  currentPlatform,
-} from "../runtime/seams.ts";
+import { type CommandOptions, currentCommandRunner, currentPlatform } from "../runtime/seams.ts";
 import { probeShellCommand, userShell } from "../runtime/shell.ts";
 import {
   type AutoupdateOutcome,
   cachedAutoupdate,
-  cachedVersionRead,
   maxSettledPreflightDirectoryResults,
 } from "../runtime/update/once.ts";
 import { supportsCodexProfileFiles } from "./config/profile.ts";
-
-// Re-exported for existing importers; the implementation lives in core/versions.ts.
+import { readCodexVersion, runCodexUpdate } from "./version-probe.ts";
 
 export const minimumCodexVersion = "0.124.0";
 export type CodexCliCapabilities = { readonly supportsHookTrustBypass: boolean };
-export type CodexPreflightWarning = DistributiveOmit<
-  Extract<ElwoodWarningEvent, { readonly code: "version_unparseable" | "agent_update_failed" }>,
-  "elwoodSessionId"
->;
+export type CodexPreflightWarning = LaunchWarning;
 // Matching-directory capability reads share a run and retain only the derived boolean.
 // A rejected probe is not retained, so a transient `--help` failure does not
 // poison every later Codex start in the process (C-LIFE-11) — a later start re-probes.
@@ -45,23 +40,44 @@ const capabilityProbe = createDirectoryProbeCache<CodexCliCapabilities>(
   maxSettledPreflightDirectoryResults,
 );
 
+/**
+ * The compatibility gate alone, without the launch's version warning; launches call
+ * `preflightCodexLaunch`.
+ */
 export async function preflightCodex(
   strictVersionCheck: boolean,
   autoupdate = false,
   directory?: ProbeDirectory,
-): Promise<CodexPreflightWarning | undefined> {
-  return (await preflightCodexLaunch(strictVersionCheck, autoupdate, directory)).warning;
+): Promise<PreflightWarning | undefined> {
+  return (await checkCodex(strictVersionCheck, autoupdate, directory)).warning;
 }
 
-/** Collects launch-time capabilities from the same version result as the compatibility gate. */
-export async function preflightCodexLaunch(
+/**
+ * A launch's preflight (§9.2): capabilities from the same version result as the compatibility
+ * gate, and the launch's warnings: the gate's, then `agent_version_newer_than_verified` for the
+ * version that gate read (C-LIFE-15).
+ */
+export async function preflightCodexLaunch({
+  strictVersionCheck,
+  autoupdate,
+  directory,
+}: LaunchPreflightOptions): Promise<{
+  readonly supportsFileProfiles: boolean;
+  readonly warnings: readonly CodexPreflightWarning[];
+}> {
+  const gate = await checkCodex(strictVersionCheck, autoupdate, directory);
+  return {
+    supportsFileProfiles: gate.supportsFileProfiles,
+    warnings: launchWarnings("codex", gate),
+  };
+}
+
+/** The gate's capabilities, warning and version read after any update step (`null`: unparsed). */
+async function checkCodex(
   strictVersionCheck: boolean,
   autoupdate: boolean,
-  directory?: ProbeDirectory,
-): Promise<{
-  readonly supportsFileProfiles: boolean;
-  readonly warning: CodexPreflightWarning | undefined;
-}> {
+  directory: ProbeDirectory | undefined,
+): Promise<PreflightGate<"codex"> & { readonly supportsFileProfiles: boolean }> {
   // Platform check is synchronous and first: unsupported hosts throw before
   // any subprocess is spawned.
   if (currentPlatform() !== "darwin") {
@@ -89,7 +105,8 @@ export async function preflightCodexLaunch(
     if (strictVersionCheck) {
       throw elwoodError("codex_version_unsupported", "Could not parse Codex CLI version.");
     }
-    return { supportsFileProfiles: false, warning: versionWarning(result.stdout) };
+    const warning = versionUnparseableWarning("codex", result.stdout);
+    return { supportsFileProfiles: false, warning, version: null };
   }
   if (compareVersions(version, minimumCodexVersion) < 0) {
     throw elwoodError(
@@ -105,48 +122,8 @@ export async function preflightCodexLaunch(
       updateOutcome?.ok === false
         ? buildUpdateWarning("codex", version, updateOutcome.error)
         : undefined,
+    version,
   };
-}
-
-async function runCodexUpdate(directory: ProbeDirectory): Promise<void> {
-  const options = probeCommandOptions(directory);
-  const result = await currentCommandRunner()(
-    userShell(),
-    probeShellCommand("codex update"),
-    options,
-  );
-  if (result.status !== 0) {
-    throw elwoodError("codex_update_failed", "`codex update` failed.", probeFailureDetails(result));
-  }
-}
-
-async function readCodexVersion(directory: ProbeDirectory): Promise<CommandResult> {
-  // The mapping to typed errors runs on every call (cache hit or miss) so all
-  // callers throw identically; only the subprocess is deduped.
-  const result = await cachedVersionRead(
-    "codex",
-    (options) =>
-      Promise.resolve(
-        currentCommandRunner()(userShell(), probeShellCommand("codex --version", "codex"), options),
-      ),
-    directory,
-  );
-  const missingCommand = result.error?.code === "ENOENT" || result.commandLookupFailed === true;
-  if (missingCommand && !isProbeSetupError(result.error)) {
-    throw elwoodError(
-      "codex_not_found",
-      "Could not find `codex` on PATH.",
-      notFoundDetails(result, "codex"),
-    );
-  }
-  if (result.status !== 0) {
-    throw elwoodError(
-      "codex_start_failed",
-      "`codex --version` failed.",
-      probeFailureDetails(result),
-    );
-  }
-  return result;
 }
 
 export function detectCodexCliCapabilities(
@@ -180,15 +157,4 @@ async function detectCapabilities(options: CommandOptions): Promise<CodexCliCapa
 
 export function resetCodexPreflightCacheForTests(): void {
   capabilityProbe.clear();
-}
-
-function versionWarning(output: string): CodexPreflightWarning {
-  return {
-    agent: "codex",
-    source: "lifecycle",
-    code: "version_unparseable",
-    severity: "warning",
-    message: "Could not parse Codex CLI version; compatibility was not verified.",
-    raw: output,
-  };
 }

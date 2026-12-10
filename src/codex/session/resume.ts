@@ -49,10 +49,11 @@ export async function resumeCodex(rawOptions: ResumeCodexOptions): Promise<Codex
   try {
     // Codex relaunches where the session started (`--cd`); `cwd` only locates the state.
     const directory = await checkLaunchDirectory("codex", record.cwd);
-    const warning = await recheckLaunchDirectoryOnFailure(directory, () =>
-      preflight.preflightCodex(options.strictVersionCheck ?? false, options.autoupdate ?? false, {
-        ...directory,
-        env: options.env,
+    const { warnings } = await recheckLaunchDirectoryOnFailure(directory, () =>
+      preflight.preflightCodexLaunch({
+        strictVersionCheck: options.strictVersionCheck ?? false,
+        autoupdate: options.autoupdate ?? false,
+        directory: { ...directory, env: options.env },
       }),
     );
     // Resume defaults to the posture this session launched with; explicit options
@@ -90,7 +91,7 @@ export async function resumeCodex(rawOptions: ResumeCodexOptions): Promise<Codex
             : { strictVersionCheck: options.strictVersionCheck }),
         },
         true, // resumed: mark ready on the first configured composer, not the 10s deadline
-        warning,
+        warnings,
         ownership,
       ),
     );

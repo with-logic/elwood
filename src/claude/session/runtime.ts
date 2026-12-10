@@ -46,7 +46,7 @@ export type BuildClaudeSessionInput = {
   readonly options: ClaudeLaunchOptions;
   readonly resumed: boolean;
   readonly activate: () => void;
-  readonly preflightWarning: ClaudePreflightWarning | undefined;
+  readonly preflightWarnings: readonly ClaudePreflightWarning[];
   readonly workspaceTrustEvidence: ClaudeLaunchTrustEvidence | undefined;
 };
 

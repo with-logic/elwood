@@ -143,7 +143,8 @@ test("C-E2E-16 real Codex started with highTrust reaches ready with danger-full-
       { sandbox: "danger-full-access", approvalPolicy: "never" },
       "the persisted posture carries the expanded sandbox and approval policy",
     );
-    await session.resize({ cols: 100, rows: 6 });
+    const compactSize = { cols: 100, rows: 6 };
+    await session.resize(compactSize);
     const compact = await waitFor(
       () => {
         const frame = session!.terminal.snapshot().text;
@@ -156,7 +157,9 @@ test("C-E2E-16 real Codex started with highTrust reaches ready with danger-full-
       "native composer after welcome scrolls offscreen",
       10_000,
     );
-    assert.equal(trustView(compact, "codex", codexTrustClearance).kind, "clear");
+    // Codex 0.174 and later draw a composer rule that only counts at a known width.
+    const clearance = (frame: string) => codexTrustClearance(frame, { cols: compactSize.cols });
+    assert.equal(trustView(compact, "codex", clearance).kind, "clear");
   } finally {
     await cleanup(session);
   }

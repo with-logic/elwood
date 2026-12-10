@@ -22,8 +22,8 @@ test.each([
   helper.installFakes();
   const preflight =
     agent === "claude"
-      ? vi.spyOn(claudePreflight, "preflightClaude")
-      : vi.spyOn(codexPreflight, "preflightCodex");
+      ? vi.spyOn(claudePreflight, "preflightClaudeLaunch")
+      : vi.spyOn(codexPreflight, "preflightCodexLaunch");
   let queuedError: string | undefined;
   const send = ControlQueue.prototype.send;
   vi.spyOn(ControlQueue.prototype, "send").mockImplementation(function (

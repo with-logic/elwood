@@ -37,13 +37,13 @@ import { buildCodexHookErrorHandler, dispatchHook, registerInitialHooks } from "
 import { CodexSessionImpl } from "./instance.ts";
 import { createCodexReadinessGate } from "./readiness.ts";
 import { writeCodexRuntimeFiles } from "./runtime.ts";
-import { createCodexStartupWarningGate, preflightEvent } from "./startup-warnings.ts";
+import { createCodexStartupWarningGate } from "./startup-warnings.ts";
 import { bindCodexQuotaStats } from "./stats.ts";
 import * as transcript from "./transcript.ts";
 import type { CodexEventMap } from "./types.ts";
 import { emitUpdateAttention } from "./update-attention.ts";
 export async function buildCodexSession(input: BuildCodexSessionInput): Promise<CodexSessionImpl> {
-  const { record, stateDir, runtime, options, resumed, preflightWarning: warning } = input;
+  const { record, stateDir, runtime, options, resumed, preflightWarnings } = input;
   const { elwoodSessionId } = record;
   secureMkdir(runtime.sessionDir);
   const publish = runtime.stateOwnership.publishFile;
@@ -193,7 +193,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     },
     { ...sessionCleanup, bridge, terminal, after: () => transcriptWatcher.stop() },
   );
-  if (warning !== undefined) warnGate.emitWarnings([preflightEvent(elwoodSessionId, warning)]);
+  warnGate.emitWarnings(preflightWarnings);
   warnGate.openAfterReturn();
   terminalReplay.releaseStartupAttentionAfterReturn();
   return session;

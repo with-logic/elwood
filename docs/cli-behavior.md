@@ -4606,7 +4606,9 @@ real CLI for 80 numbered rows on a 100x30 terminal and reads the screen afterwar
   both break long lines themselves.
 - **What `stop()` leaves for the final screen (C-SCREEN-03).** `stop()` sends
   SIGTERM. Claude then prints `Resume this session with:` and
-  `claude --resume <id>` on the normal buffer. Under the fullscreen renderer it
+  `claude --resume <id>` on the normal buffer. Claude 2.1.341 started with an
+  experimental variable set puts it first, as in
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude --resume <id>` (2026-12-10). Under the fullscreen renderer it
   leaves the alternate screen first, so its final screen held only those rows,
   with 0 scrollback rows and the cursor at column 0 below them. Under the inline
   renderer they followed the last frame, two or three rows further into
@@ -4866,3 +4868,27 @@ Elwood matches trust and dialog footers in any letter case through `matchesFoote
 adapter's own case-insensitive pattern (`src/claude/questions/footer.ts`,
 `src/codex/questions/chrome.ts`), C-TRUST-03. Before that, `listDialogs()` did not list the
 workspace prompt and `autotrust` left the MCP server prompt unanswered.
+
+## Claude Code Mode runs tools in the background (2026-12-10)
+
+Claude Code 2.1.341 has an experimental Code Mode. It is on when the CLI starts with
+`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`. A user's shell startup files can export that variable,
+and the launch shell runs them after Elwood applies the session's `env`. So
+`env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }` alone does not turn Code Mode off; a later
+line in the launch shell does. In Code Mode the model calls tools through one `REPL` tool, whose
+`code` runs `await tools.Bash({ command })` and similar.
+
+- The REPL dispatches its code and returns at once (`(dispatched #1)`), so the turn can end with
+  `Stop` while the commands still run. When they settle, Claude starts a turn by itself: the
+  transcript gets a new `promptId` whose user record carries a `poll_events` attachment, and the
+  hooks show only `SubagentStop` and `Stop` with that id. No `UserPromptSubmit` fires, so Elwood
+  does not see the turn start and the session stays `ready` while it runs.
+- Guidance sent while a REPL eval is pending reaches the transcript as a `queued_command`
+  attachment; there are no Bash calls inside the turn to deliver it between.
+- Tool hooks still see each command: `PreToolUse` and `PostToolUse` fire once for the `REPL`
+  call and again for each `Bash` call inside it, with that call's own `command`.
+- On exit Claude prints the variable before its resume command:
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude --resume <id>`.
+
+`tests/e2e/guidance-queued-turn-claude.e2e.ts` turns Code Mode off in its launch shell so its
+tool-boundary case has real Bash calls to deliver the note between.

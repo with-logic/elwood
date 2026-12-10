@@ -15,13 +15,6 @@ import { probeRefusalContext } from "../probe-refusal.ts";
 import { UpdateVerificationFailure } from "../update-verification.ts";
 import type { AgentUpdateFailedWarning } from "./lifecycle.ts";
 
-/**
- * `Omit` that DISTRIBUTES over a union (`W extends unknown` triggers distribution), unlike the
- * built-in `Omit`, which collapses `A | B` into a single merged object and loses the discriminant.
- * Preflight warning types are unions, so they must use this to stay discriminable after `omit`.
- */
-export type DistributiveOmit<W, K extends PropertyKey> = W extends unknown ? Omit<W, K> : never;
-
 /** The `agent_update_failed` warning without `elwoodSessionId` (attached when emitted). */
 export type UpdateFailedWarning = Omit<AgentUpdateFailedWarning, "elwoodSessionId">;
 
@@ -48,11 +41,11 @@ const skippedUpdates: ReadonlyMap<unknown, string> = new Map([
  * fixed skipped-before-invocation wording and no diagnostics. Contention instead reports
  * `update_active`; a pre-command login-shell failure reports `login_shell_failed`.
  */
-export function buildUpdateWarning(
-  agent: ElwoodAgentKind,
+export function buildUpdateWarning<A extends ElwoodAgentKind>(
+  agent: A,
   installedVersion: string,
   error: unknown,
-): UpdateFailedWarning {
+): UpdateFailedWarning & { readonly agent: A } {
   const isVerificationRefusal =
     error instanceof UpdateVerificationFailure ||
     (error instanceof ElwoodError && error.details["updateReason"] === "peer_verification_refused");
