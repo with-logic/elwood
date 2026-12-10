@@ -56,9 +56,10 @@ export async function resumeClaude(rawOptions: ResumeClaudeOptions): Promise<Cla
   try {
     const directory = await checkLaunchDirectory("claude", cwd);
     const warnings = await recheckLaunchDirectoryOnFailure(directory, () =>
-      preflightClaudeLaunch(options.strictVersionCheck ?? false, options.autoupdate ?? false, {
-        ...directory,
-        env: options.env,
+      preflightClaudeLaunch({
+        strictVersionCheck: options.strictVersionCheck ?? false,
+        autoupdate: options.autoupdate ?? false,
+        directory: { ...directory, env: options.env },
       }),
     );
     // Resume defaults to the posture this session launched with; explicit options

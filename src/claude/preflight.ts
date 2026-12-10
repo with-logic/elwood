@@ -8,8 +8,10 @@ import { verifyBeforeUpdate } from "../core/update-verification.ts";
 import { compareVersions, parseVersion } from "../core/versions.ts";
 import { buildUpdateWarning } from "../core/warnings/update.ts";
 import {
+  type LaunchPreflightOptions,
   type LaunchWarning,
   launchWarnings,
+  type PreflightGate,
   type PreflightWarning,
   versionUnparseableWarning,
 } from "../core/warnings/version.ts";
@@ -44,13 +46,12 @@ export type ClaudePreflightWarning = LaunchWarning;
  * version that gate read, `agent_version_newer_than_verified` when that Claude is newer than the
  * newest verified one (C-LIFE-15).
  */
-export async function preflightClaudeLaunch(
-  strictVersionCheck: boolean,
-  autoupdate: boolean,
-  directory: ProbeDirectory,
-): Promise<readonly ClaudePreflightWarning[]> {
-  const { warning, version } = await checkClaude(strictVersionCheck, autoupdate, directory);
-  return launchWarnings("claude", warning, version);
+export async function preflightClaudeLaunch({
+  strictVersionCheck,
+  autoupdate,
+  directory,
+}: LaunchPreflightOptions): Promise<readonly ClaudePreflightWarning[]> {
+  return launchWarnings("claude", await checkClaude(strictVersionCheck, autoupdate, directory));
 }
 
 /**
@@ -70,7 +71,7 @@ async function checkClaude(
   strictVersionCheck: boolean,
   autoupdate: boolean,
   directory: ProbeDirectory | undefined,
-): Promise<{ readonly warning: PreflightWarning | undefined; readonly version: string | null }> {
+): Promise<PreflightGate<"claude">> {
   // Platform check is synchronous and first: unsupported hosts throw before
   // any subprocess is spawned.
   if (currentPlatform() !== "darwin") {

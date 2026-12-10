@@ -94,7 +94,11 @@ export async function startClaudeWithId(
   const strict = options.strictVersionCheck ?? false;
   const probeDirectory = { ...directory, env: options.env };
   const warnings = await recheckLaunchDirectoryOnFailure(directory, () =>
-    preflightClaudeLaunch(strict, options.autoupdate ?? false, probeDirectory),
+    preflightClaudeLaunch({
+      strictVersionCheck: strict,
+      autoupdate: options.autoupdate ?? false,
+      directory: probeDirectory,
+    }),
   );
   // After any update the preflight ran, so the policy follows the Claude that will launch.
   const probeTrust =

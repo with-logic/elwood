@@ -80,14 +80,11 @@ export async function startCodexWithId(
   validateReadinessBackstop(options.readinessBackstopMs, "codex_invalid_readiness_backstop");
   const stateDir = canonicalStatePath(stateDirPath);
   const { warnings, supportsFileProfiles } = await recheckLaunchDirectoryOnFailure(directory, () =>
-    preflight.preflightCodexLaunch(
-      options.strictVersionCheck ?? false,
-      options.autoupdate ?? false,
-      {
-        ...directory,
-        env: options.env,
-      },
-    ),
+    preflight.preflightCodexLaunch({
+      strictVersionCheck: options.strictVersionCheck ?? false,
+      autoupdate: options.autoupdate ?? false,
+      directory: { ...directory, env: options.env },
+    }),
   );
   const session = await recheckLaunchDirectoryOnFailure(directory, () => {
     prepareLaunchState("codex", stateDir, {

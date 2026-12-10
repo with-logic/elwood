@@ -14,6 +14,7 @@ import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts
 import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { claudeComposer, claudeTty, codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 
 afterEach(() => {
   claude.resetFakes();
@@ -28,9 +29,13 @@ function observe(session: ElwoodAgentSession) {
   session.on("activity", (event) => activities.push(event));
   return {
     warnings,
-    /** The `agent_version_newer_than_verified` warnings, once startup warnings are delivered. */
+    /**
+     * The `agent_version_newer_than_verified` warnings, once startup warnings are delivered. The
+     * startup gate flushes them on a zero-delay timer it set before the start resolved, and Node
+     * runs timers of one delay in the order they were set, so a later one runs after that flush.
+     */
     async newerThanVerifiedWarnings() {
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setTimeout(resolve, 0));
       return warnings.filter(({ code }) => code === "agent_version_newer_than_verified");
     },
     activities,
@@ -44,6 +49,7 @@ const adapters = [
     installed: "2.1.144",
     start: (cwd: string, strictVersionCheck = false) => startClaude({ cwd, strictVersionCheck }),
     resume: (cwd: string, elwoodSessionId: string) => resumeClaude({ cwd, elwoodSessionId }),
+    idle: claudeTty(claudeComposer),
     ready: (session: ElwoodAgentSession, cwd: string) =>
       claude.ptys[0]!.dispatchHook(session.elwoodSessionId, {
         hook_event_name: "UserPromptSubmit",
@@ -59,6 +65,7 @@ const adapters = [
     installed: "0.132.0",
     start: (cwd: string, strictVersionCheck = false) => startCodex({ cwd, strictVersionCheck }),
     resume: (cwd: string, elwoodSessionId: string) => resumeCodex({ cwd, elwoodSessionId }),
+    idle: codexTty(codexComposer),
     ready: (session: ElwoodAgentSession, cwd: string) =>
       codex.becomeReady(session.elwoodSessionId, cwd),
   },
@@ -71,6 +78,7 @@ describe.each(adapters)("C-LIFE-15 $agent", ({
   start,
   resume,
   ready,
+  idle,
 }) => {
   test("a start and a resume on a newer version each warn once, with both versions", async () => {
     helper.installFakes();
@@ -100,7 +108,13 @@ describe.each(adapters)("C-LIFE-15 $agent", ({
     expect(await again.newerThanVerifiedWarnings()).toEqual([
       expect.objectContaining({ ...expected, elwoodSessionId: resumed.elwoodSessionId }),
     ]);
-    expect(again.activities.filter(({ kind }) => kind === "attention")).toEqual([]);
+    expect(again.activities).toEqual([
+      expect.objectContaining({ kind: "warning", label: "agent_version_newer_than_verified" }),
+    ]);
+    // The resumed session still becomes ready on its idle composer.
+    helper.ptys.at(-1)!.emitData(`\u001b[2J\u001b[H${idle}`);
+    await resumed.terminal.settled();
+    await expect.poll(() => resumed.status).toBe("ready");
     await resumed.stop();
   });
 

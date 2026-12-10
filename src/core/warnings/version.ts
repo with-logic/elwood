@@ -5,6 +5,7 @@
  * Neither stops the launch. Also the preflight warning types both adapters share.
  */
 
+import type { ProbeDirectory } from "../../runtime/probe/directory-key.ts";
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import { agentCliName } from "../agent-display-name.ts";
 import { compareVersions } from "../versions.ts";
@@ -20,6 +21,7 @@ export type AgentVersionNewerThanVerifiedWarning = {
   readonly message: string;
   readonly installedVersion: string;
   readonly newestVerifiedVersion: string;
+  /** The installed version as parsed, as `installedVersion`; not the whole `--version` output. */
   readonly raw: string;
 };
 
@@ -38,6 +40,27 @@ export type VersionUnparseableWarning = {
 export type PreflightWarning =
   | Omit<VersionUnparseableWarning, "elwoodSessionId">
   | UpdateFailedWarning;
+
+/** A launch preflight's options; `directory` is where its probes run, the caller's by default. */
+export type LaunchPreflightOptions = {
+  readonly strictVersionCheck: boolean;
+  readonly autoupdate: boolean;
+  readonly directory?: ProbeDirectory | undefined;
+};
+
+/** `W`, naming `A`: a gate's warning names the CLI that gate checked. */
+type Naming<W, A extends ElwoodAgentKind> = W & { readonly agent: A };
+
+/**
+ * What `A`'s compatibility gate found: the version it read after any update step, with a failed
+ * update's warning if there was one, or no version it could parse, with that warning.
+ */
+export type PreflightGate<A extends ElwoodAgentKind> =
+  | { readonly version: string; readonly warning: Naming<UpdateFailedWarning, A> | undefined }
+  | {
+      readonly version: null;
+      readonly warning: Naming<Omit<VersionUnparseableWarning, "elwoodSessionId">, A>;
+    };
 
 /** A launch's preflight warnings, before their session ids: the gate's, then the version's. */
 export type LaunchWarning =
@@ -77,10 +100,10 @@ export function resetNewestVerifiedVersionsForTests(): void {
 }
 
 /** The `version_unparseable` warning for `agent`'s `--version` `output`, before its session id. */
-export function versionUnparseableWarning(
-  agent: ElwoodAgentKind,
+export function versionUnparseableWarning<A extends ElwoodAgentKind>(
+  agent: A,
   output: string,
-): Omit<VersionUnparseableWarning, "elwoodSessionId"> {
+): Naming<Omit<VersionUnparseableWarning, "elwoodSessionId">, A> {
   return {
     agent,
     source: "lifecycle",
@@ -92,17 +115,16 @@ export function versionUnparseableWarning(
 }
 
 /**
- * The launch's preflight warnings, before their session ids: the gate's own `warning`, then
- * `agent_version_newer_than_verified` when `installedVersion`, the version the gate read after any
- * update step, is newer than `agent`'s newest verified version. An unparseable version (`null`)
- * has its own warning.
+ * The launch's preflight warnings, before their session ids: the `gate`'s own warning, then
+ * `agent_version_newer_than_verified` when the version the gate read after any update step is
+ * newer than `agent`'s newest verified version. An unparseable version has its own warning.
  */
-export function launchWarnings(
-  agent: ElwoodAgentKind,
-  warning: PreflightWarning | undefined,
-  installedVersion: string | null,
+export function launchWarnings<A extends ElwoodAgentKind>(
+  agent: A,
+  gate: PreflightGate<NoInfer<A>>,
 ): readonly LaunchWarning[] {
-  const own = warning === undefined ? [] : [warning];
+  const own = gate.warning === undefined ? [] : [gate.warning];
+  const installedVersion = gate.version;
   const newestVerifiedVersion = verifiedForTests[agent] ?? newestVerifiedVersions[agent];
   if (installedVersion === null || compareVersions(installedVersion, newestVerifiedVersion) <= 0)
     return own;

@@ -8,8 +8,10 @@ import { verifyBeforeUpdate } from "../core/update-verification.ts";
 import { compareVersions, parseVersion } from "../core/versions.ts";
 import { buildUpdateWarning } from "../core/warnings/update.ts";
 import {
+  type LaunchPreflightOptions,
   type LaunchWarning,
   launchWarnings,
+  type PreflightGate,
   type PreflightWarning,
   versionUnparseableWarning,
 } from "../core/warnings/version.ts";
@@ -55,20 +57,19 @@ export async function preflightCodex(
  * gate, and the launch's warnings: the gate's, then `agent_version_newer_than_verified` for the
  * version that gate read (C-LIFE-15).
  */
-export async function preflightCodexLaunch(
-  strictVersionCheck: boolean,
-  autoupdate: boolean,
-  directory?: ProbeDirectory,
-): Promise<{
+export async function preflightCodexLaunch({
+  strictVersionCheck,
+  autoupdate,
+  directory,
+}: LaunchPreflightOptions): Promise<{
   readonly supportsFileProfiles: boolean;
   readonly warnings: readonly CodexPreflightWarning[];
 }> {
-  const { supportsFileProfiles, warning, version } = await checkCodex(
-    strictVersionCheck,
-    autoupdate,
-    directory,
-  );
-  return { supportsFileProfiles, warnings: launchWarnings("codex", warning, version) };
+  const gate = await checkCodex(strictVersionCheck, autoupdate, directory);
+  return {
+    supportsFileProfiles: gate.supportsFileProfiles,
+    warnings: launchWarnings("codex", gate),
+  };
 }
 
 /** The gate's capabilities, warning and version read after any update step (`null`: unparsed). */
@@ -76,11 +77,7 @@ async function checkCodex(
   strictVersionCheck: boolean,
   autoupdate: boolean,
   directory: ProbeDirectory | undefined,
-): Promise<{
-  readonly supportsFileProfiles: boolean;
-  readonly warning: PreflightWarning | undefined;
-  readonly version: string | null;
-}> {
+): Promise<PreflightGate<"codex"> & { readonly supportsFileProfiles: boolean }> {
   // Platform check is synchronous and first: unsupported hosts throw before
   // any subprocess is spawned.
   if (currentPlatform() !== "darwin") {
