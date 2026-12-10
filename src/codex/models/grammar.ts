@@ -1,4 +1,5 @@
 /** Codex's uncounted native model windows and closing hints (PRD §5.7, C-API-24/55). */
+import { matchesFooter } from "../../core/footer-text.ts";
 import { viewportTail } from "../../core/models/viewport/syntax.ts";
 import type { ViewportGrammar } from "../../core/models/viewport/types.ts";
 import { displayColumns } from "../screen/display-columns.ts";
@@ -23,7 +24,7 @@ export const codexViewportGrammar: ViewportGrammar = {
   // Codex 0.172.0 draws later rows without a number; older pickers still number them.
   inferUnnumberedRowsAfter: 9,
   wrappedDescriptionColumns: displayColumns,
-  isViewportClosingHint: (footer) => footer.trim().toLowerCase() === selectHint,
+  isViewportClosingHint: (footer) => matchesFooter(footer, selectHint),
   partialMarker: /^\s*([↑↓])(?:\s+\d+(?:\s+(\S*))?)?\s*$/,
   markerSuffix: "more",
   validTail: (lines) => viewportTail(lines).length === 0,

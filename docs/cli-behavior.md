@@ -4856,10 +4856,10 @@ test runner `SIGKILL`ed with Codex in state `T` left no Codex process 3 s later.
 
 ## Claude 2.1.341 writes dialog footers in lower case (2026-12-10)
 
-Claude Code 2.1.341 draws the footers its earlier releases capitalized in lower case:
+Claude Code 2.1.341 draws in lower case the footers its earlier releases capitalized:
 `enter to confirm · esc to cancel` under the workspace trust prompt and
 `enter to confirm · esc to reject` under the MCP server prompt
 (`tests/fixtures/claude-2.1.341/trust/`), like the model picker's `enter to expand`
-(LOG-9082). The words did not change. Elwood matches every trust and question dialog footer
-in any letter case (`src/core/footer-text.ts`, C-TRUST-03); before that, `listDialogs()` did
+(see "Claude 2.1.341 model picker hints and fast-mode notice"). The words did not change. Elwood matches every trust and question dialog footer
+in any letter case (`matchesFooter` in `src/core/footer-text.ts`, C-TRUST-03); before that, `listDialogs()` did
 not list the workspace prompt and `autotrust` left the MCP server prompt unanswered.

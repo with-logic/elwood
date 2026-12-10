@@ -1,6 +1,6 @@
 /** Codex native key selection and completion evidence for workspace consent (C-ATTN-07). */
 
-import { isFooterRow } from "../../core/footer-text.ts";
+import { matchesFooter } from "../../core/footer-text.ts";
 import { arrowDown, arrowUp } from "../../core/input/constants.ts";
 import type { SelectableOption } from "../../core/terminal-options.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
@@ -22,7 +22,7 @@ function isCompleteCodexHookReview(view: TrustView, text: string): boolean {
   const { options, gateFooter } = view.dialog;
   const hasAcceptedFooter =
     gateFooter === codexHooksFooter ||
-    isFooterRow(text.trimEnd().split("\n").at(-1), "Press enter to confirm or esc to go back");
+    matchesFooter(text.trimEnd().split("\n").at(-1), "Press enter to confirm or esc to go back");
   const hasExpectedOptions =
     options.length === codexHookReviewLabels.length &&
     options.every(

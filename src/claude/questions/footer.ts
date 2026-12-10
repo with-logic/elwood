@@ -1,6 +1,6 @@
 /** Find Claude's questionnaire footer, which a narrow pane wraps over rows (PRD §5.10, C-QUESTION-03). */
 
-// In any letter case, as Claude 2.1.341 lowercases its dialog footers (C-TRUST-03).
+// In any letter case (C-TRUST-03): Claude 2.1.341 lowercased its trust and picker footers.
 const questionFooter = /^Enter to select · .+ · Esc to cancel$/i;
 /** At 60 columns Claude 2.1.332 wraps the footer over two rows; allow one more for narrower panes. */
 const maxFooterRows = 3;

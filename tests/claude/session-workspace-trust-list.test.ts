@@ -89,6 +89,23 @@ test("C-ATTN-07 Claude lists exact text and ordered choices across a cursor redr
   }
 });
 
+test("C-TRUST-03 C-ATTN-07 Claude lists a workspace prompt whose footer is in lower case", async () => {
+  installFakes();
+  const cwd = realpathSync(tempDir());
+  const lazy = new ClaudeSession({ cwd });
+  try {
+    expect(await lazy.listDialogs()).toEqual([]);
+    const lower = "enter to confirm · esc to cancel";
+    const menu = trustFrame(cwd).replace("Enter to confirm · Esc to cancel", lower);
+    expect(menu).toContain(lower);
+    ptys[0]!.emitData(menu);
+    await lazy.session?.terminal.settled();
+    expect(await lazy.listDialogs()).toMatchObject([{ label: "workspace_trust", targetPath: cwd }]);
+  } finally {
+    await lazy.teardown();
+  }
+});
+
 test("C-ATTN-07 Claude rechecks repository scope and retires a lost target", async () => {
   installFakes();
   const repo = realpathSync(tempDir());

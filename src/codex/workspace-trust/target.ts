@@ -1,6 +1,6 @@
 /** Match Codex's native folder-access disclosure to a checked launch target (PRD §5.5). */
 
-import { isFooterRow } from "../../core/footer-text.ts";
+import { matchesFooter } from "../../core/footer-text.ts";
 import { isGenericTrustDialogFooter } from "../../core/trust/dialog.ts";
 import { codexFolderAccessBackFooters, codexFolderAccessLabels } from "../../core/trust/options.ts";
 import { trustView } from "../../core/trust/view.ts";
@@ -95,19 +95,19 @@ export function matchWorkspaceMenu(lines: readonly string[]) {
     accept.number === "1" &&
     decline.number === "2";
   if (!expectedChoicePair || accept.selected === decline.selected) return undefined;
-  const footer = lines.findLast((line) => line.trim() !== "")?.trim();
+  const lastRow = lines.findLast((line) => line.trim() !== "");
   const layout = codexWorkspaceLayouts.find(
     (layout) =>
       layout.acceptLabel === accept.label &&
       layout.declineLabel === decline.label &&
-      isFooterRow(footer, layout.footer),
+      matchesFooter(lastRow, layout.footer),
   );
   if (
     !layout ||
     lines.some(
       (line, row) =>
         row > candidate.headerRow &&
-        !isFooterRow(line, layout.footer) &&
+        !matchesFooter(line, layout.footer) &&
         isGenericTrustDialogFooter(line),
     )
   )
