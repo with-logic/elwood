@@ -45,7 +45,7 @@ function harness(started = true) {
     submitEvidence: (kind: Parameters<typeof engine.submit>[0], workingVisible = false) =>
       engine.submit(kind, { inputBlocked: active.automationInputBlocking, workingVisible }),
   };
-  const trust = idleStartupAutomation();
+  const trust = idleStartupAutomation<"claude">();
   const turn = new TurnStateWatcher();
   turn.arm(true);
   const observer = createSessionFrameObserver(

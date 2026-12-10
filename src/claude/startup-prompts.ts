@@ -80,7 +80,7 @@ export class ClaudeStartupPromptResponder {
   }
 
   /** From the backstop, an answered trust prompt no frame has drawn since holds nothing. */
-  get fromBackstop(): AutomationHolds {
+  get fromBackstop(): AutomationHolds<"claude"> {
     return holdsFromBackstop(this.trust, this.trust.answeredPromptGone);
   }
 

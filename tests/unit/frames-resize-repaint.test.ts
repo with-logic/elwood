@@ -27,7 +27,7 @@ test("C-PTY-09 the frame observer classifies no frame during the repaint wait", 
     status: "ready" as const,
     submitEvidence: vi.fn(),
   };
-  const automation = idleStartupAutomation();
+  const automation = idleStartupAutomation<"claude">();
   const frames = createSessionFrameObserver(
     {
       turn: new TurnStateWatcher(),

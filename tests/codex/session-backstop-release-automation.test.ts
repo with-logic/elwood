@@ -4,7 +4,7 @@
  * input cursor hidden, so the answer is never verified, and a test seam hiding the configured
  * composer evidence, the answered prompt holds input until the backstop and no longer from it.
  * A trust prompt drawn again, before the release or after it, gets nothing queued; without it, a
- * prompt sent after the release is written.
+ * prompt sent while the hold lasts waits for the release, and one sent after it is written.
  */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Every test's shared launch checks the trust answer it relies on.
 import { afterEach, expect, test, vi } from "vitest";
@@ -55,6 +55,17 @@ test("C-API-76 C-TRUST-01 a trust prompt drawn again after its answer gets nothi
 
 const second = "not into the trust prompt";
 const wroteSecond = (writes: readonly string[]) => writes.some((data) => data.includes(second));
+
+test("C-API-76 a prompt sent while the answered trust prompt holds input waits for the release", async () => {
+  const { session, writes } = await answeredThenUnverified();
+  session.sendPrompt(second).catch(() => {});
+  await vi.advanceTimersByTimeAsync(backstopMs - 1_000);
+  expect(writes()).toEqual(["1\r"]);
+  await vi.advanceTimersByTimeAsync(5_000);
+  // The prompt bypasses the readiness queue and starts a turn (§5.3). The message
+  // queued earlier goes out on that turn's Stop, which this fake never sends.
+  expect(writes()).toEqual(["1\r", paste(second), "\r"]);
+});
 
 /** The release pasted the queued message; `sendPrompt` writes even while its turn runs. */
 async function released() {

@@ -26,7 +26,7 @@ import {
   turnMs,
 } from "./backstop-release.ts";
 import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
-import { recordPty } from "./pty-record.ts";
+import { recordPty, screenAfter } from "./pty-record.ts";
 import { folderTrustScreenVisible } from "./trust-screens.ts";
 
 /** Claude draws its trust question within seconds; the backstop falls 15 seconds after that. */
@@ -59,24 +59,25 @@ test("C-E2E-52 real Claude under autotrust gets held input at the backstop after
     hooks,
   });
   const live = session;
-  let trustDrawn = false;
-  live.on("terminal:data", () => {
-    if (folderTrustScreenVisible(live.terminal.snapshot().text)) trustDrawn = true;
-  });
   const writes = () => record.writes.map(({ data }) => data);
+  // Recorded from spawn, so an answer written before `startClaude` resolved still counts.
+  let trustAnswered = false;
+  const answeredTrust = async () => {
+    for (const { outputChunksBefore } of record.writes) {
+      if (!folderTrustScreenVisible(await screenAfter(record, outputChunksBefore))) continue;
+      trustAnswered = true;
+      return true;
+    }
+    return undefined;
+  };
   await proveAnsweredTrustRelease({
     session: live,
     writes,
     turns,
-    // Elwood's answer is its first write.
-    answered: () =>
-      waitFor(
-        () => (trustDrawn && writes().length > 0) || undefined,
-        "the trust answer",
-        backstopWithinMs,
-      ),
+    // Some write of Elwood's left while Claude's raw output showed its trust question.
+    answered: () => waitFor(answeredTrust, "the trust answer", backstopWithinMs),
     backstopWithinMs,
     answersTurns: true,
-    state: () => `trust drawn ${trustDrawn}, writes ${JSON.stringify(writes())}`,
+    state: () => `trust answered ${trustAnswered}, writes ${JSON.stringify(writes())}`,
   });
 });

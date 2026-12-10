@@ -125,7 +125,7 @@ test("C-ATTN-03 a retained trust hold preserves one native rule match", () => {
 
 test.each([
   undefined,
-  "workspace_trust",
+  "workspace_trust" as const,
 ])("C-ATTN-03 current unknown gate outranks trust ownership (%s)", (trustBlock) => {
   const { observers } = harness(true);
   observers.table = claudeScreenFactTableForTrustPolicy(false);

@@ -8,6 +8,7 @@
 import { expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
+import { startupScreenReports } from "../helpers/backstop-session.ts";
 import { boot, folderAccess, paste, signIn, start, unknown } from "./backstop-harness.ts";
 
 test("C-API-76 Codex's boot composer takes held input only once its 60-second late gate passes", async () => {
@@ -37,9 +38,10 @@ test("C-API-76 the backstop ends an unrecognized startup screen's block and send
   await sent;
   expect(statuses).toEqual(["blocked", "ready", "running"]);
   expect(writes()).toEqual([paste("typed into an unknown screen"), "\r"]);
-  expect(
-    activities.flatMap((event) => (event.kind === "unrecognized_startup" ? [event.label] : [])),
-  ).toEqual(["initial_ready_deadline", "initial_ready_backstop"]);
+  expect(startupScreenReports(activities)).toEqual([
+    "initial_ready_deadline",
+    "initial_ready_backstop",
+  ]);
   // The released screen ended the attention episode: a later dialog raises a new one.
   const before = reports().length;
   await paint(folderAccess);

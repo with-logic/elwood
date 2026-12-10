@@ -13,7 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { AgentDisplayName } from "../../src/core/agent-display-name.ts";
 import { backstopInputConfirmMs } from "../../src/core/warnings/backstop-input.ts";
 import type { ElwoodAgentSession } from "../../src/index.ts";
-import { type recordTurns, releaseBackstopMs } from "./backstop-release.ts";
+import { noWarningAfterHookMs, type recordTurns, releaseBackstopMs } from "./backstop-release.ts";
 import { waitFor } from "./helpers.ts";
 import type { PtyRecord } from "./pty-record.ts";
 import { watchBackstop } from "./unrecognized-startup.ts";
@@ -25,8 +25,6 @@ const LOST = "Reply exactly: LOST. Do not use tools.";
 const PADDED = "  Reply exactly: ECHO.\r\nDo not use tools.\n";
 /** The release falls within 10 s of the backstop (C-E2E-42); the rest is a loaded host's slack. */
 const warnedWithinMs = backstopInputConfirmMs + 20_000;
-/** A hook follows its Enter, so this long after the hook the confirmation bound has passed. */
-const noWarningAfterHookMs = backstopInputConfirmMs + 5_000;
 const hookWithinMs = 60_000;
 
 /** Record each `backstop_input_unconfirmed` warning as it arrives. */

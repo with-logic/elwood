@@ -5,26 +5,28 @@
  * declined one does not; closing cancels automation before the PTY goes (PRD §5.3, §5.4, C-TRUST-01,
  * C-API-76).
  */
+import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { AutomationHolds } from "../../core/trust/answered.ts";
 import type { ReadinessGate } from "../readiness/gate.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { onCallerInput, onHostAnswerDialogCall, onHostTrustAcceptance } from "./session-input.ts";
 
 /** The startup prompt responder: trust automation and Codex's update-skip repaint (C-CODEX-27). */
-export type StartupAutomationState = AutomationHolds & {
-  /** Its holds from the backstop, where an answered trust prompt not drawn since holds nothing. */
-  readonly fromBackstop: AutomationHolds;
-  dispose(): void;
-  observeClearance?(frame: string): void;
-};
+export type StartupAutomationState<A extends ElwoodAgentKind = ElwoodAgentKind> =
+  AutomationHolds<A> & {
+    /** Its holds from the backstop, where an answered trust prompt not drawn since holds nothing. */
+    readonly fromBackstop: AutomationHolds<A>;
+    dispose(): void;
+    observeClearance?(frame: string): void;
+  };
 
 /**
  * Cancel automation synchronously before signaling or disposing its PTY, and hand the startup
  * prompt on screen to the caller as soon as raw caller input reaches the session's terminal.
  */
-export function bindStartupLifetime(
+export function bindStartupLifetime<A extends ElwoodAgentKind>(
   session: Pick<SessionLifecycle, "closing" | "bindInitialReadinessHold" | "terminal">,
-  trust: StartupAutomationState & { callerInput(): void; hostAcceptedTrust(): void },
+  trust: StartupAutomationState<A> & { callerInput(): void; hostAcceptedTrust(): void },
   readiness: ReadinessGate,
 ): void {
   // Bound synchronously after the terminal attaches, before PTY output can arrive.

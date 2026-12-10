@@ -47,7 +47,7 @@ function harness(failing: StatusEvidenceKind, status: ElwoodSessionStatus) {
       return { evidence: kind, from, to: active.status, reason: "test" };
     },
   };
-  const automation = idleStartupAutomation();
+  const automation = idleStartupAutomation<"claude">();
   const readiness = createReadinessGate(() => {}, false);
   gates.push(readiness);
   const observedByReadiness = vi.spyOn(readiness, "observeReadinessFrame");

@@ -4,21 +4,22 @@
  * whose composer Elwood cannot verify still gets its input; the prompt's return holds again
  * (PRD §5.3, §5.4, C-API-76, C-TRUST-01).
  */
-import type { TrustPromptId } from "./prompts.ts";
+import type { ElwoodAgentKind } from "../activity/index.ts";
+import type { TrustPromptIdFor } from "./prompts.ts";
 import { suspendAnswer } from "./step.ts";
 import type { Episode } from "./types.ts";
 
-/** What startup automation holds: input, and a trust prompt a person must answer. */
-export type AutomationHolds = {
+/** What startup automation holds: input, and one of agent `A`'s trust prompts a person must answer. */
+export type AutomationHolds<A extends ElwoodAgentKind = ElwoodAgentKind> = {
   readonly inputBlocking: boolean;
-  readonly blockedPrompt: TrustPromptId | undefined;
+  readonly blockedPrompt: TrustPromptIdFor<A> | undefined;
 };
 
 /** A trust hold seen from the backstop: once its answered prompt has gone, it holds nothing. */
-export function holdsFromBackstop(
-  trust: AutomationHolds,
+export function holdsFromBackstop<A extends ElwoodAgentKind>(
+  trust: AutomationHolds<A>,
   answeredPromptGone: boolean,
-): AutomationHolds {
+): AutomationHolds<A> {
   return answeredPromptGone ? { inputBlocking: false, blockedPrompt: undefined } : trust;
 }
 

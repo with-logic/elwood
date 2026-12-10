@@ -3,6 +3,7 @@
  * and its backstop release, from which an answered trust prompt no frame has drawn since holds
  * nothing (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11, C-PTY-09, C-API-76).
  */
+import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { activityFromAttention, blockingRuleIds } from "../../core/attention.ts";
 import { runEach } from "../../core/contained.ts";
 import {
@@ -31,10 +32,10 @@ type FrameSession = Pick<
  * notifications failed is reported to `observers.warnings`, the session's startup warning
  * gate (C-API-14, C-API-72).
  */
-export function createSessionFrameObserver(
-  observers: RenderedObservers & { readonly warnings: SessionWarningSink },
+export function createSessionFrameObserver<A extends ElwoodAgentKind>(
+  observers: RenderedObservers<A> & { readonly warnings: SessionWarningSink },
   session: () => FrameSession | undefined,
-  trust: () => StartupAutomationState,
+  trust: () => StartupAutomationState<A>,
   readiness: ReadinessGate,
   isIdleComposer: TrustClearance,
 ) {

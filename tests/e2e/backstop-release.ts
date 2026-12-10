@@ -31,8 +31,8 @@ export const turnMs = 90_000;
 export const noWarningAfterHookMs = backstopInputConfirmMs + 5_000;
 /** Wait past the release bound, so a late submit reports its delay rather than timing out. */
 export const lateSubmitSlackMs = 20_000;
-export const ONE = "Reply exactly: ONE. Do not use tools.";
-export const TWO = "Reply exactly: TWO. Do not use tools.";
+const ONE = "Reply exactly: ONE. Do not use tools.";
+const TWO = "Reply exactly: TWO. Do not use tools.";
 
 /** What the adapter's `UserPromptSubmit` and `Stop` hooks saw, and the hooks that see it. */
 export function recordTurns() {

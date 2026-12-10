@@ -21,17 +21,18 @@ back each entry are listed in `prd/14-conformance.md`.
   after Elwood (under `autotrust`) or the host answered a Claude or Codex trust prompt, input
   stayed held until Elwood recognized the CLI's composer, so a CLI that drew a composer Elwood
   could not read never became `ready` and its queued input was never sent. From the backstop,
-  a trust prompt that was answered, by Elwood, by raw input (`sendKeys`, `terminal.sendInput`
-  or `xterm.input`) or by an `answerDialog` call that accepts trust, and that no frame has
-  drawn since stops holding the release. An `answerDialog` call that declines trust (Codex's
-  Back or Quit, Claude's No) answers nothing, and Codex's Agent Command Center keeps the hold
-  while it is on screen. The trust prompt itself still holds while it is on screen, before or
-  after the release, so nothing queued is typed into it, and a prompt drawn again needs a new
-  answer. Such a session's backstop now also
-  reports its screen in an `unrecognized_startup` activity, unless another recognized dialog
-  is on screen or the host's raw input or `answerDialog` call moved the release past the
-  backstop. Raw input counts as answering the trust prompt only while the prompt is on
-  screen (PRD §5.3, §5.4, C-API-76, C-TRUST-01, C-E2E-50, C-E2E-51, C-E2E-52).
+  a trust prompt that was answered stops holding the release once a frame no longer draws it.
+  It is answered by Elwood, by raw input (`sendKeys`, `terminal.sendInput` or `xterm.input`)
+  while it is on screen, or by an `answerDialog` call that accepts trust, as soon as the
+  answer's keys reach the CLI, without waiting for the CLI to show it took them. An
+  `answerDialog` call that declines trust (Codex's Back or Quit, Claude's No) answers
+  nothing. Codex's Agent Command Center keeps the hold while it is on screen. The trust
+  prompt itself still holds while it is on screen, before or after the release, so nothing
+  queued is typed into it, and a prompt drawn again needs a new answer. Such a session's
+  backstop now also reports its screen in an `unrecognized_startup` activity, unless another
+  recognized dialog is on screen or the host's raw input or `answerDialog` call moved the
+  release past the backstop (PRD §5.3, §5.4, C-API-76, C-TRUST-01, C-E2E-50, C-E2E-51,
+  C-E2E-52).
 
 - The `unrecognized_startup` activity no longer carries the text of an agent's sign-in
   screen. Once a start has shown one (any page of Codex's sign-in flow, or Claude's API key

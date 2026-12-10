@@ -1631,9 +1631,9 @@ From the backstop, an answered gate that no frame has drawn since no longer hold
 input: the queued message reached Codex's `UserPromptSubmit` hook and the
 session became `ready`, and Claude 2.1.340 and 2.1.341 behaved the same (C-E2E-52). Back on
 Folder access, through `answerDialog()` or a raw Escape, leads to Codex's Agent
-Command Center, where a paste and Enter reach no prompt; a declining
-`answerDialog()` answer therefore never counts, and the Command Center keeps the
-hold while it is on screen (C-E2E-51).
+Command Center, where a paste and Enter reach no prompt. So a declining
+`answerDialog()` answer never counts as an answer, and while the Command Center is
+on screen it holds input whatever answered the prompt (C-E2E-51).
 
 **A lone Escape as Folder access paints makes Codex exit (Codex 0.175.0,
 2026-12-09).** Codex drains its terminal input before Folder access can take a

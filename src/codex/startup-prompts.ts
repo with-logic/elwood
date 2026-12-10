@@ -98,13 +98,13 @@ export class CodexStartupPromptResponder {
    * From the backstop, an answered trust prompt no frame has drawn since holds nothing, except
    * while Codex shows its Agent Command Center, where Back leads and raw keys may have gone.
    */
-  get fromBackstop(): AutomationHolds {
+  get fromBackstop(): AutomationHolds<"codex"> {
     const gone = this.trust.answeredPromptGone && !this.workspaceTrust?.commandCenterShown();
     return this.withUpdateRepaintHold(holdsFromBackstop(this.trust, gone));
   }
 
   /** `trust`'s holds, plus Codex's repaint after an update skip, which the backstop keeps. */
-  private withUpdateRepaintHold(trust: AutomationHolds): AutomationHolds {
+  private withUpdateRepaintHold(trust: AutomationHolds<"codex">): AutomationHolds<"codex"> {
     const inputBlocking = trust.inputBlocking || this.updates.ownsRepaint();
     return { inputBlocking, blockedPrompt: trust.blockedPrompt };
   }
