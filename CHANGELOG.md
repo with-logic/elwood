@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-10
+
 - A Codex session takes input again after a person interrupts a question Codex asked before it
   wrote anything. Only the `■ Conversation interrupted` row then sits beneath the wrapped prompt,
   and Elwood read that prompt as a menu, so it never saw the idle composer that releases a
@@ -81,7 +83,6 @@ back each entry are listed in `prd/14-conformance.md`.
   recognized dialog is on screen or the host's raw input or `answerDialog` call moved the
   release past the backstop (PRD §5.3, §5.4, C-API-76, C-TRUST-01, C-E2E-50, C-E2E-51,
   C-E2E-52).
-
 - The `unrecognized_startup` activity no longer carries the text of an agent's sign-in
   screen. Once a start has shown one (any page of Codex's sign-in flow, or Claude's API key
   question or login method choice), its `text` is `[REDACTED: start showed a sign-in screen]` in every
@@ -89,7 +90,6 @@ back each entry are listed in `prd/14-conformance.md`.
   starting with `sk-` were masked, so Codex's API key page, which shows a key it found in
   `OPENAI_API_KEY` unmasked, could send a key in any other format whole to the host
   (PRD §5.4, C-ATTN-06, C-E2E-49).
-
 - Under `autotrust`, Elwood answers Codex's workspace trust prompt (Folder access, or the
   earlier `You are in` prompt) only when the folder it names is the session's launch target,
   checked against the same launch evidence as Elwood's workspace trust requests. This applies
