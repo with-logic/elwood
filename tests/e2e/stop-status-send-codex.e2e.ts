@@ -7,6 +7,7 @@
 
 import test from "node:test";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
+import { smallModelCodexConfig } from "./codex-small-model-config.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import { codexAuthMissing, makeProject, skipIf, skipReason, skipTurns } from "./helpers.ts";
 import { installedCodexBinary, pinCodexBinary } from "./pinned/codex.ts";
@@ -16,8 +17,7 @@ import { proofMs, proveStatusTimerSend } from "./stop-status-send.ts";
 const version = "0.174.0";
 const binary = installedCodexBinary(version);
 // A small model at low effort: two answered turns. No update offer: this proof is the send.
-const CODEX_CONFIG =
-  'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
+const CODEX_CONFIG = smallModelCodexConfig;
 
 test(`C-E2E-44 real Codex ${version} takes a send from a timer started on the ready its Stop produced`, {
   skip: skipIf(

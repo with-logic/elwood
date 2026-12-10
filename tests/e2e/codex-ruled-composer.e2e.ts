@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { type CodexSessionApi, type ElwoodSessionStatus, startCodex } from "../../src/index.ts";
 import { waitForCondition } from "./bounded-steps.ts";
+import { smallModelCodexConfig } from "./codex-small-model-config.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import {
   codexAuthMissing,
@@ -25,8 +26,7 @@ import { installedCodexBinary, pinCodexBinary } from "./pinned/codex.ts";
 const version = "0.174.0";
 const binary = installedCodexBinary(version);
 // A small model at low effort: one answered turn. No update offer: this proof is the composer.
-const CODEX_CONFIG =
-  'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
+const CODEX_CONFIG = smallModelCodexConfig;
 const size = { cols: 70, rows: 40 };
 const rule = "─".repeat(size.cols);
 const ONE = "Reply exactly: ONE. Do not use tools.";

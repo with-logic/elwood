@@ -4907,3 +4907,11 @@ above the banner hides the problem. Elwood now ends a user's prompt at a `■ ` 
 (`completeUserHistoryEnd`, `src/codex/screen/clearance.ts`), but the row does not start a
 transcript cell: rows beneath the banner still count as dialog evidence, as before. Capture:
 `tests/fixtures/codex-0.174.0/composer/interrupted-question-70.txt`.
+
+The question C-E2E-55 needs is a blocking one, and the prompt names `request_user_input`. In
+Plan mode, gpt-6-luna at low effort still asked with `request_user_input_async` in 1 of 17 runs
+on 0.175.0, and Elwood reported that question as `queued`, as it should. So the test starts a
+fresh session when a question comes back queued, up to 3 launches, and reports each retry with
+whether the screen still showed Plan mode, which separates the model's choice from a Plan mode
+that was lost. A run in which no question was raised (1 of the 17, not seen again in 15 more)
+is not retried: a missed question could be Elwood's.

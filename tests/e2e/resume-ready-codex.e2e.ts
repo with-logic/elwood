@@ -11,6 +11,7 @@ import { codexReadinessEvidence } from "../../src/codex/screen/clearance.ts";
 import { type CodexSessionApi, resumeCodex, startCodex } from "../../src/index.ts";
 import { probeCommandTimeoutMs, probeLaunchTimeoutMs } from "../../src/runtime/probe/index.ts";
 import { sendWithin, waitForCondition } from "./bounded-steps.ts";
+import { smallModelCodexConfig } from "./codex-small-model-config.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import {
   codexAuthMissing,
@@ -30,8 +31,7 @@ import { QUIET_DEADLINE_MS, waitForQuietScreen } from "./quiet-screen.ts";
 // The test needs only a resumable conversation, so it pins a small model at low effort.
 // The resume is the home's second launch, which an out-of-date Codex opens on its update
 // offer, so the check is off.
-const CODEX_CONFIG =
-  'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
+const CODEX_CONFIG = smallModelCodexConfig;
 
 // Each readiness, turn and submission wait is bounded, and the test timeout covers every
 // bound, so a stuck step fails under its own label with the session's screen instead of

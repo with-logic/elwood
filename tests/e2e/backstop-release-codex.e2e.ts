@@ -16,6 +16,7 @@ import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { proveEchoConfirms, proveLostBackstopInput } from "./backstop-input.ts";
 import { proveBackstopRelease, recordTurns, releaseBackstopMs } from "./backstop-release.ts";
+import { smallModelCodexConfig } from "./codex-small-model-config.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import {
   bogusCodexModel,
@@ -32,8 +33,7 @@ import { sandboxedCodexHome } from "./scratch.ts";
 const version = "0.174.0";
 const binary = installedCodexBinary(version);
 // A small model at low effort: two answered turns. No update offer: this proof is the release.
-const CODEX_CONFIG =
-  'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
+const CODEX_CONFIG = smallModelCodexConfig;
 const missing = binary === undefined && `requires the installed standalone Codex ${version}`;
 const testTimeoutMs = 240_000;
 

@@ -13,6 +13,7 @@ import test from "node:test";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { shellQuote } from "../../src/runtime/shell.ts";
 import { recordTurns } from "./backstop-release.ts";
+import { smallModelCodexConfig } from "./codex-small-model-config.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import { notZsh, useExportingZdotdir } from "./exporting-zdotdir.ts";
 import {
@@ -30,8 +31,7 @@ import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 
 const version = "0.174.0";
 const binary = installedCodexBinary(version);
-const CODEX_CONFIG =
-  'model = "gpt-6-luna"\nmodel_reasoning_effort = "low"\ncheck_for_update_on_startup = false\n';
+const CODEX_CONFIG = smallModelCodexConfig;
 const backstopMs = 10_000;
 const readSeconds = 25;
 const ONE = "Reply exactly: ONE. Do not use tools.";
