@@ -133,6 +133,33 @@ holds input until a configured composer or readiness hook makes it ready, as it
 would without a backstop. Probes (§9.2) have no terminal and write no marker.
 C-PTY-10.
 
+Before the marker, the clean shell reports the CLI's credential values, which Elwood
+masks in the startup screen it reports (§5.4). It takes each variable it exports, so
+each the CLI receives, the startup files' exports included, whose name contains
+`KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` in any letter case and
+whose value has at least eight characters and no whitespace, at most 64 of them. It
+lists the exported names with `/usr/bin/sed`; a system without it reports none. For
+each value it writes a record to the same terminal,
+`ESC ] 7766 ; elwood-credential ; <nonce> ; <bytes> ; <digest> BEL`: the launch's
+nonce, the value's length in bytes, and the SHA-256 digest, in 64 lowercase
+hexadecimal digits, of the launch's salt followed by the value. Elwood's own
+environment need not show these values: a host started from the macOS Dock does not
+see an `OPENAI_API_KEY` that `~/.zshrc` exports, but the CLI does. The shell runs the
+system's `sha256sum` (in `/usr/bin`, `/sbin` or `/bin`), or else `/usr/bin/openssl`,
+by absolute path, with the value on its standard input, never in a command line; a
+shell with neither writes no records. It hashes the values in parallel and writes
+the records itself, one at a time, so they never split one another. The salt is 32
+lowercase hexadecimal digits from a cryptographically random source, new for each
+launch; it is in the launch's command line and Elwood's memory. No value, salt or
+digest is written to a file. Elwood removes each record of the launch's nonce before
+its marker from the PTY's output, whole or split across reads, as it removes the
+marker, and keeps the first 64. A record with another nonce, or one whose tail is
+malformed, passes as output, and so does a record that another process's output
+splits: macOS can split a write to the terminal while Elwood's reader is behind, and
+a startup file's background process can write in that gap. Reporting takes the shell
+about 20 milliseconds for 17 values and about 50 for 64 before the CLI starts.
+C-PTY-10.
+
 ### 4.3 Claude settings behavior
 
 Elwood MUST NOT mutate `.claude/settings.local.json` by default.

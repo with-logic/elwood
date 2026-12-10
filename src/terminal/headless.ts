@@ -3,7 +3,7 @@ import xtermHeadless from "@xterm/headless";
 import type { TerminalSize } from "../core/types.ts";
 import type { PtyProcess } from "../pty/types.ts";
 import { observedInputWriter } from "./forwarded-input.ts";
-import { trackLaunchHandoff } from "./launch-handoff.ts";
+import { trackLaunchHandoff } from "./launch/handoff.ts";
 import { PtyOutput } from "./pty-output.ts";
 import { type PtyRenderObserver, RenderCursor } from "./render-cursor.ts";
 import { reportRenderFailed } from "./render-failure.ts";

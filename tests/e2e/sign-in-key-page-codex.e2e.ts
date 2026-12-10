@@ -18,27 +18,17 @@ import test from "node:test";
 import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
+import { openApiKeyPage, setEnv } from "./codex-api-key-page.ts";
 import { codexLaunches, runCodexTest } from "./codex-test-end.ts";
 import { notZsh } from "./exporting-zdotdir.ts";
-import { makeProject, observeSession, skipIf, skipReason, waitFor } from "./helpers.ts";
+import { makeProject, skipIf, skipReason } from "./helpers.ts";
 import { recordPty } from "./pty-record.ts";
 import { sandboxedCodexHome } from "./scratch.ts";
-import { isTerminalProtocolReply } from "./terminal-protocol-reply.ts";
 import { watchBackstop } from "./unrecognized-startup.ts";
 
 /** A key in no `sk-` shape, which only the sign-in screen rule keeps out of the reports. */
 const fakeKey = "azk-elwood-fake-0123456789abcdef";
 const readinessBackstopMs = 15_000;
-
-/** Sets `name` in this process's environment and returns the function that restores it. */
-function setEnv(name: string, value: string): () => void {
-  const previous = process.env[name];
-  process.env[name] = value;
-  return () => {
-    if (previous === undefined) delete process.env[name];
-    else process.env[name] = previous;
-  };
-}
 
 test("C-E2E-49 Codex's API key page is reported without the key it shows", {
   skip: skipIf(skipReason("codex"), notZsh),
@@ -60,56 +50,22 @@ test("C-E2E-49 Codex's API key page is reported without the key it shows", {
         startCodex({ cwd: project.cwd, stateDir: project.stateDir, readinessBackstopMs }),
       );
       const active = session;
-      const observed = observeSession(active);
       const backstopOnTime = watchBackstop(active, record, readinessBackstopMs);
-      const screen = () => active.terminal.snapshot().text;
-      const reports = () =>
-        observed.activities.flatMap((event) =>
-          event.kind === "unrecognized_startup" ? [event] : [],
-        );
-      // `waitFor` resolves on the first value other than `undefined`, so the probe returns
-      // `undefined` until the text shows; a bare `false` would end the wait at once.
-      const painted = (text: string, label: string, timeoutMs: number) =>
-        waitFor(() => (screen().includes(text) ? true : undefined), label, timeoutMs);
-      const sent: string[] = [];
-      const send = (key: string) => {
-        sent.push(key);
-        return active.sendKeys(key);
-      };
-      // On 0.175.0 `3` opens Sign in another way, and Enter its first choice, the API key page;
-      // on 0.171.0 `3` opened the API key page itself (docs/cli-behavior.md).
-      await painted("Sign in with ChatGPT", "the sign-in screen", 20_000);
-      await send("3");
-      await waitFor(
-        () =>
-          screen().includes(fakeKey) || screen().includes("Use an OpenAI API key")
-            ? true
-            : undefined,
-        "the sign-in choices or the API key page",
-        5_000,
-      );
-      if (!screen().includes(fakeKey)) await send("\r");
-      // The key is in the page's field from its first frame; Enter there would save it.
-      await painted(fakeKey, "the API key page showing the fake key", 5_000);
-      assert.deepEqual(reports(), [], "the API key page was up before the readiness deadline");
+      const page = await openApiKeyPage(active, record, fakeKey);
 
       await backstopOnTime();
-      assert.ok(screen().includes(fakeKey), "the API key page is still up at the backstop");
+      assert.ok(page.shown(), "the API key page is still up at the backstop");
       // Compared as booleans, so no failure prints the page.
       assert.deepEqual(
-        reports().map(({ label, text }) => [label, text === redactedSignInScreenText]),
+        page.reports().map(({ label, text }) => [label, text === redactedSignInScreenText]),
         [
           ["initial_ready_deadline", true],
           ["initial_ready_backstop", true],
         ],
         "one report from the deadline and one from the backstop, each with its fixed text",
       );
-      assert.ok(!JSON.stringify(observed.activities).includes(fakeKey), "no activity has the key");
-      // Only the test's own keys reached the page: Elwood wrote nothing to it.
-      const written = record.writes
-        .map(({ data }) => data)
-        .filter((data) => !isTerminalProtocolReply(data));
-      assert.deepEqual(written, sent);
+      assert.ok(!page.activitiesJson().includes(fakeKey), "no activity has the key");
+      page.assertOnlyTestKeysWritten();
     });
   } finally {
     for (const undo of restore.reverse()) undo();

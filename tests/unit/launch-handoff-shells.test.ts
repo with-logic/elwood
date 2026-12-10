@@ -13,8 +13,9 @@ import { describe, expect, test } from "vitest";
 import { createLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import { loginShellCommand } from "../../src/runtime/shell.ts";
-import { LaunchHandoffFilter } from "../../src/terminal/launch-handoff.ts";
+import { LaunchHandoffFilter } from "../../src/terminal/launch/handoff.ts";
 import {
+  environmentWithoutCredentials,
   handoffShells,
   launchOutput,
   profileHome,
@@ -66,7 +67,7 @@ describe.each(handoffShells)("C-PTY-10 the real login shell %s", (shell) => {
 
   test("writes its own marker after a startup file writes the marker's OSC first", async () => {
     const osc = forged.replace("\u001b", "\\033").replace("\u0007", "\\007");
-    const { output, marker } = await launchOutput(
+    const { output, marker, handoff } = await launchOutput(
       shell,
       `printf '${osc}Continue? '\n`,
       "echo -n the CLI",
@@ -76,7 +77,7 @@ describe.each(handoffShells)("C-PTY-10 the real login shell %s", (shell) => {
       "the CLI",
     ]);
     // The terminal's reader hands off only at the launch's own marker (C-API-76).
-    const filter = new LaunchHandoffFilter(marker);
+    const filter = new LaunchHandoffFilter(handoff);
     const [beforeHandoff, afterHandoff] = output.split(marker);
     filter.strip(beforeHandoff ?? "");
     expect(filter.paintedAfterHandoff).toBe(false);
@@ -112,7 +113,7 @@ test.skipIf(!existsSync("/bin/dash"))(
       command: "/bin/dash",
       args: ["-c", handoff.exec("printf 'the CLI'")],
       cwd: tempDir("elwood-handoff-"),
-      env: process.env,
+      env: environmentWithoutCredentials(),
       size: { cols: 80, rows: 24 },
     });
     let output = "";

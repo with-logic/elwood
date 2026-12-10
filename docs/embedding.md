@@ -276,12 +276,17 @@ Codex's sign-in flow, or Claude's API key question or login method choice), ever
 `unrecognized_startup` report of that start, including its deadline and backstop reports,
 carries `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API
 key page shows a key from `OPENAI_API_KEY` unmasked, in whatever format it has. Otherwise
-Elwood replaces `sk-` API-key-shaped tokens in either text, including a key wrapped across
-rows, with `sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.
+Elwood replaces each credential value the CLI was started with that the screen shows whole,
+in any format, with `[REDACTED]`: the launch shell reports a salted digest of every exported
+variable whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH`,
+your startup files' exports included, and no value leaves the shell. A screen too dense to
+check carries `[REDACTED: screen too dense to check for credentials]`. Elwood also replaces
+`sk-` API-key-shaped tokens in either text, including a key wrapped across rows, with
+`sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.
 `terminal:data`, `terminal.snapshot()` and `readScreen()` are not redacted: they show the
 screen as drawn, keys included. Even redacted, the activity text of any other screen can
-include whatever else the agent showed, such as account or workspace details or a
-credential in another format.
+include whatever else the agent showed, such as account or workspace details, a credential
+the CLI was not started with, or part of one.
 On Codex, `codex_effort_unconfirmed` means the status footer had not shown the
 reasoning effort the session requested 50 seconds after launch, or by the deadline when
 that came later, so from then on readiness counted the footer alone. Its message names

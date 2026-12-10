@@ -12,6 +12,19 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- The `unrecognized_startup` activity now masks the CLI's credential values wherever the
+  screen shows one whole, as `[REDACTED]`, in any format. Before, only `sk-` shaped keys were
+  masked, so a key such as an Azure or gateway key that a CLI showed went out whole. Before it
+  starts the CLI, each launch's shell reports to Elwood, for every variable it exports whose
+  name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` and whose value
+  has at least eight characters and no whitespace (64 at most), the value's length and its
+  digest with a salt new for each launch. That includes keys your startup files export, such
+  as an `OPENAI_API_KEY` in `~/.zshrc`, which a host started from the Dock never sees. No value
+  is written anywhere. A value shown in part, cut short or elided still goes out, as does a
+  credential the CLI was not started with. A screen too dense to check, such as one full of
+  random punctuation, is reported as `[REDACTED: screen too dense to check for credentials]`.
+  Reporting adds about 20 ms to a launch with 17 such variables (PRD §4.2, §5.4, C-PTY-10,
+  C-ATTN-06, C-ATTN-11, C-E2E-53).
 - Declining Codex 0.174 or 0.175's Folder access prompt with Back through `answerDialog()`
   now resolves. Codex draws its Agent Command Center differently by terminal width, and
   Elwood recognized only the 70-column layout, so at its default size or at 40 columns the

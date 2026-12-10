@@ -1006,6 +1006,15 @@ Enter there opens the API key page, whose first frame already shows the `Detecte
 OPENAI_API_KEY environment variable.` line and the key in its field. A second Enter saves
 the key and leaves the page. At 189 columns the field showed the whole key unmasked.
 
+Codex 0.175.0 (C-E2E-53, 2026-12-10) cuts a key longer than the field at the field's
+width, with no ellipsis and no wrap: at 40 columns the field (`╭API key─…─╮`) holds 38
+characters, and an 80-character key showed only its first 38. Codex draws the key right
+against the border, `│azk-…│`, with no space between. A key exported only by the launch
+shell's `.zshrc`, with neither the host's environment nor the session's `env` holding it,
+appears there the same way. Elwood's credential masking (§5.4, C-ATTN-06) masks a key the
+field shows whole, at 189 or 40 columns; a cut key's part stays, which on this page the
+sign-in screen rule covers.
+
 ## Login-shell `CODEX_HOME` (2026-10-25)
 
 Codex runs from `$SHELL -l -i -c '…'`, whose launch hands off to `codex …` (§4.2,

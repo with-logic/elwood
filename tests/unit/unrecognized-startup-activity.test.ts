@@ -44,6 +44,42 @@ test("C-ATTN-06 redacts before the bound, so the cut cannot leave a key's tail",
   expect(text(`  ${key}\n\n${filler}`)).toBe(`  sk-[REDACTED]\n\n${filler}`);
 });
 
+test("C-ATTN-06 masks the launch's credential values before the bound", () => {
+  const value = "azk-elwood-fake-0123456789abcdef";
+  const credentials = {
+    byteLengths: [value.length],
+    matches: (candidate: string) => candidate === value,
+  };
+  const filler = "x".repeat(8_171);
+  // Cut first, this screen would keep the value's last 20 characters, which no test matches.
+  const screen = `${value}\n${filler}`;
+  expect(screen.length - 8_192).toBe(12);
+  const masked = unrecognizedStartupActivity("codex", "session", screen, undefined, credentials);
+  expect(masked.text).toBe(`[REDACTED]\n${filler}`);
+});
+
+test("C-ATTN-06 carries a fixed text for a screen too dense to check for credentials", () => {
+  const credentials = {
+    byteLengths: Array.from({ length: 64 }, (_, index) => 20 + index),
+    matches: () => false,
+  };
+  let seed = 1;
+  const punctuation = "!#$%&*+,-./:;=?@^_|~";
+  const character = () => {
+    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return punctuation[seed % punctuation.length];
+  };
+  const screen = Array.from({ length: 48 }, () => Array.from({ length: 189 }, character).join(""));
+  const activity = unrecognizedStartupActivity(
+    "codex",
+    "session",
+    screen.join("\n"),
+    undefined,
+    credentials,
+  );
+  expect(activity.text).toBe("[REDACTED: screen too dense to check for credentials]");
+});
+
 test("C-ATTN-06 a whole key needs eight characters after sk-", () => {
   const screen = "  sk-1234567 and sk-12345678 here\n  sk-abcdefg\n\n  sk-abcdefgh\n";
   expect(text(screen)).toBe("  sk-1234567 and sk-[REDACTED] here\n  sk-abcdefg\n\n  sk-[REDACTED]");

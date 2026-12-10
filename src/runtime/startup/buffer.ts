@@ -23,7 +23,7 @@ import {
   directoryGuardStopMarker,
 } from "../../core/directory-guard.ts";
 import type { PtyExit, PtyProcess } from "../../pty/types.ts";
-import { launchHandoffFilter } from "../../terminal/launch-handoff.ts";
+import { launchHandoffFilter } from "../../terminal/launch/handoff.ts";
 import { homeGuardChecksLaunch, watchForStopMarker } from "../home-guard/index.ts";
 import type { CheckedLaunchDirectory } from "../session/launch-directory.ts";
 import { StreamMarkerWatcher } from "../stream-marker.ts";

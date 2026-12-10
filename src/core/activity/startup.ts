@@ -1,5 +1,6 @@
 /** Redact and bound the live-only startup screen activity (PRD §5.4, C-ATTN-06, C-ATTN-11). */
 import type { InitialReadyBackstopWarning } from "../warnings/lifecycle.ts";
+import { type CredentialTest, maskCredentialValues } from "./credential-mask.ts";
 import type { ElwoodAgentKind } from "./index.ts";
 
 const maxStartupScreenCodeUnits = 8_192;
@@ -8,6 +9,8 @@ const maxStartupScreenCodeUnits = 8_192;
  * sign-in screens, which can show a credential in any format (C-ATTN-06).
  */
 export const redactedSignInScreenText = "[REDACTED: start showed a sign-in screen]";
+/** What a report carries in place of a screen too dense to check for the launch's credentials. */
+export const uncheckedScreenText = "[REDACTED: screen too dense to check for credentials]";
 /**
  * A whole `sk-` key-shaped token has at least this many characters after `sk-`, so a short
  * token such as `sk-short` passes, while a key the agent masked with dots
@@ -73,26 +76,35 @@ export type UnrecognizedStartupActivity = {
   readonly label: UnrecognizedStartupLabel;
   /**
    * The screen, trailing whitespace removed and limited to its last 8,192 UTF-16 units.
-   * Only `sk-` API-key-shaped tokens are redacted, including a key wrapped across rows,
-   * whose continuing runs are redacted even when they are words. Account details and
-   * other credentials the agent showed can remain. Once the start has shown one of the
-   * agent's sign-in screens, the text is `[REDACTED: start showed a sign-in screen]` instead (C-ATTN-06).
+   * Each credential value the launch reported (C-PTY-10) that the screen shows whole is
+   * `[REDACTED]`, then each `sk-` API-key-shaped token is `sk-[REDACTED]`, including a key
+   * wrapped across rows, whose continuing runs are redacted even when they are words. A value
+   * shown in part, cut short or elided, a credential the launch did not report, and account
+   * details can remain. A screen too dense to check is `[REDACTED: screen too dense to check for
+   * credentials]`. Once the start has shown one of the agent's sign-in screens, the text is
+   * `[REDACTED: start showed a sign-in screen]` instead (C-ATTN-06).
    */
   readonly text: string;
 };
 
 /**
- * Redact `sk-` API-key-shaped tokens, then trim trailing whitespace and retain up to
- * 8,192 UTF-16 units without splitting a surrogate pair (C-ATTN-06). Redacting first
- * keeps the cut from leaving a key's tail without its `sk-`.
+ * Mask the launch's `credentials`, when it reported any, and redact `sk-` API-key-shaped
+ * tokens, then trim trailing whitespace and retain up to 8,192 UTF-16 units without
+ * splitting a surrogate pair (C-ATTN-06). Redacting first keeps the cut from leaving a
+ * value's tail, or a key's without its `sk-`.
  */
 export function unrecognizedStartupActivity(
   agent: ElwoodAgentKind,
   elwoodSessionId: string,
   screen: string,
   label: UnrecognizedStartupLabel = "initial_ready_backstop",
+  credentials?: CredentialTest,
 ): UnrecognizedStartupActivity {
-  const text = redactSkKeys(screen)
+  const masked =
+    credentials === undefined
+      ? screen
+      : (maskCredentialValues(screen, credentials) ?? uncheckedScreenText);
+  const text = redactSkKeys(masked)
     .trimEnd()
     .slice(-maxStartupScreenCodeUnits)
     // Drop the low surrogate if the cut fell inside a character.

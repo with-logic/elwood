@@ -5,7 +5,7 @@
  */
 import { afterEach, expect, test } from "vitest";
 import { type ElwoodAgentSession, startClaude, startCodex } from "../../src/index.ts";
-import { registeredLaunchMarker } from "../../src/pty/launch-handoff.ts";
+import { registeredLaunchMarking } from "../../src/pty/launch-handoff.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 
@@ -29,7 +29,7 @@ test.each([
   pty.emitData("the CLI");
   await session.terminal.settled();
   // The PTY wrote the launch's marker, and no consumer saw it.
-  expect(raw.join("")).toContain(registeredLaunchMarker(pty));
+  expect(raw.join("")).toContain(registeredLaunchMarking(pty)?.marker);
   expect(data.join("")).toBe("from the startup files\r\nthe CLI");
   expect(session.terminal.snapshot().text).toContain("the CLI");
   await session.teardown();
