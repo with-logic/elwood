@@ -39,9 +39,14 @@ const recordOf = (value: string) => ({
 });
 const byDigest = (a: { digest: string }, b: { digest: string }) => a.digest.localeCompare(b.digest);
 
+/** What the shell writes once the step is done, before it waits for a line on its terminal. */
+const stepDone = "\u001b]7766;elwood-test-done\u0007";
+
 /**
  * The records `step` writes on its terminal, run by `shell` with only `env` and a UTF-8 locale,
  * its terminal's reader paused for `pausedMs` from the start, as Elwood's is while it renders.
+ * The shell keeps its terminal open until the harness has read everything the step wrote, as
+ * the CLI a launch starts does: on Linux, output still unread when the shell exits is lost.
  */
 async function recordsFrom(
   [shell, ...flags]: readonly string[],
@@ -51,7 +56,11 @@ async function recordsFrom(
 ) {
   const pty = nodePtyFactory({
     command: shell!,
-    args: [...flags, "-c", step],
+    args: [
+      ...flags,
+      "-c",
+      `${step}\nprintf '\\033]7766;elwood-test-done\\007' >/dev/tty\nread elwood_line </dev/tty`,
+    ],
     cwd: tempDir("elwood-records-"),
     env: { PATH: "/usr/bin:/bin", LANG: "en_US.UTF-8", ...env },
     size: { cols: 80, rows: 24 },
@@ -61,6 +70,7 @@ async function recordsFrom(
   let output = "";
   pty.onData((data) => {
     output += data;
+    if (output.endsWith(stepDone)) pty.write("\n");
   });
   await new Promise<void>((resolve) => pty.onExit(() => resolve()));
   return [...output.matchAll(record)].map(([, bytes, digest]) => ({
