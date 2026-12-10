@@ -28,3 +28,6 @@ the composer blank (C-CODEX-29).
 - `after-turn-70`, `after-turn-40`: idle after a turn. The status row carries the
   thread title and wraps onto two continuation rows at 70 columns.
 - `interrupted-70`: idle after Esc, under `■ Conversation interrupted`.
+- `interrupted-question-70`: idle after Esc on a Plan-mode question Codex asked before it
+  wrote anything, so only the banner sits beneath the wrapped prompt. Captured at
+  reasoning effort `medium`.

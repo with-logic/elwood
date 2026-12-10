@@ -9,28 +9,20 @@
  * leave the tree running.
  */
 
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { onTestFinished } from "vitest";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import type { PtyProcess } from "../../src/pty/types.ts";
 import { listProcessTable } from "../../src/runtime/shutdown/process-table.ts";
+// NODE is Node itself, for the hooks and the MCP server, which run from neither copy.
+import { copyNodeTo, NODE } from "./detached-tree/node-copy.ts";
 import { delay, killGroupsWhoseCommandHas, POLL_INTERVAL_MS } from "./process-liveness.ts";
 import { tempDir } from "./tmp.ts";
 
 /** Where `with-daemon` puts its copies of Node, named as the Codex TUI and its daemon are. */
 const TUI_BINARY = "bin/codex";
 const DAEMON_BINARY = "packages/app-server-daemon/releases/0.164.0/bin/codex";
-/** Node itself, for the hooks and the MCP server, which run from neither copy. */
-const NODE = realpathSync(process.execPath);
 /** How long a test waits for a process of the tree to record its pid. */
 const PID_FILE_WAIT_TIMEOUT_MS = 10_000;
 /** Yield between marker checks while keeping exit below the native-read cadence. */
@@ -90,11 +82,7 @@ export function startDetachedTree(
   const asCodex = mode === "with-daemon" || mode === "becomes-daemon";
   const command = asCodex ? join(dir, TUI_BINARY) : process.execPath;
   if (asCodex) {
-    for (const binary of [TUI_BINARY, DAEMON_BINARY].map((path) => join(dir, path))) {
-      // A clone where the file system allows one: instant, and no extra space on APFS.
-      mkdirSync(dirname(binary), { recursive: true });
-      copyFileSync(NODE, binary, constants.COPYFILE_FICLONE);
-    }
+    for (const path of [TUI_BINARY, DAEMON_BINARY]) copyNodeTo(join(dir, path));
   }
   const pty = nodePtyFactory({
     command,

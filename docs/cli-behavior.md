@@ -4892,3 +4892,18 @@ line in the launch shell does. In Code Mode the model calls tools through one `R
 
 `tests/e2e/guidance-queued-turn-claude.e2e.ts` turns Code Mode off in its launch shell so its
 tool-boundary case has real Bash calls to deliver the note between.
+
+## Codex 0.175.0 interrupted before any output (2026-12-10)
+
+Interrupt a turn before Codex writes a reply or tool cell, such as at a Plan-mode question it
+asked first, and the only row beneath the prompt is
+`■ Conversation interrupted - use /feedback if something went wrong`. A wrapped prompt's `› `
+first row and indented continuation rows then look like an option block unless the `■ ` row
+ends the user's prompt, as a `• ` or `? ` cell does. Elwood did not end it there, so it never
+saw the idle composer beneath, and a question's input hold, which only an empty composer
+releases, held every later message. C-E2E-55 reproduces this on 0.175.0; 0.174.0 draws the same
+frame. Which rows appear depends on the turn's content, not the release: one commentary cell
+above the banner hides the problem. Elwood now ends a user's prompt at a `■ ` row
+(`completeUserHistoryEnd`, `src/codex/screen/clearance.ts`), but the row does not start a
+transcript cell: rows beneath the banner still count as dialog evidence, as before. Capture:
+`tests/fixtures/codex-0.174.0/composer/interrupted-question-70.txt`.
