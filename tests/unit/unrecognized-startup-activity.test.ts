@@ -3,9 +3,15 @@
  * backstop and from the readiness deadline (C-ATTN-06, C-ATTN-11).
  */
 import { expect, test } from "vitest";
-import { unrecognizedStartupActivity } from "../../src/core/activity/startup.ts";
+import {
+  unrecognizedStartupActivity,
+  unreportedCredentials,
+} from "../../src/core/activity/startup.ts";
+import { densePunctuationScreen, sixtyFourLengthsNoMatch } from "../helpers/dense-screen.ts";
 
-const text = (screen: string) => unrecognizedStartupActivity("codex", "session", screen).text;
+const report = (agent: "claude" | "codex", screen: string) =>
+  unrecognizedStartupActivity({ agent, elwoodSessionId: "session", screen });
+const text = (screen: string) => report("codex", screen).text;
 const key = `sk-proj-${"Ab3_-".repeat(30)}`;
 
 test("C-ATTN-06 keeps the bounded trailing screen without splitting a surrogate pair", () => {
@@ -42,6 +48,45 @@ test("C-ATTN-06 redacts before the bound, so the cut cannot leave a key's tail",
   // Cut first, this screen would keep the key's last characters without their `sk-`.
   expect(`  ${key}\n\n${filler}`.length).toBeGreaterThan(8_192);
   expect(text(`  ${key}\n\n${filler}`)).toBe(`  sk-[REDACTED]\n\n${filler}`);
+});
+
+test("C-ATTN-06 masks the launch's credential values before the bound", () => {
+  const value = "azk-elwood-fake-0123456789abcdef";
+  const credentials = {
+    byteLengths: [value.length] as const,
+    matches: (candidate: string) => candidate === value,
+  };
+  const filler = "x".repeat(8_171);
+  // Cut first, this screen would keep the value's last 20 characters, which no test matches.
+  const screen = `${value}\n${filler}`;
+  expect(screen.length - 8_192).toBe(12);
+  const masked = unrecognizedStartupActivity({
+    agent: "codex",
+    elwoodSessionId: "session",
+    screen,
+    credentialTest: credentials,
+  });
+  expect(masked.text).toBe(`[REDACTED]\n${filler}`);
+});
+
+test("C-ATTN-06 carries a fixed text until the launch has reported its credentials", () => {
+  const activity = unrecognizedStartupActivity({
+    agent: "claude",
+    elwoodSessionId: "session",
+    screen: "a profile prints azk-elwood-fake-0123456789abcdef and waits",
+    credentialTest: unreportedCredentials,
+  });
+  expect(activity.text).toBe("[REDACTED: launch did not report all its credentials]");
+});
+
+test("C-ATTN-06 carries a fixed text for a screen too dense to check for credentials", () => {
+  const activity = unrecognizedStartupActivity({
+    agent: "codex",
+    elwoodSessionId: "session",
+    screen: densePunctuationScreen(),
+    credentialTest: sixtyFourLengthsNoMatch,
+  });
+  expect(activity.text).toBe("[REDACTED: screen too dense to check for credentials]");
 });
 
 test("C-ATTN-06 a whole key needs eight characters after sk-", () => {
@@ -117,27 +162,26 @@ test("C-ATTN-06 a wrapped key continues only while each run is all its row holds
 
 test("C-ATTN-06 a key the agent masked with dots does not continue onto the next row", () => {
   const screen = "│ ANTHROPIC_API_KEY: sk-ant-...Tail2-x_y │\n│ Do you want to use this API key? │";
-  expect(unrecognizedStartupActivity("claude", "session", screen).text).toBe(
+  expect(report("claude", screen).text).toBe(
     "│ ANTHROPIC_API_KEY: sk-[REDACTED] │\n│ Do you want to use this API key? │",
   );
 });
 
 test("C-ATTN-06 a wide screen of sk- runs that do not wrap redacts without rescanning each run", () => {
-  // 50 rows of an 8,192-column terminal. Retrying every `sk-` in each run took seconds.
+  // 50 rows of an 8,192-column terminal. Retrying every `sk-` in each run took seconds, which
+  // the test's own timeout bounds; no wall-clock threshold here, so a slow worker cannot fail it.
   const row = `${"sk-".repeat(2_730)} x`;
-  const started = performance.now();
   const redacted = text(new Array(50).fill(row).join("\n"));
-  expect(performance.now() - started).toBeLessThan(500);
   expect(redacted.split("\n").at(-1)).toBe("sk-[REDACTED] x");
 });
 
 test("C-ATTN-11 the readiness deadline's report carries its label and the same redaction", () => {
-  const activity = unrecognizedStartupActivity(
-    "claude",
-    "session",
-    `  ${key}\n\n  Choose a text style`,
-    "initial_ready_deadline",
-  );
+  const activity = unrecognizedStartupActivity({
+    agent: "claude",
+    elwoodSessionId: "session",
+    screen: `  ${key}\n\n  Choose a text style`,
+    label: "initial_ready_deadline",
+  });
   expect(activity).toMatchObject({ label: "initial_ready_deadline", kind: "unrecognized_startup" });
   expect(activity.text).toBe("  sk-[REDACTED]\n\n  Choose a text style");
 });

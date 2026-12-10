@@ -133,6 +133,46 @@ holds input until a configured composer or readiness hook makes it ready, as it
 would without a backstop. Probes (§9.2) have no terminal and write no marker.
 C-PTY-10.
 
+Before the marker, the clean shell reports the CLI's credential values, which Elwood
+masks in the startup screen it reports (§5.4). It reports up to 64 of the variables it
+exports, which are the ones the CLI receives, startup files' exports included: each
+whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` in any
+letter case, and whose value has at least eight characters and no whitespace. It lists
+the exported names from `export -p` with `/usr/bin/sed` and drops repeated names with
+`/usr/bin/awk`; a system without either, or a shell whose `export -p`, `sed` or `awk`
+fails, reports nothing, not even the count below. Each name counts once: `export -p`
+prints a value's lines as they are, so a value can repeat another variable's name, and
+the repeat must not use up the 64. A value with a box drawing, block element or
+geometric shape character (U+2500 to U+25BF) is counted but gets no record, since the
+masking cannot match it (§5.4), so its launch stays unreported. For each other value it
+writes a record to the same terminal,
+`ESC ] 7766 ; elwood-credential ; <nonce> ; <bytes> ; <digest> BEL`: the launch's
+nonce, the value's length in bytes, and the SHA-256 digest, in 64 lowercase
+hexadecimal digits, of the launch's salt followed by the value. Elwood's own
+environment need not show these values: a host started from the macOS Dock does not
+see an `OPENAI_API_KEY` that `~/.zshrc` exports, but the CLI does. The shell runs the
+system's `sha256sum` (in `/usr/bin`, `/sbin` or `/bin`), or else `/usr/bin/openssl`,
+by absolute path, with the value on its standard input, never in a command line; a
+shell with neither writes no value records. It hashes the values in parallel and writes
+the records itself, one at a time, so they never split one another. After them it
+writes the count record, `ESC ] 7766 ; elwood-credential ; <nonce> ; count ; <n> BEL`,
+of how many values it meant to report, so a value whose hash failed or printed no
+digest, or every value of a shell with neither tool, leaves the count above the
+records. The salt is 32
+lowercase hexadecimal digits from a cryptographically random source, new for each
+launch; it is in the launch's command line and Elwood's memory. No value, salt or
+digest is written to a file. Elwood removes each record of the launch's nonce before
+its marker from the PTY's output, whole or split across reads, as it removes the
+marker, and keeps the first 64 and the count. A record with another nonce, or one
+whose tail is malformed, passes as output, and so does a record that another process's
+output splits: macOS can split a write to the terminal while Elwood's reader is behind,
+and a startup file's background process can write in that gap. Until it has a count
+equal to the records it kept, Elwood holds the launch's credentials unreported (§5.4):
+before the count arrives, while the startup files still run; when the count is above
+the records, after a failed hash or a split record; and for good, with no count. Reporting takes the shell
+about 20 milliseconds for 17 values and about 50 for 64 before the CLI starts.
+C-PTY-10.
+
 ### 4.3 Claude settings behavior
 
 Elwood MUST NOT mutate `.claude/settings.local.json` by default.

@@ -276,12 +276,25 @@ Codex's sign-in flow, or Claude's API key question or login method choice), ever
 `unrecognized_startup` report of that start, including its deadline and backstop reports,
 carries `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API
 key page shows a key from `OPENAI_API_KEY` unmasked, in whatever format it has. Otherwise
-Elwood replaces `sk-` API-key-shaped tokens in either text, including a key wrapped across
-rows, with `sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.
+Elwood replaces each credential value the CLI was started with that the screen shows whole,
+in any format, with `[REDACTED]`. The launch shell reports a salted digest of each exported
+variable whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` in
+any letter case, your startup files' exports included, whose value has at least eight
+characters and no whitespace, 64 at most. A shorter value, one with whitespace, or one past
+the first 64 is not masked. The shell hashes each value with the system's `sha256sum` or
+`openssl`, which gets the value on its standard input; no value is written to a file, put in
+a command line, or sent to Elwood. Until the launch has reported every value it meant to,
+as in a report while your startup files still run, or after a hash failed, on a system
+with neither tool, or when a value holds a box drawing, block element or geometric shape
+character, which masking cannot match, reports carry `[REDACTED: launch did not report all
+its credentials]`. A
+screen too dense to check carries `[REDACTED: screen too dense to check for credentials]`. Elwood also replaces
+`sk-` API-key-shaped tokens in either text, including a key wrapped across rows, with
+`sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.
 `terminal:data`, `terminal.snapshot()` and `readScreen()` are not redacted: they show the
 screen as drawn, keys included. Even redacted, the activity text of any other screen can
-include whatever else the agent showed, such as account or workspace details or a
-credential in another format.
+include whatever else the agent showed, such as account or workspace details, a credential
+the CLI was not started with, or part of one.
 On Codex, `codex_effort_unconfirmed` means the status footer had not shown the
 reasoning effort the session requested 50 seconds after launch, or by the deadline when
 that came later, so from then on readiness counted the footer alone. Its message names

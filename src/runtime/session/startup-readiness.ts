@@ -18,10 +18,12 @@ import {
   settledLiveSnapshot,
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
+import { launchCredentialTest } from "../../terminal/launch/handoff.ts";
 import type { BackstopReleaseEvidence } from "../readiness/backstop-release.ts";
 import { configuredUnlessHidden } from "../readiness/configured-composer-seam.ts";
 import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
 import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
+import { signInScreenUnlessHidden } from "../readiness/sign-in-screen-seam.ts";
 import { createReadinessGate } from "./readiness.ts";
 
 /**
@@ -57,7 +59,8 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
  * hold, never a startup-denylist screen (C-API-76). An unrecognized startup screen is reported
  * the same way while a frame is observed. The deadline re-reads the terminal, which a resize can
  * have reflowed, as does `rereadFrame`, for evidence that changes with time. Once the start has
- * shown a sign-in screen, every report carries `redactedSignInScreenText` instead (C-ATTN-06).
+ * shown a sign-in screen, every report carries `redactedSignInScreenText` instead; otherwise the
+ * launch's credential values are masked in it (C-ATTN-06).
  */
 export function createStartupReadinessGate(
   onReady: () => void,
@@ -82,7 +85,9 @@ export function createStartupReadinessGate(
   let signInShown = false;
   const report = (frameText: string, label?: "initial_ready_deadline") => {
     const text = signInShown ? redactedSignInScreenText : frameText;
-    events.emit("activity", unrecognizedStartupActivity(agent, elwoodSessionId, text, label), true);
+    const credentialTest = launchCredentialTest(terminal?.xterm);
+    const input = { agent, elwoodSessionId, screen: text, label, credentialTest };
+    events.emit("activity", unrecognizedStartupActivity(input), true);
   };
   let screen = "";
   let screenCols: number | undefined;
@@ -106,7 +111,7 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    if (settled) signInShown ||= signInScreen(settled.text);
+    if (settled) signInShown ||= signInScreenUnlessHidden(signInScreen, settled.text);
     if (settled && capture) {
       screen = settled.text;
       screenCols = ptyDrawnCols(from);

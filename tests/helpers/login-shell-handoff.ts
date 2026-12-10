@@ -2,16 +2,17 @@
  * Real login shells running a session launch's handoff step (PRD §4.2, C-PTY-10), each in a
  * home whose startup file the test writes, for the real-shell handoff tests.
  */
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { credentialWords } from "../../src/pty/credential-records.ts";
 import { createLaunchHandoff } from "../../src/pty/launch-handoff.ts";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import { loginShellCommand } from "../../src/runtime/shell.ts";
+import { type LoginShell, loginShells } from "./login-shells.ts";
 import { tempDir } from "./tmp.ts";
 
-const shells = ["/bin/zsh", "/bin/bash"] as const;
 /** A login shell the handoff tests run. */
-export type HandoffShell = (typeof shells)[number];
+export type HandoffShell = LoginShell;
 
 /** Each shell's startup file, which its login reads, and a startup file's DEBUG trap in it. */
 export const shellFixtures = {
@@ -26,13 +27,31 @@ export const shellFixtures = {
 >;
 
 /** The handoff test shells this machine has. */
-export const handoffShells: readonly HandoffShell[] = shells.filter((shell) => existsSync(shell));
+export const handoffShells = loginShells;
+
+/** A name the launch reports the value of (C-PTY-10). */
+const credentialName = new RegExp(credentialWords.join("|"), "i");
+
+/**
+ * This process's environment without the variables the launch reports, so a handoff test's
+ * launch writes only the credential records the test exports, and none of the machine's.
+ */
+export function environmentWithoutCredentials(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !credentialName.test(name)),
+  );
+}
 
 /** A home whose startup file for `shell` is `profile`, and the environment that reads it. */
 export function profileHome(shell: HandoffShell, profile: string) {
   const home = tempDir("elwood-handoff-");
   writeFileSync(join(home, shellFixtures[shell].startupFile), profile);
-  const env = { ...process.env, HOME: home, ZDOTDIR: home, BASH_SILENCE_DEPRECATION_WARNING: "1" };
+  const env = {
+    ...environmentWithoutCredentials(),
+    HOME: home,
+    ZDOTDIR: home,
+    BASH_SILENCE_DEPRECATION_WARNING: "1",
+  };
   return { home, env };
 }
 
@@ -52,5 +71,5 @@ export async function launchOutput(shell: HandoffShell, profile: string, command
     output += data;
   });
   await new Promise<void>((resolve) => pty.onExit(() => resolve()));
-  return { output, marker: handoff.marker };
+  return { output, marker: handoff.marker, handoff };
 }

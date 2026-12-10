@@ -10,7 +10,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import {
   paintedAfterLaunchHandoff,
   stopLaunchPaintTracking,
-} from "../../terminal/launch-handoff.ts";
+} from "../../terminal/launch/handoff.ts";
 import { onRenderFailed } from "../../terminal/render-failure.ts";
 import type { BackstopReleaseGate } from "../readiness/backstop-release.ts";
 import type { ReleaseTiming } from "../readiness/release-timers.ts";

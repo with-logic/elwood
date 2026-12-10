@@ -17,17 +17,18 @@ import type { PtyExit, PtyProcess, PtySpawnOptions } from "../../src/pty/types.t
 import { answerCodexHomeReport } from "./codex-home.ts";
 import { FAKE_PID, LARGEST_OS_PID } from "./fake-pid.ts";
 import { launchArtifactPaths } from "./launch-artifacts.ts";
-import { handoffStep } from "./launch-handoff.ts";
+import { credentialCountRecord, handoffStep } from "./launch-handoff.ts";
 import { realTmpRoot } from "./real-tmp.ts";
 
 export type BridgeReply = { exitCode: number; stdout: string; stderr: string };
 
 let anonymousPid = FAKE_PID;
 
-/** The handoff marker a session launch's script writes, with its nonce. */
-function launchMarker(args: readonly string[]): string | undefined {
+/** What a session launch's script writes with no credential values: its count, then marker. */
+function launchHandoffOutput(args: readonly string[]): string | undefined {
   const nonce = args.join(" ").match(handoffStep)?.[1];
-  return nonce === undefined ? undefined : createLaunchHandoff(nonce).marker;
+  const handoff = nonce === undefined ? undefined : createLaunchHandoff({ nonce });
+  return handoff && `${credentialCountRecord(handoff, 0)}${handoff.marker}`;
 }
 
 export class FakePty implements PtyProcess {
@@ -42,8 +43,8 @@ export class FakePty implements PtyProcess {
   /** When set, `resize()` throws it — models a raw node-pty failure (EIO etc.). */
   resizeError: Error | undefined;
   failOnWrite: string | undefined;
-  /** The handoff marker a session launch's shell has yet to write. */
-  private pendingHandoffMarker: string | undefined;
+  /** What the launch writes before the CLI's output: records, then marker (C-PTY-10). */
+  pendingHandoffOutput: string | undefined;
 
   /**
    * Adapter helpers pass `FAKE_PID + registry.length`; ad-hoc factories get a fresh pid.
@@ -52,7 +53,7 @@ export class FakePty implements PtyProcess {
   constructor(options: PtySpawnOptions, pid: number = anonymousPid++) {
     if (pid <= LARGEST_OS_PID) throw new Error(`fake pid ${pid} is one an OS can assign`);
     answerCodexHomeReport(options);
-    this.pendingHandoffMarker = launchMarker(options.args);
+    this.pendingHandoffOutput = launchHandoffOutput(options.args);
     this.options = options;
     this.size = options.size;
     this.pid = pid;
@@ -85,11 +86,11 @@ export class FakePty implements PtyProcess {
     this.emitExit({ exitCode: 0 });
   }
 
-  /** The CLI's output: a session launch's shell writes its handoff marker first. */
+  /** The CLI's output: a session launch's shell writes its handoff first. */
   emitData(data: string): void {
-    const marker = this.pendingHandoffMarker ?? "";
-    this.pendingHandoffMarker = undefined;
-    this.dispatch(marker + data);
+    const handoff = this.pendingHandoffOutput ?? "";
+    this.pendingHandoffOutput = undefined;
+    this.dispatch(handoff + data);
   }
 
   /** Output before the handoff, as a login shell's startup files write it. */
