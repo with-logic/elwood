@@ -4117,12 +4117,17 @@ operation timed out until Elwood read them: `listClaudeModels`, `session.listMod
 `session.setModel` and `elwood models`.
 
 - The key hints open with a new clause, `↑/↓ to navigate`: `↑/↓ to navigate · s to use
-  this session only · enter to save · esc to cancel` on a model, and `↑/↓ to navigate ·
-  enter to expand · esc to cancel` on `More models`.
+  this session only · enter to save · esc to cancel` on a model, `↑/↓ to navigate · enter
+  to expand · esc to cancel` on `More models`, and `… enter to collapse …` once it is
+  expanded. Claude's question dialog uses the same clause (`Enter to select · ↑/↓ to
+  navigate · Esc to cancel`), so Elwood keeps Claude's picker clauses in a list of their own.
 - The hints are in lower case. Elwood read the disclosure's `Enter to expand` with its
   capital, so it never confirmed the selected disclosure.
 - The fast-mode notice names the current model, whatever its family: `Use /fast to turn
-  on fast mode (Fable 5.2).` with Fable 5.2 current. Elwood accepted only an Opus model.
+  on fast mode (Fable 5.2).` with Fable 5.2 current, and `(Opus 5).` with Opus 5 current
+  (no minor version). Elwood accepted only an Opus model with a dotted version.
+- The notice sits between the effort row and the hints, so a frame caught while the hints
+  are still painting holds input only if Elwood looks past the notice.
 
 `enter to save` makes the pick the default for new sessions; Elwood still applies with
 `s`, for this session only. At 60 and 40 columns, Claude wraps the descriptions, the

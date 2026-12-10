@@ -15,7 +15,8 @@ import { cleanup, type E2eProject, waitFor } from "./helpers.ts";
  * Legacy layouts count the last absolute model row plus the `… +K models` hidden below it.
  * Modern layouts expand `More models` and count physical selectable items, subtracting the
  * non-model disclosure. Then cancels with Escape. Raw keys and its own patterns keep it
- * independent of the code it checks. A picker Elwood did not open holds Elwood's own input
+ * independent of the code it checks; they ignore case, since Claude 2.1.341 draws its hints in
+ * lower case. A picker Elwood did not open holds Elwood's own input
  * until the composer is positively clear again,
  * so the session's next model call waits this one out.
  */
@@ -31,7 +32,7 @@ export async function readClaudePicker(
   let previous = "";
   let picker = await waitFor(() => {
     const text = screen();
-    const settled = /Esc to cancel/.test(text) && text === previous;
+    const settled = /Esc to cancel/i.test(text) && text === previous;
     previous = text;
     return settled ? text.slice(text.lastIndexOf("Select model")) : undefined;
   }, "a settled claude model picker");
@@ -45,7 +46,7 @@ export async function readClaudePicker(
       await session.sendKeys("\r");
       picker = await waitFor(() => {
         const text = screen().slice(screen().lastIndexOf("Select model"));
-        return /^\s*❯\s*▾\s+More models\s*$/m.test(text) && /Enter to collapse/.test(text)
+        return /^\s*❯\s*▾\s+More models\s*$/m.test(text) && /Enter to collapse/i.test(text)
           ? text
           : undefined;
       }, "expanded native Claude catalog");
@@ -57,7 +58,7 @@ export async function readClaudePicker(
     await session.sendKeys("\u001b[B");
     picker = await waitFor(() => {
       const text = screen().slice(screen().lastIndexOf("Select model"));
-      return /Esc to cancel/.test(text) && physicalCursor(text) === cursor + 1 ? text : undefined;
+      return /Esc to cancel/i.test(text) && physicalCursor(text) === cursor + 1 ? text : undefined;
     }, "native Claude disclosure navigation");
   }
   await session.sendKeys("\u001b");
@@ -93,7 +94,7 @@ function physicalCursor(text: string): number {
 }
 
 function assertNativeExpand(text: string): void {
-  if (!/Enter to expand · Esc to cancel/.test(text))
+  if (!/Enter to expand · Esc to cancel/i.test(text))
     throw new Error("Claude's disclosure was not ready to expand");
 }
 

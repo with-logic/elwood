@@ -106,7 +106,7 @@ test("C-API-55 a failed operation closes its own unparsed picker and releases qu
       return true;
     });
     await waitFor(
-      () => (/Select model/.test(screen()) && !/Esc to cancel/.test(screen()) ? true : undefined),
+      () => (/Select model/.test(screen()) && !/Esc to cancel/i.test(screen()) ? true : undefined),
       "the footer-cut picker",
       20_000,
     );
