@@ -6,8 +6,11 @@
  * message queued at start stays queued and is never typed into it, through two of the host's
  * 15-second backstops, nor does the session reach `ready` (PRD §5.13, C-ATTN-07, C-E2E-51). A
  * raw Escape on Folder access, whose choice Elwood cannot know, leads to the same Command Center
- * and keeps the message held there too (§5.3, C-API-76). A bogus model keeps any stray turn from using quota, and Codex's `UserPromptSubmit` hook records
- * a stray prompt before the model rejects it, so `turns.prompts` still catches one.
+ * and keeps the message held there too (§5.3, C-API-76). Like a person's, it comes once the
+ * prompt has stopped repainting: Codex exits when a lone Escape arrives while it drains input
+ * as the prompt paints (docs/cli-behavior.md). A bogus model keeps any stray turn from using
+ * quota, and Codex's `UserPromptSubmit` hook records a stray prompt before the model rejects
+ * it, so `turns.prompts` still catches one.
  */
 
 import assert from "node:assert/strict";
@@ -18,6 +21,7 @@ import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../src/index.ts
 import { recordTurns, releaseBackstopMs } from "./backstop-release.ts";
 import { startUntrustedCodex } from "./codex-trust-lag.ts";
 import { codexAuthMissing, skipIf, skipReason, waitFor } from "./helpers.ts";
+import { waitForQuietScreen } from "./quiet-screen.ts";
 
 /** Under load, 0.164 painted its gate up to 30.6 s after first output (docs/cli-behavior.md). */
 const gateWithinMs = 45_000;
@@ -81,6 +85,7 @@ for (const { cols, title, split, decline } of cases) {
       gateWithinMs,
     ).catch(failWithState);
     if (decline === "escape") {
+      await waitForQuietScreen(session);
       await session.sendKeys("\u001b");
       await waitFor(
         () => isCodexAgentCommandCenter(session.terminal.snapshot()) || undefined,

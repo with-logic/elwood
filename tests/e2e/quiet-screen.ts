@@ -1,6 +1,6 @@
 /**
- * Waits for a resumed Codex screen to stop repainting, for the real-CLI resume e2e
- * (PRD §5.3, C-API-28, C-TURN-03).
+ * Waits for a Codex screen to stop repainting: a resumed one for the real-CLI resume e2e
+ * (PRD §5.3, C-API-28, C-TURN-03), and Folder access before C-E2E-51's raw Escape (C-API-76).
  *
  * The resumed transcript replay repaints in bursts (docs/cli-behavior.md, "Resume
  * lifecycle"), so "replay finished" means the rendered screen and window title stayed

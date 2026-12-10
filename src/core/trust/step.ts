@@ -44,6 +44,8 @@ export type TrustPhase = {
   confirmationWriteAttempted: boolean;
   /** A confirming write fulfilled. That is not clearance, which only a frame verifies. */
   confirmationWriteFulfilled: boolean;
+  /** A confirming write is on its way; until it fulfills, an earlier one answers no return. */
+  confirmationWritePending: boolean;
   /** Native draw evidence after a write. A resize reread alone cannot authorize a retry. */
   writeEvidence: "initial" | "drawn" | "awaiting_draw" | "reread";
   resizeGeneration: number;
@@ -54,6 +56,7 @@ export function freshPhase(): TrustPhase {
   return {
     confirmationWriteAttempted: false,
     confirmationWriteFulfilled: false,
+    confirmationWritePending: false,
     writeEvidence: "initial",
     resizeGeneration: 0,
   };

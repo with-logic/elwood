@@ -44,7 +44,7 @@ export type ReadinessGate = InitialReadinessHold & {
     cols?: number,
   ) => void;
   /** Per frame: whether its answered trust hold has gone, leaving no recognized dialog (C-API-76). */
-  readonly observeAnsweredTrustHoldGone: (gone: boolean) => void;
+  readonly observeAnsweredTrustHoldGone: (gone: (() => boolean) | undefined) => void;
   /** Per rendered frame: update the blocking gate, reconcile a deferred or waiting mark,
    * and (on resume) mark readiness on the first input target: a non-blocking configured
    * composer, or from the backstop's release a frame without a hold (C-API-76). */

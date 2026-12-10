@@ -4,12 +4,13 @@
  * whose composer Elwood cannot verify still gets its input; the prompt's return holds again
  * (PRD §5.3, §5.4, C-API-76, C-TRUST-01).
  */
+import type { TrustPromptId } from "./prompts.ts";
 import type { Episode } from "./types.ts";
 
 /** What startup automation holds: input, and a trust prompt a person must answer. */
 export type AutomationHolds = {
   readonly inputBlocking: boolean;
-  readonly blockedPrompt: string | undefined;
+  readonly blockedPrompt: TrustPromptId | undefined;
 };
 
 /** A trust hold seen from the backstop: once its answered prompt has gone, it holds nothing. */
@@ -35,18 +36,24 @@ export class AnsweredPrompt {
     this.drawn = key !== undefined;
   }
 
-  /** Raw caller input or a host's accepted `answerDialog()` answer reached the hold. */
+  /**
+   * Raw caller input or a host's accepted `answerDialog()` answer reached the hold. Only input
+   * while a frame draws the prompt reaches it: input to another screen answers nothing.
+   */
   answeredByHost(): void {
-    this.hostAnswered = true;
+    if (this.drawn) this.hostAnswered = true;
   }
 
   /**
-   * The prompt is not drawn, and the host answered it, or Elwood's confirming write
-   * fulfilled for an attempt that still waits for verified clearance (C-TRUST-01).
+   * Whether the prompt has gone answered. While a frame draws it, it has not. Once none does,
+   * it has if the host answered it, or if Elwood's confirming write fulfilled for an attempt
+   * that still waits for verified clearance and no later confirming write of that attempt is
+   * still on its way (C-TRUST-01).
    */
   gone(episode: Episode | undefined): boolean {
     if (this.drawn) return false;
-    const confirmed = episode?.attempt !== undefined && episode.phase.confirmationWriteFulfilled;
+    const phase = episode?.attempt === undefined ? undefined : episode.phase;
+    const confirmed = phase?.confirmationWriteFulfilled === true && !phase.confirmationWritePending;
     return this.hostAnswered || confirmed;
   }
 }

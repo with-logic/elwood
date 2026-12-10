@@ -27,9 +27,10 @@ back each entry are listed in `prd/14-conformance.md`.
   Back or Quit, Claude's No) answers nothing, and Codex's Agent Command Center keeps the hold
   while it is on screen. The trust prompt itself still holds while it is on screen, before or
   after the release, so nothing queued is typed into it. Such a session's backstop now also
-  reports its screen in an `unrecognized_startup` activity, unless the host's raw input or
-  `answerDialog` call moved the release past the backstop (PRD §5.3, §5.4, C-API-76,
-  C-TRUST-01, C-E2E-50, C-E2E-51, C-E2E-52).
+  reports its screen in an `unrecognized_startup` activity, unless another recognized dialog
+  is on screen or the host's raw input or `answerDialog` call moved the release past the
+  backstop. Raw input counts as answering the trust prompt only while the prompt is on
+  screen (PRD §5.3, §5.4, C-API-76, C-TRUST-01, C-E2E-50, C-E2E-51, C-E2E-52).
 
 - The `unrecognized_startup` activity no longer carries the text of an agent's sign-in
   screen. Once a start has shown one (any page of Codex's sign-in flow, or Claude's API key

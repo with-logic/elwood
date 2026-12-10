@@ -29,10 +29,10 @@ export type FrameHold = {
   /** A recognized dialog, startup automation or the unrecognized startup block. */
   readonly blocking: () => boolean;
   /**
-   * Per frame: whether this frame's automation hold is an answered trust prompt that has left
-   * the screen, with no recognized dialog in its place, which the backstop's view drops (C-API-76).
+   * Per frame, when its automation hold is an answered trust prompt that has left the screen:
+   * whether no recognized dialog is in its place, so the backstop's view drops it (C-API-76).
    */
-  readonly observeAnsweredTrustHoldGone: (gone: boolean) => void;
+  readonly observeAnsweredTrustHoldGone: (gone: (() => boolean) | undefined) => void;
   /**
    * Blocking as the fallen backstop sees it: with the release armed, an answered trust hold that
    * has gone holds nothing; while a raw-input or `answerDialog` re-arm is pending, it still holds.
@@ -53,7 +53,7 @@ export const noStartupDenylist: DenylistEvidence = {
 
 export function createFrameHold(evidence: DenylistEvidence): FrameHold {
   let blocking = false;
-  let answeredTrustHoldGone = false;
+  let answeredTrustHoldGone: (() => boolean) | undefined;
   let latest: LatestFrame | undefined;
   const denylist = createDenylistHold(evidence);
   return {
@@ -72,7 +72,8 @@ export function createFrameHold(evidence: DenylistEvidence): FrameHold {
     observeAnsweredTrustHoldGone: (gone) => {
       answeredTrustHoldGone = gone;
     },
-    blockingFromBackstop: (releaseArmed) => blocking && !(releaseArmed && answeredTrustHoldGone),
+    blockingFromBackstop: (releaseArmed) =>
+      blocking && !(releaseArmed && answeredTrustHoldGone?.() === true),
     held: () => blocking || denylist.held(),
     latest: () => latest,
     denylist,

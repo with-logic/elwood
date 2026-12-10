@@ -5,6 +5,7 @@ import {
   claudeTrustClearance,
 } from "../../src/claude/screen-table.ts";
 import { AttentionWatcher } from "../../src/core/attention.ts";
+import type { TrustPromptId } from "../../src/core/trust/prompts.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import type { ElwoodStatusEvidence } from "../../src/core/types.ts";
 import {
@@ -45,7 +46,7 @@ test("C-TRUST-01 a timer block is observable without a frame, with guards latche
   let attached = false;
   const trust = {
     inputBlocking: true,
-    blockedPrompt: undefined as string | undefined,
+    blockedPrompt: undefined as TrustPromptId | undefined,
     dispose: vi.fn(),
     // No trust prompt here was answered, so the backstop leaves its holds as they are.
     get fromBackstop() {
@@ -127,7 +128,7 @@ test("C-TRUST-01 replays a consumed human clear edge when automation finally rel
   };
   const trust = {
     inputBlocking: true,
-    blockedPrompt: "workspace_trust" as string | undefined,
+    blockedPrompt: "workspace_trust" as TrustPromptId | undefined,
     dispose() {},
     // No trust prompt here was answered, so the backstop leaves its holds as they are.
     get fromBackstop() {

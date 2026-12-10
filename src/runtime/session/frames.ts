@@ -107,12 +107,11 @@ export function createSessionFrameObserver(
     live.observeClearance?.(current.text);
     // Publish this frame's hold before evidence listeners can submit readiness.
     // From the backstop, an answered trust hold gone with a recognized dialog left in its
-    // place still holds as that dialog.
-    const view = live.fromBackstop;
+    // place still holds as that dialog. Only the backstop's fall reads it.
     readiness.observeAnsweredTrustHoldGone(
-      live.inputBlocking &&
-        !view.inputBlocking &&
-        !readRenderedFrame(observers, current).facts.blocking_prompt_visible,
+      live.inputBlocking && !live.fromBackstop.inputBlocking
+        ? () => !readRenderedFrame(observers, current).facts.blocking_prompt_visible
+        : undefined,
     );
     readiness.observeFrameHold(
       reading.facts,

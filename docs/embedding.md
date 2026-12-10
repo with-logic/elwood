@@ -248,9 +248,10 @@ recognize receives the text, Claude's first-launch `Security notes:` included.
 
 An answered trust prompt holds queued text until Elwood sees the CLI's composer, or, from
 the backstop, until no frame draws the prompt. Elwood's own answer, your raw input
-(`sendKeys`, `terminal.sendInput` or `xterm.input`), or an `answerDialog` call that accepts
-trust counts as answering the prompt, so a CLI whose composer Elwood cannot read still gets
-the text. An `answerDialog` call that declines trust answers nothing, and Codex's Agent
+(`sendKeys`, `terminal.sendInput` or `xterm.input`) while the prompt is on screen, or an
+`answerDialog` call that accepts trust counts as answering the prompt, so a CLI whose
+composer Elwood cannot read still gets the text. Raw input to another screen answers
+nothing. An `answerDialog` call that declines trust answers nothing, and Codex's Agent
 Command Center, where its Back leads, keeps the text held while it is on screen. A trust
 prompt drawn again holds the text again.
 

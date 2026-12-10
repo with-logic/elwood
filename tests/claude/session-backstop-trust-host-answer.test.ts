@@ -26,6 +26,10 @@ const held = "held behind the host's answer";
 const answerAfterMs = 5_000;
 /** Claude's input grace, waited out in steps instead of in real time. */
 const graceStepMs = claudeDialogInputGraceMs / 5;
+/** From the re-armed backstop to its paste: the frame's re-read. */
+const releaseSettleMs = 100;
+/** From the paste to its Enter. */
+const enterWithinMs = 4_000;
 
 /** The host answers Claude's trust question with `choice`; its keys are then written. */
 async function hostAnswersWith(choice: "Yes" | "No") {
@@ -61,29 +65,32 @@ async function hostAnswersWith(choice: "Yes" | "No") {
     await launched.paint(claudeWorkspaceTrustScreen(cwd, "no"));
   }
   await written((data) => data.endsWith("\r"));
-  const answeredAt = launched.writes().length;
+  const answerWriteCount = launched.writes().length;
   await launched.draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   /** Advance the clock to `ms` after the host's call. */
   const sinceCall = (ms: number) => vi.advanceTimersByTimeAsync(calledAt + ms - Date.now());
-  return { ...launched, sent, answeredAt, sinceCall };
+  return { ...launched, sent, answerWriteCount, sinceCall };
 }
 
 test("C-API-76 C-TRUST-01 Claude's trust question the host accepted with answerDialog stops holding a backstop after it", async () => {
-  const { sent, writes, statuses, activities, answeredAt, sinceCall } =
+  const { sent, writes, statuses, activities, answerWriteCount, sinceCall } =
     await hostAnswersWith("Yes");
-  await sinceCall(backstopMs - 1_000);
-  expect(writes().slice(answeredAt)).toEqual([]);
-  await sinceCall(backstopMs + 4_000);
+  await sinceCall(backstopMs - 1);
+  expect(writes().slice(answerWriteCount)).toEqual([]);
+  await sinceCall(backstopMs + releaseSettleMs);
+  expect(writes().slice(answerWriteCount)).toEqual([paste(held)]);
+  // The Enter follows once the paste has settled.
+  await vi.advanceTimersByTimeAsync(enterWithinMs);
   await sent;
-  expect(writes().slice(answeredAt)).toEqual([paste(held), "\r"]);
+  expect(writes().slice(answerWriteCount)).toEqual([paste(held), "\r"]);
   expect(statuses).toContain("ready");
   // The call re-armed the release, so the question still held when the backstop fell.
   expect(startupScreenReports(activities)).toEqual([]);
 });
 
 test("C-API-76 C-TRUST-01 Claude's trust question the host declined with answerDialog keeps holding input", async () => {
-  const { writes, statuses, answeredAt } = await hostAnswersWith("No");
+  const { writes, statuses, answerWriteCount } = await hostAnswersWith("No");
   await vi.advanceTimersByTimeAsync(3 * backstopMs);
-  expect(writes().slice(answeredAt)).toEqual([]);
+  expect(writes().slice(answerWriteCount)).toEqual([]);
   expect(statuses).not.toContain("ready");
 });

@@ -41,7 +41,6 @@ export class TrustAttempt {
     this.numberedRetry = numberedRetry;
     this.phase = phase;
   }
-
   get cleared(): boolean {
     return this.clearance;
   }
@@ -174,8 +173,10 @@ export class TrustAttempt {
       const result = write(step.keys);
       // A void writer has already fulfilled before an observer can replace the frame.
       if (result === undefined && step.confirm) this.phase.confirmationWriteFulfilled = true;
+      this.phase.confirmationWritePending = step.confirm && result !== undefined;
       const fulfilled = await this.own(result);
-      if (fulfilled && step.confirm) this.phase.confirmationWriteFulfilled = true;
+      this.phase.confirmationWritePending = false;
+      this.phase.confirmationWriteFulfilled ||= fulfilled && step.confirm;
       this.previousKeys = step.keys;
       this.retryAt = Date.now() + retryMs;
       if (!fulfilled) return false;

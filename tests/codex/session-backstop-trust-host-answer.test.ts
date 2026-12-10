@@ -20,6 +20,10 @@ afterEach(() => setConfiguredComposerHiddenForTests(false));
 const held = "held behind the host's answer";
 /** The host answers this long after its prompt, so a backstop after the answer is a later one. */
 const answerAfterMs = 5_000;
+/** From the re-armed backstop to its paste: the frame's re-read. */
+const releaseSettleMs = 100;
+/** From the paste to its Enter. */
+const enterWithinMs = 4_000;
 
 /** A session the host must answer, its trust prompt on screen and a message queued. */
 async function awaitingTheHost(prompt: (cwd: string) => string) {
@@ -40,9 +44,13 @@ async function expectReleaseAfterAnswer(
 ) {
   await launched.paint(codexTty(codexComposer, false));
   const sinceAnswer = (ms: number) => vi.advanceTimersByTimeAsync(answeredAt + ms - Date.now());
-  await sinceAnswer(backstopMs - 1_000);
-  expect(launched.writes().some((data) => data.includes(held))).toBe(false);
-  await sinceAnswer(backstopMs + 4_000);
+  const pasted = () => launched.writes().some((data) => data.includes(held));
+  await sinceAnswer(backstopMs - 1);
+  expect(pasted()).toBe(false);
+  await sinceAnswer(backstopMs + releaseSettleMs);
+  expect(pasted()).toBe(true);
+  // The Enter follows once the paste has settled.
+  await vi.advanceTimersByTimeAsync(enterWithinMs);
   await launched.sent;
   expect(launched.writes().slice(-2)).toEqual([paste(held), "\r"]);
   expect(launched.statuses).toContain("ready");
@@ -54,6 +62,7 @@ test("C-API-76 C-TRUST-01 a trust prompt the host answered with raw keys stops h
   const launched = await awaitingTheHost((cwd) => tty(legacyTrustFor(cwd)));
   const answeredAt = Date.now();
   await launched.session.sendKeys("1\r");
+  expect(launched.writes()).toEqual(["1\r"]);
   await expectReleaseAfterAnswer(launched, answeredAt);
 });
 
@@ -73,5 +82,16 @@ test("C-API-76 C-TRUST-01 a trust prompt that left the screen with no answer sti
   await paint(codexTty(codexComposer, false));
   await vi.advanceTimersByTimeAsync(3 * backstopMs);
   expect(writes()).toEqual([]);
+  expect(statuses).not.toContain("ready");
+});
+
+test("C-API-76 C-TRUST-01 raw keys on another screen answer no trust prompt that left", async () => {
+  const { paint, session, statuses, writes } = await awaitingTheHost((cwd) =>
+    tty(legacyTrustFor(cwd)),
+  );
+  await paint(codexTty(codexComposer, false));
+  await session.sendKeys("x");
+  await vi.advanceTimersByTimeAsync(3 * backstopMs);
+  expect(writes()).toEqual(["x"]);
   expect(statuses).not.toContain("ready");
 });

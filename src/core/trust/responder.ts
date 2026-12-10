@@ -74,7 +74,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       return undefined;
     const identity = choiceIdentity(view);
     episode.lastIdentity = identity;
-    if (rearmsAfterExpiry(episode, identity, priorIdentity)) {
+    if (rearmsAfterExpiry({ episode, identity, priorIdentity })) {
       episode.attemptedIdentity = undefined;
       this.arm(episode);
     }

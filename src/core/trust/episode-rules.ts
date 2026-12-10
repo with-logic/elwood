@@ -5,12 +5,19 @@
  */
 import type { Episode } from "./types.ts";
 
-/** An expired gate shows a choice it did not expire on, or returns: automation re-arms. */
-export function rearmsAfterExpiry(
-  episode: Episode,
-  identity: string | undefined,
-  priorIdentity: string | undefined,
-): boolean {
+/**
+ * An expired gate shows a choice it did not expire on, or returns: automation re-arms.
+ * `identity` is this frame's choice, `priorIdentity` the previous frame's.
+ */
+export function rearmsAfterExpiry({
+  episode,
+  identity,
+  priorIdentity,
+}: {
+  readonly episode: Episode;
+  readonly identity: string | undefined;
+  readonly priorIdentity: string | undefined;
+}): boolean {
   if (!episode.expired || identity === undefined) return false;
   return identity !== episode.expiredIdentity || priorIdentity === undefined;
 }

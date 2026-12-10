@@ -31,28 +31,28 @@ async function answered() {
   await launched.paint(trustQuestion);
   // Autotrust answers this numbered question with Yes's number.
   expect(launched.writes()).toEqual(["1\r"]);
-  return { ...launched, sent, answers: launched.writes().length };
+  return { ...launched, sent, trustAnswerWriteCount: launched.writes().length };
 }
 
 test("C-API-76 C-TRUST-01 Claude's answered trust question holds input until the backstop, and not from it", async () => {
-  const { draw, sent, statuses, writes, activities, answers } = await answered();
+  const { draw, sent, statuses, writes, activities, trustAnswerWriteCount } = await answered();
   await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   await vi.advanceTimersByTimeAsync(backstopMs - 1_000);
-  expect(writes().slice(answers)).toEqual([]);
+  expect(writes().slice(trustAnswerWriteCount)).toEqual([]);
   expect(statuses).not.toContain("ready");
   await vi.advanceTimersByTimeAsync(5_000);
   await sent;
-  expect(writes().slice(answers)).toEqual([paste(held), "\r"]);
+  expect(writes().slice(trustAnswerWriteCount)).toEqual([paste(held), "\r"]);
   expect(statuses).toContain("ready");
   // The answered question is no recognized hold from the backstop, so its screen is reported.
   expect(startupScreenReports(activities)).toEqual(["initial_ready_backstop"]);
 });
 
 test("C-API-76 C-TRUST-01 a recognized dialog in place of Claude's answered trust question holds input, and is no unrecognized screen", async () => {
-  const { paint, statuses, writes, activities, answers } = await answered();
+  const { paint, statuses, writes, activities, trustAnswerWriteCount } = await answered();
   await paint(claudeLoginSuccess);
   await vi.advanceTimersByTimeAsync(3 * backstopMs);
-  expect(writes().slice(answers)).toEqual([]);
+  expect(writes().slice(trustAnswerWriteCount)).toEqual([]);
   expect(statuses).not.toContain("ready");
   expect(startupScreenReports(activities)).toEqual([]);
 });

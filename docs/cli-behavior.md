@@ -1635,6 +1635,21 @@ Command Center, where a paste and Enter reach no prompt; a declining
 `answerDialog()` answer therefore never counts, and the Command Center keeps the
 hold while it is on screen (C-E2E-51).
 
+**A lone Escape as Folder access paints makes Codex exit (Codex 0.175.0,
+2026-12-09).** Codex drains its terminal input before Folder access can take a
+decision, and fails the drain when a partial control sequence stays unresolved for
+a second (`codex-rs/tui/src/tui/input_boundary.rs`). A lone Escape that arrives
+during the drain is one: about a second later Codex queries the terminal's device
+attributes, then exits with `timed out discarding buffered terminal input`. A
+probe wrote a raw `\x1b` in the same output chunk as the gate's first frame, or
+about 500 ms before that frame, and Codex exited in 7 of 7 launches. An Escape
+written 80–210 ms after Elwood's frame first showed the gate reached the Agent
+Command Center in 3 of 3, and one written 1.5 s later did too. C-E2E-51's raw
+Escape, sent the moment `listDialogs()` listed the gate, once lost this race, so
+it now waits for the screen to stop repainting. Elwood writes a lone Escape only
+inside `/model` and Claude's sign-in, never at a Codex startup gate, but a host's
+raw Escape at that moment ends the session.
+
 **An answer is reported when the composer verifies it, not when the dialog
 leaves (Claude 2.1.310, 2026-10-25).** The blank and banner-only frames between
 the erased folder-trust dialog and the composer show neither the gate nor a
