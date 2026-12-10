@@ -9,6 +9,7 @@ import {
   type CredentialTest,
   maskCredentialValues,
 } from "../../src/core/activity/credential-mask.ts";
+import { densePunctuationScreen, sixtyFourLengthsNoMatch } from "../helpers/dense-screen.ts";
 
 const key = "azk-elwood-fake-0123456789abcdef";
 const sock = "/private/tmp/com.apple.launchd.fake/Listeners";
@@ -123,21 +124,7 @@ describe("C-ATTN-06 masking the launch's credential values", () => {
   });
 
   test("gives up on a screen with more strings that could be a value than it tests", () => {
-    // A full screen of pseudo-random punctuation, and values of 64 lengths.
-    let seed = 1;
-    const punctuation = "!#$%&*+,-./:;=?@^_|~";
-    const character = () => {
-      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-      return punctuation[seed % punctuation.length];
-    };
-    const screen = Array.from({ length: 48 }, () =>
-      Array.from({ length: 189 }, character).join(""),
-    );
-    const credentials: CredentialTest = {
-      byteLengths: Array.from({ length: 64 }, (_, index) => 20 + index),
-      matches: () => false,
-    };
-    expect(maskCredentialValues(screen.join("\n"), credentials)).toBeUndefined();
+    expect(maskCredentialValues(densePunctuationScreen(), sixtyFourLengthsNoMatch)).toBeUndefined();
   });
 
   test("merges values that overlap or touch into one mask", () => {

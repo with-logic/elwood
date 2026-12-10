@@ -24,10 +24,11 @@ export type BridgeReply = { exitCode: number; stdout: string; stderr: string };
 
 let anonymousPid = FAKE_PID;
 
-/** The handoff marker a session launch's script writes, with its nonce. */
-function launchMarker(args: readonly string[]): string | undefined {
+/** What a session launch's script writes with no credential values: its count, then marker. */
+function launchHandoffOutput(args: readonly string[]): string | undefined {
   const nonce = args.join(" ").match(handoffStep)?.[1];
-  return nonce === undefined ? undefined : createLaunchHandoff({ nonce }).marker;
+  const handoff = nonce === undefined ? undefined : createLaunchHandoff({ nonce });
+  return handoff && `${handoff.credentialHead}count;0\u0007${handoff.marker}`;
 }
 
 export class FakePty implements PtyProcess {
@@ -52,7 +53,7 @@ export class FakePty implements PtyProcess {
   constructor(options: PtySpawnOptions, pid: number = anonymousPid++) {
     if (pid <= LARGEST_OS_PID) throw new Error(`fake pid ${pid} is one an OS can assign`);
     answerCodexHomeReport(options);
-    this.pendingHandoffOutput = launchMarker(options.args);
+    this.pendingHandoffOutput = launchHandoffOutput(options.args);
     this.options = options;
     this.size = options.size;
     this.pid = pid;

@@ -19,10 +19,14 @@ back each entry are listed in `prd/14-conformance.md`.
   name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` and whose value
   has at least eight characters and no whitespace (64 at most), the value's length and its
   digest with a salt new for each launch. That includes keys your startup files export, such
-  as an `OPENAI_API_KEY` in `~/.zshrc`, which a host started from the Dock never sees. No value
-  is written anywhere. A value shown in part, cut short or elided still goes out, as does a
-  credential the CLI was not started with. A screen too dense to check, such as one full of
-  random punctuation, is reported as `[REDACTED: screen too dense to check for credentials]`.
+  as an `OPENAI_API_KEY` in `~/.zshrc`, which a host started from the Dock never sees. The
+  system's `sha256sum` or `openssl` hashes each value from its standard input; no value is
+  written to a file or put in a command line. Until a launch has reported every value it meant
+  to (while startup files still run, after a failed hash, or with neither tool), reports carry
+  `[REDACTED: launch did not report all its credentials]`. A value shown in part, cut short or
+  elided still goes out, as does a shorter value, one with whitespace, one past the first 64,
+  or a credential the CLI was not started with. A screen too dense to check, such as one full
+  of random punctuation, is reported as `[REDACTED: screen too dense to check for credentials]`.
   Reporting adds about 20 ms to a launch with 17 such variables (PRD §4.2, §5.4, C-PTY-10,
   C-ATTN-06, C-ATTN-11, C-E2E-53).
 - Declining Codex 0.174 or 0.175's Folder access prompt with Back through `answerDialog()`

@@ -23,10 +23,12 @@ const asciiPunctuation = /[!-/:-@[-`{-~]/;
 /** The rows one value spans, at most. */
 const maxWrapRows = 16;
 /**
- * The most strings one screen's masking tests, about 0.2 s of hashing: a screen that needs
+ * The most strings one screen's masking tests, about 0.2 s of hashing, and the most UTF-16 units
+ * they hold together, which bounds the hashing when the values are long: a screen that needs
  * more, such as one full of random punctuation, is not checked.
  */
 const maxTestedStrings = 200_000;
+const maxTestedUnits = 16_000_000;
 
 type Run = { readonly row: number; readonly start: number; readonly text: string };
 type Range = { readonly start: number; readonly end: number };
@@ -53,9 +55,11 @@ function applyMasks(row: string, ranges: readonly Range[]): string {
 /**
  * Each run a value can start in, with the runs it can wrap onto: a run before its row's last
  * alone; a row's last run, then the next row's first run, and on while a row holds only that
- * run, across at most 16 rows, and only as far as a value `reach` UTF-16 units long can go.
+ * run, across at most 16 rows, and no further once the runs it wrapped onto hold
+ * `longestValueBytes` UTF-16 units. A value has no more UTF-16 units than UTF-8 bytes, so no
+ * value can reach past that.
  */
-function chainsOf(runs: readonly (readonly Run[])[], reach: number): Chain[] {
+function chainsOf(runs: readonly (readonly Run[])[], longestValueBytes: number): Chain[] {
   const chains: Chain[] = [];
   for (const [row, rowRuns] of runs.entries()) {
     const last = rowRuns.at(-1);
@@ -65,7 +69,7 @@ function chainsOf(runs: readonly (readonly Run[])[], reach: number): Chain[] {
     let wrapped = 0;
     for (const following of runs.slice(row + 1, row + maxWrapRows)) {
       const [first] = following;
-      if (first === undefined || wrapped >= reach) break;
+      if (first === undefined || wrapped >= longestValueBytes) break;
       chain.push(first);
       wrapped += first.text.length;
       if (following.length > 1) break;
@@ -116,16 +120,16 @@ function chainText(chain: Chain): ChainText {
   return { text, starts, endAfter, ends };
 }
 
+/** What one screen's masking has tested: each string's verdict, and their UTF-16 units. */
+type Tested = { readonly verdicts: Map<string, boolean>; units: number };
+
 /**
  * Where in `chain`'s text each value `credentials` accepts is; `undefined` once the screen's
- * masking has tested as many strings as it may. `verdicts` keeps the test's verdict on each
- * string, which a screen often repeats.
+ * masking has tested as many strings, or as many units, as it may. `tested` keeps the test's
+ * verdict on each string, which a screen often repeats.
  */
-function valuesIn(
-  chain: Chain,
-  credentials: CredentialTest,
-  verdicts: Map<string, boolean>,
-): Range[] | undefined {
+function valuesIn(chain: Chain, credentials: CredentialTest, tested: Tested): Range[] | undefined {
+  const { verdicts } = tested;
   const { text, starts, endAfter, ends } = chainText(chain);
   const values: Range[] = [];
   for (const start of starts)
@@ -135,7 +139,8 @@ function valuesIn(
       const candidate = text.slice(start.at, end);
       let isValue = verdicts.get(candidate);
       if (isValue === undefined) {
-        if (verdicts.size === maxTestedStrings) return undefined;
+        tested.units += candidate.length;
+        if (verdicts.size === maxTestedStrings || tested.units > maxTestedUnits) return undefined;
         isValue = credentials.matches(candidate);
         verdicts.set(candidate, isValue);
       }
@@ -161,27 +166,20 @@ export function maskCredentialValues(
       text: match[0],
     })),
   );
-  const masks: (Range & { readonly row: number })[] = [];
-  const verdicts = new Map<string, boolean>();
+  const masks = rows.map((): Range[] => []);
+  const tested: Tested = { verdicts: new Map(), units: 0 };
   for (const chain of chainsOf(runs, Math.max(...credentials.byteLengths))) {
-    const values = valuesIn(chain, credentials, verdicts);
+    const values = valuesIn(chain, credentials, tested);
     if (values === undefined) return undefined;
     for (const value of values) {
       let offset = 0;
       for (const run of chain) {
         const from = Math.max(value.start - offset, 0);
         const to = Math.min(value.end - offset, run.text.length);
-        if (from < to) masks.push({ row: run.row, start: run.start + from, end: run.start + to });
+        if (from < to) masks[run.row]!.push({ start: run.start + from, end: run.start + to });
         offset += run.text.length;
       }
     }
   }
-  return rows
-    .map((row, index) =>
-      applyMasks(
-        row,
-        masks.filter((range) => range.row === index),
-      ),
-    )
-    .join("\n");
+  return rows.map((row, index) => applyMasks(row, masks[index]!)).join("\n");
 }

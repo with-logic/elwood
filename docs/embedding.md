@@ -277,10 +277,16 @@ Codex's sign-in flow, or Claude's API key question or login method choice), ever
 carries `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API
 key page shows a key from `OPENAI_API_KEY` unmasked, in whatever format it has. Otherwise
 Elwood replaces each credential value the CLI was started with that the screen shows whole,
-in any format, with `[REDACTED]`: the launch shell reports a salted digest of every exported
-variable whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH`,
-your startup files' exports included, and no value leaves the shell. A screen too dense to
-check carries `[REDACTED: screen too dense to check for credentials]`. Elwood also replaces
+in any format, with `[REDACTED]`. The launch shell reports a salted digest of each exported
+variable whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` in
+any letter case, your startup files' exports included, whose value has at least eight
+characters and no whitespace, 64 at most. A shorter value, one with whitespace, or one past
+the first 64 is not masked. The shell hashes each value with the system's `sha256sum` or
+`openssl`, which gets the value on its standard input; no value is written to a file, put in
+a command line, or sent to Elwood. Until the launch has reported every value it meant to,
+as in a report while your startup files still run, or after a hash failed or on a system
+with neither tool, reports carry `[REDACTED: launch did not report all its credentials]`. A
+screen too dense to check carries `[REDACTED: screen too dense to check for credentials]`. Elwood also replaces
 `sk-` API-key-shaped tokens in either text, including a key wrapped across rows, with
 `sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.
 `terminal:data`, `terminal.snapshot()` and `readScreen()` are not redacted: they show the

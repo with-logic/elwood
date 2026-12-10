@@ -3,9 +3,15 @@
  * backstop and from the readiness deadline (C-ATTN-06, C-ATTN-11).
  */
 import { expect, test } from "vitest";
-import { unrecognizedStartupActivity } from "../../src/core/activity/startup.ts";
+import {
+  unrecognizedStartupActivity,
+  unreportedCredentials,
+} from "../../src/core/activity/startup.ts";
+import { densePunctuationScreen, sixtyFourLengthsNoMatch } from "../helpers/dense-screen.ts";
 
-const text = (screen: string) => unrecognizedStartupActivity("codex", "session", screen).text;
+const report = (agent: "claude" | "codex", screen: string) =>
+  unrecognizedStartupActivity({ agent, elwoodSessionId: "session", screen });
+const text = (screen: string) => report("codex", screen).text;
 const key = `sk-proj-${"Ab3_-".repeat(30)}`;
 
 test("C-ATTN-06 keeps the bounded trailing screen without splitting a surrogate pair", () => {
@@ -54,29 +60,32 @@ test("C-ATTN-06 masks the launch's credential values before the bound", () => {
   // Cut first, this screen would keep the value's last 20 characters, which no test matches.
   const screen = `${value}\n${filler}`;
   expect(screen.length - 8_192).toBe(12);
-  const masked = unrecognizedStartupActivity("codex", "session", screen, undefined, credentials);
+  const masked = unrecognizedStartupActivity({
+    agent: "codex",
+    elwoodSessionId: "session",
+    screen,
+    credentialTest: credentials,
+  });
   expect(masked.text).toBe(`[REDACTED]\n${filler}`);
 });
 
+test("C-ATTN-06 carries a fixed text until the launch has reported its credentials", () => {
+  const activity = unrecognizedStartupActivity({
+    agent: "claude",
+    elwoodSessionId: "session",
+    screen: "a profile prints azk-elwood-fake-0123456789abcdef and waits",
+    credentialTest: unreportedCredentials,
+  });
+  expect(activity.text).toBe("[REDACTED: launch did not report all its credentials]");
+});
+
 test("C-ATTN-06 carries a fixed text for a screen too dense to check for credentials", () => {
-  const credentials = {
-    byteLengths: Array.from({ length: 64 }, (_, index) => 20 + index),
-    matches: () => false,
-  };
-  let seed = 1;
-  const punctuation = "!#$%&*+,-./:;=?@^_|~";
-  const character = () => {
-    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return punctuation[seed % punctuation.length];
-  };
-  const screen = Array.from({ length: 48 }, () => Array.from({ length: 189 }, character).join(""));
-  const activity = unrecognizedStartupActivity(
-    "codex",
-    "session",
-    screen.join("\n"),
-    undefined,
-    credentials,
-  );
+  const activity = unrecognizedStartupActivity({
+    agent: "codex",
+    elwoodSessionId: "session",
+    screen: densePunctuationScreen(),
+    credentialTest: sixtyFourLengthsNoMatch,
+  });
   expect(activity.text).toBe("[REDACTED: screen too dense to check for credentials]");
 });
 
@@ -153,7 +162,7 @@ test("C-ATTN-06 a wrapped key continues only while each run is all its row holds
 
 test("C-ATTN-06 a key the agent masked with dots does not continue onto the next row", () => {
   const screen = "│ ANTHROPIC_API_KEY: sk-ant-...Tail2-x_y │\n│ Do you want to use this API key? │";
-  expect(unrecognizedStartupActivity("claude", "session", screen).text).toBe(
+  expect(report("claude", screen).text).toBe(
     "│ ANTHROPIC_API_KEY: sk-[REDACTED] │\n│ Do you want to use this API key? │",
   );
 });
@@ -168,12 +177,12 @@ test("C-ATTN-06 a wide screen of sk- runs that do not wrap redacts without resca
 });
 
 test("C-ATTN-11 the readiness deadline's report carries its label and the same redaction", () => {
-  const activity = unrecognizedStartupActivity(
-    "claude",
-    "session",
-    `  ${key}\n\n  Choose a text style`,
-    "initial_ready_deadline",
-  );
+  const activity = unrecognizedStartupActivity({
+    agent: "claude",
+    elwoodSessionId: "session",
+    screen: `  ${key}\n\n  Choose a text style`,
+    label: "initial_ready_deadline",
+  });
   expect(activity).toMatchObject({ label: "initial_ready_deadline", kind: "unrecognized_startup" });
   expect(activity.text).toBe("  sk-[REDACTED]\n\n  Choose a text style");
 });

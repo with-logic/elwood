@@ -12,6 +12,18 @@ export const redactedSignInScreenText = "[REDACTED: start showed a sign-in scree
 /** What a report carries in place of a screen too dense to check for the launch's credentials. */
 export const uncheckedScreenText = "[REDACTED: screen too dense to check for credentials]";
 /**
+ * What a report carries in place of the screen while the launch has not reported every
+ * credential value it counted: before its handoff, or when a value's record is missing.
+ */
+export const unreportedCredentialsText = "[REDACTED: launch did not report all its credentials]";
+/** A launch has not reported every credential value it counted (PRD §4.2, §5.4). */
+export const unreportedCredentials = "unreported";
+/**
+ * What a report checks a screen against: the test of the launch's credential values,
+ * `unreportedCredentials`, or `undefined` when the launch counted none or has no handoff.
+ */
+export type LaunchCredentialCheck = CredentialTest | typeof unreportedCredentials | undefined;
+/**
  * A whole `sk-` key-shaped token has at least this many characters after `sk-`, so a short
  * token such as `sk-short` passes, while a key the agent masked with dots
  * (`sk-ant-...Tail`) is still caught.
@@ -81,29 +93,44 @@ export type UnrecognizedStartupActivity = {
    * wrapped across rows, whose continuing runs are redacted even when they are words. A value
    * shown in part, cut short or elided, a credential the launch did not report, and account
    * details can remain. A screen too dense to check is `[REDACTED: screen too dense to check for
-   * credentials]`. Once the start has shown one of the agent's sign-in screens, the text is
-   * `[REDACTED: start showed a sign-in screen]` instead (C-ATTN-06).
+   * credentials]`, and any screen is `[REDACTED: launch did not report all its credentials]`
+   * until the launch has reported every value it counted. Once the start has shown one of the
+   * agent's sign-in screens, the text is `[REDACTED: start showed a sign-in screen]` instead
+   * (C-ATTN-06).
    */
   readonly text: string;
 };
 
+/** What one startup report is made from. */
+export type UnrecognizedStartupInput = {
+  readonly agent: ElwoodAgentKind;
+  readonly elwoodSessionId: string;
+  readonly screen: string;
+  /** Which report: the backstop's, by default. */
+  readonly label?: UnrecognizedStartupLabel | undefined;
+  /** What the launch reported of its CLI's credential values (C-PTY-10). */
+  readonly credentialTest?: LaunchCredentialCheck;
+};
+
 /**
- * Mask the launch's `credentials`, when it reported any, and redact `sk-` API-key-shaped
+ * Mask the launch's credential values, when it reported any, and redact `sk-` API-key-shaped
  * tokens, then trim trailing whitespace and retain up to 8,192 UTF-16 units without
  * splitting a surrogate pair (C-ATTN-06). Redacting first keeps the cut from leaving a
  * value's tail, or a key's without its `sk-`.
  */
-export function unrecognizedStartupActivity(
-  agent: ElwoodAgentKind,
-  elwoodSessionId: string,
-  screen: string,
-  label: UnrecognizedStartupLabel = "initial_ready_backstop",
-  credentials?: CredentialTest,
-): UnrecognizedStartupActivity {
+export function unrecognizedStartupActivity({
+  agent,
+  elwoodSessionId,
+  screen,
+  label = "initial_ready_backstop",
+  credentialTest,
+}: UnrecognizedStartupInput): UnrecognizedStartupActivity {
   const masked =
-    credentials === undefined
+    credentialTest === undefined
       ? screen
-      : (maskCredentialValues(screen, credentials) ?? uncheckedScreenText);
+      : credentialTest === unreportedCredentials
+        ? unreportedCredentialsText
+        : (maskCredentialValues(screen, credentialTest) ?? uncheckedScreenText);
   const text = redactSkKeys(masked)
     .trimEnd()
     .slice(-maxStartupScreenCodeUnits)

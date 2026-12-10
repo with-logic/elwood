@@ -6,15 +6,16 @@
  * reader also records the handoff for readiness, once visible text follows the marker: control
  * sequences alone leave the startup files' screen. Each reader keeps the records, the test
  * of the CLI's credential values that masks them in the startup screen Elwood reports (PRD
- * §5.4, C-ATTN-06).
+ * §5.4, C-ATTN-06), and the count of values the launch meant to report, which tells it when one
+ * is missing.
  */
 import { hash } from "node:crypto";
-import type { CredentialTest } from "../../core/activity/credential-mask.ts";
+import { type LaunchCredentialCheck, unreportedCredentials } from "../../core/activity/startup.ts";
 import { maxCredentialRecords } from "../../pty/credential-records.ts";
 import { type LaunchMarking, registeredLaunchMarking } from "../../pty/launch-handoff.ts";
 import type { PtyProcess } from "../../pty/types.ts";
 import { PtyPaint } from "../pty-paint.ts";
-import { type LaunchCredential, scanHandoff } from "./scan.ts";
+import { type LaunchCredentialRecord, scanHandoff } from "./scan.ts";
 
 /**
  * One reader's view of a PTY's output: its launch's records and marker removed, and the handoff
@@ -24,7 +25,8 @@ import { type LaunchCredential, scanHandoff } from "./scan.ts";
  */
 export class LaunchHandoffFilter {
   readonly #marking: LaunchMarking | undefined;
-  readonly #credentials: LaunchCredential[] = [];
+  readonly #credentialRecords: LaunchCredentialRecord[] = [];
+  #credentialCount: number | undefined;
   #markerSeen = false;
   #paintedAfterHandoff = false;
   #trackingPaint = true;
@@ -40,17 +42,21 @@ export class LaunchHandoffFilter {
   }
 
   /**
-   * The test of the credential values the launch reported, at most 64 (C-ATTN-06); none before
-   * their records, or when it reported none.
+   * The test of the credential values the launch reported, at most 64 (C-ATTN-06):
+   * `unreportedCredentials` until it has reported as many as its count, which it never does when
+   * a hash failed, a record was split, or it wrote no count; none for a PTY with no handoff, or
+   * a launch that counted none.
    */
-  credentialTest(): CredentialTest | undefined {
-    const credentials = this.#credentials;
+  credentialTest(): LaunchCredentialCheck {
     const marking = this.#marking;
-    if (marking === undefined || credentials.length === 0) return undefined;
+    if (marking === undefined) return undefined;
+    const records = this.#credentialRecords;
+    if (this.#credentialCount !== records.length) return unreportedCredentials;
+    if (records.length === 0) return undefined;
     const { salt } = marking;
-    const digests = new Set(credentials.map(({ digest }) => digest));
+    const digests = new Set(records.map(({ digest }) => digest));
     return {
-      byteLengths: [...new Set(credentials.map(({ bytes }) => bytes))],
+      byteLengths: [...new Set(records.map(({ bytes }) => bytes))],
       matches: (candidate) => digests.has(hash("sha256", salt + candidate, "hex")),
     };
   }
@@ -74,9 +80,9 @@ export class LaunchHandoffFilter {
       return data;
     }
     const scan = scanHandoff(marking, this.#carry + data);
-    this.#credentials.push(
-      ...scan.credentials.slice(0, maxCredentialRecords - this.#credentials.length),
-    );
+    const records = this.#credentialRecords;
+    records.push(...scan.credentialRecords.slice(0, maxCredentialRecords - records.length));
+    this.#credentialCount = scan.credentialCount ?? this.#credentialCount;
     this.#carry = scan.held;
     if (this.#trackingPaint) this.#paint.observe(scan.output);
     if (scan.afterMarker === undefined) return scan.output;
@@ -121,11 +127,11 @@ export function paintedAfterLaunchHandoff(terminalModel: HeadlessTerminalModel):
 
 /**
  * The test of the credential values of the launch whose PTY `terminalModel` parses (PRD §5.4,
- * C-ATTN-06); no model, or one that parses no session PTY, has none.
+ * C-ATTN-06), or `unreportedCredentials`; no model, or one that parses no session PTY, has none.
  */
 export function launchCredentialTest(
   terminalModel: HeadlessTerminalModel | undefined,
-): CredentialTest | undefined {
+): LaunchCredentialCheck {
   return terminalModel === undefined
     ? undefined
     : modelHandoffs.get(terminalModel)?.credentialTest();

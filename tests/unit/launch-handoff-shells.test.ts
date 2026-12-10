@@ -121,6 +121,8 @@ test.skipIf(!existsSync("/bin/dash"))(
       output += data;
     });
     await new Promise<void>((resolve) => pty.onExit(() => resolve()));
-    expect(output.split(handoff.marker)).toEqual(["", "the CLI"]);
+    // With no credential variables, only the count record, of none, comes before the marker.
+    const noCredentials = `${handoff.credentialHead}count;0\u0007`;
+    expect(output.split(handoff.marker)).toEqual([noCredentials, "the CLI"]);
   },
 );

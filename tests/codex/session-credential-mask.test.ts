@@ -3,15 +3,19 @@
  * the readiness deadline and the backstop, a value wrapped across rows included, and keep a value
  * the launch did not report (PRD §5.4, C-ATTN-06, C-ATTN-11). With the test seam that hides
  * the sign-in screens from the reports' fixed text, Codex's API key page is masked the same way,
- * as a screen Elwood does not recognize would be (C-E2E-53).
+ * as a screen Elwood does not recognize would be (C-E2E-53). A launch whose count outnumbers its
+ * records has its reports carry fixed text.
  */
 import { expect, test, vi } from "vitest";
-import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
+import {
+  redactedSignInScreenText,
+  unreportedCredentialsText,
+} from "../../src/core/activity/startup.ts";
 import type { ElwoodActivityEvent } from "../../src/index.ts";
 import { setSignInScreensHiddenForTests } from "../../src/runtime/readiness/sign-in-screen-seam.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { exportLaunchCredentials } from "../helpers/launch-handoff.ts";
+import { queueLaunchCredentialRecords } from "../helpers/launch-handoff.ts";
 import { start, unknown } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 
@@ -29,7 +33,7 @@ const reported = (activities: readonly ElwoodActivityEvent[]) =>
 
 test("C-ATTN-06 C-ATTN-11 Codex's reports mask the launch's credential values", async () => {
   const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
-  exportLaunchCredentials(ptys[0]!, [key]);
+  queueLaunchCredentialRecords(ptys[0]!, [key]);
   const boxed = ` │ ${key.slice(0, 12)} │\n │ ${key.slice(12)} │`;
   await paint(tty(`${unknown}\n\n key ${key}, not ${other}\n${boxed}`));
   await vi.advanceTimersByTimeAsync(20_000);
@@ -49,7 +53,7 @@ test("C-ATTN-06 with the sign-in screens hidden, Codex's API key page has its ke
   expect(keyPage).toContain(key);
   setSignInScreensHiddenForTests(true);
   const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
-  exportLaunchCredentials(ptys[0]!, [key]);
+  queueLaunchCredentialRecords(ptys[0]!, [key]);
   await paint(tty(keyPage));
   await vi.advanceTimersByTimeAsync(20_000);
   const reports = reported(activities);
@@ -59,4 +63,16 @@ test("C-ATTN-06 with the sign-in screens hidden, Codex's API key page has its ke
     expect(text).toContain("[REDACTED]");
     expect(text).not.toContain("azk-elwood");
   }
+});
+
+test("C-ATTN-06 a Codex report from a launch whose count outnumbers its records carries fixed text", async () => {
+  const { activities, paint } = await start({ readinessBackstopMs: 20_000 });
+  // One hash failed: the launch meant to report two values and wrote one record.
+  queueLaunchCredentialRecords(ptys[0]!, [key], 2);
+  await paint(tty(`${unknown}\n\n key ${key}, not ${other}`));
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(reported(activities)).toEqual([
+    { label: "initial_ready_deadline", text: unreportedCredentialsText },
+    { label: "initial_ready_backstop", text: unreportedCredentialsText },
+  ]);
 });
