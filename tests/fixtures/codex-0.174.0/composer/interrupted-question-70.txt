@@ -1,0 +1,29 @@
+  >_ OpenAI Codex (v0.174.0)
+     /private/var/folders/78/…/T/elwood-cap-CAPTUR/project
+
+• Model changed to gpt-6.2-sol medium for Plan mode.
+
+
+› Call the BLOCKING request_user_input tool exactly once. Ask exactly
+  two questions: id "color", header "Color", question "Which color?",
+  options Amber(description Warm) and Blue(description Cool); id
+  "size", header "Size", question "Which size?", options
+  Small(description Little) and Large(description Big). Do not
+  inspect files, use other tools, or ask prose questions. After the
+  answers reply with just: ok
+
+
+■ Conversation interrupted - use /feedback if something went wrong
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+──────────────────────────────────────────────────────────────────────
+  GPT-6.2-Sol medium · /private/var/folders/78/
+  temporary_folder_identifier_00/T/elwood-cap-CAPTUR/project · Ask for
+  color and size
+  ← for agents  Plan mode (⇧tab to cycle) · ⚠ 3 warnings · f2 to view

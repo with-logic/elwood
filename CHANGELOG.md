@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- A Codex session takes input again after a person interrupts a question Codex asked before it
+  wrote anything. Only the `■ Conversation interrupted` row then sits beneath the wrapped prompt,
+  and Elwood read that prompt as a menu, so it never saw the idle composer that releases a
+  question's input hold, and every later `sendMessage` stayed queued (PRD §5.3, C-E2E-55).
 - On Claude Code 2.1.341, `listDialogs()` lists the workspace trust prompt again, and
   `autotrust` answers the MCP server prompt, so a folder whose `.mcp.json` declares a server
   reaches `ready`. 2.1.341 writes those prompts' footers in lower case (`enter to confirm ·
