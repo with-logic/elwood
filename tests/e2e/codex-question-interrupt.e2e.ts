@@ -5,7 +5,8 @@
  *
  * The model sometimes asks with the non-blocking `request_user_input_async` tool although the
  * prompt names the blocking one. Elwood reports that question as queued, which is correct but not
- * the case this proves, so such a launch is torn down and a fresh one started, up to `launches`.
+ * the case this proves, so such a launch is torn down and a fresh one started, up to
+ * `maxLaunches`.
  */
 
 import assert from "node:assert/strict";
@@ -27,8 +28,20 @@ const questionPrompt =
   'Call the BLOCKING request_user_input tool exactly once. Ask exactly one question: id "color", ' +
   'header "Color", question "Which color?", options Amber (description Warm) and Blue ' +
   "(description Cool). Do not inspect files, use other tools, or write anything before it.";
-/** Fresh sessions to try before failing, when the model asks with the non-blocking tool. */
-const launches = 3;
+/**
+ * Launches in all, the first included, before failing when every one asks with the non-blocking
+ * tool. The model did so in 1 of 17 runs, so three in a row points at a change, not chance.
+ */
+const maxLaunches = 3;
+// Each step's own bound, so a stalled step fails under its label before the test's timeout.
+const readyMs = 60_000;
+const planModeMs = 15_000;
+const questionMs = 90_000;
+const bannerMs = 30_000;
+const sendMs = 60_000;
+const replyMs = 90_000;
+/** Start, teardown and cleanup, which the step bounds do not cover; per launch and at the end. */
+const overheadMs = 30_000;
 
 test(`C-E2E-55 real Codex ${version} takes the next message after a question is interrupted`, {
   skip: skipIf(
@@ -37,19 +50,24 @@ test(`C-E2E-55 real Codex ${version} takes the next message after a question is 
     codexAuthMissing(),
     binary === undefined && `requires the installed standalone Codex ${version}`,
   ),
-  timeout: launches * 120_000 + 240_000,
+  timeout:
+    maxLaunches * (readyMs + planModeMs + questionMs + overheadMs) +
+    bannerMs +
+    sendMs +
+    replyMs +
+    overheadMs,
 }, async (t) => {
   if (binary === undefined) throw new Error(`Codex ${version} is not installed.`);
   t.after(pinCodexBinary(binary));
   const project = makeProject("codex");
   const sandbox = sandboxedCodexHome(project, CODEX_CONFIG);
-  const tracked = codexLaunches();
+  const launches = codexLaunches();
   let session: CodexSessionApi | undefined;
-  await runCodexTest({ sessions: () => [session], sandbox, launches: tracked }, async () => {
-    /** Starts Codex until the model asks with the blocking tool, at most `launches` times. */
+  await runCodexTest({ sessions: () => [session], sandbox, launches }, async () => {
+    /** Starts Codex until the model asks with the blocking tool, at most `maxLaunches` times. */
     const startWithBlockingQuestion = async (): Promise<CodexSessionApi> => {
       for (let launch = 1; ; launch += 1) {
-        const started = await tracked.track(
+        const started = await launches.track(
           startCodex({
             cwd: project.cwd,
             stateDir: project.stateDir,
@@ -60,15 +78,20 @@ test(`C-E2E-55 real Codex ${version} takes the next message after a question is 
           }),
         );
         session = started;
-        const raised = await askQuestion(started);
+        const raised = await raiseQuestionInPlanMode(started);
         if (raised.request.delivery === "blocking") return started;
         // A queued question means the model called request_user_input_async: start afresh.
+        const planMode = screenRowsOf(started).some((row) => row.includes("Plan mode"));
+        t.diagnostic(
+          `launch ${launch} of ${maxLaunches}: Codex asked with request_user_input_async, ` +
+            `Plan mode ${planMode ? "still shown" : "no longer shown"}; starting a fresh session`,
+        );
         const failures = await teardownOrKillCodex(started);
         if (failures.length > 0) throw new AggregateError(failures, "Codex teardown failed");
         session = undefined;
-        if (launch === launches)
+        if (launch === maxLaunches)
           throw new Error(
-            `Codex asked with request_user_input_async, not the blocking request_user_input, in all ${launches} launches`,
+            `Codex asked with request_user_input_async, not the blocking request_user_input, in all ${maxLaunches} launches`,
           );
       }
     };
@@ -81,7 +104,7 @@ test(`C-E2E-55 real Codex ${version} takes the next message after a question is 
       live,
       () => screenRows().some(isConversationInterruptedBanner),
       "interrupt banner",
-      30_000,
+      bannerMs,
     );
     // The case this proves: nothing but the wrapped prompt above the banner. Any cell there, such
     // as a reply or a question Codex committed, starts at column 0 and bounds the prompt on main.
@@ -104,29 +127,32 @@ test(`C-E2E-55 real Codex ${version} takes the next message after a question is 
     );
     // A host's message waits for the question's input hold; it must be written, and answered.
     const reply = "ELWOOD_AFTER_INTERRUPT";
-    await sendWithin(live, `Reply with exactly ${reply} and nothing else.`, "the message", 60_000);
-    await waitForCondition(live, () => screenRows().includes(`• ${reply}`), "the reply", 90_000);
+    await sendWithin(live, `Reply with exactly ${reply} and nothing else.`, "the message", sendMs);
+    await waitForCondition(live, () => screenRows().includes(`• ${reply}`), "the reply", replyMs);
   });
 });
 
-/** Switches a ready session to Plan mode and asks the question; resolves once it is raised. */
-async function askQuestion(live: CodexSessionApi): Promise<ElwoodQuestionEvent> {
+/**
+ * Waits for the session to be ready, switches it to Plan mode and prompts Codex to ask the
+ * question; resolves with the first question raised, blocking or queued.
+ */
+async function raiseQuestionInPlanMode(live: CodexSessionApi): Promise<ElwoodQuestionEvent> {
   const questions: ElwoodQuestionEvent[] = [];
   live.on("question", (event) => questions.push(event));
-  await live.waitForStatus((status) => status === "ready", 60_000);
+  await live.waitForStatus((status) => status === "ready", readyMs);
   // Codex offers request_user_input in Plan mode; Shift+Tab switches to it.
   await live.sendKeys("\u001b[Z");
   await waitForCondition(
     live,
     () => screenRowsOf(live).some((row) => row.includes("Plan mode")),
     "Plan mode",
-    15_000,
+    planModeMs,
   );
   await live.sendPrompt(questionPrompt);
-  return waitFor(() => questions.find((event) => event.phase === "raised"), "question", 90_000);
+  return waitFor(() => questions.find((event) => event.phase === "raised"), "question", questionMs);
 }
 
-/** The session's screen rows, without trailing blanks. */
+/** The session's screen rows, each with its trailing whitespace trimmed. */
 function screenRowsOf(session: CodexSessionApi): string[] {
   return session.terminal.snapshot().lines.map((line) => line.trimEnd());
 }
