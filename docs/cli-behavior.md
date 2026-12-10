@@ -4853,3 +4853,13 @@ never before the deadline, so pre-ready writes and readiness release together. A
 killed by a signal while Codex is stopped closes Codex's PTY, which ends that Codex too: a
 test runner `SIGKILL`ed with Codex in state `T` left no Codex process 3 s later. C-E2E-37 stops Codex with `SIGSTOP` once its
 `default` footer is painted, so the configuration never lands. C-API-28, C-E2E-37.
+
+## Claude 2.1.341 writes dialog footers in lower case (2026-12-10)
+
+Claude Code 2.1.341 draws the footers its earlier releases capitalized in lower case:
+`enter to confirm · esc to cancel` under the workspace trust prompt and
+`enter to confirm · esc to reject` under the MCP server prompt
+(`tests/fixtures/claude-2.1.341/trust/`), like the model picker's `enter to expand`
+(LOG-9082). The words did not change. Elwood matches every trust and question dialog footer
+in any letter case (`src/core/footer-text.ts`, C-TRUST-03); before that, `listDialogs()` did
+not list the workspace prompt and `autotrust` left the MCP server prompt unanswered.

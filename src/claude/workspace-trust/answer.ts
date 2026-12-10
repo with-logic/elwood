@@ -1,6 +1,7 @@
 /** Bind Claude workspace trust answers to fresh Git proof and native frame ownership (C-ATTN-07). */
 import { type ReadChoice, WorkspaceTrustAnswers } from "../../core/dialogs/trust-answer/index.ts";
 import type { ElwoodDialogRequest } from "../../core/dialogs/types.ts";
+import { isFooterRow } from "../../core/footer-text.ts";
 import type { SelectableOption } from "../../core/terminal-options.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { trustStep } from "../../core/trust/step.ts";
@@ -54,7 +55,8 @@ function readClaudeTrustChoice(evidence: Evidence): ReadChoice<SelectableOption,
   };
 }
 
-function completeBypassPrompt(frame: TerminalSnapshot): boolean {
+/** Whether `frame` is Claude's whole bypass-permissions prompt, which follows an accepted folder. */
+export function completeBypassPrompt(frame: TerminalSnapshot): boolean {
   const view = trustView(frame.text, "claude", () => false);
   if (view.kind !== "candidate" || !view.valid || view.spec.id !== "bypass_permissions")
     return false;
@@ -64,7 +66,7 @@ function completeBypassPrompt(frame: TerminalSnapshot): boolean {
     labels.length === 2 &&
     labels.includes(claudeTrustExitLabel) &&
     labels.includes("Yes, I accept") &&
-    (footer === claudeTrustFooter || footer === "Enter to confirm")
+    (isFooterRow(footer, claudeTrustFooter) || isFooterRow(footer, "Enter to confirm"))
   );
 }
 

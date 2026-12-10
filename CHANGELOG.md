@@ -12,6 +12,12 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- On Claude Code 2.1.341, `listDialogs()` lists the workspace trust prompt again, and
+  `autotrust` answers the MCP server prompt, so a folder whose `.mcp.json` declares a server
+  reaches `ready`. 2.1.341 writes those prompts' footers in lower case (`enter to confirm ·
+  esc to cancel`, `enter to confirm · esc to reject`), and Elwood compared them exactly. Every
+  trust and question dialog footer, on Claude and Codex, is now matched in any letter case
+  (PRD §5.4, C-TRUST-03).
 - Codex exec tool calls now carry the command they run as `toolInput`. Codex writes each exec
   call as JavaScript, such as `text((await tools.exec_command({cmd:"…"})).output)` with the key
   unquoted, and Elwood's unwrap only read quoted keys, so every exec `tool_call` carried the

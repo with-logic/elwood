@@ -2,6 +2,8 @@
  * Parses one active terminal dialog before matching the trust allowlist.
  * Implements PRD §5.4 and C-TRUST-01; native copy is validated separately per prompt.
  */
+
+import { isFooterRow } from "../footer-text.ts";
 import {
   cursorOptionRows,
   nonOptionText,
@@ -100,7 +102,7 @@ function candidateAt(lines: readonly string[], start: number): Candidate | undef
   const tail = lines.slice(start);
   const unknownTail = tail.some((line) => /^\s*(?:[●•]|(?:user|assistant)\s*:)/i.test(line));
   const lastRow = tail.findLastIndex((line) => line.trim() !== "");
-  const gateFooter = gateFooters.find((footer) => tail[lastRow]?.trim() === footer);
+  const gateFooter = gateFooters.find((footer) => isFooterRow(tail[lastRow], footer));
   // Set aside here: only the allowlisted gate whose `TrustPromptSpec.footers` names it accepts it.
   const body = gateFooter === undefined ? tail : tail.slice(0, lastRow);
   const text = tail.join("\n");
