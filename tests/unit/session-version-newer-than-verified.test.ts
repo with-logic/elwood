@@ -1,12 +1,15 @@
 /**
  * A Claude or Codex start or resume on a CLI newer than its newest verified version emits one
- * `agent_version_unverified` warning, carrying both versions as fields, and its `warning`
+ * `agent_version_newer_than_verified` warning, carrying both versions as fields, and its `warning`
  * activity, after the session is returned and with no attention (PRD §9.2, §5.7, C-LIFE-15,
- * C-API-14). One at or below that version emits none.
+ * C-API-14). One at or below that version emits none, and `strictVersionCheck` changes nothing.
  */
 import { afterEach, describe, expect, test } from "vitest";
 import type { ElwoodAgentSession } from "../../src/core/agent-session.ts";
-import { setNewestVerifiedVersionForTests } from "../../src/core/warnings/version.ts";
+import {
+  type AgentVersionNewerThanVerifiedWarning,
+  setNewestVerifiedVersionForTests,
+} from "../../src/core/warnings/version.ts";
 import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts";
 import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
@@ -25,10 +28,10 @@ function observe(session: ElwoodAgentSession) {
   session.on("activity", (event) => activities.push(event));
   return {
     warnings,
-    /** The version warnings, once the deferred startup warnings have been delivered. */
-    async versionWarnings() {
+    /** The `agent_version_newer_than_verified` warnings, once startup warnings are delivered. */
+    async newerThanVerifiedWarnings() {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      return warnings.filter(({ code }) => code === "agent_version_unverified");
+      return warnings.filter(({ code }) => code === "agent_version_newer_than_verified");
     },
     activities,
   };
@@ -39,7 +42,7 @@ const adapters = [
     agent: "claude",
     helper: claude,
     installed: "2.1.144",
-    start: (cwd: string) => startClaude({ cwd }),
+    start: (cwd: string, strictVersionCheck = false) => startClaude({ cwd, strictVersionCheck }),
     resume: (cwd: string, elwoodSessionId: string) => resumeClaude({ cwd, elwoodSessionId }),
     ready: (session: ElwoodAgentSession, cwd: string) =>
       claude.ptys[0]!.dispatchHook(session.elwoodSessionId, {
@@ -54,7 +57,7 @@ const adapters = [
     agent: "codex",
     helper: codex,
     installed: "0.132.0",
-    start: (cwd: string) => startCodex({ cwd }),
+    start: (cwd: string, strictVersionCheck = false) => startCodex({ cwd, strictVersionCheck }),
     resume: (cwd: string, elwoodSessionId: string) => resumeCodex({ cwd, elwoodSessionId }),
     ready: (session: ElwoodAgentSession, cwd: string) =>
       codex.becomeReady(session.elwoodSessionId, cwd),
@@ -69,7 +72,7 @@ describe.each(adapters)("C-LIFE-15 $agent", ({
   resume,
   ready,
 }) => {
-  test("a start and a resume on an unverified version each warn once, with both versions", async () => {
+  test("a start and a resume on a newer version each warn once, with both versions", async () => {
     helper.installFakes();
     setNewestVerifiedVersionForTests(agent, "0.0.1");
     const cwd = helper.tempDir();
@@ -79,22 +82,22 @@ describe.each(adapters)("C-LIFE-15 $agent", ({
       elwoodSessionId: first.elwoodSessionId,
       agent,
       source: "lifecycle",
-      code: "agent_version_unverified",
+      code: "agent_version_newer_than_verified",
       severity: "warning",
       installedVersion: installed,
       newestVerifiedVersion: "0.0.1",
       raw: installed,
-    };
-    expect(await started.versionWarnings()).toEqual([expect.objectContaining(expected)]);
+    } satisfies Omit<AgentVersionNewerThanVerifiedWarning, "message">;
+    expect(await started.newerThanVerifiedWarnings()).toEqual([expect.objectContaining(expected)]);
     expect(started.activities).toEqual([
-      expect.objectContaining({ kind: "warning", label: "agent_version_unverified" }),
+      expect.objectContaining({ kind: "warning", label: "agent_version_newer_than_verified" }),
     ]);
     await ready(first, cwd);
     await first.stop();
 
     const resumed = await resume(cwd, first.elwoodSessionId);
     const again = observe(resumed);
-    expect(await again.versionWarnings()).toEqual([
+    expect(await again.newerThanVerifiedWarnings()).toEqual([
       expect.objectContaining({ ...expected, elwoodSessionId: resumed.elwoodSessionId }),
     ]);
     expect(again.activities.filter(({ kind }) => kind === "attention")).toEqual([]);
@@ -106,8 +109,19 @@ describe.each(adapters)("C-LIFE-15 $agent", ({
     setNewestVerifiedVersionForTests(agent, installed);
     const session = await start(helper.tempDir());
     const seen = observe(session);
-    expect(await seen.versionWarnings()).toEqual([]);
+    expect(await seen.newerThanVerifiedWarnings()).toEqual([]);
     expect(seen.warnings).toEqual([]);
+    await session.stop();
+  });
+
+  test("a strict start on a newer version starts as usual and warns once", async () => {
+    helper.installFakes();
+    setNewestVerifiedVersionForTests(agent, "0.0.1");
+    const session = await start(helper.tempDir(), true);
+    const seen = observe(session);
+    expect(await seen.newerThanVerifiedWarnings()).toEqual([
+      expect.objectContaining({ installedVersion: installed, newestVerifiedVersion: "0.0.1" }),
+    ]);
     await session.stop();
   });
 });

@@ -1,7 +1,8 @@
 /** Inputs for preparing a Codex session launch (PRD §5.7, §8). */
+
+import type { LaunchWarningEvent } from "../../core/warnings/version.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import type { SessionRecord } from "../../state/store.ts";
-import type { CodexPreflightWarning } from "../preflight.ts";
 import type { CodexLaunchOptions } from "../pty.ts";
 
 export type BuildCodexSessionInput = {
@@ -11,5 +12,6 @@ export type BuildCodexSessionInput = {
   readonly options: CodexLaunchOptions;
   readonly resumed: boolean;
   readonly activate: () => void;
-  readonly preflightWarnings: readonly CodexPreflightWarning[];
+  /** The launch's preflight warnings, already this session's events. */
+  readonly preflightWarnings: readonly LaunchWarningEvent[];
 };

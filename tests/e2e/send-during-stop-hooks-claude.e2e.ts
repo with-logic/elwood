@@ -11,6 +11,7 @@ import test from "node:test";
 import { claudeLastComposerClearance } from "../../src/claude/composer/last.ts";
 import { type ElwoodActivityEvent, type ElwoodWarningEvent, startClaude } from "../../src/index.ts";
 import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
+import { isRunWarning } from "./run-warnings.ts";
 
 const options = { skip: skipIf(skipReason("claude"), skipTurns), timeout: 240_000 };
 
@@ -57,7 +58,7 @@ test(
           submitIds.push(typeof id === "string" ? id : undefined);
         if (event.hook_event_name === "Stop") stops += 1;
       });
-      session.on("warning", (warning) => void warnings.push(warning.code));
+      session.on("warning", ({ code }) => void (isRunWarning(code) && warnings.push(code)));
       session.on("activity", (event) => {
         if (event.kind === "user_message") messages.push(event);
       });

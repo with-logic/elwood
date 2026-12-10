@@ -72,13 +72,16 @@ const idleBelowReply = (agent: Agent, screen: ElwoodScreen) =>
   shows(screen.lines, last);
 
 /**
- * What each CLI leaves on the screen once `stop()`'s SIGTERM quits it. Claude prints its
- * resume command on the normal buffer, leaving the alternate screen first under its
- * fullscreen renderer. Claude 2.1.341 puts the experimental variables it was started
- * with before the command, as in `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude --resume`.
- * Codex exits without redrawing.
+ * Claude's resume command. Claude 2.1.341 puts the experimental variables it was started with
+ * before it, as in `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude --resume`.
  */
 const resumeRow = /^(?:[A-Z][A-Z0-9_]*=\S* )*claude --resume \S/;
+
+/**
+ * What each CLI leaves on the screen once `stop()`'s SIGTERM quits it. Claude prints its
+ * resume command on the normal buffer, leaving the alternate screen first under its
+ * fullscreen renderer. Codex exits without redrawing.
+ */
 const leftAtStop: Record<Agent, (screen: ElwoodScreen) => boolean> = {
   claude: (screen) => screen.buffer === "normal" && screen.lines.some((row) => resumeRow.test(row)),
   codex: (screen) => idleBelowReply("codex", screen),

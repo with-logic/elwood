@@ -1,19 +1,21 @@
 /**
  * The version warnings of a launch's preflight (PRD §9.2, §5.7): `version_unparseable`, when the
- * CLI's `--version` output names no version, and `agent_version_unverified` (C-LIFE-15), when the
- * installed CLI is newer than the newest version Elwood was verified on. Neither stops the
- * launch.
+ * CLI's `--version` output names no version, and `agent_version_newer_than_verified`
+ * (C-LIFE-15), when the installed CLI is newer than the newest version Elwood was verified on.
+ * Neither stops the launch. Also the preflight warning types both adapters share.
  */
 
 import type { ElwoodAgentKind } from "../activity/index.ts";
+import { agentCliName } from "../agent-display-name.ts";
 import { compareVersions } from "../versions.ts";
+import type { UpdateFailedWarning } from "./update.ts";
 
 /** The installed CLI is newer than the newest version Elwood was verified on; once per launch. */
-export type AgentVersionUnverifiedWarning = {
+export type AgentVersionNewerThanVerifiedWarning = {
   readonly elwoodSessionId: string;
   readonly agent: ElwoodAgentKind;
   readonly source: "lifecycle";
-  readonly code: "agent_version_unverified";
+  readonly code: "agent_version_newer_than_verified";
   readonly severity: "warning";
   readonly message: string;
   readonly installedVersion: string;
@@ -32,18 +34,29 @@ export type VersionUnparseableWarning = {
   readonly raw: string;
 };
 
+/** The one warning a preflight's compatibility gate can return, before its session id. */
+export type PreflightWarning =
+  | Omit<VersionUnparseableWarning, "elwoodSessionId">
+  | UpdateFailedWarning;
+
+/** A launch's preflight warnings, before their session ids: the gate's, then the version's. */
+export type LaunchWarning =
+  | PreflightWarning
+  | Omit<AgentVersionNewerThanVerifiedWarning, "elwoodSessionId">;
+
 /**
  * The newest release of each CLI on which Elwood's full real-CLI end-to-end suite passed
  * (§9.2). Raise one only after a full suite pass on that release, every file, one at a time.
  *
  * Suite record, 2026-12-10, macOS: Claude Code 2.1.341 and Codex CLI 0.175.0, all 127 files in
- * `tests/e2e/`. The first run covered 126 files: 113 passed and 13 failed. Every failure was
- * fixed (#629, #630, #631, and test fixes in LOG-9077) and its file then passed, as did the
- * 127th file, C-E2E-53. Two limits come with it:
- * - Known gap on Claude 2.1.341: with its experimental Code Mode on
- *   (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`, often set in a shell startup file), Claude starts a
- *   turn by itself when a background command ends, and Elwood does not see that turn start. The
- *   session stays `ready` while the turn runs (docs/cli-behavior.md).
+ * `tests/e2e/`, each run on its own. The first run covered 126 files: 113 passed and 13 failed.
+ * Each failure was fixed and its file then passed, as did the 127th file. The Claude files ran
+ * with Claude's experimental Code Mode on, as the machine's shell set it, except
+ * `guidance-queued-turn-claude`, which turns it off. Two limits come with it:
+ * - Known gap on Claude 2.1.341: with Code Mode on (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`, often
+ *   set in a shell startup file), Claude starts a turn by itself when a background command ends,
+ *   and Elwood does not see that turn start. The session stays `ready` while the turn runs
+ *   (docs/cli-behavior.md).
  * - The opt-in proofs pinned to older releases skip on these versions, so native question
  *   dialogs, task origin and the usage-limit notice have no real-CLI proof on them.
  */
@@ -52,7 +65,6 @@ export const newestVerifiedVersions = {
   codex: "0.175.0",
 } as const satisfies Record<ElwoodAgentKind, string>;
 
-const cliNames = { claude: "Claude Code", codex: "Codex CLI" } as const;
 let verifiedForTests: Partial<Record<ElwoodAgentKind, string>> = {};
 
 /** Sets `agent`'s newest verified version for a test (C-E2E-54). */
@@ -65,7 +77,7 @@ export function resetNewestVerifiedVersionsForTests(): void {
 }
 
 /** The `version_unparseable` warning for `agent`'s `--version` `output`, before its session id. */
-export function unparseableVersionWarning(
+export function versionUnparseableWarning(
   agent: ElwoodAgentKind,
   output: string,
 ): Omit<VersionUnparseableWarning, "elwoodSessionId"> {
@@ -74,32 +86,33 @@ export function unparseableVersionWarning(
     source: "lifecycle",
     code: "version_unparseable",
     severity: "warning",
-    message: `Could not parse ${cliNames[agent]} version; compatibility was not verified.`,
+    message: `Could not parse ${agentCliName(agent)} version; compatibility was not verified.`,
     raw: output,
   };
 }
 
 /**
- * The launch's preflight warnings, before their session ids: `warning`, the preflight's own,
- * then `agent_version_unverified` when `installedVersion` is newer than `agent`'s newest
- * verified version. An unparseable version (`null`) has its own warning.
+ * The launch's preflight warnings, before their session ids: the gate's own `warning`, then
+ * `agent_version_newer_than_verified` when `installedVersion`, the version the gate read after any
+ * update step, is newer than `agent`'s newest verified version. An unparseable version (`null`)
+ * has its own warning.
  */
-export function launchWarnings<W>(
+export function launchWarnings(
   agent: ElwoodAgentKind,
-  warning: W | undefined,
+  warning: PreflightWarning | undefined,
   installedVersion: string | null,
-): readonly (W | Omit<AgentVersionUnverifiedWarning, "elwoodSessionId">)[] {
+): readonly LaunchWarning[] {
   const own = warning === undefined ? [] : [warning];
   const newestVerifiedVersion = verifiedForTests[agent] ?? newestVerifiedVersions[agent];
   if (installedVersion === null || compareVersions(installedVersion, newestVerifiedVersion) <= 0)
     return own;
-  const message = `${cliNames[agent]} ${installedVersion} is newer than ${newestVerifiedVersion}, the newest version Elwood was verified on.`;
+  const message = `${agentCliName(agent)} ${installedVersion} is newer than ${newestVerifiedVersion}, the newest version Elwood was verified on.`;
   return [
     ...own,
     {
       agent,
       source: "lifecycle",
-      code: "agent_version_unverified",
+      code: "agent_version_newer_than_verified",
       severity: "warning",
       message,
       installedVersion,
@@ -107,4 +120,19 @@ export function launchWarnings<W>(
       raw: installedVersion,
     },
   ];
+}
+
+// `LaunchWarning` is a union, so re-attaching `elwoodSessionId` goes arm by arm to rebuild each
+// `ElwoodWarningEvent` member.
+type WithSessionId<W> = W extends unknown ? W & { readonly elwoodSessionId: string } : never;
+
+/** A launch's preflight warning as one of its session's warning events. */
+export type LaunchWarningEvent = WithSessionId<LaunchWarning>;
+
+/** The launch's preflight warnings as this session's warning events. */
+export function preflightEvents(
+  elwoodSessionId: string,
+  warnings: readonly LaunchWarning[],
+): LaunchWarningEvent[] {
+  return warnings.map((warning) => ({ elwoodSessionId, ...warning }));
 }

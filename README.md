@@ -71,8 +71,8 @@ tests, or the implementation disagree with the PRD, the PRD wins.
 An unparseable CLI version becomes a `version_unparseable` warning and startup
 continues. Pass `strictVersionCheck: true` to fail closed instead. A CLI newer than
 the newest version Elwood was verified on (Claude Code `2.1.341`, Codex CLI
-`0.175.0`) starts as usual with one `agent_version_unverified` warning, which
-carries `installedVersion` and `newestVerifiedVersion`.
+`0.175.0`) starts as usual with one `agent_version_newer_than_verified` warning,
+which carries `installedVersion` and `newestVerifiedVersion`.
 
 ## Install
 

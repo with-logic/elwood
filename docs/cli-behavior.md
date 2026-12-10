@@ -4871,11 +4871,12 @@ workspace prompt and `autotrust` left the MCP server prompt unanswered.
 
 ## Claude Code Mode runs tools in the background (2026-12-10)
 
-Claude Code 2.1.341 has an experimental Code Mode, on when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`
-reaches the CLI. A user's shell startup files can export it, and they run after Elwood sets the
-session's `env`, so `env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }` alone does not turn it
-off; a later line in the launch shell does. In Code Mode the model calls tools through one
-`REPL` tool whose `code` runs `await tools.Bash({ command })` and similar.
+Claude Code 2.1.341 has an experimental Code Mode. It is on when the CLI starts with
+`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`. A user's shell startup files can export that variable,
+and the launch shell runs them after Elwood applies the session's `env`. So
+`env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" }` alone does not turn Code Mode off; a later
+line in the launch shell does. In Code Mode the model calls tools through one `REPL` tool, whose
+`code` runs `await tools.Bash({ command })` and similar.
 
 - The REPL dispatches its code and returns at once (`(dispatched #1)`), so the turn can end with
   `Stop` while the commands still run. When they settle, Claude starts a turn by itself: the
@@ -4884,6 +4885,8 @@ off; a later line in the launch shell does. In Code Mode the model calls tools t
   does not see the turn start and the session stays `ready` while it runs.
 - Guidance sent while a REPL eval is pending reaches the transcript as a `queued_command`
   attachment; there are no Bash calls inside the turn to deliver it between.
+- Tool hooks still see each command: `PreToolUse` and `PostToolUse` fire once for the `REPL`
+  call and again for each `Bash` call inside it, with that call's own `command`.
 - On exit Claude prints the variable before its resume command:
   `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude --resume <id>`.
 

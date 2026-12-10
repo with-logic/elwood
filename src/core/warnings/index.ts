@@ -35,7 +35,7 @@ export type ElwoodWarningEvent =
   | transcript.UsageLimitWarning
   | ImageCopyRemovalFailedWarning
   | version.VersionUnparseableWarning
-  | version.AgentVersionUnverifiedWarning
+  | version.AgentVersionNewerThanVerifiedWarning
   | lifecycle.CodexRolloutWarning
   | lifecycle.AgentUpdateFailedWarning
   | lifecycle.ObserverFailureWarning

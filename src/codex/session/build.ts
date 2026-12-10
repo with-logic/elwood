@@ -37,7 +37,7 @@ import { buildCodexHookErrorHandler, dispatchHook, registerInitialHooks } from "
 import { CodexSessionImpl } from "./instance.ts";
 import { createCodexReadinessGate } from "./readiness.ts";
 import { writeCodexRuntimeFiles } from "./runtime.ts";
-import { createCodexStartupWarningGate, preflightEvents } from "./startup-warnings.ts";
+import { createCodexStartupWarningGate } from "./startup-warnings.ts";
 import { bindCodexQuotaStats } from "./stats.ts";
 import * as transcript from "./transcript.ts";
 import type { CodexEventMap } from "./types.ts";
@@ -193,7 +193,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     },
     { ...sessionCleanup, bridge, terminal, after: () => transcriptWatcher.stop() },
   );
-  warnGate.emitWarnings(preflightEvents(elwoodSessionId, preflightWarnings));
+  warnGate.emitWarnings(preflightWarnings);
   warnGate.openAfterReturn();
   terminalReplay.releaseStartupAttentionAfterReturn();
   return session;

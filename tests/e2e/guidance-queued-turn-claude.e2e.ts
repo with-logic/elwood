@@ -16,6 +16,7 @@ import {
 } from "../../src/index.ts";
 import { useExportingZdotdir } from "./exporting-zdotdir.ts";
 import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
+import { isRunWarning } from "./run-warnings.ts";
 
 const options = { skip: skipIf(skipReason("claude"), skipTurns), timeout: 280_000 };
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -56,8 +57,10 @@ async function turnWithGuidance(
   // Claude 2.1.341's experimental Code Mode, on when the launching environment or the user's
   // shell startup files set it, runs Bash through its REPL tool in the background: the turn
   // ends before the sleeps do, and Claude starts a turn by itself when they settle, so there is
-  // no tool boundary to deliver the note at. The launch shell turns it off last, after the
-  // user's own startup files, so each `sleep` is a Bash call the turn waits on.
+  // no tool boundary to deliver the note at. Turn it off so each `sleep` is a Bash call the turn
+  // waits on: `env` covers a value inherited from the launching environment, and a zsh launch
+  // shell exports the off value last, after the user's own startup files. Another login shell's
+  // startup files can still turn it on, which the tool-boundary case reports.
   const codeModeOff = "export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0";
   const restoreZdotdir = useExportingZdotdir(project.cwd, codeModeOff);
   const session = await startClaude({
@@ -74,23 +77,29 @@ async function turnWithGuidance(
     },
   }).finally(restoreZdotdir);
   let started = false;
+  let firstTool: unknown;
   const startHook = prompt === essay ? "UserPromptSubmit" : "PreToolUse";
   try {
     session.on("hook", (event) => {
       if (event.hook_event_name === "UserPromptSubmit" && isGuidance(event.prompt))
         seen.guidanceAfterStops.push(seen.stops);
-      else if (event.hook_event_name === startHook) started = true;
+      else if (event.hook_event_name === startHook) {
+        if (!started) firstTool = event["tool_name"];
+        started = true;
+      }
       if (event.hook_event_name !== "Stop") return;
       seen.stops += 1;
       stopped();
     });
-    session.on("warning", (warning) => void seen.warnings.push(warning.code));
+    session.on("warning", ({ code }) => void (isRunWarning(code) && seen.warnings.push(code)));
     await waitFor(() => (session.status === "ready" ? true : undefined), "initial ready", 60_000);
     session.on("status", (event) => {
       if (event.status === "ready") seen.readyAfterStops.push(seen.stops);
     });
     await session.sendMessage(prompt);
     await waitFor(() => (started ? true : undefined), startHook, 90_000);
+    if (startHook === "PreToolUse" && firstTool !== "Bash")
+      throw new Error(`Code Mode is still on: the turn's first tool is ${String(firstTool)}`);
     await sleep(1_000);
     await session.sendGuidance(
       "Coordinator note: after that, write a 200-word poem about keyboards. Do not use tools.",

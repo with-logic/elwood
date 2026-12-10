@@ -6,7 +6,6 @@
 import { elwoodError } from "../../core/errors.ts";
 import { applyCodexHighTrust } from "../../core/high-trust.ts";
 import { validateSpeed } from "../../core/speed/validate.ts";
-import { launchWarnings } from "../../core/warnings/version.ts";
 import { snapshotEnvironment } from "../../runtime/environment.ts";
 import { validateReadinessBackstop } from "../../runtime/readiness/backstop-option.ts";
 import {
@@ -50,7 +49,7 @@ export async function resumeCodex(rawOptions: ResumeCodexOptions): Promise<Codex
   try {
     // Codex relaunches where the session started (`--cd`); `cwd` only locates the state.
     const directory = await checkLaunchDirectory("codex", record.cwd);
-    const { warning, version } = await recheckLaunchDirectoryOnFailure(directory, () =>
+    const { warnings } = await recheckLaunchDirectoryOnFailure(directory, () =>
       preflight.preflightCodexLaunch(
         options.strictVersionCheck ?? false,
         options.autoupdate ?? false,
@@ -92,7 +91,7 @@ export async function resumeCodex(rawOptions: ResumeCodexOptions): Promise<Codex
             : { strictVersionCheck: options.strictVersionCheck }),
         },
         true, // resumed: mark ready on the first configured composer, not the 10s deadline
-        launchWarnings("codex", warning, version),
+        warnings,
         ownership,
       ),
     );

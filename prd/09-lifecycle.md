@@ -73,15 +73,15 @@ Code `2.1.341` and Codex CLI `0.175.0`. Raising either version requires a full
 suite pass on that release, every file, one at a time; a file that fails on it
 keeps the version where it was until the failure is fixed. When the version a
 start or resume reads, after any update step, is newer than that, the launch
-goes on as usual and the session emits one `agent_version_unverified` warning,
-with `source: "lifecycle"`, the installed version as `installedVersion`, the
-newest verified version as `newestVerifiedVersion`, and a message naming both.
-Each launch emits it at most once, delivered as the preflight warnings are
-(C-API-14), alongside any `agent_update_failed` warning. It is a warning only:
-it raises no attention item and changes nothing about readiness, input, or
-`strictVersionCheck`. A version at or below the newest verified one emits
-nothing, and an unparseable version emits `version_unparseable` instead.
-C-LIFE-15.
+goes on as usual and the session emits one `agent_version_newer_than_verified`
+warning, with `source: "lifecycle"`, the installed version as
+`installedVersion`, the newest verified version as `newestVerifiedVersion`, and
+a message naming both. Each launch emits it at most once, delivered as the
+preflight warnings are (C-API-14), alongside any `agent_update_failed` warning.
+It is a warning only: it raises no attention item and changes nothing about
+readiness, input, or `strictVersionCheck`. A version at or below the newest
+verified one emits nothing, and an unparseable version emits
+`version_unparseable` instead (C-LIFE-15).
 
 If `autoupdate` is true, Elwood first verifies that the CLI exists, then runs
 the adapter's update command, then reads the version again before enforcing the
