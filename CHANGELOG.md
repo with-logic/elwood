@@ -22,7 +22,8 @@ back each entry are listed in `prd/14-conformance.md`.
   as an `OPENAI_API_KEY` in `~/.zshrc`, which a host started from the Dock never sees. The
   system's `sha256sum` or `openssl` hashes each value from its standard input; no value is
   written to a file or put in a command line. Until a launch has reported every value it meant
-  to (while startup files still run, after a failed hash, or with neither tool), reports carry
+  to (while startup files still run, after a failed hash, with neither tool, or when a value
+  holds a box drawing, block element or geometric shape character), reports carry
   `[REDACTED: launch did not report all its credentials]`. A value shown in part, cut short or
   elided still goes out, as does a shorter value, one with whitespace, one past the first 64,
   or a credential the CLI was not started with. A screen too dense to check, such as one full

@@ -1,7 +1,7 @@
 /**
  * Runs the clean launch shell's credential step in a real shell on a terminal, for its tests
- * (PRD §4.2, C-PTY-10). It returns the value records and the count record the step writes, and
- * the record a value should give.
+ * (PRD §4.2, C-PTY-10). It returns the value records and the count record the step writes, all
+ * it wrote on its terminal, and the record a value should give.
  */
 import { createHash } from "node:crypto";
 import { credentialRecordStep } from "../../src/pty/credential-records.ts";
@@ -14,8 +14,13 @@ export const stepSalt = "fedcba9876543210fedcba9876543210";
 export type ShellCommand = readonly [string, ...string[]];
 /** A value record: the value's length in bytes and its salted digest. */
 export type StepRecord = { readonly bytes: number; readonly digest: string };
-/** What one run of the step wrote: its value records, and its count, if it wrote one. */
-export type StepRun = { readonly records: readonly StepRecord[]; readonly count?: number };
+/** What one run of the step wrote: its value records, its count if it wrote one, and all of it. */
+export type StepRun = {
+  readonly records: readonly StepRecord[];
+  readonly count?: number;
+  /** Everything the shell wrote on its terminal. */
+  readonly output: string;
+};
 
 const head = `\u001b]7766;elwood-credential;${stepNonce};`;
 const recordPattern = new RegExp(`${head}([0-9]+);([0-9a-f]{64})\u0007`, "g");
@@ -78,5 +83,5 @@ export async function runCredentialStep(
     digest: digest ?? "",
   }));
   const count = countPattern.exec(output)?.[1];
-  return count === undefined ? { records } : { records, count: Number(count) };
+  return count === undefined ? { records, output } : { records, count: Number(count), output };
 }

@@ -134,14 +134,18 @@ would without a backstop. Probes (§9.2) have no terminal and write no marker.
 C-PTY-10.
 
 Before the marker, the clean shell reports the CLI's credential values, which Elwood
-masks in the startup screen it reports (§5.4). It takes each variable it exports, so
-each the CLI receives, the startup files' exports included, whose name contains
-`KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` in any letter case and
-whose value has at least eight characters and no whitespace, at most 64 of them. It
-lists the exported names from `export -p` with `/usr/bin/sed`; a system without it, or
-a shell whose `export -p` or `sed` fails, reports nothing, not even the count below.
-Each name counts once: `export -p` prints a value's lines as they are, so a value can
-repeat another variable's name, and the repeat must not use up the 64. For each value it writes a record to the same terminal,
+masks in the startup screen it reports (§5.4). It reports up to 64 of the variables it
+exports, which are the ones the CLI receives, startup files' exports included: each
+whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `AUTH` in any
+letter case, and whose value has at least eight characters and no whitespace. It lists
+the exported names from `export -p` with `/usr/bin/sed` and drops repeated names with
+`/usr/bin/awk`; a system without either, or a shell whose `export -p`, `sed` or `awk`
+fails, reports nothing, not even the count below. Each name counts once: `export -p`
+prints a value's lines as they are, so a value can repeat another variable's name, and
+the repeat must not use up the 64. A value with a box drawing, block element or
+geometric shape character (U+2500 to U+25BF) is counted but gets no record, since the
+masking cannot match it (§5.4), so its launch stays unreported. For each other value it
+writes a record to the same terminal,
 `ESC ] 7766 ; elwood-credential ; <nonce> ; <bytes> ; <digest> BEL`: the launch's
 nonce, the value's length in bytes, and the SHA-256 digest, in 64 lowercase
 hexadecimal digits, of the launch's salt followed by the value. Elwood's own

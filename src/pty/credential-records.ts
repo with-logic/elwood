@@ -4,7 +4,7 @@
  * C-ATTN-06) without ever holding them. The values are the ones the CLI receives, startup files'
  * exports included, which Elwood's own environment need not show.
  */
-import { declaredNamesIn } from "../core/shell.ts";
+import { declaredNamesInSubstitution } from "../core/shell.ts";
 
 /** How many values one launch reports at most. */
 export const maxCredentialRecords = 64;
@@ -45,9 +45,12 @@ function anyCase(word: string): string {
  * record, `ESC ] 7766 ; elwood-credential ; <nonce> ; count ; <n> BEL`, of how many values it
  * meant to report, so Elwood knows when one is missing: a hash that failed, a shell with no
  * tool, or a record another writer split (§5.4). With no `/usr/bin/sed` to list the exported
- * names, or when `export -p` or `sed` fails, it writes no count at all. Each name counts once:
- * `export -p` prints a value's lines as they are, so a value can repeat another variable's
- * name, which must not use up the 64. A background job of its own hashes each value and passes the
+ * names or `/usr/bin/awk` to drop repeats, or when `export -p`, `sed` or `awk` fails, it writes
+ * no count at all. Each name counts once: `export -p` prints a value's lines as they are, so a
+ * value can repeat another variable's name, which must not use up the 64; `awk` drops the
+ * repeats in one pass, so the step stays linear in the names. A value with a box drawing,
+ * block element or geometric shape character (U+2500 to U+25BF) is counted but has no record,
+ * so the launch reports fixed text: the masking never matches one. A background job of its own hashes each value and passes the
  * result back through a pipe, in a write too short to mix with another's; then the shell writes
  * the records one at a time, so none of them can land inside another. Each value reaches the
  * tool on its standard input through the shell's own `printf`, never in a command line, and
@@ -63,20 +66,21 @@ export function credentialRecordStep(launch: { readonly nonce: string; readonly 
   return String.raw`elwood_tool=; elwood_tool_args=
 for elwood_candidate in ${hashTools}; do if [ -x "$elwood_candidate" ]; then elwood_tool=$elwood_candidate; break; fi; done
 case $elwood_tool in *openssl) elwood_tool_args="dgst -sha256" ;; esac
-elwood_records=$([ -x /usr/bin/sed ] || exit
+elwood_records=$([ -x /usr/bin/sed ] && [ -x /usr/bin/awk ] || exit
 elwood_exports=$(export -p 2>/dev/null) || exit
-elwood_names=${declaredNamesIn("elwood_exports", "[A-Za-z_][A-Za-z0-9_]*")} || exit
-elwood_count=0; elwood_seen=" "; for elwood_name in $elwood_names; do
+elwood_names=${declaredNamesInSubstitution("elwood_exports", "[A-Za-z_][A-Za-z0-9_]*")} || exit
+elwood_names=$(printf '%s\n' "$elwood_names" | /usr/bin/awk '!seen[$0]++' 2>/dev/null) || exit
+elwood_box1=$(printf '\342\224'); elwood_box2=$(printf '\342\225'); elwood_block=$(printf '\342\226')
+elwood_count=0; for elwood_name in $elwood_names; do
 case $elwood_name in (${credentialWords.map(anyCase).join("|")}) ;; (*) continue ;; esac
-case $elwood_seen in (*" $elwood_name "*) continue ;; esac
-elwood_seen="$elwood_seen$elwood_name "
 [ "$elwood_count" -lt ${maxCredentialRecords} ] || break
 eval "elwood_value=\${$elwood_name-}"
 case $elwood_value in (*[[:space:]]*) continue ;; esac
 [ "${"$"}{#elwood_value}" -ge ${minValueChars} ] || continue
 elwood_count=$((elwood_count + 1))
 [ -n "$elwood_tool" ] || continue
-( LC_ALL=C; elwood_bytes=${"$"}{#elwood_value}
+( LC_ALL=C; case $elwood_value in (*"$elwood_box1"*|*"$elwood_box2"*|*"$elwood_block"*) exit ;; esac
+elwood_bytes=${"$"}{#elwood_value}
 elwood_digest=$(printf '%s%s' ${salt} "$elwood_value" | "$elwood_tool" $elwood_tool_args 2>/dev/null)
 elwood_digest=${"$"}{elwood_digest%  -}; elwood_digest=${"$"}{elwood_digest##* }
 case $elwood_digest in (*[!0-9a-f]*) exit ;; esac

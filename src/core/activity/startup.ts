@@ -112,6 +112,13 @@ export type UnrecognizedStartupInput = {
   readonly credentialTest?: LaunchCredentialCheck;
 };
 
+/** The screen with the launch's credential values masked, or the text that stands in for it. */
+function maskedScreen(screen: string, credentialTest: LaunchCredentialCheck | undefined): string {
+  if (credentialTest === undefined) return screen;
+  if (credentialTest === unreportedCredentials) return unreportedCredentialsText;
+  return maskCredentialValues(screen, credentialTest) ?? uncheckedScreenText;
+}
+
 /**
  * Mask the launch's credential values, when it reported any, and redact `sk-` API-key-shaped
  * tokens, then trim trailing whitespace and retain up to 8,192 UTF-16 units without
@@ -125,13 +132,7 @@ export function unrecognizedStartupActivity({
   label = "initial_ready_backstop",
   credentialTest,
 }: UnrecognizedStartupInput): UnrecognizedStartupActivity {
-  const masked =
-    credentialTest === undefined
-      ? screen
-      : credentialTest === unreportedCredentials
-        ? unreportedCredentialsText
-        : (maskCredentialValues(screen, credentialTest) ?? uncheckedScreenText);
-  const text = redactSkKeys(masked)
+  const text = redactSkKeys(maskedScreen(screen, credentialTest))
     .trimEnd()
     .slice(-maxStartupScreenCodeUnits)
     // Drop the low surrogate if the cut fell inside a character.

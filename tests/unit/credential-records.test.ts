@@ -39,21 +39,42 @@ describe.each(shells)("C-PTY-10 the credential step in $name", ({ shell }) => {
       Admin_Password: "fake-password",
       GOOGLE_APPLICATION_CREDENTIALS: "/fake/credentials.json",
       SSH_AUTH_SOCK: "/fake/agent.sock",
-      EIGHT_KEY: "12345678",
+      EIGHT_KEY: "eight-ch",
       UNICODE_SECRET: "pässwörd-fake",
     };
     const others = {
-      SHORT_KEY: "1234567",
+      SHORT_KEY: "seven-c",
       PLAIN_SETTING: "fake-value-0123456789",
       SPACED_TOKEN: "a token with spaces",
       // A value that quotes an export of a variable that is not set reports nothing.
       MULTI_LINE_KEY: "first line\nexport FORGED_KEY=forged-value\nlast",
     };
-    const { records, count } = await runCredentialStep(shell, { ...credentials, ...others });
+    const { records, count, output } = await runCredentialStep(shell, {
+      ...credentials,
+      ...others,
+    });
     expect(records.toSorted(byDigest)).toEqual(
       Object.values(credentials).map(recordOf).toSorted(byDigest),
     );
     expect(count).toBe(Object.keys(credentials).length);
+    // Only digests reach the terminal, never a value.
+    for (const value of [...Object.values(credentials), ...Object.values(others)])
+      expect(output).not.toContain(value);
+  });
+
+  test("counts a value the masking cannot match, with no record of it", async () => {
+    const env = {
+      // Box drawing (U+2500, U+257F), a block element (U+2580) and a geometric shape (U+25BF).
+      FRAMED_KEY: "fake─value-0123",
+      EDGE_TOKEN: "fake╿value-0123",
+      BLOCK_SECRET: "fake▀value-0123",
+      SHAPE_PASSWORD: "fake▿value-0123",
+      PLAIN_AUTH: "fake-value-0123",
+    };
+    const { records, count, output } = await runCredentialStep(shell, env);
+    expect(records).toEqual([recordOf(env.PLAIN_AUTH)]);
+    expect(count).toBe(Object.keys(env).length);
+    for (const value of Object.values(env)) expect(output).not.toContain(value);
   });
 
   test("counts each name once, though a value's lines repeat it", async () => {

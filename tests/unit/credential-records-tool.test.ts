@@ -20,6 +20,12 @@ import {
 import { tempDir } from "../helpers/tmp.ts";
 import { writeWarmExecutable } from "../helpers/warm-executable.ts";
 
+/** The records and count a run of the step wrote; the step's own tests check its output. */
+async function written(...args: Parameters<typeof runCredentialStep>) {
+  const { records, count } = await runCredentialStep(...args);
+  return count === undefined ? { records } : { records, count };
+}
+
 const sh: ShellCommand = ["/bin/sh", "-p"];
 const value = "azk-elwood-fake-0123456789abcdef";
 const env = { OPENAI_API_KEY: value };
@@ -40,13 +46,13 @@ function withTool(body: string) {
 describe("C-PTY-10 the credential step's hashing tool", () => {
   test("is sha256sum, else openssl, and with neither the count outnumbers the records", async () => {
     expect(step).toContain(tools);
-    expect(await runCredentialStep(sh, env)).toEqual({ records: [recordOf(value)], count: 1 });
+    expect(await written(sh, env)).toEqual({ records: [recordOf(value)], count: 1 });
     if (existsSync("/usr/bin/openssl"))
-      expect(await runCredentialStep(sh, env, { step: step.replace(sha256sums, "") })).toEqual({
+      expect(await written(sh, env, { step: step.replace(sha256sums, "") })).toEqual({
         records: [recordOf(value)],
         count: 1,
       });
-    expect(await runCredentialStep(sh, env, { step: step.replace(tools, "/none") })).toEqual({
+    expect(await written(sh, env, { step: step.replace(tools, "/none") })).toEqual({
       records: [],
       count: 1,
     });
@@ -57,7 +63,7 @@ describe("C-PTY-10 the credential step's hashing tool", () => {
     ["prints no digest", `cat >/dev/null\necho 'not a digest  -'`],
     ["prints a short digest", `cat >/dev/null\necho '${"1".repeat(63)}  -'`],
   ])("that %s leaves the count outnumbering the records", async (_, body) => {
-    expect(await runCredentialStep(sh, env, { step: withTool(body).step })).toEqual({
+    expect(await written(sh, env, { step: withTool(body).step })).toEqual({
       records: [],
       count: 1,
     });
@@ -68,7 +74,7 @@ describe("C-PTY-10 the credential step's hashing tool", () => {
     const { tool, step: recorded } = withTool(
       `printf '[%s]' "$0" "$@" >>'${argv}'\nexec ${hasher}`,
     );
-    expect(await runCredentialStep(sh, env, { step: recorded })).toEqual({
+    expect(await written(sh, env, { step: recorded })).toEqual({
       records: [recordOf(value)],
       count: 1,
     });
@@ -76,29 +82,34 @@ describe("C-PTY-10 the credential step's hashing tool", () => {
   });
 });
 
-test("C-PTY-10 the credential step writes no count and no record without /usr/bin/sed", async () => {
-  const guard = "[ -x /usr/bin/sed ] || exit";
+test.each([
+  "sed",
+  "awk",
+])("C-PTY-10 the credential step writes no count and no record without /usr/bin/%s", async (tool) => {
+  const guard = `[ -x /usr/bin/${tool} ]`;
   expect(step).toContain(guard);
-  const noSed = step.replace(guard, "[ -x /none/sed ] || exit");
-  expect(await runCredentialStep(sh, env, { step: noSed })).toEqual({ records: [] });
+  const without = step.replace(guard, `[ -x /none/${tool} ]`);
+  expect(await written(sh, env, { step: without })).toEqual({ records: [] });
 });
 
 test.each([
-  ["fails", "cat >/dev/null\nexit 1"],
-  ["lists one name, then fails", `/usr/bin/sed "$@" | head -n 1\nexit 1`],
-])("C-PTY-10 the credential step writes no count when its sed %s", async (_, body) => {
-  const sed = join(tempDir("elwood-records-sed-"), "sed");
-  writeWarmExecutable(sed, `#!/bin/sh\n${body}\n`);
-  const pipe = "| /usr/bin/sed -n";
+  ["sed", "fails", "cat >/dev/null\nexit 1"],
+  ["sed", "lists one name, then fails", `/usr/bin/sed "$@" | head -n 1\nexit 1`],
+  ["awk", "fails", "cat >/dev/null\nexit 1"],
+  ["awk", "lists one name, then fails", `/usr/bin/awk "$@" | head -n 1\nexit 1`],
+])("C-PTY-10 the credential step writes no count when its %s %s", async (tool, _, body) => {
+  const fake = join(tempDir(`elwood-records-${tool}-`), tool);
+  writeWarmExecutable(fake, `#!/bin/sh\n${body}\n`);
+  const pipe = `| /usr/bin/${tool} `;
   expect(step).toContain(pipe);
   const twoKeys = { ...env, ZZZ_TOKEN: "fake-value-zzzz" };
-  const failing = step.replace(pipe, `| ${sed} -n`);
-  expect(await runCredentialStep(sh, twoKeys, { step: failing })).toEqual({ records: [] });
+  const failing = step.replace(pipe, `| ${fake} `);
+  expect(await written(sh, twoKeys, { step: failing })).toEqual({ records: [] });
 });
 
 test("C-PTY-10 the credential step writes no file in its directory or TMPDIR", async () => {
   const directory = tempDir("elwood-records-files-");
-  expect(await runCredentialStep(sh, env, { directory })).toEqual({
+  expect(await written(sh, env, { directory })).toEqual({
     records: [recordOf(value)],
     count: 1,
   });

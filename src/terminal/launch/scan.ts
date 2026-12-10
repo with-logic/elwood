@@ -39,7 +39,9 @@ const recordTail = new RegExp(
   `(?:([1-9][0-9]{0,6});([0-9a-f]{${sha256HexChars}})|count;(0|[1-9][0-9]?))\u0007`,
   "y",
 );
-// A record's tail that the text ends in before its `BEL`.
+// A record's tail that the text ends in before its `BEL`, cut anywhere: a length (`4`, `41`),
+// a length and part of the digest (`41;`, `41;9f3a`), or part of the count (`c`, `cou`,
+// `count;`, `count;6`).
 const recordTailStart = new RegExp(
   `(?:[1-9][0-9]{0,6}(?:;[0-9a-f]{0,${sha256HexChars}})?|c(?:o(?:u(?:n(?:t(?:;[0-9]{0,2})?)?)?)?)?)?$`,
   "y",

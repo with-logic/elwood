@@ -8,28 +8,32 @@ export type LoginShellArgs = readonly ["-l", "-i", "-c", string];
 /** The `$0` of each clean shell Elwood runs: a session's launch and a probe's command. */
 export type CleanShellName = "elwood-launch" | "elwood-probe-exec";
 
-/** `/usr/bin/sed`, never one the startup files' `PATH` finds, printing each declared name. */
-const declaredNames = (namePattern: string) =>
+/**
+ * Shell source for a `/usr/bin/sed` filter, never one the startup files' `PATH` finds, that
+ * prints each declared name.
+ */
+const declaredNamesFilter = (namePattern: string) =>
   String.raw`/usr/bin/sed -n -e 's/^export \(${namePattern}\)=.*/\1/p' -e 's/^declare -x \(${namePattern}\)=.*/\1/p' 2>/dev/null`;
 
 /**
- * A command substitution that lists the name of each exported variable `namePattern`, a `sed`
+ * Shell source for a command substitution that lists the name of each exported variable
+ * `namePattern`, a `sed`
  * basic regular expression, matches whole: `export -p` (`export NAME=…`, or bash's `declare -x
  * NAME=…`) through `/usr/bin/sed`. A shell's caller must skip a listed word that is not a set
  * variable's name, such as a startup file's trap printing into the substitution, or a line of
  * an exported value that `export -p` prints as it is. A system without `/usr/bin/sed` lists
  * none.
  */
-export function exportedNamesMatching(namePattern: string): string {
-  return `$(export -p 2>/dev/null | ${declaredNames(namePattern)})`;
+export function exportedNamesSubstitution(namePattern: string): string {
+  return `$(export -p 2>/dev/null | ${declaredNamesFilter(namePattern)})`;
 }
 
 /**
- * The same list, from `export -p` output the shell saved in `variable`, as a command
- * substitution whose status is `sed`'s, so a caller can tell a list `sed` cut short.
+ * Shell source for the same list, from `export -p` output the shell saved in `variable`, as a
+ * command substitution whose status is `sed`'s, so a caller can tell a list `sed` cut short.
  */
-export function declaredNamesIn(variable: string, namePattern: string): string {
-  return `$(printf '%s\\n' "$${variable}" | ${declaredNames(namePattern)})`;
+export function declaredNamesInSubstitution(variable: string, namePattern: string): string {
+  return `$(printf '%s\\n' "$${variable}" | ${declaredNamesFilter(namePattern)})`;
 }
 
 // macOS strips every `DYLD_*` variable from a protected binary such as `/bin/sh` when it
@@ -39,7 +43,7 @@ export function declaredNamesIn(variable: string, namePattern: string): string {
 // that is not a set `DYLD_` name is skipped. A system without `/usr/bin/sed` forwards nothing,
 // and none whose `/bin/sh` strips `DYLD_*` lacks it.
 const dyldEnd = "elwood-dyld-end";
-const forwardDyld = String.raw`set -- ${exportedNamesMatching("DYLD_[A-Za-z0-9_]*")} ${dyldEnd}; while [ "$1" != ${dyldEnd} ]; do case $1 in DYLD_*[!A-Za-z0-9_]*) ;; DYLD_?*) if eval "[ \"\${$1+set}\" = set ]"; then eval "set -- \"\$@\" \"\$1=\${$1}\""; fi ;; esac; shift; done; `;
+const forwardDyld = String.raw`set -- ${exportedNamesSubstitution("DYLD_[A-Za-z0-9_]*")} ${dyldEnd}; while [ "$1" != ${dyldEnd} ]; do case $1 in DYLD_*[!A-Za-z0-9_]*) ;; DYLD_?*) if eval "[ \"\${$1+set}\" = set ]"; then eval "set -- \"\$@\" \"\$1=\${$1}\""; fi ;; esac; shift; done; `;
 const restoreDyld = `shift; while [ "$1" != ${dyldEnd} ]; do export "$1"; shift; done; shift; `;
 
 /**

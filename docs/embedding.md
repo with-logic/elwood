@@ -284,8 +284,10 @@ characters and no whitespace, 64 at most. A shorter value, one with whitespace, 
 the first 64 is not masked. The shell hashes each value with the system's `sha256sum` or
 `openssl`, which gets the value on its standard input; no value is written to a file, put in
 a command line, or sent to Elwood. Until the launch has reported every value it meant to,
-as in a report while your startup files still run, or after a hash failed or on a system
-with neither tool, reports carry `[REDACTED: launch did not report all its credentials]`. A
+as in a report while your startup files still run, or after a hash failed, on a system
+with neither tool, or when a value holds a box drawing, block element or geometric shape
+character, which masking cannot match, reports carry `[REDACTED: launch did not report all
+its credentials]`. A
 screen too dense to check carries `[REDACTED: screen too dense to check for credentials]`. Elwood also replaces
 `sk-` API-key-shaped tokens in either text, including a key wrapped across rows, with
 `sk-[REDACTED]`. Only the `unrecognized_startup` activity text is redacted.
