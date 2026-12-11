@@ -83,19 +83,15 @@ function requireModelEffort(entries: readonly SurveyEntry[], agent: CanaryCase["
   }
 }
 
-/** The first turn after entering Plan mode must run in that mode in the native rollout. */
-function requirePlanTurn(entries: readonly SurveyEntry[]): void {
-  const plan = entries.findIndex(
-    (e) =>
-      e.source === "step" && (e.name === "press Shift+Tab (Plan mode)" || e.name === "enter /plan"),
-  );
-  const prompt = entries.findIndex((e, i) => i > plan && `${e.source}/${e.name}` === send);
+/** Confirm the real plain turn starts in Default mode after the startup smoke restores it. */
+export function verifyDefaultTurn(entries: readonly SurveyEntry[]): void {
+  const prompt = entries.findIndex((e) => `${e.source}/${e.name}` === send);
   const turn = entries.find(
     (e, i) => i > prompt && `${e.source}/${e.name}` === "log/event_msg/task_started",
   );
   const payload = isRecord(turn?.detail) ? turn.detail["payload"] : undefined;
-  if (plan < 0 || prompt < 0 || !isRecord(payload) || payload["collaboration_mode_kind"] !== "plan")
-    throw new CanaryCheckFailure("decision smoke: Codex turn did not start in Plan mode");
+  if (prompt < 0 || !isRecord(payload) || payload["collaboration_mode_kind"] !== "default")
+    throw new CanaryCheckFailure("decision smoke: Codex turn did not start in Default mode");
 }
 
 /**
@@ -122,7 +118,6 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
     case "ask-user-question":
     case "interrupted-question": {
       const answer = item.agent === "claude" ? "step/answer by keys" : pressEscape;
-      if (scenario === "interrupted-question") requirePlanTurn(entries);
       requireBlockingQuestion(entries, item, answer);
       requireSequence(entries, send, "status/blocked", answer, ready);
       break;

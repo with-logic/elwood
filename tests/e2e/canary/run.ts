@@ -15,7 +15,7 @@ import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withConfiguredStartup } from "./codex-startup.ts";
 import { withLiveSmoke } from "./live-smoke.ts";
 import { surveyNativeCodexStartup } from "./native-codex-startup.ts";
-import { verifyDecisions } from "./smoke.ts";
+import { verifyDecisions, verifyDefaultTurn } from "./smoke.ts";
 
 type MarkStage = (stage: RunningStage) => void;
 
@@ -34,6 +34,7 @@ export async function runCanaryCase(
     stage = value;
   };
   const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
+  const configuredStartup = item.id === "codex/plain-turn";
   try {
     const checksSignedOutKeyPage = item.id === "codex/startup-trust";
     if ((item.agent === "claude" || checksSignedOutKeyPage) && notZsh)
@@ -60,9 +61,7 @@ export async function runCanaryCase(
             const survey = setup.name === "startup-trust" ? surveyNativeCodexStartup : surveyCodex;
             return survey(version, { ...setup, run: withLiveSmoke("codex", setup, mark) }, binary);
           };
-          return scenario.name === "interrupted-question"
-            ? withConfiguredStartup(scenario, mark, run)
-            : run(scenario);
+          return configuredStartup ? withConfiguredStartup(scenario, mark, run) : run(scenario);
         }
         default:
           throw new Error(`Unsupported canary adapter: ${item satisfies never}`);
@@ -80,6 +79,7 @@ export async function runCanaryCase(
       throw new CanaryCheckFailure("survey: missing initial session_meta");
     }
     mark("decision smoke");
+    if (configuredStartup) verifyDefaultTurn(entries);
     verifyDecisions(item, entries);
   } catch (error) {
     if (error instanceof CanaryCheckFailure) report(error.reason);

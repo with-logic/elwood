@@ -1,7 +1,6 @@
 /** Observe the real Codex configuration before exercising Plan mode (PRD §5.3, C-E2E-34). */
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
 import { startDelayingProxy } from "../delaying-proxy.ts";
-import { runInterruptedQuestion } from "../survey/codex-scenarios.ts";
 import type { CodexScenario, CodexScenarioContext } from "../survey/codex-survey.ts";
 import { settle, until } from "../survey/waits.ts";
 
@@ -19,11 +18,12 @@ function effortLabel({ terminal }: CodexScenarioContext["session"]) {
     ?.toLowerCase();
 }
 
-async function enterPlanMode(
+async function verifyPlanMode(
   { session, recording }: CodexScenarioContext,
   mark: (stage: RunningStage) => void,
 ) {
   mark("decision smoke: enter Codex Plan mode");
+  await session.waitForStatus((status) => status === "ready", 30_000);
   recording.step("enter /plan");
   const screen = () => session.terminal.snapshot().text;
   await session.sendKeys("/plan");
@@ -36,6 +36,17 @@ async function enterPlanMode(
   // Outlast the connection delay so a late native configuration can still reset the mode.
   await settle(connectionHoldMs + 1_000);
   if (!badge.test(screen())) throw new CanaryCheckFailure("decision smoke: enter Codex Plan mode");
+
+  mark("decision smoke: restore Codex Default mode");
+  recording.step("leave Plan mode");
+  await session.sendKeys("\u001b[Z");
+  if (
+    !(await until(
+      () => !badge.test(screen()) && effortLabel(session) !== undefined,
+      commandTimeoutMs,
+    ))
+  )
+    throw new CanaryCheckFailure("decision smoke: restore Codex Default mode");
   mark("survey");
 }
 
@@ -84,8 +95,8 @@ export async function withConfiguredStartup<T>(
           unsubscribe();
         }
         recording.step("configured Codex startup", { sawDefault });
-        mark("survey");
-        await runInterruptedQuestion(context, (context) => enterPlanMode(context, mark));
+        await verifyPlanMode(context, mark);
+        await scenario.run(context);
       },
     });
   } finally {

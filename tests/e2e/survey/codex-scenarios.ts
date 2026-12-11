@@ -51,23 +51,6 @@ function turnContextModel(record: unknown): unknown {
   return isRecord(payload) ? payload["model"] : undefined;
 }
 
-export async function runInterruptedQuestion(
-  context: CodexScenarioContext,
-  enterPlanMode: (context: CodexScenarioContext) => Promise<void>,
-): Promise<void> {
-  const { session, recording } = context;
-  await session.waitForStatus((status) => status === "ready", 60_000);
-  await enterPlanMode(context);
-  await sendPrompt(
-    context,
-    'Call the BLOCKING request_user_input tool exactly once: id "color", header "Color", ' +
-      'question "Which color?", options Amber and Blue. Do nothing before it.',
-  );
-  await awaitSignal(recording, named("question", "raised"), 90_000);
-  await settle(2_000);
-  await escapeToTurnEnd(context, turnEnd);
-}
-
 export const codexScenarios: readonly CodexScenario[] = [
   {
     name: "plain-turn",
@@ -91,12 +74,21 @@ export const codexScenarios: readonly CodexScenario[] = [
   },
   {
     name: "interrupted-question",
-    run: (context) =>
-      runInterruptedQuestion(context, async ({ session, recording }) => {
-        recording.step("press Shift+Tab (Plan mode)");
-        await session.sendKeys(shiftTab);
-        await settle(2_000);
-      }),
+    run: async (context) => {
+      const { session, recording } = context;
+      await session.waitForStatus((status) => status === "ready", 60_000);
+      recording.step("press Shift+Tab (Plan mode)");
+      await session.sendKeys(shiftTab);
+      await settle(2_000);
+      await sendPrompt(
+        context,
+        'Call the BLOCKING request_user_input tool exactly once: id "color", header "Color", ' +
+          'question "Which color?", options Amber and Blue. Do nothing before it.',
+      );
+      await awaitSignal(recording, named("question", "raised"), 90_000);
+      await settle(2_000);
+      await escapeToTurnEnd(context, turnEnd);
+    },
   },
   {
     name: "approval",
