@@ -1,6 +1,8 @@
 /** Repaint recorded Claude questions and approvals with changed display copy (PRD §5.3/5.10). */
 import { assert, expect, test, vi } from "vitest";
-import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
+import { claudeDialogInputGraceMs } from "../../src/claude/dialog-input-grace.ts";
+import { permissionFrame } from "../fixtures/claude-permission-declined.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
 import { text as compactPicker } from "../unit/questions/compact-fixture.ts";
 import { fixture } from "../unit/questions/helpers.ts";
@@ -12,11 +14,6 @@ import {
 import { paste, start } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { ready } from "./login-helpers.ts";
-
-const permission = (name: string) =>
-  readNativeInputFrame(
-    new URL(`../fixtures/claude-2.1.310/permission-declined/${name}.json`, import.meta.url),
-  );
 
 test.each([
   {
@@ -54,6 +51,7 @@ test.each([
   await h.paint(picker);
   const [request] = await session.listQuestions();
   assert.isDefined(request);
+  await vi.advanceTimersByTimeAsync(claudeDialogInputGraceMs);
   const drift = picker.replace(from, to);
   expect(drift).not.toBe(picker);
   await h.paint(drift);
@@ -63,13 +61,16 @@ test.each([
   const answering = session.answerQuestions(
     request.id,
     [{ questionId: question.id, optionIds: [question.options[1]!.id] }],
-    { timeoutMs: 1_000 },
+    { timeoutMs: 5_000 },
   );
   const rejected = vi.fn();
   void answering.catch(rejected);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(rejected).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ code: "question_answer_failed" }),
+    expect.objectContaining({
+      code: "question_answer_failed",
+      details: { category: "adapter", state: "untouched" },
+    }),
   );
   expect(h.writes()).toEqual([]);
   await h.draw(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
@@ -78,21 +79,27 @@ test.each([
   await queued;
 });
 
-test("C-ATTN-02 changed Claude approval heading keeps the recognized dialog held until native clearance", async () => {
-  const dialog = permission("dialog");
+test.for([
+  "recognized repaint",
+  "unfamiliar first paint",
+] as const)("C-ATTN-02 Claude approval holds input through %s until native clearance", async (arrival, ctx) => {
+  const knownFirst = arrival === "recognized repaint";
+  ctx.skip(!knownFirst, "Awaiting positive composer evidence at the ordinary input writer");
+
+  const dialog = permissionFrame("dialog");
   const { session, draw, writes } = await start({ initialSize: dialog });
   await ready(session.cwd, session);
-  await draw(nativeFrameOutput(dialog));
-  expect(session.status).toBe("blocked");
-  const queued = session.sendMessage("after approval");
-  void queued.catch(() => undefined);
   const drift = dialog.text.replace("Do you want to proceed?", "Approve this action?");
   expect(drift).not.toBe(dialog.text);
-  await draw(nativeFrameOutput({ ...dialog, text: drift }));
+  const changed = nativeFrameOutput({ ...dialog, text: drift });
+  await draw(knownFirst ? nativeFrameOutput(dialog) : changed);
+  const queued = session.sendMessage("after approval");
+  void queued.catch(() => undefined);
+  if (knownFirst) await draw(changed);
   await vi.advanceTimersByTimeAsync(2_000);
-  expect(session.status).toBe("blocked");
   expect(writes()).toEqual([]);
-  await draw(nativeFrameOutput(permission("declined")));
+  if (knownFirst) expect(session.status).toBe("blocked");
+  await draw(nativeFrameOutput(permissionFrame("declined")));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([paste("after approval"), "\r"]);
   await queued;

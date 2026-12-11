@@ -20,7 +20,9 @@ test("C-QUESTION-04 changed Codex option copy cannot authorize an answer", async
   const picker = capture.text;
   const caret = `\x1b[${capture.cursorRow + 1};1H`;
   await paint(`${tty(picker)}${caret}`);
-  await vi.advanceTimersByTimeAsync(350);
+  // The rollout watcher scans the appended request every 250 ms.
+  const rolloutScanWindowMs = 350;
+  await vi.advanceTimersByTimeAsync(rolloutScanWindowMs);
   const [request] = await session.listQuestions();
   assert.isDefined(request);
   const drift = picker.replace("› 1. Amber", "› 1. Gold");
@@ -51,24 +53,29 @@ test("C-QUESTION-04 changed Codex option copy cannot authorize an answer", async
   await queued;
 });
 
-test("C-ATTN-02 changed Codex approval heading keeps the recognized dialog held until native clearance", async () => {
+test.for([
+  "recognized repaint",
+  "unfamiliar first paint",
+] as const)("C-ATTN-02 Codex approval holds input through %s until native clearance", async (arrival, ctx) => {
+  const knownFirst = arrival === "recognized repaint";
+  ctx.skip(!knownFirst, "Awaiting positive composer evidence at the ordinary input writer");
+
   const { session, cwd, draw, paint, writes } = await start({
     initialSize: { cols: 100, rows: 30 },
   });
   await becomeReady(session.elwoodSessionId, cwd);
-  await draw(codexCommandApprovalRender);
-  expect(session.status).toBe("blocked");
-  const queued = session.sendMessage("after approval");
-  void queued.catch(() => undefined);
-  const drift = codexCommandApprovalRender.replace(
+  const changed = codexCommandApprovalRender.replace(
     "Would you like to run the following command?",
     "Approve this command?",
   );
-  expect(drift).not.toBe(codexCommandApprovalRender);
-  await draw(drift);
+  expect(changed).not.toBe(codexCommandApprovalRender);
+  await draw(knownFirst ? codexCommandApprovalRender : changed);
+  const queued = session.sendMessage("after approval");
+  void queued.catch(() => undefined);
+  if (knownFirst) await draw(changed);
   await vi.advanceTimersByTimeAsync(2_000);
-  expect(session.status).toBe("blocked");
   expect(writes()).toEqual([]);
+  if (knownFirst) expect(session.status).toBe("blocked");
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([paste("after approval"), "\r"]);
