@@ -34,7 +34,7 @@ import { createCodexReadinessGate } from "./readiness.ts";
 import { writeCodexRuntimeFiles } from "./runtime.ts";
 import { createCodexStartupWarningGate } from "./startup-warnings.ts";
 import { bindCodexQuotaStats } from "./stats.ts";
-import * as transcript from "./transcript.ts";
+import { createCodexTranscriptWatcher } from "./transcript.ts";
 import type { CodexEventMap } from "./types.ts";
 import { emitUpdateAttention } from "./update-attention.ts";
 export async function buildCodexSession(input: BuildCodexSessionInput): Promise<CodexSessionImpl> {
@@ -54,13 +54,12 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     () => promptResponder.closingSignal.aborted,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const wired = transcript.createCodexTranscriptWatcher(
+  const wired = createCodexTranscriptWatcher(
     elwoodSessionId,
     emitter,
     () => warnGate,
     (boundary) => session?.observeRolloutBoundary(boundary, frameObserver.blockingRules()),
   );
-  const { watcher: transcriptWatcher, flushPendingWarnings, finishSafely } = wired;
   const bridge = currentCodexHookBridgeFactory()(
     runtime.socketPath,
     runtime.bridgeToken,
@@ -134,11 +133,8 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
       const { closingSignal } = promptResponder;
       const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
       const trustRead = () => cursor.settledLiveSnapshot(rendered)?.text;
-      const paint = {
-        drawn: freshPaint,
-        resizeGeneration: cursor.repaintGeneration(rendered),
-        printed,
-      };
+      const resizeGeneration = cursor.repaintGeneration(rendered);
+      const paint = { drawn: freshPaint, resizeGeneration, printed };
       const result = promptResponder.handle(frame.text, send, read, guard, trustRead, paint);
       warnGate.emitWarnings(result.warnings);
       emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);
@@ -158,7 +154,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     bridge,
     emitter,
     terminalReplay,
-    transcriptWatcher,
+    wired.watcher,
     loopDefinitions,
     modelConfig,
     dialogs,
@@ -172,7 +168,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   await guardStartupRegion(
     async () => {
       activeSession.startLoops();
-      flushPendingWarnings(); // inside the guard: a throwing sink tears down, not leaks (§5.4/§9.4)
+      wired.flushPendingWarnings(); // inside the guard: a throwing sink tears down, not leaks (§5.4/§9.4)
       activeSession.setInitialReadyHook(() => readiness.ready.mark());
       readiness.ready.replay();
       pty.onExit((exit) => {
@@ -186,16 +182,16 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
           emitter.emit("activity", terminalExitActivity("codex", elwoodSessionId, exit.exitCode));
         };
         const finalize = () => finishSessionExit(emitExit, () => activeSession.submitExit());
-        finishSafely(() => warnGate.afterDelivery(finalize));
+        wired.finishSafely(() => warnGate.afterDelivery(finalize));
       });
       await assertStartupThenRelease("codex", startupOutput, () => observedExit);
       activeSession.submitEvidence("startup_usable");
       frameObserver.blockOnceLive(activeSession);
       input.activate();
-      transcriptWatcher.startSeededResume();
+      wired.watcher.startSeededResume();
       warnGate.emitWarnings(activeSession.rolloutLocator.onLaunchCommitted());
     },
-    { ...sessionCleanup, bridge, terminal, after: () => transcriptWatcher.stop() },
+    { ...sessionCleanup, bridge, terminal, after: () => wired.watcher.stop() },
   );
   warnGate.emitWarnings(preflightWarnings);
   warnGate.openAfterReturn();

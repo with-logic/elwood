@@ -22,3 +22,28 @@ export type ElwoodSessionStatus = (typeof allStatusList)[number];
 export const terminalStatuses: ReadonlySet<ElwoodSessionStatus> = new Set(terminalStatusList);
 /** Statuses of a started, not-yet-terminated interactive session. */
 export const liveStatuses: ReadonlySet<ElwoodSessionStatus> = new Set(liveStatusList);
+
+/** The kinds of evidence that can drive a session status transition. */
+export type ElwoodStatusEvidence =
+  | "startup_usable"
+  | "initial_ready"
+  | "hook_turn_ended"
+  | "rollout_turn_started"
+  | "rollout_turn_ended"
+  | "rendered_turn_started"
+  | "rendered_turn_ended"
+  | "caller_submitted"
+  | "blocking_prompt_shown"
+  | "blocking_prompt_cleared"
+  | "terminal_exited"
+  | "stop_completed"
+  | "kill_completed"
+  | "teardown_completed";
+
+/** One live-only status-decision log entry; `to` is undefined when ignored. */
+export type ElwoodStatusDecision = {
+  readonly evidence: ElwoodStatusEvidence;
+  readonly from: ElwoodSessionStatus;
+  readonly to: ElwoodSessionStatus | undefined;
+  readonly reason: string;
+};

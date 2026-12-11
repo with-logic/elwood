@@ -34,12 +34,7 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
   teardown_completed: "torn_down",
 };
 
-/**
- * Turn and blocking evidence is only meaningful once the session is live: it
- * describes activity within an interactive session and must not fire from
- * `starting`. Readiness bootstrap (`startup_usable`, `initial_ready`) is
- * excluded — those are the transitions that establish liveness.
- */
+/** Turn and dialog evidence applies to interactive sessions after startup. */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
   "hook_turn_ended",
   "rollout_turn_started",
@@ -54,7 +49,7 @@ const requiresLiveSession = new Set<StatusEvidenceKind>([
 export type StatusEvidenceContext = {
   readonly inputBlocked?: boolean;
   readonly workingVisible?: boolean;
-  /** Why an adapter holds this turn end; evidence that would mark ready is then ignored. */
+  /** Why this adapter disregards stale or provisional evidence. */
   readonly holdReason?: string;
   /** What ended an adapter's hold on this evidence, named on the decision it applies. */
   readonly cause?: string | undefined;
@@ -72,7 +67,7 @@ export function decideStatus(
   const ignored = (reason: string): StatusDecision => ({ evidence, from, to: undefined, reason });
   if (inputBlocked && target === "ready")
     return ignored("ignored: a trust gate or closing session holds input");
-  if (holdReason !== undefined && target === "ready") return ignored(`ignored: ${holdReason}`);
+  if (holdReason !== undefined) return ignored(`ignored: ${holdReason}`);
   // Turn/blocking evidence describes in-session activity; before the session
   // is live (`starting`) it must not fabricate `ready`/`running`/`blocked`.
   if (requiresLiveSession.has(evidence) && !liveStatuses.has(from)) {
@@ -87,8 +82,7 @@ export function decideStatus(
   if (evidence === "blocking_prompt_shown" && !(from === "running" || from === "ready")) {
     return ignored(`ignored: cannot block from ${from}`);
   }
-  // Readiness, caller submissions, and turn edges cannot clear a visible human prompt.
-  // Only observed clearance may restore its running or ready state.
+  // Only dialog clearance or the native end of its owning turn can clear a block.
   if (
     from === "blocked" &&
     liveStatuses.has(target) &&

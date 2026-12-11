@@ -17,6 +17,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private activeTurn: string | undefined;
   private endedTurn: string | undefined;
   private rolloutStarted = false;
+  private boundaryGeneration = 0;
   private callerPending = false;
   private fallback: ReturnType<typeof setTimeout> | undefined;
 
@@ -67,6 +68,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     const { type, turnId } = boundary;
     if (this.closing.signal.aborted || this.endedTurn === turnId) return;
     if (type === "task_started") {
+      this.boundaryGeneration++;
       this.cancelFallback();
       this.activeTurn = turnId;
       this.rolloutStarted = true;
@@ -75,9 +77,10 @@ export abstract class CodexTurnSession extends AgentSessionBase {
       return;
     }
     if (turnId !== this.activeTurn) return;
+    this.boundaryGeneration++;
     this.retireTurn();
     if (this.status === "blocked") {
-      if (!(rules.length && rules.every((id) => turnDialogs.has(id)))) return;
+      if (this.inputBlocking && !(rules.length && rules.every((id) => turnDialogs.has(id)))) return;
       // The native end retires this turn's input hold. Startup and automation
       // holds are checked independently by the lifecycle engine.
       this.inputBlocking = false;
@@ -98,7 +101,15 @@ export abstract class CodexTurnSession extends AgentSessionBase {
       return this.statusEngine.submit(kind, { holdReason: "Codex already has a submitted turn" });
     if (kind === "rendered_turn_started" || kind === "rendered_turn_ended") {
       // A terminal repaint can precede the next regular transcript poll.
+      const generation = this.boundaryGeneration;
       this.scanTranscript();
+      if (
+        generation !== this.boundaryGeneration &&
+        (!this.rolloutStarted || kind === "rendered_turn_started")
+      )
+        return this.statusEngine.submit(kind, {
+          holdReason: "a committed rollout boundary supersedes this frame",
+        });
     }
     if (kind === "rendered_turn_started") {
       this.cancelFallback();
