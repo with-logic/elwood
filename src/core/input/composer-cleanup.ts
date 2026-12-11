@@ -1,6 +1,6 @@
 /** Deferred draft cleanup owns a safe queue boundary, never caller-owned edits (PRD §5.3, C-API-56). */
-
 import { runContained } from "../contained.ts";
+import { parkStagedMessage } from "../control-queue/staged-handoff.ts";
 import { elwoodError } from "../errors.ts";
 import {
   clearStagedComposer,
@@ -15,15 +15,17 @@ import { clearAndObserveComposer, type EmptyComposerObserver } from "./clear-ack
 import { unsafeWriteRetryMs } from "./constants.ts";
 
 const owners = new WeakMap<InputTerminal, ComposerCleanup>();
-/** The awaited writer's acceptance check, read when cleanup runs: fresh empty input after Enter. */
 type ConsumedProof = () => boolean;
 type Draft = { readonly rawInputSignal: AbortSignal; pending: boolean; consumed?: ConsumedProof };
 
 /** Register ComposerCleanup before staging `text`; unregistered terminals record no ownership. */
+export function ownsStagedComposer(terminal: InputTerminal): boolean {
+  return owners.get(terminal)?.ownsStagedDraft === true;
+}
+
 export function stageComposer(terminal: InputTerminal, text = ""): AbortSignal | undefined {
   return owners.get(terminal)?.stage(text);
 }
-/** Mark submission after staging; this is also a no-op without prior registration. */
 export function submittedComposer(terminal: InputTerminal): void {
   owners.get(terminal)?.submitted();
 }
@@ -35,7 +37,6 @@ export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProo
   owners.get(terminal)?.entered(consumed);
 }
 
-/** Session cleanup waits for finalizers. Direct callers can only attempt a best-effort clear. */
 export async function requestComposerCleanup(
   terminal: InputTerminal,
   blocked?: () => boolean,
@@ -59,7 +60,6 @@ export class ComposerCleanup {
   private readonly observeEmpty: EmptyComposerObserver;
   private readonly captureRenderProgress: () => () => boolean;
   private readonly onCleared: (() => void) | undefined;
-  /** Register this owner before any stage/submit hooks or queued operation. */
   constructor(
     terminal: InputTerminal,
     blocked: () => boolean,
@@ -87,7 +87,10 @@ export class ComposerCleanup {
     );
   }
 
-  /** Staged input a dialog can hold until its Enter or abandonment (C-ATTN-09); "" for an image. */
+  get ownsStagedDraft(): boolean {
+    return this.staged !== undefined && this.draft?.rawInputSignal.aborted === false;
+  }
+  /** Input waiting for Enter or abandonment (C-ATTN-09), including an empty image draft. */
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
@@ -115,7 +118,7 @@ export class ComposerCleanup {
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
 
-  /** Preparation may cancel before work; once invoked exactly once, work owns its task lifetime. */
+  /** Preparation can cancel before work starts. Active work owns its task lifetime. */
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
     await this.flush(preparationSignal);
     throwIfInputAborted(preparationSignal);
@@ -123,17 +126,17 @@ export class ComposerCleanup {
       await work();
     } catch (error) {
       this.defer();
-      const sameResize = resizeWriteGuard(this.terminal);
-      if (
-        this.reconcileDraftOwnership() &&
-        !(await writeUnsafe(this.terminal, { blocked: this.blocked }, this.closing)) &&
-        sameResize()
-      ) {
-        try {
-          await this.releaseOrClear();
-        } catch {
-          /* The next operation must retry or reject. */
-        }
+      if (error === parkStagedMessage) {
+        const draftOwner = this.stagedGeneration;
+        await this.flush(preparationSignal);
+        throwIfInputAborted(draftOwner);
+      } else if (this.reconcileDraftOwnership()) {
+        const sameResize = resizeWriteGuard(this.terminal);
+        if (
+          !(await writeUnsafe(this.terminal, { blocked: this.blocked }, this.closing)) &&
+          sameResize()
+        )
+          await this.releaseOrClear().catch(() => undefined); // Next operation retries or rejects.
       }
       throw error;
     }
@@ -165,7 +168,6 @@ export class ComposerCleanup {
     throwIfInputAborted(this.closing);
   }
 
-  /** Taken input needs no clear keys, which no fresh frame could confirm on empty input. */
   private async releaseOrClear(preparationSignal = this.closing): Promise<void> {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;

@@ -4,6 +4,7 @@ import { outsideStopInput } from "../stop-input.ts";
 import { ControlAdmissions } from "./admission.ts";
 import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
+import { parkStagedMessage, promoteStopPrompt } from "./staged-handoff.ts";
 import type { ControlQueueError } from "./traits.ts";
 import { ControlCancellation, overtakesReadiness } from "./traits.ts";
 import type { AdmitOperation, Cancel, PendingOperation, QueuedOperation } from "./types.ts";
@@ -136,6 +137,24 @@ export abstract class ControlQueueState {
     this.cancellation.remove(operation);
     finish();
     this.drain();
+  }
+
+  protected rollback(
+    operation: QueuedOperation,
+    priorReady: boolean,
+    epoch: number,
+    error: Error,
+  ): void {
+    if (error === parkStagedMessage && !this.closed) {
+      if (promoteStopPrompt(this.queue)) this.setReady(false);
+      this.queue.unshift(operation);
+      this.scan.reset();
+      this.inFlight = undefined;
+      this.drain();
+      return;
+    }
+    if (!this.closed && this.readinessEpoch === epoch) this.setReady(priorReady);
+    this.settle(operation, () => operation.reject(error));
   }
 
   protected armAbort(): AbortSignal {

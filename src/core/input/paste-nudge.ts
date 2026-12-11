@@ -1,6 +1,7 @@
 /** Shared native observation/retry engine with background or awaited ownership (PRD §5.3). */
 import { type InputTerminal, resizeWriteGuard, throwIfInputAborted, writeUnsafe } from "./abort.ts";
 import type { EmptyComposerObserver } from "./clear-ack.ts";
+import { ownsStagedComposer } from "./composer-cleanup.ts";
 import { pasteNudgeAttempts, pasteObservationLimit } from "./constants.ts";
 import type { PasteGuard } from "./index.ts";
 import { RenderWakeup } from "./render-wakeup.ts";
@@ -52,6 +53,7 @@ export function preparePasteNudges(
     "prepareStaged" in guard
       ? guard.prepareStaged(payload)
       : () => guard.staged(guard.snapshot(), payload);
+  const pastePaint = guard.captureRenderProgress?.();
   let retryAt = 0;
   const enter: EnterRender = {};
   const checks = consumptionChecks(guard, enter, priorEmptyFrame);
@@ -114,7 +116,14 @@ export function preparePasteNudges(
     }
   };
   // Cleanup reads the same evidence after the wait ends.
-  return { beforeEnter, start: schedule, awaitEmptyInput, enteredInputConsumed: checks.entered };
+  return {
+    beforeEnter,
+    start: schedule,
+    awaitEmptyInput,
+    enteredInputConsumed: checks.entered,
+    canPark: () =>
+      !!priorEmptyFrame && pastePaint?.() === true && ownsStagedComposer(terminal) && staged(),
+  };
 }
 
 async function tryRecoveryEnter(writeEnter: () => void | Promise<void>): Promise<void> {

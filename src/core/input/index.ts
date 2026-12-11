@@ -125,7 +125,7 @@ async function writePastedPrompt(
         beforeEnter?.(payload, prepared);
         return writeEnter();
       },
-      messageWriteGuard && (() => messageWriteGuard("enter")),
+      messageWriteGuard && (() => messageWriteGuard("enter", nudges?.canPark)),
     );
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);

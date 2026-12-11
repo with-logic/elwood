@@ -250,7 +250,7 @@ Each criterion has:
 | C-HOOK-08 | §6.4 | `hook_event_name` narrows valid handler response types at compile time. |
 | C-HOOK-09 | §6.4 | Known Claude built-in tool names narrow `tool_input` types at compile time. |
 | C-HOOK-10 | §6.4 | Unknown or MCP tool names are represented through a safe extensibility path. |
-| C-HOOK-11 | §6.5 | `Stop` marks the session ready only when the Stop event is not blocked and no newer queue-backed caller prompt was physically submitted while its callbacks ran. Immediate callback input, including awaited `sendPrompt()`, must progress without waiting for Stop completion. |
+| C-HOOK-11 | §6.5 | `Stop` marks the session ready only when the Stop event is not blocked and no newer queue-backed caller prompt was physically submitted while its callbacks ran. Immediate callback input, including awaited `sendPrompt()`, must progress without waiting for Stop completion.  A verified, unsubmitted ordinary text draft may yield its physical slot to the owning Stop’s awaited explicit text prompt. Elwood confirms the clear before writing and preserves FIFO order among ordinary messages. |
 | C-HOOK-12 | §7A.1 | Generated Codex config includes bridge handlers for every supported Codex hook event. |
 | C-HOOK-13 | §7A.2 | Codex hook IPC input is runtime-validated before dispatch to parent handlers. |
 | C-HOOK-14 | §7A.2 | Codex `hook_event_name` narrows valid handler response types at compile time. |

@@ -12,7 +12,10 @@ export type PreparedPaste = {
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
 };
-export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
+export type BeforePasteEnter = ((payload: string, prepared?: PreparedPaste) => void) & {
+  /** The Stop owner still authorizes handing this queued write the physical slot. */
+  readonly ownsStop?: () => boolean;
+};
 
 export type RecoveryCheck = { readonly revoked: () => boolean };
 

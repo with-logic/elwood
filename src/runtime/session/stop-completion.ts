@@ -37,11 +37,13 @@ export class StopCompletion {
   ): BeforePasteEnter | undefined {
     const ownsStop = captureLiveStopInput(session);
     if (!ownsStop) return beforeEnter;
-    const isCurrent = this.captureSubmissionGeneration();
-    return (payload, prepared) => {
+    const generationIsCurrent = this.captureSubmissionGeneration();
+    const isCurrent = () => generationIsCurrent() && ownsStop();
+    const enter: BeforePasteEnter = (payload, prepared) => {
       beforeEnter?.(payload, prepared);
-      if (prepared && isCurrent() && ownsStop()) prepared.enteredFromOwningStop = true;
+      if (prepared && isCurrent()) prepared.enteredFromOwningStop = true;
     };
+    return Object.assign(enter, { ownsStop: isCurrent });
   }
 
   /** Capture before Enter; failed writes never commit this reset or generation. */

@@ -3,6 +3,7 @@
 import { runContained } from "../contained.ts";
 import { toError } from "../errors.ts";
 import { outsideStopInput } from "../stop-input.ts";
+import { guardMessageWrite } from "./staged-handoff.ts";
 import { ControlQueueState } from "./state.ts";
 import { notifySubmissionStart, submitControl } from "./submission.ts";
 import {
@@ -148,7 +149,7 @@ export class ControlQueue extends ControlQueueState {
               () => this.beginSubmission(operation, traits),
               this.onCallerInputSubmitted,
               this.onTurnStarted,
-              operation.kind === "message" ? this.captureMessageWriteGuard?.() : undefined,
+              guardMessageWrite(operation, this.queue, this.captureMessageWriteGuard),
             );
       };
       dispatched = around ? around(work, this.prepareSignal(workSignal), operation.origin) : work();
@@ -186,15 +187,5 @@ export class ControlQueue extends ControlQueueState {
         if (!this.closed) runContained(() => this.onTurnStarted(operation.origin));
       }),
     );
-  }
-
-  private rollback(
-    operation: QueuedOperation,
-    priorReady: boolean,
-    epoch: number,
-    error: Error,
-  ): void {
-    if (!this.closed && this.readinessEpoch === epoch) this.setReady(priorReady);
-    this.settle(operation, () => operation.reject(error));
   }
 }
