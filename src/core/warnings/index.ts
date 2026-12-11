@@ -35,7 +35,8 @@ export type ElwoodWarningEvent =
   | LoginExpiringWarning
   | transcript.TranscriptListenerErrorWarning
   | transcript.ClaudePromptListenerErrorWarning
-  | transcript.ClaudeTranscriptTurnObserverErrorWarning
+  | transcript.TranscriptTurnObserverErrorWarning<"claude">
+  | transcript.TranscriptTurnObserverErrorWarning<"codex">
   | transcript.UsageLimitWarning
   | ImageCopyRemovalFailedWarning
   | version.VersionUnparseableWarning

@@ -164,3 +164,15 @@ export function codexResumeModelReadFailedWarning(
     raw: "codex_resume_model_read_failed",
   };
 }
+
+export function codexTranscriptTurnObserverWarning(elwoodSessionId: string): ElwoodWarningEvent {
+  return {
+    elwoodSessionId,
+    agent: "codex",
+    source: "terminal",
+    code: "codex_transcript_turn_observer_error",
+    severity: "warning",
+    message: "A Codex rollout turn observer failed. Transcript delivery continues.",
+    raw: "codex_transcript_turn_observer_error",
+  };
+}

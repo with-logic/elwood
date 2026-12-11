@@ -89,24 +89,34 @@ test("C-ATTN-02 same-turn submits preserve approval, while old Stop cannot clear
   expect(session.status).toBe("running");
 });
 
-test("C-ATTN-01 out-of-scope hooks cannot acquire a native hold", () => {
-  const { tracker, attention, switchThread } = approvalHarness();
-  const permission = { ...bash, hook_event_name: "PermissionRequest" } as const;
-  tracker.hook(permission);
-  tracker.hook(prompt);
-  const foreign: CodexHookEvent[] = [
+const permission = { ...bash, hook_event_name: "PermissionRequest" } as const;
+test.each([
+  [
+    "subagent",
     { ...base, hook_event_name: "SubagentStart", agent_id: "agent", agent_type: "worker" },
-    { ...base, hook_event_name: "SessionStart", source: "startup" },
-    { ...permission, turn_id: "" },
-    { ...permission, transcript_path: "" },
-    { ...permission, turn_id: "old" },
-    { ...permission, session_id: "foreign" },
-    { ...permission, transcript_path: "another" },
-    { ...permission, tool_name: "unknown:request_user_input" },
-    { ...permission, tool_name: "unknown:request_user_input_async" },
-    { ...base, hook_event_name: "PreCompact", trigger: "auto" },
-  ];
-  for (const event of foreign) expect(tracker.hook(event)).toBeUndefined();
+  ],
+  ["startup", { ...base, hook_event_name: "SessionStart", source: "startup" }],
+  ["empty turn", { ...permission, turn_id: "" }],
+  ["empty path", { ...permission, transcript_path: "" }],
+  ["older turn", { ...permission, turn_id: "old" }],
+  ["foreign thread", { ...permission, session_id: "foreign" }],
+  ["foreign path", { ...permission, transcript_path: "another" }],
+  ["synchronous question", { ...permission, tool_name: "unknown:request_user_input" }],
+  ["asynchronous question", { ...permission, tool_name: "unknown:request_user_input_async" }],
+  ["compaction", { ...base, hook_event_name: "PreCompact", trigger: "auto" }],
+] satisfies [
+  string,
+  CodexHookEvent,
+][])("C-ATTN-01 a %s hook cannot acquire an approval hold", (_label, event) => {
+  const { tracker, attention } = approvalHarness();
+  tracker.hook(prompt);
+  expect(tracker.hook(event)).toBeUndefined();
+  expect(attention.holdsInput).toBe(false);
+});
+test("C-ATTN-01 a permission needs a current turn on the same native thread", () => {
+  const { tracker, attention, switchThread } = approvalHarness();
+  expect(tracker.hook(permission)).toBeUndefined();
+  tracker.hook(prompt);
   switchThread();
   expect(tracker.hook({ ...permission, session_id: "other" })).toBeUndefined();
   expect(attention.holdsInput).toBe(false);

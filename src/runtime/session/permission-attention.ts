@@ -25,15 +25,19 @@ const emptyScreen: ScreenFactReading = {
 };
 
 /** A request remains private during caller arbitration. Only undecided requests publish attention. */
-type Request = { toolUseId: string | undefined; since: number; shown: boolean };
+type Request = { requestedAtMs: number; attentionPublished: boolean };
+type TurnEnd =
+  | [source: "hook", idle: boolean]
+  | [source: "transcript", idle: true, ending: "rollout_turn_ended"];
 export class PermissionAttention {
-  private readonly requests = new Set<Request>();
+  private readonly requestsByInvocation = new Map<string | undefined, Set<Request>>();
+  private publishedCount = 0;
   private readonly session: Session;
   private readonly observers: RenderedObservers;
   private readonly label: string;
   private screen = emptyScreen;
   private readonly turn = new TurnStateWatcher();
-  private publishedSince: number | undefined;
+  private latestPublishedRequestAtMs: number | undefined;
   private ownsGeneration: (() => boolean) | undefined;
 
   constructor(session: Session, observers: RenderedObservers, label: string) {
@@ -43,12 +47,15 @@ export class PermissionAttention {
   }
 
   get holdsInput(): boolean {
-    return this.requests.size !== 0;
+    return this.requestsByInvocation.size !== 0;
   }
 
-  begin(toolUseId: string | undefined) {
-    const request = { toolUseId, since: Date.now(), shown: false };
-    this.requests.add(request);
+  /** Hold input now. After hook arbitration, pass true if the human still needs to decide. */
+  begin(invocationKey: string | undefined) {
+    const request = { requestedAtMs: Date.now(), attentionPublished: false };
+    const bucket = this.requestsByInvocation.get(invocationKey) ?? new Set<Request>();
+    bucket.add(request);
+    this.requestsByInvocation.set(invocationKey, bucket);
     this.ownsGeneration = this.session.stopCompletion.captureSubmissionGeneration();
     this.turn.arm();
     this.turn.submitted(
@@ -56,13 +63,18 @@ export class PermissionAttention {
       this.screen === emptyScreen || this.screen.facts.interrupt_complete_visible,
     );
     return (requiresHuman: boolean) => {
-      if (!this.requests.has(request)) return;
+      const pending = this.requestsByInvocation.get(invocationKey);
+      if (!pending?.has(request) || request.attentionPublished) return;
       if (!requiresHuman || this.session.closing.signal.aborted) {
-        this.requests.delete(request);
+        this.remove(invocationKey, pending, request);
         return;
       }
-      this.publishedSince = Math.max(this.publishedSince ?? request.since, request.since);
-      request.shown = true;
+      this.latestPublishedRequestAtMs = Math.max(
+        this.latestPublishedRequestAtMs ?? request.requestedAtMs,
+        request.requestedAtMs,
+      );
+      request.attentionPublished = true;
+      this.publishedCount++;
       this.session.inputBlocking = true;
       observeAttention(
         this.observers,
@@ -73,31 +85,46 @@ export class PermissionAttention {
     };
   }
 
-  complete(toolUseId: unknown, source: "hook" | "transcript", time: number): void {
-    if (typeof toolUseId !== "string" || !toolUseId) return;
-    const matches = [...this.requests].filter((request) => request.toolUseId === toolUseId);
-    if (matches.length !== 1 || time < matches[0]!.since) return;
-    const request = matches[0]!;
-    this.requests.delete(request);
-    if (request.shown) this.clear(source, false);
+  private remove(invocationKey: string | undefined, bucket: Set<Request>, request: Request) {
+    bucket.delete(request);
+    if (!bucket.size) this.requestsByInvocation.delete(invocationKey);
+    if (request.attentionPublished) this.publishedCount--;
+  }
+
+  complete(
+    invocationKey: string | undefined,
+    source: "hook" | "transcript",
+    evidenceTimeMs: number,
+  ): void {
+    if (!invocationKey) return;
+    const bucket = this.requestsByInvocation.get(invocationKey);
+    if (bucket?.size !== 1) return;
+    const request = bucket.values().next().value!;
+    if (evidenceTimeMs < request.requestedAtMs) return;
+    this.remove(invocationKey, bucket, request);
+    if (request.attentionPublished) this.clear(source, false);
   }
 
   get tracksTurnEnd(): boolean {
-    return this.publishedSince !== undefined || this.holdsInput;
+    return this.latestPublishedRequestAtMs !== undefined || this.holdsInput;
   }
-  acceptsEndingAt(time: number): boolean {
-    return (
-      this.ownsGeneration?.() === true &&
-      time >= (this.publishedSince ?? Number.NEGATIVE_INFINITY) &&
-      [...this.requests].every((request) => time >= request.since)
-    );
+  acceptsEndingAt(evidenceTimeMs: number): boolean {
+    if (
+      !(
+        this.ownsGeneration?.() &&
+        evidenceTimeMs >= (this.latestPublishedRequestAtMs ?? Number.NEGATIVE_INFINITY)
+      )
+    )
+      return false;
+    for (const bucket of this.requestsByInvocation.values())
+      for (const request of bucket) if (evidenceTimeMs < request.requestedAtMs) return false;
+    return true;
   }
 
-  end(source: "hook" | "transcript", idle: boolean, ending?: "rollout_turn_ended"): void {
-    const owned = this.publishedSince !== undefined;
-    this.publishedSince = undefined;
-    const published = this.shown();
-    this.requests.clear();
+  end(...[source, idle, ending]: TurnEnd): void {
+    const owned = this.latestPublishedRequestAtMs !== undefined;
+    const published = this.publishedCount > 0;
+    this.reset();
     if (published) this.clear(source, idle);
     else if (
       owned &&
@@ -110,13 +137,14 @@ export class PermissionAttention {
     }
   }
 
-  private shown(): boolean {
-    for (const request of this.requests) if (request.shown) return true;
-    return false;
+  private reset() {
+    this.latestPublishedRequestAtMs = undefined;
+    this.requestsByInvocation.clear();
+    this.publishedCount = 0;
   }
   private clear(source: "hook" | "transcript", idle: boolean) {
     if (
-      this.shown() ||
+      this.publishedCount > 0 ||
       this.screen.facts.blocking_prompt_visible ||
       this.session.closing.signal.aborted
     )
@@ -130,7 +158,7 @@ export class PermissionAttention {
     const { facts } = reading;
     if (facts.blocking_prompt_visible || facts.composer_visible || facts.working_visible)
       this.screen = reading;
-    if (!this.shown()) return reading;
+    if (!this.publishedCount) return reading;
     // Only fresh work followed by the actual idle composer, or a new interrupt banner, can
     // end this generation. Removing matching permission text from a repaint is insufficient.
     const edge = this.turn.observe({
@@ -138,8 +166,7 @@ export class PermissionAttention {
       composer_visible: facts.composer_visible && idleComposer(),
     });
     if (!facts.blocking_prompt_visible && edge === "ended" && this.ownsGeneration?.()) {
-      this.requests.clear();
-      this.publishedSince = undefined;
+      this.reset();
       return reading;
     }
     return withBlockingRules(reading, [this.label]);

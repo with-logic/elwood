@@ -2,7 +2,7 @@
 
 import * as activity from "../../core/activity/index.ts";
 import * as observation from "../../core/activity/session-observation.ts";
-import { runEach } from "../../core/contained.ts";
+import { createTranscriptObservation } from "../../core/transcript/observation.ts";
 import {
   createTranscriptWarningRouter,
   type TranscriptWarningSink,
@@ -26,6 +26,7 @@ import type { CodexEventMap } from "./types.ts";
 import {
   codexResumeModelReadFailedWarning,
   codexRolloutLocatorUnavailableWarning,
+  codexTranscriptTurnObserverWarning,
   imageCopyRemovalFailedWarning,
 } from "./warnings.ts";
 
@@ -45,12 +46,7 @@ type WiredCodexTranscriptWatcher = {
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
 
-/**
- * Builds the transcript watcher, routing content-free drop/read-error notices to
- * the session's warning sink. Notices seen before `getSink()` resolves are held in
- * `pending`; both `route` and the returned `flushPendingWarnings` drain them, so a
- * lone early notice still surfaces once the caller flushes post-construction.
- */
+/** Connect verified rollout reads to session events. The warning router buffers early notices. */
 export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
@@ -61,10 +57,10 @@ export function createCodexTranscriptWatcher(
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
-  function duringDelivery(work: () => void): void {
+  function duringDelivery<T>(work: () => T): T {
     deliveryDepth += 1;
     try {
-      work();
+      return work();
     } finally {
       deliveryDepth -= 1;
     }
@@ -104,19 +100,20 @@ export function createCodexTranscriptWatcher(
     }
   }
   const clipboardCopies = new CodexClipboardCopies();
-  function observeLive(path: string, item: unknown): void {
+  let deliveryFinished = false;
+  const lifecycle = createTranscriptObservation(
+    emitter,
+    duringDelivery,
+    () => deliveryFinished,
+    () => route(codexTranscriptTurnObserverWarning(elwoodSessionId)),
+  );
+  function observeLive(path: string, item: unknown, afterDelivery: (finish: () => void) => void) {
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
     session.turnCommit.observe(item);
-    try {
-      runEach(
-        () => session.approvals?.record(path, item),
-        () => confirmCodexRejection(session, item),
-      );
-    } catch {
-      reportListenerError("codex:transcript");
-    }
+    lifecycle.deliver(() => session.approvals?.record(path, item, afterDelivery));
+    lifecycle.deliver(() => confirmCodexRejection(session, item));
   }
   const usageLimits = new CodexUsageLimitObserver();
   const watcher = new CodexTranscriptWatcher(
@@ -124,7 +121,11 @@ export function createCodexTranscriptWatcher(
     (event, isReplay, matchesNativeSession) =>
       duringDelivery(() => {
         const authorizesSessionActions = matchesNativeSession && !isReplay;
-        if (authorizesSessionActions) observeLive(event.path, event.item);
+        let ending: (() => void) | undefined;
+        if (authorizesSessionActions)
+          observeLive(event.path, event.item, (finish) => {
+            ending = finish;
+          });
         const projected = activity.activityFromCodexTranscript(event);
         const failure = codexTurnFailureActivity(event);
         observation.setSessionActivityInput(projected, authorizesSessionActions);
@@ -139,6 +140,7 @@ export function createCodexTranscriptWatcher(
         if (failure) {
           emitter.observeRejections(reportFailureRejection, () => deliver("activity", failure));
         }
+        if (ending) lifecycle.deliver(ending);
       }),
     {
       onDrop: (notice) => route(codexDropWarning(notice)),
@@ -146,11 +148,7 @@ export function createCodexTranscriptWatcher(
       onPollError: (error) => route(codexPollStoppedWarning(elwoodSessionId, error)),
     },
   );
-  // C-LIFE-10: drive the FINAL flush behind an error boundary, then run `afterFlush`
-  // (terminal:exit emission, status, reap) in a `finally` so an internal drain
-  // error cannot skip terminal:exit. A flush failure is contained and surfaced as
-  // a bounded `transcript_poll_stopped` diagnostic phase-labelled `final_flush` (so lost
-  // trailing shutdown activity is distinguishable from a live poll failure). Mirrors Claude.
+  // C-LIFE-10: drain the final records and observer diagnostics before terminal:exit.
   const finishSafely = (afterFlush: () => void = () => undefined) => {
     if (deliveryDepth > 0) {
       // A listener can synchronously stop the PTY. Let the bounded scan deliver
@@ -167,6 +165,8 @@ export function createCodexTranscriptWatcher(
     } finally {
       // The CLI has exited and the flush has read its last records: remove the image
       // copies they named, and report one that stays, before finishing the exit (C-API-46).
+      lifecycle.flushPendingWarning();
+      deliveryFinished = true;
       clipboardCopies.removeAll((failure) => {
         // `route` contains a throwing listener, so the exit always finishes.
         if (failure !== undefined) route(imageCopyRemovalFailedWarning(elwoodSessionId, failure));
