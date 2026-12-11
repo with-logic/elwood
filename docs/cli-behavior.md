@@ -2588,8 +2588,9 @@ Further detail from real 2.1.332 sessions in a private config dir (2026-11-24):
   text; 801 characters or four lines collapse to the pill and are wrapped.
 - **Gating (reported, not verified here).** The investigation that started this work
   reported that the wrapper sits behind a server-side flag, with every large paste
-  wrapped on 2.1.331 and 2.1.332 and none on 2.1.323. C-E2E-25 skips its envelope
-  checks on a Claude that does not wrap a four-line paste.
+  wrapped on 2.1.331 and 2.1.332 and none on 2.1.323. The Claude rejected-turn
+  canary accepts the native plain echo when wrapping is disabled. The C-E2E-25
+  replay always exercises both presentations.
 - **Placement.** Raw PTY input gave `typed \n\n<pasted_content …>…</pasted_content …>\n`
   for typed text then a paste, `…</pasted_content …>\n\n typed tail` for a paste then
   typed text, and two envelopes back to back for two pastes. A prompt queued while a

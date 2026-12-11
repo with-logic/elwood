@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
 import { waitFor } from "../helpers.ts";
 import { type E2eSession, eventSource } from "../session-events.ts";
-import { expectedPromptEcho } from "../survey/rejected-prompt.ts";
+import { matchesRejectedPromptEcho } from "../survey/rejected-prompt.ts";
 
 /** Preserve one real OSC probe in the existing tool-call case (C-TURN-05). */
 async function checkWorkingTitle(
@@ -39,7 +39,7 @@ async function checkWorkingTitle(
 export function withLiveSmoke<
   C extends { readonly session: E2eSession; readonly project: { readonly cwd: string } },
 >(
-  agent: keyof typeof expectedPromptEcho,
+  agent: "claude" | "codex",
   scenario: {
     readonly name: string;
     run(context: C): Promise<void>;
@@ -64,7 +64,7 @@ export function withLiveSmoke<
       const offHook = source.on("hook", (event) => {
         if (event.hook_event_name === "UserPromptSubmit") {
           submits++;
-          matched = event.prompt === expectedPromptEcho[agent];
+          matched = matchesRejectedPromptEcho(agent, event.prompt, event.session_id);
         }
         if (event.hook_event_name === "Stop") stopped = true;
       });
