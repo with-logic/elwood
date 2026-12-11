@@ -29,7 +29,7 @@ test.each([
 ])("C-QUESTION-04 the %s composer ends pending-submission evidence", (marker) => {
   const text =
     "• Working (3s • esc to interrupt)\n" +
-    "• Messages to be submitted after next tool call\n  ↳ > Q\n" +
+    `${header}\n  ↳ > Q\n` +
     `${marker} Ask Codex to do anything\n  ↳ > unrelated history`;
   expect(nativePendingPrompts(frame(text))).toEqual(["Q"]);
 });
@@ -66,6 +66,23 @@ test("C-QUESTION-04 a re-cased wrapped header preserves the original pending pro
   const changed = { ...wrapped, lines, text: lines.join("\n") };
   expect(nativePendingPrompts(changed)).toEqual(["ELWOOD_ASYNC_LITERAL: Enter the literal"]);
   expect(questionView(changed)?.kind).toBe("queued");
+});
+
+test.each([
+  ["an incomplete redraw", [narrow[0]!, item!]],
+  ["only the heading", [header!.split(" (")[0]!, item!]],
+  ["an intervening screen row", ["Refreshing", ...between]],
+  ["a misaligned continuation", [narrow[0]!, narrow[1]!.trimStart(), item!]],
+])("C-QUESTION-04 %s supplies no pending submission", (_, panel) => {
+  const rows = [...pending.lines.slice(0, pending.cursorRow + 1), ...panel];
+  expect(nativePendingPrompts(frame(rows.join("\n")))).toEqual([]);
+});
+
+test("C-QUESTION-04 a later screen region ends a pending block", () => {
+  const rows = [...pending.lines.slice(0, pending.cursorRow + 1), ...between, "Refreshing", item!];
+  expect(nativePendingPrompts(frame(rows.join("\n")))).toEqual([
+    "ELWOOD_ASYNC_LITERAL: Enter the literal",
+  ]);
 });
 
 test.each([

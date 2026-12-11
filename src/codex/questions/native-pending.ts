@@ -2,7 +2,7 @@
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import { normalizedScreenText } from "../../core/screen-text.ts";
 import { codexWorkingScreen } from "../screen/working.ts";
-import { composerInputPrefix, questionHeader, queuedPanelHeader } from "./chrome.ts";
+import { questionHeader, queuedPanelHeader } from "./chrome.ts";
 
 const pendingHeader = "• messages to be submitted after next tool call";
 // The whole header, which a pane narrower than it wraps onto indented rows.
@@ -10,6 +10,7 @@ const pendingHeaderText = `${pendingHeader} (press esc to interrupt and send imm
 const pendingPromptPrefix = "  ↳ > ";
 // A pending message's first row starts with `↳`; its later rows are indented four spaces.
 const pendingMessageRow = /^(?: {2}↳ | {4})/;
+const blank = (row: string) => row.trim() === "";
 
 /** The bullet belongs in column zero. The first line can end partway through the hint. */
 function startsPendingHeader(line: string): boolean {
@@ -18,19 +19,36 @@ function startsPendingHeader(line: string): boolean {
   return title === pendingHeader || title.startsWith(`${pendingHeader} `);
 }
 
-/** Read pending titles only after the latest working row, stopping at queue/composer chrome. */
+/** Body rows after the complete native header, including its two-column continuations. */
+function pendingBody(rows: readonly string[]): readonly string[] | undefined {
+  let index = rows.findIndex((row) => !blank(row));
+  if (index < 0 || !rows[index]!.startsWith("• ")) return undefined;
+  let header = normalizedScreenText(rows[index++]!);
+  while (header !== pendingHeaderText) {
+    const next = rows[index++];
+    if (!(pendingHeaderText.startsWith(`${header} `) && next && /^ {2}\S/.test(next))) {
+      return undefined;
+    }
+    header += ` ${normalizedScreenText(next)}`;
+  }
+  return rows[index]?.startsWith("  ↳ ") ? rows.slice(index) : undefined;
+}
+
+function inPendingBody(row: string): boolean {
+  return blank(row) || pendingMessageRow.test(row);
+}
+
+/** Only Codex's contiguous pending block directly beneath the latest working row owns titles. */
 export function nativePendingPrompts(frame: QuestionFrame): readonly string[] {
   const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
   if (working < 0) return [];
-  const header = frame.lines.findLastIndex(startsPendingHeader);
-  if (header < working) return [];
-  const after = frame.lines.slice(header + 1);
-  const end = after.findIndex(
-    (line) => line === queuedPanelHeader || composerInputPrefix.test(line),
-  );
-  return (end < 0 ? after : after.slice(0, end))
-    .filter((line) => line.startsWith(pendingPromptPrefix))
-    .map((line) => line.slice(pendingPromptPrefix.length).trimEnd());
+  const prompts: string[] = [];
+  for (const row of pendingBody(frame.lines.slice(working + 1)) ?? []) {
+    if (!inPendingBody(row)) break;
+    if (row.startsWith(pendingPromptPrefix))
+      prompts.push(row.slice(pendingPromptPrefix.length).trimEnd());
+  }
+  return prompts;
 }
 
 /** Ignore contiguous indented assistant quotations; a blank or unindented row ends that history. */
@@ -61,15 +79,5 @@ export function nativeQuestionFragment(frame: QuestionFrame): boolean {
  * until it submits the answer, with the hidden cursor still parked on the working row above.
  */
 export function blankOrPendingMessages(rows: readonly string[]): boolean {
-  const content = rows.filter((row) => row.trim() !== "");
-  if (content.length === 0) return true;
-  const firstPendingMessageRowIndex = content.findIndex((row) => row.startsWith("  ↳ "));
-  if (firstPendingMessageRowIndex < 1) return false;
-  const header = content.slice(0, firstPendingMessageRowIndex);
-  return (
-    header[0]!.startsWith("• ") &&
-    header.slice(1).every((row) => /^ {2}\S/.test(row)) &&
-    normalizedScreenText(header.join(" ")) === pendingHeaderText &&
-    content.slice(firstPendingMessageRowIndex).every((row) => pendingMessageRow.test(row))
-  );
+  return rows.every(blank) || pendingBody(rows)?.every(inPendingBody) === true;
 }
