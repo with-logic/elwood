@@ -83,6 +83,20 @@ function requireModelEffort(entries: readonly SurveyEntry[], agent: CanaryCase["
   }
 }
 
+/** The first turn after entering Plan mode must run in that mode in the native rollout. */
+function requirePlanTurn(entries: readonly SurveyEntry[]): void {
+  const plan = entries.findIndex(
+    (e) => `${e.source}/${e.name}` === "step/press Shift+Tab (Plan mode)",
+  );
+  const prompt = entries.findIndex((e, i) => i > plan && `${e.source}/${e.name}` === send);
+  const turn = entries.find(
+    (e, i) => i > prompt && `${e.source}/${e.name}` === "log/event_msg/task_started",
+  );
+  const payload = isRecord(turn?.detail) ? turn.detail["payload"] : undefined;
+  if (plan < 0 || prompt < 0 || !isRecord(payload) || payload["collaboration_mode_kind"] !== "plan")
+    throw new CanaryCheckFailure("decision smoke: Codex turn did not start in Plan mode");
+}
+
 /**
  * The record-only survey accepts soft timeouts. Its certification subset must actually show
  * the expected host decisions. An interrupted Claude turn need not fire Stop. Dialog and status
@@ -109,6 +123,7 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
       const answer = item.agent === "claude" ? "step/answer by keys" : pressEscape;
       requireBlockingQuestion(entries, item, answer);
       requireSequence(entries, send, "status/blocked", answer, ready);
+      if (scenario === "interrupted-question") requirePlanTurn(entries);
       break;
     }
     case "permission":

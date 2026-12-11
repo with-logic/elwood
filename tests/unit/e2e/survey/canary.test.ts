@@ -19,6 +19,8 @@ vi.mock("../../../e2e/codex-home.ts", () => {
   throw new Error("Offline canary checks imported the live Codex home");
 });
 
+const interruptedQuestion = canaryCases.find(({ id }) => id === "codex/interrupted-question")!;
+
 function fixture(item: CanaryCase): SurveyEntry[] {
   const dir = item.agent === "claude" ? "claude-2.1.341" : "codex-0.175.0";
   const stem = item.agent === "claude" ? `${item.scenario}.code-mode-${item.mode}` : item.scenario;
@@ -126,12 +128,7 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
     "missing identity",
     "closed early",
   ])("Codex rejects %s as proof that the blocking question closed", (mutation) => {
-    const item = {
-      id: "codex/interrupted-question",
-      scenario: "interrupted-question",
-      agent: "codex",
-    } as const;
-    const entries = fixture(item);
+    const entries = fixture(interruptedQuestion);
     const close = entries.findIndex((e) => e.source === "question" && e.name === "closed");
     const event = entries[close];
     if (!(event && isRecord(event.detail) && isRecord(event.detail["request"])))
@@ -146,7 +143,18 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
       if (mutation === "missing identity") delete request["id"];
       entries[close] = { ...event, detail: { ...event.detail, request } };
     }
-    expect(() => verifyDecisions(item, entries)).toThrow();
+    expect(() => verifyDecisions(interruptedQuestion, entries)).toThrow();
+  });
+
+  test("C-E2E-34 rejects a Codex turn started outside Plan mode", () => {
+    const entries = fixture(interruptedQuestion).map((entry) =>
+      entry.source === "log" && entry.name === "event_msg/task_started"
+        ? { ...entry, detail: { payload: { collaboration_mode_kind: "default" } } }
+        : entry,
+    );
+    expect(() => verifyDecisions(interruptedQuestion, entries)).toThrow(
+      "Codex turn did not start in Plan mode",
+    );
   });
 
   test.each(

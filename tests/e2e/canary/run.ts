@@ -12,6 +12,7 @@ import { surveyCodex } from "../survey/codex-survey.ts";
 import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
+import { withConfiguredStartup } from "./codex-startup.ts";
 import { withLiveSmoke } from "./live-smoke.ts";
 import { surveyNativeCodexStartup } from "./native-codex-startup.ts";
 import { verifyDecisions } from "./smoke.ts";
@@ -55,12 +56,13 @@ export async function runCanaryCase(
         case "codex": {
           const scenario = codexScenarios.find(({ name }) => name === item.scenario);
           assert.ok(scenario, "unknown Codex survey scenario");
-          const survey = scenario.name === "startup-trust" ? surveyNativeCodexStartup : surveyCodex;
-          return survey(
-            version,
-            { ...scenario, run: withLiveSmoke(item.agent, scenario, mark) },
-            binary,
-          );
+          const run = (setup: typeof scenario) => {
+            const survey = setup.name === "startup-trust" ? surveyNativeCodexStartup : surveyCodex;
+            return survey(version, { ...setup, run: withLiveSmoke("codex", setup, mark) }, binary);
+          };
+          return scenario.name === "interrupted-question"
+            ? withConfiguredStartup(scenario, mark, run)
+            : run(scenario);
         }
         default:
           throw new Error(`Unsupported canary adapter: ${item satisfies never}`);
