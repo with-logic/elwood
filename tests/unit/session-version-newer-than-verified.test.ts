@@ -6,7 +6,7 @@
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ElwoodAgentSession } from "../../src/core/agent-session.ts";
 import {
   type AgentVersionNewerThanVerifiedWarning,
@@ -14,12 +14,27 @@ import {
 } from "../../src/core/warnings/version.ts";
 import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts";
 import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/index.ts";
+import * as startup from "../../src/runtime/startup/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { claudeComposer, claudeTty, codexComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { paintSettled } from "../helpers/paint-settled.ts";
 import { personaHooks } from "../helpers/persona-hooks.ts";
 
+beforeEach(() => {
+  vi.useFakeTimers();
+  // The fake adapters configure a 25 ms usability check. Advance it only once its timer exists.
+  const check = startup.assertStartupUsable;
+  vi.spyOn(startup, "assertStartupUsable").mockImplementation(async (input) => {
+    const checked = check(input);
+    await vi.advanceTimersByTimeAsync(25);
+    await checked;
+  });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   claude.resetFakes();
   codex.resetFakes();
 });
@@ -32,13 +47,8 @@ function observe(session: ElwoodAgentSession) {
   session.on("activity", (event) => activities.push(event));
   return {
     warnings,
-    /**
-     * The `agent_version_newer_than_verified` warnings, once startup warnings are delivered. The
-     * startup gate flushes them on a zero-delay timer it set before the start resolved, and Node
-     * runs timers of one delay in the order they were set, so a later one runs after that flush.
-     */
     async newerThanVerifiedWarnings() {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
       return warnings.filter(({ code }) => code === "agent_version_newer_than_verified");
     },
     activities,
@@ -82,9 +92,8 @@ describe.each(adapters)("C-LIFE-15 $agent", ({ agent, helper, installed, start, 
     }
 
     async function paintReady(session: ElwoodAgentSession) {
-      helper.ptys.at(-1)!.emitData(`\u001b[2J\u001b[H${idle}`);
-      await session.terminal.settled();
-      await expect.poll(() => session.status).toBe("ready");
+      await paintSettled(helper.ptys.at(-1)!, session, idle);
+      expect(session.status).toBe("ready");
     }
 
     helper.installFakes({ version: installed });
@@ -108,6 +117,7 @@ describe.each(adapters)("C-LIFE-15 $agent", ({ agent, helper, installed, start, 
       newestVerifiedVersion: "0.0.1",
       raw: installed,
     } satisfies AgentVersionNewerThanVerifiedWarning;
+    expect(started.warnings).toEqual([]);
     expect(await started.newerThanVerifiedWarnings()).toEqual([expected]);
     expect(started.activities).toEqual([
       expect.objectContaining({ kind: "warning", label: "agent_version_newer_than_verified" }),
