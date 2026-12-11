@@ -6,7 +6,11 @@
  */
 
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "./activity/index.ts";
-import { type AttentionWatcher, activityFromAttention } from "./attention.ts";
+import {
+  type AttentionActivitySource,
+  type AttentionWatcher,
+  activityFromAttention,
+} from "./attention.ts";
 import { runEach } from "./contained.ts";
 import {
   type FrameFactReader,
@@ -125,10 +129,12 @@ export function observeRenderedReading(
   );
 }
 
-function observeAttention(
+/** Publish one attention edge and apply the matching blocking or clearance evidence. */
+export function observeAttention(
   observers: RenderedObservers,
   reading: ScreenFactReading,
   session: RenderedObserverTarget | undefined,
+  source: AttentionActivitySource = "terminal",
 ): void {
   const attention = observers.attention.observe(reading);
   if (attention?.edge === "raised" || attention?.edge === "updated") {
@@ -142,7 +148,7 @@ function observeAttention(
       () => {
         if (session === undefined || decision?.to === "blocked" || session.status === "blocked") {
           const { agent, elwoodSessionId } = observers;
-          observers.emitActivity(activityFromAttention(agent, elwoodSessionId, ruleIds));
+          observers.emitActivity(activityFromAttention(agent, elwoodSessionId, ruleIds, source));
         }
       },
     );

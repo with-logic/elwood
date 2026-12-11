@@ -21,6 +21,7 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
   startup_usable: "running",
   initial_ready: "ready",
   hook_turn_ended: "ready",
+  rollout_turn_ended: "ready",
   rendered_turn_started: "running",
   rendered_turn_ended: "ready",
   caller_submitted: "running",
@@ -40,6 +41,7 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
  */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
   "hook_turn_ended",
+  "rollout_turn_ended",
   "rendered_turn_started",
   "rendered_turn_ended",
   "caller_submitted",

@@ -13,6 +13,7 @@ const evidenceTargets = {
   startup_usable: "running",
   initial_ready: "ready",
   hook_turn_ended: "ready",
+  rollout_turn_ended: "ready",
   rendered_turn_started: "running",
   rendered_turn_ended: "ready",
   caller_submitted: "running",
@@ -27,6 +28,7 @@ const evidenceTargets = {
 /** Turn/blocking evidence that only applies once the session is live. */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
   "hook_turn_ended",
+  "rollout_turn_ended",
   "rendered_turn_started",
   "rendered_turn_ended",
   "caller_submitted",
@@ -41,6 +43,7 @@ describe("decideStatus", () => {
       startup_usable: "starting",
       initial_ready: "running",
       hook_turn_ended: "running",
+      rollout_turn_ended: "running",
       rendered_turn_started: "ready",
       rendered_turn_ended: "running",
       caller_submitted: "ready",
@@ -86,6 +89,7 @@ describe("decideStatus", () => {
   test.each([
     "initial_ready",
     "hook_turn_ended",
+    "rollout_turn_ended",
     "rendered_turn_ended",
     "caller_submitted",
     "rendered_turn_started",
@@ -104,7 +108,11 @@ describe("decideStatus", () => {
   });
 
   test("C-PTY-06 turn evidence is ignored once the session is terminal", () => {
-    for (const evidence of ["rendered_turn_started", "rendered_turn_ended"] as const) {
+    for (const evidence of [
+      "rendered_turn_started",
+      "rendered_turn_ended",
+      "rollout_turn_ended",
+    ] as const) {
       const decision = decideStatus("exited", evidence);
       expect(decision.to).toBeUndefined();
       expect(decision.reason).toContain("ignored");
@@ -117,6 +125,7 @@ describe("decideStatus", () => {
 test.each([
   "initial_ready",
   "hook_turn_ended",
+  "rollout_turn_ended",
   "rendered_turn_ended",
   "blocking_prompt_cleared",
 ] as const)("C-TRUST-01 %s cannot release a trust-held input gate", (evidence) => {
