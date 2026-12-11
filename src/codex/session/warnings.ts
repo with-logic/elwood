@@ -18,6 +18,7 @@ import type {
   CodexRolloutLocatorUnavailableWarning,
   CodexRolloutLocatorWriteFailedWarning,
 } from "../../core/warnings/lifecycle.ts";
+import type { TranscriptTurnObserverErrorWarning } from "../../core/warnings/transcript.ts";
 import { restoreFailureRaw } from "../config/restore.ts";
 import { CLIPBOARD_RESTORE_FAILED_MESSAGE } from "../images/clipboard.ts";
 
@@ -162,5 +163,19 @@ export function codexResumeModelReadFailedWarning(
     severity: "warning",
     message: "Elwood could not read the recorded Codex model.",
     raw: "codex_resume_model_read_failed",
+  };
+}
+
+export function codexTranscriptTurnObserverWarning(
+  elwoodSessionId: string,
+): TranscriptTurnObserverErrorWarning<"codex"> {
+  return {
+    elwoodSessionId,
+    agent: "codex",
+    source: "terminal",
+    code: "codex_transcript_turn_observer_error",
+    severity: "warning",
+    message: "A Codex rollout turn observer failed. Transcript delivery continues.",
+    raw: "codex_transcript_turn_observer_error",
   };
 }
