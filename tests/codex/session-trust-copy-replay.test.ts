@@ -3,7 +3,7 @@ import { test } from "vitest";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { changedCopy, verifyDrift } from "../helpers/trust-screen-drift.ts";
-import { start } from "./backstop-harness.ts";
+import { backstopMs, start } from "./backstop-harness.ts";
 import { folderAccess175 } from "./launch-trust-frames.ts";
 
 const cases = [
@@ -34,5 +34,6 @@ test.each(cases)("C-TRUST-01 C-ATTN-15 a changed $name leaves the menu with the 
     tty(changedCopy(frame(h.cwd), from, to).trimEnd()),
     codexTty(codexComposer),
     label,
+    backstopMs,
   );
 });

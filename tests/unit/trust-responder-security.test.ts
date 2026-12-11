@@ -7,6 +7,7 @@ import { describe, expect, test, vi } from "vitest";
 import { claudeTrustClearance } from "../../src/claude/screen-table.ts";
 import type { StartupWriteCompletion } from "../../src/core/startup/write.ts";
 import { TrustPromptResponder, type TrustPromptResult } from "../../src/core/trust/responder.ts";
+import { pluginPrompt } from "../fixtures/claude-first-run-choices.ts";
 import { claudeComposer, claudeTrust } from "../fixtures/trust-composer.ts";
 
 /** Await an attempted prompt’s completion; a missing attempt fails the test (never vacuous). */
@@ -167,7 +168,7 @@ describe("trust-prompt automation security", () => {
     ).toBeUndefined(); // trust phrase only in the option: not recognized, not answered
     // But a genuinely recognized plugin-trust HEADER is answered from its option.
     expect(
-      responder.handle("Do you trust the plugin?\n1. Yes, trust it\n2. No", (input) => {
+      responder.handle(pluginPrompt, (input) => {
         writes.push(input);
       }),
     ).toMatchObject({ kind: "attempted", automation: { prompt: "plugin_trust", input: "1" } });

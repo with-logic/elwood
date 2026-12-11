@@ -1,4 +1,4 @@
-/** Replay changed workspace and extension consent copy in Claude's captured native menus (C-TRUST-01, C-ATTN-15). */
+/** Replay changed Claude consent copy using native captures and skill/plugin prompt examples (C-TRUST-01, C-ATTN-15). */
 import { expect, test, vi } from "vitest";
 import { browserPrompt, pluginPrompt, skillPrompt } from "../fixtures/claude-first-run-choices.ts";
 import { claudeTty, tty } from "../fixtures/trust-composer.ts";
@@ -9,7 +9,7 @@ import {
 } from "../helpers/claude-workspace-trust-screen.ts";
 import { changedCopy, verifyDrift } from "../helpers/trust-screen-drift.ts";
 import { composer } from "../unit/questions/lifecycle-helpers.ts";
-import { paste, start } from "./backstop-harness.ts";
+import { backstopMs, paste, start } from "./backstop-harness.ts";
 
 const cases = [
   {
@@ -66,6 +66,7 @@ test.each(cases)("C-TRUST-01 C-ATTN-15 a changed $name leaves the menu with the 
     tty(changedCopy(frame(h.session.cwd), from, to).trimEnd()),
     claudeTty(composer().text),
     label,
+    backstopMs,
   );
 });
 
@@ -75,7 +76,7 @@ test("C-CLAUDE-11 case changes in the browser-tools prompt still decline once", 
   await h.paint(changed);
   const sent = h.session.sendMessage("after browser setup");
   void sent.catch(() => undefined);
-  await vi.advanceTimersByTimeAsync(21_000);
+  await vi.advanceTimersByTimeAsync(backstopMs + 1_000);
   expect(h.writes()).toEqual(["\x1b"]);
   await h.draw(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
   await vi.advanceTimersByTimeAsync(1_000);

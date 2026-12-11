@@ -1,7 +1,7 @@
 /** Replay changed native dialog copy against public attention and physical input (PRD §5.3–5.4). */
 import { expect, test, vi } from "vitest";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
-import { paste, start } from "./backstop-harness.ts";
+import { backstopMs, paste, start } from "./backstop-harness.ts";
 import { directoryTrustFor } from "./launch-trust-frames.ts";
 import { offer } from "./update-dialog-fixture.ts";
 
@@ -16,7 +16,7 @@ test("C-ATTN-03 an unfamiliar Codex trust heading hands the decision to the call
   await h.paint(tty(changed));
   const sent = h.session.sendMessage("after workspace review");
   void sent.catch(() => undefined);
-  await vi.advanceTimersByTimeAsync(21_000);
+  await vi.advanceTimersByTimeAsync(backstopMs + 1_000);
   expect(h.reports()).toContain("attention codex-unknown_gate-prompt");
   expect(h.session.status).toBe("blocked");
   expect(h.writes()).toEqual([]);
@@ -33,7 +33,7 @@ test("C-CODEX-12 renamed update choices never receive a guessed Skip digit", asy
   await h.paint(tty(changed));
   const sent = h.session.sendMessage("after update");
   void sent.catch(() => undefined);
-  await vi.advanceTimersByTimeAsync(21_000);
+  await vi.advanceTimersByTimeAsync(backstopMs + 1_000);
   expect(h.reports()).toContain("attention codex-update-prompt");
   expect(h.session.status).toBe("blocked");
   expect(h.writes()).toEqual([]);
