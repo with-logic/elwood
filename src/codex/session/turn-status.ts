@@ -1,4 +1,5 @@
 /** Codex rollout turn boundaries and fallback to hook or rendered evidence (PRD §7A.3, C-CODEX-30). */
+import type { StopScope } from "../../core/stop-input.ts";
 import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
@@ -26,7 +27,6 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private submissionGenerationUnchanged = this.stopCompletion.captureSubmissionGeneration();
   private readonly order = new CodexRolloutOrder();
   private readonly fallback = new CodexTurnFallback();
-
   private readonly reportTurnObserverFailure = createOnceWhileLiveReporter(
     { emitWarnings: (warnings) => this.emitWarnings(warnings) },
     () => !this.closing.signal.aborted,
@@ -64,7 +64,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   }
 
   /** Only a Stop for this session's current turn can hand its next rendered edge to a prompt. */
-  stopInputScope(event: CodexHookEvent) {
+  stopInputScope(event: CodexHookEvent): StopScope {
     const scope = { hookName: event.hook_event_name, session: this };
     if (event.hook_event_name !== "Stop") return scope;
     const { session_id, turn_id } = event;
