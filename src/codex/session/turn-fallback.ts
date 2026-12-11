@@ -1,10 +1,10 @@
-/** Preserve the classified rendered end while Codex waits for its matching rollout commit (§5.8, §7A.3). */
+/** Defer Stop, rendered end and dialog clearance while waiting for the matching rollout end (§5.8, §7A.3). */
 import { runContained } from "../../core/contained.ts";
 import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { ElwoodSessionStatus } from "../../core/types.ts";
 
-// Codex returns from Stop before writing task_complete. Allow three reader ticks.
+// Codex returns from Stop before writing task_complete. The grace period is a fixed wall-clock interval.
 const fallbackDelayMs = 750;
 
 export class CodexTurnFallback {

@@ -47,3 +47,41 @@ test.each([
   await vi.advanceTimersByTimeAsync(200);
   expect(settled).toBe(true);
 });
+
+test("C-CODEX-30 a deferred render from an older turn leaves the accepted stream pending", async () => {
+  const { session, append, attach, paint, poll } = await launch();
+  const older = boundaries("startup-trust");
+  const owned = boundaries("esc-interrupt");
+  await attach();
+  await paint(codexTty(codexComposer));
+  const turn = runTurn(session, "owned", {
+    readNativeTurn: codexTurnIdentity,
+    fallbackQuietMs: 10,
+  });
+  const settled = vi.fn();
+  void turn.boundary.then(settled);
+  await vi.advanceTimersByTimeAsync(200);
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-1",
+    cwd: session.cwd,
+    turn_id: owned.start.payload.turn_id,
+    prompt: "owned",
+  });
+  const finishRenderedTurn = async (records: typeof owned) => {
+    append(records.start);
+    await poll();
+    await paint(tty(capturedFrame("codex-0.174.0/composer/working-70")));
+    await paint(tty(capturedFrame("codex-0.174.0/composer/interrupted-70")));
+    append(records.end);
+    await poll();
+    expect(session.status).toBe("ready");
+    await paint(codexTty(codexComposer));
+    await vi.advanceTimersByTimeAsync(200);
+  };
+  // The submit hook arrived before the next rollout poll read the previous turn.
+  await finishRenderedTurn(older);
+  expect(settled).not.toHaveBeenCalled();
+  await finishRenderedTurn(owned);
+  expect(settled).toHaveBeenCalledOnce();
+});

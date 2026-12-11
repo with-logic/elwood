@@ -105,7 +105,7 @@ async function observeAndRequest(
   }
   if (session && event.hook_event_name === "UserPromptSubmit") {
     recordNativeTurn(session, event.turn_id);
-    session.observeSubmitHook(event.session_id, event.turn_id);
+    session.observeSubmitHook(event);
   }
   const prompt =
     event.hook_event_name === "UserPromptSubmit"
@@ -154,7 +154,7 @@ async function observeAndRequest(
   );
   if (event.hook_event_name === "Stop" && !blocked) {
     if (submissionGenerationUnchanged)
-      session?.retainStopOwner(event.session_id, event.turn_id, submissionGenerationUnchanged);
+      session?.retainStopOwner(event, submissionGenerationUnchanged);
     // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
     // for finish(), so hundreds of turns never exhaust it into false backlog drops.
     observation.run("transcript", () => session?.scanTranscript());
@@ -170,7 +170,7 @@ async function observeAndRequest(
             turnId: event.turn_id,
             signal: event.last_assistant_message ?? "",
           });
-        session?.observeStopHook(event.session_id, event.turn_id);
+        session?.observeStopHook(event);
       });
   }
   observation.report();

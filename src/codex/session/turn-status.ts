@@ -3,11 +3,13 @@ import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
+import type { CodexHookEventFor } from "../hooks/index.ts";
+import { matchesOnlyCodexTurnDialogs } from "../screen-table.ts";
 import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
 import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
 import type { CodexEventMap } from "./types.ts";
 
-const turnDialogs = new Set(["codex-approval-dialog", "codex-native-question"]);
+type HookTurn = Pick<CodexHookEventFor<"Stop">, "session_id" | "turn_id">;
 
 export abstract class CodexTurnSession extends AgentSessionBase {
   protected abstract readonly emitter: Pick<TypedEmitter<CodexEventMap>, "observeErrors">;
@@ -15,7 +17,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   abstract readonly scanTranscript: () => void;
   private activeTurn: string | undefined;
   private endedTurn: string | undefined;
-  private stopOwner: { id: string; unchanged: () => boolean } | undefined;
+  private stopOwner: { turnId: string; unchanged: () => boolean } | undefined;
   private rolloutStarted = false;
   private boundaryGeneration = 0;
   // Queue admission can precede startup readiness. Only a physical Enter owns the next turn.
@@ -50,30 +52,31 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     this.inputConfirmation.turnEnded();
   }
 
-  observeSubmitHook(sessionId: string, id: string): void {
-    if (this.otherSession(sessionId) || id === this.endedTurn) return;
-    if (this.activeTurn !== id) {
+  observeSubmitHook({ session_id: nativeSessionId, turn_id: turnId }: HookTurn): void {
+    if (this.isForeignSession(nativeSessionId) || turnId === this.endedTurn) return;
+    if (this.activeTurn !== turnId) {
       this.fallback.cancel();
       this.rolloutStarted = false;
-      this.activeTurn = id;
+      this.activeTurn = turnId;
     }
     this.inputConfirmation.turnStarted();
   }
 
-  private otherSession(id: string): boolean {
+  private isForeignSession(nativeSessionId: string): boolean {
     const native = this.record.codex.resumeId;
-    return native !== undefined && id !== native;
+    return native !== undefined && nativeSessionId !== native;
   }
 
   /** The matching rollout end inherits its unblocked Stop's physical submission guard. */
-  retainStopOwner(sessionId: string, id: string, unchanged: () => boolean): void {
-    if (!this.otherSession(sessionId)) this.stopOwner = { id, unchanged };
+  retainStopOwner(hook: HookTurn, unchanged: () => boolean): void {
+    if (!this.isForeignSession(hook.session_id))
+      this.stopOwner = { turnId: hook.turn_id, unchanged };
   }
 
-  observeStopHook(sessionId: string, id: string): void {
-    if (this.otherSession(sessionId)) return;
-    if (this.endedTurn === id) return;
-    if (this.activeTurn && this.activeTurn !== id) {
+  observeStopHook({ session_id: nativeSessionId, turn_id: turnId }: HookTurn): void {
+    if (this.isForeignSession(nativeSessionId)) return;
+    if (this.endedTurn === turnId) return;
+    if (this.activeTurn && this.activeTurn !== turnId) {
       // Hook-only sessions still expose Stop readiness. The mismatched Stop
       // cannot retire the current submission or a turn confirmed by the rollout.
       if (!this.rolloutStarted) super.submitEvidence("hook_turn_ended");
@@ -96,12 +99,12 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     }
     if (turnId !== this.activeTurn) return;
     this.boundaryGeneration++;
-    const superseded = this.stopOwner?.id === turnId && !this.stopOwner.unchanged();
+    const superseded = this.stopOwner?.turnId === turnId && !this.stopOwner.unchanged();
     const rendered = this.fallback.renderedTurn;
     this.retireTurn(superseded);
     if (superseded) return;
     if (this.status === "blocked") {
-      if (this.inputBlocking && !(rules.length && rules.every((id) => turnDialogs.has(id)))) return;
+      if (this.inputBlocking && !matchesOnlyCodexTurnDialogs(rules)) return;
       // The native end retires this turn's input hold. Startup and automation
       // holds are checked independently by the lifecycle engine.
       this.inputBlocking = false;
@@ -148,14 +151,11 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private scanSupersedesFrame(kind: "rendered_turn_started" | "rendered_turn_ended"): boolean {
     // A terminal repaint can precede the next regular transcript poll.
     const generation = this.boundaryGeneration;
-    const expected = this.activeTurn;
+    const previousTurn = this.activeTurn;
     this.scanTranscript();
-    return (
-      generation !== this.boundaryGeneration &&
-      (!this.rolloutStarted ||
-        kind === "rendered_turn_started" ||
-        (expected !== undefined && expected !== this.activeTurn))
-    );
+    if (generation === this.boundaryGeneration) return false;
+    const replacedTurn = previousTurn !== undefined && previousTurn !== this.activeTurn;
+    return !this.rolloutStarted || kind === "rendered_turn_started" || replacedTurn;
   }
 
   private deferEnd(
