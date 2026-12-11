@@ -27,6 +27,9 @@ export function createClaudeModalEscapeCapture(terminal: ElwoodTerminal): Captur
       .some((row) => /\bEsc to cancel\b/i.test(row));
     if (!(facts.blocking_prompt_visible && inOptions && hasDismissalHint)) return undefined;
     const freshNativePaint = captureNativePaintGeneration(terminal);
-    return () => freshNativePaint() !== undefined && claudeEmptyInputFrame(terminal) !== undefined;
+    return {
+      isCleared: () =>
+        freshNativePaint() !== undefined && claudeEmptyInputFrame(terminal) !== undefined,
+    };
   };
 }

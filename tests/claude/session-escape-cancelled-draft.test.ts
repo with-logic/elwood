@@ -109,7 +109,7 @@ test("C-API-56 a pending native repaint cannot authorize Escape as a dismissal",
   try {
     const capture = createClaudeModalEscapeCapture(live.terminal);
     expect(capture("x")).toBeUndefined();
-    expect(capture(esc)).toBeTypeOf("function");
+    expect(capture(esc)?.isCleared).toBeTypeOf("function");
     pty.emitData(nativeFrameOutput(staged));
     expect(capture(esc)).toBeUndefined();
     await live.sendKeys(esc);
@@ -133,13 +133,13 @@ test("C-API-56 host-only empty repaint keeps the Escape cleanup reservation", as
   const { facade, live, pty } = await startCoveredLoop();
   try {
     const clearance = createClaudeModalEscapeCapture(live.terminal)(esc);
-    expect(clearance).toBeTypeOf("function");
+    expect(clearance?.isCleared).toBeTypeOf("function");
     await facade.sendKeys(esc);
     const hostPaint = live.terminal.writeOutput(idle);
     await vi.advanceTimersByTimeAsync(100);
     await hostPaint;
     expect(claudeEmptyInputFrame(live.terminal)).toBeDefined();
-    expect(clearance?.()).toBe(false);
+    expect(clearance?.isCleared()).toBe(false);
     const held = expect(live.sendPrompt("successor")).rejects.toMatchObject({
       code: "wait_timeout",
     });
@@ -150,7 +150,7 @@ test("C-API-56 host-only empty repaint keeps the Escape cleanup reservation", as
 
     pty.emitData(idle);
     await vi.advanceTimersByTimeAsync(100);
-    expect(clearance?.()).toBe(true);
+    expect(clearance?.isCleared()).toBe(true);
     const retry = live.sendPrompt("successor");
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
     await retry;

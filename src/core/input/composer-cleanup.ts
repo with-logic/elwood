@@ -183,7 +183,7 @@ export class ComposerCleanup {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;
     if (draft.emptyAfterEscape) {
-      if (!draft.emptyAfterEscape())
+      if (!draft.emptyAfterEscape.isCleared())
         throw elwoodError("wait_timeout", "Cancelled draft still needs an empty composer.");
       this.baseline = draft.rawInputSignal;
     } else if (!draft.consumed?.()) {
