@@ -21,9 +21,9 @@ import { observeTranscriptBaseline } from "./observe-initial.ts";
 import { boundedStopScan, chunksPerPass, scanCursor } from "./scan.ts";
 import type { FinishTaskPromptHook, TaskPromptPublisher } from "./task-prompt-origins.ts";
 import type { UserPromptHookEvidence } from "./user-prompt-types.ts";
-import type { TranscriptNoticeHandlers } from "./watcher-config.ts";
+import type { TranscriptWatcherOptions } from "./watcher-config.ts";
 
-export type { TranscriptNoticeHandlers } from "./watcher-config.ts";
+export type { TranscriptWatcherOptions } from "./watcher-config.ts";
 export type { ClaudeTranscriptEvent, TranscriptDropNotice, TranscriptReadErrorNotice };
 
 const pollMs = 500; // poll cadence: transcript activity is not latency-critical
@@ -53,20 +53,20 @@ export class ClaudeTranscriptWatcher {
   constructor(
     elwoodSessionId: string,
     emit: (event: ClaudeTranscriptEvent) => void,
-    notices: TranscriptNoticeHandlers = {},
+    watcherOptions: TranscriptWatcherOptions = {},
   ) {
-    this.drops = new DropReporter(elwoodSessionId, notices.onDrop);
-    const readErrors = new ReadErrorReporter(elwoodSessionId, notices.onReadError);
+    this.drops = new DropReporter(elwoodSessionId, watcherOptions.onDrop);
+    const readErrors = new ReadErrorReporter(elwoodSessionId, watcherOptions.onReadError);
     this.guard = new TranscriptFsGuard(readErrors, () => this.finished);
-    this.onPollError = notices.onPollError;
-    this.taskPromptDelivery = notices.taskPromptDelivery ?? ((work) => work());
-    this.pollIntervalMs = notices.pollIntervalMs ?? pollMs;
-    this.lines = new LineEmitter(elwoodSessionId, emit, this.drops, notices.onUsageLimit);
+    this.onPollError = watcherOptions.onPollError;
+    this.taskPromptDelivery = watcherOptions.taskPromptDelivery ?? ((work) => work());
+    this.pollIntervalMs = watcherOptions.pollIntervalMs ?? pollMs;
+    this.lines = new LineEmitter(elwoodSessionId, emit, this.drops, watcherOptions);
     this.drain = buildDrainContext({
       guard: this.guard,
       lines: this.lines,
       drops: this.drops,
-      now: notices.now,
+      now: watcherOptions.now,
     });
   }
 

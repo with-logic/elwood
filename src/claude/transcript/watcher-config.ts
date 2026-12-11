@@ -1,13 +1,15 @@
 /**
  * Public construction options for the Claude transcript watcher.
- * Implements PRD §5.4 (C-CLAUDE-15, C-API-68): diagnostic notices from the watcher.
+ * Implements PRD §5.4 (C-CLAUDE-15, C-API-68): live record observation and diagnostics.
  */
 
 import type { ClaudeUsageLimitWarning } from "../../core/warnings/transcript.ts";
 import type { TranscriptDropNotice, TranscriptReadErrorNotice } from "./drops.ts";
 
-/** Live quota notices and diagnostics from transcript observation. */
-export type TranscriptNoticeHandlers = {
+/** Live record observation, diagnostics, and watcher configuration. */
+export type TranscriptWatcherOptions = {
+  /** A complete forward record from the identity-verified main transcript. */
+  readonly onLiveRecord?: (item: unknown, turnId: string | undefined) => void;
   readonly onDrop?: (notice: TranscriptDropNotice) => void;
   readonly onUsageLimit?: (warning: ClaudeUsageLimitWarning) => void;
   readonly onReadError?: (notice: TranscriptReadErrorNotice) => void;
