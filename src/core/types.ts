@@ -33,6 +33,7 @@ export type ElwoodStatusEvidence =
   | "startup_usable"
   | "initial_ready"
   | "hook_turn_ended"
+  | "rollout_turn_ended"
   | "rendered_turn_started"
   | "rendered_turn_ended"
   | "caller_submitted"

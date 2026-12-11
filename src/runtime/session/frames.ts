@@ -26,14 +26,16 @@ import { observeStartupScreen } from "./startup-screen.ts";
 
 type FrameSession = Pick<
   SessionLifecycle,
-  "closing" | "inputBlocking" | "automationInputBlocking" | "submitEvidence" | "status" | "terminal"
+  | "permissionAttention"
+  | "closing"
+  | "inputBlocking"
+  | "automationInputBlocking"
+  | "submitEvidence"
+  | "status"
+  | "terminal"
 >;
 
-/**
- * Timers and PTY frames use the same guards, facts, and attention edge owner. A frame whose
- * notifications failed is reported to `observers.warnings`, the session's startup warning
- * gate (C-API-14, C-API-72).
- */
+/** Timers and PTY frames share the same input guards, attention observer and warning sink. */
 export function createSessionFrameObserver<A extends ElwoodAgentKind>(
   observers: RenderedObservers<A> & { readonly warnings: SessionWarningSink },
   session: () => FrameSession | undefined,
@@ -107,10 +109,13 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       current,
       ruleIds,
     );
-    const reading = attentionClearance(startup.reading, current.text, {
+    const screen = attentionClearance(startup.reading, current.text, {
       automationInputBlocking: state.inputBlocking,
       releasedOnThisFrame: startup.releasedOnThisFrame,
     });
+    const reading =
+      active.permissionAttention?.observeScreen(screen, () => isIdleComposer(current.text)) ??
+      screen;
     const automationReleased = active.automationInputBlocking && !state.inputBlocking;
     active.automationInputBlocking = state.inputBlocking;
     active.inputBlocking =
@@ -167,9 +172,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       reportFailure();
     }
   };
-  // An idle CLI does not repaint, so its current frame is classified again whenever a timer
-  // changes what it can show: the deadline, an adapter's evidence that changes with time
-  // (Codex's effort wait), the backstop's release arming, the late gate, a caller key's re-arm.
+  // Rejudge an idle frame when readiness deadlines or startup automation change.
   readiness.setFrameRejudgeListener((settled) => {
     if (frame !== undefined && settled !== undefined) frame = { ...frame, ...settled };
     refresh();

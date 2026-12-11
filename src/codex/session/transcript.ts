@@ -1,15 +1,8 @@
-/**
- * Wires the bounded Codex transcript watcher to the session's warning sink.
- * The watcher is constructed BEFORE the session object, so a drop/read-error
- * notice observed early is BUFFERED and flushed through `emitWarnings` (which
- * emits it as a live `warning` + `activity`) once the sink exists — never dropped.
- * The caller MUST invoke `flushPendingWarnings` right after building the session so
- * a single early notice with no follow-up is not stranded. Warnings are live-only
- * (never persisted, counted, or replayed). Mirrors Claude's wiring. PRD §5.4/§5.7.
- */
+/** Deliver Codex rollout events and route bounded diagnostics across startup and shutdown (PRD §§5.4, 7A.4). */
 
 import * as activity from "../../core/activity/index.ts";
 import * as observation from "../../core/activity/session-observation.ts";
+import { runEach } from "../../core/contained.ts";
 import {
   createTranscriptWarningRouter,
   type TranscriptWarningSink,
@@ -27,6 +20,7 @@ import {
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
+import type { CodexApprovals } from "./approval.ts";
 import type { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
@@ -61,7 +55,9 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () => { readonly turnCommit: CodexTurnCommit } | undefined,
+  getSession?: () =>
+    | { readonly turnCommit: CodexTurnCommit; readonly approvals?: Pick<CodexApprovals, "record"> }
+    | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -108,13 +104,16 @@ export function createCodexTranscriptWatcher(
     }
   }
   const clipboardCopies = new CodexClipboardCopies();
-  function observeLive(item: unknown): void {
+  function observeLive(path: string, item: unknown): void {
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
     session.turnCommit.observe(item);
     try {
-      confirmCodexRejection(session, item);
+      runEach(
+        () => session.approvals?.record(path, item),
+        () => confirmCodexRejection(session, item),
+      );
     } catch {
       reportListenerError("codex:transcript");
     }
@@ -125,7 +124,7 @@ export function createCodexTranscriptWatcher(
     (event, isReplay, matchesNativeSession) =>
       duringDelivery(() => {
         const authorizesSessionActions = matchesNativeSession && !isReplay;
-        if (authorizesSessionActions) observeLive(event.item);
+        if (authorizesSessionActions) observeLive(event.path, event.item);
         const projected = activity.activityFromCodexTranscript(event);
         const failure = codexTurnFailureActivity(event);
         observation.setSessionActivityInput(projected, authorizesSessionActions);
