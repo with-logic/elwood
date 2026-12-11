@@ -14,6 +14,7 @@
  */
 
 import { runContained } from "../../core/contained.ts";
+import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import {
   type BackstopRelease,
   type BackstopReleaseEvidence,
@@ -27,7 +28,6 @@ import {
   initialReady,
   markReadyOnResumeInputTarget,
 } from "../readiness/initial-ready.ts";
-import type { WatchInputTarget } from "../readiness/input-target-timeout.ts";
 import {
   createUnrecognizedStartupWatch,
   noUnrecognizedStartup,
@@ -169,7 +169,6 @@ export function createReadinessGate(
     holdsWrites: (everReady) =>
       (!everReady && (hold.blocking() || !sawInputTarget())) || release?.holdsInput() === true,
     statusCause: (kind) => release?.statusCause(kind),
-    releaseOwnsFrame: () => release?.ownsFrame() === true && !inputTarget(),
     observeFrameHold,
     observeAnsweredTrustHoldGone: hold.observeAnsweredTrustHoldGone,
     callerInput: () => release?.callerInput(),

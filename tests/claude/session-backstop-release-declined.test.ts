@@ -1,9 +1,4 @@
-/**
- * A Claude menu Elwood's startup automation declines with Escape, its browser-tools prompt or
- * auto-mode offer, holds the readiness backstop's release while it is on screen, also when it
- * outlasts the Escape: Enter there would pick the menu's first option, enabling browser tools
- * or auto mode. Once a frame without it follows, the held input goes (PRD §5.3, C-API-76).
- */
+/** Startup automation may dismiss a menu while queued text waits for a composer (C-API-76). */
 import { expect, test, vi } from "vitest";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";

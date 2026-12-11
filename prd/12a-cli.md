@@ -65,9 +65,8 @@ folder's hooks (§5.4), after which Claude runs those hooks. `--no-trust` disabl
 disable Codex's session-wide hook-trust bypass, which also covers non-Elwood hooks. Any other recognized blocking
 prompt fails as `blocked_prompt` and reports only its stable rule label. So does a
 startup screen Elwood does not recognize (§5.4), from the readiness deadline, as
-`<agent>-unrecognized-startup`: a run fails there rather than waiting for the library's
-backstop release (§5.3), which an unattended run could otherwise send onto any
-screen Elwood does not recognize. The one
+`<agent>-unrecognized-startup`. Library sessions can wait for the host to clear
+the screen and for a configured composer to appear (§5.3). The one
 exception is Claude's auto-mode setup offer (`claude-auto-mode-offer`, §5.3) once
 the prompt's own turn has gone `running` and back to `ready`: the answer is
 complete by then, so the run finishes normally. The offer still fails the run as

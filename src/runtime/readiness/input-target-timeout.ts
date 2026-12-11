@@ -1,17 +1,13 @@
 /** Bounds queued text waiting on an unfamiliar native target (C-API-76). */
 import { runContained } from "../../core/contained.ts";
-import type { Cancel } from "../../core/control-queue/types.ts";
+import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 
 // Leave eight minutes after warning for the host to clear the screen.
 const warnAfterMs = 2 * 60_000;
 const expireAfterMs = 10 * 60_000;
 
-export type WatchInputTarget = (
-  cancel: Cancel | undefined,
-  send: (cancel: Cancel) => Promise<void>,
-) => Promise<void>;
-
+/** Each queued send is timed while a settled screen leaves its target unknown. */
 export class InputTargetTimeout {
   private held = false;
   private warned = false;
@@ -22,6 +18,7 @@ export class InputTargetTimeout {
     this.warn = warn;
   }
 
+  /** Repeated observations of the same hold leave its running deadlines intact. */
   observe(held: boolean): void {
     if (held === this.held) return;
     this.held = held;

@@ -1,4 +1,7 @@
+/** Bound unknown startup input without charging rejected queue reservations (C-API-76). */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { inputQueueLimits } from "../../src/core/control-queue/budget.ts";
+import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import type { Cancel } from "../../src/core/control-queue/types.ts";
 import { InputTargetTimeout } from "../../src/runtime/readiness/input-target-timeout.ts";
 
@@ -19,7 +22,10 @@ function wait({ signal, error }: Cancel): Promise<void> {
 test("C-API-76 one unknown target warns once and expires every queued send", async () => {
   const hold = new InputTargetTimeout(report);
   const cancel = new AbortController();
-  const first = expect(hold.watch(undefined, wait)).rejects.toMatchObject({ code: "wait_timeout" });
+  const pending = hold.watch(undefined, wait);
+  const settled = vi.fn();
+  void pending.then(settled, settled);
+  const first = expect(pending).rejects.toMatchObject({ code: "wait_timeout" });
   const second = expect(
     hold.watch({ signal: cancel.signal, error: () => new Error("caller") }, wait),
   ).rejects.toMatchObject({ code: "wait_timeout" });
@@ -27,7 +33,9 @@ test("C-API-76 one unknown target warns once and expires every queued send", asy
   hold.observe(true);
   await vi.advanceTimersByTimeAsync(120_000);
   expect(report).toHaveBeenCalledOnce();
-  await vi.advanceTimersByTimeAsync(480_000);
+  await vi.advanceTimersByTimeAsync(479_999);
+  expect(settled).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
   await Promise.all([first, second]);
 });
 
@@ -46,4 +54,22 @@ test("C-API-76 recognized evidence stops a hold and preserves caller cancellatio
   cancel.abort();
   await result;
   await hold.watch(undefined, () => Promise.resolve());
+});
+
+test("C-API-76 a rejected queue reservation never acquires target timers", async () => {
+  const hold = new InputTargetTimeout(report);
+  hold.observe(true);
+  const queue = new ControlQueue(
+    () => Promise.resolve(),
+    () => new Error("closed"),
+    () => undefined,
+  );
+  const watch = vi.fn(hold.watch);
+  queue.watchInputTarget = watch;
+  await expect(queue.send("a".repeat(inputQueueLimits.bytes + 1), "message")).rejects.toMatchObject(
+    {
+      code: "input_queue_full",
+    },
+  );
+  expect(watch).not.toHaveBeenCalled();
 });

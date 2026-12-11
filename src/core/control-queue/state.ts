@@ -6,7 +6,13 @@ import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
 import type { ControlQueueError } from "./traits.ts";
 import { ControlCancellation, controlOperationTraits, overtakesReadiness } from "./traits.ts";
-import type { AdmitOperation, Cancel, PendingOperation, QueuedOperation } from "./types.ts";
+import type {
+  AdmitOperation,
+  Cancel,
+  PendingOperation,
+  QueuedOperation,
+  WatchInputTarget,
+} from "./types.ts";
 
 /** Shared mutable state for the serialized control queue. */
 export abstract class ControlQueueState {
@@ -115,28 +121,30 @@ export abstract class ControlQueueState {
     }
   }
 
-  watchInputTarget:
-    | ((cancel: Cancel | undefined, send: (cancel: Cancel) => Promise<void>) => Promise<void>)
-    | undefined;
-
-  protected enqueueInput(op: PendingOperation, cancel?: Cancel): Promise<void> {
-    return this.watchInputTarget && controlOperationTraits[op.kind].reportsCallerSubmission
-      ? this.watchInputTarget(cancel, (guard) => this.enqueue(op, guard))
-      : this.enqueue(op, cancel);
-  }
+  watchInputTarget: WatchInputTarget | undefined;
 
   protected enqueue(op: PendingOperation, cancel?: Cancel): Promise<void> {
     if (this.closed) return Promise.reject(this.stoppedError());
-    return new Promise((resolve, reject) =>
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const operation: QueuedOperation = { ...op, resolve, reject };
+    try {
+      this.budget.reserve(operation);
+    } catch (error) {
+      reject(error);
+      return promise;
+    }
+    const admit = (guard?: Cancel) => {
       outsideStopInput(() => {
-        const operation: QueuedOperation = { ...op, resolve, reject };
-        this.budget.reserve(operation);
         this.queue.push(operation);
         if (overtakesReadiness(operation)) this.bypassable += 1;
-        if (cancel) this.listenForCancel(operation, cancel);
-        if (!cancel?.signal.aborted) this.drain();
-      }),
-    );
+        if (guard) this.listenForCancel(operation, guard);
+        if (!guard?.signal.aborted) this.drain();
+      });
+      return promise;
+    };
+    return this.watchInputTarget && controlOperationTraits[op.kind].reportsCallerSubmission
+      ? this.watchInputTarget(cancel, admit)
+      : admit(cancel);
   }
 
   protected settle(operation: QueuedOperation, finish: () => void): void {

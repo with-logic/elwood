@@ -1,11 +1,4 @@
-/**
- * Startup automation and the backstop's release in a real session (PRD §5.3, §5.4, C-API-76,
- * C-TRUST-01): with autotrust answering Codex's trust prompt and the composer repainted with its
- * input cursor hidden, so the answer is never verified, and a test seam hiding the configured
- * composer evidence, the answered prompt holds input until the backstop and no longer from it.
- * A trust prompt drawn again, before the release or after it, gets nothing queued; without it, a
- * prompt sent while the hold lasts waits for a verified composer, and one sent after it is written.
- */
+/** Automatic trust waits for composer evidence beyond the readiness backstop (PRD §5.3). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Every test's shared launch checks the trust answer it relies on.
 import { afterEach, expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";

@@ -1,3 +1,4 @@
+/** Session lifetime, input holds and cleanup (PRD §5/§8/§9). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
 import type { PasteGuard, RecoveryComposer } from "../../core/input/index.ts";
@@ -43,7 +44,7 @@ export abstract class SessionLifecycle {
   private readonly shutdown: SessionShutdownBinding;
   protected readonly statusEngine: ReturnType<typeof createSessionStatusEngine>;
   protected readonly pasteGuard: PasteGuard;
-  protected abstract promptNormalizer(): PromptNormalizer;
+  protected abstract promptNormalizer(): PromptNormalizer; // Called before subclass initialization.
   protected constructor(
     agent: ElwoodAgentKind,
     record: SessionRecord,
@@ -68,7 +69,6 @@ export abstract class SessionLifecycle {
     this.reapPolicy = new SessionReapPolicy(agent, record.elwoodSessionId, pty.pid);
     const controls = bindSessionControl(this, input, statusEvents, {
       agent,
-      releaseOwnsFrame: () => this.initialReadinessHold?.releaseOwnsFrame() === true,
       emitWarnings: (warnings) => this.emitWarnings(warnings),
       resumed: record[agent].resumeId !== undefined,
       promptNormalizer: this.promptNormalizer(),

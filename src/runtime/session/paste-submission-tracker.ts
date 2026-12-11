@@ -1,35 +1,15 @@
-/** Observe native submit/Stop order for paste recovery and confirmation (PRD §5.3, C-API-31/77). */
+/** Revoke paste recovery on native submission (PRD §5.3, C-API-31). */
 import type { PasteGuard, RecoveryComposer } from "../../core/input/index.ts";
-import { isNativePromptSubmit } from "../../core/simple/acceptance-signal.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 export class PasteSubmissionTracker {
   private generation = 0;
-  private observedSubmitCount = 0;
-  private lastBoundary: "clear" | "submit" | "paired-stop" = "clear";
-
-  get nativeSubmissionCount(): number {
-    return this.observedSubmitCount;
-  }
-
-  /** Read during synchronous Stop delivery, after this session's permanent hook listener. */
-  get stopFollowsSubmit(): boolean {
-    return this.lastBoundary === "paired-stop";
-  }
-
   constructor(events: SessionStatusEmitter, closing: AbortSignal) {
     const unsubscribe = events.on("hook", (event) => {
       // Conservative revocation, not proof of prompt/turn correlation.
       if (event.hook_event_name === "UserPromptSubmit") this.generation += 1;
-      if (isNativePromptSubmit(event)) {
-        this.observedSubmitCount += 1;
-        this.lastBoundary = "submit";
-      } else if (event.hook_event_name === "Stop") {
-        // A CLI failure may omit its Stop. Multiple submits therefore reserve only the next Stop.
-        this.lastBoundary = this.lastBoundary === "submit" ? "paired-stop" : "clear";
-      }
     });
     closing.addEventListener("abort", unsubscribe, { once: true });
   }

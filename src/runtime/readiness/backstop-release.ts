@@ -57,8 +57,6 @@ export type BackstopRelease = {
   /** Readiness fired. Unless the release brought it, the release can no longer fall. */
   readonly readied: () => void;
   readonly released: () => boolean;
-  /** From the release until the CLI shows work or its configured composer (C-API-77). */
-  readonly ownsFrame: () => boolean;
   /**
    * Judge a settled frame for readiness recovery. The first frame needs a configured composer
    * after launch handoff, with no pending startup hold.
@@ -146,7 +144,6 @@ export function createBackstopRelease(
       gate.stopPaintTracking();
     },
     released: () => released,
-    ownsFrame: owns,
     judge: (facts, automationInputBlocking, frame) => {
       // Before the handoff, the screen is a startup file's, which can read the terminal: no frame
       // takes the release, so none is classified. After a readiness it did not bring, neither.

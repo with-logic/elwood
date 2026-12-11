@@ -1,9 +1,4 @@
-/**
- * A resumed Codex session that opens on a screen Elwood does not recognize blocks from the
- * readiness deadline and releases queued input on a verified composer (PRD §5.4, C-ATTN-11), or
- * from the backstop onto that screen, where a matching submit hook confirms the paste (C-API-76,
- * C-API-77). A transcript that quotes a startup-denylist phrase holds the release (C-ATTN-14).
- */
+/** A resumed Codex session holds input on unfamiliar startup frames (C-API-76, C-ATTN-11). */
 import { afterEach, expect, test, vi } from "vitest";
 import {
   type CodexSessionApi,
@@ -122,4 +117,33 @@ test("C-API-76 a resumed Codex send waits for the verified composer past its bac
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(ptys[1]!.writes).toEqual(["\u001b[200~sent after resume\u001b[201~", "\r"]);
+});
+
+test("C-API-76 a resumed Codex sendPrompt warns and expires without composer evidence", async () => {
+  const { session } = await resumed({ readinessBackstopMs: 20_000 });
+  const warnings: string[] = [];
+  session.on("warning", ({ code }) => warnings.push(code));
+  await paint(session, tty("Resume needs your answer."));
+  const sent = session.sendPrompt("stays with the caller");
+  const settled = vi.fn();
+  void sent.then(settled, settled);
+  const expired = expect(sent).rejects.toMatchObject({ code: "wait_timeout" });
+  vi.advanceTimersByTime(119_999);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(warnings).toEqual(["screen_unrecognized", "initial_ready_backstop"]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(warnings).toEqual([
+    "screen_unrecognized",
+    "initial_ready_backstop",
+    "screen_unrecognized",
+  ]);
+  vi.advanceTimersByTime(479_999);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settled).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(settled).toHaveBeenCalledOnce();
+  await expired;
+  await paint(session, codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ptys[1]!.writes).toEqual([]);
 });

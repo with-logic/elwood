@@ -78,7 +78,7 @@ export class ControlQueue extends ControlQueueState {
       controlOperationTraits[kind].readiness === "running_after_ready" &&
       this.everReady &&
       this.guidanceMayBypass();
-    return this.enqueueInput(
+    return this.enqueue(
       {
         input,
         kind,

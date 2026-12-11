@@ -87,14 +87,13 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
       loopDefinitions,
     );
     registerCodexTurnReaders(this);
-    this.configureQuestions((registry) =>
-      codexSessionQuestions(registry, this.elwoodSessionId, emitter),
-    );
+    const sessionId = this.elwoodSessionId;
+    this.configureQuestions((registry) => codexSessionQuestions(registry, sessionId, emitter));
     this.bridge = bridge;
     this.emitter = emitter;
     this.transcriptWatcher = transcriptWatcher;
     this.rolloutLocator = bindCodexRolloutLocator(
-      { sessionDir: runtime.sessionDir, elwoodSessionId: this.elwoodSessionId },
+      { sessionDir: runtime.sessionDir, elwoodSessionId: sessionId },
       runtime.stateOwnership,
     );
     this.turnCommit = new CodexTurnCommit(() => transcriptWatcher?.poll(), this.cliExit, this);

@@ -3,10 +3,10 @@
  * and the per-frame observations that feed them (PRD §5.3, §5.4, C-API-28, C-API-76, C-ATTN-11,
  * C-ATTN-14).
  */
+import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { BackstopRelease } from "./backstop-release.ts";
 import type { ComposerReadyFacts, InitialReady } from "./initial-ready.ts";
-import type { WatchInputTarget } from "./input-target-timeout.ts";
 import type { UnrecognizedStartupWatch } from "./unrecognized-startup.ts";
 
 /** The holds a session applies before its first readiness (C-API-28). */
@@ -15,8 +15,8 @@ export type InitialReadinessHold = {
   /**
    * Readiness evidence waits on a blocking hold (a recognized dialog, an unrecognized startup
    * screen's block, or startup automation), a screen on the startup denylist until a configured
-   * composer follows it (C-ATTN-14), or, after the backstop, no input target: the configured
-   * composer, or from the backstop's release a frame without a hold (C-API-76).
+   * composer follows it (C-ATTN-14), or missing configured-composer evidence after the backstop
+   * (C-API-76).
    */
   readonly holdsReadiness: () => boolean;
   /**
@@ -31,8 +31,6 @@ export type InitialReadinessHold = {
   readonly holdsWrites: (everReady: boolean) => boolean;
   /** The cause a status decision the release brings carries, also after readiness (C-API-76). */
   readonly statusCause: BackstopRelease["statusCause"];
-  /** The backstop's release owns the screen: input written now went to an unrecognized one. */
-  readonly releaseOwnsFrame: BackstopRelease["ownsFrame"];
 };
 
 export type ReadinessGate = InitialReadinessHold & {
@@ -49,7 +47,7 @@ export type ReadinessGate = InitialReadinessHold & {
   readonly observeAnsweredTrustHoldGone: (gone: (() => boolean) | undefined) => void;
   /** Per rendered frame: update the blocking gate, reconcile a deferred or waiting mark,
    * and (on resume) mark readiness on the first input target: a non-blocking configured
-   * composer, or from the backstop's release a frame without a hold (C-API-76). */
+   * composer (C-API-76). */
   readonly observeReadinessFrame: (
     facts: ComposerReadyFacts,
     automationInputBlocking: boolean,
@@ -57,9 +55,8 @@ export type ReadinessGate = InitialReadinessHold & {
     cols?: number,
   ) => void;
   /**
-   * From the backstop, judge each settled frame once on the adapter's own facts: whether it takes
-   * held input. The first frame without a hold does; until the CLI shows work or its configured
-   * composer, so does the first frame without a hold after a blocking or listed one (C-API-76).
+   * Judge a settled frame for recovery at the startup backstop. Recovery requires configured
+   * composer evidence and clearance of any known startup hold (C-API-76).
    */
   readonly releaseAtBackstop: BackstopRelease["judge"];
   /** After the release, a listed screen's block, held until a frame without a hold (C-API-76). */

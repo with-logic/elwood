@@ -15,6 +15,7 @@ test.each([
   {
     group: "configured composer",
     frame: idle.replace("? for shortcuts", "Help with keyboard shortcuts"),
+    configured: idle,
     size: { cols: 70, rows: 30 },
   },
   {
@@ -24,11 +25,13 @@ test.each([
       .split("\n", 3)
       .join("\n")
       .replace(">_ OpenAI Codex", ">_ Codex Terminal"),
+    configured: codexComposer,
     size: { cols: 189, rows: 48 },
   },
   {
     group: "requested effort",
     frame: effortLow.trimEnd().replace("Luna low", "Luna light"),
+    configured: effortLow,
     size: initialSize,
     reasoningEffort: "low",
   },
@@ -51,9 +54,7 @@ test.each([
   await vi.advanceTimersByTimeAsync(1_000);
   expect(h.writes()).toEqual([]);
   expect(h.warnings.map(({ code }) => code)).toContain("initial_ready_backstop");
-  const configured =
-    "reasoningEffort" in item ? effortLow : item.group === "boot banner" ? codexComposer : idle;
-  await h.paint(codexTty(configured));
+  await h.paint(codexTty(item.configured));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(h.writes()).toEqual([paste(message), "\r"]);
   await queued;

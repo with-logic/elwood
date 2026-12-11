@@ -1,4 +1,4 @@
-/** Diagnostic simulation. A fully renamed first-launch chooser retains none of the denylist. */
+/** Hold and expire queued input on a reworded Claude first-launch chooser (C-API-76). */
 import { expect, test, vi } from "vitest";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -29,9 +29,10 @@ test("C-API-76 an unfamiliar Claude startup target warns, expires and stays canc
       .trimEnd()
       .replace("Choose the text style", "Pick the display colors"),
   );
-  const expired = expect(h.session.sendMessage("expire on startup")).rejects.toMatchObject({
-    code: "wait_timeout",
-  });
+  const sent = h.session.sendMessage("expire on startup");
+  const settled = vi.fn();
+  void sent.then(settled, settled);
+  const expired = expect(sent).rejects.toMatchObject({ code: "wait_timeout" });
   await vi.advanceTimersByTimeAsync(119_999);
   expect(h.writes()).toEqual([]);
   expect(h.warnings.map(({ code }) => code)).toEqual([
@@ -44,7 +45,10 @@ test("C-API-76 an unfamiliar Claude startup target warns, expires and stays canc
     "initial_ready_backstop",
     "screen_unrecognized",
   ]);
-  vi.advanceTimersByTime(480_000);
+  vi.advanceTimersByTime(479_999);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(settled).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
   await expired;
   await h.session.sendKeys("\u001b");
   await h.draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
