@@ -18,27 +18,34 @@ afterEach(() => {
   codex.resetFakes();
 });
 
-test.each([
-  "claude",
-  "codex",
-] as const)("C-HOOK-11 C-HOOK-15 %s records only actual first Enter writes", async (agent) => {
+async function fixture(agent: "claude" | "codex") {
   const helper = agent === "claude" ? claude : codex;
   helper.installFakes();
   const cwd = helper.tempDir();
   const session = await (agent === "claude" ? startClaude : startCodex)({ cwd });
   assert(session instanceof ClaudeSessionImpl || session instanceof CodexSessionImpl);
+  const pty = helper.ptys[0]!;
+  const hook = (event: Record<string, unknown>) =>
+    pty.dispatchHook(session.elwoodSessionId, { session_id: `${agent}-1`, cwd, ...event });
+  const nativeId = (id: string) => (agent === "claude" ? { prompt_id: id } : { turn_id: id });
+  const stop = (id: string) =>
+    hook({ hook_event_name: "Stop", stop_hook_active: false, ...nativeId(id) });
+  const echo = (prompt: string, id: string) =>
+    hook({ hook_event_name: "UserPromptSubmit", prompt, ...nativeId(id) });
+  return { helper, session, pty, hook, stop, echo };
+}
+
+test.each([
+  "claude",
+  "codex",
+] as const)("C-HOOK-11 C-HOOK-15 %s records only actual first Enter writes", async (agent) => {
+  const { helper, session, pty, hook, stop, echo } = await fixture(agent);
   try {
-    await helper.ptys[0]!.dispatchHook(session.elwoodSessionId, {
-      hook_event_name: "SessionStart",
-      session_id: `${agent}-1`,
-      cwd,
-      source: "startup",
-    });
+    await hook({ hook_event_name: "SessionStart", source: "startup" });
     vi.useFakeTimers();
-    const pty = helper.ptys[0]!;
     helper.showComposer(pty);
     const ledger = session.submissionLedger;
-    const captureFence = () => session.stopCompletion.captureSubmissionGeneration();
+    const captureFence = () => session.stopCompletion.captureCallerWriteFence();
     let fence = captureFence();
     const writes: Array<{
       candidate: SubmissionIdentity | undefined;
@@ -61,13 +68,7 @@ test.each([
       }
     });
 
-    const idle = pty.dispatchHook(session.elwoodSessionId, {
-      hook_event_name: "Stop",
-      session_id: `${agent}-1`,
-      cwd,
-      turn_id: "before-first",
-      stop_hook_active: false,
-    });
+    const idle = stop("before-first");
     await vi.advanceTimersByTimeAsync(200);
     await idle;
     expect(session.status).toBe("ready");
@@ -99,13 +100,7 @@ test.each([
     expect(fence()).toBe(true);
     pty.failOnWrite = undefined;
 
-    const stopped = pty.dispatchHook(session.elwoodSessionId, {
-      hook_event_name: "Stop",
-      session_id: `${agent}-1`,
-      cwd,
-      turn_id: "first-turn",
-      stop_hook_active: false,
-    });
+    const stopped = stop("first-turn");
     await vi.advanceTimersByTimeAsync(200);
     await stopped;
     expect(session.status).toBe("ready");
@@ -119,13 +114,7 @@ test.each([
     expect(secondIdentity).not.toBe(firstIdentity);
     expect(session.status).toBe("running");
 
-    const accepted = pty.dispatchHook(session.elwoodSessionId, {
-      hook_event_name: "UserPromptSubmit",
-      session_id: `${agent}-1`,
-      cwd,
-      prompt: "second",
-      ...(agent === "claude" ? { prompt_id: "second-turn" } : { turn_id: "second-turn" }),
-    });
+    const accepted = echo("second", "second-turn");
     if (agent === "claude") pty.emitData(nativeFrameOutput(claudeWorkingComposer("working-empty")));
     await vi.advanceTimersByTimeAsync(0);
     await accepted;
@@ -142,6 +131,59 @@ test.each([
     expect(ledger.current).toBe(secondIdentity);
     expect(fence()).toBe(false);
     expect(pty.writes.filter((data) => data === "\r")).toHaveLength(3);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
+
+test.each([
+  "claude",
+  "codex",
+] as const)("C-HOOK-11 C-HOOK-15 %s Stop before guidance Enter gives the new prompt an identity", async (agent) => {
+  const { helper, session, pty, stop, echo } = await fixture(agent);
+  try {
+    vi.useFakeTimers();
+    helper.showComposer(pty);
+    const idle = stop("startup");
+    await vi.advanceTimersByTimeAsync(200);
+    await idle;
+    expect(session.status).toBe("ready");
+
+    const first = session.sendPrompt("first");
+    await vi.advanceTimersByTimeAsync(200);
+    await first;
+    const echoed = echo("first", "first-turn");
+    await vi.advanceTimersByTimeAsync(0);
+    await echoed;
+    const ledger = session.submissionLedger;
+    const firstIdentity = ledger.current;
+    const fence = session.stopCompletion.captureCallerWriteFence();
+    const guidance = session.sendGuidance("staged while running");
+    void guidance.catch(() => {});
+    await vi.advanceTimersByTimeAsync(50);
+    expect(pty.writes).toContain("\u001b[200~staged while running\u001b[201~");
+    expect(ledger.pendingEnter).toBeUndefined();
+    expect(fence()).toBe(true);
+
+    const ended = stop("first-turn");
+    await vi.advanceTimersByTimeAsync(0);
+    await ended;
+    expect(session.status).toBe("ready");
+    expect(pty.writes.filter((data) => data === "\r")).toHaveLength(1);
+    const write = pty.write.bind(pty);
+    const entered = vi.fn((_identity: SubmissionIdentity | undefined) => {});
+    vi.spyOn(pty, "write").mockImplementation((data) => {
+      if (data === "\r") entered(ledger.pendingEnter);
+      write(data);
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    await guidance;
+    expect(ledger.current).toBeDefined();
+    expect(ledger.current).not.toBe(firstIdentity);
+    expect(entered).toHaveBeenCalledExactlyOnceWith(ledger.current);
+    expect(ledger.pendingEnter).toBeUndefined();
+    expect(fence()).toBe(false);
   } finally {
     vi.useRealTimers();
     await session.teardown();

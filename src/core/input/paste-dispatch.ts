@@ -13,7 +13,9 @@ export function bindPasteDispatch(
     observe ? observe(data, dispatch) : dispatch();
   return {
     write,
-    writeEnter: () => write("\r", sendEnter),
+    /** A retry of the same paste consumes no first-Enter authority. */
+    writeRecoveryEnter: () => write("\r", sendEnter),
+    /** Dispatch the submitting Enter through the session’s identity boundary. */
     writeFirstEnter: () =>
       write("\r", forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance) : sendEnter),
   };

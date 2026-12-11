@@ -60,7 +60,7 @@ export class PermissionAttention {
     const bucket = this.requestsByInvocation.get(invocationKey) ?? new Set<Request>();
     bucket.add(request);
     this.requestsByInvocation.set(invocationKey, bucket);
-    this.isSubmissionGenerationCurrent = this.session.stopCompletion.captureSubmissionGeneration();
+    this.isSubmissionGenerationCurrent = this.session.stopCompletion.captureCallerWriteFence();
     this.permissionTurn.arm();
     this.nativePaint = captureNativePaintGeneration(this.session.terminal);
     this.permissionTurn.submitted(
