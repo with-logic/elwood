@@ -47,7 +47,9 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   };
 };
 
-/** Re-read the settled live frame when a quiet interval or deadline expires. */
+/** Create the shared startup and resume gate. A quiet input-loop signal can mark the
+ * current configured composer ready. Dialog and automation holds, missing-composer
+ * diagnostics and the readiness backstop are applied to the same settled frame. */
 export function createStartupReadinessGate(
   onReady: () => void,
   resumed: boolean,
@@ -162,6 +164,7 @@ export function createStartupReadinessGate(
     },
   );
   let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
+  // Re-read the settled live frame when a quiet interval or deadline expires.
   const rereadFrame = () => rejudgeListener?.(deadlineFrame());
   const loop = createInputLoopWatch(rereadFrame);
   gate.setFrameRejudgeListener(rereadFrame);

@@ -1,6 +1,11 @@
 /** Claude's startup and resume hooks can release initial readiness (PRD §5.3, C-API-28). */
 import { afterEach, expect, test, vi } from "vitest";
-import { type ClaudeSessionApi, resumeClaude, startClaude } from "../../src/index.ts";
+import {
+  type ClaudeHookEventFor,
+  type ClaudeSessionApi,
+  resumeClaude,
+  startClaude,
+} from "../../src/index.ts";
 import { claudeComposer, claudeTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
@@ -23,7 +28,7 @@ async function launch(source: "startup" | "resume") {
       session_id: "claude-native",
       cwd,
       prompt: "previous conversation",
-    });
+    } satisfies ClaudeHookEventFor<"UserPromptSubmit">);
     await session.stop();
     session = await resumeClaude({ cwd, elwoodSessionId: session.elwoodSessionId });
   }
@@ -36,7 +41,7 @@ async function launch(source: "startup" | "resume") {
       session_id: "claude-native",
       cwd,
       source,
-    });
+    } satisfies ClaudeHookEventFor<"SessionStart">);
   return { session, hook, pty, paint: (frame: string) => paintSettled(pty, session, frame) };
 }
 

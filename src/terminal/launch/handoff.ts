@@ -76,9 +76,9 @@ export class LaunchHandoffFilter {
 
   /**
    * Strip the records and marker. At a clean parser boundary, a terminal reader can consume
-   * the final shell bytes separately to start watching for modes only in the following output.
+   * the pre-marker bytes separately to start watching for modes only in the following output.
    */
-  strip(data: string, onHandoff?: (shellTail: string) => void): string {
+  strip(data: string, onHandoff?: (preMarkerOutput: string) => void): string {
     const marking = this.#marking;
     if (this.#markerSeen || marking === undefined) {
       this.#paintedAfterHandoff ||=

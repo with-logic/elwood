@@ -1,4 +1,4 @@
-/** Observe the CLI's bracketed-paste enable after its launch shell hands off (PRD §5.3, C-API-28). */
+/** Observe bracketed-paste mode in PTY output after the launch handoff (PRD §5.3, C-API-28). */
 import type { Terminal } from "@xterm/headless";
 import type { PtyProcess } from "../../pty/types.ts";
 import { settledLiveSnapshot } from "../cursor.ts";
@@ -8,10 +8,10 @@ import { type RenderCursor, renderCursorOf } from "../render-cursor.ts";
 import type { RenderQueue } from "../render-queue.ts";
 import { trackLaunchHandoff } from "./handoff.ts";
 
-const cliPasteEnableSeen = new WeakSet<Terminal>();
+const postHandoffPasteEnableSeen = new WeakSet<Terminal>();
 
-/** Feed one PTY into the render queue. Install paste-mode observation after the last
- * shell write parses and before CLI output parses. The returned function unsubscribes
+/** Feed one PTY into the render queue. Install paste-mode observation after pre-marker
+ * output parses and before post-handoff output parses. The returned function unsubscribes
  * the PTY listener; xterm owns its parser handlers through terminal disposal. */
 export function subscribeLaunchOutput(
   xterm: Terminal,
@@ -25,15 +25,15 @@ export function subscribeLaunchOutput(
     if (data.length > 0) cursor.receivedPty();
     output.push(data, cursor.repaint.generation);
   };
-  const atMarker = (shellTail: string) => {
-    draw(shellTail);
+  const atMarker = (preMarkerOutput: string) => {
+    draw(preMarkerOutput);
     output.flush();
-    // A shell and a CLI can set the same mode in the same PTY read. Install the handler
-    // between their ordered renders, so a shell mode left on cannot attest the CLI's loop.
+    // A single PTY read can set the mode on both sides of the marker. Install the handler
+    // between their ordered renders so only a post-handoff enable counts.
     renders.afterPendingWrites(() => {
       const handler = xterm.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
         if (params.includes(2004)) {
-          cliPasteEnableSeen.add(xterm);
+          postHandoffPasteEnableSeen.add(xterm);
           handler.dispose();
         }
         return false;
@@ -43,10 +43,10 @@ export function subscribeLaunchOutput(
   return pty.onData((received) => draw(handoff.strip(received, atMarker)));
 }
 
-/** A native CLI enable was parsed after the shell, and the mode still holds (C-API-28). */
+/** A post-handoff PTY enable was parsed and the mode still holds (C-API-28). */
 export function inputLoopPasteEnabled(xterm: Terminal): boolean {
   return (
-    cliPasteEnableSeen.has(xterm) &&
+    postHandoffPasteEnableSeen.has(xterm) &&
     renderCursorOf(xterm)?.nativeEvidence.nativeAtCurrentSize === true &&
     xterm.modes.bracketedPasteMode
   );

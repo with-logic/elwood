@@ -17,13 +17,13 @@ export function createInputLoopWatch(rejudge: () => void) {
   let started = false;
   let stopped = false;
   let terminal: ElwoodTerminal | undefined;
-  const signalled = (current: ElwoodTerminal) => started || inputLoopPasteEnabled(current.xterm);
+  const signaled = (current: ElwoodTerminal) => started || inputLoopPasteEnabled(current.xterm);
   const observe = (current: ElwoodTerminal) => {
     if (stopped) return;
     terminal = current;
     clearTimeout(timer);
     quiet = undefined;
-    if (!signalled(current)) return;
+    if (!signaled(current)) return;
     timer = setTimeout(() => {
       quiet = current;
       runContained(rejudge);
@@ -37,7 +37,7 @@ export function createInputLoopWatch(rejudge: () => void) {
       if (terminal) observe(terminal);
     },
     accepts(frame: string) {
-      if (!(quiet && signalled(quiet))) return false;
+      if (!(quiet && signaled(quiet))) return false;
       return (
         paintedAfterLaunchHandoff(quiet.xterm) && settledInputLoopSnapshot(quiet)?.text === frame
       );

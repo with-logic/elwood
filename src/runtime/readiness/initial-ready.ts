@@ -1,5 +1,5 @@
 /**
- * Shared hook-backed readiness evidence checks and the initial-readiness backstop.
+ * One-shot initial readiness, deferred marks and the readiness backstop.
  * Implements PRD §5.3/§9.4, C-API-19, C-API-28, C-API-76, and the deadline of C-ATTN-11.
  *
  * A pre-input hook or a quiet input-loop signal marks either launch through this gate.
@@ -16,7 +16,7 @@ export type InitialReady = {
   readonly cancel: () => void;
   readonly replay: () => void;
   readonly armDeadline: () => void;
-  /** Fire readiness now (one-shot) — the pre-input readiness hook path. */
+  /** Request initial readiness once the active holds clear. */
   readonly mark: () => void;
   /**
    * Per rendered frame: re-attempt a hook/deadline mark the composite readiness hold
