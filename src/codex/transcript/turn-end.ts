@@ -22,7 +22,7 @@ export function isTurnEndPayload(payload: Readonly<Record<string, unknown>>): bo
 }
 
 /** Each accepted boundary must explicitly start or end a native turn. */
-const rolloutBoundaryPhase = {
+export const rolloutBoundaryPhase = {
   task_started: "start",
   task_complete: "end",
   turn_aborted: "end",

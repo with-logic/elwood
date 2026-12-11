@@ -2,7 +2,7 @@
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { matchesOnlyCodexTurnDialogs } from "../screen-table.ts";
-import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import { type CodexRolloutBoundary, rolloutBoundaryPhase } from "../transcript/turn-end.ts";
 import { CodexPromptSession } from "./prompt-session.ts";
 import { CodexRolloutOrder } from "./rollout-order.ts";
 import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
@@ -40,7 +40,7 @@ export abstract class CodexTurnSession extends CodexPromptSession {
     if (!this.everReady || this.closing.signal.aborted) return;
     if (this.order.hasRetired(turnId) || !this.order.observeBoundary({ type, turnId })) return;
     this.sawVerifiedBoundary = true;
-    if (type === "task_started") {
+    if (rolloutBoundaryPhase[type] === "start") {
       this.fallback.cancel();
       super.submitEvidence("rollout_turn_started", false, type);
       return;
@@ -82,18 +82,15 @@ export abstract class CodexTurnSession extends CodexPromptSession {
       return this.statusEngine.submit(kind, {
         holdReason: "a committed rollout boundary supersedes this frame",
       });
-    if (
-      renderedStart ||
-      kind === "caller_submitted" ||
-      kind === "blocking_prompt_shown" ||
-      (kind === "blocking_prompt_cleared" && workingVisible)
-    )
-      this.fallback.cancel();
+    const freshWork = renderedStart || kind === "caller_submitted";
+    const dialogBlocks =
+      kind === "blocking_prompt_shown" || (kind === "blocking_prompt_cleared" && workingVisible);
+    if (freshWork || dialogBlocks) this.fallback.cancel();
     const idleClearance = kind === "blocking_prompt_cleared" && !workingVisible;
     if (idleClearance && this.order.awaitingFreshWorking)
       return this.statusEngine.submit(kind, { holdReason: "awaiting the accepted Codex turn" });
     if (renderedEnd || kind === "hook_turn_ended" || idleClearance) {
-      if (this.order.rolloutStarted) return this.deferEnd(kind, cause);
+      if (this.order.activeTurnStartRecorded) return this.deferEnd(kind, cause);
       if (this.status !== "blocked" || idleClearance) this.retireTurn();
     }
     return super.submitEvidence(kind, workingVisible, cause);

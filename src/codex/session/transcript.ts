@@ -18,7 +18,7 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
-import { codexRolloutBoundary } from "../transcript/turn-end.ts";
+import { codexRolloutBoundary, rolloutBoundaryPhase } from "../transcript/turn-end.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 import type { CodexEventMap } from "./types.ts";
@@ -29,7 +29,6 @@ import {
   imageCopyRemovalFailedWarning,
 } from "./warnings.ts";
 
-/** A watcher plus the hook to flush any diagnostics buffered before the sink existed. */
 type WiredCodexTranscriptWatcher = {
   readonly watcher: CodexTranscriptWatcher;
   readonly seedResume: (
@@ -41,11 +40,9 @@ type WiredCodexTranscriptWatcher = {
   readonly duringDelivery: (work: () => void) => void;
   readonly deliverTurn: (work: () => void) => void;
   readonly flushPendingWarnings: () => void;
-  /** C-LIFE-10 guarantees terminal:exit even when final flushing fails. */
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
 
-/** Routes transcript diagnostics and buffers them until the session warning sink exists. */
 export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
@@ -87,7 +84,6 @@ export function createCodexTranscriptWatcher(
     );
   };
   const reportFailureRejection = () => reportListenerError("activity");
-  // Contain each channel separately so its listeners cannot suppress later delivery.
   function deliver<K extends "codex:transcript" | "activity">(channel: K, event: CodexEventMap[K]) {
     try {
       emitter.emit(channel, event);
@@ -115,12 +111,15 @@ export function createCodexTranscriptWatcher(
     turnObservation.deliver(() => confirmCodexRejection(session, item));
   }
   const usageLimits = new CodexUsageLimitObserver();
-  function publishRecord(event: CodexEventMap["codex:transcript"], live: boolean): void {
+  function publishRecord(
+    event: CodexEventMap["codex:transcript"],
+    authorizesSessionActions: boolean,
+  ): void {
     const projected = activity.activityFromCodexTranscript(event);
     const failure = codexTurnFailureActivity(event);
-    observation.setSessionActivityInput(projected, live);
-    if (failure) observation.setSessionActivityInput(failure, live);
-    const rejectedQuota = live ? usageLimits.observe(event.item) : undefined;
+    observation.setSessionActivityInput(projected, authorizesSessionActions);
+    if (failure) observation.setSessionActivityInput(failure, authorizesSessionActions);
+    const rejectedQuota = authorizesSessionActions ? usageLimits.observe(event.item) : undefined;
     const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
     deliver("codex:transcript", event);
     deliver("activity", projected);
@@ -135,12 +134,14 @@ export function createCodexTranscriptWatcher(
       duringDelivery(() => {
         const authorizesSessionActions = matchesNativeSession && !isReplay;
         const boundary = authorizesSessionActions ? codexRolloutBoundary(event.item) : undefined;
+        const startsTurn = boundary && rolloutBoundaryPhase[boundary.type] === "start";
         if (authorizesSessionActions)
-          observeLive(event.item, boundary?.type === "task_started" ? boundary.turnId : undefined);
-        if (boundary && boundary.type === "task_started")
+          observeLive(event.item, startsTurn ? boundary.turnId : undefined);
+        // Hold before listeners can enqueue on start, and deliver final activity before releasing on end.
+        if (startsTurn)
           turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
         publishRecord(event, authorizesSessionActions);
-        if (boundary && boundary.type !== "task_started")
+        if (boundary && !startsTurn)
           turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
       }),
     {

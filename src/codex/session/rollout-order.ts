@@ -1,11 +1,14 @@
 /** Reconcile immediately delivered submit hooks with the polled rollout order (PRD §7A.3). */
-import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import { type CodexRolloutBoundary, rolloutBoundaryPhase } from "../transcript/turn-end.ts";
+
+// Keep several dozen recent hook IDs for delayed delivery, with a fixed per-session scan cost.
+const maxRetiredTurns = 64;
 
 export class CodexRolloutOrder {
   activeTurnId: string | undefined;
   // Late hooks can trail multiple completed turns; retain only recent native IDs.
   private readonly retired: string[] = [];
-  rolloutStarted = false;
+  activeTurnStartRecorded = false;
   awaitingFreshWorking = false;
   private earlierTurnId: string | undefined;
   private generation = 0;
@@ -21,30 +24,30 @@ export class CodexRolloutOrder {
   }
 
   observeSubmit(turnId: string): void {
-    if (this.rolloutStarted) {
+    if (this.activeTurnStartRecorded) {
       this.earlierTurnId = this.activeTurnId;
       this.awaitingFreshWorking = true;
     }
     this.activeTurnId = turnId;
-    this.rolloutStarted = false;
+    this.activeTurnStartRecorded = false;
   }
 
   retire(): void {
     if (this.activeTurnId !== undefined) {
       this.retired.push(this.activeTurnId);
-      if (this.retired.length > 64) this.retired.shift();
+      if (this.retired.length > maxRetiredTurns) this.retired.shift();
     }
     this.activeTurnId = undefined;
     this.earlierTurnId = undefined;
     this.awaitingFreshWorking = false;
-    this.rolloutStarted = false;
+    this.activeTurnStartRecorded = false;
   }
 
   /** Update the relative hook/rollout position and report whether this boundary owns status. */
   observeBoundary({ turnId, type }: CodexRolloutBoundary): boolean {
-    const startsTurn = type === "task_started";
+    const startsTurn = rolloutBoundaryPhase[type] === "start";
     // The hook can identify B before this reader reaches A's start and end.
-    const waitingForHookTurn = this.activeTurnId !== undefined && !this.rolloutStarted;
+    const waitingForHookTurn = this.activeTurnId !== undefined && !this.activeTurnStartRecorded;
     if (waitingForHookTurn && this.activeTurnId !== turnId) {
       this.awaitingFreshWorking = true;
       if (startsTurn) this.earlierTurnId = turnId;
@@ -53,10 +56,10 @@ export class CodexRolloutOrder {
       return false;
     }
     if (startsTurn) {
-      if (this.rolloutStarted && this.activeTurnId === turnId) return false;
+      if (this.activeTurnStartRecorded && this.activeTurnId === turnId) return false;
       this.activeTurnId = turnId;
       this.earlierTurnId = undefined;
-      this.rolloutStarted = true;
+      this.activeTurnStartRecorded = true;
     } else if (turnId !== this.activeTurnId) return false;
     this.generation++;
     return true;
@@ -73,11 +76,11 @@ export class CodexRolloutOrder {
     if (this.earlierTurnId !== undefined) return true;
     const scannedBoundary = generation !== this.generation;
     // Even after the earlier end commits, its trailing idle frame can arrive late.
-    if (kind === "rendered_turn_started" && (!scannedBoundary || this.rolloutStarted))
+    if (kind === "rendered_turn_started" && (!scannedBoundary || this.activeTurnStartRecorded))
       this.awaitingFreshWorking = false;
     if (this.awaitingFreshWorking) return true;
     if (!scannedBoundary) return false;
     const replacedTurn = previousTurnId !== undefined && previousTurnId !== this.activeTurnId;
-    return !this.rolloutStarted || kind === "rendered_turn_started" || replacedTurn;
+    return !this.activeTurnStartRecorded || kind === "rendered_turn_started" || replacedTurn;
   }
 }
