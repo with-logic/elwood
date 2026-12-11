@@ -1,7 +1,10 @@
 /** Bracketed-paste provenance at the PTY launch boundary (PRD §5.3, C-API-28). */
 import { expect, test } from "vitest";
 import { createLaunchHandoff, registerLaunchHandoff } from "../../src/pty/launch-handoff.ts";
-import { inputLoopPasteEnabled } from "../../src/terminal/launch/input-loop.ts";
+import {
+  inputLoopPasteEnabled,
+  settledInputLoopSnapshot,
+} from "../../src/terminal/launch/input-loop.ts";
 import { RenderQueue } from "../../src/terminal/render-queue.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
@@ -97,4 +100,29 @@ test("C-API-28 a launch parser boundary runs after queued writes and before the 
   for (const parsed of parse) parsed();
   await Promise.all([shell, tail, cli]);
   expect(order).toEqual(["shell", "first", "second", "tail", "CLI"]);
+});
+
+test("C-API-28 a resize waits for fresh CLI paint and retains the CLI's paste mode", async () => {
+  const { marker, terminal, emit, enabled } = setup();
+  try {
+    emit(`${marker}${enable}CLI`);
+    await terminal.settled();
+    expect(settledInputLoopSnapshot(terminal)).toBeDefined();
+    terminal.resize({ cols: 60, rows: 4 });
+    emit(`${esc}[?25h`);
+    await terminal.settled();
+    expect(settledInputLoopSnapshot(terminal)).toBeUndefined();
+    emit("paint at the new size");
+    await terminal.settled();
+    expect(enabled()).toBe(true);
+    expect(settledInputLoopSnapshot(terminal)?.text).toContain("paint at the new size");
+    await terminal.writeOutput("host");
+    terminal.resize({ cols: 62, rows: 4 });
+    emit("later native paint");
+    await terminal.settled();
+    expect(enabled()).toBe(false);
+    expect(settledInputLoopSnapshot(terminal)).toBeUndefined();
+  } finally {
+    terminal.dispose();
+  }
 });

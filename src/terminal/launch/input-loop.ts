@@ -1,6 +1,8 @@
 /** Observe the CLI's bracketed-paste enable after its launch shell hands off (PRD §5.3, C-API-28). */
 import type { Terminal } from "@xterm/headless";
 import type { PtyProcess } from "../../pty/types.ts";
+import { settledLiveSnapshot } from "../cursor.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "../headless.ts";
 import type { PtyOutput } from "../pty-output.ts";
 import { type RenderCursor, renderCursorOf } from "../render-cursor.ts";
 import type { RenderQueue } from "../render-queue.ts";
@@ -42,7 +44,13 @@ export function subscribeLaunchOutput(
 export function inputLoopPasteEnabled(xterm: Terminal): boolean {
   return (
     pasteEnabledByCli.has(xterm) &&
-    renderCursorOf(xterm)?.nativeEvidence.intact === true &&
+    renderCursorOf(xterm)?.nativeEvidence.nativeAtCurrentSize === true &&
     xterm.modes.bracketedPasteMode
   );
+}
+
+/** A settled native frame, including a CLI repaint at the new size after a resize. */
+export function settledInputLoopSnapshot(terminal: ElwoodTerminal): TerminalSnapshot | undefined {
+  if (!renderCursorOf(terminal.xterm)?.nativeEvidence.nativeAtCurrentSize) return undefined;
+  return settledLiveSnapshot(terminal);
 }

@@ -7,6 +7,16 @@ export class NativeRenderEvidence {
   private readonly listeners = new Set<InvalidationListener>();
   private nextWriteFromPty = false;
   private valid = true;
+  private frame: "native" | "reflowed" | "invalid" = "native";
+
+  /** A startup frame can be judged again after the CLI repaints a resize (C-API-28). */
+  get nativeAtCurrentSize(): boolean {
+    return this.frame === "native";
+  }
+
+  paintedAtCurrentSize(): void {
+    if (this.frame === "reflowed") this.frame = "native";
+  }
 
   get intact(): boolean {
     return this.valid;
@@ -20,7 +30,8 @@ export class NativeRenderEvidence {
     };
   }
 
-  invalidate(): void {
+  invalidate(reason?: "resize"): void {
+    if (this.frame !== "invalid") this.frame = reason === "resize" ? "reflowed" : "invalid";
     if (!this.valid) return;
     this.valid = false;
     for (const listener of this.listeners) {
