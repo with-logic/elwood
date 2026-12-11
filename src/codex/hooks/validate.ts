@@ -15,8 +15,12 @@ import type { CodexHookEvent } from "./index.ts";
 export { isCodexHookResult } from "./validate-result.ts";
 
 export function normalizeCodexHookEvent(event: CodexHookEvent): CodexHookEvent {
-  if (!("tool_name" in event) || isPublicToolName(event.tool_name)) return event;
-  return { ...event, tool_name: `unknown:${event.tool_name}` } as CodexHookEvent;
+  // A faulty optional path does not invalidate an otherwise usable permission hook.
+  const normalized = optionalNullableString(event.transcript_path)
+    ? event
+    : { ...event, transcript_path: null };
+  if (!("tool_name" in normalized) || isPublicToolName(normalized.tool_name)) return normalized;
+  return { ...normalized, tool_name: `unknown:${normalized.tool_name}` } as CodexHookEvent;
 }
 
 export function isCodexHookEvent(value: unknown): value is CodexHookEvent {

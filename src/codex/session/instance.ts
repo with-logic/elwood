@@ -23,6 +23,7 @@ import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
 import { createCodexRecoveryComposer } from "../screen/staged-input.ts";
 import type { CodexTranscriptWatcher } from "../transcript/index.ts";
+import type { CodexApprovals } from "./approval.ts";
 import type { CodexHookBridge } from "./bridge.ts";
 import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
@@ -37,6 +38,7 @@ import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
 const cliExitWaitMs = 5_000;
 export class CodexSessionImpl extends CodexPromptSession implements CodexSessionApi {
+  approvals?: CodexApprovals;
   protected override promptNormalizer() {
     return normalizeCodexPastedPayload;
   }
@@ -53,8 +55,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   private readonly cliExit = new PtyExitLatch(this.pty);
   private readonly modelConfig: CodexModelConfig;
   private liveNativeSessionId?: string;
-  private readonly rootNativeSessionId = () =>
-    this.liveNativeSessionId ?? this.record.codex.resumeId;
+  readonly rootNativeSessionId = () => this.liveNativeSessionId ?? this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
   constructor(

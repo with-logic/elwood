@@ -1,0 +1,57 @@
+/** Replay the recorded Codex approval hooks on a fake PTY (C-ATTN-01/02). */
+import { vi } from "vitest";
+import type { CodexHookHandlers } from "../../src/codex/hooks/index.ts";
+import { startCodex } from "../../src/index.ts";
+import { approvalRequest, beforeApproval } from "../helpers/codex-approval-survey.ts";
+import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
+
+export async function permissionHookReplay(
+  handler?: CodexHookHandlers["PermissionRequest"],
+  pathFields: Record<string, unknown> = {},
+) {
+  installFakes();
+  const cwd = tempDir();
+  const session = await startCodex({
+    cwd,
+    ...(handler && { hooks: { PermissionRequest: handler } }),
+  });
+  const pty = ptys.at(-1)!;
+  vi.useFakeTimers();
+  const { transcript_path: _path, ...request } = approvalRequest;
+  function dispatch(detail: Record<string, unknown>) {
+    const { transcript_path: _recordedPath, ...hook } = detail;
+    return pty.dispatchHook(session.elwoodSessionId, { ...hook, ...pathFields, cwd });
+  }
+  try {
+    for (const { name, detail } of beforeApproval) {
+      if (name === "UserPromptSubmit") {
+        showComposer(pty);
+        await vi.advanceTimersByTimeAsync(10);
+        await session.terminal.settled();
+        const send = session.sendPrompt(String(detail["prompt"]));
+        await vi.advanceTimersByTimeAsync(500);
+        await send;
+        pty.emitData("\u001b[2J\u001b[H• Working (3s • esc to interrupt)\r\n› ");
+        await vi.advanceTimersByTimeAsync(10);
+        await session.terminal.settled();
+      }
+      if ((await dispatch(detail)).exitCode !== 0) throw new Error(`Captured ${name} hook failed`);
+    }
+    return {
+      session,
+      pty,
+      dispatch,
+      request,
+      stop: {
+        hook_event_name: "Stop",
+        session_id: request["session_id"],
+        turn_id: request["turn_id"],
+        stop_hook_active: false,
+      },
+    };
+  } catch (error) {
+    vi.useRealTimers();
+    await session.teardown();
+    throw error;
+  }
+}

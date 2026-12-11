@@ -1,0 +1,81 @@
+/** Hook-only permission evidence belongs to its native turn and invocation (C-ATTN-02). */
+import { expect, test, vi } from "vitest";
+import type { CodexHookEvent } from "../../src/codex/hooks/index.ts";
+import { CodexApprovals } from "../../src/codex/session/approval.ts";
+
+const base = { cwd: "/project", session_id: "native", turn_id: "turn" };
+const submit = { ...base, hook_event_name: "UserPromptSubmit", prompt: "inspect" } as const;
+const bash = { ...base, tool_name: "Bash", tool_input: { command: "pwd" } } as const;
+const pre = { ...bash, hook_event_name: "PreToolUse" } as const;
+const request = { ...bash, hook_event_name: "PermissionRequest" } as const;
+const post = { ...bash, hook_event_name: "PostToolUse", tool_response: {} } as const;
+const stop = { ...base, hook_event_name: "Stop", stop_hook_active: false } as const;
+
+function assertableHooks() {
+  const settle = vi.fn<(requiresHuman: boolean) => void>();
+  const attention = {
+    holdsInput: false,
+    begin: vi.fn(() => settle),
+    complete: vi.fn(),
+    end: vi.fn(),
+  };
+  const tracker = new CodexApprovals(attention, () => "native");
+  return { hook: tracker.hook.bind(tracker), settle, attention };
+}
+
+test("C-ATTN-02 stale Stops cannot retire a newer submit with the same ID", () => {
+  const h = assertableHooks();
+  expect(h.hook(stop)?.(undefined)).toBe(true);
+  h.hook(submit);
+  const ending = h.hook(stop)!;
+  h.hook(submit);
+  expect(ending(undefined)).toBe(false);
+  expect(h.hook(stop)?.(undefined)).toBe(true);
+  expect(h.attention.end).toHaveBeenCalledTimes(2);
+});
+
+test("C-ATTN-01 question, foreign and unowned requests never raise permission attention", () => {
+  const h = assertableHooks();
+  expect(h.hook(request)).toBeUndefined();
+  h.hook(submit);
+  expect(h.hook({ ...request, session_id: "foreign" })).toBeUndefined();
+  expect(h.hook({ ...request, tool_name: "unknown:request_user_input_async" })).toBeUndefined();
+  expect(h.hook({ ...request, turn_id: "" })).toBeUndefined();
+  expect(h.hook({ ...request, turn_id: "other" })).toBeUndefined();
+  expect(h.hook({ ...request, agent_id: "child" } as CodexHookEvent)).toBeUndefined();
+  expect(h.attention.begin).not.toHaveBeenCalled();
+});
+
+test("C-ATTN-02 duplicate invocation IDs cannot clear newer permissions", () => {
+  const h = assertableHooks();
+  h.hook(submit);
+  const tool_use_id = "reuse";
+  h.hook({ ...pre, tool_use_id });
+  h.hook({ ...request, tool_use_id })!(undefined);
+  h.hook({ ...post, tool_use_id });
+  expect(h.attention.complete).toHaveBeenLastCalledWith(
+    JSON.stringify(["Bash", tool_use_id]),
+    "hook",
+    expect.any(Number),
+  );
+  h.hook({ ...pre, tool_use_id });
+  h.hook({ ...request, tool_use_id })!(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+  h.hook({ ...post, tool_use_id });
+  expect(h.attention.complete).toHaveBeenLastCalledWith(undefined, "hook", expect.any(Number));
+  expect(h.hook(stop)?.(undefined)).toBe(true);
+});
+
+test("C-ATTN-02 untracked and reused IDs fall back to owning turn clearance", () => {
+  const h = assertableHooks();
+  h.hook(submit);
+  h.hook(request)!(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+  for (let n = 0; n < 256; n++) h.hook({ ...pre, tool_use_id: String(n) });
+  h.hook({ ...request, tool_use_id: "after-limit" })!(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+  h.hook(request, "0")!(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(JSON.stringify(["Bash", "0"]));
+  h.hook(request, "0")!(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+});
