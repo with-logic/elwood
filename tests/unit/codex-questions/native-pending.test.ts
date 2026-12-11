@@ -3,11 +3,14 @@ import { expect, test } from "vitest";
 import { questionView } from "../../../src/codex/questions/frame.ts";
 import {
   blankOrPendingMessages,
-  nativePendingPrompts,
+  nativePendingPanel,
   nativeQuestionFragment,
 } from "../../../src/codex/questions/native-pending.ts";
 import { frame } from "./helpers.ts";
 import { nativeFrame } from "./native-frame.ts";
+
+const nativePendingPrompts = (input: ReturnType<typeof frame>) =>
+  nativePendingPanel(input, false).prompts;
 
 test("a pending submission survives before the editor finishes painting", () => {
   const working = "• Working (3s • esc to interrupt)";

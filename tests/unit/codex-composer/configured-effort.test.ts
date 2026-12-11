@@ -35,6 +35,33 @@ test.each([
   expect(codexReadinessEvidence(frame, cols, "low")).toBe(false);
 });
 
+test.each([
+  [
+    "an uppercase service tier",
+    "codex-0.170.0/xhigh-fast-composer",
+    "xhigh fast",
+    "xhigh FAST",
+    "xhigh",
+  ],
+  [
+    "a re-spaced Plan suffix",
+    "codex-0.163.0/questions/blocking-completed",
+    "Plan mode (⇧tab to cycle)",
+    "PLAN   MODE (⇧TAB  TO   CYCLE)",
+    "medium",
+  ],
+])("C-API-28 Codex classifies %s and recognizes readiness", (_, capture, original, display, effort) => {
+  const text = capturedFrame(capture).replace(original, display);
+  const rows = text.split("\n");
+  const composer = rows.findLastIndex((row) => row.startsWith("› Ask Codex"));
+  expect(text).toContain(display);
+  expect(classifyCodexFooter(rows.slice(composer + 1), cols)).toEqual({
+    hasStatus: true,
+    effortLabel: effort,
+  });
+  expect(codexReadinessEvidence(text, cols, "low")).toBe(true);
+});
+
 test.each(
   codexPlanModeFooters172.map(({ cols, rows }) => ({ cols, frame: rows.join("\n") })),
 )("C-API-28 a captured Plan-mode footer at $cols columns shows an applied effort", ({

@@ -1,6 +1,7 @@
 /** Read live queue submission evidence without retaining answer text (PRD §4, §5.10). */
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import { normalizedScreenText } from "../../core/screen-text.ts";
+import { codexComposerRow, composerRowStart } from "../screen/clearance.ts";
 import { codexWorkingScreen } from "../screen/working.ts";
 import { questionHeader, queuedPanelHeader } from "./chrome.ts";
 
@@ -37,17 +38,41 @@ function inPendingBody(row: string): boolean {
   return blank(row) || pendingMessageRow.test(row);
 }
 
-/** Only Codex's contiguous pending block directly beneath the latest working row owns titles. */
-export function nativePendingPrompts(frame: QuestionFrame): readonly string[] {
-  const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
-  if (working < 0) return [];
-  const prompts: string[] = [];
-  for (const row of pendingBody(frame.lines.slice(working + 1)) ?? []) {
-    if (!inPendingBody(row)) break;
-    if (row.startsWith(pendingPromptPrefix))
-      prompts.push(row.slice(pendingPromptPrefix.length).trimEnd());
+/** A bounded panel can establish that occurrences disappeared as well as that new ones appeared. */
+export type PendingPanel = { readonly prompts: readonly string[]; readonly complete: boolean };
+
+function panelEndsAt(rows: readonly string[], cols: number, queued: boolean): boolean {
+  if (queued && rows[0]?.trimEnd() === queuedPanelHeader) {
+    // Both the editor and badge readers verify the last queued header in the frame.
+    return rows.findLastIndex((row) => row.trim() === queuedPanelHeader) === 0;
   }
-  return prompts;
+  return composerRowStart.test(rows[0] ?? "") && codexComposerRow(rows, false, cols) === 0;
+}
+
+/** Read only the contiguous pending block directly beneath the latest working row. */
+export function nativePendingPanel(frame: QuestionFrame, queued: boolean): PendingPanel {
+  const prompts: string[] = [];
+  const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
+  if (working < 0) return { prompts, complete: false };
+  const rows = frame.lines.slice(working + 1);
+  const body = pendingBody(rows);
+  if (!body) {
+    const next = rows.findIndex((row) => !blank(row));
+    return { prompts, complete: next >= 0 && panelEndsAt(rows.slice(next), frame.cols, queued) };
+  }
+  let index = 0;
+  let completeItems = true;
+  for (; index < body.length; index++) {
+    const row = body[index]!;
+    if (!inPendingBody(row)) break;
+    if (row.startsWith("  ↳ ")) {
+      const title =
+        row.startsWith(pendingPromptPrefix) && row.slice(pendingPromptPrefix.length).trimEnd();
+      if (title) prompts.push(title);
+      else completeItems = false;
+    }
+  }
+  return { prompts, complete: completeItems && panelEndsAt(body.slice(index), frame.cols, queued) };
 }
 
 /** Ignore contiguous indented assistant quotations; a blank or unindented row ends that history. */

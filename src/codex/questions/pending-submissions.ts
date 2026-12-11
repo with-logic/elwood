@@ -1,9 +1,28 @@
 /** Consume each visible native pending occurrence once, without answer text (PRD §4). */
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
-import { codexWorkingScreen } from "../screen/working.ts";
 import type { Candidate, CodexQuestionCandidates } from "./candidates.ts";
 import { matchesQuestion, type QuestionView } from "./frame.ts";
-import { nativePendingPrompts } from "./native-pending.ts";
+import { nativePendingPanel, type PendingPanel } from "./native-pending.ts";
+
+/** Counts before the native boundary is painted are lower bounds; keep the last snapshot if
+ * a known item vanished or its title is still painting. The map stays bounded by one frame. */
+function occurrenceCounts(
+  panel: PendingPanel,
+  previous: ReadonlyMap<string, number>,
+): Map<string, number> | undefined {
+  const counts = new Map<string, number>();
+  for (const prompt of panel.prompts) counts.set(prompt, (counts.get(prompt) ?? 0) + 1);
+  for (const [prompt, count] of previous) {
+    if ((counts.get(prompt) ?? 0) >= count) continue;
+    if (
+      !panel.complete ||
+      panel.prompts.some((title) => title !== prompt && prompt.startsWith(title))
+    ) {
+      return undefined;
+    }
+  }
+  return counts;
+}
 
 export class PendingSubmissions {
   private previous = new Map<string, number>();
@@ -16,12 +35,11 @@ export class PendingSubmissions {
     frame: QuestionFrame,
     view: QuestionView | undefined,
     state: CodexQuestionCandidates,
+    queuedPanelVisible: boolean,
   ): void {
-    // A clipped working marker cannot establish that old pending rows disappeared.
-    if (!frame.lines.some((line) => codexWorkingScreen.test(line))) return;
-    const counts = new Map<string, number>();
-    for (const prompt of nativePendingPrompts(frame))
-      counts.set(prompt, (counts.get(prompt) ?? 0) + 1);
+    const panel = nativePendingPanel(frame, queuedPanelVisible);
+    const counts = occurrenceCounts(panel, this.previous);
+    if (!counts) return;
     for (const [prompt, count] of counts) {
       const added = count - (this.previous.get(prompt) ?? 0);
       if (added <= 0) continue;

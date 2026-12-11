@@ -57,7 +57,25 @@ test("duplicate prompts preserve the remaining native answer route", async () =>
   );
 });
 
-test("an old pending echo cannot consume a new question with that title", () => {
+const working = "• Working (2s • esc to interrupt)";
+const heading = "• Messages to be submitted after next tool call";
+const nativeHeader = `${heading} (press esc to interrupt and send immediately)`;
+const badge = captured("async-badge.txt").text;
+const queuedHeader = "• Queued follow-up inputs";
+const badgePanel = badge.slice(badge.lastIndexOf(queuedHeader));
+test.each([
+  ["a partial header", `${working}\n\n${heading} (press esc`, false],
+  ["a missing working marker", badgePanel, false],
+  ["a partly painted item", `${working}\n\n${nativeHeader}\n  ↳ > \n${badgePanel}`, false],
+  [
+    "a partly painted title",
+    `${working}\n\n${nativeHeader}\n  ↳ > ELWOOD_ASYNC\n${badgePanel}`,
+    false,
+  ],
+  ["a working row alone", working, false],
+  ["a complete queued badge with no pending block", badge, true],
+  ["a complete composer with no pending block", captured("async-completed.txt").text, true],
+] as const)("a duplicate pending title after %s counts as new only after confirmed disappearance", (_, redraw, disappeared) => {
   const h = harness();
   h.observe(records("async-records.json")[1]);
   h.adapter.render(captured("async-badge.txt"));
@@ -72,20 +90,21 @@ test("an old pending echo cannot consume a new question with that title", () => 
   });
   h.adapter.render(current);
   h.observe(records("async-records.json")[3]);
+  h.adapter.render(frame(redraw));
   h.observe(call("new", "ELWOOD_ASYNC_COLOR: Which color?", ["Amber", "Blue"]));
-  const badge = captured("async-badge.txt").text;
-  const header = "• Queued follow-up inputs";
   h.adapter.render(
-    frame(
-      current.text.slice(0, current.text.lastIndexOf(header)) +
-        badge.slice(badge.lastIndexOf(header)),
-    ),
+    frame(current.text.slice(0, current.text.lastIndexOf(queuedHeader)) + badgePanel),
   );
   const replacement = h.registry.find(queuedKey("new", 0));
   expect(h.registry.find(oldKey!)).toBeUndefined();
   expect(h.registry.get(color!.id)).toBeUndefined();
-  expect(replacement?.questions[0]?.prompt).toBe("ELWOOD_ASYNC_COLOR: Which color?");
-  expect(h.registry.list()).toEqual([note, replacement]);
+  if (disappeared) {
+    expect(replacement).toBeUndefined();
+    expect(h.registry.list()).toEqual([note]);
+  } else {
+    expect(replacement?.questions[0]?.prompt).toBe("ELWOOD_ASYNC_COLOR: Which color?");
+    expect(h.registry.list()).toEqual([note, replacement]);
+  }
 });
 
 test("pending unpublished units are excluded from later count publication", () => {
