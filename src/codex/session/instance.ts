@@ -174,11 +174,11 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   }
   readonly acceptsRolloutSession = (nativeSessionId: string) =>
     !this.rootNativeSessionId() || this.rootNativeSessionId() === nativeSessionId;
-  observeTranscript({ session_id, hook_event_name, transcript_path }: CodexHookEvent): void {
-    if (!(transcript_path && this.acceptsRolloutSession(session_id))) return;
-    const expectedNativeSessionId =
-      this.rootNativeSessionId() ?? (hook_event_name === "SessionStart" ? session_id : undefined);
-    this.transcriptWatcher?.observe(transcript_path, expectedNativeSessionId);
+  observeTranscript(event: CodexHookEvent, malformedPath: boolean): void {
+    const path = (malformedPath ? "" : event.transcript_path) ?? "";
+    if (!((malformedPath || path) && this.acceptsRolloutSession(event.session_id))) return;
+    const fallback = event.hook_event_name === "SessionStart" ? event.session_id : undefined;
+    this.transcriptWatcher?.observe(path, this.rootNativeSessionId() ?? fallback);
   }
   override stop(): Promise<void> {
     this.closing.abort();

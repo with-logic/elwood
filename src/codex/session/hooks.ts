@@ -64,10 +64,14 @@ export async function dispatchHook(
   session?: CodexSessionImpl,
   bashPermissionCalls?: BashPermissionCalls,
 ) {
-  const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
-  const permissionToolUseId = bashPermissionCalls?.observe(event);
+  const raw = input as CodexHookEvent;
+  const event = freezeHookEvent(normalizeCodexHookEvent(raw));
+  const permission = {
+    toolUseId: bashPermissionCalls?.observe(event),
+    malformedPath: raw.transcript_path !== event.transcript_path,
+  };
   return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
-    observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
+    observeAndRequest(event, emitter, options, record, session, permission),
   );
 }
 
@@ -76,8 +80,8 @@ async function observeAndRequest(
   emitter: TypedEmitter<CodexEventMap>,
   options: StartCodexOptions,
   record: SessionRecord,
-  session?: CodexSessionImpl,
-  permissionToolUseId?: string,
+  session: CodexSessionImpl | undefined,
+  permission: { toolUseId: string | undefined; malformedPath: boolean },
 ) {
   const submissionGenerationUnchanged =
     event.hook_event_name === "Stop"
@@ -92,13 +96,12 @@ async function observeAndRequest(
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
   observation.run("lifecycle", () => {
-    settle = session?.approvals?.hook(event, permissionToolUseId);
+    settle = session?.approvals?.hook(event, permission.toolUseId);
   });
-  observation.run("transcript", () => session?.observeTranscript(event));
+  observation.run("transcript", () => session?.observeTranscript(event, permission.malformedPath));
   if (event.hook_event_name === "SessionStart") {
     session?.captureSessionStartMetadata(event, observation);
-    // SessionStart releases the first queued message after any startup hold (C-API-28).
-    // The readiness boundary retains C-API-42's synchronous fallback and catches rejections.
+    // The startup hold still applies to SessionStart (C-API-28).
     session?.markInitialReadyFromHook(observation);
   }
   if (session && event.hook_event_name === "UserPromptSubmit") {
@@ -117,7 +120,7 @@ async function observeAndRequest(
     const projected =
       event.hook_event_name === "UserPromptSubmit" && prompt
         ? codexApiUserActivity(record.elwoodSessionId, event, prompt)
-        : activity.activityFromCodexHook(record.elwoodSessionId, event, permissionToolUseId);
+        : activity.activityFromCodexHook(record.elwoodSessionId, event, permission.toolUseId);
     emitter.emit("activity", projected);
   });
   const outcome = await requestCodexHook(

@@ -7,11 +7,18 @@ import { isNativeQuestionTool } from "../questions/records.ts";
 import { codexApprovalRuleId } from "../screen-table.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 
+// The native bridge permits arbitrary strings. Bound each identity before storing it.
+const maxInvocationFieldCodeUnits = 256;
+
 // A completion cannot discharge a different tool with the same opaque native ID.
 function invocationKey(toolName: string, toolUseId: unknown): string | undefined {
-  return typeof toolUseId === "string" && toolUseId
-    ? JSON.stringify([toolName, toolUseId])
-    : undefined;
+  if (typeof toolUseId !== "string" || !toolUseId) return;
+  if (
+    toolUseId.length > maxInvocationFieldCodeUnits ||
+    toolName.length > maxInvocationFieldCodeUnits
+  )
+    return;
+  return JSON.stringify([toolName, toolUseId]);
 }
 
 type Turn = {
@@ -89,7 +96,8 @@ export class CodexApprovals {
       this.attention.complete(observeInvocation(turn, key, "complete"), "hook", Date.now());
     if (event.hook_event_name !== "PermissionRequest") return;
     turn.finalizerRevision++;
-    const settle = this.attention.begin(observeInvocation(turn, key, "request"));
+    // This hold starts before execution. A fresh interrupt may retire it during arbitration.
+    const settle = this.attention.begin(observeInvocation(turn, key, "request"), { preTool: true });
     return (result): undefined => {
       const requiresHumanDecision = !(result && "behavior" in result);
       settle(requiresHumanDecision);

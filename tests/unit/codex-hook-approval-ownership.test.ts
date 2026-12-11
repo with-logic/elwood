@@ -42,6 +42,7 @@ test("C-ATTN-01 question, foreign and unowned requests never raise permission at
   expect(h.hook({ ...request, tool_name: "unknown:request_user_input_async" })).toBeUndefined();
   expect(h.hook({ ...request, turn_id: "" })).toBeUndefined();
   expect(h.hook({ ...request, turn_id: "other" })).toBeUndefined();
+  // The raw bridge can carry a subagent marker on a tool event.
   expect(h.hook({ ...request, agent_id: "child" } as CodexHookEvent)).toBeUndefined();
   expect(h.attention.begin).not.toHaveBeenCalled();
 });
@@ -60,7 +61,7 @@ test("C-ATTN-02 duplicate invocation IDs cannot clear newer permissions", () => 
   );
   h.hook({ ...pre, tool_use_id });
   h.hook({ ...request, tool_use_id })!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
   h.hook({ ...post, tool_use_id });
   expect(h.attention.complete).toHaveBeenLastCalledWith(undefined, "hook", expect.any(Number));
   expect(h.hook(stop)?.(undefined)).toBe(true);
@@ -69,13 +70,22 @@ test("C-ATTN-02 duplicate invocation IDs cannot clear newer permissions", () => 
 test("C-ATTN-02 untracked and reused IDs fall back to owning turn clearance", () => {
   const h = assertableHooks();
   h.hook(submit);
-  h.hook(request)!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+  for (const untrackable of [
+    request,
+    { ...request, tool_use_id: "" },
+    { ...request, tool_use_id: "x".repeat(257) },
+    { ...request, tool_name: `mcp__${"x".repeat(257)}`, tool_use_id: "short" } as const,
+  ]) {
+    h.hook(untrackable)!(undefined);
+    expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
+  }
   for (let n = 0; n < 256; n++) h.hook({ ...pre, tool_use_id: String(n) });
   h.hook({ ...request, tool_use_id: "after-limit" })!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
   h.hook(request, "0")!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(JSON.stringify(["Bash", "0"]));
+  expect(h.attention.begin).toHaveBeenLastCalledWith(JSON.stringify(["Bash", "0"]), {
+    preTool: true,
+  });
   h.hook(request, "0")!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
 });

@@ -1,13 +1,15 @@
 /** Replay the recorded Codex approval hooks on a fake PTY (C-ATTN-01/02). */
 import { vi } from "vitest";
 import type { CodexHookHandlers } from "../../src/codex/hooks/index.ts";
+import type { CodexSessionApi } from "../../src/codex/session/types.ts";
 import { startCodex } from "../../src/index.ts";
 import { approvalRequest, beforeApproval } from "../helpers/codex-approval-survey.ts";
 import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
 
 export async function permissionHookReplay(
   handler?: CodexHookHandlers["PermissionRequest"],
-  pathFields: Record<string, unknown> = {},
+  pathFields: Readonly<{ transcript_path?: unknown }> = {},
+  beforeHooks?: (session: CodexSessionApi) => void,
 ) {
   installFakes();
   const cwd = tempDir();
@@ -23,6 +25,7 @@ export async function permissionHookReplay(
     return pty.dispatchHook(session.elwoodSessionId, { ...hook, ...pathFields, cwd });
   }
   try {
+    beforeHooks?.(session);
     for (const { name, detail } of beforeApproval) {
       if (name === "UserPromptSubmit") {
         showComposer(pty);
