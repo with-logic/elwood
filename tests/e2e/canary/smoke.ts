@@ -18,9 +18,14 @@ const send = "step/send prompt";
 const ready = "status/ready";
 const pressEscape = "step/press Escape";
 
-function completedTurn(entries: readonly SurveyEntry[]): void {
+function completedTurn(agent: CanaryCase["agent"], entries: readonly SurveyEntry[]): void {
   requireSequence(entries, ready, send, "status/running", "hook/Stop", ready);
   requireSequence(entries, send, "hook/UserPromptSubmit", "activity/assistant_message");
+  if (agent === "codex") {
+    requireSequence(entries, send, "log/event_msg/task_started", "log/event_msg/task_complete");
+  } else {
+    requireSequence(entries, send, "log/assistant");
+  }
 }
 
 /**
@@ -31,13 +36,13 @@ function completedTurn(entries: readonly SurveyEntry[]): void {
 export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[]): void {
   switch (item.scenario) {
     case "plain-turn":
-      completedTurn(entries);
+      completedTurn(item.agent, entries);
       break;
     case "resume": {
       const resumed = entries.findIndex((e) => e.source === "step" && e.name === "resume");
       if (resumed < 0) throw new Error("Missing canary resume");
-      completedTurn(entries.slice(0, resumed));
-      completedTurn(entries.slice(resumed + 1));
+      completedTurn(item.agent, entries.slice(0, resumed));
+      completedTurn(item.agent, entries.slice(resumed + 1));
       break;
     }
     case "esc-interrupt":
@@ -55,10 +60,18 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
       requireSequence(entries, send, "hook/PermissionRequest", pressEscape);
       requireSequence(entries, send, "status/blocked", pressEscape, ready);
       break;
-    case "startup-trust":
+    case "startup-trust": {
       requireSequence(entries, "dialog/raised", "step/answer trust", "dialog/closed");
       requireSequence(entries, "status/blocked", "step/answer trust", ready);
+      const after = entries.find((e) => e.source === "step" && e.name === "trust state after");
+      const trusted =
+        isRecord(after?.detail) &&
+        (item.agent === "claude"
+          ? after.detail["trustAccepted"] === true
+          : after.detail["trustLevel"] === "trusted");
+      if (!trusted) throw new Error("The CLI did not persist the accepted workspace trust");
       break;
+    }
     case "model-and-effort": {
       const result = entries.find((e) => e.source === "step" && e.name === "models used");
       if (!isRecord(result?.detail) || result.detail["count"] !== 2) {

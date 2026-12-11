@@ -37,6 +37,10 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
 
   test.each([
     ["codex/plain-turn", "hook/Stop"],
+    ["codex/plain-turn", "log/event_msg/task_started"],
+    ["codex/plain-turn", "log/event_msg/task_complete"],
+    ["claude/plain-turn/off", "log/assistant"],
+    ["codex/startup-trust", "step/trust state after"],
     ["claude/plain-turn/on", "activity/assistant_message"],
     ["codex/interrupted-question", "question/closed"],
     ["claude/permission/on", "status/blocked"],
