@@ -3,8 +3,6 @@ import { runContained } from "../../core/contained.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
-import { normalizeCodexPastedPayload } from "../input-text.ts";
-import { codexModelOptions } from "../models/options.ts";
 import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
 
 // Codex returns from the Stop hook before it writes task_complete. Allow three reader ticks.
@@ -20,14 +18,6 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private boundaryGeneration = 0;
   private callerPending = false;
   private fallback: ReturnType<typeof setTimeout> | undefined;
-
-  protected override promptNormalizer() {
-    return normalizeCodexPastedPayload;
-  }
-
-  override async listModels(options?: { readonly timeoutMs?: number }) {
-    return codexModelOptions(await super.listModels(options));
-  }
 
   private cancelFallback(): void {
     clearTimeout(this.fallback);

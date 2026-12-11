@@ -18,7 +18,9 @@ import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import { type CodexModelConfig, enrichCodexModels } from "../config/default-model.ts";
 import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
 import { attachCodexImages } from "../images/attach.ts";
+import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelPicker } from "../model-picker.ts";
+import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
 import { liveCodexClearance } from "../screen/live-clearance.ts";
 import { createCodexRecoveryComposer } from "../screen/staged-input.ts";
@@ -38,6 +40,12 @@ import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi 
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
 export class CodexSessionImpl extends CodexTurnSession implements CodexSessionApi {
+  protected override promptNormalizer() {
+    return normalizeCodexPastedPayload;
+  }
+  override async listModels(options?: { readonly timeoutMs?: number }) {
+    return codexModelOptions(await super.listModels(options));
+  }
   protected readonly picker: ModelPickerSpec = {
     ...codexModelPicker,
     isClear: liveCodexClearance(() => this.terminal),
