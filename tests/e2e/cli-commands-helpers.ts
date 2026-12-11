@@ -1,4 +1,4 @@
-/** Run compiled CLI auto-mode and rejected-turn cases (PRD §12A.2, C-CLI-05/28). */
+/** Run compiled CLI rejected-turn cases (PRD §12A.2, C-CLI-28 and C-E2E-20/21). */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { e2eTimeoutMs } from "./helpers.ts";

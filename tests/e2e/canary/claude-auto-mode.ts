@@ -13,10 +13,9 @@ import { parseGlobalConfig } from "../claude-global-config.ts";
 import { outputMatcher } from "../output-hold.ts";
 import { finishClaudeResume } from "../survey/claude-scenarios.ts";
 import type { ClaudeScenario } from "../survey/claude-survey.ts";
+import { rememberMarker } from "../survey/marker-reply.ts";
 import { sendPrompt } from "../survey/steps.ts";
 import { waitFor } from "../wait-for.ts";
-
-const draft = "First line.\nSecond line.\nThird line.\nReply with exactly OK. Do not use tools.";
 
 /** Seed the worker's private Claude configuration and return a resume scenario that checks
  * the native offer, staged draft and dismissal timestamp on both sides of resume. */
@@ -51,6 +50,8 @@ export function withAutoModeResume(
     ...scenario,
     start: { ...scenario.start, permissionMode: "auto", name: "Auto Mode resume" },
     async run(context) {
+      const { marker, prompt } = rememberMarker();
+      const draft = `First line.\nSecond line.\nThird line.\n${prompt} Do not use tools.`;
       const { session } = context;
       const screen = () => session.terminal.snapshot().text;
       const staged = claudeStagedComposerClearance(() => session.terminal);
@@ -109,24 +110,27 @@ export function withAutoModeResume(
         await session.sendKeys("\r");
         await waitFor(() => draftSubmittedOnce() && stops >= 2, "staged draft turn", 40_000);
         mark("survey");
-        await finishClaudeResume({
-          ...context,
-          // The second turn must use the session that resume() installs.
-          get session() {
-            return context.session;
+        await finishClaudeResume(
+          {
+            ...context,
+            // The second turn must use the session that resume() installs.
+            get session() {
+              return context.session;
+            },
+            async resume() {
+              const resumed = await context.resume();
+              offResume = resumed.on("activity", (event) => {
+                if (
+                  (event.kind === "attention" && event.label === claudeAutoModeOfferRuleId) ||
+                  (event.kind === "startup_prompt" && event.label === "auto_mode_setup")
+                )
+                  offersAfterResume++;
+              });
+              return resumed;
+            },
           },
-          async resume() {
-            const resumed = await context.resume();
-            offResume = resumed.on("activity", (event) => {
-              if (
-                (event.kind === "attention" && event.label === claudeAutoModeOfferRuleId) ||
-                (event.kind === "startup_prompt" && event.label === "auto_mode_setup")
-              )
-                offersAfterResume++;
-            });
-            return resumed;
-          },
-        });
+          marker,
+        );
         if (!draftSubmittedOnce())
           throw new CanaryCheckFailure("decision smoke: Claude staged draft turn not confirmed");
         mark("decision smoke: Claude Auto Mode snooze lost");

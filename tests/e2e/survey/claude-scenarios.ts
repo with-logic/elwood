@@ -1,8 +1,6 @@
 /**
  * The Claude scenarios of the signal survey (C-E2E-56, PRD §12). Each drives one kind of turn and
- * waits on the signal it is about with a soft bound (`waits.ts`). The AskUserQuestion scenario
- * answers the question by pressing Enter on its first option, without Elwood's question API, and
- * records whether the tool's result and the turn's end followed.
+ * waits for the relevant signals with the soft bounds in `waits.ts`.
  */
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
