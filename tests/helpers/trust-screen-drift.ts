@@ -11,6 +11,10 @@ export function changedCopy(frame: string, from: string, to: string): string {
   return frame.replace(from, to);
 }
 
+/**
+ * Hold queued input across a changed trust menu until a live composer returns.
+ * NoInfer keeps the warning label from widening the adapter inferred from the session.
+ */
 export async function verifyDrift<A extends ElwoodAgentKind>(
   h: {
     session: ElwoodAgentSession<A>;
