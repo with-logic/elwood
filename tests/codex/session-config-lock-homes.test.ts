@@ -35,7 +35,7 @@ async function startReportingHome(name: string, ptyIndex: number) {
   const report = codexHomeReportPath(ptys[ptyIndex]!.options.args);
   if (report === undefined) throw new Error(`launch ${ptyIndex} has no CODEX_HOME report step`);
   writeFileSync(report, `${home}\0${process.env["HOME"]}\0${cwd}\0`);
-  await becomeReadyFor(session.elwoodSessionId, cwd, ptyIndex);
+  await becomeReadyFor(session.elwoodSessionId, cwd, { ptyIndex });
   await until(() => session.status === "ready");
   return { session, configPath: join(home, "config.toml") };
 }

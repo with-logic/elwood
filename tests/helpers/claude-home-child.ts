@@ -57,7 +57,7 @@ const script = `
  * A child process that loads the module with `env` over a clean Claude environment. Its
  * keychain is an empty fake one unless `env` names another (`fake-keychain.ts`).
  * `abandoned` kills the worker after its report. `after-quiet-period` advances its
- * clock before import. `fixturePids` makes the named real Linux launch environments
+ * clock before import. `keep-homes` cancels removal before a normal exit. `fixturePids` makes the named real Linux launch environments
  * visible alongside the child’s own. `prelude` runs before the home module loads.
  */
 export function runChild(
@@ -67,7 +67,7 @@ export function runChild(
     prelude = "",
     fixturePids,
   }: {
-    readonly scenario?: "abandoned" | "after-quiet-period";
+    readonly scenario?: "abandoned" | "after-quiet-period" | "keep-homes";
     readonly prelude?: string;
     readonly fixturePids?: readonly number[];
   } = {},
@@ -82,9 +82,15 @@ export function runChild(
   Object.assign(childEnv, env, { ELWOOD_E2E_SECURITY_BIN: securityBin });
   const clock = scenario === "after-quiet-period" ? afterQuietPeriod : "";
   const exit = scenario === "abandoned" ? 'process.kill(process.pid, "SIGKILL");' : "";
-  const code = [fixtureEnvironmentScanPrelude(fixturePids), prelude, clock, script, exit].join(
-    "\n",
-  );
+  const keep = scenario === "keep-homes" ? "m.keepClaudeHomes();" : "";
+  const code = [
+    fixtureEnvironmentScanPrelude(fixturePids),
+    prelude,
+    clock,
+    script,
+    keep,
+    exit,
+  ].join("\n");
   return spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], {
     env: childEnv,
     encoding: "utf8",

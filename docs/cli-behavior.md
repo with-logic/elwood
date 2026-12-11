@@ -2238,10 +2238,11 @@ The walk's cost, measured 2026-10-25 on Claude 2.1.310 on a shared machine: one 
 listing of about 1,800 rows took 110–240 ms at load 33–35. At load 19–26, ten
 `teardown()`s with no hook in flight took 81–291 ms (median 227, two listings), and
 ten with a `SessionStart` hook in flight 175–567 ms (median 373, four), against 2–3
-ms and 7–18 ms with the walk disabled, where the in-flight hook survived every time. `tests/e2e/teardown-reap.e2e.ts` drives the
-real CLIs: Claude `teardown()` with a hook in its own group, a `stop()` whose
+ms and 7–18 ms with the walk disabled, where the in-flight hook survived every time. The original real-CLI checks exercised Claude `teardown()` with a hook in its own group, a `stop()` whose
 `SessionEnd` hook outlasts the graceful window, and Codex `teardown()` with a hook.
-With the walk disabled all three fail with the hook still running.
+With the walk disabled all three failed with the hook still running. The default host integration tests in
+`tests/unit/session-shutdown-real-tree.test.ts` exercise these teardown paths with isolated
+child processes.
 
 On a loaded host the walk outgrew its first three-second deadline (measured
 2026-10-26, macOS Darwin 25.5, about 3,700 processes on the host). A `kill()` of a
@@ -2277,8 +2278,8 @@ Claude 2.1.310 under the same profile started no shell that sources `.zshrc`
 non-interactively, and nothing survived. So the premise behind the graceful-stop
 exception, that the CLI's own SIGTERM shutdown ends its detached descendants, holds
 for Claude's hooks but not for this Codex shell: a `stop()` during the snapshot
-leaves it running. `tests/e2e/codex-snapshot-reap.e2e.ts` holds a snapshot open
-this way and checks that `teardown()` reaps it.
+leaves it running. The host integration tests hold a detached shell open during a
+snapshot and check that teardown reaps it.
 
 ## Codex 0.164 starts an app-server daemon per `CODEX_HOME` (2026-10-25)
 
@@ -2320,8 +2321,8 @@ e2e suite stops whatever still runs from a sandbox or from its default home befo
 removing it (`tests/e2e/scratch-processes.ts`). That is every process whose command line
 names a path inside the home, plus its descendants: SIGTERM first, then SIGKILL 3 s
 later. A sandbox where something will not stop is kept.
-`tests/e2e/scratch-processes.e2e.ts` starts a daemon with `daemon start` and checks that
-removing the sandbox, and exiting the run, stop it.
+The host integration tests verify both paths with isolated child processes. The native
+Codex canary checks the actual daemon and updater in a private home.
 
 ## Elwood's teardown never kills that daemon (2026-10-26)
 
@@ -3190,7 +3191,9 @@ shell's startup files keeps the TUI from `ready`, but an invalid `ANTHROPIC_AUTH
 does not: Claude reaches `ready` with it set. Both variables can also come from the
 developer's own startup files, after Elwood's environment is handed over. So C-E2E-23
 unsets both in the launch shell, and a `SessionStart` project hook records which of the
-two Claude's own environment holds (`tests/e2e/claude-credential-hook.ts`).
+two Claude's own environment holds (`tests/e2e/claude-credential-hook.ts`). The host
+integration test uses throwaway login files and verifies the post-profile environment.
+The renderer canary reads the variable names reported by the real CLI’s hook.
 
 The private dir carries none of the user's `settings.json`, so it shows what a fresh
 install does: the bypass-permissions dialog appears unless
@@ -4627,7 +4630,7 @@ include the shutdown resume hint. Codex retains its last live frame.
   into the e2e config dir, was enough: the unpinned test read the normal buffer
   with 71 scrollback rows. The e2e copy now drops `fullscreenBootPending`,
   `fullscreenBootStrikes` and `fullscreenAutoDisabled`
-  (`tests/e2e/claude-global-config.ts`). `tests/e2e/claude-fullscreen-canary.e2e.ts`
+  (`tests/e2e/claude-global-config.ts`). The native Claude renderer canary
   leaves a genuine entry by SIGKILLing a Claude it spawned, and checks that the copy
   starts on the alternate screen while the raw config costs a strike and starts on
   the normal buffer. `CLAUDE_CODE_NO_FLICKER=1` skips the check and keeps

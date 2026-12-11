@@ -96,16 +96,23 @@ export async function driveUntilConfigWritten(
 export function becomeReadyFor(
   elwoodSessionId: string,
   cwd: string,
-  ptyIndex = 0,
-  model = "gpt-5.3-codex",
+  {
+    ptyIndex = 0,
+    model = "gpt-5.3-codex",
+    stateDir,
+  }: { ptyIndex?: number; model?: string; stateDir?: string } = {},
 ) {
-  return ptys[ptyIndex]!.dispatchHook(elwoodSessionId, {
-    hook_event_name: "SessionStart",
-    session_id: `codex-${ptyIndex + 1}`,
-    cwd,
-    model,
-    source: "startup",
-  });
+  return ptys[ptyIndex]!.dispatchHook(
+    elwoodSessionId,
+    {
+      hook_event_name: "SessionStart",
+      session_id: `codex-${ptyIndex + 1}`,
+      cwd,
+      model,
+      source: "startup",
+    },
+    stateDir,
+  );
 }
 
 /** Collect live `warning` events (warnings are emit-only, never persisted). */
@@ -116,4 +123,20 @@ export function collectWarnings(session: {
   const warnings: SeenWarning[] = [];
   session.on("warning", (event) => warnings.push(event));
   return warnings;
+}
+
+/** Replay a single listing, waiting for this opening and this Escape even after earlier listings. */
+export async function listMarkers(session: CodexSessionApi, frame: string, index = 0) {
+  const pty = ptys[index]!;
+  const from = pty.writes.length;
+  const listing = session.listModels();
+  await until(() => pty.writes.slice(from).join("").includes("/model\r"));
+  pty.emitData(asScreen(frame));
+  await until(() => pty.writes.slice(from).includes("\u001b"));
+  pty.emitData(asScreen("› "));
+  const options = await listing;
+  return {
+    current: options.filter((row) => row.isCurrent).map((row) => row.id),
+    defaults: options.filter((row) => row.isDefault).map((row) => row.id),
+  };
 }

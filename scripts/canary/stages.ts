@@ -82,6 +82,10 @@ export const failureStages = {
   110: "decision smoke: no working OSC window title",
   111: "decision smoke: OSC window title still shows work at idle",
   112: "decision smoke: native configuration fidelity",
+  121: "decision smoke: Claude fullscreen recovery",
+  122: "decision smoke: Claude private home",
+  123: "decision smoke: Codex private daemon cleanup",
+  124: "decision smoke: Codex detached shell snapshot",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

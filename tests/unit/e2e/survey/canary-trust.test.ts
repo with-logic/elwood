@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import type { ElwoodTrustDialogRequest } from "../../../../src/index.ts";
 import { createHeadlessTerminal } from "../../../../src/terminal/headless.ts";
+import { verifyCodexDaemonCleanup } from "../../../e2e/canary/codex-daemon.ts";
 import { verifyCodexHighTrustStartup } from "../../../e2e/canary/codex-high-trust.ts";
 import { verifySignedOutCodexKeyPage } from "../../../e2e/canary/codex-sign-in.ts";
 import { checkFolderBack } from "../../../e2e/canary/folder-back.ts";
@@ -30,6 +31,9 @@ vi.mock("../../../e2e/canary/codex-startup.ts", () => ({
     run: (scenario: CodexScenario) => unknown,
   ) => run(scenario),
 }));
+vi.mock("../../../e2e/canary/codex-daemon.ts", () => ({
+  verifyCodexDaemonCleanup: vi.fn<typeof verifyCodexDaemonCleanup>(),
+}));
 vi.mock("../../../e2e/canary/codex-high-trust.ts", () => ({
   verifyCodexHighTrustStartup: vi.fn(),
 }));
@@ -41,25 +45,22 @@ vi.mock("../../../e2e/survey/claude-survey.ts", () => ({ surveyClaude: vi.fn() }
 vi.mock("../../../e2e/survey/codex-survey.ts", () => ({ surveyCodex: vi.fn() }));
 
 test.each([
-  "startup-trust",
-  "plain-turn",
-  "resume",
-] as const)("the %s canary worker selects its native trust probe", async (scenario) => {
-  vi.mocked(verifySignedOutCodexKeyPage).mockClear();
-  vi.mocked(verifyCodexHighTrustStartup).mockClear();
+  ["startup-trust", "0.158.0", true],
+  ["startup-trust", "0.157.0", false],
+  ["plain-turn", "0.175.0", false],
+  ["resume", "0.175.0", false],
+] as const)("the %s canary on %s runs its supported native checks", async (scenario, version, daemon) => {
+  vi.clearAllMocks();
+  const binary = "/test/bin/codex";
   const stop = new Error("captured survey options");
   const run = vi
     .mocked(scenario === "startup-trust" ? surveyNativeCodexStartup : surveyCodex)
     .mockRejectedValueOnce(stop);
   await expect(
-    runCanaryCase(
-      { agent: "codex", scenario, id: `codex/${scenario}` },
-      "/test/bin/codex",
-      "1.0",
-      () => {},
-    ),
+    runCanaryCase({ agent: "codex", scenario, id: `codex/${scenario}` }, binary, version, () => {}),
   ).rejects.toBe(stop);
   expect(verifySignedOutCodexKeyPage).toHaveBeenCalledTimes(scenario === "startup-trust" ? 1 : 0);
+  expect(vi.mocked(verifyCodexDaemonCleanup).mock.calls).toEqual(daemon ? [[binary]] : []);
   expect(verifyCodexHighTrustStartup).toHaveBeenCalledTimes(scenario === "startup-trust" ? 1 : 0);
   const [, wrapped, canary] = run.mock.lastCall!;
   expect(canary?.beforeRecording).toBe(scenario === "startup-trust" ? checkFolderBack : undefined);

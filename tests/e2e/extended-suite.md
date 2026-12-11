@@ -21,7 +21,7 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | --- | --- |
 | `version-newer-than-verified` | The version probe runs on the candidate during the canary. `tests/unit/version-newer-than-verified-preflight.test.ts` and `tests/unit/session-version-newer-than-verified.test.ts` exercise the threshold, delivery and warning fields. Keep the optional live check for changes in probe behavior. |
 | `turn-failure-activity-claude`, `turn-failure-activity-codex` | The rejected-turn surveys establish the native rejection signals. `tests/{claude,codex}/session-turn-failure-activity.test.ts` test projection onto the public activity stream. |
-| `cli-commands-scratch`, `codex-test-end`, `seed-codex-home` | These assert the test harness's result, disposal and file permissions. Running them on each CLI version adds no compatibility evidence. |
+| `cli-commands-scratch` | This checks CLI results and scratch disposal. The default host test in `tests/unit/e2e-home-launch.test.ts` checks private file permissions. |
 
 The Codex sign-in privacy cases C-E2E-49 and C-E2E-53 use captured screens in `tests/codex/session-sign-in-privacy-replay.test.ts`. The real shell export is covered in `tests/unit/launch-handoff-credentials.test.ts`. The `codex/startup-trust` canary opens the native key field at 40 columns.
 
@@ -36,7 +36,5 @@ Captured Codex update offers run in the default suite (C-CODEX-12, C-E2E-26/27/3
 | `agent-flows`, `simple-ergonomic`, `codex-native-response`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send and stream behavior, real hook delivery, recovery and persisted conversation continuation. |
 | `cli`, `cli-commands`, `cli-detect`, `cli-session-id`, `runtime-edge-flows`, `long-state` | Exercise compiled command output, paths, persisted state and PTY process behavior from outside the library. |
 | `claude-hook-bridge`, `codex-hook-bridge`, `resume-posture`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
-| `codex-login-shell-home`, `codex-login-shell-home-cwd`, `codex-login-shell-home-symlink` | Depend on real shell startup ordering or directory resolution. |
 | `codex-stop-commit` | Check config persistence and restoration, concurrent writers or committed data immediately after a stop. |
 | `composer-cleanup`, `images`, `long-persona`, `paste-recovery` | Validate how a real composer consumes image, paste, draft and Enter writes. |
-| `claude-fullscreen-canary`, `claude-home-guard`, `claude-home-isolation`, `codex-home-isolation`, `codex-snapshot-reap`, `scratch-marker-cleanup`, `scratch-processes`, `scratch-sweep`, `teardown-reap` | Check actual processes, writable homes, renderer selection, or cleanup after failure. A recording cannot establish that a process exited. |

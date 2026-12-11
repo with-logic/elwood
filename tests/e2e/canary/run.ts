@@ -19,7 +19,10 @@ import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
 import { withAutoModeResume } from "./claude-auto-mode.ts";
 import { verifyClaudeModelAndCompaction } from "./claude-model.ts";
+import { checkClaudePrivateOutput } from "./claude-private-output.ts";
+import { verifyClaudeRenderer } from "./claude-renderer.ts";
 import { verifyClaudeWorkspaceTrust } from "./claude-workspace.ts";
+import { verifyCodexDaemonCleanup } from "./codex-daemon.ts";
 import { verifyCodexHighTrustStartup } from "./codex-high-trust.ts";
 import { verifyCodexModelAndCompaction } from "./codex-model.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
@@ -49,6 +52,7 @@ export async function runCanaryCase(
     stage = value;
   };
   const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
+  const isClaudePlainTurnOffCase = item.id === "claude/plain-turn/off";
   const configuredStartup = item.id === "codex/plain-turn";
   try {
     const checksCodexStartupTrust = item.id === "codex/startup-trust";
@@ -59,6 +63,11 @@ export async function runCanaryCase(
       await verifySignedOutCodexKeyPage();
       mark("decision smoke: Codex high-trust startup");
       await verifyCodexHighTrustStartup(mark);
+      // The managed daemon first became a stable Codex feature in 0.158.
+      if (compareVersions(version, "0.158.0") >= 0) {
+        mark("decision smoke: Codex private daemon cleanup");
+        await verifyCodexDaemonCleanup(binary);
+      }
     }
     if (item.id === "codex/model-and-effort") {
       mark("decision smoke: Codex profile default");
@@ -74,16 +83,19 @@ export async function runCanaryCase(
             scenario.name === "resume"
               ? withAutoModeResume(scenario, defaultClaudeConfigDir, mark)
               : scenario;
-          const setup = {
+          const run = withLiveSmoke(
+            item.agent,
+            selected,
+            mark,
+            ({ project }) => claudeTrustState(project.cwd).trustAccepted,
+            ({ session }) => checkIdleComposer(item.agent, session, mark),
+            verifyClaudeModelAndCompaction,
+          );
+          const setup: typeof scenario = {
             ...selected,
-            run: withLiveSmoke(
-              item.agent,
-              selected,
-              mark,
-              ({ project }) => claudeTrustState(project.cwd).trustAccepted,
-              ({ session }) => checkIdleComposer(item.agent, session, mark),
-              verifyClaudeModelAndCompaction,
-            ),
+            run: isClaudePlainTurnOffCase
+              ? (context) => checkClaudePrivateOutput(context, run, mark)
+              : run,
           };
           return surveyClaude(
             version,
@@ -143,6 +155,10 @@ export async function runCanaryCase(
     mark("decision smoke");
     if (configuredStartup) verifyDefaultTurn(entries);
     verifyDecisions(item, entries);
+    if (isClaudePlainTurnOffCase) {
+      mark("decision smoke: Claude fullscreen recovery");
+      await verifyClaudeRenderer(binary, "off");
+    }
     if (
       item.id === "claude/startup-trust/off" &&
       compareVersions(version, claudeHooksDisclosureVersion) >= 0
