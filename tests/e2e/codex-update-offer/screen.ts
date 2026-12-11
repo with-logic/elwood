@@ -24,7 +24,7 @@ export function offerSkipDigit(screen: string): string | undefined {
   const match = menu.exec(screen);
   if (!match) return undefined;
   const [, update, skip, dismiss] = match;
-  return skip === update || skip === dismiss ? undefined : skip;
+  return new Set([update, skip, dismiss]).size === 3 ? skip : undefined;
 }
 
 /** Codex's configured composer: a composer row over a footer naming the model and directory. */

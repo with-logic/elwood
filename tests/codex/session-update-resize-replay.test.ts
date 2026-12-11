@@ -40,12 +40,15 @@ async function openUpdater() {
 
 test("C-CODEX-12 the 6→2→1→3→6 native updater holds a caller through every resize", async () => {
   const { session, pty, paint, attention } = await openUpdater();
-  let delivered = false;
+  let settled = false;
   const queued = session.sendMessage("held by the updater").then(
     () => {
-      delivered = true;
+      settled = true;
     },
-    (error: unknown) => error,
+    (error: unknown) => {
+      settled = true;
+      return error;
+    },
   );
   try {
     for (const { rows, text, status } of capture.frames) {
@@ -57,7 +60,7 @@ test("C-CODEX-12 the 6→2→1→3→6 native updater holds a caller through eve
         expect(attention).toContain("codex-unidentified-dialog");
       }
       expect(pty.writes).toEqual([]);
-      expect(delivered).toBe(false);
+      expect(settled).toBe(false);
     }
     vi.useRealTimers();
     await session.kill();

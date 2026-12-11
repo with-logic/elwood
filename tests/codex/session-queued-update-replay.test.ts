@@ -1,5 +1,5 @@
 /** Start and resume with a queued submission behind Codex's native update offer (C-E2E-26/27). */
-// biome-ignore-all lint/suspicious/noMisplacedAssertion: The resume test first proves its seed conversation through a real session.
+// biome-ignore-all lint/suspicious/noMisplacedAssertion: The resume test first proves its seed conversation through the public session API.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -19,7 +19,6 @@ import type { FakePty } from "../helpers/fake-pty.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
 import { startupPasteModes } from "../helpers/startup-paste-mode.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
-
 import { appendRecord } from "./turn-commit-harness.ts";
 
 afterEach(resetFakes);
@@ -134,18 +133,19 @@ describe.each(cases)("$id Codex $version $launch", ({
       const queued =
         launch === "start" ? session.sendPrompt(firstMessage) : session.sendMessage(firstMessage);
       void queued.catch(() => {});
-      if (launch === "resume") {
-        await paintSettled(pty, session, codexTty(capture("resume-placeholder")));
-        await vi.advanceTimersByTimeAsync(100);
-        expect(pty.writes).toEqual([]);
-      }
+      // The npm capture includes a resume-only status row. A fresh launch has the same boot composer.
+      const bootFrame =
+        launch === "start" ? capture(boot).replace("  Resuming session…", "") : capture(boot);
+      await paintSettled(pty, session, codexTty(bootFrame));
+      await vi.advanceTimersByTimeAsync(launch === "resume" ? 100 : 1_000);
+      expect(pty.writes).toEqual([]);
       await paintSettled(pty, session, `${tty(capture(offer))}\x1b[?25l`);
       await vi.advanceTimersByTimeAsync(firstKeyDelayMs);
       expect(pty.writes).toEqual(["2"]);
       // Codex took the digit immediately. Elwood still sees the offer until the delayed read.
       await vi.advanceTimersByTimeAsync(lag);
       expect(pty.writes).toEqual(["2"]);
-      await paintSettled(pty, session, codexTty(capture(boot)));
+      await paintSettled(pty, session, codexTty(bootFrame));
       await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
       expect(pty.writes).toEqual(["2"]);
       await paintSettled(pty, session, codexTty(capture(configured)));
