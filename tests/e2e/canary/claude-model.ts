@@ -6,6 +6,7 @@ import { claudeLastComposerClearance } from "../../../src/claude/composer/last.t
 import type { ClaudeSessionApi } from "../../../src/index.ts";
 import { openClaudePicker, savedClaudeModel } from "../claude-picker-oracle.ts";
 import { waitFor } from "../wait-for.ts";
+import { verifyCompaction } from "./compact.ts";
 import { verifyModelPicker } from "./live-smoke.ts";
 
 /** List and switch models after the survey's second turn, preserving the saved private-home default. */
@@ -20,6 +21,7 @@ export async function verifyClaudeModelPicker(
     saved,
     "session-only picker operations preserve the saved model",
   );
+  await verifyCompaction(session, "claude", mark);
 }
 
 /** Apply session-only effort on Sonnet, then wait for the native switch warning. */

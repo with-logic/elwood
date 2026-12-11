@@ -29,7 +29,7 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 
 The Codex sign-in privacy cases C-E2E-49 and C-E2E-53 use captured screens in `tests/codex/session-sign-in-privacy-replay.test.ts`. The real shell export is covered in `tests/unit/launch-handoff-credentials.test.ts`. The `codex/startup-trust` canary opens the native key field at 40 columns.
 
-Model discovery, short-pane and narrow model selection, and compaction use fake-PTY replays under `tests/claude/` and `tests/codex/`. The real `model-and-effort` canaries check post-turn model changes and the saved defaults.
+Model discovery and selection in short and narrow panes use fake-PTY replays under `tests/claude/` and `tests/codex/`. Compaction replays native hooks in `tests/unit/compact-hooks-replay.test.ts`. The real `model-and-effort` canaries check post-turn model changes, saved defaults, and compaction callbacks.
 
 ## Keep as optional integration tests
 

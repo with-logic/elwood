@@ -31,7 +31,9 @@ After the turn, Claude must show its bypass-permissions footer and Codex must
 show its idle composer after resizing to 100 columns and six rows.
 
 The `model-and-effort` cases reopen the picker after a session model switch. They check the current
-model and the private home's saved defaults. Claude also changes effort after a turn in both Code Mode settings.
+model and the private home's saved defaults. Claude also changes effort after a turn in both Code Mode
+settings. Both CLIs compact the same two-turn conversation and must deliver `PostCompact`. Claude
+must also deliver `PreCompact`.
 
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
 and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon

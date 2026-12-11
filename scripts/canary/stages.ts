@@ -8,6 +8,7 @@ export const failureStages = {
   25: "survey: recording content check failed",
   26: "survey: missing initial session_meta",
   27: "survey: requires zsh login shell",
+  29: "decision smoke: native compaction",
   30: "decision smoke: blocking question/raised and question/closed did not match",
   31: "decision smoke: model effort not confirmed",
   32: "decision smoke: workspace trust not persisted",
