@@ -29,7 +29,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       );
       this.closing.signal.addEventListener("abort", () => recovery.cancel(), { once: true });
       const gate = new ClaudeQuestionHookGate(
-        new ClaudeQuestionAdapter(registry, () => this.promptSubmissions.activeNativeTurnId),
+        new ClaudeQuestionAdapter(registry, () => this.promptSubmissions?.activeNativeTurnId),
         (held, ended) => {
           this.awaitingDismissalFrame = false;
           if (held) this.submitEvidence("blocking_prompt_shown", false, "AskUserQuestion hook");
