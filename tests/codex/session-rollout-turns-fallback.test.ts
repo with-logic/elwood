@@ -1,5 +1,6 @@
 /** Arbitrate committed Codex boundaries and delayed screen/Stop fallbacks (PRD §7A.3, C-CODEX-30). */
 import { expect, test, vi } from "vitest";
+import { onNativeBoundary } from "../../src/core/simple/native-boundary.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -16,8 +17,16 @@ async function activeTurn() {
   await harness.poll();
   await harness.paint(working);
   const fallback = async (source: "screen" | "Stop") => {
+    // The paint helper also advances the fake clock to finish the terminal repaint.
+    let observedAt: number | undefined;
+    const off = onNativeBoundary(harness.session, () => {
+      observedAt = Date.now();
+    });
     if (source === "screen") await harness.paint(idle);
     else await harness.stopHook(start.payload.turn_id);
+    off();
+    if (observedAt === undefined) throw new Error("Expected a native end observation");
+    return observedAt;
   };
   return { ...harness, start, end, fallback };
 }
@@ -25,13 +34,14 @@ async function activeTurn() {
 test.each([
   "screen",
   "Stop",
-] as const)("C-CODEX-30 matching rollout wins when %s ends just before the commit", async (source) => {
-  const { session, end, append, poll, fallback } = await activeTurn();
-  await fallback(source);
+] as const)("C-CODEX-30 matching rollout wins one millisecond before the %s fallback", async (source) => {
+  const { session, end, append, fallback } = await activeTurn();
+  const observedAt = await fallback(source);
+  await vi.advanceTimersByTimeAsync(observedAt + 749 - Date.now());
   expect(session.status).toBe("running");
   append(end);
-  await poll();
-  await vi.advanceTimersByTimeAsync(750);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(session.status).toBe("ready");
   const ends = session
     .statusDecisions()
     .filter((decision) => decision.to === "ready")
@@ -44,10 +54,10 @@ test.each([
   ["Stop", "hook_turn_ended"],
 ] as const)("C-CODEX-30 %s ends the active turn after the grace period if no record arrives", async (source, expected) => {
   const { session, fallback } = await activeTurn();
-  await fallback(source);
-  await vi.advanceTimersByTimeAsync(700);
+  const observedAt = await fallback(source);
+  await vi.advanceTimersByTimeAsync(observedAt + 749 - Date.now());
   expect(session.status).toBe("running");
-  await vi.advanceTimersByTimeAsync(60);
+  await vi.advanceTimersByTimeAsync(1);
   expect(session.status).toBe("ready");
   expect(session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: expected, from: "running", to: "ready" }),

@@ -10,16 +10,16 @@ const fallbackDelayMs = 750;
 
 export class CodexTurnFallback {
   private timer: ReturnType<typeof setTimeout> | undefined;
-  renderedTurn: string | undefined;
+  renderedTurnId: string | undefined;
 
   cancel(): void {
     clearTimeout(this.timer);
-    this.renderedTurn = undefined;
+    this.renderedTurnId = undefined;
   }
 
-  defer(rendered: string | undefined, apply: () => void): void {
+  defer(renderedTurnId: string | undefined, apply: () => void): void {
     this.cancel();
-    this.renderedTurn = rendered;
+    this.renderedTurnId = renderedTurnId;
     this.timer = outsideStopInput(() => setTimeout(() => runContained(apply), fallbackDelayMs));
     this.timer.unref();
   }

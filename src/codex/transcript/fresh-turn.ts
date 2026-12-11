@@ -5,7 +5,11 @@ import { parseCodexTranscriptLine } from "./emit.ts";
 import { CodexLiveCursor } from "./live-cursor.ts";
 import { matchesCodexSessionHeader } from "./payload.ts";
 import { withOwnedRollout } from "./resume-cursor.ts";
-import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
+import {
+  type CodexRolloutBoundary,
+  codexRolloutBoundary,
+  rolloutBoundaryPhase,
+} from "./turn-end.ts";
 
 // The survey's first hook follows at most 82 KiB of records. Leave room for larger
 // startup instructions, and fall back if the whole prefix cannot be verified.
@@ -16,8 +20,9 @@ export class CodexOpenTurn {
   open: CodexRolloutBoundary | undefined;
 
   observe(boundary: CodexRolloutBoundary | undefined): void {
-    if (boundary?.type === "task_started") this.open = boundary;
-    else if (boundary && boundary.turnId === this.open?.turnId) this.open = undefined;
+    if (!boundary) return;
+    if (rolloutBoundaryPhase[boundary.type] === "start") this.open = boundary;
+    else if (boundary.turnId === this.open?.turnId) this.open = undefined;
   }
 }
 
