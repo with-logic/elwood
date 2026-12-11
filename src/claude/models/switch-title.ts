@@ -1,0 +1,34 @@
+/** Locate Claude switch titles and retain ownership of hook-provided copy (PRD §5.3, C-ATTN-04). */
+import { normalizedScreenText } from "../../core/screen-text.ts";
+
+export function switchSubject(line: string): "model" | "effort level" | undefined {
+  switch (normalizedScreenText(line)) {
+    case "switch model?":
+      return "model";
+    case "change effort level?":
+      return "effort level";
+    default:
+      return undefined;
+  }
+}
+
+/** An agent reply bullet; a title quoted directly beneath it is part of the reply. */
+export const replyRow = /^\s*[●•⏺]/;
+
+export function quotesTheTitle(lines: readonly string[], titleIndex: number): boolean {
+  const above = lines[titleIndex - 1];
+  return above !== undefined && replyRow.test(above);
+}
+
+/** A hook's reason can contain another title. Its native attribution is directly below its own title. */
+export function switchHookInView(lines: readonly string[], title: number): boolean {
+  if (lines.slice(title + 1).some((line) => /\bpremodelswitch\b/i.test(line))) return true;
+  let end = title;
+  for (let i = title - 1; i >= 0; i--) {
+    if (switchSubject(lines[i]!) === undefined) continue;
+    const copy = normalizedScreenText(lines.slice(i + 1, end).join(" "));
+    if (!quotesTheTitle(lines, i) && /^a premodelswitch hook\b/.test(copy)) return true;
+    end = i;
+  }
+  return false;
+}

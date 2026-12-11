@@ -22,6 +22,25 @@ const hook = claudeHookSwitchConfirmationWithCacheReason.replace(
 
 test.each([
   ["complete native warning", changedCopy, undefined],
+  [
+    "a switch after quoted hook discussion",
+    [
+      "⏺ A previous run displayed:",
+      "  Switch model?",
+      "  A PreModelSwitch hook asked you to confirm",
+      "",
+      "❯ /model",
+      "",
+      "────────────────────",
+      changedCopy,
+    ].join("\n"),
+    undefined,
+  ],
+  [
+    "an earlier title followed by a discussion of hooks",
+    ["Switch model?", "PreModelSwitch is a hook name.", "", changedCopy].join("\n"),
+    undefined,
+  ],
   ["hook reason quoting the warning", hook, "hook_requested"],
   [
     "hook reason with a title row",

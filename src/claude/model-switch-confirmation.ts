@@ -3,7 +3,13 @@
  * Implements PRD §5.3, C-API-24, and C-ATTN-04.
  */
 
-import { firstFailedScreenPart, normalizedScreenText } from "../core/screen-text.ts";
+import { firstFailedScreenPart } from "../core/screen-text.ts";
+import {
+  quotesTheTitle,
+  replyRow,
+  switchHookInView,
+  switchSubject,
+} from "./models/switch-title.ts";
 
 type SwitchOption = {
   readonly affirmative: boolean;
@@ -49,13 +55,6 @@ function actionBlock(region: readonly string[]): readonly string[] {
   }
   return current.length > 0 ? current : block;
 }
-// Ownership covers every candidate switch title in view: a hook may put title-like
-// text in its reason. Only the bottom-most region may supply affirmative evidence.
-function switchHookInView(lines: readonly string[]): boolean {
-  const firstTitle = lines.findIndex((line) => switchSubject(line) !== undefined);
-  return lines.slice(firstTitle).some((line) => /\bpremodelswitch\b/i.test(line));
-}
-
 /** Returns a dialog only when its title and complete Yes/No action set render. */
 export function parseClaudeSwitchConfirmation(text: string): ClaudeSwitchConfirmation | undefined {
   const dialog = switchDialogRegion(text);
@@ -101,22 +100,12 @@ export function isClaudeSwitchShell(text: string): boolean {
   if (below.some(foreign)) return false;
   // A hook's confirmation wears the same shell, but once its reason has painted the dialog
   // is identifiable and belongs to the human: never hold it as a stage of our own switch.
-  if (switchHookInView(lines)) return false;
+  if (switchHookInView(lines, title)) return false;
   // And the shell must actually be a SHELL: its own copy has begun to paint. A bare title
   // with nothing under it is a transcript fragment merely quoting the question.
   return below.some((line) => line.trim() !== "" && !pickerRow.test(line));
 }
 
-function switchSubject(line: string): SwitchDialogRegion["subject"] | undefined {
-  switch (normalizedScreenText(line)) {
-    case "switch model?":
-      return "model";
-    case "change effort level?":
-      return "effort level";
-    default:
-      return undefined;
-  }
-}
 const caretRow = /^\s*[❯›]/;
 /** A leftover picker row (description column) the warning has painted over but not cleared. */
 const pickerRow = /^\s*[❯›]?\s*\d+\.\s+.+?\s{2,}\S/;
@@ -124,15 +113,6 @@ const pickerRow = /^\s*[❯›]?\s*\d+\.\s+.+?\s{2,}\S/;
 /** The idle Claude composer, excluding dialog action rows with a caret. */
 export function isClaudeIdleComposer(text: string): boolean {
   return /^\s*[❯›]\s*$/m.test(text);
-}
-
-/** An agent reply bullet; the row a quoted dialog hangs directly beneath. */
-const replyRow = /^\s*[●•⏺]/;
-
-/** True when the row immediately above the title is an agent reply rather than a separator. */
-function quotesTheTitle(lines: readonly string[], titleIndex: number): boolean {
-  const above = lines[titleIndex - 1];
-  return above !== undefined && replyRow.test(above);
 }
 
 function switchDialogRegion(text: string): SwitchDialogRegion | undefined {
@@ -162,7 +142,7 @@ function switchDialogRegion(text: string): SwitchDialogRegion | undefined {
   return {
     subject: latest.subject,
     text: region.join("\n"),
-    hookRequested: switchHookInView(lines),
+    hookRequested: switchHookInView(lines, latest.index),
   };
 }
 
