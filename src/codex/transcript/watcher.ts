@@ -89,6 +89,7 @@ export class CodexTranscriptWatcher {
     this.attach(path, sessionId);
   }
 
+  /** A fresh startup hook may recover its open turn. Other attachments observe forward from EOF. */
   observe(path: string, freshNativeSessionId?: string): void {
     if (this.finished || this.pendingResume?.path === path) return;
     const provisional = this.provisional;
