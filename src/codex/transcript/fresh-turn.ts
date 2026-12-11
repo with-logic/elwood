@@ -2,7 +2,7 @@
 import { hash } from "node:crypto";
 import { readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
 import { staleTranscript } from "../../core/transcript/owned-cursor.ts";
-import { matchesCodexPrefixHeader } from "./rollout-header.ts";
+import { classifyCodexPrefixHeader } from "./rollout-header.ts";
 import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
 
 export type CodexStartupTurn =
@@ -45,20 +45,29 @@ export function applyBoundary(
 
 // The recorded startup prefixes are under 82 KiB. Never synchronously read unbounded history.
 const maxFreshBytes = 1024 * 1024;
+const hold = { state: "hold" } as const;
 export function readCodexStartupPrefix(
   fd: number,
   prefixSizeBytes: number,
   nativeSessionId: string,
 ): CodexStartupPrefix {
-  const hold = { state: "hold" } as const;
   if (prefixSizeBytes > maxFreshBytes)
     return { kind: "dropped", turn: hold, drop: "unread_backlog" };
   const bytes = readTranscriptBytes(fd, 0, prefixSizeBytes);
   if (bytes.length !== prefixSizeBytes) throw staleTranscript();
   const committed = bytes.lastIndexOf(10) + 1;
   if (!committed) return { kind: "settled", turn: hold };
-  if (!matchesCodexPrefixHeader(bytes, nativeSessionId))
-    return { kind: "dropped", turn: hold, drop: "unparseable" };
+  switch (classifyCodexPrefixHeader(bytes, nativeSessionId)) {
+    case "foreign":
+      return { kind: "settled", turn: hold };
+    case "invalid":
+      return { kind: "dropped", turn: hold, drop: "unparseable" };
+    case "matched":
+      return readVerifiedStartupPrefix(bytes, committed);
+  }
+}
+
+function readVerifiedStartupPrefix(bytes: Buffer, committed: number): CodexStartupPrefix {
   let turn: CodexStartupTurn = { state: "clear" };
   const records = bytes.toString("utf8", bytes.indexOf(10) + 1, committed);
   for (const line of records.split("\n")) {
@@ -70,7 +79,7 @@ export function readCodexStartupPrefix(
       return { kind: "dropped", turn: hold, drop: "unparseable" };
     }
   }
-  if (committed < prefixSizeBytes)
+  if (committed < bytes.length)
     return {
       kind: "pending",
       turn: turn.state === "open" ? turn : hold,

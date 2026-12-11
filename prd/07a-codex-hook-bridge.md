@@ -109,6 +109,12 @@ supply a turn ID. Completing a line that straddles attachment can supply private
 startup evidence without replaying that line as a public event. A saved resume
 keeps its existing pre-launch offset.
 
+A bounded scan confirms catch-up only at a newline-terminated EOF on the same
+verified rollout, after delivering the scan's records. When a read fails, that
+poll reports one read warning and supplies no catch-up evidence. The next poll
+retries from the last consumed bytes. A structurally valid header for a different
+session withholds private startup evidence without reporting a malformed record.
+
 Current Codex hooks do not cover every TUI-visible activity. Reasoning/status
 updates and non-shell/non-MCP tools such as web search can appear in Codex's TUI
 and transcript without triggering `PreToolUse` or `PostToolUse`.

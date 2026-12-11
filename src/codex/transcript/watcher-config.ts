@@ -24,3 +24,10 @@ export type CodexTranscriptNotices = {
    */
   readonly now?: () => number;
 };
+
+export type CodexTranscriptWatcherOptions = CodexTranscriptNotices & {
+  /** After each bounded live scan delivers its records, even when the read failed.
+   * During this callback, caughtUp checks the current verified EOF once. It is
+   * false after read failure, attachment change, or watcher shutdown. */
+  readonly onScan?: (caughtUp: () => boolean) => void;
+};

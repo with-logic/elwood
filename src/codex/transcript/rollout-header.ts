@@ -53,8 +53,13 @@ function headerId(line: Buffer): string | undefined {
   }
 }
 
-/** Check the header bytes in the same bounded snapshot used to recover a startup turn. */
-export function matchesCodexPrefixHeader(bytes: Buffer, nativeSessionId: string): boolean {
+/** Classify the header in the bounded snapshot used to recover a startup turn. */
+export function classifyCodexPrefixHeader(
+  bytes: Buffer,
+  nativeSessionId: string,
+): "matched" | "foreign" | "invalid" {
   const newline = bytes.subarray(0, maxHeaderBytes).indexOf(10);
-  return newline >= 0 && headerId(bytes.subarray(0, newline)) === nativeSessionId;
+  const id = newline < 0 ? undefined : headerId(bytes.subarray(0, newline));
+  if (id === undefined) return "invalid";
+  return id === nativeSessionId ? "matched" : "foreign";
 }

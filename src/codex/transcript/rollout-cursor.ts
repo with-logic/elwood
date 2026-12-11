@@ -15,16 +15,12 @@ import {
   staleTranscript,
   withOwnedTranscript,
 } from "../../core/transcript/owned-cursor.ts";
-import {
-  type CodexStartupPrefix,
-  type CodexStartupTail,
-  readCodexStartupPrefix,
-} from "./fresh-turn.ts";
+import type { CodexStartupPrefix, CodexStartupTail } from "./fresh-turn.ts";
+import { readCodexStartupPrefix } from "./fresh-turn.ts";
 import { CodexRolloutHeader } from "./rollout-header.ts";
 import type { CodexRolloutBoundary } from "./turn-end.ts";
 
 export class CodexRolloutCursor extends BoundedTranscriptCursor {
-  // A conflicting explicit ID permanently withholds private evidence for this attachment.
   private nativeSessionId: string | undefined | null;
   private verifiedFrom = 0;
   private identity: FileIdentity | undefined;
@@ -50,7 +46,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.nativeSessionId = nativeSessionId;
     this.resumed = resumed;
   }
-
   initializeStartup(
     fd: number,
     prefixSizeBytes: number,
@@ -86,15 +81,13 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       return undefined;
     }
   }
-
-  /** Promote the bound file in place. Bytes already present still belong to public observation. */
   observeSession(nativeSessionId: string | undefined): void {
     if (nativeSessionId === undefined || nativeSessionId === this.nativeSessionId) return;
     if (this.nativeSessionId !== undefined) {
-      this.nativeSessionId = null;
+      this.nativeSessionId = null; // A conflicting ID revokes authority for this attachment.
       return;
     }
-    this.verifiedFrom = this.readOrRetire(() => this.liveSize()) ?? 0;
+    this.verifiedFrom = this.readOrRetire(() => this.liveSize()) ?? 0; // Earlier bytes stay public.
     this.nativeSessionId = nativeSessionId;
   }
   override readLiveChunk(): ChunkRead {
@@ -113,11 +106,9 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       throw error;
     }
   }
-
   protected override liveSize(): number | undefined {
     if (this.retired) return undefined;
     try {
-      // An idle poll checks metadata without opening the file. Every byte read rechecks its fd.
       const stat = lstatSync(this.path, { bigint: true });
       requireOwnedTranscript(stat);
       this.checkFile(stat);
@@ -129,7 +120,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       return undefined;
     }
   }
-
   protected override readRange(start: number, length: number): RangeRead {
     const read = withOwnedTranscript(this.path, (fd, stat) => {
       this.checkFile(stat);
@@ -142,8 +132,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
         !this.firstRead || start === 0 || readTranscriptBytes(fd, start - 1, 1)[0] === 10;
       const range = readRange(this.path, start, length, (path, from, bytes) => {
         const data = readBytes(path, from, bytes, undefined, fd);
-        // End a pre-promotion chunk at the first complete line on or after that boundary.
-        // A partial UTF-8 character or JSON record can finish in a later poll.
+        // End a pre-promotion chunk at the first complete line on or after the boundary.
         if (publicPrefix > 0 && publicPrefix <= data.length) {
           const newline = data.indexOf(10, publicPrefix - 1);
           if (newline !== -1) return data.subarray(0, newline + 1);
@@ -155,7 +144,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       );
       return { range, verified, startsLine, tail };
     });
-    // Commit authority only after successful descriptor cleanup, together with the caller's offset.
     if (this.firstRead) this.partialVerified = read.startsLine;
     if (read.tail !== undefined) {
       this.startupTail = undefined;
@@ -165,7 +153,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.chunkVerified = read.verified;
     return read.range;
   }
-  /** A buffered line may start in replay or in a chunk with an unverified header. */
   lineAuthority(text: string) {
     const boundary = this.completedTail;
     this.completedTail = undefined;
@@ -175,6 +162,20 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     const malformed = boundary === "unparseable";
     if (boundary && !malformed) this.onStartupBoundary?.(boundary);
     return { first, following, malformed };
+  }
+  atCommittedEnd(): boolean {
+    // Record listeners may have appended since the scan read.
+    if (this.retired || this.offset === 0) return false;
+    return this.readOrRetire(() =>
+      withOwnedTranscript(this.path, (fd, stat) => {
+        this.checkFile(stat);
+        return (
+          stat.size === BigInt(this.offset) &&
+          this.matchesSessionHeader(fd, this.offset) &&
+          readTranscriptBytes(fd, this.offset - 1, 1)[0] === 10
+        );
+      }),
+    );
   }
   override remainingBytes(): number {
     const size = this.readOrRetire(() => this.liveSize());
@@ -190,9 +191,8 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       this.startupTail = undefined;
     this.identity ??= stat;
     requireTranscriptIdentity(stat, this.identity);
-    // A saved locator authorizes only appends beyond the pre-launch EOF. Rewinding would replay history.
     if (stat.size < this.offset) {
-      if (this.resumed) throw staleTranscript();
+      if (this.resumed) throw staleTranscript(); // A rewind would replay history from a saved locator.
       this.rewound = true;
       this.startupTail = undefined;
     }
