@@ -81,6 +81,8 @@ for (const agent of ["claude", "codex"] as const) {
           load_reason: "session_start",
         });
       else await codex.becomeReady(raw.elwoodSessionId, cwd);
+      paint(false);
+      await raw.terminal.settled();
       await expect.poll(() => raw.status).toBe("ready");
       vi.useFakeTimers();
       const bytes = png.slice();

@@ -2,6 +2,7 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks } from "../fixtures/owned-turn/session.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { snapshot } from "../unit/codex-questions/snapshot-fixtures.ts";
@@ -24,6 +25,7 @@ test("C-API-48 C-QUESTION-02 a committed final and matching Stop drain after nat
     const pty = ptys[0]!;
     const { submit, stop } = nativeHooks("codex", live, cwd, pty);
     vi.useFakeTimers();
+    ptys[0]!.emitData(emptyComposer("codex"));
     result = facade.send("modal turn", { timeoutMs: 10_000 }).then(
       (value) => {
         settled = true;

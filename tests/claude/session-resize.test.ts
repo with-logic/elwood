@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import type { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
 import { startClaude } from "../../src/index.ts";
+import { claudeTty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
@@ -33,6 +34,9 @@ async function reachReady(cwd: string, id: string): Promise<void> {
     memory_type: "Project",
     load_reason: "session_start",
   });
+  const pty = ptys[0]!;
+  const rule = "─".repeat(pty.size.cols);
+  pty.emitData(`\u001b[2J\u001b[H${claudeTty(`${rule}\n❯ \n${rule}\n  ⏸ manual mode on`)}`);
 }
 
 describe("ClaudeSessionApi narrow-bootstrap resize", () => {

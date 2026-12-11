@@ -42,6 +42,8 @@ test("C-API-55 login and a queued message hold while a model dialog survives cle
   pty.emitData(asScreen("Select login method:\n Claude account with subscription"));
   await succeedAndRecover(cwd, session);
   await login;
+  expect(pty.writes.slice(written).some((key) => key.includes("after the picker"))).toBe(false);
+  pty.emitData(composer);
   await message;
   expect(pty.writes.indexOf("/login")).toBeGreaterThan(written - 1);
 }, 20_000);

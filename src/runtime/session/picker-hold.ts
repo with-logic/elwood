@@ -8,6 +8,7 @@ import type { ModelPickerSpec } from "../../core/models/picker.ts";
 
 export class PickerHold {
   private held = false;
+  private candidate: { text: string; spec: ModelPickerSpec; matches: boolean } | undefined;
   private clearStreak = 0;
   /** `performance.now()` of the last clear reading counted toward the streak. */
   private lastClearReadingAtMs = Number.NEGATIVE_INFINITY;
@@ -27,7 +28,9 @@ export class PickerHold {
    * correction cannot stall a hold.
    */
   observe(text: string, spec: ModelPickerSpec): boolean {
-    if (spec.isCandidate(text)) this.hold();
+    if (this.candidate?.text !== text || this.candidate.spec !== spec)
+      this.candidate = { text, spec, matches: spec.isCandidate(text) };
+    if (this.candidate.matches) this.hold();
     else if (this.held && !spec.isClear(text)) this.restart();
     else if (this.held && performance.now() - this.lastClearReadingAtMs >= clearReadingGapMs) {
       this.clearStreak += 1;

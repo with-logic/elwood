@@ -6,7 +6,7 @@ import { ptys as claudePtys } from "../claude/helpers.ts";
 import { start as startCodex } from "../codex/backstop-harness.ts";
 import { ptys as codexPtys } from "../codex/helpers.ts";
 import { longPersona } from "../fixtures/long-persona.ts";
-import { codexTty } from "../fixtures/trust-composer.ts";
+import { claudeComposer, claudeTty, codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { personaHooks } from "../helpers/persona-hooks.ts";
 import { startupPasteModes } from "../helpers/startup-paste-mode.ts";
@@ -44,6 +44,7 @@ test.each(cases)("C-API-31 $agent (mode=$mode) accepts the entire first turn bef
             hooks,
             model: "haiku",
             permissionMode: "bypassPermissions",
+            initialSize: { cols: 200, rows: 35 },
             env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: mode },
           },
           { version: "2.1.345" },
@@ -63,11 +64,12 @@ test.each(cases)("C-API-31 $agent (mode=$mode) accepts the entire first turn bef
       const footer = capturedFrame("codex-0.175.0/persona/first-composer").trimEnd();
       await paint(modes + codexTty(footer));
     }
+    if (agent === "claude" && name === "InstructionsLoaded") await paint(claudeTty(claudeComposer));
     if (name === (agent === "codex" ? "SessionStart" : "UserPromptSubmit")) {
       // Codex fires its first SessionStart lazily. Drive the native composer to its paste
       // before replaying any hook, then require a distinct, delayed submitting Enter.
       if (agent === "codex") await vi.advanceTimersByTimeAsync(501);
-      else await vi.advanceTimersByTimeAsync(1);
+      else await vi.advanceTimersByTimeAsync(100);
       expect(writes()).toEqual([`\x1b[200~${persona}\x1b[201~`]);
       await vi.advanceTimersByTimeAsync(500);
       expect(writes()).toEqual([`\x1b[200~${persona}\x1b[201~`, "\r"]);

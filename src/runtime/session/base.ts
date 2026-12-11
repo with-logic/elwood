@@ -192,7 +192,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     const budget = sessionImageBudget(this);
     // Byte images reach the disk only once the attach could write (C-API-28/44).
     const writable = (signal: AbortSignal) =>
-      waitUntilAttachSafe(this.automatedTerminal, () => this.queuedInputBlocked(), signal);
+      waitUntilAttachSafe(this.automatedTerminal, this.pasteGuard.blocked, signal);
     return follow(
       this.inSession(() => enqueueSubmission(options?.images, driver, send, budget, writable)),
     );

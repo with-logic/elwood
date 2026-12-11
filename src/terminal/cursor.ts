@@ -21,9 +21,10 @@ export function settledLiveSnapshot(terminal: ElwoodTerminal): TerminalSnapshot 
   return renderIsSettled(terminal) ? cachedLiveSnapshot(terminal) : undefined;
 }
 
-/** A settled viewport with native paint since the last host mutation. */
+/** Settled viewport with printable PTY paint after the most recent native-evidence fence. */
 export function settledPtySnapshot(terminal: ElwoodTerminal): TerminalSnapshot | undefined {
   const evidence = renderCursorOf(terminal.xterm)?.nativeEvidence;
+  // -1 precedes every native receipt. The evidence tracker applies its own mutation fence.
   return evidence?.paintGenerationAfter(-1) === undefined
     ? undefined
     : settledLiveSnapshot(terminal);

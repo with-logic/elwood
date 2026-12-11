@@ -8,7 +8,12 @@ import { withAutoModeResume } from "../../../e2e/canary/claude-auto-mode.ts";
 import { finishClaudeResume } from "../../../e2e/survey/claude-scenarios.ts";
 import { SignalRecording } from "../../../e2e/survey/recorder.ts";
 import { nativeFrameOutput, readNativeInputFrame } from "../../../fixtures/native-input-frame.ts";
-import { offerOnScreen, offerScreen, workingText } from "../../../fixtures/offer-frames.ts";
+import {
+  idleScreen,
+  offerOnScreen,
+  offerScreen,
+  workingText,
+} from "../../../fixtures/offer-frames.ts";
 import { nativeHooks } from "../../../fixtures/owned-turn/session.ts";
 
 vi.mock("../../../e2e/survey/claude-scenarios.ts", () => ({ finishClaudeResume: vi.fn() }));
@@ -51,6 +56,8 @@ test.each([
       await nativeHooks("claude", resumed, resumed.cwd, ptys[1]!).ready();
     }
     const pty = ptys[0]!;
+    pty.emitData(idleScreen);
+    await live.terminal.settled();
     const hooks = nativeHooks("claude", live, cwd, pty);
     await hooks.ready();
     vi.useFakeTimers();
@@ -88,12 +95,12 @@ test.each([
     await advance(500);
     expect(pty.writes.at(-1)).toBe("\r");
     await hooks.submit("first", "Count from 1 to 40, one number per line. No tools.");
-    pty.emitData(offerScreen(workingText));
+    pty.emitData(offerScreen(workingText, "\u001b[38;3H\u001b[?25h"));
     await advance(500);
     const stagedPaste = pty.writes.at(-1);
     expect(stagedPaste?.startsWith("\x1b[200~First line.")).toBe(true);
     const draft = stagedPaste!.slice("\x1b[200~".length, -"\x1b[201~".length);
-    pty.emitData(offerScreen(workingText));
+    pty.emitData(offerScreen(workingText, "\u001b[38;3H\u001b[?25h"));
     await advance(100);
     await hooks.stop("first");
     pty.emitData(offerOnScreen);

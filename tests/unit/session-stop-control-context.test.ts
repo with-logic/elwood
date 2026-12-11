@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { asScreen, claudePicker, codexPickerCurrentMarkerOnly } from "../helpers/model-pickers.ts";
 
 afterEach(() => {
@@ -86,7 +87,7 @@ for (const agent of ["claude", "codex"] as const) {
         pty.emitData(asScreen(agent === "claude" ? claudePicker : codexPickerCurrentMarkerOnly));
         await vi.advanceTimersByTimeAsync(200);
         expect(pty.writes).toContain("\u001b");
-        pty.emitData(asScreen(agent === "claude" ? "❯ " : "› "));
+        pty.emitData(emptyComposer(agent));
         await vi.advanceTimersByTimeAsync(200);
       } else {
         expect(pty.writes.join("")).toContain("/compact\r");

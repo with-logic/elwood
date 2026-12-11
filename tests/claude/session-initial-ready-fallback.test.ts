@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, test } from "vitest";
 import { startClaude } from "../../src/index.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 const ESC = String.fromCharCode(27);
@@ -19,6 +20,7 @@ async function reachReady(cwd: string, id: string): Promise<void> {
     memory_type: "Project",
     load_reason: "session_start",
   });
+  ptys[0]!.emitData(emptyComposer("claude"));
 }
 
 describe("Claude hook-scoped initial readiness (C-HOOK-22)", () => {

@@ -10,7 +10,8 @@ import { afterEach, expect, test, vi } from "vitest";
 import { sessionImageBudget } from "../../src/core/images/queued-budget.ts";
 import { imageLimits } from "../../src/core/images/types.ts";
 import { ClaudeSession } from "../../src/index.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { imageComposer } from "../fixtures/owned-turn/composer.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 const limits = imageLimits as { maxQueuedBytes: number };
 const realCeiling = limits.maxQueuedBytes;
@@ -37,6 +38,8 @@ test("C-API-44 the facade and its raw session share one queued-image ceiling", a
   });
 
   // Release on REJECTION: at dispatch the missing path rejects the facade submission.
+  showComposer();
+  await live.terminal.settled();
   await ptys[0]!.dispatchHook(live.elwoodSessionId, {
     hook_event_name: "InstructionsLoaded",
     session_id: "claude-1",
@@ -57,7 +60,7 @@ test("C-API-44 the facade and its raw session share one queued-image ceiling", a
   });
 
   // Release on SUCCESS: the chip confirms the raw attach, so the facade fits again.
-  ptys[0]!.emitData("[999;1H[K❯ [Image #1]");
+  ptys[0]!.emitData(imageComposer("claude", "[Image #1]", true, ""));
   await raw;
   // Release on CLOSE: accepted (not `invalid_image`), then rejected by the closing session,
   // after which the whole ceiling is reservable again.

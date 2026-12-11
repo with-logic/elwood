@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
 import { start as startClaude } from "../claude/backstop-harness.ts";
-import { ptys as claudePtys } from "../claude/helpers.ts";
+import { ptys as claudePtys, showComposer as showClaude } from "../claude/helpers.ts";
 import { start as startCodex } from "../codex/backstop-harness.ts";
-import { ptys as codexPtys } from "../codex/helpers.ts";
+import { ptys as codexPtys, showComposer as showCodex } from "../codex/helpers.ts";
 
 const prompts = [
   "Write a 300-word summary of how terminals, PTYs, and shells interact. Do not use tools.",
@@ -55,6 +55,8 @@ test.each(cases)("C-API-22 $file delivers compaction hooks after two completed t
     expect(pty.options.env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"]).toBe(mode);
   }
 
+  (agent === "Claude" ? showClaude : showCodex)(pty);
+  await vi.advanceTimersByTimeAsync(0);
   const lines = readFileSync(new URL(`../fixtures/${file}.jsonl`, import.meta.url), "utf8")
     .trim()
     .split("\n");

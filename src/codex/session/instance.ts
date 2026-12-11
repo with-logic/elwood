@@ -142,12 +142,8 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   }
   protected readonly recoveryComposer = createCodexRecoveryComposer(this.terminal);
   protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
-    attachCodexImages(
-      this.automatedTerminal,
-      paths,
-      signal,
-      () => this.queuedInputBlocked(),
-      () => this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
+    attachCodexImages(this.automatedTerminal, paths, signal, this.pasteGuard.blocked, () =>
+      this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
     );
   captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">, observer: HookObservation) {
     const { session_id: nativeSessionId, transcript_path: path } = event;

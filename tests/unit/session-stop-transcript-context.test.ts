@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -28,6 +29,7 @@ for (const agent of ["claude", "codex"] as const) {
       on(name: "activity", listener: (event: { readonly kind: string }) => unknown): unknown;
     } = session;
     try {
+      pty.emitData(emptyComposer(agent));
       await pty.dispatchHook(session.elwoodSessionId, {
         hook_event_name: "Stop",
         session_id: `${agent}-1`,

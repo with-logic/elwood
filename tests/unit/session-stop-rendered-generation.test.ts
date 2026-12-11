@@ -67,12 +67,12 @@ for (const agent of ["claude", "codex"] as const) {
       const composer =
         session.terminal.xterm.cols < 50
           ? agent === "claude"
-            ? `${"─".repeat(42)}\n❯ \n${"─".repeat(42)}`
-            : "› \n  gpt-5.6-sol low · /tmp/p"
+            ? `${"─".repeat(42)}\n❯ \n${"─".repeat(42)}\n  ⏸ manual mode on`
+            : "› Ask Codex to do anything\n  gpt-5.6-sol low · /tmp/p"
           : idle;
       const frame =
         prefix === working && agent === "claude"
-          ? composer.replace("← for agents", "esc to interrupt · ← for agents")
+          ? composer.replace(" · ← for agents", " · esc to interrupt")
           : `${prefix}\n${composer}`;
       pty.emitData(`\u001b[2J\u001b[H${agent === "claude" ? claudeTty(frame) : codexTty(frame)}`);
     };
@@ -98,6 +98,7 @@ for (const agent of ["claude", "codex"] as const) {
         expect(isScrolled()).toBe(true);
       }
       vi.useFakeTimers();
+      await paint("");
       const first = session.sendPrompt("first");
       await vi.advanceTimersByTimeAsync(200);
       await settled("first physical input", first);
@@ -105,10 +106,12 @@ for (const agent of ["claude", "codex"] as const) {
       expect(session.status).toBe("running");
       const retainsBanner = mode === "retained-banner" || mode === "scrolled-retained-banner";
       if (retainsBanner) await paint(banner);
+      const pendingPaint = Promise.withResolvers<void>();
       handleStop = async () => {
         if (mode === "pending-banner") {
           pty.emitData("\u001b[?2026h");
           await paint(banner);
+          pendingPaint.resolve();
         }
         await session.sendPrompt("next");
       };
@@ -130,11 +133,13 @@ for (const agent of ["claude", "codex"] as const) {
         turn_id: "first",
         stop_hook_active: false,
       });
-      await settled("Stop callback and reply", stopped);
       if (mode === "pending-banner") {
+        await settled("pending paint inside Stop", pendingPaint.promise);
+        expect(pty.writes.some((value) => value.includes("next"))).toBe(false);
         pty.emitData("\u001b[?2026l");
         await vi.advanceTimersByTimeAsync(200);
       }
+      await settled("Stop callback and reply", stopped);
       const later = session.sendMessage("queued successor");
       void later.catch(() => undefined);
       await vi.advanceTimersByTimeAsync(300);
@@ -155,7 +160,9 @@ for (const agent of ["claude", "codex"] as const) {
       } else {
         // The captured narrow banner remains a completion signal without a Working footer.
         session.terminal.resize({ cols: 46, rows: 35 });
+        await vi.advanceTimersByTimeAsync(250);
         await paint(banner);
+        if (agent === "codex") await paint("");
       }
       await settled("queued successor", later);
       expect(pty.writes.some((value) => value.includes("queued successor"))).toBe(true);

@@ -12,7 +12,7 @@ import {
   resumeClaude,
   startClaude,
 } from "../../src/index.ts";
-import { claudeIdle, claudeWorking } from "../fixtures/owned-turn/composer.ts";
+import { claudeWorking, emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -47,7 +47,7 @@ async function heldAfterTurn(
   await hooks.ready();
   await until(() => live.status === "ready");
   for (let frame = 0; frame < quietFrames; frame += 1) {
-    pty.emitData(claudeIdle);
+    pty.emitData(emptyComposer("claude"));
     await live.terminal.settled();
   }
   pty.emitData(working);
@@ -55,7 +55,7 @@ async function heldAfterTurn(
   await until(() => live.status === "running");
   const sending = live.sendMessage("queued");
   await hooks.stop("turn-1", "OK");
-  pty.emitData(claudeIdle);
+  pty.emitData(emptyComposer("claude"));
   await wait(turnEndSettleMs / 2);
   const held = !pty.writes.includes(paste);
   await until(() => pty.writes.length >= 2, 3_000);

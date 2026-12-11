@@ -3,7 +3,7 @@ import { outsideStopInput } from "../stop-input.ts";
 import { ControlAdmissions } from "./admission.ts";
 import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
-import { combineInputTargetWatches } from "./submission.ts";
+import { combineInputTargetWatches, type withInputTarget } from "./submission.ts";
 import type { ControlQueueError } from "./traits.ts";
 import { ControlCancellation, controlOperationTraits, overtakesReadiness } from "./traits.ts";
 import type {
@@ -120,7 +120,7 @@ export abstract class ControlQueueState {
   }
 
   watchInputTarget: WatchInputTarget | undefined;
-  waitForInputTarget?: (signal: AbortSignal) => Promise<void>;
+  waitForInputTarget: Parameters<typeof withInputTarget>[0];
   addInputTargetWatch(watch?: WatchInputTarget): void {
     this.watchInputTarget = combineInputTargetWatches(this.watchInputTarget, watch);
   }

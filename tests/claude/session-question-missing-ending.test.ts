@@ -154,7 +154,8 @@ test.each([
   });
   await h.paint();
   expect(await h.session.listQuestions()).toEqual([request]);
-  expect(h.session.status).toBe("running");
+  expect(h.session.status).toBe("ready");
+  expect(h.pty.writes).toEqual(answerWrites);
   const beforeExpiry = h.session.statusDecisions().length;
   await vi.advanceTimersByTimeAsync(30_100);
   await rejected;
@@ -167,7 +168,7 @@ test.each([
   }
   const expiryDecisions = h.session.statusDecisions().slice(beforeExpiry);
   expect(expiryDecisions).toContainEqual(
-    expect.objectContaining({ evidence: "rendered_turn_ended", from: "running", to: "ready" }),
+    expect.objectContaining({ evidence: "caller_submitted", from: "ready", to: "running" }),
   );
   expect(h.pty.writes).toEqual([...answerWrites, ...delivery]);
   await sent;

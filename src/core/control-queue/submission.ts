@@ -58,14 +58,15 @@ export function combineInputTargetWatches(
   return (cancel, send) => next(cancel, (guard) => prior(guard, send));
 }
 
-/** Wait before starting a caller turn, within the operation's queue slot. */
+/** Wait inside the queue slot before prompt, guidance or message input, including loops. */
 export function withInputTarget(
-  wait: ((signal: AbortSignal) => Promise<void>) | undefined,
+  wait: ((signal: AbortSignal) => Promise<void> | undefined) | undefined,
   traits: ControlOperationTraits,
   signal: AbortSignal,
   submit: () => Promise<void>,
 ): Promise<void> {
-  return traits.reportsCallerSubmission && wait ? wait(signal).then(submit) : submit();
+  const pending = traits.reportsCallerSubmission ? wait?.(signal) : undefined;
+  return pending ? pending.then(submit) : submit();
 }
 
 /** Attachment completion and physical writes remain outside the caller's Stop scope. */

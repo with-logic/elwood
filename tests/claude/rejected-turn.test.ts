@@ -71,6 +71,8 @@ test.each([
         transcript_path: transcript,
         ...fields,
       });
+    pty.emitData(claudeTty(claudeComposer));
+    await live.terminal.settled();
     vi.useFakeTimers();
     await hook({ hook_event_name: "SessionStart", source: "startup", model: "bogus" });
     await hook({

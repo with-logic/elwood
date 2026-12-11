@@ -6,14 +6,14 @@ import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { ptyOutputPending } from "../../src/terminal/cursor.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
-import { tty } from "../fixtures/trust-composer.ts";
+import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
 
-const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
-const idle = tty(capturedFrame("codex-0.174.0/composer/idle-70"));
-const interrupted = tty(capturedFrame("codex-0.174.0/composer/interrupted-70"));
+const working = codexTty(capturedFrame("codex-0.174.0/composer/working-70"));
+const idle = codexTty(capturedFrame("codex-0.174.0/composer/idle-70"));
+const interrupted = codexTty(capturedFrame("codex-0.174.0/composer/interrupted-70"));
 
 function recordedStart(name: "plain-turn" | "esc-interrupt") {
   const url = new URL(`../fixtures/codex-0.175.0/signals/${name}.jsonl`, import.meta.url);

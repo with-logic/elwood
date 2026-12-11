@@ -9,6 +9,7 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import type { ElwoodActivityEvent } from "../../src/index.ts";
+import { imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 
 const clip = {
@@ -49,13 +50,8 @@ afterEach(() => {
 });
 
 function paintComposer(marker: "›" | "»" = "›", draft?: string): void {
-  const frame = codexSmallComposer.replace(
-    "› Ask Codex to do anything",
-    `${marker} ${draft ?? "Ask Codex to do anything"}`,
-  );
-  const row = frame.split("\n").findLastIndex((line) => line.startsWith(marker));
-  const column = draft ? draft.length + 3 : 3;
-  ptys[0]!.emitData(`\x1b[2J\x1b[H${frame.replaceAll("\n", "\r\n")}\x1b[${row + 1};${column}H`);
+  const paint = imageComposer("codex", draft ?? "", false, "");
+  ptys[0]!.emitData(paint.replace("›", marker));
 }
 
 /** Replay the native chip paint after Ctrl+V. */

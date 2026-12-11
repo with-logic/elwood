@@ -39,7 +39,7 @@ test.each([
   }
 });
 
-test("C-API-28 a readiness hook releases a held sendPrompt without a configured composer", async () => {
+test("C-API-28 a readiness hook still requires the configured composer before writing a held sendPrompt", async () => {
   const cwd = tempDir();
   installFakes();
   const session = await startCodex({ cwd });
@@ -50,6 +50,9 @@ test("C-API-28 a readiness hook releases a held sendPrompt without a configured 
     await render(session, tty(unrecognizedStartupScreen));
     expect(pty.writes).toEqual([]);
     await becomeReady(session.elwoodSessionId, cwd);
+    expect(session.status).toBe("ready");
+    expect(pty.writes).toEqual([]);
+    await render(session, codexTty(codexComposer));
     await sent;
     expect(pty.writes).toEqual(["\u001b[200~held prompt\u001b[201~", "\r"]);
   } finally {

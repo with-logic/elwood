@@ -116,8 +116,15 @@ test.each(
 
 test("C-CODEX-26 a resize before the deadline preserves the captured footer width", async () => {
   const capture = wrapped[0]!;
-  const { pty, statuses, sent } = await startAt(capture.cols, capture, capture.cols * 2);
-  expect(statuses).toEqual(["ready", "running"]);
+  const { pty, statuses, sent, settle } = await startAt(capture.cols, capture, capture.cols * 2);
+  expect(statuses).toEqual(["ready"]);
+  expect(pty.writes).toEqual([]);
+  const resized = codexFooterCaptures170.find(
+    ({ cols, wrapped }) => cols === capture.cols * 2 && !wrapped,
+  );
+  const frame = resized?.rows.join("\n") ?? codexComposer.replace(/ · .*project$/, " · /tmp/p");
+  pty.emitData(`\u001b[2J\u001b[H${codexTty(frame)}`);
+  await settle(1_000);
   await sent;
   expect(pty.writes).toEqual(["\u001b[200~queued prompt\u001b[201~", "\r"]);
 });

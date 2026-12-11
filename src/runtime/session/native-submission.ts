@@ -120,21 +120,21 @@ export function bindSessionControl(
     { ...(prompts?.guard(guard) ?? guard), onRecoveryFailure },
     () => session.inputConfirmation,
   );
-  const target = bindLiveInputTarget(
-    input.caller,
+  const target = bindLiveInputTarget({
+    terminal: input.caller,
     closing,
-    options.composer,
-    options.blocked,
-    () => session.status !== "starting",
-    () =>
+    composer: options.composer,
+    isInputBlocked: options.blocked,
+    hasLeftStarting: () => session.status !== "starting",
+    warn: () =>
       options.emitWarnings([
         screenUnrecognizedWarning(session.elwoodSessionId, options.agent, "input_target"),
       ]),
-  );
-  const write = queuedInputSubmitter(input.automated, { ...pasteGuard, blocked: target.blocked });
+  });
+  const guarded = { ...pasteGuard, blocked: target.blocked };
+  const write = queuedInputSubmitter(input.automated, guarded);
   const command = queuedInputSubmitter(input.automated, pasteGuard);
-  const submit: ControlSubmitter = (...args) =>
-    args[1] === "command" ? command(...args) : write(...args);
+  const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
   const cleanup = input.composerCleanup(
     options.blocked,
@@ -155,7 +155,7 @@ export function bindSessionControl(
   controlQueue.watchInputTarget = target.watch;
   controlQueue.waitForInputTarget = target.wait;
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
-  return { controlQueue, pasteGuard, promptSubmissions: prompts };
+  return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
 }
 type IdleSession = Pick<
   SessionLifecycle,

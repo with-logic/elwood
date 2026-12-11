@@ -51,7 +51,7 @@ function isPartialNativeGate(row: string): boolean {
 
 /**
  * Claude's empty composer while a turn runs, over its working footer, and also while it holds
- * the queued-messages placeholder. Only prompt association reads it (PRD §5.4, C-API-71).
+ * the queued-messages placeholder (PRD §5.4, C-API-71).
  */
 export function claudeWorkingEmptyInputFrame(terminal: ElwoodTerminal) {
   const frame = readClaudeInputCursor(terminal)?.frame;

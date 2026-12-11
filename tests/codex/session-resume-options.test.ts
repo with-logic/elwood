@@ -75,7 +75,7 @@ describe("CodexSessionApi resume options", () => {
     ptys[1]!.emitData("\u001b[2J\u001b[H• Working (3s • esc to interrupt)\r\n› ");
     await resumed.terminal.settled(); // The busy and idle states are distinct observed frames.
     expect(resumed.terminal.snapshot().lines[0]).toBe("• Working (3s • esc to interrupt)");
-    ptys[1]!.emitData("\u001b[2J\u001b[H› ");
+    ptys[1]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
     await expect.poll(() => resumed.status).toBe("ready");
     await resumed.sendMessage("second message drains");
     expect(ptys[1]!.writes.join("")).toContain("second message drains");

@@ -4,7 +4,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { CodexSession } from "../../src/index.ts";
-import { codexIdle } from "../fixtures/owned-turn/composer.ts";
+import { codexIdle, emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(() => {
@@ -75,6 +75,7 @@ test.each(["go", "  go  "])("C-API-48 persona cannot settle caller %j", async (p
       stop_hook_active: false,
       last_assistant_message: "",
     });
+    ptys[0]!.emitData(emptyComposer("codex"));
     await vi.advanceTimersByTimeAsync(6_000);
     expect(settled).toBe(false);
     expect(ptys[0]!.writes.filter((write) => write.startsWith("\u001b[200~"))).toEqual([

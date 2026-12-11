@@ -54,6 +54,10 @@ export async function withComposerSession(
     ...(options.autotrust === undefined ? {} : { autotrust: options.autotrust }),
   });
   try {
+    if (options.submit) {
+      codex.ptys[0]!.emitData(codexTty(codexSmallComposer));
+      await session.terminal.settled();
+    }
     await codex.becomeReady(session.elwoodSessionId, cwd);
     if (options.fakeTimers) vi.useFakeTimers();
     if (options.submit) {

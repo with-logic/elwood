@@ -13,6 +13,13 @@ export function emptyComposer(agent: Agent): string {
   return `\u001b[2J\u001b[H${agent === "claude" ? claudeTty(claudeComposer) : codexTty(codexSmallComposer)}`;
 }
 
+/** Claude's working hint belongs to the footer; Codex paints it above the composer. */
+export function workingComposer(agent: Agent): string {
+  if (agent === "claude")
+    return emptyComposer(agent).replace(" · ← for agents", " · esc to interrupt");
+  return `\u001b[2J\u001b[H${codexTty(`• Working (3s • esc to interrupt)\n${codexSmallComposer}`)}`;
+}
+
 export function imageComposer(agent: Agent, chips: string, effort: boolean, title: string): string {
   const caret = agent === "claude" ? "❯" : "›";
   const idle =

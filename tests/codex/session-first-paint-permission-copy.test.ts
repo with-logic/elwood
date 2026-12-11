@@ -1,5 +1,6 @@
 /** An unfamiliar first approval paint must hold ordinary input (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
+import type { ElwoodWarningEvent } from "../../src/index.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { paste, start } from "./backstop-harness.ts";
@@ -80,7 +81,7 @@ test("C-API-76 host output invalidates the old native target and bounds the hold
     raw: "screen_unrecognized",
     check: "input_target",
     message: "Queued input is waiting for a recognized native composer.",
-  };
+  } satisfies ElwoodWarningEvent;
   expect(h.warnings.filter(({ code }) => code === "screen_unrecognized")).toEqual([warning]);
   expect(h.activities).toContainEqual(
     expect.objectContaining({
@@ -119,4 +120,40 @@ test("C-API-76 expiry of a staged paste cancels its held Enter", async () => {
   await h.paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(h.writes()).toEqual([paste("staged before the hold")]);
+});
+
+test("C-API-76 a recognized live approval keeps its ordinary hold past the target timeout", async () => {
+  const h = await start({ initialSize: { cols: 100, rows: 30 } });
+  await h.paint(codexTty(codexComposer));
+  await becomeReady(h.session.elwoodSessionId, h.cwd);
+  await h.draw(codexCommandApprovalRender);
+  expect(h.session.status).toBe("blocked");
+  const sent = h.session.sendMessage("after known approval");
+  const settled = vi.fn();
+  void sent.then(settled, settled);
+  vi.advanceTimersByTime(600_001);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(settled).not.toHaveBeenCalled();
+  expect(h.warnings).not.toContainEqual(expect.objectContaining({ check: "input_target" }));
+  expect(h.writes()).toEqual([]);
+  await h.paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(h.writes()).toEqual([paste("after known approval"), "\r"]);
+});
+
+test("C-API-76 a fresh native repaint after host output authorizes the held send", async () => {
+  const h = await start({ initialSize: { cols: 100, rows: 30 } });
+  await h.paint(codexTty(codexComposer));
+  await becomeReady(h.session.elwoodSessionId, h.cwd);
+  const overlay = h.session.terminal.writeOutput("\u001b[2J\u001b[HHost output");
+  await vi.advanceTimersByTimeAsync(1);
+  await overlay;
+  const sent = h.session.sendMessage("after native repaint");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([]);
+  await h.paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(h.writes()).toEqual([paste("after native repaint"), "\r"]);
 });

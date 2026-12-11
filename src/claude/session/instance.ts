@@ -122,7 +122,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
   protected readonly recoveryComposer = createClaudeRecoveryComposer(this.terminal);
   // Claude reads a pasted absolute path; the paste is held while a dialog shows (C-API-45/37).
   protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
-    attachClaudeImages(this.automatedTerminal, paths, signal, () => this.queuedInputBlocked());
+    attachClaudeImages(this.automatedTerminal, paths, signal, this.pasteGuard.blocked);
   // Narrow sessions defer the physical resize until readiness. Wide sessions resize immediately.
   override resize(size: TerminalSize): Promise<void> {
     if (!(this.awaitingInitialReady && !terminalStatuses.has(this.status))) {

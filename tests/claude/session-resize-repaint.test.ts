@@ -123,7 +123,7 @@ test("C-PTY-09 C-API-56 a resize that starts during a session's drain still hold
     await vi.advanceTimersByTimeAsync(resizeRepaintMs - 1);
 
     expect(finished).not.toHaveBeenCalled();
-    expect(live.status).toBe("running"); // queued submission claims the turn before its write
+    expect(live.status).toBe("ready");
     expect(pty.writes).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     await drained;

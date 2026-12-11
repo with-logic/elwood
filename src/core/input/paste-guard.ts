@@ -31,8 +31,8 @@ export type PasteConfirmation = {
 export type RecoveryComposer = {
   readonly prepareStaged: (payload: string) => () => boolean;
   readonly emptyFrame: EmptyComposerObserver;
-  readonly stagedFrame?: () => boolean;
-  /** Empty input while a turn runs, when `emptyFrame` cannot see it; read by association only. */
+  readonly stagedFrame: () => boolean;
+  /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
 };
 

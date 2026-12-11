@@ -100,6 +100,7 @@ for (const agent of ["claude", "codex"] as const) {
     try {
       raw.submitEvidence("initial_ready");
       vi.useFakeTimers();
+      pty.emitData(emptyComposer(agent));
       const first = facade.send("first", { timeoutMs: 4_300 });
       const failed = expect(first).rejects.toMatchObject({ code: "wait_timeout" });
       next = facade.send("next");
