@@ -43,6 +43,7 @@ test.each(
   const listing = invoke(elsewhere, ["sessions", ...common, "--output=json"]);
   const listed = JSON.parse(listing.stdout) as { sessions: CliSessionListing[] };
   expect(listed).toMatchObject({
+    schemaVersion: 1,
     type: "sessions",
     stateDir,
     sessions: [{ agent, cwd, resumable: true, live: false }],
