@@ -17,6 +17,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import type { CodexModelConfig } from "../config/default-model.ts";
 import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
+import { isCodexSessionStartId } from "../hooks/validate.ts";
 import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelOptions } from "../models/options.ts";
@@ -52,7 +53,9 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   private hookReadyObservation: HookObservation | undefined;
   private readonly cliExit = new PtyExitLatch(this.pty);
   private readonly modelConfig: CodexModelConfig;
-  private readonly rootNativeSessionId = () => this.record.codex.resumeId;
+  private liveNativeSessionId?: string;
+  private readonly rootNativeSessionId = () =>
+    this.liveNativeSessionId ?? this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
   constructor(
@@ -139,7 +142,6 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     return sessionWaitForActivity(this, match, timeoutMs);
   }
   protected readonly recoveryComposer = createCodexRecoveryComposer(this.terminal);
-  // Hold Codex's clipboard paste while a dialog is on screen (C-API-46/37).
   protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
     attachCodexImages(
       this.automatedTerminal,
@@ -148,13 +150,15 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
       () => this.queuedInputBlocked(),
       () => this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
     );
-  /** Match the native ID before buffering or writing its locator. Write failures only warn. */
-  captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">): void {
-    const { session_id: nativeSessionId, transcript_path: path } = event;
+  captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">, observer: HookObservation) {
+    const { session_id: nativeId, transcript_path: path } = event;
+    if (!(isCodexSessionStartId(nativeId) && this.acceptsRolloutSession(nativeId))) return;
+    this.liveNativeSessionId = nativeId; // Live ownership survives persistence failure.
     if (!this.record.codex.resumeId)
-      this.persist(updateSessionResumeId(this.record, "codex", nativeSessionId));
-    if (this.record.codex.resumeId !== nativeSessionId) return;
-    deliverFrameWarnings(this, this.rolloutLocator.observe(nativeSessionId, path));
+      observer.run("lifecycle", () =>
+        this.persist(updateSessionResumeId(this.record, "codex", nativeId)),
+      );
+    deliverFrameWarnings(this, this.rolloutLocator.observe(nativeId, path));
   }
   setInitialReadyHook(fire: () => void): void {
     this.onInitialReady = fire;
@@ -186,7 +190,6 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.loops.prepareClear();
     return this.turnCommit.beforeShutdown(() => super.teardown());
   }
-  /** One bounded per-pass scan of the committed transcript (an unblocked `Stop`, §7A.3). */
   readonly scanTranscript = (): void => this.transcriptWatcher?.scan();
   override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void {
     emitSessionWarningsWithRejectionHandling(warnings, this.emitter);

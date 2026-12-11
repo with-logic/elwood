@@ -18,6 +18,11 @@ export function normalizeCodexHookEvent(event: CodexHookEvent): CodexHookEvent {
   return { ...event, tool_name: `unknown:${event.tool_name}` } as CodexHookEvent;
 }
 
+/** Native IDs are opaque. A blank or non-string value cannot identify a session. */
+export function isCodexSessionStartId(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 export function isCodexHookEvent(value: unknown): value is CodexHookEvent {
   if (!isRecord(value)) return false;
   const record = value;
@@ -51,9 +56,14 @@ export function isCodexHookEvent(value: unknown): value is CodexHookEvent {
 }
 
 function hasCommonFields(record: Readonly<Record<string, unknown>>): boolean {
+  const sessionId = record["session_id"];
+  const validSessionId =
+    record["hook_event_name"] === "SessionStart"
+      ? isCodexSessionStartId(sessionId)
+      : typeof sessionId === "string";
   return (
     typeof record["hook_event_name"] === "string" &&
-    typeof record["session_id"] === "string" &&
+    validSessionId &&
     typeof record["cwd"] === "string" &&
     optionalString(record["model"]) &&
     optionalPermissionMode(record["permission_mode"])

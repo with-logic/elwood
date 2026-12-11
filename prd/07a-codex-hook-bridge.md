@@ -51,6 +51,12 @@ unions.
   inherited member resolves to no handler, so a CLI-supplied name cannot reach a
   function the caller never registered for it.
 
+A `SessionStart` must supply a nonblank string `session_id`. An invalid ID
+produces `hookError` with category `invalid_input` and leaves the native
+identity available for a later valid hook. A valid ID binds to the live
+session before Elwood attempts to persist it. A persistence failure emits
+the bounded lifecycle observer warning and leaves the live binding intact.
+
 The validated Codex hook event, including nested tool input, is frozen before
 parent observation or handler routing. A handler response is detached before
 validation, so later mutation of the handler-owned value cannot change it.

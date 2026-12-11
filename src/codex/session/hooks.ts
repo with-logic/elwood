@@ -102,7 +102,7 @@ async function observeAndRequest(
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   observation.run("transcript", () => session?.observeTranscript(event));
   if (event.hook_event_name === "SessionStart") {
-    session?.captureSessionStartMetadata(event);
+    session?.captureSessionStartMetadata(event, observation);
     // SessionStart releases the first queued message after any startup hold (C-API-28).
     // The readiness boundary retains C-API-42's synchronous fallback and catches rejections.
     session?.markInitialReadyFromHook(observation);
