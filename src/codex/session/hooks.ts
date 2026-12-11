@@ -4,7 +4,6 @@
  * handler receives only `mcp__*` / `unknown:*` tools), and §7A.3 (an unblocked
  * `Stop` reads the committed turn with a bounded per-pass scan before readiness).
  */
-
 import * as activity from "../../core/activity/index.ts";
 import type { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
@@ -76,8 +75,12 @@ export async function dispatchHook(
 ) {
   const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
   const permissionToolUseId = bashPermissionCalls?.observe(event);
-  return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
-    observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
+  const scope = { session: session ?? record, hookName: event.hook_event_name };
+  return await withStopInput(
+    event.hook_event_name === "Stop" && session
+      ? { ...scope, ownsRenderedInput: () => session.ownsPromptStop(event) }
+      : scope,
+    () => observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
   );
 }
 
@@ -109,8 +112,10 @@ async function observeAndRequest(
     // boundary retains C-API-42's synchronous fallback and catches rejections.
     session?.markInitialReadyFromHook(observation);
   }
-  if (session && event.hook_event_name === "UserPromptSubmit")
+  if (session && event.hook_event_name === "UserPromptSubmit") {
     recordNativeTurn(session, event.turn_id);
+    session.observePromptSubmit(event);
+  }
   const prompt =
     event.hook_event_name === "UserPromptSubmit"
       ? session?.promptSubmissions?.observeNativeSubmit({

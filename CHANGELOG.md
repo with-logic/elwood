@@ -34,6 +34,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Bash permission activities can now carry the preceding tool call ID when Claude or Codex omits it from the permission hook (PRD §5.4, C-API-12).
 
+- Codex sessions warn with `prompt_start_unconfirmed` when five seconds pass after Enter without evidence that the prompt started. The warning leaves queued messages held and lets the host inspect the composer before resending.
+
 ## [0.9.3] - 2026-12-10
 
 - A Codex session takes input again after a person interrupts a question Codex asked before it

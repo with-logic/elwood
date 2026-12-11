@@ -10,7 +10,6 @@ import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/se
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { PtyExitLatch } from "../../pty/exit-latch.ts";
 import type { PtyProcess } from "../../pty/types.ts";
-import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { PersistedLoopDefinition } from "../../state/loop-store.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts";
@@ -30,13 +29,14 @@ import { switchCodexModel } from "./config-switch.ts";
 import type { CodexSessionDialogs } from "./dialogs.ts";
 import { observeCodexInitialReady } from "./initial-ready.ts";
 import { sessionModelPicker } from "./model-picker.ts";
+import { CodexPromptSession } from "./prompt-session.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
 const cliExitWaitMs = 5_000;
-export class CodexSessionImpl extends AgentSessionBase implements CodexSessionApi {
+export class CodexSessionImpl extends CodexPromptSession implements CodexSessionApi {
   protected override promptNormalizer() {
     return normalizeCodexPastedPayload;
   }

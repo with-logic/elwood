@@ -9,6 +9,7 @@ import type { DeliveryObserverFailedWarning } from "./delivery.ts";
 import type { DialogObserverFailedWarning } from "./dialogs.ts";
 import type { ImageCopyRemovalFailedWarning } from "./images.ts";
 import type * as lifecycle from "./lifecycle.ts";
+import type { PromptStartUnconfirmedWarning } from "./prompt-start.ts";
 import type * as questions from "./questions.ts";
 import type {
   DropCause,
@@ -30,6 +31,7 @@ export type ElwoodWarningEvent =
   | questions.QuestionObserverFailedWarning
   | DialogObserverFailedWarning
   | DeliveryObserverFailedWarning
+  | PromptStartUnconfirmedWarning
   | BackstopInputUnconfirmedWarning
   | AutotrustUnverifiedWarning
   | LoginExpiringWarning

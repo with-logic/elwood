@@ -110,3 +110,28 @@ test.each([
   await vi.advanceTimersByTimeAsync(1);
   expect(writes().filter((write) => write === "\r")).toHaveLength(expectedEnters);
 });
+
+test("a foreign submit echo cannot confirm Enter and a working dialog clearance can", async () => {
+  const { session, writes, warnings } = await launch();
+  const sent = session.sendPrompt("work");
+  await vi.advanceTimersByTimeAsync(150);
+  await sent;
+  expect(writes()).toEqual([paste("work"), "\r"]);
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    ...submit,
+    prompt: "work",
+    session_id: "other-session",
+    cwd: session.cwd,
+  });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(warnings.map(({ code }) => code)).toContain("prompt_start_unconfirmed");
+
+  session.submitEvidence("hook_turn_ended");
+  const next = session.sendMessage("next");
+  await vi.advanceTimersByTimeAsync(150);
+  await next;
+  session.submitEvidence("blocking_prompt_shown");
+  session.submitEvidence("blocking_prompt_cleared", true);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
+});
