@@ -26,8 +26,9 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
+import { rootTurnStartId } from "../transcript/root-turn-start.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
-import type { CodexTurnCommit } from "./turn-commit.ts";
+import type { CodexSessionImpl } from "./instance.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
   codexResumeModelReadFailedWarning,
@@ -51,17 +52,12 @@ type WiredCodexTranscriptWatcher = {
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
 
-/**
- * Builds the transcript watcher, routing content-free drop/read-error notices to
- * the session's warning sink. Notices seen before `getSink()` resolves are held in
- * `pending`; both `route` and the returned `flushPendingWarnings` drain them, so a
- * lone early notice still surfaces once the caller flushes post-construction.
- */
+/** Routes transcript diagnostics and buffers them until the session warning sink exists. */
 export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () => { readonly turnCommit: CodexTurnCommit } | undefined,
+  getSession?: () => Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -112,6 +108,8 @@ export function createCodexTranscriptWatcher(
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
+    const turnId = rootTurnStartId(item);
+    if (turnId !== undefined) session.inputConfirmation.observeVerifiedStart(turnId);
     session.turnCommit.observe(item);
     try {
       confirmCodexRejection(session, item);

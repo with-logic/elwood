@@ -1,6 +1,7 @@
 /** Codex prompt confirmation and Enter recovery while another turn is active (C-API-31). */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { isRecord } from "../../src/core/predicates.ts";
@@ -8,9 +9,10 @@ import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { codexSmallComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
-import { becomeReady, ptys } from "./helpers.ts";
+import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
 
 const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
+const draftFrame = codexTty(codexSmallComposer.replace("Ask Codex to do anything", "draft"));
 const recording = new URL("../fixtures/codex-0.175.0/signals/rejected-turn.jsonl", import.meta.url);
 const rows = readFileSync(recording, "utf8")
   .trimEnd()
@@ -33,42 +35,34 @@ assert(isRecord(started) && typeof started["turn_id"] === "string");
 const turnId = started["turn_id"];
 assert(submit["turn_id"] === turnId);
 
-async function launch() {
+async function launch(headerSessionId = "codex-1") {
   const harness = await start();
   const { session } = harness;
   assert(session instanceof CodexSessionImpl);
-  await becomeReady(session.elwoodSessionId, session.cwd);
+  const file = join(session.cwd, "rollout.jsonl");
+  writeFileSync(file, rolloutHeader(headerSessionId), { mode: 0o600 });
+  await becomeReady(session.elwoodSessionId, session.cwd, {
+    transcript_path: file,
+  });
+  const appendStart = () =>
+    appendFileSync(file, `${JSON.stringify({ type: "event_msg", payload: started })}\n`);
   const hook = (prompt: string, submittedTurnId = turnId) =>
     ptys[0]!.dispatchHook(session.elwoodSessionId, {
       ...submit,
       prompt,
       turn_id: submittedTurnId,
       session_id: "codex-1",
-      transcript_path: null,
+      transcript_path: file,
       cwd: session.cwd,
     });
-  return { ...harness, session, hook };
+  return { ...harness, session, hook, appendStart, file };
 }
 
 test.each([
-  {
-    order: "verified start first",
-    async confirm(start: () => void, hook: () => Promise<unknown>) {
-      start();
-      await hook();
-    },
-  },
-  {
-    order: "submit echo first",
-    async confirm(start: () => void, hook: () => Promise<unknown>) {
-      await hook();
-      start();
-    },
-  },
-])("C-API-31 a matching echo confirms a prompt entered during a rendered-only turn ($order)", async ({
-  confirm,
-}) => {
-  const { session, paint, writes, hook, warnings } = await launch();
+  "verified start first",
+  "submit echo first",
+] as const)("C-API-31 a matching echo confirms a prompt entered during a rendered-only turn (%s)", async (order) => {
+  const { session, paint, writes, hook, warnings, appendStart } = await launch();
   await paint(working);
   expect(session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: "rendered_turn_started" }),
@@ -78,34 +72,89 @@ test.each([
   await sent;
   expect(writes()).toEqual([paste("successor"), "\r"]);
 
-  await confirm(
-    () => session.inputConfirmation.observeVerifiedStart(turnId),
-    () => hook("successor"),
-  );
+  if (order === "submit echo first") await hook("successor");
+  appendStart();
+  await vi.advanceTimersByTimeAsync(250);
+  if (order === "verified start first") await hook("successor");
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.map(({ code }) => code)).not.toContain("prompt_start_unconfirmed");
   expect(writes()).toEqual([paste("successor"), "\r"]);
 });
 
 test.each([
-  { method: "sendPrompt", expectedEnters: 1, activeTurnId: "older-turn" },
-  { method: "sendGuidance", expectedEnters: 2, activeTurnId: turnId },
-] as const)("C-API-31 C-API-37 $method writes $expectedEnters Enter(s) when a verified start precedes the submit echo", async ({
+  {
+    method: "sendPrompt",
+    expectedEnters: 1,
+    activeTurnId: "older-turn",
+    header: "codex-1",
+  },
+  {
+    method: "sendGuidance",
+    expectedEnters: 2,
+    activeTurnId: turnId,
+    header: "codex-1",
+  },
+  {
+    method: "sendPrompt",
+    expectedEnters: 2,
+    activeTurnId: "older-turn",
+    header: "foreign",
+  },
+] as const)("C-API-31 C-API-37 $method writes $expectedEnters Enter(s) before the delayed submit echo", async ({
   method,
   expectedEnters,
   activeTurnId,
+  header,
 }) => {
-  const { session, paint, writes, hook } = await launch();
+  const { session, paint, writes, hook, appendStart } = await launch(header);
   await hook("older", activeTurnId);
   const sent = session[method]("draft");
   await vi.advanceTimersByTimeAsync(150);
   await sent;
-  session.inputConfirmation.observeVerifiedStart(turnId);
-  await paint(codexTty(codexSmallComposer.replace("Ask Codex to do anything", "draft")));
+  appendStart();
+  await paint(draftFrame);
   await vi.advanceTimersByTimeAsync(999);
   expect(writes()).toEqual([paste("draft"), "\r"]);
   await vi.advanceTimersByTimeAsync(1);
   expect(writes().filter((write) => write === "\r")).toHaveLength(expectedEnters);
+  await hook("draft");
+});
+
+test.each([
+  { header: "codex-1", warningsExpected: 0 },
+  { header: "foreign", warningsExpected: 1 },
+])("C-API-31 a rollout start with header $header leaves $warningsExpected unconfirmed warning(s) without a hook", async ({
+  header,
+  warningsExpected,
+}) => {
+  const { session, appendStart, warnings } = await launch(header);
+  const sent = session.sendPrompt("first");
+  await vi.advanceTimersByTimeAsync(150);
+  await sent;
+  appendStart();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(
+    warningsExpected,
+  );
+});
+
+test("C-API-31 a root start replayed after truncation stays public and leaves Enter recovery active", async () => {
+  const { session, file, appendStart, paint, writes, warnings } = await launch();
+  appendFileSync(file, `${JSON.stringify({ padding: "x".repeat(2048) })}\n`);
+  session.scanTranscript();
+  const sent = session.sendPrompt("draft");
+  await vi.advanceTimersByTimeAsync(150);
+  await sent;
+
+  const records: unknown[] = [];
+  session.on("codex:transcript", ({ item }) => records.push(item));
+  writeFileSync(file, rolloutHeader());
+  appendStart();
+  await paint(draftFrame);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(records).toContainEqual({ type: "event_msg", payload: started });
+  expect(writes()).toEqual([paste("draft"), "\r", "\r"]);
+  expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
 });
 
 test("C-API-31 a foreign submit echo cannot confirm Enter and a working dialog clearance can", async () => {
