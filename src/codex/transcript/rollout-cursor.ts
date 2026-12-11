@@ -50,23 +50,11 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.nativeSessionId = nativeSessionId;
     this.resumed = resumed;
   }
-
-  initializeStartup(
-    fd: number,
-    prefixSizeBytes: number,
-    nativeSessionId: string,
-  ): CodexStartupPrefix {
-    const prefix = readCodexStartupPrefix(fd, prefixSizeBytes, nativeSessionId);
+  initializeStartup(fd: number, size: number, nativeSessionId: string): CodexStartupPrefix {
+    const prefix = readCodexStartupPrefix(fd, size, nativeSessionId);
     this.startupPrefix = prefix;
-    switch (prefix.kind) {
-      case "pending":
-        this.startupTail = prefix.tail;
-        return prefix;
-      case "settled":
-      case "dropped":
-        this.startupTail = undefined;
-        return prefix;
-    }
+    this.startupTail = prefix.kind === "pending" ? prefix.tail : undefined;
+    return prefix;
   }
   promotedStartup(nativeSessionId: string): CodexStartupPrefix | undefined {
     if (this.resumed) return undefined;
@@ -86,7 +74,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       return undefined;
     }
   }
-
   /** Promote the bound file in place. Bytes already present still belong to public observation. */
   observeSession(nativeSessionId: string | undefined): void {
     if (nativeSessionId === undefined || nativeSessionId === this.nativeSessionId) return;
@@ -113,7 +100,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       throw error;
     }
   }
-
   protected override liveSize(): number | undefined {
     if (this.retired) return undefined;
     try {
@@ -129,7 +115,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       return undefined;
     }
   }
-
   protected override readRange(start: number, length: number): RangeRead {
     const read = withOwnedTranscript(this.path, (fd, stat) => {
       this.checkFile(stat);
@@ -142,8 +127,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
         !this.firstRead || start === 0 || readTranscriptBytes(fd, start - 1, 1)[0] === 10;
       const range = readRange(this.path, start, length, (path, from, bytes) => {
         const data = readBytes(path, from, bytes, undefined, fd);
-        // End a pre-promotion chunk at the first complete line on or after that boundary.
-        // A partial UTF-8 character or JSON record can finish in a later poll.
+        // End a pre-promotion chunk at the first complete line after its boundary.
         if (publicPrefix > 0 && publicPrefix <= data.length) {
           const newline = data.indexOf(10, publicPrefix - 1);
           if (newline !== -1) return data.subarray(0, newline + 1);
@@ -175,6 +159,20 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     const malformed = boundary === "unparseable";
     if (boundary && !malformed) this.onStartupBoundary?.(boundary);
     return { first, following, malformed };
+  }
+  /** Recheck the descriptor after record delivery, when a listener may have appended data. */
+  atCommittedEnd(): boolean {
+    if (this.retired || this.offset === 0) return false;
+    return this.readOrRetire(() =>
+      withOwnedTranscript(this.path, (fd, stat) => {
+        this.checkFile(stat);
+        return (
+          stat.size === BigInt(this.offset) &&
+          this.matchesSessionHeader(fd, this.offset) &&
+          readTranscriptBytes(fd, this.offset - 1, 1)[0] === 10
+        );
+      }),
+    );
   }
   override remainingBytes(): number {
     const size = this.readOrRetire(() => this.liveSize());

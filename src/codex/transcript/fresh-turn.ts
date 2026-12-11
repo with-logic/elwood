@@ -2,7 +2,7 @@
 import { hash } from "node:crypto";
 import { readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
 import { staleTranscript } from "../../core/transcript/owned-cursor.ts";
-import { matchesCodexPrefixHeader } from "./rollout-header.ts";
+import { classifyCodexPrefixHeader } from "./rollout-header.ts";
 import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
 
 export type CodexStartupTurn =
@@ -57,8 +57,9 @@ export function readCodexStartupPrefix(
   if (bytes.length !== prefixSizeBytes) throw staleTranscript();
   const committed = bytes.lastIndexOf(10) + 1;
   if (!committed) return { kind: "settled", turn: hold };
-  if (!matchesCodexPrefixHeader(bytes, nativeSessionId))
-    return { kind: "dropped", turn: hold, drop: "unparseable" };
+  const header = classifyCodexPrefixHeader(bytes, nativeSessionId);
+  if (header === "foreign") return { kind: "settled", turn: hold };
+  if (header === "invalid") return { kind: "dropped", turn: hold, drop: "unparseable" };
   let turn: CodexStartupTurn = { state: "clear" };
   const records = bytes.toString("utf8", bytes.indexOf(10) + 1, committed);
   for (const line of records.split("\n")) {

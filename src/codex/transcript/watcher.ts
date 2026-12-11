@@ -1,8 +1,4 @@
-/**
- * Observe committed Codex transcript items through bounded live reads (§7A, C-API-12).
- * Report content-free drops for lost data and warn when an observed file disappears
- * (§5.7, C-CODEX-23). A file awaiting creation can be observed on the next poll.
- */
+/** Bounded Codex transcript observation (§7A, C-API-12, C-CODEX-23). */
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import {
@@ -20,7 +16,7 @@ import { CodexTranscriptFsGuard } from "./fs-guard.ts";
 import { openCodexRolloutCursor } from "./open-rollout.ts";
 import type { CodexRolloutCursor } from "./rollout-cursor.ts";
 import type { CodexRolloutBoundary } from "./turn-end.ts";
-import type { CodexTranscriptNotices } from "./watcher-config.ts";
+import type { CodexTranscriptWatcherOptions } from "./watcher-config.ts";
 
 export type {
   TranscriptDropNotice as CodexDropNotice,
@@ -37,11 +33,13 @@ export class CodexTranscriptWatcher {
   private pendingResume: CodexRolloutCursor | undefined;
   private interval: ReturnType<typeof setInterval> | undefined;
   private finished = false;
+  private scanning = false;
   private observedStartup = false;
   private readonly readErrors: ReadErrorReporter;
   private readonly guard: CodexTranscriptFsGuard;
   private readonly drops: DropReporter;
   private readonly lines: CodexLineEmitter;
+  private readonly onScan: CodexTranscriptWatcherOptions["onScan"];
   private readonly onPollError: ((error: unknown) => void) | undefined;
   private readonly terminalBudget: ChunkBudget = newTerminalBudget();
   private readonly scanIntervalMs: number | undefined;
@@ -50,31 +48,28 @@ export class CodexTranscriptWatcher {
   constructor(
     elwoodSessionId: string,
     emit: CodexTranscriptDelivery,
-    notices: CodexTranscriptNotices = {},
+    options: CodexTranscriptWatcherOptions = {},
   ) {
-    this.drops = new DropReporter(elwoodSessionId, notices.onDrop);
-    this.readErrors = new ReadErrorReporter(elwoodSessionId, notices.onReadError);
+    this.drops = new DropReporter(elwoodSessionId, options.onDrop);
+    this.readErrors = new ReadErrorReporter(elwoodSessionId, options.onReadError);
     this.guard = new CodexTranscriptFsGuard(this.readErrors);
     this.lines = new CodexLineEmitter(elwoodSessionId, emit, this.drops);
-    this.onPollError = notices.onPollError;
-    this.scanIntervalMs = notices.scanIntervalMs;
-    this.now = notices.now;
+    this.onPollError = options.onPollError;
+    this.onScan = options.onScan;
+    this.scanIntervalMs = options.scanIntervalMs;
+    this.now = options.now;
   }
 
-  /** Save a pre-PTY EOF. Publish its appends only once the resumed launch commits. */
   seedResume(cursor: CodexRolloutCursor | undefined): void {
     this.pendingResume = cursor;
   }
-
   startSeededResume(): void {
     const cursor = this.pendingResume;
     this.pendingResume = undefined;
     if (cursor !== undefined) this.watch(cursor);
   }
 
-  // A new path starts at its current EOF. Same-path observations keep the cursor
-  // and update native-session authority, including while a resume awaits launch.
-  // A finished watcher ignores every observation.
+  // Same-path observations keep their current offset, including for a staged resume.
   observe(
     path: string,
     nativeSessionId?: string,
@@ -131,7 +126,6 @@ export class CodexTranscriptWatcher {
         return prefix.turn;
     }
   }
-
   private watch(cursor: CodexRolloutCursor): void {
     this.cursor = cursor;
     this.interval = outsideStopInput(() =>
@@ -139,9 +133,7 @@ export class CodexTranscriptWatcher {
     );
     this.interval.unref?.();
   }
-
-  /** One `scan()` that never throws, as the poll timer runs it: a failure finishes the
-   * watcher and reports `onPollError`. For callers that scan from their own timers. */
+  /** Timer-safe scan. A thrown listener finishes the watcher and reports onPollError. */
   poll(): void {
     try {
       this.scan();
@@ -150,29 +142,39 @@ export class CodexTranscriptWatcher {
     }
   }
 
-  // Emit complete records within the per-pass budget, retaining any partial for the next scan.
   scan(): void {
     const cursor = this.cursor;
-    if (this.finished || !cursor) return;
-    const budget = { chunks: scanChunksPerScan };
-    while (budget.chunks > 0) {
-      budget.chunks -= 1;
-      // The guard distinguishes an absent new file from a removed observed file.
+    if (this.finished || !cursor || this.scanning) return;
+    this.scanning = true;
+    let caughtUp: boolean | undefined;
+    try {
+      const checkEnd = this.scanCursor(cursor);
+      this.drops.flushPass();
+      this.onScan?.(() => {
+        if (!checkEnd || this.finished || this.cursor !== cursor) return false;
+        caughtUp ??= this.guard.read(cursor.path, () => cursor.atCommittedEnd()) === true;
+        return caughtUp;
+      });
+    } finally {
+      caughtUp = false; // The proof belongs to this callback, even if the reader is still attached.
+      this.scanning = false;
+    }
+  }
+  private scanCursor(cursor: CodexRolloutCursor): boolean {
+    for (let pass = 0; pass < scanChunksPerScan; pass++) {
       const chunk = this.guard.read(cursor.path, () => cursor.readLiveChunk());
-      if (!chunk) break; // contained FS failure; keep last offset
+      if (!chunk) break; // A contained failure leaves the offset for the next poll.
       if (chunk.text.length > 0) this.lines.emitLines(cursor.path, chunk.text, cursor);
-      if (!chunk.canContinueNow) break;
-    } // budget exhausted with more to read: the next scan tick resumes here.
-    this.drops.flushPass(); // bounded drop delivery: one warning per (path, cause) per scan
+      if (!chunk.canContinueNow) return true;
+    }
+    return false;
   }
 
-  // Drain against a shared terminal budget and report leftover backlog.
   flush(): void {
     if (this.finished || !this.cursor) return;
     drainToBudget(this.drainContext(), [this.cursor], this.terminalBudget);
   }
 
-  // Flush trailing partials and permanently stop, even when the drain throws.
   finish(): void {
     if (this.finished) return;
     try {
@@ -183,12 +185,10 @@ export class CodexTranscriptWatcher {
       this.stop();
     }
   }
-
   stop(): void {
     if (this.interval) clearInterval(this.interval);
     this.interval = undefined;
   }
-
   private drainContext(): DrainContext<BoundedTranscriptCursor> {
     return {
       readFs: this.guard.read.bind(this.guard),
