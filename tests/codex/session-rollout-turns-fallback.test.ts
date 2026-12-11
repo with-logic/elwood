@@ -99,3 +99,16 @@ test("C-CODEX-30 stale dialog clearance cannot reopen the new turn's approval", 
   await poll();
   expect(session.status).toBe("ready");
 });
+
+test("C-CODEX-30 a committed end wins while a dismissed approval awaits fallback", async () => {
+  const { session, append, poll, paint, end } = await activeTurn();
+  await paint(codexCommandApprovalRender);
+  expect(session.status).toBe("blocked");
+  await paint(idle);
+  append(end);
+  await poll();
+  expect(session.statusDecisions()).toContainEqual(
+    expect.objectContaining({ evidence: "rollout_turn_ended", from: "blocked", to: "ready" }),
+  );
+  expect(session.status).toBe("ready");
+});
