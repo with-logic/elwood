@@ -71,6 +71,7 @@ test("the npm lookup runs before the build and the tag push", () => {
     "actions/setup-node@v6",
     "Verify package version matches the release tag",
     "Look up this version on npm",
+    "Verify the release commit contains its assembled changelog",
     "Require CI coverage for the release commit",
     "Install dependencies",
     "Build the verified release commit",
@@ -80,9 +81,14 @@ test("the npm lookup runs before the build and the tag push", () => {
     "Publish to npm",
   ]);
   assert.match(publishStep("Look up this version on npm"), /^ {8}id: npm_lookup$/mu);
+  assert.match(
+    publishStep("Verify the release commit contains its assembled changelog"),
+    /^ {8}run: node scripts\/release-changelog\.mjs --check$/mu,
+  );
 });
 
 for (const name of [
+  "Verify the release commit contains its assembled changelog",
   "Install dependencies",
   "Verify the packed tarball carries a runnable CLI",
   "Publish to npm",

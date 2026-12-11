@@ -215,9 +215,9 @@ test or used a single event where the behavior being tested could not apply.
 2. Implement the smallest matching slice in `src/`.
 3. Add conformance tests in `tests/`.
 4. If the change is consumer-facing (public API, session/lifecycle behavior,
-   activity/event shape, or a bug fix a parent app would notice), add a bullet to
-   `CHANGELOG.md` under `## [Unreleased]`. Skip internal refactors and test-only
-   changes — the changelog is what downstream consumers skim.
+   activity/event shape, or a bug fix a parent app would notice), add one
+   single-bullet Markdown file to `changelog.d/`. Skip internal refactors and
+   test-only changes. See the [fragment guide](changelog.d/README.md).
 5. Run `npm run check`.
 
 ## Required local review

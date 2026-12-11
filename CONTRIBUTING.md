@@ -88,8 +88,9 @@ file with an exit-only script and writes the actual body in place afterward.
 2. Implement the smallest matching slice in `src/`.
 3. Add or update tests in `tests/`. Conformance tests name their criterion in
    the title, for example `C-CLI-03 resume rejects --cwd`.
-4. If the change is consumer-facing, add a bullet to `CHANGELOG.md` under
-   `## [Unreleased]`.
+4. For a consumer-facing change, add one Markdown file to `changelog.d/`
+   with a single bullet describing what changes for the consumer. Use the
+   [fragment naming and format guide](changelog.d/README.md).
 5. If the real Claude or Codex CLI taught you something a unit test could not,
    record it in `docs/cli-behavior.md`.
 6. Run `npm run check`.
@@ -120,6 +121,29 @@ Merge one pull request at a time. GitHub requires the branch to include the
 current `main`. After each merge, fetch again and update the next approved
 branch before queuing it. If Vercel has provided no required status after its
 preview run, push an empty signed commit to retrigger it.
+
+## Preparing a release PR
+
+Run `npm version --no-git-tag-version <version>` with the release version. npm
+updates the manifest and lockfile without creating a tag. Its version script
+moves the existing Unreleased notes into a dated section in `CHANGELOG.md`,
+appends the fragments in filename order, and removes the consumed files. It
+leaves the Unreleased section empty.
+
+If you update the version in the manifest and lockfile by hand, run
+`npm run changelog:release` to assemble the same notes. Commit `CHANGELOG.md`,
+the fragment removals, `package.json`, and `package-lock.json` together.
+
+If another fragment lands before the release PR merges, update the release
+branch from `main`. Restore `CHANGELOG.md` and `changelog.d/` from the updated
+`origin/main`, then run `npm run changelog:release` again. This collects both
+sets of notes without changing the proposed version. If local assembly is
+interrupted, rerun `npm run changelog:release` before committing. If the
+command reports that the changelog changed mid-preparation, restore both inputs
+from the updated `origin/main` first, remove
+`changelog.d/.tmp-elwood-release-in-progress.json`, and rerun it. For a direct
+tag or manual dispatch, run `node scripts/release-changelog.mjs --check` on
+the prepared commit before pushing the tag or starting the workflow.
 
 ## Local test apps
 

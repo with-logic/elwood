@@ -6,6 +6,7 @@ name: Release
 #      npm, and creates the GitHub release. (Primary path.)
 #   2. Pushing a tag `vX.Y.Z` directly skips the PR flow and ships.
 #   3. `workflow_dispatch` from the Actions tab with a version input.
+# Before a direct tag or dispatch, run `node scripts/release-changelog.mjs --check` on its commit.
 #
 # Re-running a run, whether its failed jobs or all of them, finishes the
 # release. The lightweight tag this workflow pushes on the release commit is
@@ -451,6 +452,10 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Verify the release commit contains its assembled changelog
+        if: steps.npm_lookup.outputs.should_publish == 'true'
+        run: node scripts/release-changelog.mjs --check
 
       # A version bump already runs the complete CI suite on this source.
       - name: Require CI coverage for the release commit
