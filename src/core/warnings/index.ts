@@ -22,7 +22,6 @@ import type { ScreenUnrecognizedWarning } from "./screen.ts";
 import type * as transcript from "./transcript.ts";
 import type { TurnEndHoldExpiredWarning } from "./turn-end-hold.ts";
 import type * as version from "./version.ts";
-
 export type ElwoodWarningEvent =
   | ScreenUnrecognizedWarning
   | TurnEndHoldExpiredWarning
@@ -33,6 +32,7 @@ export type ElwoodWarningEvent =
   | DeliveryObserverFailedWarning
   | PromptStartUnconfirmedWarning
   | BackstopInputUnconfirmedWarning
+  | ReturnType<typeof import("./paste-recovery.ts").pasteRecoveryFailedWarning>
   | AutotrustUnverifiedWarning
   | LoginExpiringWarning
   | transcript.TranscriptListenerErrorWarning

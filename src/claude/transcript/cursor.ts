@@ -37,18 +37,42 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
     this.taskProofIdentity = registration && fileIdentity(registration);
   }
 
-  /** Snapshot the bytes already on disk. Other passes may advance this cursor. */
-  captureReadBoundary() {
-    const end = this.liveSize() ?? 0;
+  /** Snapshot a Stop's bytes already on disk. Other passes may advance this cursor. */
+  captureStopRead() {
+    return this.readThrough(this.liveSize() ?? 0);
+  }
+
+  /** A write can only trust EOF from the registered file, including the opened chunks. */
+  captureWriteBoundary() {
+    const status = this.liveStatus();
+    const identity = status && fileIdentity(status);
+    if (this.taskProofLost || (this.taskProofIdentity && this.taskProofIdentity !== identity))
+      return undefined;
+    this.taskProofIdentity ??= identity;
+    const end = status?.size ?? 0;
+    const read = this.readThrough(end);
+    return {
+      read: () => {
+        const chunk = read();
+        return this.taskProofLost ? undefined : chunk;
+      },
+      result: (): "complete" | "backlog" | "failed" => {
+        const current = this.liveStatus();
+        const currentIdentity = current && fileIdentity(current);
+        if (identity !== undefined && currentIdentity !== identity) return "failed";
+        return this.offset >= end && this.offset === (current?.size ?? 0) ? "complete" : "backlog";
+      },
+    };
+  }
+
+  private readThrough(end: number) {
     let rewindFrom = this.offset > end ? this.offset : undefined;
-    const read = () => {
+    return () => {
       // Only apply a captured truncation if another reader hasn't already handled it.
       const size = this.offset === rewindFrom ? end : Math.max(this.offset, end);
       rewindFrom = undefined;
       return this.readChunk(size);
     };
-    const caughtUp = () => this.offset >= end && this.offset === (this.liveSize() ?? 0);
-    return { read, caughtUp };
   }
 
   get canVerifyTaskPrompt(): boolean {

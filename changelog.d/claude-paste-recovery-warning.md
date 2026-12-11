@@ -1,0 +1,1 @@
+- Report an unexpected background paste recovery failure with a content-free session warning.

@@ -144,7 +144,7 @@ export function isResizeErrorCode(value: unknown): value is ResizeErrorCode {
 }
 
 /** Which lifecycle phase a transcript failure occurred in. */
-export const pollPhases = ["poll", "final_flush"] as const;
+export const pollPhases = ["poll", "final_flush", "write_boundary"] as const;
 
 /** A bounded `transcript_poll_stopped.phase` token. */
 export type PollPhase = (typeof pollPhases)[number];

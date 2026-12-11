@@ -10,6 +10,7 @@ import { type IdleSource, registerNativeIdle } from "../../core/simple/native-id
 import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
+import { pasteRecoveryFailedWarning } from "../../core/warnings/paste-recovery.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
 import { watchSessionPastes } from "./backstop-input.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
@@ -111,10 +112,16 @@ export function bindSessionControl(
     options.blocked,
     session.stopCompletion.prepareRenderedReset,
   );
-  const pasteGuard = watchSessionPastes(prompts?.guard(guard) ?? guard, session, events, {
-    ...options,
-    submissionOrder: submissions,
-  });
+  const onRecoveryFailure = () => {
+    if (!closing.aborted)
+      options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
+  };
+  const pasteGuard = watchSessionPastes(
+    { ...(prompts?.guard(guard) ?? guard), onRecoveryFailure },
+    session,
+    events,
+    { ...options, submissionOrder: submissions },
+  );
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
   const controlQueue = new ControlQueue(

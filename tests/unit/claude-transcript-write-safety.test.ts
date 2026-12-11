@@ -1,5 +1,5 @@
 /** Incomplete Claude transcript scans cannot grant physical write authority (C-CLAUDE-31). */
-import { unlinkSync, writeFileSync } from "node:fs";
+import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { createTranscriptWatcher } from "../../src/claude/session/transcript.ts";
 import {
@@ -89,6 +89,38 @@ test("C-CLAUDE-31 a removal during delivery invalidates the final EOF check", ()
   );
 });
 
+test("C-CLAUDE-31 replacing a registered transcript at the same size cannot attest EOF", () => {
+  const path = tmpFile();
+  const replacement = tmpFile();
+  writeRecords(path, assistant("first"));
+  const watcher = new ClaudeTranscriptWatcher("s1", vi.fn());
+  onTestFinished(() => watcher.stop());
+  watcher.observe(path);
+  writeRecords(replacement, assistant("other"));
+  renameSync(replacement, path);
+  expect(watcher.scanForWrite(path)).toBe("failed");
+});
+
+test("C-CLAUDE-31 replacing the file during delivery invalidates the final EOF check", () => {
+  const replacement = tmpFile();
+  const fixture = writeScanFixture(() => renameSync(replacement, fixture.path));
+  writeRecords(fixture.path, assistant("first"));
+  writeRecords(replacement, assistant("other"));
+  expect(fixture.scan()).toBe("failed");
+});
+
+test("C-CLAUDE-31 a chunk opened after file replacement cannot publish ownership or attest EOF", () => {
+  const replacement = tmpFile();
+  const deliver = vi.fn(() => renameSync(replacement, fixture.path));
+  const fixture = writeScanFixture(deliver);
+  const noise = { type: "file-history-snapshot", payload: "x".repeat(256 * 1024) };
+  writeRecords(fixture.path, assistant("first"), noise, assistant("final"));
+  writeRecords(replacement, assistant("other"), noise, assistant("later"));
+  expect(fixture.scan()).toBe("failed");
+  expect(deliver).toHaveBeenCalledOnce();
+  expect(fixture.scan()).toBe("failed");
+});
+
 test("C-CLAUDE-31 a watcher stopped during delivery cannot attest EOF", () => {
   const fixture = writeScanFixture(() => fixture.watcher.finish());
   writeRecords(fixture.path, assistant("committed"), {
@@ -152,7 +184,9 @@ test("C-CLAUDE-31 a throwing transcript listener retires recovery and emits a co
   writeRecords(path, assistant("committed after Enter"));
   await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs * 4);
   expect(sendInput.mock.calls).toEqual([["\x1b[200~held\x1b[201~"], ["\r"]]);
-  expect(warnings.filter((warning) => warning.code === "transcript_poll_stopped")).toHaveLength(1);
+  expect(warnings.filter((warning) => warning.code === "transcript_poll_stopped")).toEqual([
+    expect.objectContaining({ phase: "write_boundary" }),
+  ]);
   expect(JSON.stringify(warnings)).not.toContain("private transcript contents");
   expect(scan()).toBe("failed");
 });
