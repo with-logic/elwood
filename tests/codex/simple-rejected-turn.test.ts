@@ -13,7 +13,7 @@ import { CodexSession, ElwoodError } from "../../src/index.ts";
 import { effectiveRequest } from "../cli/main-fakes.ts";
 import { codexIdle } from "../fixtures/owned-turn/composer.ts";
 import { nativeHooks } from "../fixtures/owned-turn/session.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -41,7 +41,7 @@ test.each([
   installFakes();
   const cwd = tempDir();
   const transcript = join(cwd, "rollout.jsonl");
-  writeFileSync(transcript, "");
+  writeFileSync(transcript, rolloutHeader(), { mode: 0o600 });
   const owner = new CodexSession({ cwd });
   let result: Promise<unknown> | undefined;
   let settled = false;
@@ -117,7 +117,7 @@ test("C-API-60 a Codex turn rejected while still running holds the session until
   installFakes();
   const cwd = tempDir();
   const transcript = join(cwd, "rollout.jsonl");
-  writeFileSync(transcript, "");
+  writeFileSync(transcript, rolloutHeader(), { mode: 0o600 });
   const owner = new CodexSession({ cwd });
   const settle = (prompt: string) =>
     owner.send(prompt).then(

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, onTestFinished, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -41,7 +41,7 @@ const userMessage = (paths: readonly string[]) =>
 
 /** A started Codex session reading `rollout` as its transcript, with every item it delivers. */
 async function sessionReading(cwd: string, rollout: string) {
-  writeFileSync(rollout, "");
+  writeFileSync(rollout, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd });
   const seen: unknown[] = [];
   session.on("codex:transcript", (event) => seen.push(event.item));

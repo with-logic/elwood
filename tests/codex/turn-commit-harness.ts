@@ -11,7 +11,7 @@ import { CodexTranscriptWatcher } from "../../src/codex/transcript/index.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { PtyExitLatch } from "../../src/pty/exit-latch.ts";
 import { launchArtifactPaths } from "../helpers/launch-artifacts.ts";
-import { becomeReady, ptys, readBridgeScript } from "./helpers.ts";
+import { becomeReady, ptys, readBridgeScript, rolloutHeader } from "./helpers.ts";
 
 const started: CodexSessionApi[] = [];
 const shutdowns: Promise<unknown>[] = [];
@@ -43,7 +43,7 @@ export async function runningTurn(
   hooks: Parameters<typeof startCodex>[0]["hooks"] = {},
 ): Promise<{ readonly session: CodexSessionApi; readonly path: string }> {
   const path = join(cwd, "rollout.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd, hooks });
   started.push(session);
   await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
