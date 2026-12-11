@@ -134,7 +134,7 @@ export async function surveyCodex(
           recording,
           project,
           sandbox,
-          canary: canaryBinary !== undefined,
+          canary: canary !== undefined,
           resume: (effort) => resume(current ?? first, effort),
         });
       },
