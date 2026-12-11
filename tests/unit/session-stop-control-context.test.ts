@@ -49,6 +49,7 @@ for (const agent of ["claude", "codex"] as const) {
       const first = session.sendPrompt("prior turn");
       await vi.advanceTimersByTimeAsync(200);
       await first;
+      pty.emitData(emptyComposer(agent));
       await stop();
       expect(session.status).toBe("ready");
       events.on("status", (event) => {
@@ -106,6 +107,7 @@ for (const agent of ["claude", "codex"] as const) {
       expect(followEntered).toBe(true);
       await vi.advanceTimersByTimeAsync(400);
       await callerDone;
+      pty.emitData(emptyComposer(agent));
       release.resolve();
       await vi.advanceTimersByTimeAsync(200);
       expect(followResult).toBe("sent");

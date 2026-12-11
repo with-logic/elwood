@@ -210,9 +210,14 @@ before reading trust fields. See
 [Codex update offers](../prd/05-api/5.13-dialogs.md#codex-update-offers) and
 [answers](../prd/05-api/5.13-dialogs.md#codex-update-answers).
 
-`sendMessage` is the adapter-neutral chat-loop operation. It can submit while
-ready once the native composer is verified. If the session is busy, Elwood
-queues it until the next `ready` transition.
+Raw `sendMessage` is the adapter-neutral chat-loop operation. After first
+readiness, it can write to a verified native composer during an active turn.
+If either the previous pasted draft or the next operation is a raw message, the
+next operation waits for a fresh composer repaint showing the draft cleared.
+This applies to follow-up prompts and model-picker operations as well as messages.
+An operation still waiting for clearance 15 seconds after its dispatch attempt
+rejects with `wait_timeout`. Check the composer before retrying. `send()` and
+`stream()` retain their turn-oriented scheduling.
 
 `sendPrompt` uses bracketed paste so multi-line text is submitted as one
 prompt. It can overtake readiness-waiting messages and waits for any in-flight

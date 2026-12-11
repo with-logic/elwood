@@ -3,6 +3,7 @@
  * Implements PRD §5.1, §5.5, and C-API-21.
  */
 
+import { startupPersonaInput } from "./input/submission-cancel.ts";
 import { observeTurnBoundary } from "./simple/observe-boundary.ts";
 import type { TurnSession } from "./simple/turn-types.ts";
 
@@ -31,7 +32,7 @@ export function queuePersonaMessage<T extends PersonaBoundaryTarget>(
     const observer = observeTurnBoundary(session, closing);
     // Initial readiness releases submission; only completion and transcript drain release callers.
     const boundary = Promise.all([
-      session.sendMessage(persona).catch(observer.discard),
+      session.sendMessage(persona, startupPersonaInput).catch(observer.discard),
       observer.promise,
     ]).then(() => undefined);
     personaBoundariesBySession.set(session, boundary);

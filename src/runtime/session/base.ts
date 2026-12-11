@@ -1,12 +1,13 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
+import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
-import { submissionControlOptions } from "../../core/input/submission-cancel.ts";
+import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
 import { isCallerInputIntervention } from "../../core/models/intervention.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
@@ -26,7 +27,7 @@ import type { ElwoodScreen, ReadScreenOptions } from "../../terminal/screen.ts";
 import { readTerminalScreen } from "../../terminal/screen.ts";
 import { CommandSurface } from "./commands.ts";
 import { DeliverySessionBase } from "./delivery.ts";
-import { type AttachTask, enqueueSubmission, type SubmitKind } from "./image-attach.ts";
+import { type AttachTask, enqueueSubmission } from "./image-attach.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -69,7 +70,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         this.emitWarnings([screenUnrecognizedWarning(this.elwoodSessionId, agent, "model_picker")]),
       inputSignal: () => ownership.signal(),
       observeRendered: (listener) => {
-        // xterm runs this after the ordered completed-frame observers.
         const read = () => cachedLiveSnapshot(terminal).text;
         terminal.xterm.onWriteParsed(() => listener(read));
       },
@@ -109,7 +109,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return this.enqueue(prompt, "prompt", options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(message, "message", options);
+    return this.enqueue(message, messageKind(options), options);
   }
   sendGuidance(message: string, options?: SendOptions): Promise<void> {
     return this.enqueue(message, "guidance", options);
@@ -170,7 +170,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }
-  private enqueue(input: string, kind: SubmitKind, options?: SendOptions): Promise<void> {
+  private enqueue(input: string, kind: TextSubmissionKind, options?: SendOptions): Promise<void> {
     try {
       assertStopInput(this);
     } catch (error) {
@@ -190,7 +190,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     };
     const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
     const budget = sessionImageBudget(this);
-    // Byte images reach the disk only once the attach could write (C-API-28/44).
+    // Materialize byte images only after their attach step can write (C-API-28/44).
     const writable = (signal: AbortSignal) =>
       waitUntilAttachSafe(this.automatedTerminal, this.pasteGuard.blocked, signal);
     return follow(

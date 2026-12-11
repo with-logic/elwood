@@ -37,12 +37,12 @@ describe("ClaudeSessionApi guidance", () => {
     showComposer();
     await session.terminal.settled();
     const startup = session.sendGuidance("startup-safe");
+    const waiting = session.sendGuidance("wait-for-ready");
     expect(ptys[0]!.writes).toEqual([]);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     await startup;
     expect(ptys[0]!.writes).toEqual(["\u001b[200~startup-safe\u001b[201~", "\r"]);
 
-    const waiting = session.sendMessage("wait-for-ready");
     let settled = false;
     const urgent = session.sendGuidance("enter-running-turn").then(() => {
       settled = true;

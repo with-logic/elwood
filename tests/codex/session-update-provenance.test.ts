@@ -44,9 +44,8 @@ test.each([
     );
     expect(submitted).toBe(false);
     expect(pty.writes).toEqual([]);
-    vi.useRealTimers();
     pty.emitData(`\u001b[2J\u001b[H${codexTty(codexSmallComposer)}`);
-    await session.terminal.settled();
+    await vi.advanceTimersByTimeAsync(500);
     await pending;
     expect(pty.writes).toContain("\u001b[200~queued caller\u001b[201~");
   } finally {

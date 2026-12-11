@@ -138,24 +138,23 @@ test.each([
   try {
     await stopping.promise;
     const before = [...h.pty.writes];
-    const queued = h.session.sendMessage("after owning Stop");
-    void queued.catch(() => {});
     pendingHook = h.dispatch(h.request);
     await entered.promise;
+    const queued = h.session.sendMessage("after permission");
+    void queued.catch(() => {});
     finishStop.resolve(undefined);
     await previous;
     expect(h.session.status).toBe("running");
-    decision.resolve({ behavior: "allow" });
-    await pendingHook;
     await vi.advanceTimersByTimeAsync(500);
     expect(h.pty.writes).toEqual(before);
+    decision.resolve({ behavior: "allow" });
+    await pendingHook;
     off();
-    await h.dispatch(h.stop);
     h.pty.emitData(emptyComposer("codex"));
     await vi.advanceTimersByTimeAsync(1000);
     await queued;
     expect(h.pty.writes.slice(before.length)).toEqual([
-      "\u001b[200~after owning Stop\u001b[201~",
+      "\u001b[200~after permission\u001b[201~",
       "\r",
     ]);
     if (write)

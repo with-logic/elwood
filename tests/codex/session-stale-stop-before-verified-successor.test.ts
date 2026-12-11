@@ -40,8 +40,6 @@ test("C-CODEX-31 a stale Stop between B's submit and its verified start cannot r
   } satisfies CodexHookEventFor<"UserPromptSubmit">);
   const states: ElwoodSessionStatus[] = [];
   h.session.on("status", ({ status }) => states.push(status));
-  const queued = h.session.sendMessage("after B");
-  void queued.catch(() => {});
   h.append(a.start);
   await h.poll();
   await h.stopHook(a.start.payload.turn_id);
@@ -65,17 +63,10 @@ test("C-CODEX-31 a stale Stop between B's submit and its verified start cannot r
   await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
   await vi.advanceTimersByTimeAsync(600);
   expect(states).toContain("ready");
-  expect(ptys[0]!.writes).toEqual([
-    "\x1b[200~first\x1b[201~",
-    "\r",
-    "successor\r",
-    "\x1b[200~after B\x1b[201~",
-    "\r",
-  ]);
-  await queued;
+  expect(ptys[0]!.writes).toEqual(["\x1b[200~first\x1b[201~", "\r", "successor\r"]);
 });
 
-test("C-CODEX-31 a successor in the same scan holds queued input until its end commits", async () => {
+test("C-CODEX-31 a successor in the same scan holds readiness until its end commits", async () => {
   const h = await launch();
   const a = boundaries("plain-turn");
   const b = recordedSuccessor("next-root");
@@ -91,8 +82,6 @@ test("C-CODEX-31 a successor in the same scan holds queued input until its end c
       to: "running",
     }),
   );
-  const queued = h.session.sendMessage("after both");
-  void queued.catch(() => {});
   const states: ElwoodSessionStatus[] = [];
   h.session.on("status", ({ status }) => states.push(status));
 
@@ -111,9 +100,7 @@ test("C-CODEX-31 a successor in the same scan holds queued input until its end c
   appendFileSync(h.path, "\n");
   await h.poll();
   await vi.advanceTimersByTimeAsync(600);
-  await queued;
-  expect(states).toEqual(["ready", "running"]);
-  expect(ptys[0]!.writes).toEqual(["\x1b[200~after both\x1b[201~", "\r"]);
+  expect(states).toEqual(["ready"]);
 });
 
 test("C-CODEX-31 render fallback cannot settle a successor found by its scan", async () => {
@@ -190,6 +177,9 @@ test("C-CODEX-31 a repeated raw prompt cannot inherit a verified Enter with no s
 
   h.append(b.start, b.end);
   await h.poll();
+  await vi.advanceTimersByTimeAsync(400);
+  expect(h.session.status).toBe("ready");
+  await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
   await vi.advanceTimersByTimeAsync(400);
   await queued;
   expect(ptys[0]!.writes.slice(-2)).toEqual(["\x1b[200~after repeat\x1b[201~", "\r"]);

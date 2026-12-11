@@ -1,5 +1,4 @@
 /** Serialized adapter controls with readiness semantics (PRD §5.3/§5.9). */
-
 import { runContained } from "../contained.ts";
 import { toError } from "../errors.ts";
 import { outsideStopInput } from "../stop-input.ts";
@@ -10,6 +9,7 @@ import {
   type ControlOperationTraits,
   type ControlQueueError,
   controlOperationTraits,
+  type ExclusiveControlKind,
   overtakesReadiness,
 } from "./traits.ts";
 import type {
@@ -41,7 +41,6 @@ export type {
 } from "./types.ts";
 
 const callerOrigin: ControlSubmissionOrigin = { kind: "caller" };
-
 export class ControlQueue extends ControlQueueState {
   private readonly submit: ControlSubmitter;
   private readonly onTurnStarted: (origin: ControlSubmissionOrigin) => void;
@@ -93,7 +92,7 @@ export class ControlQueue extends ControlQueueState {
   }
 
   runExclusive(
-    kind: ControlOperationKind,
+    kind: ExclusiveControlKind,
     run: AbortableQueueTask,
     cancel?: Cancel,
   ): Promise<void> {
@@ -101,7 +100,6 @@ export class ControlQueue extends ControlQueueState {
       {
         input: "",
         kind,
-        settleAfterWrite: false,
         mayBypassReadiness: false,
         origin: callerOrigin,
         run,
@@ -110,7 +108,7 @@ export class ControlQueue extends ControlQueueState {
     );
   }
 
-  /** Queue work outlives the caller; only caller-registered Promise reactions retain its Stop scope. */
+  /** Queue work runs outside the caller's Stop scope. */
   protected drain(): void {
     outsideStopInput(() => this.dispatchNext());
   }
@@ -125,9 +123,10 @@ export class ControlQueue extends ControlQueueState {
       if (state === "waiting") queueMicrotask(() => this.drain());
       return;
     }
+    if (!this.admissions.prepareInput(operation, this.waitForComposerClearance)) return;
     this.takeQueued(index);
     const around = this.admissions.takeWrapper(operation, this.aroundOperation);
-    if (overtakesReadiness(operation)) this.bypassable -= 1;
+    if (overtakesReadiness(operation, true)) this.bypassable -= 1;
     this.inFlight = operation;
     const traits = controlOperationTraits[operation.kind];
     const priorReady = this.ready;
@@ -147,7 +146,9 @@ export class ControlQueue extends ControlQueueState {
               () => this.beginSubmission(operation, traits),
               this.onCallerInputSubmitted,
               this.onTurnStarted,
-              operation.kind === "message" ? this.captureMessageWriteGuard?.() : undefined,
+              operation.kind === "message" || operation.kind === "raw_message"
+                ? this.captureMessageWriteGuard?.()
+                : undefined,
             );
       };
       const work = () => withInputTarget(this.waitForInputTarget, traits, workSignal, submit);
@@ -164,7 +165,6 @@ export class ControlQueue extends ControlQueueState {
       },
     );
   }
-
   private beginSubmission(operation: QueuedOperation, traits: ControlOperationTraits): void {
     if (traits.consumesReadiness) this.setReady(false);
     notifySubmissionStart(operation, traits, this.onTurnStarted);

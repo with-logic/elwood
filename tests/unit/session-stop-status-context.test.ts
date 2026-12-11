@@ -15,6 +15,7 @@ import {
 } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 
 afterEach(() => {
   claude.resetFakes();
@@ -33,6 +34,7 @@ async function afterOneTurn(agent: "claude" | "codex") {
   try {
     helper.showComposer(pty);
     await session.sendPrompt("prior turn");
+    pty.emitData(emptyComposer(agent));
   } catch (error) {
     await session.teardown();
     throw error;

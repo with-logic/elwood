@@ -166,9 +166,11 @@ test("C-API-71 an escaped native body can fit the exact canonical limit", async 
 });
 
 test("C-API-71 dispatching Claude login retires an unresolved API paste", async () => {
-  const { session, pty, submit, messages } = await setup();
+  const { session, paint, pty, submit, messages } = await setup();
   await session.sendMessage("pending ", { sendId: "prior-send" });
   expect(pty.writes).toEqual(["\x1b[200~pending \x1b[201~", "\r"]);
+  // The native composer accepts Enter before its submit hook is delivered.
+  await paint();
   const login = session
     .login({ provideCode: () => "unused", timeoutMs: 5_000 })
     .catch((error: unknown) => error);

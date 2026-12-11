@@ -1,10 +1,10 @@
 /** Exercise scoped Codex submission evidence and its bounds (PRD §5.4, C-API-70). */
 import { expect, onTestFinished, test, vi } from "vitest";
 import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
+import type { TextSubmissionKind } from "../../src/core/control-queue/traits.ts";
 import { DeliveryReceipt } from "../../src/core/delivery/receipt.ts";
 import { writeQueuedInput } from "../../src/core/input/index.ts";
 import { readSendId } from "../../src/core/input/send-id.ts";
-import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
 import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions/index.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
@@ -27,7 +27,7 @@ function fixture() {
   const paste = async (
     text: string,
     options?: { readonly sendId: string },
-    kind: SubmitKind = "message",
+    kind: TextSubmissionKind = "message",
   ) => {
     const scope = guard.observePaste?.(text, empty);
     if (!scope) throw new Error("Expected an eligible paste.");

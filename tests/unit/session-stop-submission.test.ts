@@ -4,6 +4,7 @@ import { composerClearKeys } from "../../src/core/input/constants.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import {
   claudeComposer,
   claudeTty,
@@ -66,6 +67,7 @@ for (const agent of ["claude", "codex"] as const) {
       await first;
       if (method !== "sendPrompt") {
         // Queued message and guidance input can submit inside Stop only once ready.
+        pty.emitData(emptyComposer(agent));
         const initialStop = stop();
         await vi.advanceTimersByTimeAsync(200);
         await initialStop;
@@ -118,15 +120,10 @@ for (const agent of ["claude", "codex"] as const) {
       if (mode === "blocked") expect(JSON.parse(reply.stdout)).toMatchObject({ decision: "block" });
       else expect(reply).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       if (submittedNext) {
-        const later = session.sendMessage("later");
-        void later.catch(() => undefined);
-        await vi.advanceTimersByTimeAsync(200);
-        expect(pty.writes.some((value) => value.includes("later"))).toBe(false);
         handleStop = async () => undefined;
         await stop();
         await vi.advanceTimersByTimeAsync(200);
-        await later;
-        expect(pty.writes.some((value) => value.includes("later"))).toBe(true);
+        expect(session.status).toBe("ready");
       }
     } finally {
       vi.useRealTimers();

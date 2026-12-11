@@ -52,10 +52,22 @@ async function endedWithQueued() {
     if (kind === "warning" && label !== undefined) labels.push(label);
   });
   vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout"] });
-  const sending = live.sendMessage("queued");
-  void sending.catch(() => undefined);
+  const sending = Promise.withResolvers<void>();
+  const off = live.on("status", ({ status }) => {
+    if (status !== "ready") return;
+    off();
+    void live.sendMessage("queued").then(sending.resolve, sending.reject);
+  });
+  void sending.promise.catch(() => undefined);
   await hooks.stop("turn-1", "OK");
-  return { facade: fixture.facade, pty, sending, warnings, labels, stopped: Date.now() };
+  return {
+    facade: fixture.facade,
+    pty,
+    sending: sending.promise,
+    warnings,
+    labels,
+    stopped: Date.now(),
+  };
 }
 
 test("C-ATTN-10 the limit reports input it releases from a screen that never settled", async () => {

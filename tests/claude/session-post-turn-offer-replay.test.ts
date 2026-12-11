@@ -36,16 +36,13 @@ function observations(live: ClaudeSessionApi) {
 }
 
 test.each([
-  { label: "queued during the turn", atReady: false, lagMs: 1_500, observerThrows: false },
-  { label: "queued at ready", atReady: true, lagMs: 1_500, observerThrows: false },
+  { label: "queued at ready", lagMs: 1_500, observerThrows: false },
   {
     label: "queued at ready with a throwing observer",
-    atReady: true,
     lagMs: 70,
     observerThrows: true,
   },
 ])("C-ATTN-10 C-CLAUDE-27 the offer receives only Escape before a follow-up ($label)", async ({
-  atReady,
   lagMs,
   observerThrows,
 }) => {
@@ -62,9 +59,8 @@ test.each([
       void sending.catch(() => undefined);
     };
     const off = live.on("status", ({ status }) => {
-      if (atReady && status === "ready" && sending === undefined) send();
+      if (status === "ready" && sending === undefined) send();
     });
-    if (!atReady) send();
     await hooks.stop("turn-1", "OK");
     off();
     expect(sending).toBeDefined();

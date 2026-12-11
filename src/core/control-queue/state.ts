@@ -1,6 +1,6 @@
 /** Queue lifecycle and cancellation bookkeeping (PRD §5.3/§5.9). */
 import { outsideStopInput } from "../stop-input.ts";
-import { ControlAdmissions } from "./admission.ts";
+import { ControlAdmissions, type WaitForComposerClearance } from "./admission.ts";
 import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
 import { combineInputTargetWatches, type withInputTarget } from "./submission.ts";
@@ -21,7 +21,7 @@ export abstract class ControlQueueState {
   protected everReady = false;
   protected closed = false;
   protected readinessEpoch = 0;
-  protected bypassable = 0;
+  protected bypassable = 0; // Includes raw messages that can overtake after startup.
   protected inFlight: QueuedOperation | undefined;
   protected submitAbort: AbortController | undefined;
   protected readonly budget = new InputQueueBudget();
@@ -58,13 +58,15 @@ export abstract class ControlQueueState {
   }
 
   protected nextDispatchIndex(): number {
-    if (this.admissions.size > 0)
-      return this.scan.select(this.queue, this.admissions, this.ready, this.loopHolds.size > 0);
-    if (this.ready)
-      return this.loopHolds.size > 0
-        ? this.scan.findIndex(this.queue, (operation) => operation.origin.kind !== "loop")
-        : 0;
-    return this.bypassable > 0 ? this.scan.findIndex(this.queue, overtakesReadiness) : -1;
+    const { queue, admissions, ready, everReady } = this;
+    if (admissions.waitingForComposer) return -1;
+    const loopsHeld = this.loopHolds.size > 0;
+    if (admissions.size > 0)
+      return this.scan.select(queue, admissions, { ready, everReady, loopsHeld });
+    if (ready) return loopsHeld ? this.scan.findIndex(queue, (op) => op.origin.kind !== "loop") : 0;
+    return this.bypassable > 0
+      ? this.scan.findIndex(queue, (op) => overtakesReadiness(op, everReady))
+      : -1;
   }
 
   protected setReady(ready: boolean): void {
@@ -121,6 +123,7 @@ export abstract class ControlQueueState {
 
   watchInputTarget: WatchInputTarget | undefined;
   waitForInputTarget: Parameters<typeof withInputTarget>[0];
+  waitForComposerClearance?: WaitForComposerClearance;
   addInputTargetWatch(watch?: WatchInputTarget): void {
     this.watchInputTarget = combineInputTargetWatches(this.watchInputTarget, watch);
   }
@@ -137,8 +140,9 @@ export abstract class ControlQueueState {
     const admit = (guard?: Cancel) => {
       outsideStopInput(() => {
         this.queue.push(operation);
-        if (overtakesReadiness(operation)) this.bypassable += 1;
-        if (guard) this.listenForCancel(operation, guard);
+        if (overtakesReadiness(operation, true)) this.bypassable += 1;
+        if (guard)
+          this.cancellation.listen(operation, guard, (err) => this.cancelOperation(operation, err));
         if (!guard?.signal.aborted) this.drain();
       });
       return promise;
@@ -171,10 +175,6 @@ export abstract class ControlQueueState {
 
   protected abstract drain(): void;
 
-  private listenForCancel(operation: QueuedOperation, cancel: Cancel): void {
-    this.cancellation.listen(operation, cancel, (error) => this.cancelOperation(operation, error));
-  }
-
   private cancelOperation(operation: QueuedOperation, error: Error): void {
     outsideStopInput(() => this.cancelOwnedOperation(operation, error));
   }
@@ -185,7 +185,7 @@ export abstract class ControlQueueState {
       this.takeQueued(index);
       this.budget.release(operation);
       this.admissions.cancel(operation, error);
-      if (overtakesReadiness(operation)) this.bypassable -= 1;
+      if (overtakesReadiness(operation, true)) this.bypassable -= 1;
       this.cancellation.remove(operation);
       operation.reject(error);
       // Admission may fail synchronously while selecting: never recurse through a backlog.

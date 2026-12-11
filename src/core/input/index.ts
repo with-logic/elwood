@@ -174,6 +174,7 @@ export async function writeQueuedInput(
     // Resolve only after the input's submitting Enter has dispatched, so the next
     // queued operation cannot write into the composer first (FIFO).
     pasted_input: pasted("pasted_input"),
+    raw_message: pasted("raw_message"),
     guidance: pasted("guidance"),
     awaited_input: pasted("awaited_input"),
     command: () => writeCommand(terminal, input, enterDelayMs, guard, signal),

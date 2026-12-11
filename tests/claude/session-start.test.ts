@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { startClaude } from "../../src/index.ts";
 import { setCommandRunnerForTests } from "../../src/runtime/seams.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { claudeBody, tty } from "../fixtures/trust-composer.ts";
 import { onlyLaunchArtifact } from "../helpers/launch-artifacts.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
@@ -146,6 +147,7 @@ describe("ClaudeSessionApi startup and terminal control", () => {
       session_id: "claude-1",
       cwd,
     });
+    ptys[0]!.emitData(emptyComposer("claude"));
     await queued;
     expect(ptys[0]!.writes.filter((w) => w !== "\r")[1]).toBe("\u001b[200~again\u001b[201~");
   });

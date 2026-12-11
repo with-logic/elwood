@@ -101,6 +101,7 @@ export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
     expect(h.pty.writes).toEqual(pasted(firstMessage));
     await replayTurnHooks(agent, h.session, h.pty, firstMessage, 1);
     expect(h.session.status).toBe("ready");
+    await h.paintComposer();
     const sent = h.session.sendMessage(secondMessage);
     await vi.advanceTimersByTimeAsync(1_000);
     await sent;

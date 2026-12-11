@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -99,6 +100,7 @@ for (const agent of ["claude", "codex"] as const) {
         const first = session.sendPrompt("first");
         await vi.advanceTimersByTimeAsync(200);
         await first;
+        pty.emitData(emptyComposer(agent));
         const queued = session.sendMessage("queued successor");
         void queued.catch(() => undefined);
         const stop = pty.dispatchHook(session.elwoodSessionId, {
@@ -122,6 +124,7 @@ for (const agent of ["claude", "codex"] as const) {
         expect(pty.writes.some((value) => value.includes("late callback"))).toBe(false);
         expect(pty.writes.filter((value) => value === "\r")).toHaveLength(2);
         // An unrelated caller outside the expired callback still owns normal input.
+        pty.emitData(emptyComposer(agent));
         const outside = session.sendPrompt("outside caller");
         await vi.advanceTimersByTimeAsync(200);
         await outside;

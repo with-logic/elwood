@@ -2,6 +2,15 @@
 import type { ControlSendOptions } from "../control-queue/index.ts";
 import type { SendOptions } from "../images/types.ts";
 
+/** Private argument for startup persona sends, which still wait for readiness. */
+export const startupPersonaInput: SendOptions = Object.freeze({});
+
+export function messageKind(options?: SendOptions): "message" | "raw_message" {
+  return options === startupPersonaInput || isErgonomicSubmission(options)
+    ? "message"
+    : "raw_message";
+}
+
 const awaitedControls = new WeakMap<SendOptions, ControlSendOptions>();
 
 export function cancellableSubmission(

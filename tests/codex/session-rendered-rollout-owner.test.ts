@@ -6,7 +6,7 @@ import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { ptyOutputPending } from "../../src/terminal/cursor.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { paste, start } from "./backstop-harness.ts";
+import { start } from "./backstop-harness.ts";
 import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
 import { boundaries, recordedSuccessor } from "./rollout-successor-fixture.ts";
 
@@ -30,13 +30,11 @@ test.each([
   ["idle", idle],
   ["interrupt", interrupted],
 ] as const)("C-TURN-04 ignores the predecessor's delayed %s frame after a verified successor start", async (_kind, stale) => {
-  const { session, append, paint, writes, statuses } = await launch();
+  const { session, append, paint, statuses } = await launch();
   append(predecessor);
   await vi.advanceTimersByTimeAsync(250);
   await paint(working);
   expect(session.status).toBe("running");
-  const queued = session.sendMessage("after successor");
-  void queued.catch(() => {});
   const before = statuses.length;
 
   append(successor);
@@ -44,26 +42,22 @@ test.each([
   await paint(stale);
   await vi.advanceTimersByTimeAsync(850);
   expect(statuses.slice(before)).toEqual([]);
-  expect(writes()).toEqual([]);
 
   await paint(working);
   append(successor); // A duplicate start cannot invalidate this root's working frame.
   await vi.advanceTimersByTimeAsync(250);
   await paint(idle);
   await vi.advanceTimersByTimeAsync(550);
-  await queued;
-  expect(writes()).toEqual([paste("after successor"), "\r"]);
+  expect(statuses.slice(before)).toEqual(["ready"]);
 });
 
 test("C-TURN-04 predecessor output received before the successor cannot establish its work", async () => {
-  const { session, append, paint, statuses, writes } = await launch();
+  const { session, append, paint, statuses } = await launch();
   expect(session).toBeInstanceOf(CodexSessionImpl);
   append(predecessor);
   await vi.advanceTimersByTimeAsync(250);
   await paint(working);
   expect(session.status).toBe("running");
-  const queued = session.sendMessage("after successor");
-  void queued.catch(() => {});
   const before = statuses.length;
 
   ptys[0]!.emitData(`\u001b[2J\u001b[H${working}`);
@@ -76,11 +70,9 @@ test("C-TURN-04 predecessor output received before the successor cannot establis
   await paint(idle);
   await vi.advanceTimersByTimeAsync(550);
   expect(statuses.slice(before)).toEqual([]);
-  expect(writes()).toEqual([]);
 
   await paint(working);
   await paint(idle);
   await vi.advanceTimersByTimeAsync(550);
-  await queued;
-  expect(writes()).toEqual([paste("after successor"), "\r"]);
+  expect(statuses.slice(before)).toEqual(["ready"]);
 });

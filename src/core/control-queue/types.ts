@@ -101,4 +101,5 @@ export type ControlAdmission = {
 export type AdmitOperation = (
   origin: ControlSubmissionOrigin,
   signal: AbortSignal,
+  kind: ControlOperationKind,
 ) => ControlAdmission | undefined;
