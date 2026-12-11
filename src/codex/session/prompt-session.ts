@@ -9,9 +9,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   readonly inputConfirmation = new CodexInputConfirmation(this);
 
-  private matchesSession(nativeId: string): boolean {
+  private matchesSession(nativeSessionId: string): boolean {
     const expected = this.record.codex.resumeId;
-    return expected === undefined || expected === nativeId;
+    return expected === undefined || expected === nativeSessionId;
   }
 
   ownsPromptStop(event: CodexHookEventFor<"Stop">): boolean {

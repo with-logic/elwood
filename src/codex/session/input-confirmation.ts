@@ -25,10 +25,10 @@ type Submission = {
 export class CodexInputConfirmation {
   private readonly session: Session;
   private readonly pending = new Set<Submission>();
-  private active = false;
+  private turnActive = false;
   private nativeTurnId: string | undefined;
-  private lastEndedId: string | undefined;
-  private lastSubmitId: string | undefined;
+  private lastEndedTurnId: string | undefined;
+  private lastSubmittedTurnId: string | undefined;
   private verifiedStarts = 0;
   private distinctStarts = 0;
   // Retain only the latest successor after its warning. A timeout never releases the queue.
@@ -51,32 +51,32 @@ export class CodexInputConfirmation {
 
   acceptsStop(turnId: string): boolean {
     return (
-      turnId !== this.lastEndedId &&
+      turnId !== this.lastEndedTurnId &&
       (this.nativeTurnId === undefined || turnId === this.nativeTurnId)
     );
   }
 
   observeWorking(): void {
-    if (!this.active) this.confirmUnambiguous();
-    this.active = true;
+    if (!this.turnActive) this.confirmUnambiguous();
+    this.turnActive = true;
   }
 
   /** Called only for a fresh, verified start admitted by the adapter's native turn observer. */
   observeVerifiedStart(turnId: string): void {
-    if (turnId === this.lastEndedId || turnId === this.nativeTurnId) return;
+    if (turnId === this.lastEndedTurnId || turnId === this.nativeTurnId) return;
     this.verifiedStarts++;
-    if (!this.active || this.nativeTurnId !== undefined) {
+    if (!this.turnActive || this.nativeTurnId !== undefined) {
       this.distinctStarts++;
       this.confirmUnambiguous();
     }
     // After a screen-only start, this ID could still belong to the rendered turn.
     // Its submit echo can identify which physical Enter Codex accepted.
-    this.active = true;
+    this.turnActive = true;
     this.nativeTurnId = turnId;
   }
 
   observeSubmit(turnId: string, prompt: string): void {
-    if (turnId === this.lastEndedId || turnId === this.lastSubmitId) return;
+    if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
     if (this.pending.size || this.successor) {
       const digest = acceptanceSignalForSession(this.session).submittedDigest({
         hook_event_name: "UserPromptSubmit",
@@ -88,16 +88,16 @@ export class CodexInputConfirmation {
       if (match) this.confirm(match);
       else if (this.successor && matches(this.successor)) this.confirm(this.successor);
     }
-    this.active = true;
-    this.lastSubmitId = this.nativeTurnId = turnId;
+    this.turnActive = true;
+    this.lastSubmittedTurnId = this.nativeTurnId = turnId;
   }
 
   turnEnded(): void {
     // An end with no observed start can confirm one preceding Enter. An end
     // for a known turn never confirms a physical Enter that targets its successor.
-    if (!this.active) this.confirmUnambiguous(true);
-    this.lastEndedId = this.nativeTurnId ?? this.lastEndedId;
-    this.active = false;
+    if (!this.turnActive) this.confirmUnambiguous(true);
+    this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;
+    this.turnActive = false;
     this.nativeTurnId = undefined;
   }
 
@@ -131,7 +131,7 @@ export class CodexInputConfirmation {
     // The first native ID during a screen-only turn may just corroborate that turn.
     // Guidance can still need its Enter. An ordinary prompt is intended to start a new turn.
     const generation =
-      guidance && this.active ? () => this.distinctStarts : () => this.verifiedStarts;
+      guidance && this.turnActive ? () => this.distinctStarts : () => this.verifiedStarts;
     const atPaste = generation();
     return { revoked: () => generation() !== atPaste || recoveryCheck.revoked() };
   }
@@ -150,9 +150,9 @@ export class CodexInputConfirmation {
     guidance: boolean,
     payload: string,
   ): Promise<void> {
-    if ((guidance && this.active) || this.session.closing.signal.aborted) return dispatch();
+    if ((guidance && this.turnActive) || this.session.closing.signal.aborted) return dispatch();
     const entry: Submission = {
-      requiresNewStart: this.active || this.awaitsSuccessor,
+      requiresNewStart: this.turnActive || this.awaitsSuccessor,
       priorTurnId: this.nativeTurnId,
       enteredFromLiveStop: this.session.stopCompletion.enteredFromLiveStop,
       digest: acceptanceSignalForSession(this.session).pastedDigest(payload),

@@ -176,7 +176,7 @@ async function observeAndRequest(
             turnId: event.turn_id,
             signal: event.last_assistant_message ?? "",
           });
-        session?.submitEvidence("hook_turn_ended");
+        if (session?.ownsPromptStop(event)) session.submitEvidence("hook_turn_ended");
       });
   }
   observation.report();

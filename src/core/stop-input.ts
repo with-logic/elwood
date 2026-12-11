@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ElwoodError } from "./errors.ts";
 
 type StopInputSession = { readonly elwoodSessionId: string };
-export type StopScope = {
+type StopScope = {
   readonly hookName: string;
   readonly session: StopInputSession;
   readonly ownsRenderedInput?: () => boolean;
