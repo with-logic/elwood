@@ -43,7 +43,6 @@ export class ClaudeQuestionHooks {
     this.registry = registry;
     this.notifications = notifications;
   }
-
   get overflowed(): boolean {
     return this.overflowEpoch !== undefined;
   }

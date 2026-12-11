@@ -3,12 +3,14 @@ import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudeComposerInputColumn } from "../composer/cursor.ts";
 import { claudeEmptyInputRows } from "../composer/empty-input.ts";
+import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
 import type { QuestionPromptId } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { ClaudeExpectedAnswers } from "./acceptance.ts";
 import { matchesNativeQuestions } from "./correlation.ts";
 import { normalizeClaudeQuestionText } from "./rows.ts";
 import { parseClaudeQuestionScreen, readTabbedClaudeQuestionPanel } from "./screen.ts";
+import { closingFromStop } from "./stop-closure.ts";
 import type { QuestionHookOwner } from "./turn-end.ts";
 
 export type Candidate = {
@@ -30,6 +32,7 @@ export type Candidate = {
    */
   expectedAnswers: ClaudeExpectedAnswers | undefined;
   confirmedByPermission: boolean;
+  requiresPickerAfterAmbiguity: boolean;
   publishable: boolean;
   seenChrome: boolean;
   /** Absolute monotonic milliseconds from `performance.now()` when input becomes ready. */
@@ -55,6 +58,7 @@ export function createCandidate(
     retainedBytes: 0,
     expectedAnswers: undefined,
     confirmedByPermission: false,
+    requiresPickerAfterAmbiguity: false,
     publishable: true,
     seenChrome: false,
     inputReadyAtMs: undefined,
@@ -111,4 +115,18 @@ export function composerClosesCandidate(candidate: Candidate): boolean {
     candidate.toolUseId !== undefined &&
     candidate.transcriptPath !== undefined;
   return !nativeResultExpected && candidate.expectedAnswers === undefined && candidate.seenChrome;
+}
+
+/** A fresh permission-owned question may be announced before its first complete picker. */
+export function canPublishPermissionRequest(candidate: Candidate): boolean {
+  const permissionSettled = candidate.confirmedByPermission && candidate.pendingHooks === 0;
+  const stillOpen = !closingFromStop.has(candidate);
+  return permissionSettled && stillOpen && !candidate.requiresPickerAfterAmbiguity;
+}
+
+/** A complete native picker starts the input grace period and identifies the rendered questions. */
+export function confirmQuestionPicker(candidate: Candidate): readonly QuestionDefinition[] {
+  candidate.seenChrome = true;
+  candidate.inputReadyAtMs ??= performance.now() + claudeDialogInputGraceMs;
+  return candidate.questions;
 }

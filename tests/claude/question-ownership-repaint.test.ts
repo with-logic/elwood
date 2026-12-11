@@ -122,6 +122,7 @@ async function resolveSurvivingMirror(
   const mirror = h.hook("PermissionRequest", { tool_use_id: "survivor" });
   await first.entered.promise;
   const otherMirror = h.hook("PermissionRequest", { tool_use_id: "survivor" });
+  let afterFirstDecision: Awaited<ReturnType<typeof h.session.listQuestions>>;
   try {
     await second.entered.promise;
     await h.hook("PreToolUse", { tool_use_id: "rival" });
@@ -130,21 +131,22 @@ async function resolveSurvivingMirror(
     await paint(h, picker);
     first.decision.resolve({ behavior: "allow" });
     await mirror;
-    expect(await h.session.listQuestions()).toEqual([]);
+    afterFirstDecision = await h.session.listQuestions();
   } finally {
     first.decision.resolve({ behavior: "allow" });
     second.decision.resolve({ behavior: "allow" });
     await Promise.all([mirror, otherMirror]);
   }
-  return { h, picker, original };
+  return { h, picker, original, afterFirstDecision };
 }
 
 test("C-QUESTION-03 settling a permission mirror can restore a survivor from its fresh native paint", async () => {
-  const { h, original } = await resolveSurvivingMirror(async (h, picker) => {
+  const { h, original, afterFirstDecision } = await resolveSurvivingMirror(async (h, picker) => {
     expect(await h.session.listQuestions()).toEqual([]);
     await h.show(picker);
     expect(await h.session.listQuestions()).toEqual([]);
   });
+  expect(afterFirstDecision).toEqual([]);
   expect(original).toBeDefined();
   const [restored] = await h.session.listQuestions();
   expect(restored).toBeDefined();

@@ -6,12 +6,13 @@ import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/questions/types.ts";
 import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
 import { panelRivalsAtAdmission } from "./admission.ts";
 import {
   type Candidate,
   candidatePanel,
+  canPublishPermissionRequest,
   composerClosesCandidate,
+  confirmQuestionPicker,
   isLiveEmptyComposer,
 } from "./candidate.ts";
 import type { QuestionHookBinding } from "./hook-binding.ts";
@@ -22,14 +23,12 @@ import { closingFromStop } from "./stop-closure.ts";
 export class ClaudeQuestionPanels {
   private frame: QuestionFrame | undefined;
   private readonly owners = new Set<Candidate>();
-
   private readonly paintSinceOwnershipChange = new WeakMap<Candidate, () => number | undefined>();
   private readonly terminal: ElwoodTerminal | undefined;
   constructor(terminal?: ElwoodTerminal) {
     this.terminal = terminal;
   }
   private readonly retiredForAmbiguity = new WeakSet<ElwoodQuestionRequest>();
-  private readonly disambiguatedOnOldPaint = new WeakSet<Candidate>();
   held = false;
   lastNativeQuestions: readonly QuestionDefinition[] | undefined;
 
@@ -60,7 +59,7 @@ export class ClaudeQuestionPanels {
         continue;
       if (matchesNativePanel) candidate.seenChrome = true;
       if (screen?.kind === "question") {
-        this.noteCompletePicker(candidate);
+        this.lastNativeQuestions = confirmQuestionPicker(candidate);
         if (candidate.publishable) this.publish(candidate, registry, notifications);
       } else if (composer && composerClosesCandidate(candidate)) {
         close(candidate);
@@ -103,7 +102,7 @@ export class ClaudeQuestionPanels {
     const prior = registry.find(candidate.nativeKey);
     if (!prior) {
       this.requireNextPaint(candidate);
-      if (mayPublishEarly && this.canPublishFromPermission(candidate))
+      if (mayPublishEarly && !this.ambiguous(candidate) && canPublishPermissionRequest(candidate))
         this.publish(candidate, registry, notifications);
       return;
     }
@@ -118,22 +117,11 @@ export class ClaudeQuestionPanels {
       this.owns(frame, candidate) &&
       candidatePanel(frame, candidate, this.held).screen?.kind === "question"
     ) {
-      this.noteCompletePicker(candidate);
+      this.lastNativeQuestions = confirmQuestionPicker(candidate);
       this.publish(candidate, registry, notifications);
     }
   }
 
-  private noteCompletePicker(candidate: Candidate): void {
-    candidate.seenChrome = true;
-    this.lastNativeQuestions = candidate.questions;
-    candidate.inputReadyAtMs ??= performance.now() + claudeDialogInputGraceMs;
-  }
-  private canPublishFromPermission(candidate: Candidate): boolean {
-    const permissionSettled = candidate.confirmedByPermission && candidate.pendingHooks === 0;
-    const stillOpen = !closingFromStop.has(candidate);
-    const needsFreshPaint = this.disambiguatedOnOldPaint.has(candidate);
-    return permissionSettled && stillOpen && !needsFreshPaint && !this.ambiguous(candidate);
-  }
   private publish(
     candidate: Candidate,
     registry: QuestionRegistry,
@@ -176,7 +164,7 @@ export class ClaudeQuestionPanels {
     if (this.owners.delete(candidate) && this.owners.size === 1) {
       for (const remaining of this.owners) {
         this.requireNextPaint(remaining);
-        this.disambiguatedOnOldPaint.add(remaining);
+        remaining.requiresPickerAfterAmbiguity = true;
       }
     }
   }
