@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 concurrency:
-  # Release consumes the main push for its own commit, so keep every push's CI.
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  # Let the active main run finish while each new push replaces the pending run.
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
