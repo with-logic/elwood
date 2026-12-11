@@ -27,6 +27,8 @@ vi.mock("../../../e2e/codex-home.ts", () => {
   throw new Error("Offline dispatch loaded Codex home");
 });
 vi.mock("../../../e2e/pinned/codex.ts", () => ({ pinCodexBinary: vi.fn() }));
+vi.mock("../../../e2e/canary/claude-model.ts", () => ({ verifyClaudeModelAndCompaction: vi.fn() }));
+vi.mock("../../../e2e/canary/codex-model.ts", () => ({ verifyCodexModelAndCompaction: vi.fn() }));
 vi.mock("../../../e2e/canary/codex-high-trust.ts", () => ({
   verifyCodexHighTrustStartup: vi.fn(),
 }));

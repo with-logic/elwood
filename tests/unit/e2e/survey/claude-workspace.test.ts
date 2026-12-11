@@ -39,6 +39,12 @@ vi.mock("../../../e2e/helpers.ts", () => ({
 
 test.each([
   ["scoped approval", undefined, 2, "Claude per-server MCP consent"],
+  [
+    "probe listed models",
+    "the probe listed models from an untrusted project",
+    0,
+    "Claude workspace probe refusal",
+  ],
   ["probe teardown failed", "refused", 0, "Claude workspace cleanup"],
   ["probe ran code", "the refused probe ran project code", 0, "Claude workspace probe refusal"],
   [
@@ -77,6 +83,7 @@ test.each([
   vi.clearAllMocks();
   const cwd = tempDir("elwood-canary-workspace-");
   const originalZdotdir = process.env["ZDOTDIR"];
+  const startedSessions: WorkspaceSession[] = [];
   const launchZdotdirs: (string | undefined)[] = [];
   canaryMocks.makeProject.mockReturnValue({
     cwd,
@@ -85,6 +92,7 @@ test.each([
   });
   canaryMocks.listClaudeModels.mockImplementation(() => {
     launchZdotdirs.push(process.env["ZDOTDIR"]);
+    if (condition === "probe listed models") return Promise.resolve([]);
     if (condition === "probe ran code") writeFileSync(join(cwd, "plugin-hook-ran"), "");
     const refusal = new ElwoodError("claude_start_failed", "refused", {
       category: "workspace_hooks",
@@ -94,7 +102,7 @@ test.each([
   });
   canaryMocks.startClaude.mockImplementation(({ autotrust }) => {
     launchZdotdirs.push(process.env["ZDOTDIR"]);
-    return Promise.resolve<WorkspaceSession>({
+    const session: WorkspaceSession = {
       listDialogs: () => {
         if (autotrust) throw new Error("Unexpected manual check in trusted session");
         if (condition === "code before approval") writeFileSync(join(cwd, "plugin-hook-ran"), "");
@@ -130,7 +138,9 @@ test.each([
         );
         return Promise.resolve("ready");
       },
-    });
+    };
+    startedSessions.push(session);
+    return Promise.resolve(session);
   });
   canaryMocks.cleanup.mockResolvedValue(
     condition !== "manual stop failed" && condition !== "wrong target and failed stop",
@@ -156,6 +166,8 @@ test.each([
     [false, true].slice(0, starts),
   );
   expect(canaryMocks.cleanup).toHaveBeenCalledTimes(starts);
+  for (const [index, session] of startedSessions.entries())
+    expect(canaryMocks.cleanup.mock.calls[index]?.[0]).toBe(session);
   const pinned = join(cwd, "zdotdir");
   expect(launchZdotdirs).toEqual(new Array<string>(starts + 1).fill(pinned));
   expect(readFileSync(join(pinned, ".zlogin"), "utf8").trimEnd()).toMatch(

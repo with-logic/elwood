@@ -87,5 +87,11 @@ test("C-TRUST-01 C-API-55 C-API-56 a bannerless bypass-permissions composer rele
   expect(writes().at(-1)).toBe("\u001b");
   await draw(nativeFrameOutput(captures.closed12));
   await vi.advanceTimersByTimeAsync(1_000);
-  expect((await listing).length).toBeGreaterThan(0);
+  expect((await listing).map((option) => option.id)).toEqual([
+    "default",
+    "opus",
+    "fable",
+    "sonnet",
+    "haiku",
+  ]);
 });

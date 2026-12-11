@@ -6,6 +6,7 @@ import { claudeLastComposerClearance } from "../../../src/claude/composer/last.t
 import type { ClaudeSessionApi } from "../../../src/index.ts";
 import { openClaudePicker, savedClaudeModel } from "../claude-picker-oracle.ts";
 import { waitFor } from "../wait-for.ts";
+import { checkClaudeShortPane } from "./claude-short-pane.ts";
 import { verifyCompaction } from "./compact.ts";
 import { verifyModelPicker } from "./live-smoke.ts";
 
@@ -20,7 +21,13 @@ export async function verifyClaudeModelAndCompaction(
   const beforeList = selection(await openClaudePicker(session));
   await session.sendKeys("\u001b");
   await waitForComposer(session);
-  await verifyModelPicker(session, mark, (session, id) => switchAfterTurn(session, id, beforeList));
+  const { cols, rows } = session.terminal.snapshot();
+  await verifyModelPicker(session, mark, async (session, id) => {
+    await switchAfterTurn(session, id, beforeList);
+    mark("decision smoke: Claude short-pane picker clearance");
+    await checkClaudeShortPane(session);
+  });
+  await session.resize({ cols, rows });
   assert.deepEqual(
     savedClaudeModel(),
     saved,

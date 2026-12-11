@@ -6,6 +6,9 @@
  */
 import { capturedFrame } from "./captured-frames.ts";
 
+/** Home then Down selects the affirmative choice on the native workspace prompt. */
+export const selectYes = "\x1b[H\x1b[B";
+
 export const claudeHooksWarning =
   "⚠ This folder configures hooks that can run commands without asking, declared in .claude/settings.json";
 export const claudeHooksSettingsLoad =

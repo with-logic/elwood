@@ -12,11 +12,11 @@ import {
   claudeMcpServerPrompt,
   selectClaudeWorkspaceTrustYes,
   selectUseThisServer,
+  selectYes,
 } from "../helpers/claude-workspace-trust-screen.ts";
 import { start } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 
-const selectYes = "\x1b[H\x1b[B";
 const workspaceWrites = [selectYes, `${selectYes}\r`];
 
 // The 2.1.341 startup survey records SessionStart just after the trust screen clears.

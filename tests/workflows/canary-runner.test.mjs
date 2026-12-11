@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { killIfCommandHas, processRows } from "../helpers/process-liveness.ts";
 
-function fixture(t) {
+function fixture(t, script = "run.mjs") {
   const dir = mkdtempSync(join(tmpdir(), "ew-canary-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const helpers = join(dir, "tests/e2e/canary");
@@ -30,15 +30,7 @@ function fixture(t) {
     join(helpers, "../scratch-processes.ts"),
   );
   writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
-  writeFileSync(
-    join(helpers, "cases.ts"),
-    `export const canaryCases = [
-    { id: "claude/one/on", agent: "claude" }, { id: "claude/two/off", agent: "claude" },
-    { id: "codex/one", agent: "codex" }, { id: "codex/two", agent: "codex" },
-    { id: "codex/three", agent: "codex" }, { id: "codex/four", agent: "codex" },
-    { id: "codex/queued", agent: "codex" }
-  ];`,
-  );
+  cpSync(new URL("./fixtures/canary/cases.mjs", import.meta.url), join(helpers, "cases.ts"));
   cpSync(new URL("./fixtures/canary/worker.mjs", import.meta.url), join(helpers, "worker.ts"));
   cpSync(new URL("./fixtures/canary/curl.mjs", import.meta.url), join(dir, "curl"));
   chmodSync(join(dir, "curl"), 0o700);
@@ -48,12 +40,13 @@ function fixture(t) {
   mkdirSync(seed);
   writeFileSync(join(seed, "auth.json"), "test auth");
   const run = (...args) =>
-    spawnSync(process.execPath, ["scripts/canary/run.mjs", ...args], {
+    spawnSync(process.execPath, [`scripts/canary/${script}`, ...args], {
       cwd: dir,
       encoding: "utf8",
       timeout: 45000,
       env: {
         HOME: dir,
+        TMPDIR: dir,
         PATH: `${dir}:${process.env.PATH}`,
         CODEX_HOME: seed,
         GITHUB_OUTPUT: join(dir, "outputs"),
@@ -78,7 +71,7 @@ test("C-E2E-57 the canary runs cases in parallel, reports versions, and finishes
   const outcomes = result.stdout.split("\n").filter((line) => /^(?:PASS|FAIL) /u.test(line));
   assert.deepEqual(outcomes.sort(), [
     "FAIL claude/one/on (decision smoke: missing hook/Stop)",
-    "FAIL claude/two/off (survey: missing session-log record)",
+    "FAIL claude/startup-trust/off (survey: missing session-log record)",
     "FAIL codex/two (worker startup or teardown)",
     "PASS codex/four",
     "PASS codex/one",
@@ -98,6 +91,19 @@ test("a selected canary case passes and an unknown or skipped case fails", (t) =
   const skipped = run("--case", "codex/one");
   assert.equal(skipped.status, 1);
   assert.match(skipped.stdout, /FAIL codex\/one \(skipped\)/u);
+});
+
+test("C-E2E-57 the batch reports Claude workspace cleanup while a worker handle is still open", (t) => {
+  const { dir, run } = fixture(t, "batch.mjs");
+  writeFileSync(join(dir, "hold-workspace-open"), "");
+  const result = run("--case", "claude/startup-trust/off");
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.equal(
+    result.stdout.trimEnd(),
+    "claude 2.0.1\nFAIL claude/startup-trust/off (decision smoke: Claude workspace cleanup)",
+  );
+  assert.equal(existsSync(join(dir, "handle-expired")), false, "worker waited for its interval");
 });
 
 test("a failed worker's detached helper exits before its CLI home is removed", (t) => {
@@ -134,7 +140,7 @@ test("a candidate verification shard runs only its share of the selected CLI", (
   const { dir, run } = fixture(t);
   const result = run("--agent", "claude", "--shard", "2/2");
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.ok(existsSync(join(dir, "claude-two-off")));
+  assert.ok(existsSync(join(dir, "claude-startup-trust-off")));
   for (const name of ["claude-one-on", "codex-one", "codex-two"])
     assert.equal(existsSync(join(dir, name)), false);
 });
