@@ -127,9 +127,12 @@ test.each([
   expect(terminal.sendInput).toHaveBeenCalledTimes(1);
 });
 
-test("C-API-56 closing between native acknowledgement and token release stays closed", async () => {
+test.each([
+  1, 2,
+])("C-API-56 closing %s microtasks after native acknowledgement stays closed", async (steps) => {
   const closing = new AbortController();
   let cleared = false;
+  const onCleared = vi.fn();
   const terminal = {
     sendInput: vi.fn(() => {
       cleared = true;
@@ -142,10 +145,12 @@ test("C-API-56 closing between native acknowledgement and token release stays cl
     () => closing.signal,
     () => {
       if (!cleared) return undefined;
-      queueMicrotask(() => closing.abort());
+      const close = () => closing.abort();
+      queueMicrotask(steps === 1 ? close : () => queueMicrotask(close));
       return {};
     },
     () => () => true,
+    { onCleared },
   );
   await expect(
     owner.run(() => {
@@ -154,6 +159,7 @@ test("C-API-56 closing between native acknowledgement and token release stays cl
     }, closing.signal),
   ).rejects.toThrow("original");
   expect(terminal.sendInput).toHaveBeenCalledOnce();
+  expect(onCleared).not.toHaveBeenCalled();
 });
 
 test("C-API-56 an exclusive preparation deadline cancels native acknowledgement", async () => {

@@ -8,7 +8,10 @@
  * startup prompts to the caller (C-TRUST-01, C-CODEX-12).
  */
 import type { EmptyComposerObserver } from "../../core/input/clear-ack.ts";
-import { ComposerCleanup } from "../../core/input/composer-cleanup.ts";
+import {
+  ComposerCleanup,
+  type ComposerCleanupCallbacks,
+} from "../../core/input/composer-cleanup.ts";
 import { callerInputIntervention } from "../../core/models/intervention.ts";
 import { cachedLiveSnapshot, captureRenderProgress } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -97,8 +100,9 @@ export class SessionInputOwnership {
     callerInputListeners.set(inner.xterm, listeners);
     // Runs before the caller's keys are written: picker operations and the startup
     // answers registered through onCallerInput stop, so none of their writes follow them.
-    const revoke = () => {
-      this.current.abort(callerInputIntervention());
+    const revoke = (data: string | Uint8Array) => {
+      const text = typeof data === "string" ? data : Buffer.from(data).toString("utf8");
+      this.current.abort(callerInputIntervention(text));
       this.current = new AbortController();
       for (const listener of listeners) listener();
     };
@@ -111,7 +115,7 @@ export class SessionInputOwnership {
       const writing = origin;
       origin = undefined;
       try {
-        if (writing === undefined) revoke();
+        if (writing === undefined) revoke(data);
         // Suppress xterm's scroll to live when automation runs with scrollback selected.
         const buffer = inner.xterm.buffer.active;
         const preserveSelectedViewport =
@@ -135,7 +139,7 @@ export class SessionInputOwnership {
     const send = (input: string | Uint8Array) => automate(() => inner.sendInput(input));
     this.automated = view(inner, send, () => cachedLiveSnapshot(inner));
     this.caller = view(inner, (input) => {
-      revoke();
+      revoke(input);
       return writeAs("caller", () => inner.sendInput(input));
     });
   }
@@ -144,8 +148,7 @@ export class SessionInputOwnership {
     blocked: () => boolean,
     closing: AbortSignal,
     observeEmpty: EmptyComposerObserver,
-    onCleared?: () => void,
-    onTakeover?: () => void,
+    callbacks?: ComposerCleanupCallbacks,
   ): ComposerCleanup["run"] {
     const cleanup = new ComposerCleanup(
       this.automated,
@@ -154,8 +157,7 @@ export class SessionInputOwnership {
       () => this.signal(),
       observeEmpty,
       () => captureRenderProgress(this.automated, "pty"),
-      onCleared,
-      onTakeover,
+      callbacks,
     );
     composerOwners.set(this.automated.xterm, cleanup);
     return (work, signal) => cleanup.run(work, signal);

@@ -87,8 +87,7 @@ test("C-API-56 typing during a deferred clear rejects the successor before it st
     () => raw.signal,
     () => undefined,
     () => () => false,
-    undefined,
-    onTakeover,
+    { onTakeover },
   );
   stageComposer(terminal);
   owner.defer();

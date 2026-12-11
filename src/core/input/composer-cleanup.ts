@@ -49,6 +49,11 @@ export async function requestComposerCleanup(
     await clearStagedComposer(terminal);
 }
 
+export type ComposerCleanupCallbacks = {
+  readonly onCleared?: (() => void) | undefined;
+  readonly onTakeover?: (raw: string) => void;
+};
+
 export class ComposerCleanup {
   private draft: Draft | undefined;
   private staged: string | undefined;
@@ -60,8 +65,7 @@ export class ComposerCleanup {
   private readonly rawInputSignal: () => AbortSignal;
   private readonly observeEmpty: EmptyComposerObserver;
   private readonly captureRenderProgress: () => () => boolean;
-  private readonly onCleared: (() => void) | undefined;
-  private readonly onTakeover: (() => void) | undefined;
+  private readonly callbacks: ComposerCleanupCallbacks;
   /** Register this owner before any stage/submit hooks or queued operation. */
   constructor(
     terminal: InputTerminal,
@@ -70,18 +74,16 @@ export class ComposerCleanup {
     rawInputSignal: () => AbortSignal,
     observeEmpty: EmptyComposerObserver,
     captureRenderProgress: () => () => boolean,
-    onCleared?: () => void,
-    onTakeover?: () => void,
+    callbacks: ComposerCleanupCallbacks = {},
   ) {
+    this.baseline = rawInputSignal();
     this.terminal = terminal;
     this.blocked = blocked;
     this.closing = closing;
     this.rawInputSignal = rawInputSignal;
     this.observeEmpty = observeEmpty;
     this.captureRenderProgress = captureRenderProgress;
-    this.onCleared = onCleared;
-    this.onTakeover = onTakeover;
-    this.baseline = rawInputSignal();
+    this.callbacks = callbacks;
     owners.set(terminal, this);
     closing.addEventListener(
       "abort",
@@ -178,7 +180,6 @@ export class ComposerCleanup {
     if (draft.consumed?.()) this.release(draft);
     else await this.clear(draft, preparationSignal);
   }
-
   private async clear(draft: Draft, preparationSignal: AbortSignal): Promise<void> {
     const signal = AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]);
     await clearOwnedComposer(
@@ -187,14 +188,13 @@ export class ComposerCleanup {
       this.observeEmpty,
       signal,
       this.captureRenderProgress,
-      this.onTakeover,
+      this.callbacks.onTakeover,
     );
     this.release(draft);
   }
-
   private release(draft: Draft): void {
     if (this.draft !== draft) return;
     this.draft = undefined;
-    if (this.onCleared) runContained(this.onCleared);
+    if (this.callbacks.onCleared) runContained(this.callbacks.onCleared);
   }
 }

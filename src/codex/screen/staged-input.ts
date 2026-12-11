@@ -46,6 +46,12 @@ function normalizedLastLine(payload: string): string {
 export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
+    readDraft: () =>
+      readStagedComposerFrame(
+        readCandidateComposerFrame(terminal, codexScreenFactTable),
+        codexEmptyInputMatcherFor(terminal),
+        "› Ask Codex to do anything",
+      ),
     emptyFrame: () => codexEmptyInputFrame(terminal),
   };
 }

@@ -12,6 +12,7 @@ import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
 import { watchSessionPastes } from "./backstop-input.ts";
+import { holdAfterComposerTakeover } from "./composer-takeover.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { notRunningError } from "./not-running.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
@@ -124,30 +125,17 @@ export function bindSessionControl(
     options.turnStarted,
     () => session.status === "running",
     session.stopCompletion.submitted,
-    input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared, () => {
-      // A clear acknowledgment may still arrive after the raw write starts.
-      // Require new readiness as well as a fresh native empty composer.
-      controlQueue.suspendReadiness();
-      const release = controlQueue.holdReadyInput();
-      const { isIdle } = idle.capture();
-      let readyAfterTakeover = false;
-      const check = () => {
-        if (!(readyAfterTakeover && isIdle())) return;
-        stop();
-        release();
-      };
-      const offRender = idle.subscribe(check);
-      const offActivity = events.on("activity", (activity) => {
-        if (activity.kind !== "status" || activity.label !== "ready") return;
-        readyAfterTakeover = true;
-        check();
-      });
-      const stop = () => {
-        offRender();
-        offActivity();
-        closing.removeEventListener("abort", stop);
-      };
-      closing.addEventListener("abort", stop, { once: true });
+    input.composerCleanup(options.blocked, closing, native.readEmpty, {
+      onCleared: prompts?.cleared,
+      onTakeover: (raw) =>
+        holdAfterComposerTakeover(
+          controlQueue,
+          session,
+          events,
+          idle,
+          options.composer().readDraft,
+          raw,
+        ),
     }),
     native.admit,
   );

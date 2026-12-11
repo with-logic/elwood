@@ -34,6 +34,7 @@ export type SessionStatusEmitter = CompactEmitter &
     emit(event: "status", payload: StatusEvent): void;
     emit(event: "activity", payload: ElwoodActivityEvent): void;
     emit(event: "delivery", payload: ElwoodDeliveryEvent, containRejections: true): void;
+    on(event: "status", handler: (event: StatusEvent) => void): Unsubscribe;
     on(event: "activity", handler: (event: ElwoodActivityEvent) => void): Unsubscribe;
     on(event: "hook", handler: (event: TurnBoundaryHook) => void): Unsubscribe;
     on(event: "terminal:exit", handler: () => void): Unsubscribe;

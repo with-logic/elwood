@@ -24,11 +24,17 @@ const stagedFooter = new RegExp(
 const matchesEmptyInputWithStagedFooter = (rows: readonly string[], cursorRow: number) =>
   claudeEmptyInputRows(rows, cursorRow, (row) => stagedFooter.test(row));
 
-export function claudeInputStaged(terminal: ElwoodTerminal): boolean {
-  return /\[Pasted text|\[Image #\d+\]/.test(
-    readStagedComposer(terminal, matchesEmptyInputWithStagedFooter, claudeScreenFactTable, "❯ ") ??
-      "",
+function readClaudeDraft(terminal: ElwoodTerminal): string | undefined {
+  return readStagedComposer(
+    terminal,
+    matchesEmptyInputWithStagedFooter,
+    claudeScreenFactTable,
+    "❯ ",
   );
+}
+
+export function claudeInputStaged(terminal: ElwoodTerminal): boolean {
+  return /\[Pasted text|\[Image #\d+\]/.test(readClaudeDraft(terminal) ?? "");
 }
 
 /**
@@ -50,6 +56,7 @@ export function claudeStagedComposerClearance(readTerminal: () => ElwoodTerminal
 export function createClaudeRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: () => () => claudeInputStaged(terminal),
+    readDraft: () => readClaudeDraft(terminal),
     emptyFrame: () => claudeEmptyInputFrame(terminal),
     workingEmptyFrame: () => claudeWorkingEmptyInputFrame(terminal),
   };

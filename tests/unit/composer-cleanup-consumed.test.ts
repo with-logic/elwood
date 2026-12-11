@@ -31,7 +31,7 @@ function setup(sendInput: (data: string) => Promise<void> | void = vi.fn()) {
     () => lifetime.signal,
     () => frame,
     () => () => false,
-    onCleared,
+    { onCleared },
   );
   /** An awaited write cancelled after its Enter, which carried the writer's own proof. */
   const fail = (consumed: (() => boolean) | undefined) =>
