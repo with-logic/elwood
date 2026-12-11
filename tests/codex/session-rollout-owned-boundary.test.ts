@@ -1,4 +1,5 @@
 /** A classified Escape still settles its accepted ergonomic turn when rollout arbitration delays ready (§5.8). */
+import { chmodSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { codexTurnIdentity } from "../../src/codex/accepted-turn.ts";
 import { confirmDeferredRender } from "../../src/codex/session/turn-fallback.ts";
@@ -143,4 +144,47 @@ test("C-API-48 a deferred frame releases only its matching accepted turn", () =>
   confirmDeferredRender(session, "accepted", () => {});
   expect(idle).toHaveBeenCalledOnce();
   off();
+});
+
+test("C-CODEX-30 an older rollout's trailing idle waits for a fresh working edge of the accepted turn", async () => {
+  const { session, path, append, attach, paint, poll } = await launch();
+  const older = boundaries("startup-trust");
+  const newer = boundaries("plain-turn");
+  const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
+  const idle = codexTty(codexComposer);
+  await attach();
+  await paint(idle);
+  const submitted = session.sendPrompt("newer");
+  await vi.advanceTimersByTimeAsync(150);
+  await submitted;
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-1",
+    cwd: session.cwd,
+    turn_id: newer.start.payload.turn_id,
+    prompt: "newer",
+  });
+  const statuses: string[] = [];
+  session.on("status", ({ status }) => statuses.push(status));
+  const queued = session.sendMessage("after new work");
+  void queued.catch(() => {});
+  await paint(working);
+  append(older.start, older.end);
+  await poll();
+  await paint(idle);
+  await vi.advanceTimersByTimeAsync(800);
+  expect(statuses).toEqual([]);
+  expect(ptys[0]!.writes.join("")).not.toContain("after new work");
+
+  // Once this path loses ownership verification, only a new rendered work/idle pair can settle B.
+  chmodSync(path, 0o666);
+  append(newer.start, newer.end);
+  await poll();
+  expect(statuses).toEqual([]);
+  await paint(working);
+  await paint(idle);
+  await vi.advanceTimersByTimeAsync(800);
+  await queued;
+  expect(statuses).toContain("ready");
+  expect(ptys[0]!.writes.join("")).toContain("after new work");
 });

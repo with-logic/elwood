@@ -6,6 +6,7 @@ export class CodexRolloutOrder {
   endedTurnId: string | undefined;
   rolloutStarted = false;
   hasSeenBoundary = false;
+  awaitingFreshWorking = false;
   private earlierTurnId: string | undefined;
   private generation = 0;
 
@@ -14,7 +15,10 @@ export class CodexRolloutOrder {
   }
 
   observeSubmit(turnId: string): void {
-    if (this.rolloutStarted) this.earlierTurnId = this.activeTurnId;
+    if (this.rolloutStarted) {
+      this.earlierTurnId = this.activeTurnId;
+      this.awaitingFreshWorking = true;
+    }
     this.activeTurnId = turnId;
     this.rolloutStarted = false;
   }
@@ -23,6 +27,7 @@ export class CodexRolloutOrder {
     this.endedTurnId = this.activeTurnId ?? this.endedTurnId;
     this.activeTurnId = undefined;
     this.earlierTurnId = undefined;
+    this.awaitingFreshWorking = false;
     this.rolloutStarted = false;
   }
 
@@ -33,6 +38,7 @@ export class CodexRolloutOrder {
     // The hook can identify B before this reader reaches A's start and end.
     const waitingForHookTurn = this.activeTurnId !== undefined && !this.rolloutStarted;
     if (waitingForHookTurn && this.activeTurnId !== turnId) {
+      this.awaitingFreshWorking = true;
       if (startsTurn) this.earlierTurnId = turnId;
       else if (turnId === this.earlierTurnId) this.earlierTurnId = undefined;
       this.generation++;
@@ -56,7 +62,12 @@ export class CodexRolloutOrder {
     const previousTurnId = this.activeTurnId;
     scan();
     if (this.readingEarlierTurn) return true;
-    if (generation === this.generation) return false;
+    const scannedBoundary = generation !== this.generation;
+    // Even after the earlier end commits, its trailing idle frame can arrive late.
+    if (kind === "rendered_turn_started" && (!scannedBoundary || this.rolloutStarted))
+      this.awaitingFreshWorking = false;
+    if (this.awaitingFreshWorking) return true;
+    if (!scannedBoundary) return false;
     const replacedTurn = previousTurnId !== undefined && previousTurnId !== this.activeTurnId;
     return !this.rolloutStarted || kind === "rendered_turn_started" || replacedTurn;
   }

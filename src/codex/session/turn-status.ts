@@ -137,7 +137,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     const isRenderedEnd = kind === "rendered_turn_ended";
     const isHookEnd = kind === "hook_turn_ended";
     const isIdlePromptClearance = kind === "blocking_prompt_cleared" && !workingVisible;
-    if (isIdlePromptClearance && this.order.readingEarlierTurn)
+    if (isIdlePromptClearance && this.order.awaitingFreshWorking)
       return this.statusEngine.submit(kind, { holdReason: "awaiting the accepted Codex turn" });
     if (isRenderedEnd || isHookEnd || isIdlePromptClearance) {
       if (this.order.rolloutStarted) return this.deferEnd(kind, workingVisible, cause);
