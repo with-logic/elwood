@@ -67,7 +67,7 @@ test("C-CODEX-30 does not recover history on resume, from the wrong session, or 
     [lines(header, record("task_complete")), session],
     [lines(null), session],
     [lines(record("task_started")), session],
-    [`${prefix}bad\n`, session],
+    [`bad header\n${prefix}`, session],
     [prefix + " ".repeat(1024 * 1024), session],
     ["", session],
   ] as const) {

@@ -104,12 +104,13 @@ export class CodexTranscriptWatcher {
           : undefined;
       return {
         cursor: new BoundedTranscriptCursor(path, { size: fresh?.committed ?? size }),
-        boundary: fresh?.open,
+        fresh,
       };
     });
     if (initial) {
       this.watch(initial.cursor);
-      this.observeBoundary(initial.boundary);
+      this.observeBoundary(initial.fresh?.open);
+      if (initial.fresh?.dropped) this.drops.emitDrop(path, "unparseable");
     } else this.cursor = undefined;
   }
 

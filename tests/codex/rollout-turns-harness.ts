@@ -65,5 +65,5 @@ export async function launch() {
       stop_hook_active: false,
       cwd,
     });
-  return { session, cwd, attach, append, poll, paint, stopHook };
+  return { session, cwd, path, attach, append, poll, paint, stopHook };
 }

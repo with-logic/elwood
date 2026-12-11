@@ -1,4 +1,5 @@
 /** Replay Codex's captured turn boundaries through a live session and fake PTY (§7A.3, C-CODEX-30). */
+import { appendFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
@@ -76,10 +77,20 @@ test("C-CODEX-30 a turn end cannot clear a workspace trust gate", async () => {
   expect(ptys[0]!.writes).toEqual([]);
 });
 
-test("C-CODEX-30 the lazy SessionStart cannot release a message into the first turn", async () => {
-  const { session, attach, append, poll } = await launch();
+test.each([
+  ["clean records", "", []],
+  ["blank lines", "  \t\r\n", []],
+  ["malformed records", "{bad}\n{also-bad}\n", ["unparseable"]],
+] as const)("C-CODEX-30 the lazy SessionStart holds input across %s until the split end commits", async (_description, extra, expectedDrops) => {
+  const { session, path, attach, append, poll } = await launch();
   const { start, end } = boundaries("startup-trust");
   append(start);
+  const last = JSON.stringify(end);
+  appendFileSync(path, extra + last.slice(0, 12));
+  const drops: string[] = [];
+  session.on("warning", (event) => {
+    if (event.code === "transcript_records_dropped") drops.push(event.cause);
+  });
   const sent = session.sendMessage("after first turn");
   void sent.catch(() => {});
   const statuses: string[] = [];
@@ -91,7 +102,8 @@ test("C-CODEX-30 the lazy SessionStart cannot release a message into the first t
   expect(session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: "rollout_turn_started" }),
   );
-  append(end);
+  expect(drops).toEqual(expectedDrops);
+  appendFileSync(path, `${last.slice(12)}\n`);
   await poll();
   await vi.advanceTimersByTimeAsync(500);
   await sent;

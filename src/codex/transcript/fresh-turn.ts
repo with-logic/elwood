@@ -1,6 +1,7 @@
 /** Recover the first open turn before Codex's lazy SessionStart, without publishing history (§7A.3). */
 import { isRecord } from "../../core/predicates.ts";
 import { readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
+import { parseCodexTranscriptLine } from "./emit.ts";
 import { payloadOf } from "./payload.ts";
 import { withOwnedRollout } from "./resume-cursor.ts";
 import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
@@ -25,16 +26,22 @@ export function readFreshCodexTurn(path: string, size: number, nativeSessionId: 
         return undefined;
 
       let open: CodexRolloutBoundary | undefined;
+      let dropped = false;
       for (const line of lines) {
-        if (!line) continue;
-        const boundary = codexRolloutBoundary(JSON.parse(line));
+        if (!line.trim()) continue;
+        const item = parseCodexTranscriptLine(line);
+        if (item === undefined) {
+          dropped = true;
+          continue;
+        }
+        const boundary = codexRolloutBoundary(item);
         if (boundary?.type === "task_started") open = boundary;
         else if (boundary && boundary.turnId === open?.turnId) open = undefined;
       }
-      return { open, committed };
+      return { open, committed, dropped };
     });
   } catch {
-    // Missing, unsafe, or malformed optional history leaves forward observation available.
+    // An unreadable file or invalid session header leaves forward observation available.
     return undefined;
   }
 }
