@@ -1,0 +1,2 @@
+{"type":"user","rowSource":"local","isSidechain":false,"sessionId":"session","promptId":"prompt","uuid":"command","message":{"role":"user","content":"<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>"}}
+{"type":"user","rowSource":"local","isSidechain":false,"sessionId":"session","promptId":"prompt","uuid":"result","parentUuid":"command","message":{"role":"user","content":"<local-command-stdout>Set model to `Opus 5.5 (default)` for this session only</local-command-stdout>"}}
