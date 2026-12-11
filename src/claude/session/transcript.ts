@@ -130,8 +130,9 @@ export function createTranscriptWatcher(
       } catch {} // a diagnostic-listener bug must not block lifecycle completion
     } finally {
       try {
-        turnObservation.flush();
-        promptActivity.flush();
+        // Report failures queued during the drain before the final lifecycle callback.
+        turnObservation.flushPendingWarning();
+        promptActivity.flushPendingWarning();
       } finally {
         deliveryFinished = true;
         afterFlush();

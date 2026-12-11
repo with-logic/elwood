@@ -1,9 +1,5 @@
-/**
- * Parses committed transcript lines into activity events, surfacing drops live.
- * Implements PRD §5.4 (C-CLAUDE-15): only committed, parseable records become
- * activity; a malformed line or a discarded over-length record is surfaced as one
- * live drop warning, never emitted as activity.
- */
+/** Publish committed Claude transcript activity and surface malformed or oversized records
+ * as live drop warnings (PRD §5.4, C-CLAUDE-15). */
 
 import { optional } from "../../core/optional.ts";
 import type { ClaudeTokenUsage } from "../../core/stats/types.ts";
@@ -22,7 +18,6 @@ import type { RecoveredUserPrompt } from "./user-prompt-types.ts";
 import { ClaudeUserPrompts } from "./user-prompts.ts";
 import type { TranscriptWatcherOptions } from "./watcher-config.ts";
 
-type LineProof = { readonly task: boolean; readonly record: boolean };
 type LineSource = "history" | "rewind" | "forward";
 
 type ClaudeTranscriptFields = {
@@ -112,16 +107,18 @@ export class LineEmitter {
     const source = this.liveSource(path, cursor);
     const hasTaskProof = cursor.lastReadHasTaskProof;
     if (!hasTaskProof) this.taskPrompts.flush(path);
-    for (const [index, line] of lines.entries()) {
-      const liveRecord = hasTaskProof && (index > 0 || !startsWithUnverifiedBytes);
-      this.publishLine(path, line, source, { task: hasTaskProof, record: liveRecord });
+    const isVerifiedForwardRead = source === "forward" && hasTaskProof;
+    let wholeRecordHasForwardProof = isVerifiedForwardRead && !startsWithUnverifiedBytes;
+    for (const line of lines) {
+      this.publishLine(path, line, source, hasTaskProof, wholeRecordHasForwardProof);
+      wholeRecordHasForwardProof = isVerifiedForwardRead;
     }
   }
 
   /** Emit one line taken as complete (a transcript's last, un-terminated record at its end). */
   emitLine(path: string, line: string, cursor?: TranscriptCursor): void {
-    const proof = { task: false, record: cursor?.pendingRecordVerified === true };
-    this.publishLine(path, line, this.liveSource(path, cursor), proof);
+    const wholeRecordHasForwardProof = cursor?.pendingRecordHasForwardProof === true;
+    this.publishLine(path, line, this.liveSource(path, cursor), false, wholeRecordHasForwardProof);
   }
 
   /** A replayed prefix can repeat old delivery records, so no queued message stays pending. */
@@ -136,38 +133,43 @@ export class LineEmitter {
     path: string,
     line: string,
     source: LineSource,
-    proof: LineProof = { task: false, record: false },
+    hasTaskPromptProof = false,
+    wholeRecordHasForwardProof = false,
   ): void {
-    if (!line.trim()) return;
-    const item = parseLine(line);
-    if (item === undefined) {
-      this.drops.record(path);
-      return;
-    }
+    const item = this.parseRecord(path, line);
+    if (item === undefined) return;
     const turnId = this.turns.observe(path, item);
     if (this.turns.correlationDisabled) this.userPrompts.clearUnpaired();
-    const base = {
-      elwoodSessionId: this.elwoodSessionId,
-      path,
-      item,
-      ...optional(turnId, "turnId"),
-    };
     const subagent = this.subagentPaths.has(path);
     const liveMainConversation = source === "forward" && !subagent;
-    if (liveMainConversation) this.observeMainRecord(base, proof);
+    if (liveMainConversation) {
+      if (wholeRecordHasForwardProof) this.watcherOptions.onLiveRecord?.(item, turnId);
+      this.taskPrompts.observe(path, turnId, item, hasTaskPromptProof);
+    }
     if (source !== "history") this.userPrompts.observeForwardRecord(path, turnId, item);
+    this.publishActivity(path, item, turnId, subagent, liveMainConversation);
+  }
+
+  private publishActivity(
+    path: string,
+    item: unknown,
+    turnId: string | undefined,
+    subagent: boolean,
+    liveMainConversation: boolean,
+  ): void {
     const summaries = summarizeClaudeRecord(item);
     const tokenUsage = claudeTokenUsage(item);
     if (summaries.length === 0) {
       if (tokenUsage === undefined) return;
       this.emit({
-        ...base,
+        ...this.eventFields(path, item, turnId),
         summary: { kind: "other", label: "token_usage" },
         tokenUsage,
       });
       return;
     }
     const finalReplyIndex = subagent ? -1 : claudeFinalReplyIndex(item, summaries);
+    const base = this.eventFields(path, item, turnId);
     if (liveMainConversation && this.watcherOptions.onUsageLimit) {
       const usageLimitWarning = claudeUsageLimitWarning(base, summaries);
       if (usageLimitWarning) this.watcherOptions.onUsageLimit(usageLimitWarning);
@@ -182,17 +184,17 @@ export class LineEmitter {
     }
   }
 
-  private observeMainRecord({ path, item, turnId }: ClaudeTranscriptFields, proof: LineProof) {
-    if (proof.record) this.watcherOptions.onLiveRecord?.(item, turnId);
-    this.taskPrompts.observe(path, turnId, item, proof.task);
+  private eventFields(path: string, item: unknown, turnId?: string) {
+    return { elwoodSessionId: this.elwoodSessionId, path, item, ...optional(turnId, "turnId") };
   }
-}
 
-/** Returns undefined for a malformed line so the caller can report the drop. */
-function parseLine(line: string): unknown {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return undefined;
+  private parseRecord(path: string, line: string): unknown {
+    if (!line.trim()) return undefined;
+    try {
+      return JSON.parse(line);
+    } catch {
+      this.drops.record(path);
+      return undefined;
+    }
   }
 }

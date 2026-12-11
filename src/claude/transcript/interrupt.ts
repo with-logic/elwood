@@ -2,13 +2,13 @@
 import { isRecord } from "../../core/predicates.ts";
 
 export function isClaudeInterruptRecord(item: unknown): boolean {
-  return (
-    isRecord(item) &&
-    item["type"] === "user" &&
-    item["isSidechain"] !== true &&
-    (item["cutByPersonsStop"] === true ||
-      (item["rowSource"] === "harness" &&
-        typeof item["interruptedMessageId"] === "string" &&
-        item["interruptedMessageId"].length > 0))
-  );
+  const isMainUserRecord =
+    isRecord(item) && item["type"] === "user" && item["isSidechain"] !== true;
+  if (!isMainUserRecord) return false;
+  const toolCutByStop = item["cutByPersonsStop"] === true;
+  const harnessInterruptedMessage =
+    item["rowSource"] === "harness" &&
+    typeof item["interruptedMessageId"] === "string" &&
+    item["interruptedMessageId"].length > 0;
+  return toolCutByStop || harnessInterruptedMessage;
 }

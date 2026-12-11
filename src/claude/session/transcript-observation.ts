@@ -11,7 +11,7 @@ export function createTranscriptObservation(
 ) {
   let failure: "none" | "pending" | "reported" = "none";
   const rejections = new ObserverErrors();
-  function flush(): void {
+  function flushPendingWarning(): void {
     if (failure !== "pending") return;
     failure = "reported";
     warn();
@@ -19,7 +19,7 @@ export function createTranscriptObservation(
   function report(): void {
     if (isFinished() || failure !== "none") return;
     failure = "pending";
-    queueMicrotask(flush);
+    queueMicrotask(flushPendingWarning);
   }
   function deliver(work: () => unknown): void {
     if (isFinished()) return;
@@ -35,5 +35,5 @@ export function createTranscriptObservation(
       report();
     }
   }
-  return { deliver, flush };
+  return { deliver, flushPendingWarning };
 }

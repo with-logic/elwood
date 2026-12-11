@@ -1,6 +1,6 @@
 /** Only forward reads of the verified main file provide turn evidence (PRD §5.4). */
 import { appendFileSync, copyFileSync, renameSync, writeFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
 import { assistant, nativeUser, tmpFile, writeRecords } from "./claude-transcript-helpers.ts";
 
@@ -38,6 +38,22 @@ test("C-CLAUDE-15 backfill, subagent and rewind rows with native IDs only publis
   }
 });
 
+test("C-CLAUDE-15 a forward main record without a turn ID is observed before its activity", () => {
+  const main = tmpFile();
+  const record = assistant("uncorrelated reply");
+  const onLiveRecord = vi.fn();
+  const activity = vi.fn();
+  const watcher = new ClaudeTranscriptWatcher("s", activity, { onLiveRecord });
+  onTestFinished(() => watcher.finish());
+  writeRecords(main);
+  watcher.observe(main);
+  writeRecords(main, record);
+  watcher.scan();
+  expect(onLiveRecord.mock.calls).toStrictEqual([[record, undefined]]);
+  expect(activity).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ item: record }));
+  expect(onLiveRecord).toHaveBeenCalledBefore(activity);
+});
+
 test("C-CLAUDE-15 a forward newline cannot make a rewound partial live", () => {
   const main = tmpFile();
   writeRecords(main, assistant("old".repeat(100)));
@@ -57,35 +73,55 @@ test("C-CLAUDE-15 a forward newline cannot make a rewound partial live", () => {
   }
 });
 
-test.each([
-  "forward",
-  "replayed prefix",
-  "replaced file",
-  "replaced file with undecodable tail",
-] as const)("C-CLAUDE-15 terminal drain checks the provenance of an unterminated %s row", (source) => {
+function watchUnterminatedRow(writeRow: (path: string, content: string) => void) {
   const main = tmpFile();
   writeRecords(main, assistant("old".repeat(100)));
-  const { watcher, activity, observed } = recordingWatcher();
-  try {
-    watcher.observe(main);
-    if (source === "replayed prefix") writeFileSync(main, JSON.stringify(row("last")));
-    else appendFileSync(main, JSON.stringify(row("last")));
-    watcher.scan();
-    if (source.startsWith("replaced file")) {
-      const replacement = tmpFile();
-      copyFileSync(main, replacement);
-      renameSync(replacement, main);
-    }
-    appendFileSync(
-      main,
-      source === "replaced file with undecodable tail" ? Buffer.from([0xe2]) : " ",
-    );
-    watcher.finish();
-    expect(observed).toEqual(source === "forward" ? ["last"] : []);
-    expect(activity).toEqual(["last"]);
-  } finally {
-    watcher.finish();
-  }
+  const recording = recordingWatcher();
+  onTestFinished(() => recording.watcher.finish());
+  recording.watcher.observe(main);
+  writeRow(main, JSON.stringify(row("last")));
+  recording.watcher.scan();
+  return { main, ...recording };
+}
+
+function replaceFile(main: string) {
+  const replacement = tmpFile();
+  copyFileSync(main, replacement);
+  renameSync(replacement, main);
+}
+
+test("C-CLAUDE-15 terminal drain observes an unterminated forward row", () => {
+  const { main, watcher, activity, observed } = watchUnterminatedRow(appendFileSync);
+  appendFileSync(main, " ");
+  watcher.finish();
+  expect(observed).toEqual(["last"]);
+  expect(activity).toEqual(["last"]);
+});
+
+test("C-CLAUDE-15 terminal drain skips observation for a replayed prefix", () => {
+  const { main, watcher, activity, observed } = watchUnterminatedRow(writeFileSync);
+  appendFileSync(main, " ");
+  watcher.finish();
+  expect(observed).toEqual([]);
+  expect(activity).toEqual(["last"]);
+});
+
+test("C-CLAUDE-15 terminal drain skips observation after file replacement", () => {
+  const { main, watcher, activity, observed } = watchUnterminatedRow(appendFileSync);
+  replaceFile(main);
+  appendFileSync(main, " ");
+  watcher.finish();
+  expect(observed).toEqual([]);
+  expect(activity).toEqual(["last"]);
+});
+
+test("C-CLAUDE-15 terminal drain skips observation for a replaced file with an undecodable tail", () => {
+  const { main, watcher, activity, observed } = watchUnterminatedRow(appendFileSync);
+  replaceFile(main);
+  appendFileSync(main, Buffer.from([0xe2]));
+  watcher.finish();
+  expect(observed).toEqual([]);
+  expect(activity).toEqual(["last"]);
 });
 
 function recordingWatcher() {
