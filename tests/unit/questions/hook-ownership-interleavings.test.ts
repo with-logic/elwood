@@ -79,6 +79,36 @@ test("two anonymous permission calls with identical input do not acquire each ot
   expect(gate.observe(nativeHook("PostToolUse", { tool_use_id: undefined }))).toBe(false);
 });
 
+test.each([
+  ["PreToolUse", "PermissionRequest", true],
+  ["PreToolUse", "PermissionRequest", false],
+  ["PermissionRequest", "PreToolUse", true],
+  ["PermissionRequest", "PreToolUse", false],
+] as const)("an ID-less decision for two matching %s calls withholds both until %s settles, identified first=%s", (opening, complement, identifiedFirst) => {
+  const { adapter, gate, requests, allow } = setup();
+  const shared = { prompt_id: "one-turn", transcript_path: "/same-transcript" };
+  const identified = { ...shared, tool_use_id: "identified" };
+  const anonymous = { ...shared, tool_use_id: undefined };
+  allow(nativeHook(opening, identifiedFirst ? identified : anonymous));
+  const endOfFirst = gate.captureTurnEnd(shared.prompt_id);
+  allow(nativeHook(opening, identifiedFirst ? anonymous : identified));
+  const possibleOwners = [...adapter.hooks.candidates.values()];
+  const ambiguous = nativeHook(complement, anonymous);
+  gate.observe(ambiguous);
+  expect(possibleOwners.map((candidate) => candidate.pendingHooks)).toEqual([1, 1]);
+  expect(adapter.hooks.candidates.size).toBe(2);
+  gate.render(fixture("questions"));
+  expect(requests.list()).toEqual([]);
+  endOfFirst.finish();
+  gate.resolveHookResult(
+    ambiguous.raw,
+    complement === "PermissionRequest" ? { behavior: "deny" } : { permissionDecision: "deny" },
+  );
+  gate.render(fixture("questions"));
+  expect(requests.list()).toHaveLength(1);
+  expect(requests.keyFor(requests.list()[0]!.id)).toBe(possibleOwners[1]!.nativeKey);
+});
+
 test("simultaneous pending and candidate overflow closes once and rejects reentrant metadata", () => {
   const { gate, adapter, requests, allow } = setup();
   const first = nativeHook("PreToolUse", { tool_use_id: "0" });
