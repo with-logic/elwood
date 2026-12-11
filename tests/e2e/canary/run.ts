@@ -1,7 +1,7 @@
 /** Reuses one signal-survey scenario and its recorder for the required smoke gate (PRD §12). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: The worker calls these assertions inside its Node test.
 import assert from "node:assert/strict";
-import type { RunningStage } from "../../../scripts/canary/stages.ts";
+import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
 import { notZsh } from "../exporting-zdotdir.ts";
 import { pinClaudeBinary } from "../pinned/claude.ts";
 import { pinCodexBinary } from "../pinned/codex.ts";
@@ -30,34 +30,46 @@ export async function runCanaryCase(
   const mark: MarkStage = (value) => {
     stage = value;
   };
-  const restore = item.agent === "claude" ? pinClaudeBinary(binary) : pinCodexBinary(binary);
+  const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
   try {
-    if (item.agent === "claude" && notZsh) throw new Error(notZsh);
+    if (item.agent === "claude" && notZsh)
+      throw new CanaryCheckFailure("survey: requires zsh login shell");
     const record = () => {
-      if (item.agent === "claude") {
-        const scenario = claudeScenarios.find(({ name }) => name === item.scenario);
-        assert.ok(scenario, "unknown Claude survey scenario");
-        return surveyClaude(
-          version,
-          { ...scenario, run: withLiveSmoke(scenario, mark) },
-          item.mode,
-        );
+      switch (item.agent) {
+        case "claude": {
+          const scenario = claudeScenarios.find(({ name }) => name === item.scenario);
+          assert.ok(scenario, "unknown Claude survey scenario");
+          return surveyClaude(
+            version,
+            { ...scenario, run: withLiveSmoke(scenario, mark) },
+            item.mode,
+          );
+        }
+        case "codex": {
+          const scenario = codexScenarios.find(({ name }) => name === item.scenario);
+          assert.ok(scenario, "unknown Codex survey scenario");
+          return surveyCodex(version, { ...scenario, run: withLiveSmoke(scenario, mark) }, binary);
+        }
+        default:
+          throw new Error(`Unsupported canary adapter: ${item satisfies never}`);
       }
-      const scenario = codexScenarios.find(({ name }) => name === item.scenario);
-      assert.ok(scenario, "unknown Codex survey scenario");
-      return surveyCodex(version, { ...scenario, run: withLiveSmoke(scenario, mark) }, binary);
     };
     mark("survey");
     const entries = await record();
     const log = item.agent === "claude" ? "transcript" : "rollout";
-    assert.deepEqual(recordingReport(entries, item.id, log).problems, []);
-    if (item.agent === "codex") {
-      assert.equal(entries.find((entry) => entry.source === "log")?.name, "session_meta");
+    const { firstProblem } = recordingReport(entries, item.id, log);
+    if (firstProblem) throw new CanaryCheckFailure(`survey: ${firstProblem}`);
+    if (
+      item.agent === "codex" &&
+      entries.find((entry) => entry.source === "log")?.name !== "session_meta"
+    ) {
+      throw new CanaryCheckFailure("survey: missing initial session_meta");
     }
     mark("decision smoke");
     verifyDecisions(item, entries);
   } catch (error) {
-    if (stage) report(stage);
+    if (error instanceof CanaryCheckFailure) report(error.reason);
+    else if (stage) report(stage);
     throw error;
   } finally {
     restore();

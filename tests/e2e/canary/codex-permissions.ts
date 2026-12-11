@@ -24,7 +24,15 @@ enabled = false
 `;
 
 /** Check the installed sandbox using two inert files before the first model turn. */
-export function verifyCodexCanaryPermissions(binary: string, cwd: string, cliHome: string): void {
+export function verifyCodexCanaryPermissions({
+  binary,
+  cwd,
+  cliHome,
+}: {
+  readonly binary: string;
+  readonly cwd: string;
+  readonly cliHome: string;
+}): void {
   const privateMarker = join(cliHome, "canary-private-marker");
   writeFileSync(privateMarker, "private fixture\n", { mode: 0o600, flag: "wx" });
   const check = spawnSync(

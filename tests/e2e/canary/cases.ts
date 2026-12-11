@@ -1,6 +1,8 @@
 /** The isolated workers for the daily real-CLI survey and smoke checks (PRD §12, C-E2E-57). */
 
-const shared = [
+import type { ElwoodAgentKind } from "../../../src/core/activity/index.ts";
+
+const sharedScenarioNames = [
   "plain-turn",
   "tool-call",
   "esc-interrupt",
@@ -9,13 +11,23 @@ const shared = [
   "resume",
   "startup-trust",
 ] as const;
-const claude = [...shared, "ask-user-question", "permission", "background-command"] as const;
-const codex = [...shared, "interrupted-question", "approval", "idle-escape"] as const;
+const claudeScenarioNames = [
+  ...sharedScenarioNames,
+  "ask-user-question",
+  "permission",
+  "background-command",
+] as const;
+const codexScenarioNames = [
+  ...sharedScenarioNames,
+  "interrupted-question",
+  "approval",
+  "idle-escape",
+] as const;
 
 // Keep the coordinator free of the survey's private-home creation and credential reads.
 // The fixture test checks these names against both executable scenario lists.
-export const canaryCases = [
-  ...claude.flatMap((scenario) =>
+const casesByAgent = {
+  claude: claudeScenarioNames.flatMap((scenario) =>
     (["off", "on"] as const).map(
       (mode) =>
         ({
@@ -26,7 +38,7 @@ export const canaryCases = [
         }) as const,
     ),
   ),
-  ...codex.map(
+  codex: codexScenarioNames.map(
     (scenario) =>
       ({
         id: `codex/${scenario}`,
@@ -34,6 +46,15 @@ export const canaryCases = [
         scenario,
       }) as const,
   ),
-] as const;
+} satisfies {
+  [Agent in ElwoodAgentKind]: readonly {
+    readonly agent: Agent;
+    readonly id: string;
+    readonly scenario: string;
+    readonly mode?: string;
+  }[];
+};
+
+export const canaryCases = Object.values(casesByAgent).flat();
 
 export type CanaryCase = (typeof canaryCases)[number];

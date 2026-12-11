@@ -40,7 +40,7 @@ function releaseArgs(url, byteLimit) {
 function platformKey() {
   const { platform, arch } = process;
   if (!(["darwin", "linux"].includes(platform) && ["arm64", "x64"].includes(arch)))
-    throw new Error("Unsupported CLI platform.");
+    throw new CanaryInstallError("unsupported CLI platform");
   const musl = platform === "linux" && !process.report.getReport().header.glibcVersionRuntime;
   return `${platform}-${arch}${musl ? "-musl" : ""}`;
 }
@@ -84,57 +84,81 @@ async function downloadBinary(url, path, size, checksum, options) {
   }
 }
 
+// Only these operation labels cross the coordinator's output boundary. Subprocess errors
+// can include their command, environment and output, so keep the original error private.
+export class CanaryInstallError extends Error {}
+
+async function installStep(label, operation) {
+  try {
+    return await operation();
+  } catch {
+    throw new CanaryInstallError(label);
+  }
+}
+
 async function installClaude(dir, options, requested) {
-  const getText = (url, byteLimit) =>
-    execute("curl", releaseArgs(url, byteLimit), { ...options, maxBuffer: byteLimit });
+  const fetchReleaseText = async (url, byteLimit) => {
+    const { stdout } = await execute("curl", releaseArgs(url, byteLimit), {
+      ...options,
+      maxBuffer: byteLimit,
+    });
+    return stdout;
+  };
   const version =
-    requested ?? (await getText(`${releases}/latest`, VERSION_LIMIT_BYTES)).stdout.trim();
-  if (!triple.test(version)) throw new Error("Invalid Claude release version.");
-  const metadata = await getText(`${releases}/${version}/manifest.json`, MANIFEST_LIMIT_BYTES);
-  const manifest = JSON.parse(metadata.stdout);
+    requested ??
+    (
+      await installStep("Claude latest release lookup", () =>
+        fetchReleaseText(`${releases}/latest`, VERSION_LIMIT_BYTES),
+      )
+    ).trim();
+  if (!triple.test(version)) throw new CanaryInstallError("invalid Claude release version");
+  const manifest = await installStep("Claude release manifest", async () =>
+    JSON.parse(
+      await fetchReleaseText(`${releases}/${version}/manifest.json`, MANIFEST_LIMIT_BYTES),
+    ),
+  );
   const platform = platformKey();
-  const { checksum, size } = manifest.platforms?.[platform] ?? {};
+  const { checksum, size } = manifest?.platforms?.[platform] ?? {};
   if (
-    manifest.version !== version ||
+    manifest?.version !== version ||
     typeof checksum !== "string" ||
     !/^[a-f0-9]{64}$/u.test(checksum) ||
     !Number.isSafeInteger(size) ||
     size <= 0 ||
     size > BINARY_LIMIT_BYTES
   )
-    throw new Error("Invalid Claude release manifest.");
+    throw new CanaryInstallError("invalid Claude release manifest");
   const binary = join(dir, "claude");
-  await downloadBinary(
-    `${releases}/${version}/${platform}/claude`,
-    binary,
-    size,
-    checksum,
-    options,
+  await installStep("Claude binary download or checksum", () =>
+    downloadBinary(`${releases}/${version}/${platform}/claude`, binary, size, checksum, options),
   );
   return { binary, expected: version };
 }
 
 async function installCodex(dir, options, requested) {
-  await execute(
-    "npm",
-    [
-      "install",
-      "--prefix",
-      dir,
-      "--registry=https://registry.npmjs.org",
-      "--no-audit",
-      "--no-fund",
-      "--package-lock=false",
-      "--no-save",
-      `@openai/codex@${requested ?? "latest"}`,
-    ],
-    options,
+  await installStep("Codex npm installation", () =>
+    execute(
+      "npm",
+      [
+        "install",
+        "--prefix",
+        dir,
+        "--registry=https://registry.npmjs.org",
+        "--no-audit",
+        "--no-fund",
+        "--package-lock=false",
+        "--no-save",
+        `@openai/codex@${requested ?? "latest"}`,
+      ],
+      options,
+    ),
   );
   return { binary: join(dir, "node_modules", ".bin", "codex"), expected: requested };
 }
 
 /** Return the verified executable and its numeric version for the worker and its log. */
 export async function install(agent, root) {
+  if (agent !== "claude" && agent !== "codex") throw new CanaryInstallError("unsupported adapter");
   const dir = join(root, agent);
   mkdirSync(dir, { mode: 0o700 });
   const env = {
@@ -147,20 +171,23 @@ export async function install(agent, root) {
   const options = { cwd: dir, env, timeout: INSTALL_COMMAND_TIMEOUT_MS };
   const requested = process.env[`ELWOOD_CANARY_${agent.toUpperCase()}_VERSION`];
   if (requested !== undefined && !triple.test(requested))
-    throw new Error("Invalid requested version.");
+    throw new CanaryInstallError("invalid requested version");
   const { binary, expected } =
     agent === "claude"
       ? await installClaude(dir, options, requested)
       : await installCodex(dir, options, requested);
-  const { stdout } = await execute(binary, ["--version"], {
-    ...options,
-    timeout: VERSION_CHECK_TIMEOUT_MS,
-  });
+  const { stdout } = await installStep("CLI version probe", () =>
+    execute(binary, ["--version"], {
+      ...options,
+      timeout: VERSION_CHECK_TIMEOUT_MS,
+    }),
+  );
   const matched =
     agent === "claude"
       ? /^(\d+\.\d+\.\d+)(?: \(Claude Code\))?$/u
       : /^(?:codex-cli )?(\d+\.\d+\.\d+)$/u;
   const version = matched.exec(stdout.trim())?.[1];
-  if (!version || (expected && expected !== version)) throw new Error("CLI version mismatch.");
+  if (!version || (expected && expected !== version))
+    throw new CanaryInstallError("CLI version mismatch");
   return { binary, version };
 }

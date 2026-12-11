@@ -104,7 +104,12 @@ export async function surveyCodex(
       () => current,
       async () => {
         scenario.prepare?.(project);
-        if (canaryBinary) verifyCodexCanaryPermissions(canaryBinary, project.cwd, sandbox.home);
+        if (canaryBinary)
+          verifyCodexCanaryPermissions({
+            binary: canaryBinary,
+            cwd: project.cwd,
+            cliHome: sandbox.home,
+          });
         recording.step("start");
         const first = track(await launches.track(startCodex(options)));
         await scenario.run({

@@ -7,12 +7,15 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { killIfCommandHas, processRows } from "../helpers/process-liveness.ts";
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "ew-canary-test-"));
@@ -22,6 +25,10 @@ function fixture(t) {
   cpSync(new URL("../../scripts/canary", import.meta.url), join(dir, "scripts/canary"), {
     recursive: true,
   });
+  symlinkSync(
+    new URL("../e2e/scratch-processes.ts", import.meta.url),
+    join(helpers, "../scratch-processes.ts"),
+  );
   writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
   writeFileSync(
     join(helpers, "cases.ts"),
@@ -53,6 +60,7 @@ function fixture(t) {
         SLACK_WEBHOOK_URL: "fake",
         CLAUDE_CODE_OAUTH_TOKEN: "fixture",
         ELWOOD_CANARY_CLAUDE_VERSION: "2.0.1",
+        ELWOOD_CANARY_CODEX_VERSION: "0.1.2",
       },
     });
   return { dir, run };
@@ -67,13 +75,16 @@ test("C-E2E-57 the canary runs cases in parallel, reports versions, and finishes
   assert.match(result.stdout, /^claude 2\.0\.1$/mu);
   assert.match(result.stdout, /^codex 0\.1\.2$/mu);
   assert.doesNotMatch(result.stdout + result.stderr, /private output marker/u);
-  for (const id of ["claude-one-on", "claude-two-off", "codex-one", "codex-two"])
-    assert.ok(existsSync(join(dir, id)), id);
-  assert.match(result.stdout + result.stderr, /FAIL claude\/one\/on \(decision smoke\)/u);
-  assert.match(result.stdout, /PASS codex\/queued/u);
-  assert.match(result.stdout, /FAIL claude\/two\/off \(survey\)/u);
-  assert.match(result.stdout, /FAIL codex\/two \(worker startup or teardown\)/u);
-  assert.match(result.stdout + result.stderr, /PASS codex\/one/u);
+  const outcomes = result.stdout.split("\n").filter((line) => /^(?:PASS|FAIL) /u.test(line));
+  assert.deepEqual(outcomes.sort(), [
+    "FAIL claude/one/on (decision smoke: missing hook/Stop)",
+    "FAIL claude/two/off (survey: missing session-log record)",
+    "FAIL codex/two (worker startup or teardown)",
+    "PASS codex/four",
+    "PASS codex/one",
+    "PASS codex/queued",
+    "PASS codex/three",
+  ]);
 });
 
 test("a selected canary case passes and an unknown or skipped case fails", (t) => {
@@ -89,6 +100,36 @@ test("a selected canary case passes and an unknown or skipped case fails", (t) =
   assert.match(skipped.stdout, /FAIL codex\/one \(skipped\)/u);
 });
 
+test("a failed worker's detached helper exits before its CLI home is removed", (t) => {
+  const { dir, run } = fixture(t);
+  writeFileSync(
+    join(dir, "tests/e2e/canary/worker.ts"),
+    `
+    import { spawn } from "node:child_process";
+    import { writeFileSync } from "node:fs";
+    import test from "node:test";
+    test("failed worker", () => {
+      const marker = process.env.ELWOOD_CANARY_BINARY;
+      const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", marker], {
+        detached: true, stdio: "ignore"
+      });
+      writeFileSync("detached.json", JSON.stringify({ pid: child.pid, marker }));
+      child.unref();
+      throw new Error("fixture failure");
+    });
+  `,
+  );
+  const result = run("--case", "codex/one");
+  assert.equal(result.status, 1);
+  const { pid, marker } = JSON.parse(readFileSync(join(dir, "detached.json"), "utf8"));
+  t.after(() => killIfCommandHas(pid, marker));
+  assert.equal(
+    processRows().some((row) => row.pid === pid && !row.stat.startsWith("Z")),
+    false,
+  );
+  assert.equal(existsSync(marker), false);
+});
+
 test("a candidate verification shard runs only its share of the selected CLI", (t) => {
   const { dir, run } = fixture(t);
   const result = run("--agent", "claude", "--shard", "2/2");
@@ -98,12 +139,22 @@ test("a candidate verification shard runs only its share of the selected CLI", (
     assert.equal(existsSync(join(dir, name)), false);
 });
 
+test("a Codex binary reporting a different version fails before the worker starts", (t) => {
+  const { dir, run } = fixture(t);
+  writeFileSync(join(dir, "mismatched-codex"), "");
+  const result = run("--case", "codex/one");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /CLI version mismatch/u);
+  assert.doesNotMatch(result.stdout + result.stderr, /private output marker/u);
+  assert.equal(existsSync(join(dir, "codex-one")), false);
+});
+
 test("a corrupt native release fails before any scenario runs", (t) => {
   const { dir, run } = fixture(t);
   writeFileSync(join(dir, "corrupt"), "");
   const result = run("--agent", "claude");
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /FAIL claude CLI installation or version check/u);
+  assert.match(result.stderr, /Claude binary download or checksum/u);
   assert.equal(existsSync(join(dir, "claude-one-on")), false);
 });
 

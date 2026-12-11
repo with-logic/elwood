@@ -26,7 +26,7 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | `version-newer-than-verified` | The version probe runs on the candidate during the canary. `tests/unit/version-newer-than-verified-preflight.test.ts` and `tests/unit/session-version-newer-than-verified.test.ts` exercise the threshold, delivery and warning fields. Keep the optional live check for changes in probe behavior. |
 | `turn-failure-activity-claude`, `turn-failure-activity-codex` | The rejected-turn surveys establish the native rejection signals. `tests/{claude,codex}/session-turn-failure-activity.test.ts` test projection onto the public activity stream. |
 | `codex-update-selection` | This test already uses a fixture rendering inside a PTY. `tests/unit/codex-update-selection.test.ts` checks the selection; only the PTY transport adds a distinct assertion. |
-| `cli-commands-scratch`, `codex-test-end`, `seed-codex-home` | These assert the test harness's result, disposal and file permissions. Move those assertions to filesystem/helper tests in a follow-up. Running them on each CLI version adds no compatibility evidence. |
+| `cli-commands-scratch`, `codex-test-end`, `seed-codex-home` | These assert the test harness's result, disposal and file permissions. Running them on each CLI version adds no compatibility evidence. |
 
 ## Keep as optional integration tests
 

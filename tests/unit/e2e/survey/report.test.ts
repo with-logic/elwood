@@ -17,16 +17,19 @@ describe("C-E2E-56 survey recording report", () => {
   test("passes a recording with a hook and a record the CLI wrote", () => {
     const report = recordingReport([hook, log("user")], "plain", "transcript");
     expect(report.problems).toEqual([]);
+    expect(report.firstProblem).toBeUndefined();
   });
 
   test.each(Object.values(tailDiagnostic))("does not count the tail's own %s report", (name) => {
     const report = recordingReport([hook, log(name)], "plain", "transcript");
     expect(report.problems).toEqual([noRecord]);
+    expect(report.firstProblem).toBe("missing session-log record");
   });
 
   test("reports a recording with no hook", () => {
     const report = recordingReport([log("user")], "plain", "transcript");
     expect(report.problems).toEqual(["plain recorded no hook"]);
+    expect(report.firstProblem).toBe("missing hook");
   });
 });
 

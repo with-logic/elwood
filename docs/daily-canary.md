@@ -30,7 +30,8 @@ readable workspace file and an unreadable private marker before its first prompt
 
 GitHub Actions runs the canary daily at 08:17 UTC on the default branch. It resolves both versions
 once, then distributes the cases across four runner shards per CLI. Each shard runs its cases in
-parallel. A failed case reports its ID and the stage that failed. An unsuccessful or interrupted run sends the
+parallel. A failed case reports its ID and the missing observation when known, or the stage that failed.
+Installation failures identify the failed operation. An unsuccessful or interrupted run sends the
 resolved versions and run link to `#eng-alerts`. If version lookup fails, the alert identifies the unavailable version.
 
 Add these three repository secrets under **Settings → Secrets and variables → Actions**. A run

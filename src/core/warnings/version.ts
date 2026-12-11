@@ -72,10 +72,10 @@ export type LaunchWarning =
  * that version (§9.2, §12). Record the passing run here, including both Code Modes for Claude.
  *
  * Baseline (2026-12-10, macOS): Claude Code 2.1.341 and Codex CLI 0.175.0 were established
- * under the previous extended-suite rule (#632). These releases predate the canary.
+ * under the previous extended-suite rule. These releases predate the canary.
  * Claude ran with Code Mode on except for the queued-guidance proof. Self-started turns
  * remained a known gap. Older pinned proofs skipped grouped and checkbox questions, task
- * origin and the quota notice. #638 subsequently verified Claude's compact single-choice
+ * origin and the quota notice. Later runs verified Claude's compact single-choice
  * picker on 2.1.341 and 2.1.345.
  */
 export const newestVerifiedVersions = {

@@ -22,6 +22,15 @@ test("C-E2E-57 only trusted scheduled runs execute the same sharded local comman
   assert.match(workflow, /on:\n {2}schedule:\n {4}- cron: '[^']+'\n\n/u);
   assert.doesNotMatch(workflow, /pull_request|workflow_dispatch/u);
   assert.match(workflow, /npm run canary -- --agent "\$AGENT" --shard "\$SHARD"/u);
+  const verifyStep = workflow
+    .split("      - name: Run isolated survey and smoke cases")[1]
+    ?.split("\n      - ")[0];
+  assert.ok(verifyStep);
+  assert.match(workflow, /^ {6}codex: \$\{\{ steps\.versions\.outputs\.codex \}\}$/mu);
+  assert.match(
+    verifyStep,
+    /^ +ELWOOD_CANARY_CODEX_VERSION: \$\{\{ needs\.prepare\.outputs\.codex \}\}$/mu,
+  );
   assert.match(workflow, /fail-fast: false/u);
   assert.match(workflow, /always\(\) && needs\.prepare\.outputs\.enabled != 'false'/u);
   assert.match(workflow, /if: steps\.configured\.outputs\.send == 'true'/u);

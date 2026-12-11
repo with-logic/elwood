@@ -39,8 +39,8 @@ test("fixture", { skip: existsSync(mark("skip")) }, async (t) => {
   console.log("private output marker");
   if (existsSync(mark("fail"))) {
     const stage = {
-      "claude/one/on": "decision smoke",
-      "claude/two/off": "survey",
+      "claude/one/on": "decision smoke: missing hook/Stop",
+      "claude/two/off": "survey: missing session-log record",
       "codex/two": "private output marker",
     }[id];
     if (stage) {
