@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { startClaude } from "../../src/index.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
-import { effortSignal } from "../helpers/effort-replay.ts";
+import { plainTurnRecord } from "../helpers/survey-record.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
@@ -25,7 +25,7 @@ test("C-CLAUDE-20 a high-effort launch accepts a turn and delivers its native St
     expect(pty.options.args.join(" ")).toContain("--effort 'high'");
     const envelope = { session_id: "effort-turn", cwd };
     await pty.dispatchHook(session.elwoodSessionId, {
-      ...effortSignal("claude", "hook", "SessionStart"),
+      ...plainTurnRecord("claude", "hook", "SessionStart"),
       ...envelope,
       transcript_path: undefined,
     });
@@ -37,7 +37,7 @@ test("C-CLAUDE-20 a high-effort launch accepts a turn and delivers its native St
     await vi.advanceTimersByTimeAsync(500);
     await sent;
     expect(pty.writes).toEqual(["\x1b[200~Reply exactly: OK. Do not use tools.\x1b[201~", "\r"]);
-    const recorded = effortSignal("claude", "hook", "Stop");
+    const recorded = plainTurnRecord("claude", "hook", "Stop");
     await pty.dispatchHook(session.elwoodSessionId, {
       ...recorded,
       ...envelope,

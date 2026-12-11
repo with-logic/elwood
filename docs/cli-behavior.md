@@ -126,8 +126,9 @@ or `GPT-`, so the first session never showed readiness evidence: it reported `bl
 reached `ready` 17.9 s after launch. Any other name now counts on a row that also carries the
 directory, as a bare effort word does, so an indented composer row such as `  priority high`
 still proves nothing. A wrapped first row in the 0.170 captures always kept the start of its
-directory, since Codex fills a row before it breaks. C-E2E-38 starts Codex on
-`elwood-footer-model` with no turn, which uses no model quota. C-CODEX-28.
+directory, since Codex fills a row before it breaks. The original C-E2E-38 run started Codex
+on `elwood-footer-model` without a turn. The default suite replays the 0.175.0 footer in
+`tests/codex/session-footer-replay.test.ts` (C-CODEX-28).
 
 **Codex 0.174 rules its composer off (2026-12-07).** Codex auto-updated on a
 maintainer's Mac to 0.173.0 on Dec 2 and to 0.174.0 on Dec 3. From its first frame,
@@ -4902,8 +4903,10 @@ would leave almost no headroom, and a render still in flight could push `ready` 
 host's timeout. Elwood ends the wait 50 s after launch, which no host wait can precede, and
 never before the deadline, so pre-ready writes and readiness release together. A runner
 killed by a signal while Codex is stopped closes Codex's PTY, which ends that Codex too: a
-test runner `SIGKILL`ed with Codex in state `T` left no Codex process 3 s later. C-E2E-37 stops Codex with `SIGSTOP` once its
-`default` footer is painted, so the configuration never lands. C-API-28, C-E2E-37.
+test runner `SIGKILL`ed with Codex in state `T` left no Codex process 3 s later. The original C-E2E-37 run stopped Codex with `SIGSTOP`
+after the `default` footer appeared to keep the configuration from landing.
+`tests/codex/session-effort-default-wait-replay.test.ts` now replays that footer and advances
+a fake clock to the host’s readiness deadline. C-API-28, C-E2E-37.
 
 ## Claude 2.1.341 writes dialog footers in lower case (2026-12-10)
 

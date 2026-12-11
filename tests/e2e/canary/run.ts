@@ -21,6 +21,7 @@ import { verifyClaudeModelAndCompaction } from "./claude-model.ts";
 import { verifyClaudeWorkspaceTrust } from "./claude-workspace.ts";
 import { verifyCodexHighTrustStartup } from "./codex-high-trust.ts";
 import { verifyCodexModelAndCompaction } from "./codex-model.ts";
+import { verifyCodexProfileDefault } from "./codex-profile-default.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withConfiguredStartup } from "./codex-startup.ts";
 import { withNativeUpdateOffer } from "./codex-update.ts";
@@ -57,6 +58,10 @@ export async function runCanaryCase(
       await verifySignedOutCodexKeyPage();
       mark("decision smoke: Codex high-trust startup");
       await verifyCodexHighTrustStartup(mark);
+    }
+    if (item.id === "codex/model-and-effort") {
+      mark("decision smoke: Codex profile default");
+      await verifyCodexProfileDefault();
     }
     const record = () => {
       switch (item.agent) {

@@ -1,11 +1,10 @@
 /** Replay configured, wrapped and ruled Codex composers through the public session (§5.3). */
-import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { isRecord } from "../../src/core/predicates.ts";
 import { deadlineClock } from "../../src/core/timers.ts";
 import {
   type CodexSessionApi,
   type ElwoodSessionStatus,
+  type ElwoodWarningEvent,
   type StartCodexOptions,
   startCodex,
 } from "../../src/index.ts";
@@ -14,6 +13,7 @@ import {
   codexSeparatorWrapFooters175,
 } from "../fixtures/codex-footer-captures/0.175.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { plainTurnRecord } from "../helpers/survey-record.ts";
 import { paint } from "./effort-footer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
@@ -37,7 +37,7 @@ async function launch(version: string, cols: number, options: Partial<StartCodex
   active = session;
   const pty = ptys[0]!;
   const attention: string[] = [];
-  const warnings: string[] = [];
+  const warnings: ElwoodWarningEvent["code"][] = [];
   const statuses: ElwoodSessionStatus[] = [];
   session.on("activity", (event) => {
     if (event.kind === "attention") attention.push(event.label);
@@ -69,7 +69,7 @@ test("C-E2E-38 the configured non-GPT model appears at readiness without a turn"
   expect(pty.options.args.join(" ")).toContain(model);
   expect(session.status).toBe("ready");
   expect(attention).toEqual([]);
-  expect(warnings).not.toContain("initial_ready_backstop");
+  expect(warnings).not.toContain("initial_ready_backstop" satisfies ElwoodWarningEvent["code"]);
   expect(pty.writes).toEqual([]);
 });
 
@@ -88,25 +88,11 @@ test.each(
   expect(rows[at]!.length + 2).toBeLessThanOrEqual(capture.cols);
   expect(rows[at + 1]).toMatch(/^ {2}· \//);
   expect(session.status).toBe("ready");
-  expect(warnings).not.toContain("initial_ready_backstop");
+  expect(warnings).not.toContain("initial_ready_backstop" satisfies ElwoodWarningEvent["code"]);
   expect(pty.writes).toEqual([]);
 });
 
 const capture174 = (name: string) => capturedFrame(`codex-0.174.0/composer/${name}-70`);
-const recordedHooks = readFileSync(
-  new URL("../fixtures/codex-0.175.0/signals/plain-turn.jsonl", import.meta.url),
-  "utf8",
-)
-  .trim()
-  .split("\n")
-  .map((line): unknown => JSON.parse(line));
-function recordedHook(name: "UserPromptSubmit" | "Stop") {
-  const row = recordedHooks.find(
-    (row) => isRecord(row) && row["source"] === "hook" && row["name"] === name,
-  );
-  if (!(isRecord(row) && isRecord(row["detail"]))) throw new Error(`Missing recorded ${name}`);
-  return row["detail"];
-}
 
 test("C-E2E-41 a queued message crosses the ruled composer once and both native and rendered endings are observed", async () => {
   // Use the prompt and answer visible in the 0.174.0 capture. The 0.175.0 survey supplies
@@ -131,24 +117,24 @@ test("C-E2E-41 a queued message crosses the ruled composer once and both native 
   await show(capture174("idle"), 10_500);
   await send;
   expect(session.terminal.snapshot().text).toContain("OpenAI Codex (v0.174.0)");
-  expect(statuses).toContain("ready");
+  expect(statuses).toContain("ready" satisfies ElwoodSessionStatus);
   const writes = [`\x1b[200~${prompt}\x1b[201~`, "\r"];
   expect(pty.writes).toEqual(writes);
   const fields = { cwd, transcript_path: `${cwd}/rollout.jsonl` };
   await pty.dispatchHook(session.elwoodSessionId, {
-    ...recordedHook("UserPromptSubmit"),
+    ...plainTurnRecord("codex", "hook", "UserPromptSubmit"),
     ...fields,
     prompt,
   });
   await show(capture174("working"), 250);
-  expect(statuses).toContain("running");
+  expect(statuses).toContain("running" satisfies ElwoodSessionStatus);
   await show(capture174("streaming"), 250);
   await show(capture174("after-turn"), 1000);
   expect(session.statusDecisions().some(({ evidence }) => evidence === "rendered_turn_ended")).toBe(
     true,
   );
   await pty.dispatchHook(session.elwoodSessionId, {
-    ...recordedHook("Stop"),
+    ...plainTurnRecord("codex", "hook", "Stop"),
     ...fields,
     last_assistant_message: "ok",
   });
