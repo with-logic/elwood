@@ -11,14 +11,18 @@ export function sessionModelPicker(
   terminal: ElwoodTerminal,
   config: CodexModelConfig,
   runtime: SessionRuntime,
-  nativeId: () => string | undefined,
+  nativeSessionId: () => string | undefined,
 ): ModelPickerSpec {
   return {
     ...codexModelPicker,
     isClear: liveCodexClearance(() => terminal),
     enrichOptions: (options, signal) => enrichCodexModels(options, signal, config),
     apply: codexModelApply(() =>
-      observeCodexAppliedSettings(runtime.sessionDir, nativeId(), runtime.stateOwnership.readFile),
+      observeCodexAppliedSettings(
+        runtime.sessionDir,
+        nativeSessionId(),
+        runtime.stateOwnership.readFile,
+      ),
     ),
   };
 }

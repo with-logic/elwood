@@ -1,9 +1,11 @@
 /** Recognize a fresh native Codex model-change notice when the rollout cannot confirm (C-API-24). */
+import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
+
 export function codexChangeNotice(
   model: string,
-  effort: string | undefined,
+  effort: CodexReasoningEffort | undefined,
   beforeOpen: string,
-  beforeEnter: string,
+  beforeEffortEnter: string,
 ) {
   const prefix = "• Model changed to ";
   const target = RegExp.escape(model);
@@ -15,7 +17,8 @@ export function codexChangeNotice(
       .map((line) => line.trim())
       .filter((line) => line.startsWith(prefix));
   const count = (rows: readonly string[]) => rows.filter((line) => expected.test(line)).length;
-  const previous = Math.max(count(notices(beforeOpen)), count(notices(beforeEnter)));
+  // The picker may hide earlier notices or reveal older history. A fresh match must exceed both counts.
+  const previous = Math.max(count(notices(beforeOpen)), count(notices(beforeEffortEnter)));
   let observed = false;
   return (text: string): boolean => {
     const rows = notices(text);

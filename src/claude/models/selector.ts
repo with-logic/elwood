@@ -4,7 +4,7 @@ import type { AgentModelOption } from "../../core/models/rows.ts";
 const family = "(?:opus|sonnet|haiku|fable)";
 /** A Claude model version: `5`, `5.5`. */
 export const claudeModelVersionPattern = String.raw`\d+(?:\.\d+)?`;
-const alias = new RegExp(`^(?:default|${family}(?:\\[1m\\])?)$`);
+export const claudeFamilyAlias = new RegExp(`^(${family})(?:\\[1m\\])?$`);
 const versioned = new RegExp(`^${family} ${claudeModelVersionPattern}(?:\\[1m\\])?$`);
 const fullSelector = /^claude-[a-z0-9]+(?:-[a-z0-9]+)*(?:\[1m\])?$/;
 
@@ -13,7 +13,8 @@ export function claudeModelSelector(value: string): string | null {
     .trim()
     .toLowerCase()
     .replace(/ \(1m context\)$/, "[1m]");
-  if (alias.test(lower) || fullSelector.test(lower)) return lower;
+  if (lower === "default" || claudeFamilyAlias.test(lower) || fullSelector.test(lower))
+    return lower;
   return versioned.test(lower) ? `claude-${lower.replace(/[ .]/g, "-")}` : null;
 }
 

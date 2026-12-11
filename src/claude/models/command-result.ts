@@ -1,15 +1,18 @@
 /** Recognize Claude's linked, session-only /model command and its native result (PRD §5.3, C-API-24). */
 
 import { isRecord } from "../../core/predicates.ts";
-import type { ClaudeReasoningEffort } from "../../core/reasoning-effort.ts";
+import { type ClaudeReasoningEffort, claudeReasoningEfforts } from "../../core/reasoning-effort.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
-import { claudeModelSelector } from "./selector.ts";
+import { claudeFamilyAlias, claudeModelSelector } from "./selector.ts";
 
 export type ModelCommandResult = "applied" | "rejected";
 const command =
   /^<command-name>\/model<\/command-name>\s*<command-message>model<\/command-message>\s*<command-args><\/command-args>$/;
-const applied =
-  /^<local-command-stdout>Set model to `([^`\r\n]+)` for this session only(?: with `(low|medium|high|xhigh|max)` effort)?<\/local-command-stdout>$/;
+const applied = new RegExp(
+  "^<local-command-stdout>Set model to `([^`\\r\\n]+)` for this session only(?: with `(" +
+    claudeReasoningEfforts.join("|") +
+    ")` effort)?</local-command-stdout>$",
+);
 const kept = /^<local-command-stdout>Kept model as `[^`\r\n]+`<\/local-command-stdout>$/;
 
 function keptPreviousModel(row: Readonly<Record<string, unknown>>): boolean {
@@ -50,7 +53,7 @@ function selectionResult(
   if (effort !== undefined && match[2] !== undefined && effort !== match[2]) return "rejected";
   const selected = claudeModelSelector(label) ?? label.toLowerCase();
   // Older catalogs display a family alias, while stdout names the concrete model.
-  const family = /^(opus|sonnet|haiku|fable)(\[1m\])?$/.exec(requested);
+  const family = claudeFamilyAlias.exec(requested);
   const sameFamily =
     family !== null &&
     selected.startsWith(`claude-${family[1]}-`) &&
@@ -61,15 +64,17 @@ function selectionResult(
   return requested === "default" ? undefined : "rejected";
 }
 
-export function claudeModelCommandResult(
-  sessionId: string,
+/** One observer per selection. It pairs command and result rows; undefined means this row is inconclusive. */
+export function createClaudeModelResultObserver(
+  nativeSessionId: string,
   target: string,
   effort?: ClaudeReasoningEffort,
 ) {
   const requested = claudeModelSelector(target) ?? target.toLowerCase();
   let pending: { uuid: string; prompt: string } | undefined;
   return (row: unknown): ModelCommandResult | undefined => {
-    if (!isRecord(row) || row["sessionId"] !== sessionId || row["isSidechain"] !== false) return;
+    if (!isRecord(row) || row["sessionId"] !== nativeSessionId || row["isSidechain"] !== false)
+      return;
     if (keptPreviousModel(row)) return "rejected";
     const content = localMessage(row);
     if (content === undefined) return;

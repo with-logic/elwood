@@ -122,7 +122,11 @@ test.each([
   expect(poll?.()).toBeUndefined();
 });
 
-test("C-API-24 distinguishes a missing native effort and clears a superseded malformed setting", () => {
+test.each([
+  ["missing settings", null],
+  ["non-string model", { model: 5 }],
+  ["empty model", { model: "" }],
+] as const)("C-API-24 reads a model without an effort, then clears it on %s", (_variant, invalid) => {
   const { path, begin } = fixture();
   const poll = begin();
   const appendSettings = (value: unknown) =>
@@ -136,8 +140,6 @@ test("C-API-24 distinguishes a missing native effort and clears a superseded mal
     );
   appendSettings({ model: "provider/custom:1", reasoning_effort: null });
   expect(poll?.()).toEqual({ model: "provider/custom:1" });
-  for (const value of [null, { model: 5 }, { model: "" }]) {
-    appendSettings(value);
-    expect(poll?.()).toBeUndefined();
-  }
+  appendSettings(invalid);
+  expect(poll?.()).toBeUndefined();
 });

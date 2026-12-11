@@ -19,7 +19,11 @@ import {
   isVouchedModelViewportCandidate,
 } from "../core/models/viewport/candidate.ts";
 import { parseModelViewport } from "../core/models/viewport/parse.ts";
-import { codexReasoningEfforts, knownReasoningEffort } from "../core/reasoning-effort.ts";
+import {
+  type CodexReasoningEffort,
+  codexReasoningEfforts,
+  knownReasoningEffort,
+} from "../core/reasoning-effort.ts";
 import { codexChangeNotice } from "./models/change-notice.ts";
 import {
   codexModelFooter,
@@ -89,8 +93,8 @@ export function codexModelApply(
     );
     // Same for the reasoning stage: only our own follow-up may receive this Enter.
     let read: ReturnType<typeof observeCodexAppliedSettings>;
-    let effort: string | undefined;
-    let beforeEnter = "";
+    let effort: CodexReasoningEffort | undefined;
+    let beforeEffortEnter = "";
     await sendPickerInput(io, "\r", (text) => {
       if (codexModelPicker.activeDialog(text, ownOperation) !== "follow-up") return false;
       // Capture the chosen row and the rollout's EOF at the final, guarded write.
@@ -101,12 +105,12 @@ export function codexModelApply(
         label === "extra high" ? "xhigh" : label,
         codexReasoningEfforts,
       );
-      beforeEnter = text;
+      beforeEffortEnter = text;
       read = observe?.();
       return true;
     });
     const model = id.toLowerCase();
-    const matchesNotice = codexChangeNotice(model, effort, beforeOpen, beforeEnter);
+    const matchesNotice = codexChangeNotice(model, effort, beforeOpen, beforeEffortEnter);
     return {
       label: "codex model change confirmation",
       matches(text) {

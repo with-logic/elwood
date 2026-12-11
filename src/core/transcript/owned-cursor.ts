@@ -16,7 +16,7 @@ export class OwnedTranscriptCursor extends BoundedTranscriptCursor {
   }
 
   /** Only complete records begun after this call can confirm a setting change. */
-  appendedRecords(since: number) {
+  appendedRecords(sinceTimestampMs: number) {
     let skipBaselineRow = !this.atRecordBoundary();
     let partial = false;
     return () => {
@@ -36,7 +36,7 @@ export class OwnedTranscriptCursor extends BoundedTranscriptCursor {
           if (
             isRecord(row) &&
             typeof row["timestamp"] === "string" &&
-            Date.parse(row["timestamp"]) >= since
+            Date.parse(row["timestamp"]) >= sinceTimestampMs
           )
             records.push(row);
         } catch {
@@ -70,8 +70,10 @@ export class OwnedTranscriptCursor extends BoundedTranscriptCursor {
     return this.liveSize() - this.offset;
   }
 
-  private withVerifiedFile<T>(use: (fd: number, size: number) => T): T {
-    return withOwnedTranscript(this.path, (fd, stat) => {
+  private withVerifiedFile<T>(
+    use: (fd: number, size: number) => Exclude<T, PromiseLike<unknown>>,
+  ): T {
+    return withOwnedTranscript<T>(this.path, (fd, stat) => {
       // The baseline authorizes appends to this file. A replacement or truncation must
       // not turn that authority into replay of older content.
       if (
@@ -85,7 +87,11 @@ export class OwnedTranscriptCursor extends BoundedTranscriptCursor {
   }
 }
 
-export function withOwnedTranscript<T>(path: string, use: (fd: number, stat: BigIntStats) => T): T {
+/** The descriptor is valid only for the synchronous duration of use. */
+export function withOwnedTranscript<T>(
+  path: string,
+  use: (fd: number, stat: BigIntStats) => Exclude<T, PromiseLike<unknown>>,
+): T {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd, { bigint: true });

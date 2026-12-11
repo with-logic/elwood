@@ -30,6 +30,7 @@ import type { ElwoodTerminal } from "../terminal/headless.ts";
 import { claudeLastComposerClearance } from "./composer/last.ts";
 import {
   affirmativeCacheEffort,
+  type ClaudeSwitchConfirmation,
   isClaudeIdleComposer,
   isClaudeSwitchConfirmation,
   isClaudeSwitchShell,
@@ -86,9 +87,9 @@ export const claudeModelPicker: ModelPickerSpec = {
 export function claudeSessionModelPicker(
   emitter: TypedEmitter<ClaudeEventMap>,
   readTerminal: () => ElwoodTerminal,
-  nativeId: () => string | null | undefined,
+  nativeSessionId: () => string | null | undefined,
 ): ModelPickerSpec {
-  const commands = new ClaudeModelCommands(nativeId);
+  const commands = new ClaudeModelCommands(nativeSessionId);
   emitter.on("hook", (event) => commands.observeHook(event));
   return {
     ...claudeModelPicker,
@@ -104,6 +105,55 @@ async function applyClaudeModel(
   id: string,
   commands?: ClaudeModelCommands,
 ): Promise<ModelChangeConfirmation> {
+  const { baselineAtWrite, complete } = observeClaudeSelection(id, commands);
+  // Enter or a number key on the picker would change the user's default.
+  await sendPickerInput(
+    io,
+    "s",
+    baselineAtWrite(isOwnCompletePicker(claudeModelPicker), pickerEffort),
+  );
+  const next = await waitForScreen(
+    io.terminal,
+    (text) => cacheConfirmationWithCursor(text) || complete(text),
+    timeoutMs,
+    "claude model switch confirmation or idle composer",
+    io.signal,
+  );
+  const confirmation = parseClaudeSwitchConfirmation(next);
+  const label = "Claude model command result or idle composer";
+  if (confirmation?.isCacheWarning === true) {
+    await confirmCacheWarning(
+      io,
+      timeoutMs,
+      confirmation,
+      baselineAtWrite(affirmativeCacheConfirmation, affirmativeCacheEffort),
+    );
+    await waitForScreen(io.terminal, complete, timeoutMs, label, io.signal);
+  }
+  return { label, matches: complete };
+}
+
+async function confirmCacheWarning(
+  io: ModelPickerIo,
+  timeoutMs: number,
+  confirmation: ClaudeSwitchConfirmation,
+  baselineAtWrite: (text: string) => boolean,
+) {
+  const delta = confirmation.affirmativeIndex - confirmation.selectedIndex;
+  const key = delta > 0 ? arrowDown : arrowUp;
+  for (let step = 0; step < Math.abs(delta); step += 1)
+    await sendPickerInput(io, key, cacheConfirmationWithCursor, true);
+  await waitForScreen(
+    io.terminal,
+    affirmativeCacheConfirmation,
+    timeoutMs,
+    "active Claude cache confirmation before apply",
+    io.signal,
+  );
+  await sendPickerInput(io, enterKey, baselineAtWrite, true);
+}
+
+function observeClaudeSelection(id: string, commands?: ClaudeModelCommands) {
   let read: ReadModelCommand | undefined;
   let sawIdleComposer = false;
   let effort: ClaudeReasoningEffort | undefined;
@@ -132,42 +182,7 @@ async function applyClaudeModel(
     sawIdleComposer ||= isClaudeIdleComposer(text) && !claudeModelPickerHeader.test(text);
     return sawIdleComposer;
   };
-  // Enter or a number key on the picker would change the user's default.
-  await sendPickerInput(
-    io,
-    "s",
-    baselineAtWrite(isOwnCompletePicker(claudeModelPicker), pickerEffort),
-  );
-  const next = await waitForScreen(
-    io.terminal,
-    (text) => cacheConfirmationWithCursor(text) || complete(text),
-    timeoutMs,
-    "claude model switch confirmation or idle composer",
-    io.signal,
-  );
-  const confirmation = parseClaudeSwitchConfirmation(next);
-  const label = "Claude model command result or idle composer";
-  if (confirmation?.isCacheWarning === true) {
-    const delta = confirmation.affirmativeIndex - confirmation.selectedIndex;
-    const key = delta > 0 ? arrowDown : arrowUp;
-    for (let step = 0; step < Math.abs(delta); step += 1)
-      await sendPickerInput(io, key, cacheConfirmationWithCursor, true);
-    await waitForScreen(
-      io.terminal,
-      affirmativeCacheConfirmation,
-      timeoutMs,
-      "active Claude cache confirmation before apply",
-      io.signal,
-    );
-    await sendPickerInput(
-      io,
-      enterKey,
-      baselineAtWrite(affirmativeCacheConfirmation, affirmativeCacheEffort),
-      true,
-    );
-    await waitForScreen(io.terminal, complete, timeoutMs, label, io.signal);
-  }
-  return { label, matches: complete };
+  return { baselineAtWrite, complete };
 }
 
 function cacheConfirmationWithCursor(text: string): boolean {

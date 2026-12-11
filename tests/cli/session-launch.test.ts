@@ -144,6 +144,7 @@ describe("CLI adapter launch mapping", () => {
   test.each([
     ["claude", "Opus 4.8 (1M context)", { model: "claude-opus-4-8[1m]" }],
     ["claude", "provider/custom", { model: "provider/custom" }],
+    ["codex", "provider/\u007f", { configOverrides: [String.raw`model="provider/\u007f"`] }],
     ["codex", 'provider/m-"one"', { configOverrides: [String.raw`model="provider/m-\"one\""`] }],
   ] as const)("C-CLI-06 resume passes %s model %s and effort at launch", async (agent, model, override) => {
     const h = harness();
