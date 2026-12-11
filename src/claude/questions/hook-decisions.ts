@@ -67,8 +67,8 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
       (hook["hook_event_name"] === "PreToolUse" || hook["hook_event_name"] === "PermissionRequest");
     if (isQuestionRequestHook) {
       this.recovery?.cancel();
-      this.adapter.beginHook(event.raw, (binding) => this.pending.set(event.raw, binding));
-      return false;
+      return this.adapter.beginHook(event.raw, (binding) => this.pending.set(event.raw, binding))
+        .created;
     }
     if (event.kind === "hook" && event.hookEventName === "SessionEnd") this.pending.clear();
     return this.adapter.observe(event, onCancelled);

@@ -60,7 +60,9 @@ test("a replacement hook retains caller authority through a reentrant throwing c
 
   expect(() => gate.observe(replacement)).toThrow("A question lifecycle observer failed.");
   expect(duringClose).toHaveBeenCalledExactlyOnceWith([]);
+  expect(gate.hasHookHold).toBe(true);
   gate.resolveHookResult(replacement.raw, { permissionDecision: "deny" });
+  expect(gate.hasHookHold).toBe(false);
   gate.render(panel);
   expect(requests.list()).toEqual([]);
 });

@@ -10,6 +10,9 @@ import { bindClaudeQuestionAnswers } from "./bind-answers.ts";
 import type { Candidate } from "./candidate.ts";
 import { waitForClaudeQuestionInput } from "./input-grace.ts";
 
+import { hasCompetingPanelOwner } from "./panels.ts";
+
+/** Each answer key requires the original live request, resolved caller decisions and a uniquely owned panel. */
 export async function answerCandidate(
   candidates: ReadonlyMap<string, Candidate>,
   registry: QuestionRegistry,
@@ -41,6 +44,12 @@ export async function answerCandidate(
   return driveClaudeQuestions(request, bound, {
     ...io,
     write: (input, matches, _, effect) =>
-      io.write(input, (frame) => ownsInput() && matches(frame), own, effect),
+      io.write(
+        input,
+        (frame) =>
+          ownsInput() && matches(frame) && !hasCompetingPanelOwner(frame, candidate, candidates),
+        own,
+        effect,
+      ),
   });
 }

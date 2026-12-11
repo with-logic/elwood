@@ -178,7 +178,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     return false;
   }
   private publish(candidate: Candidate): void {
-    if (!this.registry.find(candidate.nativeKey))
+    if (!(this.panels.isAmbiguous(candidate) || this.registry.find(candidate.nativeKey)))
       this.notifications.capture(() =>
         this.registry.publish(candidate.nativeKey, "blocking", candidate.questions),
       );
