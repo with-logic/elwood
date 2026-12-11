@@ -43,7 +43,7 @@ test("C-LIFE-10 a failed Codex exit-path reap is retried by cleanup's shared rea
   expect(attempts).toEqual([ptys[0]!.pid, ptys[0]!.pid]);
 });
 
-test("an exit before readiness reports the native code and a credential-masked error line", async () => {
+test("C-API-34 an exit before readiness reports the native code and a credential-masked error line", async () => {
   installFakes();
   const session = await startCodex({ cwd: tempDir() });
   const pty = ptys[0]!;

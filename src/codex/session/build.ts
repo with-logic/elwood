@@ -31,7 +31,7 @@ import { buildCodexHookErrorHandler, dispatchHook, registerInitialHooks } from "
 import { CodexSessionImpl } from "./instance.ts";
 import { createCodexReadinessGate } from "./readiness.ts";
 import { writeCodexRuntimeFiles } from "./runtime.ts";
-import { finishCodexExit } from "./startup-exit.ts";
+import { codexPreReadyExitMessage, finishCodexExit } from "./startup-exit.ts";
 import { createCodexStartupWarningGate } from "./startup-warnings.ts";
 import { bindCodexQuotaStats } from "./stats.ts";
 import { createCodexTranscriptWatcher as wireTranscript } from "./transcript.ts";
@@ -100,7 +100,8 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     session?.completeInitialReady(); // shared anti-starvation ready boundary (C-API-42)
   };
   const readiness = createCodexReadinessGate(onReady, input, warnGate, emitter, launched);
-  const { startupExitLine } = readiness;
+  const startupExitLine = () => readiness.startupExitLine(terminal);
+  const exitMessage = (exit: PtyExit) => codexPreReadyExitMessage(exit.exitCode, startupExitLine());
   const observers = codexFrameObservers(emitter, elwoodSessionId, autotrust, clearance, () =>
     cursor.cachedLiveSnapshot(terminal),
   );
@@ -180,7 +181,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
         const finalize = () => finishCodexExit(activeSession, exit, startupExitLine, emitter);
         finishSafely(() => warnGate.afterDelivery(finalize));
       });
-      await assertStartupThenRelease("codex", startupOutput, () => observedExit, startupExitLine);
+      await assertStartupThenRelease("codex", startupOutput, () => observedExit, exitMessage);
       activeSession.submitEvidence("startup_usable");
       frameObserver.blockOnceLive(activeSession);
       input.activate();

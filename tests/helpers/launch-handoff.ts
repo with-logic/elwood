@@ -22,12 +22,10 @@ const salt = "1".repeat(32);
 const step = createLaunchHandoff({ nonce, salt });
 const codexStep = step.exec("", canonicalCodexHandoff);
 const codexSetup = shellQuote(canonicalCodexHandoff).slice(1, -1);
+const [beforeSetup, afterSetup] = codexStep.split(codexSetup);
+const pattern = `${RegExp.escape(beforeSetup!)}(?:${RegExp.escape(codexSetup)})?${RegExp.escape(afterSetup!)}`;
 export const handoffStep = new RegExp(
-  RegExp.escape(codexStep)
-    .replace(RegExp.escape(codexSetup), `(?:${RegExp.escape(codexSetup)})?`)
-    .replace(nonce, "([0-9a-f]{32})")
-    .replaceAll(nonce, "\\1")
-    .replace(salt, "[0-9a-f]{32}"),
+  pattern.replace(nonce, "([0-9a-f]{32})").replaceAll(nonce, "\\1").replace(salt, "[0-9a-f]{32}"),
 );
 
 /** The record a launch writes of the credential value `value` (C-PTY-10). */

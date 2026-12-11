@@ -6,7 +6,7 @@
  */
 
 import { claudeAutoModeOfferRuleId } from "../../claude/auto-mode/offer.ts";
-import { codexStartupExit } from "../../codex/session/startup-exit.ts";
+import { codexStartupExitError } from "../../codex/session/startup-exit.ts";
 import { onSessionActivity } from "../../core/activity/session-observation.ts";
 import {
   blockingTrustSpecs,
@@ -76,7 +76,7 @@ export function subscribeRunEvents(
       observer.warning(event);
     }),
     session.on("terminal:exit", () =>
-      lifecycle.agentExited(codexStartupExit(session.session)?.message),
+      lifecycle.agentExited(codexStartupExitError(session.session)?.message),
     ),
   ];
   return head === undefined

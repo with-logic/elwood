@@ -25,7 +25,6 @@ import { createInputLoopWatch } from "../readiness/input-loop.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 import { signInScreenUnlessHidden } from "../readiness/sign-in-screen-seam.ts";
 import { createReadinessGate } from "./readiness.ts";
-import { startupExitLine } from "./startup-exit-line.ts";
 
 type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
@@ -38,6 +37,7 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
   /** The agent's sign-in screens: once one is shown, no report carries a screen (C-ATTN-06). */
   readonly signInScreen: (frame: string) => boolean;
+  readonly onSignInScreen?: () => void;
   readonly warnings: SessionWarningSink & {
     duringDelivery?(deliver: () => void): void;
   };
@@ -46,9 +46,7 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   };
 };
 
-/** Create the shared startup and resume gate. A quiet input-loop signal can mark the
- * current configured composer ready. Dialog and automation holds, missing-composer
- * diagnostics and the readiness backstop are applied to the same settled frame. */
+/** Judge a settled startup or resume frame for readiness, input holds and diagnostics. */
 export function createStartupReadinessGate(
   onReady: () => void,
   resumed: boolean,
@@ -59,6 +57,7 @@ export function createStartupReadinessGate(
     inputLoopHold,
     nativeStartupScreen,
     signInScreen,
+    onSignInScreen,
     warnings,
     events,
     ...releaseEvidence
@@ -67,11 +66,9 @@ export function createStartupReadinessGate(
   observeStartupFrame(terminal: ElwoodTerminal): TerminalSnapshot;
   rereadFrame(): void;
   sessionStarted(): void;
-  startupExitLine(): string | undefined;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
-  // Latched in `settle`, which every reported text passes first: a later frame, such as a resize
-  // Codex did not repaint, can break the phrases while part of a key stays (C-ATTN-06).
+  // Latch before reporting because a later repaint can break the phrases and retain a key (C-ATTN-06).
   let signInShown = false;
   const report = (frameText: string, label?: "initial_ready_deadline") => {
     const text = signInShown ? redactedSignInScreenText : frameText;
@@ -96,7 +93,10 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    if (settled) signInShown ||= signInScreenUnlessHidden(signInScreen, settled.text);
+    if (settled && !signInShown && signInScreenUnlessHidden(signInScreen, settled.text)) {
+      signInShown = true;
+      onSignInScreen?.();
+    }
     if (settled && capture) {
       screen = settled.text;
       screenCols = ptyDrawnCols(from);
@@ -178,7 +178,6 @@ export function createStartupReadinessGate(
     },
     rereadFrame,
     sessionStarted: loop.sessionStarted,
-    startupExitLine: () => startupExitLine(terminal, (text) => signInShown || signInScreen(text)),
     observeReadinessFrame(facts, automation, frame, cols) {
       gate.observeReadinessFrame(facts, automation, frame, cols);
       if (!facts.composer_visible || facts.working_visible || gate.holdsReadiness()) return;

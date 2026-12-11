@@ -120,7 +120,7 @@ export async function assertStartupThenRelease(
   adapter: StartupAdapter,
   buffer: StartupBuffer,
   exit: () => PtyExit | undefined,
-  startupErrorLine?: () => string | undefined,
+  exitMessage?: (exit: PtyExit) => string,
 ): Promise<void> {
   try {
     await assertStartupUsable({
@@ -129,7 +129,7 @@ export async function assertStartupThenRelease(
       output: () => buffer.read(),
       sawStopMarker: buffer.sawStopMarker,
       directoryGuard: buffer.directoryGuard,
-      startupErrorLine,
+      exitMessage,
     });
   } finally {
     buffer.release();

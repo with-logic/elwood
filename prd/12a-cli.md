@@ -125,8 +125,11 @@ setup turn and discards that turn's response before observing the user turn. It
 is a real agent turn: tools and other side effects performed during persona setup
 remain even though its assistant response is omitted from CLI output. Explicit
 persona plus resume is a usage error. An agent process exit before
-CLI-requested cleanup is `agent_exited`, including a zero-status exit. A Claude or Codex
-turn the agent rejects (§5.8), including the persona setup turn, is `turn_failed`
+CLI-requested cleanup is `agent_exited`, including a zero-status exit. When
+the Codex startup check rejects or an attached Codex session exits before
+readiness, the error message gives the native exit code and the final observed
+native error line when the startup redaction rules allow it (§5.4, §5.5,
+C-CLI-09). A Claude or Codex turn the agent rejects (§5.8), including the persona setup turn, is `turn_failed`
 rather than a successful result. Response data already collected remains
 available on later failure.
 
