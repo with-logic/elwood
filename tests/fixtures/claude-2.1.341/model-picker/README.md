@@ -26,3 +26,8 @@ Raw keys (`/model`, Enter, Down arrows, Escape) opened and moved these:
   `↑/↓ to navigate · enter to expand · esc to cancel`.
 - `tall-expanded-scrolled`: after expanding it, the eleventh model selected
   and three more below.
+
+In a separate 2.1.341 session that had completed a turn on Sonnet, the native
+picker changed to medium effort with Right and `s`. `after-session-effort.txt`
+keeps the final four composer rows of that 189×48 capture, clipped to 100
+columns for use with the later 100×40 model-and-effort captures.
