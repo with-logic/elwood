@@ -1385,7 +1385,7 @@ Under `autotrust`, detect-and-approve: if a trust prompt is detected, answer yes
 rather than leave the agent hanging on the gate. Keep the cheap safety: never
 select a destructive-rider affirmative, and never answer a specific-affirmative
 prompt (e.g. hook trust) with a generic "Yes". `src/core/trust/responder.ts`,
-`src/core/trust/prompts.ts`, verified by `tests/e2e/trust-prompt-claude.e2e.ts`.
+`src/core/trust/prompts.ts`, verified by the recorded Claude trust replays (C-E2E-09).
 
 **Codex 0.156.1 uses a new folder-access dialog.** A native PTY capture on
 2026-09-23 showed `Folder access`, the working directory, `Trust this folder?`,
@@ -1690,8 +1690,8 @@ launches matter: eight on a quiet machine all booted in under 4 s and never
 reached the condition. The sanitized PTY bytes of the slowest launch are in
 `tests/fixtures/claude-2.1.310/trust-slow-boot/`;
 `tests/claude/session-trust-slow-boot.test.ts` replays them at their recorded
-times. `tests/e2e/trust-slow-boot-claude.e2e.ts` launches 16 fresh folders at
-once against the real CLI and logs how many boots exceeded 5 s. C-ATTN-03,
+times. The native run launched 16 fresh folders concurrently and logged how many
+boots exceeded 5 s. C-ATTN-03,
 C-TRUST-01.
 
 **An answered gate stops holding input from the backstop (Codex 0.175.0, Claude
@@ -1823,7 +1823,7 @@ arm, at load average 20–60 (leaked shell processes were also slowing the
 machine): on the previous code, 9 of 16 launches typed `1` into the composer (2
 to 11 `1\r` writes each), and only 5 of 16 reported their answer. With this
 change, 0 of 16 did: each typed the number once, then 1 to 15 bare Enters, and
-all 16 reported `sent 1`. `tests/e2e/trust-retry-codex.e2e.ts` makes the lag
+all 16 reported `sent 1`. The native retry probe made the lag
 certain by holding Codex's output from Elwood for 2 s after the answer while
 Codex runs normally. On the previous code it failed both runs: seven more `1\r`
 writes reached the composer, "11" was submitted, and the model answered "What
@@ -1877,9 +1877,8 @@ failing runs under the same load, 0 of 51 launches exited. In 7 of them Claude
 repainted `❯ No, exit` after the combined write and still accepted it; with a bare
 Enter that interleaving exits. `tests/unit/trust-claude-selection-reset.test.ts`
 replays the real 100×30 frames (`tests/fixtures/claude-2.1.310/folder-trust-*.txt`)
-against a model of this dialog. `tests/e2e/trust-prompt-claude-concurrent.e2e.ts`
-launches five fresh folders at once and checks every trust write at the PTY
-boundary.
+against a model of this dialog. A native probe launched five fresh folders at
+once and checked every trust write at the PTY boundary.
 
 ### Codex takes a trust answer before Elwood's frame shows it (0.164, 2026-10-25)
 
@@ -1890,9 +1889,9 @@ frame lands in the composer. Keys a caller types in that window also reach the
 composer, so a `1\r` retry written after them would add a digit to the caller's draft
 and submit it as a turn.
 
-`tests/e2e/trust-caller-input-codex.e2e.ts` makes the window certain. It holds Codex's
-output from Elwood for 4 s after the first `1\r`, and types `hello` as soon as Codex's
-raw output draws its configured composer (the footer naming the session's model). On
+A native probe reproduced the window by holding Codex's
+output from Elwood for 4 s after the first `1\r` and typing `hello` as soon as Codex's
+raw output drew its configured composer (the footer naming the session's model). On
 `main` at 6e396099, at load average 34, Elwood kept retrying the stale gate every
 250 ms: 14 more `1\r` writes followed `hello`. Raw caller input now hands the startup
 prompt on screen to the caller before its keys are written (C-TRUST-01). In two runs
@@ -1995,8 +1994,8 @@ BOTH states:
   mode` so the always-present `bypass permissions on` footer can never match, and
   the affirmative matcher is specific to `Yes, I accept` (never a generic yes).
 - When the dialog does not render, nothing is written and the session simply
-  reaches `ready`; `tests/e2e/high-trust.e2e.ts` asserts a `bypass_permissions`
-  `startup_prompt` exactly when the dialog was seen, and logs which case ran.
+  reaches `ready`. The C-E2E-16 replay of the visible dialog checks the affirmative
+  selection and confirmation writes and one `bypass_permissions` report.
 - The folder-trust gate still renders first under bypass mode (see above), so a
   fresh temp workspace answers `workspace_trust` and then, if shown, the
   disclaimer.

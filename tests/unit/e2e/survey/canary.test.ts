@@ -92,6 +92,10 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
         name === "permission" ? "claude" : "codex",
         { name, run: () => Promise.resolve() },
         () => {},
+        () => false,
+        () => {
+          throw new Error("permission smoke should not probe the composer");
+        },
       );
       await expect(run(context)).resolves.toBeUndefined();
       writeFileSync(join(cwd, "survey.txt"), "hello");

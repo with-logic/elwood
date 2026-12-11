@@ -39,28 +39,30 @@ async function startAt(gate: (cwd: string) => string) {
     if (event.kind === "startup_prompt" && event.text !== undefined) reports.push(event.text);
   });
   vi.useFakeTimers();
-  ptys[0]!.emitData(gate(cwd));
+  ptys[0]!.emitData(`\u001b[?2004h${gate(cwd)}`);
   await vi.advanceTimersByTimeAsync(20);
-  return reports;
+  return { session, reports };
 }
 
 test("C-TRUST-01 a numbered answer is retried as Enter alone while the caret is on it", async () => {
-  const reports = await startAt(folderAccess);
+  const { session, reports } = await startAt(folderAccess);
   expect(ptys[0]!.writes).toEqual(["1\r"]);
   // Under load Codex takes the answer but paints its composer after the retry interval;
   // a retry typed meanwhile reaches that composer, where Enter alone submits nothing.
-  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(2_000);
   const [, ...retries] = ptys[0]!.writes;
   expect(retries.length).toBeGreaterThan(0);
   expect(retries.every((input) => input === "\r")).toBe(true);
+  const writesAtClearance = [...ptys[0]!.writes];
   ptys[0]!.emitData(composer);
-  await vi.advanceTimersByTimeAsync(500);
-  expect(ptys[0]!.writes.slice(1).every((input) => input === "\r")).toBe(true);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(session.status).toBe("ready");
+  expect(ptys[0]!.writes).toEqual(writesAtClearance);
   expect(reports).toEqual(["Detected codex workspace_trust prompt; sent 1."]);
 });
 
 test("C-TRUST-01 with the caret elsewhere, the answer repeats only once output shows the gate kept", async () => {
-  const reports = await startAt(() => hooks);
+  const { reports } = await startAt(() => hooks);
   expect(ptys[0]!.writes).toEqual(["2\r"]);
   // No output since the answer: the CLI may still be processing it.
   await vi.advanceTimersByTimeAsync(1_000);

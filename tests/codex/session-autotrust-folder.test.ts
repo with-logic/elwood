@@ -5,9 +5,12 @@
  * the trust deadline (PRD §5.4, C-TRUST-02). The repository-root target is covered in
  * `session-autotrust-launch-evidence.test.ts`.
  */
+import { execFileSync } from "node:child_process";
 import { afterEach, expect, test, vi } from "vitest";
 import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
-import { tty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paintSettled } from "../helpers/paint-settled.ts";
 import { resetFakes, startAutotrustCodex, tempDir } from "./helpers.ts";
 import {
   clear,
@@ -37,6 +40,38 @@ test.each([
   pty.emitData(clear + tty(folderAccess175(cols, physicalPath(cwd))));
   await expect.poll(() => pty.writes).toEqual(["1\r"]);
   expect(session.status).not.toBe("blocked");
+});
+
+test.each([
+  100, 70,
+] as const)("C-E2E-47 Codex answers Folder access in a fresh repository at %i columns and reaches ready", async (cols) => {
+  const cwd = launchFolderOfLength(90);
+  execFileSync("git", ["init", "-q", cwd]);
+  const { session, pty } = await launch(cols, cwd);
+  const statuses = [session.status];
+  session.on("status", ({ status }) => statuses.push(status));
+  vi.useFakeTimers();
+  try {
+    // Codex enables bracketed paste before drawing Folder access in the 0.175 startup-trust survey.
+    await paintSettled(
+      pty,
+      session,
+      `\u001b[?2004h${tty(folderAccess175(cols, physicalPath(cwd)))}`,
+    );
+    await vi.advanceTimersByTimeAsync(20);
+    expect(pty.writes).toEqual(["1\r"]);
+    expect(statuses).not.toContain("ready");
+    const composer =
+      cols === 70 ? capturedFrame("codex-0.174.0/composer/idle-70").trimEnd() : codexComposer;
+    await paintSettled(pty, session, codexTty(composer));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(session.status).toBe("ready");
+    expect(statuses).not.toContain("blocked");
+    expect(pty.writes).toEqual(["1\r"]);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
 });
 
 /**

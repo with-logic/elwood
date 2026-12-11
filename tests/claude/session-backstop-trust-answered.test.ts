@@ -6,14 +6,22 @@
  * and is no unrecognized screen (PRD §5.3, §5.4, C-API-76, C-TRUST-01).
  */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: The tests share their launch and answer steps, which assert as they go.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { isRecord } from "../../src/core/predicates.ts";
 import { setTrustClearanceHiddenForTests } from "../../src/core/trust/clearance-seam.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
+import { isSurveyEntry } from "../e2e/survey/entry.ts";
+import { completeFolderTrustScreenVisible } from "../e2e/trust-screens.ts";
 import { claudeLoginSuccess } from "../fixtures/claude-login.ts";
 import { claudeComposer, claudeTrust, claudeTty } from "../fixtures/trust-composer.ts";
 import { startupScreenReports } from "../helpers/backstop-session.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
+
+import { ptys } from "./helpers.ts";
 
 afterEach(resetRuntimeSeamsForTests);
 
@@ -21,11 +29,16 @@ const held = "held behind Claude's trust answer";
 const second = "sent while the answer holds";
 const trustQuestion = `${claudeTrust}\n❯ 1. Yes, I trust this folder\n  2. No, exit`;
 
-/** A session whose trust question autotrust answered, with its composer hidden and a message queued. */
-async function answered() {
+/** The composer stays visible. Neither trust clearance nor configured readiness recognizes it. */
+function startWithUnrecognizedComposer() {
   setConfiguredComposerHiddenForTests(true);
   setTrustClearanceHiddenForTests(true);
-  const launched = await start({ autotrust: true });
+  return start({ autotrust: true });
+}
+
+/** A session whose trust question autotrust answered, with its composer unrecognized and a message queued. */
+async function answered() {
+  const launched = await startWithUnrecognizedComposer();
   const sent = launched.session.sendMessage(held);
   // A test that leaves the prompt up tears the session down with this send still queued.
   sent.catch(() => {});
@@ -35,18 +48,94 @@ async function answered() {
   return { ...launched, sent, trustAnswerWriteCount: launched.writes().length };
 }
 
-test("C-API-76 C-TRUST-01 Claude's answered trust question holds input until the backstop, and not from it", async () => {
-  const { draw, sent, statuses, writes, activities, trustAnswerWriteCount } = await answered();
+test("C-E2E-09 without autotrust Claude leaves the recorded affirmative choice to the caller", async () => {
+  const { session, paint, writes } = await start({ autotrust: false });
+  await paint(capturedFrame("claude-2.1.310/folder-trust-no").trimEnd());
+  await vi.advanceTimersByTimeAsync(backstopMs);
+  expect(completeFolderTrustScreenVisible(session.terminal.snapshot().text)).toBe(true);
+  expect(session.status).toBe("blocked");
+  expect(writes()).toEqual([]);
+});
+
+test("C-E2E-52 C-API-76 Claude releases the first turn at the backstop after trust, and the next turn after Stop", async () => {
+  const { session, draw, paint, statuses, warnings, writes, activities } =
+    await startWithUnrecognizedComposer();
+  const sent = session.sendMessage(held);
+  void sent.catch(() => {});
+  let writesAtBackstop: readonly string[] | undefined;
+  session.on("warning", ({ code }) => {
+    if (code === "initial_ready_backstop") writesAtBackstop = [...writes()];
+  });
+  const submitHooks: string[] = [];
+  session.on("hook", (hook) => {
+    if (hook.hook_event_name === "UserPromptSubmit") submitHooks.push(hook.prompt);
+  });
+  await paint(capturedFrame("claude-2.1.310/folder-trust-no").trimEnd());
+  const navigate = "\u001b[H\u001b[B";
+  expect(writes()).toEqual([navigate]);
+  await paint(capturedFrame("claude-2.1.310/folder-trust-yes").trimEnd());
+  await vi.advanceTimersByTimeAsync(100);
+  const trustWrites = [navigate, `${navigate}\r`];
+  expect(writes()).toEqual(trustWrites);
   await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
-  await vi.advanceTimersByTimeAsync(backstopMs - 1_000);
-  expect(writes().slice(trustAnswerWriteCount)).toEqual([]);
+  await vi.advanceTimersByTimeAsync(backstopMs - 101);
+  expect(writes()).toEqual(trustWrites);
   expect(statuses).not.toContain("ready");
-  await vi.advanceTimersByTimeAsync(5_000);
+  expect(warnings.filter((w) => w.code === "initial_ready_backstop")).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writesAtBackstop).toEqual(trustWrites);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(writes()).toEqual([...trustWrites, paste(held), "\r"]);
   await sent;
-  expect(writes().slice(trustAnswerWriteCount)).toEqual([paste(held), "\r"]);
   expect(statuses).toContain("ready");
-  // The answered question is no recognized hold from the backstop, so its screen is reported.
   expect(startupScreenReports(activities)).toEqual(["initial_ready_backstop"]);
+
+  // This survey contains two completed prompts with distinct native prompt IDs.
+  const recording = new URL(
+    "../fixtures/claude-2.1.341/signals/model-and-effort.code-mode-off.jsonl",
+    import.meta.url,
+  );
+  const turns = readFileSync(recording, "utf8")
+    .trimEnd()
+    .split("\n")
+    .flatMap((line) => {
+      const entry: unknown = JSON.parse(line);
+      return isSurveyEntry(entry) &&
+        entry.source === "hook" &&
+        isRecord(entry.detail) &&
+        (entry.name === "UserPromptSubmit" || entry.name === "Stop")
+        ? [entry.detail]
+        : [];
+    });
+  expect(turns.map((hook) => hook["hook_event_name"])).toEqual([
+    "UserPromptSubmit",
+    "Stop",
+    "UserPromptSubmit",
+    "Stop",
+  ]);
+  const transcript = join(session.cwd, "session.jsonl");
+  writeFileSync(transcript, "");
+  for (const [index, hook] of turns.entries()) {
+    if (index === 2) {
+      expect(session.status).toBe("ready");
+      const next = session.sendMessage(second);
+      await vi.advanceTimersByTimeAsync(500);
+      await next;
+    }
+    const result = await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      ...hook,
+      cwd: session.cwd,
+      transcript_path: transcript,
+      ...(hook["hook_event_name"] === "UserPromptSubmit"
+        ? { prompt: index === 0 ? held : second }
+        : {}),
+    });
+    expect(result.exitCode).toBe(0);
+  }
+  await vi.advanceTimersByTimeAsync(35_000);
+  expect(submitHooks).toEqual([held, second]);
+  expect(writes()).toEqual([...trustWrites, paste(held), "\r", paste(second), "\r"]);
+  expect(warnings.some((w) => w.code === "backstop_input_unconfirmed")).toBe(false);
 });
 
 test("C-API-76 a prompt sent while Claude's answered trust question holds input waits for the release", async () => {
