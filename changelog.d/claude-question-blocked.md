@@ -1,1 +1,1 @@
-Claude sessions now report `blocked` while a native question awaits input and clear that status when the question is answered or dismissed, or the turn ends.
+- Claude sessions now report `blocked` while a native question awaits input. Answering or dismissing the question, or ending the turn, clears the question’s block. An independent prompt can keep the session blocked.

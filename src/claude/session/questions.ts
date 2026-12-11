@@ -1,6 +1,5 @@
 /** Correlated Claude hook decisions and verified-idle question recovery (PRD §5.10). */
 import { runContained } from "../../core/contained.ts";
-import { readQuestionFrame } from "../../core/questions/input.ts";
 import type { FrameFactReader } from "../../core/screen-facts.ts";
 import type { ClaudeEventMap, ElwoodWarningEvent } from "../../core/types.ts";
 import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts";
@@ -16,14 +15,14 @@ import {
 } from "../questions/hook-decisions.ts";
 import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
 import { ClaudeQuestionAdapter } from "../questions/index.ts";
-import { questionFrameHoldsInput } from "../questions/screen.ts";
+import { ClaudeQuestionStatus } from "./question-status.ts";
 
 export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   // ClaudeSessionImpl configures synchronously before the bridge can obtain the instance.
   private questionHookGate!: ClaudeQuestionHookGate;
   private questionAdapter!: ClaudeQuestionAdapter;
   private questionRecovery?: ClaudeQuestionIdleRecovery;
-  private questionBlocksStatus = false;
+  private questionStatus?: ClaudeQuestionStatus;
 
   protected configureClaudeQuestions(
     emitter: TypedEmitter<ClaudeEventMap>,
@@ -56,24 +55,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       { once: true },
     );
     this.configureQuestions((registry) => {
-      registry.onEvent((event) => {
-        if (this.closing.signal.aborted) return;
-        if (event.phase === "raised") {
-          if (this.status === "ready" || this.status === "running") {
-            this.questionBlocksStatus = true;
-            this.submitEvidence("blocking_prompt_shown");
-          }
-          return;
-        }
-        if (!this.questionBlocksStatus) return;
-        // Deliver the question's close before publishing readiness to callers.
-        queueMicrotask(() => {
-          if (this.questionBlocksStatus && !this.nativeStatusBlock && registry.list().length === 0)
-            runContained(() =>
-              this.submitEvidence("blocking_prompt_cleared", event.reason === "answered"),
-            );
-        });
-      });
+      this.questionStatus = new ClaudeQuestionStatus(this, registry);
       this.questionAdapter = new ClaudeQuestionAdapter(
         registry,
         {
@@ -121,15 +103,11 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         this.submitEvidence("rendered_turn_ended", false, "Idle composer after question expiry"),
       );
   }
-  private get nativeStatusBlock(): boolean {
-    return (
-      this.inputBlocking ||
-      this.automationInputBlocking ||
-      this.permissionAttention?.holdsInput === true
-    );
+  override setQuestionRenderObserverFailureReporter(report: () => void): void {
+    super.setQuestionRenderObserverFailureReporter(report);
+    this.questionStatus?.setObserverFailureReporter(report);
   }
   override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
-    if (kind === "blocking_prompt_cleared") this.questionBlocksStatus = false;
     if (this.questionAdapter?.hooks.directAnswer.holdsInput) {
       if (kind === "blocking_prompt_cleared")
         return super.submitEvidence(kind, true, "Directly answered Claude turn continues");
@@ -140,18 +118,10 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
           holdReason: "Awaiting the directly answered Claude turn’s ending",
         });
     }
-    if (this.questionBlocksStatus && !this.nativeStatusBlock) {
-      // A compact picker's option caret can look like the composer to the turn watcher.
-      const frame = kind === "rendered_turn_ended" ? readQuestionFrame(this.terminal) : undefined;
-      if (
-        kind === "initial_ready" ||
-        kind === "hook_turn_ended" ||
-        (kind === "rendered_turn_ended" && !(frame && questionFrameHoldsInput(frame)))
-      ) {
-        this.questionBlocksStatus = false;
-        return super.submitEvidence("blocking_prompt_cleared", false, cause);
-      }
-    }
+    const clearance = this.questionStatus?.clearance(kind);
+    if (clearance === "hold")
+      return this.statusEngine.submit(kind, { holdReason: "Claude question may still be visible" });
+    if (clearance === "ready") return super.submitEvidence("blocking_prompt_cleared", false, cause);
     return super.submitEvidence(kind, workingVisible, cause);
   }
   protected override isInputBlocked(): boolean {
