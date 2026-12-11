@@ -47,6 +47,10 @@ export async function deadlineOnDefaultFooter(
   // Date continues across the switch, so launch and the first frame share one timeline.
   vi.spyOn(deadlineClock, "now").mockImplementation(() => Date.now());
   const session = await startCodex({ cwd: tempDir(), initialSize, ...options });
+  const readyScreens: string[] = [];
+  session.on("status", ({ status }) => {
+    if (status === "ready") readyScreens.push(session.terminal.snapshot().text);
+  });
   const warnings: ElwoodWarningEvent[] = [];
   const activities: ElwoodActivityEvent[] = [];
   session.on("warning", (warning) => warnings.push(warning));
@@ -68,7 +72,7 @@ export async function deadlineOnDefaultFooter(
   await vi.advanceTimersByTimeAsync(firstFrameAfterMs);
   ptys[0]!.emitData(paint(effortDefault.replace("elwood-boot-CAPTURE", sentinel)));
   await vi.advanceTimersByTimeAsync(afterFrameMs);
-  return { session, warnings, activities, queued, waited, pty: ptys[0]! };
+  return { session, warnings, activities, queued, waited, readyScreens, pty: ptys[0]! };
 }
 
 /**

@@ -44,15 +44,22 @@ test.each<{
     files: { "config.toml": effort("low"), "deep.config.toml": "model = 'gpt-6-luna'\n" },
     options: { profile: "deep" },
   },
-])("C-API-28 a fresh start waits for the effort set by $route", async ({ files, options }) => {
+])("C-E2E-34 C-API-28 a fresh start waits for the effort set by $route", async ({
+  files,
+  options,
+}) => {
   codexHomeWith(files);
-  const { session, warnings, queued, waited, pty } = await deadlineOnDefaultFooter(options);
+  const { session, warnings, queued, waited, readyScreens, pty } =
+    await deadlineOnDefaultFooter(options);
   try {
     expect(session.status).not.toBe("ready");
+    expect(session.terminal.snapshot().text).toMatch(/GPT-6-Luna default/);
+    expect(readyScreens).toEqual([]);
     expect(pty.writes).not.toContain(paste);
     pty.emitData(paint(effortLow));
     await vi.advanceTimersByTimeAsync(500);
     expect(await waited).toBe("ready");
+    expect(readyScreens).toEqual([expect.stringMatching(/GPT-6-Luna low/)]);
     await queued;
     expect(warnings).toEqual([]);
   } finally {
