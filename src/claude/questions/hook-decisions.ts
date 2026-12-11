@@ -4,8 +4,8 @@ import { record } from "../../core/activity/meta.ts";
 import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/questions/adapter.ts";
 import type { ElwoodQuestionRequest } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
-import { isBlock } from "../hooks/dispatch.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
+import { isUnblockedStopResult } from "./hook-evidence.ts";
 import type { ClaudeQuestionAdapter } from "./index.ts";
 
 export class ClaudeQuestionHookGate implements QuestionAdapter {
@@ -27,12 +27,7 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
       this.adapter.observe(event);
       return false;
     }
-    const isUnblockedStopResult =
-      event.source === "hook" &&
-      event.kind === "hook_result" &&
-      event.hookEventName === "Stop" &&
-      !isBlock(hook["result"]);
-    if (isUnblockedStopResult) this.pending.clear();
+    if (isUnblockedStopResult(event)) this.pending.clear();
     return this.adapter.observe(event);
   }
 

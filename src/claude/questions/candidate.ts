@@ -3,15 +3,22 @@ import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import { record } from "../../core/activity/meta.ts";
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
+import { claudeComposerInputColumn } from "../composer/cursor.ts";
+import { claudeEmptyInputRows } from "../composer/empty-input.ts";
+import { claudeIdentifier } from "../hooks/identifier.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import type { ClaudeExpectedAnswers } from "./acceptance.ts";
-import { matchesCandidateHook, matchesNativeQuestions } from "./correlation.ts";
+import { matchesNativeQuestions, matchesOpeningHook } from "./correlation.ts";
 import { normalizeClaudeQuestionText } from "./rows.ts";
 import { parseClaudeQuestionScreen, readTabbedClaudeQuestionPanel } from "./screen.ts";
 
 export type Candidate = {
   readonly nativeKey: string;
+  readonly toolUseId: string | undefined;
+  promptId: string | undefined;
+  sawPermissionRequest: boolean;
+  transcriptPath: string | undefined;
   readonly questions: readonly QuestionDefinition[];
   /**
    * Set at Elwood's first guarded write and kept until native closure. From then on composer
@@ -28,9 +35,14 @@ export function createCandidate(
   nativeKey: string,
   questions: AskUserQuestionInput["questions"],
   lastNativeQuestions: readonly QuestionDefinition[] | undefined,
+  hook: Readonly<Record<string, unknown>>,
 ): Candidate {
   return {
     nativeKey,
+    toolUseId: claudeIdentifier(hook["tool_use_id"]),
+    promptId: claudeIdentifier(hook["prompt_id"]),
+    sawPermissionRequest: hook["hook_event_name"] === "PermissionRequest",
+    transcriptPath: claudeIdentifier(hook["transcript_path"]),
     expectedAnswers: undefined,
     publishable: true,
     seenChrome: false,
@@ -55,10 +67,7 @@ export function hasPendingHook(
   return pending.some((event) => {
     const hook = record(event.raw);
     const questions = record(hook["tool_input"])["questions"];
-    return (
-      isQuestions(questions) &&
-      matchesCandidateHook(candidate, questions, hook["tool_use_id"], hook["hook_event_name"])
-    );
+    return isQuestions(questions) && matchesOpeningHook(candidate, questions, hook);
   });
 }
 /** Loose unsupported choice rows may establish chrome, while publication needs a complete parse. */
@@ -81,4 +90,22 @@ function matchesCandidateChrome(
     panel !== undefined &&
     questions.some((question) => normalizeClaudeQuestionText(question.prompt) === panel.prompt)
   );
+}
+
+export function isLiveEmptyComposer(frame: QuestionFrame): boolean {
+  return (
+    frame.cursorVisible === true &&
+    frame.cursorX === claudeComposerInputColumn &&
+    claudeEmptyInputRows(frame.lines, frame.cursorRow)
+  );
+}
+
+/** A permission-backed call with a watched transcript has its own native completion. */
+export function composerClosesCandidate(candidate: Candidate): boolean {
+  const nativeResultExpected =
+    candidate.publishable &&
+    candidate.sawPermissionRequest &&
+    candidate.toolUseId !== undefined &&
+    candidate.transcriptPath !== undefined;
+  return !nativeResultExpected && candidate.expectedAnswers === undefined && candidate.seenChrome;
 }

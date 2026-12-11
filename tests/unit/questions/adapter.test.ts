@@ -78,6 +78,17 @@ describe("Claude hook candidates", () => {
         tool_use_id: "native",
       } satisfies ClaudeHookEventFor<"PostToolUseFailure">),
     );
+    expect(requests.list()).toHaveLength(1);
+    const replacement = {
+      ...postToolUseFailure,
+      tool_input: {
+        questions: preToolUse.tool_input.questions.map((q) => ({
+          ...q,
+          question: `Replacement ${q.question}`,
+        })),
+      },
+    };
+    adapter.observe(hook(replacement));
     expect(requests.list()).toEqual([]);
   });
   test("keyless candidates deduplicate, decline prose retains authority, and native cancellation closes", () => {

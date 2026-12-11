@@ -4,10 +4,12 @@ import {
   claudeApiUserActivity,
   claudeHarnessUserActivity,
 } from "../../core/activity/prompt-presentation.ts";
-import { withStopInput } from "../../core/stop-input.ts";
+import type { HookObservation } from "../../core/hook-observation.ts";
+import { outsideStopInput, withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
+import { deferredStopClosures } from "../questions/stop-closure.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { FinishTaskPromptHook } from "../transcript/task-prompt-origins.ts";
 
@@ -118,4 +120,33 @@ export function publishClaudeHookActivity(
   );
   if (deferred === undefined) publish(activity);
   return deferred;
+}
+
+/** A successful Stop's generic closure follows any committed native question result. */
+export function publishClaudeStopResult(
+  result: ElwoodActivityEvent,
+  watcher: Pick<ClaudeTranscriptWatcher, "scan">,
+  observation: HookObservation,
+  publish: () => void,
+): void {
+  observation.run("transcript", () =>
+    watcher.scan((pass) => {
+      deferredStopClosures.set(result, (close) => {
+        function resume() {
+          let more = false;
+          observation.run("transcript", () => {
+            more = pass();
+          });
+          if (more) setImmediate(resume);
+          else observation.run("activity", close);
+        }
+        outsideStopInput(() => setImmediate(resume));
+      });
+    }),
+  );
+  try {
+    publish();
+  } finally {
+    deferredStopClosures.delete(result);
+  }
 }
