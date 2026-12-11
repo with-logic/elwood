@@ -93,16 +93,17 @@ export function codexModelApply(
     );
     // Same for the reasoning stage: only our own follow-up may receive this Enter.
     let read: ReturnType<typeof observeCodexAppliedSettings>;
-    let effort: CodexReasoningEffort | undefined;
+    let highlightedEffort: CodexReasoningEffort | undefined;
+    let effortLabel: string | undefined;
     let beforeEffortEnter = "";
     await sendPickerInput(io, "\r", (text) => {
       if (codexModelPicker.activeDialog(text, ownOperation) !== "follow-up") return false;
       // Capture the chosen row and the rollout's EOF at the final, guarded write.
       // The CLI can commit its record before sendInput's promise settles.
       const region = text.slice(text.lastIndexOf("Select Reasoning Level"));
-      const label = /^\s*›\s*(?:\d+\.\s+)?(extra high|\w+)\b/im.exec(region)?.[1]?.toLowerCase();
-      effort = knownReasoningEffort(
-        label === "extra high" ? "xhigh" : label,
+      effortLabel = /^\s*›\s*(?:\d+\.\s+)?(extra high|\w+)\b/im.exec(region)?.[1]?.toLowerCase();
+      highlightedEffort = knownReasoningEffort(
+        effortLabel === "extra high" ? "xhigh" : effortLabel,
         codexReasoningEfforts,
       );
       beforeEffortEnter = text;
@@ -110,17 +111,28 @@ export function codexModelApply(
       return true;
     });
     const model = id.toLowerCase();
-    const matchesNotice = codexChangeNotice(model, effort, beforeOpen, beforeEffortEnter);
+    const matchesNotice = codexChangeNotice(
+      model,
+      highlightedEffort,
+      beforeOpen,
+      beforeEffortEnter,
+    );
     return {
       label: "codex model change confirmation",
       matches(text) {
         const applied = read?.();
         if (applied === "pending") return false;
-        if (applied) {
-          if (applied.model !== model) return false;
-          if (effort !== undefined && applied.effort !== undefined)
-            return applied.effort === effort;
-        }
+        if (applied && applied.model !== model) return false;
+        const appliedEffort = applied?.effort;
+        if (highlightedEffort !== undefined && appliedEffort !== undefined)
+          return appliedEffort === highlightedEffort;
+        // setModel has no effort argument. A highlighted row with unfamiliar
+        // copy provides no expected level to compare with the applied record.
+        if (
+          effortLabel !== undefined &&
+          knownReasoningEffort(appliedEffort, codexReasoningEfforts) !== undefined
+        )
+          return true;
         return !reasoningHeader.test(text) && matchesNotice(text);
       },
     };

@@ -80,6 +80,27 @@ test.each([
 });
 
 test.each([
+  { model: target },
+  { model: target, effort: "custom" },
+])("C-API-24 an unfamiliar highlighted level cannot use incomplete or unknown applied effort (%o)", async (settings) => {
+  const level = reasoning.replace("Medium (current)", "Custom (current)");
+  const failure = expect(apply(level, "› ", () => settings)).rejects.toMatchObject({
+    code: "model_automation_failed",
+  });
+  await vi.advanceTimersByTimeAsync(550);
+  await failure;
+});
+
+test("C-API-24 a matching rollout alone cannot confirm when the reasoning cursor was absent", async () => {
+  const level = reasoning.replace("› 2.", "  2.");
+  const failure = expect(
+    apply(level, "› ", () => ({ model: target, effort: "medium" })),
+  ).rejects.toMatchObject({ code: "model_automation_failed" });
+  await vi.advanceTimersByTimeAsync(550);
+  await failure;
+});
+
+test.each([
   ["an unchanged pre-switch notice", notice, notice, undefined],
   [
     "a superseding notice for the wrong effort",
