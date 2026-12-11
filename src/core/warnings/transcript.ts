@@ -23,11 +23,11 @@ export type ClaudePromptListenerErrorWarning = {
   readonly raw: string;
 };
 
-export type ClaudeTranscriptTurnObserverErrorWarning = {
+export type TranscriptTurnObserverErrorWarning<Agent extends "claude" | "codex"> = {
   readonly elwoodSessionId: string;
-  readonly agent: "claude";
+  readonly agent: Agent;
   readonly source: "terminal";
-  readonly code: "claude_transcript_turn_observer_error";
+  readonly code: `${Agent}_transcript_turn_observer_error`;
   readonly severity: "warning";
   readonly message: string;
   readonly raw: string;

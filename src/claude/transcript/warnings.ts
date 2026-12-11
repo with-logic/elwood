@@ -15,7 +15,7 @@ import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { boundedErrorToken, isPollErrorReason } from "../../core/warnings/reasons.ts";
 import type {
   ClaudePromptListenerErrorWarning,
-  ClaudeTranscriptTurnObserverErrorWarning,
+  TranscriptTurnObserverErrorWarning,
 } from "../../core/warnings/transcript.ts";
 import type { TranscriptDropNotice, TranscriptReadErrorNotice } from "./drops.ts";
 
@@ -34,7 +34,7 @@ export function promptListenerWarning(elwoodSessionId: string): ClaudePromptList
 
 export function transcriptTurnObserverWarning(
   elwoodSessionId: string,
-): ClaudeTranscriptTurnObserverErrorWarning {
+): TranscriptTurnObserverErrorWarning<"claude"> {
   return {
     elwoodSessionId,
     agent: "claude",

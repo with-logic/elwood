@@ -6,6 +6,7 @@
 
 import * as activity from "../../core/activity/index.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
+import { createTranscriptObservation } from "../../core/transcript/observation.ts";
 import {
   createTranscriptWarningRouter,
   type TranscriptWarningSink,
@@ -20,7 +21,6 @@ import {
   transcriptFailureWarning,
   transcriptTurnObserverWarning,
 } from "../transcript/warnings.ts";
-import { createTranscriptObservation } from "./transcript-observation.ts";
 
 /** The session surface the watcher emits warnings through (live-only). */
 export type WarningSink = TranscriptWarningSink;

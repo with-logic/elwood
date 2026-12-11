@@ -1,15 +1,12 @@
 /**
- * Wires the bounded Codex transcript watcher to the session's warning sink.
- * The watcher is constructed BEFORE the session object, so a drop/read-error
- * notice observed early is BUFFERED and flushed through `emitWarnings` (which
- * emits it as a live `warning` + `activity`) once the sink exists — never dropped.
- * The caller MUST invoke `flushPendingWarnings` right after building the session so
- * a single early notice with no follow-up is not stranded. Warnings are live-only
- * (never persisted, counted, or replayed). Mirrors Claude's wiring. PRD §5.4/§5.7.
+ * Deliver Codex rollout records and isolate session, transcript and activity observers.
+ * Warnings observed before the session exists are buffered until flushPendingWarnings.
+ * Implements PRD §5.4/§5.7, C-CODEX-20 and C-LIFE-10.
  */
 
 import * as activity from "../../core/activity/index.ts";
 import * as observation from "../../core/activity/session-observation.ts";
+import { createTranscriptObservation } from "../../core/transcript/observation.ts";
 import {
   createTranscriptWarningRouter,
   type TranscriptWarningSink,
@@ -33,6 +30,7 @@ import type { CodexEventMap } from "./types.ts";
 import {
   codexResumeModelReadFailedWarning,
   codexRolloutLocatorUnavailableWarning,
+  codexTranscriptTurnObserverWarning,
   imageCopyRemovalFailedWarning,
 } from "./warnings.ts";
 
@@ -61,10 +59,10 @@ export function createCodexTranscriptWatcher(
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
-  function duringDelivery(work: () => void): void {
+  function duringDelivery<T>(work: () => T): T {
     deliveryDepth += 1;
     try {
-      work();
+      return work();
     } finally {
       deliveryDepth -= 1;
     }
@@ -104,18 +102,22 @@ export function createCodexTranscriptWatcher(
     }
   }
   const clipboardCopies = new CodexClipboardCopies();
+  let finished = false;
+  const turnObservation = createTranscriptObservation(
+    emitter,
+    duringDelivery,
+    () => finished,
+    () => route(codexTranscriptTurnObserverWarning(elwoodSessionId)),
+  );
   function observeLive(item: unknown): void {
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
     const rootTurnId = rootTurnStartId(item);
-    if (rootTurnId !== undefined) session.inputConfirmation.observeVerifiedRootStart(rootTurnId);
-    session.turnCommit.observe(item);
-    try {
-      confirmCodexRejection(session, item);
-    } catch {
-      reportListenerError("codex:transcript");
-    }
+    if (rootTurnId !== undefined)
+      turnObservation.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
+    turnObservation.deliver(() => session.turnCommit.observe(item));
+    turnObservation.deliver(() => confirmCodexRejection(session, item));
   }
   const usageLimits = new CodexUsageLimitObserver();
   const watcher = new CodexTranscriptWatcher(
@@ -145,11 +147,7 @@ export function createCodexTranscriptWatcher(
       onPollError: (error) => route(codexPollStoppedWarning(elwoodSessionId, error)),
     },
   );
-  // C-LIFE-10: drive the FINAL flush behind an error boundary, then run `afterFlush`
-  // (terminal:exit emission, status, reap) in a `finally` so an internal drain
-  // error cannot skip terminal:exit. A flush failure is contained and surfaced as
-  // a bounded `transcript_poll_stopped` diagnostic phase-labelled `final_flush` (so lost
-  // trailing shutdown activity is distinguishable from a live poll failure). Mirrors Claude.
+  // C-LIFE-10: drain final records and report pending lifecycle warnings before terminal:exit.
   const finishSafely = (afterFlush: () => void = () => undefined) => {
     if (deliveryDepth > 0) {
       // A listener can synchronously stop the PTY. Let the bounded scan deliver
@@ -164,8 +162,9 @@ export function createCodexTranscriptWatcher(
         route(codexPollStoppedWarning(elwoodSessionId, error, "final_flush"));
       } catch {} // a diagnostic-listener bug must not block lifecycle completion
     } finally {
-      // The CLI has exited and the flush has read its last records: remove the image
-      // copies they named, and report one that stays, before finishing the exit (C-API-46).
+      turnObservation.flushPendingWarning();
+      finished = true;
+      // Remove the image copies named by the last records before finishing the exit (C-API-46).
       clipboardCopies.removeAll((failure) => {
         // `route` contains a throwing listener, so the exit always finishes.
         if (failure !== undefined) route(imageCopyRemovalFailedWarning(elwoodSessionId, failure));

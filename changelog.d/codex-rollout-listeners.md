@@ -1,0 +1,1 @@
+- Codex continues delivering rollout records and turn failures when a turn observer fails. The session reports one content-free `codex_transcript_turn_observer_error` warning per Codex session.

@@ -3,6 +3,8 @@ import { types } from "node:util";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { ObserverErrors } from "../../events/observer-errors.ts";
 
+/** Schedule one warning when delivery throws or rejects. Flush it before marking
+ * delivery finished. Later rejections remain contained without another warning. */
 export function createTranscriptObservation(
   emitter: Pick<TypedEmitter<Record<string, unknown>>, "observeRejections">,
   duringDelivery: <T>(work: () => T) => T,
