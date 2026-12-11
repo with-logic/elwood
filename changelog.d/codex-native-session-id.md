@@ -1,0 +1,1 @@
+- Codex ignores invalid session IDs at startup and retains a valid live ID if saving session metadata fails.

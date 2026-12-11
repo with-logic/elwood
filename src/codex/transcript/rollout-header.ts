@@ -1,6 +1,7 @@
 /** A bounded first committed session_meta record identifies Codex rollout authority (§7A.4, C-STATE-15). */
 import { readSync } from "node:fs";
 import { isRecord } from "../../core/predicates.ts";
+import { isCodexNativeSessionId } from "../native-session-id.ts";
 import { payloadOf } from "./payload.ts";
 
 const maxHeaderBytes = 256 * 1024;
@@ -46,7 +47,7 @@ function headerId(line: Buffer): string | undefined {
   try {
     const item: unknown = JSON.parse(line.toString("utf8"));
     const id = isRecord(item) && item["type"] === "session_meta" && payloadOf(item)?.["id"];
-    return typeof id === "string" && id.trim().length > 0 ? id : undefined;
+    return isCodexNativeSessionId(id) ? id : undefined;
   } catch {
     return undefined;
   }

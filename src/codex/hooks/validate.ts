@@ -9,6 +9,7 @@ import {
   optionalNullableString,
   optionalString,
 } from "../../core/predicates.ts";
+import { isCodexNativeSessionId } from "../native-session-id.ts";
 import type { CodexHookEvent } from "./index.ts";
 
 export { isCodexHookResult } from "./validate-result.ts";
@@ -51,9 +52,14 @@ export function isCodexHookEvent(value: unknown): value is CodexHookEvent {
 }
 
 function hasCommonFields(record: Readonly<Record<string, unknown>>): boolean {
+  const sessionId = record["session_id"];
+  const validSessionId =
+    record["hook_event_name"] === "SessionStart"
+      ? isCodexNativeSessionId(sessionId)
+      : typeof sessionId === "string";
   return (
     typeof record["hook_event_name"] === "string" &&
-    typeof record["session_id"] === "string" &&
+    validSessionId &&
     typeof record["cwd"] === "string" &&
     optionalString(record["model"]) &&
     optionalPermissionMode(record["permission_mode"])

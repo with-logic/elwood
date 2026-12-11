@@ -190,7 +190,8 @@ bridge scripts contain the fresh IPC token and socket path in owner-only files. 
   the session was launched with — `permissionMode`, `allowedTools`,
   `disallowedTools`, `tools` for Claude; `sandbox`, `approvalPolicy` for Codex),
   so resume re-derives its launch configuration and cannot silently loosen
-  privileges.
+  privileges. A legacy Codex resume ID consisting only of whitespace, including
+  an empty string, is read as an absent resume ID.
 
 Nothing else is persisted in the core record. In particular it MUST NOT persist session status,
 timestamps, warnings, terminal size, the hook bridge

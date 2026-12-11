@@ -5,6 +5,7 @@
  * invalidates the record rather than resuming with corrupted state.
  */
 
+import { isCodexNativeSessionId } from "../codex/native-session-id.ts";
 import type { AdapterState, ClaudeLaunchPosture, CodexLaunchPosture } from "./launch-posture.ts";
 import type { SessionRecord } from "./store.ts";
 import { isLaunchPosture } from "./validate-posture.ts";
@@ -49,8 +50,10 @@ function adapterState<A extends "claude" | "codex">(
   const resumeId = value["resumeId"];
   if (!optionalString(resumeId)) return null;
   if (!isLaunchPosture(value["launch"], adapter)) return null;
+  const savedResumeId =
+    adapter === "codex" && !isCodexNativeSessionId(resumeId) ? undefined : resumeId;
   return {
-    ...(resumeId === undefined ? {} : { resumeId }),
+    ...(savedResumeId === undefined ? {} : { resumeId: savedResumeId }),
     ...(value["launch"] === undefined ? {} : { launch: value["launch"] as PostureFor<A> }),
   };
 }
