@@ -11,6 +11,15 @@ export function payloadOf(item: unknown): Record<string, unknown> | undefined {
   return isRecord(item) && isRecord(item["payload"]) ? item["payload"] : undefined;
 }
 
+/** Both fresh and resumed rollouts identify their native session in the first committed record. */
+export function matchesCodexSessionHeader(header: unknown, nativeSessionId: string): boolean {
+  return (
+    isRecord(header) &&
+    header["type"] === "session_meta" &&
+    payloadOf(header)?.["id"] === nativeSessionId
+  );
+}
+
 /** Native `RateLimitReachedType` tokens in Codex 0.171 and 0.172. */
 export const rateLimitReachedTypes = [
   "rate_limit_reached",

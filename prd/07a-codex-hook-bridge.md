@@ -89,6 +89,10 @@ state. Sync listener throws and returned Promise rejections during a rollout
 status transition or its deferred fallback preserve turn bookkeeping. The live
 session emits one content-free `codex_turn_observer_failed` warning on its
 first such failure. A delayed initial-ready hook cannot release input into the active turn.
+If an existing fresh rollout prefix is unreadable, exceeds the bounded scan, or
+contains unparseable records, Elwood emits a content-free transcript diagnostic.
+The initial hook keeps queued input held until a verified turn end, an unblocked
+Stop, or a rendered turn end establishes readiness.
 Status decisions identify the record as `rollout_turn_started` or
 `rollout_turn_ended` (C-CODEX-30).
 

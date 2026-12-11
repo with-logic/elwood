@@ -1,9 +1,9 @@
 /** Recover the first open turn before Codex's lazy SessionStart, without publishing history (§7A.3). */
-import { isRecord } from "../../core/predicates.ts";
-import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
+import { errnoCode } from "../../core/errors.ts";
 import { observedSize, readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
 import { parseCodexTranscriptLine } from "./emit.ts";
-import { payloadOf } from "./payload.ts";
+import { CodexLiveCursor } from "./live-cursor.ts";
+import { matchesCodexSessionHeader } from "./payload.ts";
 import { withOwnedRollout } from "./resume-cursor.ts";
 import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
 
@@ -21,45 +21,73 @@ export class CodexOpenTurn {
   }
 }
 
-export function codexTranscriptBaseline(path: string, freshNativeSessionId?: string) {
-  const size = observedSize(path);
-  const fresh =
-    size !== undefined && freshNativeSessionId
-      ? readFreshCodexTurn(path, size, freshNativeSessionId)
-      : undefined;
-  return { cursor: new BoundedTranscriptCursor(path, { size: fresh?.committed ?? size }), fresh };
+type Baseline = {
+  readonly cursor: CodexLiveCursor;
+  readonly fresh?: FreshTurn | undefined;
+  readonly unverified?: boolean;
+  readonly readError?: unknown;
+};
+
+/** Snapshot from the same owned descriptor that supplies the cursor's identity. */
+export function codexTranscriptBaseline(path: string, freshNativeSessionId?: string): Baseline {
+  try {
+    return withOwnedRollout(path, (fd, stat) => {
+      const size = Number(stat.size);
+      const fresh =
+        freshNativeSessionId !== undefined && size > 0
+          ? readFreshCodexTurn(fd, size, freshNativeSessionId)
+          : undefined;
+      const cursor = new CodexLiveCursor(
+        path,
+        fresh?.committed ?? size,
+        fresh?.trustedHeader === false ? undefined : stat,
+      );
+      return { cursor, fresh, unverified: fresh?.drop !== undefined };
+    });
+  } catch (error) {
+    if (errnoCode(error) === "ENOENT")
+      return { cursor: new CodexLiveCursor(path, undefined, undefined) };
+    const size = observedSize(path);
+    return {
+      // A failed verification cannot authorize a replacement that appears after the failed read.
+      cursor: new CodexLiveCursor(path, size ?? 0, undefined),
+      unverified: true,
+      readError: error,
+    };
+  }
 }
 
-function readFreshCodexTurn(path: string, size: number, nativeSessionId: string) {
-  if (size === 0 || size > maxFreshBytes) return undefined;
-  try {
-    return withOwnedRollout(path, (fd) => {
-      const bytes = readTranscriptBytes(fd, 0, size);
-      const committed = bytes.lastIndexOf(0x0a) + 1;
-      const lines = bytes.toString("utf8", 0, committed).split("\n");
-      const header: unknown = JSON.parse(lines.shift() as string);
-      if (
-        !isRecord(header) ||
-        header["type"] !== "session_meta" ||
-        payloadOf(header)?.["id"] !== nativeSessionId
-      )
-        return undefined;
+type FreshTurn = {
+  readonly committed: number;
+  readonly trustedHeader: boolean;
+  readonly drop?: "unparseable" | "unread_backlog";
+  readonly open?: CodexRolloutBoundary | undefined;
+};
 
-      const turn = new CodexOpenTurn();
-      let dropped = false;
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        const item = parseCodexTranscriptLine(line);
-        if (item === undefined) {
-          dropped = true;
-          continue;
-        }
-        turn.observe(codexRolloutBoundary(item));
-      }
-      return { open: turn.open, committed, dropped };
-    });
-  } catch {
-    // An unreadable file or invalid session header leaves forward observation available.
-    return undefined;
+function readFreshCodexTurn(fd: number, size: number, nativeSessionId: string): FreshTurn {
+  if (size > maxFreshBytes)
+    return { committed: size, trustedHeader: false, drop: "unread_backlog" };
+  const bytes = readTranscriptBytes(fd, 0, size);
+  if (bytes.length !== size)
+    throw Object.assign(new Error("Incomplete Codex rollout prefix."), { code: "ESTALE" });
+  const committed = bytes.lastIndexOf(0x0a) + 1;
+  const lines = bytes.toString("utf8", 0, committed).split("\n");
+  const header = parseCodexTranscriptLine(lines.shift() as string);
+  if (!matchesCodexSessionHeader(header, nativeSessionId))
+    return { committed, trustedHeader: false, drop: "unparseable" };
+
+  const turn = new CodexOpenTurn();
+  let dropped = false;
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const item = parseCodexTranscriptLine(line);
+    if (item === undefined) dropped = true;
+    else turn.observe(codexRolloutBoundary(item));
   }
+  return {
+    open: turn.open,
+    committed,
+    trustedHeader: true,
+    ...(dropped && { drop: "unparseable" }),
+  };
 }

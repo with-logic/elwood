@@ -78,13 +78,11 @@ test("C-CODEX-23 a file that existed at registration and was then removed warns"
 test("C-CODEX-23 registration and existence come from one stat", () => {
   const path = transcriptPath();
   writeFileSync(path, record("history"));
-  // The registration stat sees the file; it is gone before any later check.
-  vi.spyOn(cursorIo, "observedSize").mockImplementationOnce(() => {
-    const size = Buffer.byteLength(record("history"));
-    unlinkSync(path);
-    return size;
-  });
+  // Its verified descriptor supplies size and existence together, before the removal.
+  const separateStat = vi.spyOn(cursorIo, "observedSize");
   const { watcher, errors } = watch(path);
+  expect(separateStat).not.toHaveBeenCalled();
+  unlinkSync(path);
   watcher.scan();
   expect(errors).toEqual(["ENOENT"]);
   watcher.finish();

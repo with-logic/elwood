@@ -13,6 +13,10 @@ import type { ReadErrorReporter } from "../../core/transcript/drops.ts";
 export class CodexTranscriptFsGuard {
   private readonly readErrors: ReadErrorReporter;
 
+  report(path: string, error: unknown): void {
+    this.readErrors.record(path, error);
+  }
+
   constructor(readErrors: ReadErrorReporter) {
     this.readErrors = readErrors;
   }
@@ -23,7 +27,7 @@ export class CodexTranscriptFsGuard {
     try {
       return read();
     } catch (error) {
-      this.readErrors.record(path, error);
+      this.report(path, error);
       return undefined;
     }
   }

@@ -31,7 +31,7 @@ import type { CodexHookBridge } from "./bridge.ts";
 import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
 import type { CodexSessionDialogs } from "./dialogs.ts";
-import { observeCodexInitialReady } from "./initial-ready.ts";
+import { holdUnverifiedStartup, observeCodexInitialReady } from "./initial-ready.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
@@ -133,6 +133,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
     if (event === "dialog") this.dialogs.listenerRemoved(handler as CodexEventHandler<"dialog">);
   }
   completeInitialReady(): void {
+    if (holdUnverifiedStartup(this.transcriptWatcher, this.statusEngine)) return;
     observeCodexInitialReady(
       this.emitter,
       this.elwoodSessionId,
@@ -147,7 +148,6 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
     return sessionWaitForActivity(this, match, timeoutMs);
   }
   protected readonly recoveryComposer = createCodexRecoveryComposer(this.terminal);
-  // Hold Codex's clipboard paste while a dialog is on screen (C-API-46/37).
   protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
     attachCodexImages(
       this.automatedTerminal,
