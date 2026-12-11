@@ -3,10 +3,11 @@
  * Implements PRD §5.3, C-API-24, and C-ATTN-04.
  */
 
+import { replyRow } from "../core/models/dialog-region.ts";
 import { firstFailedScreenPart } from "../core/screen-text.ts";
 import {
+  type ClaudeSwitchSubject,
   quotesTheTitle,
-  replyRow,
   switchHookInView,
   switchSubject,
 } from "./models/switch-title.ts";
@@ -17,7 +18,7 @@ type SwitchOption = {
 };
 
 type SwitchDialogRegion = {
-  readonly subject: "model" | "effort level";
+  readonly subject: ClaudeSwitchSubject;
   readonly hookRequested: boolean;
   readonly text: string;
 };
@@ -25,8 +26,12 @@ type SwitchDialogRegion = {
 export type ClaudeSwitchConfirmation = {
   readonly affirmativeIndex: number;
   readonly selectedIndex: number;
-  readonly isCacheWarning: boolean;
-  readonly failedPart: ReturnType<typeof cacheWarningMismatch>;
+  readonly kind:
+    | "cache_warning"
+    | "hook_requested"
+    | "missing_cost"
+    | "missing_subject"
+    | "missing_reread";
 };
 
 const optionPattern = /^\s*([❯›])?\s*(?:\d+[.)]\s*)?(Yes,\s*switch\s+to\b.*|No,\s*go\s+back)\s*$/i;
@@ -63,12 +68,10 @@ export function parseClaudeSwitchConfirmation(text: string): ClaudeSwitchConfirm
   const affirmativeIndex = options.findIndex((option) => option.affirmative);
   const declineIndex = options.findIndex((option) => !option.affirmative);
   if (affirmativeIndex < 0 || declineIndex < 0) return undefined;
-  const failedPart = cacheWarningMismatch(dialog);
   return {
     affirmativeIndex,
     selectedIndex: options.findIndex((option) => option.selected),
-    isCacheWarning: failedPart === undefined,
-    failedPart,
+    kind: classifySwitchCopy(dialog),
   };
 }
 
@@ -156,19 +159,21 @@ function switchOptions(text: string): readonly SwitchOption[] {
   return options.slice(-2);
 }
 
-function cacheWarningMismatch(dialog: SwitchDialogRegion) {
+function classifySwitchCopy(dialog: SwitchDialogRegion): ClaudeSwitchConfirmation["kind"] {
   if (dialog.hookRequested) return "hook_requested";
   // The options may contain a model name (including punctuation). They cannot
   // complete a half-painted sentence or supply any of the warning's own copy.
   const lines = dialog.text.split("\n");
   const firstOption = lines.findIndex((line) => optionPattern.test(line));
   const copy = lines.slice(1, firstOption).join(" ");
-  return firstFailedScreenPart(copy, [
-    ["cache_cost", /^your next response will be slower and use more tokens\b/],
-    [
-      "cache_subject",
-      new RegExp(`\\bthis conversation is cached for the current ${dialog.subject}\\. `),
-    ],
-    ["cache_reread", /\bmeans the full history gets re-read(?: [^.]+)?\.$/],
-  ] as const);
+  return (
+    firstFailedScreenPart(copy, [
+      ["missing_cost", /^your next response will be slower and use more tokens\b/],
+      [
+        "missing_subject",
+        new RegExp(`\\bthis conversation is cached for the current ${dialog.subject}\\. `),
+      ],
+      ["missing_reread", /\bmeans the full history gets re-read(?: [^.]+)?\.$/],
+    ] as const) ?? "cache_warning"
+  );
 }

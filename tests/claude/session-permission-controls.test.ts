@@ -86,7 +86,7 @@ test("C-API-24 stale cache confirmation cannot own a later generic permission di
   );
   const { claudeModelCacheConfirmationOnYes: cache } = await import("../helpers/model-pickers.ts");
   expect(parseClaudeSwitchConfirmation(`${cache}\nEnter to confirm · Esc to cancel`)).toMatchObject(
-    { isCacheWarning: true },
+    { kind: "cache_warning" },
   );
   for (const selected of [1, 2, 3]) {
     expect(parseClaudeSwitchConfirmation(`${cache}\n${menu(selected)}`)).toBeUndefined();
@@ -98,7 +98,7 @@ test("C-API-24 a partially rendered switch dialog cannot authorize model input",
   );
   const { claudeModelCacheConfirmation341: cache } = await import("../helpers/model-pickers.ts");
   expect(parseClaudeSwitchConfirmation(cache.replace("re-read.", "re-read"))).toMatchObject({
-    isCacheWarning: false,
+    kind: "missing_reread",
   });
   expect(parseClaudeSwitchConfirmation("Switch model?\n❯ No, go back")).toBeUndefined();
   expect(parseClaudeSwitchConfirmation("Switch model?\n❯ Yes, switch to Opus")).toBeUndefined();

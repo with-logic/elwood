@@ -1,7 +1,10 @@
 /** Locate Claude switch titles and retain ownership of hook-provided copy (PRD §5.3, C-ATTN-04). */
+import { replyRow } from "../../core/models/dialog-region.ts";
 import { normalizedScreenText } from "../../core/screen-text.ts";
 
-export function switchSubject(line: string): "model" | "effort level" | undefined {
+export type ClaudeSwitchSubject = "model" | "effort level";
+
+export function switchSubject(line: string): ClaudeSwitchSubject | undefined {
   switch (normalizedScreenText(line)) {
     case "switch model?":
       return "model";
@@ -13,8 +16,6 @@ export function switchSubject(line: string): "model" | "effort level" | undefine
 }
 
 /** An agent reply bullet; a title quoted directly beneath it is part of the reply. */
-export const replyRow = /^\s*[●•⏺]/;
-
 export function quotesTheTitle(lines: readonly string[], titleIndex: number): boolean {
   const above = lines[titleIndex - 1];
   return above !== undefined && replyRow.test(above);

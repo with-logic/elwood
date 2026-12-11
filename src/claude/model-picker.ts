@@ -43,7 +43,10 @@ export const claudeModelPicker: ModelPickerSpec = {
     (isVouchedModelViewportCandidate(text, pickerGrammar) ||
       parseModelViewport(text, claudeCleanupGrammar) !== undefined),
   hasPickerHeader: (text) => claudeModelPickerHeader.test(text),
-  isCallerDialog: (text) => parseClaudeSwitchConfirmation(text)?.isCacheWarning === false,
+  isCallerDialog: (text) => {
+    const dialog = parseClaudeSwitchConfirmation(text);
+    return dialog !== undefined && dialog.kind !== "cache_warning";
+  },
   // A PreModelSwitch hook confirmation shares the warning's shell but is the caller's.
   activeDialog: (text, authority) => {
     // Nothing on screen is our dialog unless we opened one; the grammar below only has to
@@ -52,7 +55,8 @@ export const claudeModelPicker: ModelPickerSpec = {
     // A complete confirmation is ours only when it is the cache warning; a hook's
     // confirmation wears the same shell and belongs to the caller.
     const confirmation = parseClaudeSwitchConfirmation(text);
-    if (confirmation !== undefined) return confirmation.isCacheWarning ? "follow-up" : undefined;
+    if (confirmation !== undefined)
+      return confirmation.kind === "cache_warning" ? "follow-up" : undefined;
     // The title without its options yet: hold input on it, but never write to it.
     if (isClaudeSwitchShell(text)) return "painting";
     return parseModelViewport(text, pickerGrammar) !== undefined ||
@@ -77,7 +81,7 @@ export const claudeModelPicker: ModelPickerSpec = {
       io.signal,
     );
     const confirmation = parseClaudeSwitchConfirmation(next);
-    if (confirmation?.isCacheWarning === true) {
+    if (confirmation?.kind === "cache_warning") {
       const delta = confirmation.affirmativeIndex - confirmation.selectedIndex;
       const key = delta > 0 ? arrowDown : arrowUp;
       for (let step = 0; step < Math.abs(delta); step += 1)
@@ -117,13 +121,13 @@ function switchSettled(text: string): boolean {
 
 function cacheConfirmationWithCursor(text: string): boolean {
   const confirmation = parseClaudeSwitchConfirmation(text);
-  return confirmation?.isCacheWarning === true && confirmation.selectedIndex >= 0;
+  return confirmation?.kind === "cache_warning" && confirmation.selectedIndex >= 0;
 }
 
 function affirmativeCacheConfirmation(text: string): boolean {
   const confirmation = parseClaudeSwitchConfirmation(text);
   return (
-    confirmation?.isCacheWarning === true &&
+    confirmation?.kind === "cache_warning" &&
     confirmation.selectedIndex === confirmation.affirmativeIndex
   );
 }

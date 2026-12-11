@@ -5,6 +5,7 @@ import { parseClaudeSwitchConfirmation } from "../../src/claude/model-switch-con
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import {
   asScreen,
+  claudeEffortCacheConfirmation,
   claudeHookSwitchConfirmationWithCacheReason,
   claudeModelCacheConfirmation341,
 } from "../helpers/model-pickers.ts";
@@ -21,7 +22,15 @@ const hook = claudeHookSwitchConfirmationWithCacheReason.replace(
 );
 
 test.each([
-  ["complete native warning", changedCopy, undefined],
+  ["complete native warning", changedCopy, "cache_warning"],
+  [
+    "effort switch with changed wording",
+    claudeEffortCacheConfirmation
+      .toUpperCase()
+      .replace("EFFORT LEVEL", "EFFORT   LEVEL")
+      .replace("ON YOUR NEXT MESSAGE.", "ON THE NEXT TURN."),
+    "cache_warning",
+  ],
   [
     "a switch after quoted hook discussion",
     [
@@ -34,12 +43,12 @@ test.each([
       "────────────────────",
       changedCopy,
     ].join("\n"),
-    undefined,
+    "cache_warning",
   ],
   [
     "an earlier title followed by a discussion of hooks",
     ["Switch model?", "PreModelSwitch is a hook name.", "", changedCopy].join("\n"),
-    undefined,
+    "cache_warning",
   ],
   ["hook reason quoting the warning", hook, "hook_requested"],
   [
@@ -47,15 +56,15 @@ test.each([
     hook.replace("Your next", "Switch   model?\nYour next"),
     "hook_requested",
   ],
-  ["missing cost warning", changedCopy.replace("SLOWER", "DIFFERENT"), "cache_cost"],
+  ["missing cost warning", changedCopy.replace("SLOWER", "DIFFERENT"), "missing_cost"],
   [
     "wrong cache subject",
     changedCopy.replace("CURRENT MODEL", "CURRENT EFFORT LEVEL"),
-    "cache_subject",
+    "missing_subject",
   ],
-  ["unfinished explanation", changedCopy.replace("NEXT TURN.", "NEXT TURN"), "cache_reread"],
-  ["changed word", changedCopy.replace("RE-READ ON", "RE-READABLE ON"), "cache_reread"],
-] as const)("C-ATTN-04 %s in the current switch dialog", async (_name, screen, failedPart) => {
+  ["unfinished explanation", changedCopy.replace("NEXT TURN.", "NEXT TURN"), "missing_reread"],
+  ["changed word", changedCopy.replace("RE-READ ON", "RE-READABLE ON"), "missing_reread"],
+] as const)("C-ATTN-04 %s in the current switch dialog", async (_name, screen, kind) => {
   vi.useFakeTimers();
   const terminal = createHeadlessTerminal({ cols: 120, rows: 20 }, () => undefined);
   try {
@@ -64,10 +73,9 @@ test.each([
     await written;
     const text = terminal.snapshot().text;
     const dialog = parseClaudeSwitchConfirmation(text);
-    expect(dialog).toBeDefined();
-    expect(dialog?.failedPart).toBe(failedPart);
+    expect(dialog?.kind).toBe(kind);
     expect(claudeModelPicker.activeDialog(text, { opened: true })).toBe(
-      failedPart === undefined ? "follow-up" : undefined,
+      kind === "cache_warning" ? "follow-up" : undefined,
     );
   } finally {
     terminal.dispose();
