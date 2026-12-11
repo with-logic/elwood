@@ -9,7 +9,7 @@ import { questionTurnSession } from "./question-turn-helpers.ts";
 
 afterEach(disposeQuestionSessions);
 
-test("permission settlement publishes one question before paint and Stop releases its queued input", async () => {
+test("C-QUESTION-06 permission settlement publishes one question before paint and Stop releases its queued input", async () => {
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const h = await questionTurnSession({
@@ -52,7 +52,7 @@ test("permission settlement publishes one question before paint and Stop release
   }
 });
 
-test("an interrupted question cannot release a held message into a second dialog", async () => {
+test("C-QUESTION-06 an interrupted question cannot release a held message into a second dialog", async () => {
   const h = await questionSession(singleQuestionToolInput, undefined, "owner");
   await h.hook("PermissionRequest");
   expect(await h.session.listQuestions()).toHaveLength(1);
@@ -72,7 +72,7 @@ test("an interrupted question cannot release a held message into a second dialog
   expect(h.pty.writes).toEqual(delivery);
 });
 
-test("SessionEnd withdraws an unpainted question and shutdown rejects its held message", async () => {
+test("C-QUESTION-06 SessionEnd withdraws an unpainted question and shutdown rejects its held message", async () => {
   const h = await questionSession(singleQuestionToolInput, undefined, "owner");
   await h.hook("PermissionRequest");
   expect(h.session.status).toBe("blocked");
@@ -92,7 +92,7 @@ test.each([
   ["ready", "deny"],
   ["running", "answer"],
   ["running", "deny"],
-] as const)("a pending pre-tool hook temporarily blocks a %s session and its direct %s raises no question", async (initial, decision) => {
+] as const)("C-QUESTION-06 a pending pre-tool hook temporarily blocks a %s session and its direct %s raises no question", async (initial, decision) => {
   const entered = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const h = await questionTurnSession({

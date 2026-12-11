@@ -9,7 +9,7 @@ afterEach(async () => {
   await disposeQuestionSessions();
 });
 
-test("C-QUESTION-03 an answer started before paint waits for the matching picker, input grace and acknowledgement", async () => {
+test("C-QUESTION-06 an answer started before paint waits for the matching picker, input grace and acknowledgement", async () => {
   const h = await questionSession(singleQuestionToolInput, undefined, "owner");
   await h.hook("PermissionRequest");
   const [request] = await h.session.listQuestions();
