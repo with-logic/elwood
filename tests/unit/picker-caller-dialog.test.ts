@@ -7,7 +7,10 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
 import type { ModelDialogAuthority } from "../../src/core/models/rows.ts";
 import { claudePickerViewport } from "../helpers/model-dialog-viewports.ts";
-import { claudeHookSwitchConfirmation } from "../helpers/model-pickers.ts";
+import {
+  claudeHookSwitchConfirmation,
+  claudeModelCacheConfirmation341,
+} from "../helpers/model-pickers.ts";
 import { cleanupHarness, failure } from "../helpers/picker-harness.ts";
 
 beforeEach(() => vi.useFakeTimers());
@@ -48,19 +51,28 @@ test.each([
 });
 
 /** Cleanup's bound ends while the shell still paints, so the shell is kept as ours. */
-test("C-API-55 a survivor is forgotten once the hook confirmation finishes painting", async () => {
+test.each([
+  ["hook confirmation", paintingHookShell, claudeHookSwitchConfirmation],
+  [
+    "warning with missing cost copy",
+    "Switch model?\nYour next res",
+    claudeModelCacheConfirmation341.replace("will be slower", "may differ"),
+  ],
+])("C-API-55 a failed picker hands the %s to the caller", async (_, shell, complete) => {
   const { screen, writes, picker } = cleanupHarness(claudeModelPicker);
   const failed = expect(
     picker.run("set_model", claudeModelPicker, 5000, async (io) => {
       await io.submit("/model", new AbortController().signal);
-      screen.text = paintingHookShell;
+      screen.text = shell;
+      io.terminal.snapshot();
       throw failure;
     }),
   ).rejects.toBe(failure);
   await vi.advanceTimersByTimeAsync(1100);
   await failed;
   expect(picker.blocksInput()).toBe(true);
-  screen.text = claudeHookSwitchConfirmation;
+  screen.text = complete;
+  expect(claudeModelPicker.requiresCallerDecision(screen.text)).toBe(true);
   expect(picker.blocksInput()).toBe(false);
   expect(writes).toEqual(["/model"]);
 });

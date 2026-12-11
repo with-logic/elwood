@@ -192,7 +192,7 @@ export class PickerTransactions {
     const unknown =
       survives &&
       header &&
-      !spec.isCallerDialog(text) &&
+      !spec.requiresCallerDecision(text) &&
       spec.activeDialog(text, ours) === undefined;
     if ((progress.unparsedPicker || unknown) && this.deps.warnUnrecognizedPicker)
       runContained(this.deps.warnUnrecognizedPicker);

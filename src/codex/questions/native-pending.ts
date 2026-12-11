@@ -39,7 +39,10 @@ function inPendingBody(row: string): boolean {
 }
 
 /** A bounded panel can establish that occurrences disappeared as well as that new ones appeared. */
-export type PendingPanel = { readonly prompts: readonly string[]; readonly complete: boolean };
+export type PendingPanelObservation = {
+  readonly prompts: readonly string[];
+  readonly isPendingRegionComplete: boolean;
+};
 
 function panelEndsAt(rows: readonly string[], cols: number, queuedPanelVisible: boolean): boolean {
   if (queuedPanelVisible && rows[0]?.trimEnd() === queuedPanelHeader) {
@@ -60,20 +63,21 @@ function hasAnswerRow(body: readonly string[], titleRow: number): boolean {
 }
 
 /** Read only the contiguous pending block directly beneath the latest working row. */
-export function nativePendingPanel(
+export function observeNativePendingPanel(
   frame: QuestionFrame,
   queuedPanelVisible: boolean,
-): PendingPanel {
+): PendingPanelObservation {
   const prompts: string[] = [];
   const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
-  if (working < 0) return { prompts, complete: false };
+  if (working < 0) return { prompts, isPendingRegionComplete: false };
   const rows = frame.lines.slice(working + 1);
   const body = pendingBody(rows);
   if (!body) {
     const next = rows.findIndex((row) => !blank(row));
     return {
       prompts,
-      complete: next >= 0 && panelEndsAt(rows.slice(next), frame.cols, queuedPanelVisible),
+      isPendingRegionComplete:
+        next >= 0 && panelEndsAt(rows.slice(next), frame.cols, queuedPanelVisible),
     };
   }
   let index = 0;
@@ -90,7 +94,8 @@ export function nativePendingPanel(
   }
   return {
     prompts,
-    complete: completeItems && panelEndsAt(body.slice(index), frame.cols, queuedPanelVisible),
+    isPendingRegionComplete:
+      completeItems && panelEndsAt(body.slice(index), frame.cols, queuedPanelVisible),
   };
 }
 

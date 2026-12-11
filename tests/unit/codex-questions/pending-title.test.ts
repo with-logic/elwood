@@ -1,6 +1,8 @@
 /** A partial Codex repaint cannot consume a question whose title prefixes its neighbor (PRD §5.10). */
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { PendingSubmissions } from "../../../src/codex/questions/pending-submissions.ts";
 import { harness } from "./adapter-helpers.ts";
+import { call, event, setup } from "./candidate-helpers.ts";
 import { editorFrame } from "./editor-fixtures.ts";
 import { captured, frame, records } from "./helpers.ts";
 import { queuedCall } from "./native-adapter-fixtures.ts";
@@ -80,4 +82,29 @@ test("old pending pixels cannot consume a question raised after turn end", () =>
   h.observe(queuedCall("new", "First"));
   h.adapter.render(unmatched);
   expect(h.registry.list().map((request) => request.questions[0]?.prompt)).toEqual(["First"]);
+});
+
+test("an incomplete repaint reuses its prefix check until the titles or candidates change", () => {
+  const { state } = setup();
+  state.observe(event(call({ id: "short", accepted: true, prompt: "Q" })));
+  state.observe(event(call({ id: "long", accepted: true, prompt: "Question" })));
+  const [short, long] = state.availableAcceptedQueuedCandidates();
+  state.markPendingSubmission(long!);
+  const reads = vi.spyOn(state.candidates, "values");
+  const pending = new PendingSubmissions();
+  const redraw = (title: string) =>
+    pending.observe(frame(`${beforeTitle}${title}${answer}`), undefined, state, false);
+
+  redraw("Q");
+  expect(short!.hasPendingNativeSubmission).toBe(false);
+  expect(reads).toHaveBeenCalled();
+  reads.mockClear();
+  redraw("Q");
+  expect(reads).not.toHaveBeenCalled();
+  redraw("Qu");
+  expect(reads).toHaveBeenCalled();
+  redraw("Q");
+  state.close(long!.nativeKey, "answered");
+  redraw("Q");
+  expect(short!.hasPendingNativeSubmission).toBe(true);
 });

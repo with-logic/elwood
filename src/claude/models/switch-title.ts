@@ -23,6 +23,7 @@ export function quotesTheTitle(lines: readonly string[], titleIndex: number): bo
 
 /** A hook's reason can contain another title. Its native attribution is directly below its own title. */
 export function switchHookInView(lines: readonly string[], titleIndex: number): boolean {
+  if (lines[titleIndex] === undefined) return false;
   if (lines.slice(titleIndex + 1).some((line) => /\bpremodelswitch\b/i.test(line))) return true;
   let end = titleIndex;
   for (let i = titleIndex - 1; i >= 0; i--) {

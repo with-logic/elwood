@@ -2,7 +2,7 @@
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { Candidate, CodexQuestionCandidates } from "./candidates.ts";
 import { matchesQuestion, type QuestionView } from "./frame.ts";
-import { nativePendingPanel, type PendingPanel } from "./native-pending.ts";
+import { observeNativePendingPanel, type PendingPanelObservation } from "./native-pending.ts";
 
 /** An incomplete view cannot distinguish a shorter title from the start of another one. */
 function prefixesAcceptedTitle(prompt: string, state: CodexQuestionCandidates): boolean {
@@ -17,14 +17,14 @@ function prefixesAcceptedTitle(prompt: string, state: CodexQuestionCandidates): 
 /** Counts before the native boundary is painted are lower bounds; keep the last snapshot if
  * a known item vanished or its title is still painting. The map stays bounded by one frame. */
 function occurrenceCounts(
-  panel: PendingPanel,
+  panel: PendingPanelObservation,
   previous: ReadonlyMap<string, number>,
 ): Map<string, number> | undefined {
   const counts = new Map<string, number>();
   for (const prompt of panel.prompts) counts.set(prompt, (counts.get(prompt) ?? 0) + 1);
   for (const [prompt, count] of previous) {
     if ((counts.get(prompt) ?? 0) >= count) continue;
-    const panelIsIncomplete = !panel.complete;
+    const panelIsIncomplete = !panel.isPendingRegionComplete;
     const visibleTitleMayBePartial = panel.prompts.some(
       (title) => title !== prompt && prompt.startsWith(title),
     );
@@ -39,6 +39,10 @@ export class PendingSubmissions {
   // metadata while their row is visible in this turn.
   private accounted = new Map<string, number>();
   private epoch = 0;
+  private readonly prefixChecks = new WeakMap<
+    readonly Candidate[],
+    { readonly prompts: readonly string[]; readonly hasPrefix: boolean }
+  >();
   private readonly ambiguous = new WeakSet<Candidate>();
   /** Title-count ambiguity only; exact deferred acceptance is candidate.hasPendingNativeSubmission. */
   isAmbiguous(candidate: Candidate): boolean {
@@ -54,9 +58,8 @@ export class PendingSubmissions {
       this.epoch = state.questionEpoch;
       this.accounted = this.previous;
     }
-    const panel = nativePendingPanel(frame, queuedPanelVisible);
-    if (!panel.complete && panel.prompts.some((prompt) => prefixesAcceptedTitle(prompt, state)))
-      return;
+    const panel = observeNativePendingPanel(frame, queuedPanelVisible);
+    if (!panel.isPendingRegionComplete && this.hasPartialTitle(panel.prompts, state)) return;
     const counts = occurrenceCounts(panel, this.previous);
     if (!counts) return;
     const accounted = new Map(counts);
@@ -68,6 +71,23 @@ export class PendingSubmissions {
     }
     this.previous = counts;
     this.accounted = accounted;
+  }
+
+  private hasPartialTitle(prompts: readonly string[], state: CodexQuestionCandidates): boolean {
+    // The store replaces this snapshot on insertion, replacement, acceptance and closure.
+    // Match against every accepted title, including ones already pending.
+    const snapshot = state.availableAcceptedQueuedCandidates();
+    const cached = this.prefixChecks.get(snapshot);
+    if (
+      cached &&
+      cached.prompts.length === prompts.length &&
+      prompts.every((prompt, index) => prompt === cached.prompts[index])
+    ) {
+      return cached.hasPrefix;
+    }
+    const hasPrefix = prompts.some((prompt) => prefixesAcceptedTitle(prompt, state));
+    this.prefixChecks.set(snapshot, { prompts, hasPrefix });
+    return hasPrefix;
   }
 
   /** An unknown title can be retried. Known but indistinguishable candidates retain their hold. */

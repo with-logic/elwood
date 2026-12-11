@@ -26,12 +26,7 @@ type SwitchDialogRegion = {
 export type ClaudeSwitchConfirmation = {
   readonly affirmativeIndex: number;
   readonly selectedIndex: number;
-  readonly kind:
-    | "cache_warning"
-    | "hook_requested"
-    | "missing_cost"
-    | "missing_subject"
-    | "missing_reread";
+  readonly kind: ReturnType<typeof classifySwitchCopy>;
 };
 
 const optionPattern = /^\s*([❯›])?\s*(?:\d+[.)]\s*)?(Yes,\s*switch\s+to\b.*|No,\s*go\s+back)\s*$/i;
@@ -159,7 +154,7 @@ function switchOptions(text: string): readonly SwitchOption[] {
   return options.slice(-2);
 }
 
-function classifySwitchCopy(dialog: SwitchDialogRegion): ClaudeSwitchConfirmation["kind"] {
+function classifySwitchCopy(dialog: SwitchDialogRegion) {
   if (dialog.hookRequested) return "hook_requested";
   // The options may contain a model name (including punctuation). They cannot
   // complete a half-painted sentence or supply any of the warning's own copy.

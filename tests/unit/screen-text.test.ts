@@ -27,3 +27,7 @@ test("C-ATTN-04 native switch titles and hook ownership are bounded to their row
   expect(switchHookInView(quote, 3)).toBe(false);
   expect(switchHookInView(quote.slice(1), 2)).toBe(true);
 });
+
+test.each([-1, 0.5, 3, 4])("C-ATTN-04 rejects an invalid native switch title index %s", (index) => {
+  expect(switchHookInView(["Switch model?", "A PreModelSwitch hook"], index)).toBe(false);
+});

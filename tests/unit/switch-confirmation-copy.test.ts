@@ -8,6 +8,7 @@ import {
   claudeEffortCacheConfirmation,
   claudeHookSwitchConfirmationWithCacheReason,
   claudeModelCacheConfirmation341,
+  claudeModelCacheConfirmationOnNo,
 } from "../helpers/model-pickers.ts";
 
 const changedCopy = claudeModelCacheConfirmation341
@@ -88,10 +89,21 @@ test.each([
     await written;
     const text = terminal.snapshot().text;
     const dialog = parseClaudeSwitchConfirmation(text);
-    expect(dialog?.kind).toBe(kind);
+    expect(dialog).toEqual({ kind, affirmativeIndex: 0, selectedIndex: 0 });
     expect(claudeModelPicker.activeDialog(text, { opened: true })).toBe(stage);
   } finally {
     terminal.dispose();
     vi.useRealTimers();
   }
+});
+
+test("C-ATTN-04 a normalized warning keeps the selected No distinct from the affirmative row", () => {
+  const text = claudeModelCacheConfirmationOnNo
+    .toUpperCase()
+    .replace("NO, GO BACK", "NO, GO   BACK");
+  expect(parseClaudeSwitchConfirmation(text)).toEqual({
+    kind: "cache_warning",
+    affirmativeIndex: 0,
+    selectedIndex: 1,
+  });
 });
