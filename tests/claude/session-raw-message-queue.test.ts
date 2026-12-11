@@ -1,7 +1,6 @@
 /** Raw sends share a composer slot through physical Enter (PRD §5.3, C-API-19). */
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
-import { composerClearanceTimeoutMs } from "../../src/runtime/session/raw-draft-clearance.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetFakes } from "./helpers.ts";
@@ -145,7 +144,7 @@ test("C-API-19 an uncleared raw draft times out before a successor can paste", a
     const settled = vi.fn();
     const next = h.session.sendMessage("successor").catch((error: unknown) => error);
     void next.then(settled);
-    await vi.advanceTimersByTimeAsync(composerClearanceTimeoutMs - 1);
+    await vi.advanceTimersByTimeAsync(14_999);
     expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(await next).toMatchObject({ code: "wait_timeout" });

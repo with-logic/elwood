@@ -4,7 +4,7 @@ import { outsideStopInput } from "../stop-input.ts";
 import type { ElwoodDeliveryOutcome, ElwoodDeliveryUnconfirmedReason } from "./types.ts";
 
 /** How long a tracked send waits for its native submit hook after it resolves. */
-export const deliveryTimeoutMs = 15_000;
+const deliveryTimeoutMs = 15_000;
 
 /** The `unconfirmed` outcome for `reason`. */
 export const unconfirmed = (reason: ElwoodDeliveryUnconfirmedReason): ElwoodDeliveryOutcome => ({

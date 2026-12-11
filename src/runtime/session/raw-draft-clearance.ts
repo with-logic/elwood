@@ -7,9 +7,14 @@ import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
-export const composerClearanceTimeoutMs = 15_000;
-type PastedDraft = { readonly raw: boolean; readonly cleared: () => boolean };
+/** Bound how long an eligible write can wait for the composer, independently of receipts. */
+const composerClearanceTimeoutMs = 15_000;
+type PastedDraft = { readonly isRawMessageSubmission: boolean; readonly cleared: () => boolean };
 
+/**
+ * `submit` records the draft's first physical Enter. Call `wait` before every queued
+ * writer takes the input slot. It checks clearance when either writer is a raw message.
+ */
 export function bindRawDraftClearance(
   terminal: ElwoodTerminal,
   composerIsEmpty: () => boolean,
@@ -34,7 +39,7 @@ export function bindRawDraftClearance(
         beforeEnter?.(...args);
         const paintedAfterEnter = captureNativePaintGeneration(terminal);
         draft = {
-          raw: mode === "raw_message",
+          isRawMessageSubmission: mode === "raw_message",
           cleared: () => paintedAfterEnter() !== undefined && composerIsEmpty(),
         };
       },
@@ -43,8 +48,10 @@ export function bindRawDraftClearance(
   };
 
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {
-    if (!priorDraft || (!priorDraft.raw && kind !== "raw_message")) return undefined;
     const draft = priorDraft;
+    if (!draft) return undefined;
+    const needsClearance = draft.isRawMessageSubmission || kind === "raw_message";
+    if (!needsClearance) return undefined;
     const cleared = () => {
       if (!draft.cleared()) return false;
       priorDraft = undefined;
