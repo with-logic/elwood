@@ -80,6 +80,8 @@ for (const agent of ["claude", "codex"] as const) {
         if (value === "\u0016" || String(value).includes(path)) paint();
       });
       try {
+        paint(idle);
+        await session.terminal.settled();
         if (agent === "claude")
           await pty.dispatchHook(session.elwoodSessionId, {
             hook_event_name: "InstructionsLoaded",

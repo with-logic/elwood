@@ -26,6 +26,10 @@ export class InputTargetTimeout {
     for (const update of this.pending) update(held);
   }
 
+  hasPendingInput(): boolean {
+    return this.pending.size > 0;
+  }
+
   readonly watch: WatchInputTarget = (cancel, send) => {
     const expiry = new AbortController();
     const error = elwoodError(

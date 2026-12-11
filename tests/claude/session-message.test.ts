@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { startClaude } from "../../src/index.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -16,6 +16,8 @@ describe("ClaudeSessionApi message submission", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     const queued = session.sendMessage("hello");
     expect(ptys[0]!.writes).toEqual([]);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, {
@@ -46,6 +48,8 @@ describe("ClaudeSessionApi message submission", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd, persona: "You are a terse reviewer." });
+    showComposer();
+    await session.terminal.settled();
     const queued = session.sendMessage("hello");
     expect(ptys[0]!.writes).toEqual([]);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, {
@@ -83,6 +87,8 @@ describe("ClaudeSessionApi message submission", () => {
       off();
       throw new Error("listener failed");
     });
+    showComposer();
+    await session.terminal.settled();
     const queued = session.sendMessage("hello");
     await ptys[0]!.dispatchHook(session.elwoodSessionId, {
       hook_event_name: "InstructionsLoaded",

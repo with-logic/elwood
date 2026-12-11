@@ -2,6 +2,7 @@
 import { afterEach, expect, test } from "vitest";
 import { resumeClaude, startClaude } from "../../src/index.ts";
 import { setPtyFactoryForTests } from "../../src/runtime/seams.ts";
+import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { viewTerminalHistory } from "../helpers/live-buffer-fixture.ts";
 import { asScreen } from "../helpers/model-pickers.ts";
 import { FakePty, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -123,6 +124,7 @@ test("C-CLAUDE-23 countdowns warn once each despite redraws, clearing and throwi
   ]);
   expect(session.status).toBe("ready");
   expect(ptys[0]!.writes.some((write) => write.includes("/login"))).toBe(false);
+  ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   await session.sendMessage("continue after renewal notice");
   expect(ptys[0]!.writes).toContain("\u001b[200~continue after renewal notice\u001b[201~");
 });

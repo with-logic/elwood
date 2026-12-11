@@ -6,7 +6,7 @@ import {
 } from "../../src/cli/update-attention.ts";
 import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
 import { startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { dispatchReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -37,7 +37,7 @@ test.each([
     if (throws && event.promptGeneration !== undefined) throw new Error("observer failure");
   });
   try {
-    await becomeReady(session.elwoodSessionId, cwd);
+    await dispatchReady(session.elwoodSessionId, cwd);
     vi.useFakeTimers();
     const paint = async (frame: string) => {
       ptys[0]!.emitData(`\u001b[2J\u001b[H${frame.replaceAll("\n", "\r\n")}`);

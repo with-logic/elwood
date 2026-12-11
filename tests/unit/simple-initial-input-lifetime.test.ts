@@ -2,6 +2,7 @@
 
 import { afterEach, expect, test, vi } from "vitest";
 import { AgentSessionBase } from "../../src/runtime/session/base.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, resetAdapters } from "../fixtures/owned-turn/session.ts";
 
 afterEach(() => {
@@ -41,6 +42,7 @@ for (const agent of ["claude", "codex"] as const) {
       );
       expect(helper.ptys[0]!.writes).not.toContain("\r");
       raw.inputBlocking = false;
+      helper.ptys[0]!.emitData(emptyComposer(agent));
       await vi.advanceTimersByTimeAsync(200);
       expect(helper.ptys[0]!.writes.filter((write) => write === "\r")).toHaveLength(1);
       expect(raw.status).toBe("running");

@@ -41,6 +41,10 @@ short-lived temp file that is removed once the submission is attached.
 
 ## Confirmation
 
+Each image write waits for a verified native composer. On an unfamiliar
+screen Elwood warns after two minutes and rejects the held send with
+`wait_timeout` after ten minutes. The host can still send raw keys.
+
 Attachment is confirmed, never assumed. Each image waits for the CLI's
 `[Image #N]` chip on the composer line. If the chip is not confirmed within
 10 s, or the clipboard cannot be read or written, the call rejects with
@@ -61,7 +65,8 @@ adapters reject at startup with `unsupported_platform` elsewhere.
 **Codex** ingests an interactive image only from the OS clipboard (Ctrl+V).
 Elwood snapshots your clipboard once, writes each image onto the macOS
 pasteboard, sends Ctrl+V, waits for the `[Image #N]` chip, and then restores
-your prior clipboard. The whole transaction runs under a process-wide lock so
-concurrent Codex sessions cannot cross-attach. Restoring the clipboard is
-best-effort (text contents), and there is a brief window during the attach
-when the injected image is the clipboard's contents.
+your prior clipboard. A process-wide lock serializes each uninterrupted
+segment. If another screen replaces the composer between writes, Elwood
+restores the original text and releases the lock while waiting. It reuses
+that original snapshot on resume. Clipboard restoration is best-effort and
+covers text contents.

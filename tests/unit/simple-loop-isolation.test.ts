@@ -2,9 +2,8 @@
 
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodAgentSession } from "../../src/core/agent-session.ts";
-import * as codex from "../codex/helpers.ts";
-import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
-import { createFacadeFixture, resetAdapters } from "../fixtures/owned-turn/session.ts";
+import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
+import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 
 import { advanceUntil } from "../helpers/advance-until.ts";
 
@@ -41,37 +40,15 @@ test.each([
   let successor: Promise<unknown> | undefined;
   try {
     const live: ElwoodAgentSession = await facade.start();
-    if (agent === "codex") await codex.becomeReady(live.elwoodSessionId, cwd);
-    else {
-      await ptys[0]!.dispatchHook(live.elwoodSessionId, {
-        hook_event_name: "SessionStart",
-        session_id: "claude-1",
-        cwd,
-        source: "startup",
-      });
-      await ptys[0]!.dispatchHook(live.elwoodSessionId, {
-        hook_event_name: "InstructionsLoaded",
-        session_id: "claude-1",
-        cwd,
-        file_path: "/tmp/CLAUDE.md",
-        memory_type: "Project",
-        load_reason: "session_start",
-      });
-    }
+    await nativeHooks(agent, live, cwd, ptys[0]!).ready();
     await live.waitForStatus((status) => status === "ready", 5_000);
     const send = vi.spyOn(live, "sendMessage");
     vi.useFakeTimers();
-    // Hold a parser batch to reproduce a busy terminal without a wall-clock sleep.
+    // Delay render completion while preserving the renderer's synchronous PTY dispatch.
     const write = live.terminal.xterm.write.bind(live.terminal.xterm);
-    const pendingWrites: Array<() => void> = [];
     const parserBatchDelayMs = 200;
     vi.spyOn(live.terminal.xterm, "write").mockImplementation((data, done) => {
-      pendingWrites.push(() => write(data, done));
-      if (pendingWrites.length === 1) {
-        setTimeout(() => {
-          for (const flush of pendingWrites.splice(0)) flush();
-        }, parserBatchDelayMs);
-      }
+      write(data, () => setTimeout(() => done?.(), parserBatchDelayMs));
     });
     await facade.createLoop({ mode: "fixed", intervalMs: 60_000, message: "check" });
     let fired = false;
@@ -90,19 +67,15 @@ test.each([
     expect(send).toHaveBeenCalledOnce();
     // A method call does not prove the initial Enter completed before native output.
     await send.mock.results[0]!.value;
-    const paint = async (text: string) => {
-      const screen =
-        agent === "codex"
-          ? `${text}\r\n› `
-          : `❯ \r\n  ⏵⏵ bypass permissions · ${text.startsWith("• Working") ? "esc to interrupt · " : ""}← for agents`;
-      ptys[0]!.emitData(`\u001b[2J\u001b[H${screen}`);
+    const paint = async (working: boolean) => {
+      ptys[0]!.emitData(working ? workingComposer(agent) : emptyComposer(agent));
       // A later clear-screen frame must not overtake this frame's observation.
       const rendered = live.terminal.settled();
       await vi.advanceTimersByTimeAsync(parserBatchDelayMs + 1);
       await rendered;
     };
-    await paint("• Working (3s • esc to interrupt)");
-    await paint("■ Conversation interrupted");
+    await paint(true);
+    await paint(false);
     await advanceUntil(() => send.mock.calls.length === 2, { timeoutMs: 3_000 });
     expect(fired).toBe(false);
     await confirmInput(2);
@@ -114,8 +87,8 @@ test.each([
       prompt: "check",
       turn_id: "caller-turn",
     });
-    await paint("• Working (3s • esc to interrupt)");
-    await paint("■ Conversation interrupted");
+    await paint(true);
+    await paint(false);
     expect(fired).toBe(false);
     await vi.advanceTimersByTimeAsync(2100);
     expect(firstSettled).toBe(true);
@@ -132,8 +105,8 @@ test.each([
         prompt: "successor",
         turn_id: "successor-turn",
       });
-      await paint("• Working (3s • esc to interrupt)");
-      await paint("■ Conversation interrupted");
+      await paint(true);
+      await paint(false);
       await vi.advanceTimersByTimeAsync(2100);
       await expect(successor).resolves.toBe("");
     }

@@ -64,6 +64,8 @@ test.each(scenarios)("C-API-31 $agent recovery respects $kind", async ({ agent, 
     else await codex.becomeReady(session.elwoodSessionId, cwd);
     await expect.poll(() => session.status).toBe("ready");
     vi.useFakeTimers();
+    paint(idle, 3);
+    await vi.advanceTimersByTimeAsync(1);
     const sent = session.sendPrompt(payload);
     await vi.advanceTimersByTimeAsync(200);
     await sent;

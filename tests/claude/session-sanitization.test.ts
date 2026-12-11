@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import type { ClaudeHookEventFor } from "../../src/index.ts";
 import { startClaude } from "../../src/index.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 const ESC = String.fromCharCode(27);
 // A hostile payload: a bracketed-paste END sentinel followed by a live Enter that,
@@ -43,6 +43,8 @@ const stopHook = (cwd: string) =>
 async function readySession(cwd: string) {
   installFakes();
   const session = await startClaude({ cwd });
+  showComposer();
+  await session.terminal.settled();
   await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
   return session;
 }

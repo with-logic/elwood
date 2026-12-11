@@ -1,5 +1,6 @@
 /** A native submit acknowledgment suppresses Enter retries even while a stale draft paints (C-API-31). */
 import { afterEach, expect, test, vi } from "vitest";
+import { createClaudeRecoveryComposer } from "../../src/claude/composer/staged-input.ts";
 import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/index.ts";
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
@@ -54,8 +55,18 @@ for (const [agent, version, start, resume] of adapters) {
         ...(agent === "claude" ? { prompt_id: "accepted" } : { turn_id: "accepted" }),
         prompt: draft,
       };
-      pty.emitData(emptyComposer(agent));
+      const idleClaude = nativeFrameOutput({
+        ...frame,
+        cursorX: 2,
+        text: frame.text
+          .replace(/❯[^\n]+/, "❯ ")
+          .replace(/ {2}paste again[^\n]+/, "  ⏵⏵ bypass permissions on · ← for agents"),
+      });
+      pty.emitData(agent === "claude" ? idleClaude : emptyComposer(agent));
       await session.terminal.settled();
+      const claudeTarget =
+        agent === "claude" ? createClaudeRecoveryComposer(session.terminal) : undefined;
+      if (claudeTarget) expect(claudeTarget.emptyFrame()).toBeDefined();
       await session.waitForStatus((status) => status === "ready", 1_000);
 
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -66,7 +77,9 @@ for (const [agent, version, start, resume] of adapters) {
       });
       const sent = session.sendMessage(draft);
       void sent.catch(() => undefined);
-      await vi.advanceTimersByTimeAsync(200);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pty.writes[0]).toBe(paste);
+      if (claudeTarget) expect(claudeTarget.stagedFrame()).toBe(true);
       await sent;
       expect(pty.writes).toEqual([paste, "\r"]);
       await hooks.hook(acceptance);

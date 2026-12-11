@@ -1,0 +1,1 @@
+- Queued Claude and Codex prompts, guidance, and image attachments wait for a recognized native composer. An unfamiliar live screen warns after two minutes and rejects the held send after ten minutes.

@@ -2,7 +2,7 @@
 import { afterEach, expect, test } from "vitest";
 import { startClaude } from "../../src/index.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -18,6 +18,8 @@ test.each([
   const session = await startClaude({ cwd });
   const statuses: string[] = [];
   try {
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, {
       hook_event_name: "InstructionsLoaded",
       session_id: "claude-1",

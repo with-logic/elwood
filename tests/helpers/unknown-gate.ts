@@ -173,9 +173,14 @@ export function unknownGateTests(harness: Harness): void {
 
   test("C-TRUST-01 the same gate quoted below a conversation row never holds input", async () => {
     await run(harness, true, async (session, pty, attention) => {
-      await repaint(session, pty, `● The CLI once asked:\n${rewordedGate}`);
+      const quote = `● The CLI once asked:\n${rewordedGate}`;
+      await repaint(session, pty, quote);
       await harness.ready(session, pty);
-      await session.sendMessage("hello");
+      const queued = session.sendMessage("hello");
+      expect(attention).toEqual([]);
+      expect(pty.writes).toEqual([]);
+      await repaint(session, pty, harness.clear, harness.renderClear);
+      await queued;
       expect(pty.writes).toEqual([paste("hello"), "\r"]);
       expect(attention).toEqual([]);
     });

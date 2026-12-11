@@ -6,6 +6,7 @@ import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { claudeComposer, claudeTty, codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 
 afterEach(() => {
@@ -27,13 +28,14 @@ for (const agent of ["claude", "codex"] as const) {
     const cwd = fake.tempDir();
     const session = await (agent === "claude" ? startClaude : startCodex)({ cwd });
     const pty = fake.ptys[0]!;
-    let empty = agent === "claude" ? claudeTty(claudeComposer) : codexTty(codexComposer);
+    const nativeInput = agent === "claude" ? claudeTty(claudeComposer) : codexTty(codexComposer);
+    let empty = nativeInput;
     if (mode === "native-chrome") {
       // The native banner still establishes chrome when a narrow terminal cuts the footer.
       empty = empty.replace(" (shift+tab to cycle) · ← for agents", " (shift+tab to");
     }
     if (mode === "history") empty = claudeTty(`❯ previous message\n${claudeComposer}`);
-    const draft = empty.replace(
+    const draft = (mode === "native-chrome" ? nativeInput : empty).replace(
       agent === "claude" ? /^❯[^\r\n]*(?=\r?\n─)/m : /^›[^\r\n]*/m,
       agent === "claude" ? "❯ old" : "› old",
     );
@@ -80,6 +82,7 @@ for (const agent of ["claude", "codex"] as const) {
         expect(claudeTrustClearance(screen)).toBe(false);
         expect(claudeLastComposerClearance(screen)).toBe(true);
       }
+      if (mode === "native-chrome") pty.emitData(emptyComposer(agent));
       vi.useFakeTimers();
       const first = session.sendPrompt("old").catch((error: unknown) => error);
       const successor = session.sendPrompt("next");
@@ -89,6 +92,11 @@ for (const agent of ["claude", "codex"] as const) {
       if (mode === "staged") expect(session.terminal.snapshot().text).toContain("old");
       expect(pty.writes.some((data) => data.includes("next"))).toBe(false);
       pty.emitData(`\u001b[?2026l${paint(empty)}`);
+      if (mode === "native-chrome") {
+        await vi.advanceTimersByTimeAsync(200);
+        expect(pty.writes.some((data) => data.includes("next"))).toBe(false);
+        pty.emitData(emptyComposer(agent));
+      }
       await vi.advanceTimersByTimeAsync(500);
       expect(pty.writes.some((data) => data.includes("next"))).toBe(true);
       expect(await first).toMatchObject({ message: "cancelled" });

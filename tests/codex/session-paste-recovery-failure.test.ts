@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import { pasteNudgeDelayMs, pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import type { ElwoodWarningEvent } from "../../src/core/types.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 
 afterEach(() => {
@@ -15,6 +16,8 @@ test("C-API-31 a Codex recovery failure reports one content-free warning on the 
   const live = await facade.start();
   try {
     const pty = helper.ptys[0]!;
+    pty.emitData(emptyComposer("codex"));
+    await live.terminal.settled();
     await nativeHooks("codex", live, cwd, pty).ready();
     await live.waitForStatus((status) => status === "ready");
     const queue: unknown = Reflect.get(live, "controlQueue");

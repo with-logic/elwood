@@ -78,16 +78,19 @@ test("C-API-56 captured whitespace exhausts two retries and retains successor cl
   try {
     await codex.becomeReady(session.elwoodSessionId, cwd);
     vi.useFakeTimers();
+    await paint(encoded(frame.text.replace(/^›$/m, "› Ask Codex to do anything"), 2));
     const replay = session.sendMessage(payload, cancellableSubmission(undefined, abort.signal));
     const outcome = replay.then(
       () => undefined,
       (error: unknown) => error,
     );
-    await vi.advanceTimersByTimeAsync(150);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(pty.writes.filter((value) => value === "\r")).toHaveLength(1);
     const next = session.sendPrompt("successor");
     void next.catch(() => undefined);
     for (const count of [2, 3]) {
       await paint(encoded());
+      expect(codexInputStaged(session.terminal, payload)).toBe(true);
       await vi.advanceTimersByTimeAsync(1_000);
       expect(pty.writes.filter((value) => value === "\r")).toHaveLength(count);
       expect(pty.writes.some((value) => value.includes("successor"))).toBe(false);

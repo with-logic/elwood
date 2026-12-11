@@ -21,6 +21,15 @@ export function settledLiveSnapshot(terminal: ElwoodTerminal): TerminalSnapshot 
   return renderIsSettled(terminal) ? cachedLiveSnapshot(terminal) : undefined;
 }
 
+/** Settled viewport with printable PTY paint after the most recent native-evidence fence. */
+export function settledPtySnapshot(terminal: ElwoodTerminal): TerminalSnapshot | undefined {
+  const evidence = renderCursorOf(terminal.xterm)?.nativeEvidence;
+  // -1 precedes every native receipt. The evidence tracker applies its own mutation fence.
+  return evidence?.paintGenerationAfter(-1) === undefined
+    ? undefined
+    : settledLiveSnapshot(terminal);
+}
+
 /** A native dialog needs an unmodified live viewport. */
 export function settledNativeSnapshot(terminal: ElwoodTerminal): TerminalSnapshot | undefined {
   if (!nativeRenderEvidenceIntact(terminal)) return undefined;

@@ -1,7 +1,7 @@
 /** Public Claude interrupts retry a swallowed Escape (PRD §5.3, C-API-38). */
 import { afterEach, expect, test, vi } from "vitest";
 import { startClaude } from "../../src/index.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -12,6 +12,8 @@ test("C-API-38 concurrent Claude interrupts share one delayed Escape retry", asy
   installFakes();
   const cwd = tempDir();
   const session = await startClaude({ cwd });
+  showComposer();
+  await session.terminal.settled();
   await ptys[0]!.dispatchHook(session.elwoodSessionId, {
     hook_event_name: "InstructionsLoaded",
     session_id: "claude-1",

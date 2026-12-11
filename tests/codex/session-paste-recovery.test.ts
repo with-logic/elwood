@@ -32,6 +32,8 @@ test.each([
     // The fake CLI drops the first Enter and keeps the native draft visible.
   });
   try {
+    pty.emitData(paint(codexSmallComposer));
+    await session.terminal.settled();
     await becomeReady(session.elwoodSessionId, cwd);
     await expect.poll(() => session.status).toBe("ready");
     vi.useFakeTimers();

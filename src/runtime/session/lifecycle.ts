@@ -33,7 +33,7 @@ export abstract class SessionLifecycle {
   readonly submissionLedger = new SubmissionLedger();
   readonly stopCompletion = new StopCompletion(this, this.submissionLedger);
   readonly promptSubmissions: PromptSubmissions | undefined;
-  protected everReady = false;
+  everReady = false;
   private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
   permissionAttention?: import("./permission-attention.ts").PermissionAttention;
   inputBlocking = false;
@@ -151,7 +151,7 @@ export abstract class SessionLifecycle {
   }
   bindInitialReadinessHold(hold: import("../readiness/gate.ts").InitialReadinessHold): void {
     this.initialReadinessHold = hold;
-    this.controlQueue.watchInputTarget = hold.watchInputTarget;
+    this.controlQueue.addInputTargetWatch(hold.watchInputTarget);
   }
   submitEvidence(kind: StatusEvidenceKind, workingVisible = false, cause?: string): StatusDecision {
     const hold = this.everReady ? undefined : this.initialReadinessHold;

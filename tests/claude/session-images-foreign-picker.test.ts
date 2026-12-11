@@ -57,16 +57,15 @@ test("C-API-44 image and text wait for a live model picker while history stays s
     await new Promise<void>((resolve) => setTimeout(resolve, unsafeWriteRetryMs * 2));
     expect(attachment.entered).toBe(false);
     expect(ptys[0]!.writes).toEqual([]);
-    ptys[0]!.emitData(
-      `\u001b[2J\u001b[H${claudeTty(
-        "Claude Code v2.1.278\n────────\n❯ \n────────\n  -- INSERT -- ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents",
-      )}`,
-    );
+    const empty =
+      "Claude Code v2.1.278\n────────\n❯ \n────────\n  -- INSERT -- ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents";
+    const draw = (frame: string) => ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(frame)}`);
+    draw(empty);
     await session.terminal.settled();
     await expect.poll(() => ptys[0]!.writes).toEqual([paste(image)]);
     // The wrapper observed entry, then ran the real attachment implementation.
     expect(attachment.entered).toBe(true);
-    ptys[0]!.emitData("\u001b[999;1H\u001b[K❯ [Image #1]");
+    draw(empty.replace("❯ ", "❯ [Image #1]"));
     await sent;
     expect(session.terminal.snapshot().text).toContain("Historical output");
     expect(ptys[0]!.writes).toEqual([paste(image), paste("caption"), "\r"]);

@@ -7,6 +7,7 @@ import {
 } from "../../core/input/staged-composer.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
+import { codexDefaultPlaceholder } from "./clearance.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
@@ -22,7 +23,7 @@ function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => bo
     const prompt = current?.frame.lines.findLast(
       (row, index) => index <= current.cursorRow && /^[›»](?:[ \u00a0]|$)/.test(row),
     );
-    const placeholder = `${prompt?.charAt(0) ?? "›"} Ask Codex to do anything`;
+    const placeholder = `${prompt?.charAt(0) ?? "›"} ${codexDefaultPlaceholder}`;
     if (readStagedWhitespace(current, matchesEmptyInput, placeholder)) {
       whitespaceOnly ??= payload.length > 0 && payload.trim().length === 0;
       return whitespaceOnly;
@@ -43,9 +44,23 @@ function normalizedLastLine(payload: string): string {
   return trimmed.slice(start).trim().replace(/\s+/gu, " ");
 }
 
+/** Native geometry can also verify a draft after a queued paste. */
+function hasStagedComposer(terminal: ElwoodTerminal): boolean {
+  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true);
+  const matcher = codexEmptyInputMatcherFor(terminal);
+  return ["›", "»"].some((prefix) => {
+    const empty = `${prefix} ${codexDefaultPlaceholder}`;
+    return Boolean(
+      readStagedComposerFrame(current, matcher, empty) ||
+        readStagedWhitespace(current, matcher, empty),
+    );
+  });
+}
+
 export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
+    stagedFrame: () => hasStagedComposer(terminal),
   };
 }

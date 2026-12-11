@@ -25,7 +25,7 @@ import {
   setStartupWaitMsForTests,
 } from "../../src/runtime/startup/index.ts";
 import { resetPreflightCacheForTests } from "../../src/runtime/update/once.ts";
-import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { FAKE_PID } from "../helpers/fake-pid.ts";
 import { createScratchRegistry, FakePty } from "../helpers/fake-pty.ts";
 import { isolateFakeSocketHomes, removeFakeSocketHomes } from "../helpers/fake-socket-homes.ts";
@@ -104,20 +104,27 @@ export function rolloutHeader(nativeSessionId = defaultNativeSessionId): string 
   return `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n`;
 }
 
-/**
- * Drives a fake Codex session to initial readiness the way the real CLI does:
- * via its `SessionStart` hook (C-API-28). The rendered composer marker is a
- * boot-time placeholder and no longer releases the first queued message, so
- * tests dispatch the readiness hook instead of emitting a `›` frame.
- */
+/** Replay ordinary Codex readiness with its native composer when no frame has painted. */
 export function becomeReady(
+  elwoodSessionId: string,
+  cwd: string,
+  overrides?: Parameters<typeof dispatchReady>[2],
+  pty = ptys[0]!,
+) {
+  if (pty.pendingHandoffOutput !== undefined) pty.emitData(codexTty(codexSmallComposer));
+  return dispatchReady(elwoodSessionId, cwd, overrides, pty);
+}
+
+/** Replay the hook alone, for tests of hook-owned readiness and observer delivery. */
+export function dispatchReady(
   elwoodSessionId: string,
   cwd: string,
   overrides: Partial<
     Pick<CodexHookEventFor<"SessionStart">, "session_id" | "transcript_path">
   > = {},
+  pty = ptys[0]!,
 ) {
-  return ptys[0]!.dispatchHook(elwoodSessionId, {
+  return pty.dispatchHook(elwoodSessionId, {
     hook_event_name: "SessionStart",
     session_id: defaultNativeSessionId,
     cwd,

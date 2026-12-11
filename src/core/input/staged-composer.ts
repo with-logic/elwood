@@ -1,4 +1,4 @@
-/** Read only a live idle native draft, excluding submitted history (PRD §5.3, C-API-31). */
+/** Native staged composer evidence and idle draft recovery (PRD §5.3, C-API-31). */
 import { settledCursorVisible, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { readScreenFacts, type ScreenFactTable } from "../screen-facts.ts";
@@ -55,13 +55,20 @@ export function readStagedWhitespace(
   return matchesEmptyInput(normalized, cursorRow);
 }
 
-/** Candidate live rows. The caller still verifies native composer geometry. */
-export function readCandidateComposerFrame(terminal: ElwoodTerminal, table: ScreenFactTable) {
+/**
+ * Recovery defaults to idle frames. A target check may read a working frame for
+ * native composer geometry, which by itself does not establish payload identity.
+ */
+export function readCandidateComposerFrame(
+  terminal: ElwoodTerminal,
+  table: ScreenFactTable,
+  acceptWorking = false,
+) {
   const frame = settledLiveSnapshot(terminal);
   // The native caret prefix occupies two cells; staged text/chips advance beyond them.
   if (!(frame && settledCursorVisible(terminal.xterm)) || frame.cursorX < 2) return undefined;
   const { facts } = readScreenFacts(table, { text: frame.text, title: terminal.title });
-  if (facts.working_visible || facts.blocking_prompt_visible) return undefined;
+  if (facts.blocking_prompt_visible || (!acceptWorking && facts.working_visible)) return undefined;
   const cursorRow = frame.cursorY;
   // The live snapshot has xterm's actual row count, which bounds cursorY.
   return { frame, cursorRow, cursorLine: frame.lines[cursorRow]! };

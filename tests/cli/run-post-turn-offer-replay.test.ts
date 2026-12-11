@@ -49,7 +49,12 @@ test("C-CLI-05 a JSONL run succeeds after the completed prompt paints the captur
       source: "startup",
       transcript_path: transcript,
     });
-    await hooks.ready();
+    await hooks.hook({
+      hook_event_name: "InstructionsLoaded",
+      file_path: "/tmp/CLAUDE.md",
+      memory_type: "Project",
+      load_reason: "session_start",
+    });
     pty.emitData(idleScreen);
     await live.waitForStatus((status) => status === "ready", 1_000);
     await vi.advanceTimersByTimeAsync(25);

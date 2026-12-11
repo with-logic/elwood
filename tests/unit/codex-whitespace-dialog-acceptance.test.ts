@@ -45,6 +45,7 @@ test.each([
   try {
     await codex.becomeReady(session.elwoodSessionId, cwd);
     vi.useFakeTimers();
+    await paint(false, true);
     const pending = session.sendMessage(
       "  \t ",
       awaited ? cancellableSubmission(undefined, cancellation.signal) : undefined,

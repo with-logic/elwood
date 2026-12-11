@@ -1,6 +1,6 @@
 /**
- * Claude staged text and image chips count only inside the live idle composer (PRD §5.3).
- * A staged draft in that composer is also attention clearance (C-ATTN-02, C-ATTN-09).
+ * An idle staged Claude draft can clear attention. Queued input can also target a
+ * verified staged composer during work (PRD §5.3, C-ATTN-02, C-ATTN-09).
  */
 import {
   readCandidateComposerFrame,
@@ -51,6 +51,12 @@ export function createClaudeRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: () => () => claudeInputStaged(terminal),
     emptyFrame: () => claudeEmptyInputFrame(terminal),
+    stagedFrame: () =>
+      readStagedComposerFrame(
+        readCandidateComposerFrame(terminal, claudeScreenFactTable, true),
+        matchesEmptyInputWithStagedFooter,
+        "❯ ",
+      ) !== undefined,
     workingEmptyFrame: () => claudeWorkingEmptyInputFrame(terminal),
   };
 }

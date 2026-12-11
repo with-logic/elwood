@@ -139,7 +139,7 @@ test("C-API-28 a readiness hook during an open synchronized update marks once it
 });
 
 test("C-API-28 host output still rendering does not delay readiness", async () => {
-  const { session, sent, statuses, writes } = await startOnConfiguredComposer();
+  const { session, sent, statuses, writes, paint } = await startOnConfiguredComposer();
   await vi.advanceTimersByTimeAsync(5_000);
   const { xterm } = session.terminal;
   const write = xterm.write.bind(xterm);
@@ -154,15 +154,16 @@ test("C-API-28 host output still rendering does not delay readiness", async () =
     drawn = true;
   });
   await vi.advanceTimersByTimeAsync(5_500);
-  // The deadline marked with that output undrawn. The message's write observes all output
-  // first (C-API-56), so it follows the draw.
   expect(drawn).toBe(false);
-  expect(statuses).toEqual(["ready", "running"]);
+  expect(statuses).toEqual(["ready"]);
   expect(writes).toEqual([]);
   draw();
   await vi.advanceTimersByTimeAsync(500);
-  await sent;
   expect(session.terminal.snapshot().text).toContain("host note");
+  expect(writes).toEqual([]);
+  await paint(composer);
+  await vi.advanceTimersByTimeAsync(500);
+  await sent;
   expect(writes).toEqual(queued);
 });
 
@@ -175,7 +176,7 @@ test("C-API-28 a readiness hook deferred by output that fails to render marks on
   await becomeReady(session.elwoodSessionId, cwd);
   await vi.advanceTimersByTimeAsync(500);
   expect(session.terminal.renderFailed).toBe(true);
-  expect(statuses).toEqual(["ready", "running"]);
+  expect(statuses).toEqual(["ready"]);
   // The failed render leaves the screen unproven, so the queued message stays withheld.
   await vi.advanceTimersByTimeAsync(2_000);
   expect(writes).toEqual([]);

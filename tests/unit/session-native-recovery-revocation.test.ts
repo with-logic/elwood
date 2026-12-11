@@ -4,6 +4,7 @@ import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import {
   claudeComposer,
   claudeTty,
@@ -62,6 +63,8 @@ for (const agent of ["claude", "codex"] as const) {
           load_reason: "session_start",
         });
       else await codex.becomeReady(session.elwoodSessionId, cwd);
+      pty.emitData(emptyComposer(agent));
+      await session.terminal.settled();
       await expect.poll(() => session.status).toBe("ready");
       vi.useFakeTimers();
       const sent = session.sendMessage(payload);

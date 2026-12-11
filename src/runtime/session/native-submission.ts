@@ -6,13 +6,15 @@ import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/in
 import type { BeforePasteEnter, PasteConfirmation } from "../../core/input/paste-guard.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
-import { type IdleSource, registerNativeIdle } from "../../core/simple/native-idle.ts";
+import { registerNativeIdle } from "../../core/simple/native-idle.ts";
 import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { pasteRecoveryFailedWarning } from "../../core/warnings/paste-recovery.ts";
-import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
+import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
+import { bindLiveInputTarget } from "./live-input-target.ts";
+import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
@@ -83,7 +85,6 @@ export function bindNativeInput(
     );
   return { admit, submit: write, readEmpty };
 }
-
 /** Create the queue and its input observers before installing any session listeners. */
 export function bindSessionControl(
   session: SessionLifecycle & { readonly inputConfirmation?: PasteConfirmation },
@@ -127,8 +128,31 @@ export function bindSessionControl(
     },
     () => session.inputConfirmation,
   );
-  const submit = queuedInputSubmitter(input.automated, pasteGuard);
+  const target = bindLiveInputTarget({
+    terminal: input.caller,
+    closing,
+    composer: options.composer,
+    isInputBlocked: options.blocked,
+    hasOwnedHold: () =>
+      session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
+    hasReachedReadiness: () => session.everReady,
+    warn: () =>
+      options.emitWarnings([
+        screenUnrecognizedWarning(session.elwoodSessionId, options.agent, "input_target"),
+      ]),
+  });
+  const guarded = { ...pasteGuard, blocked: target.blocked };
+  const write = queuedInputSubmitter(input.automated, guarded);
+  const command = queuedInputSubmitter(input.automated, pasteGuard);
+  const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
+  const cleanup = input.composerCleanup(
+    options.blocked,
+    closing,
+    native.readEmpty,
+    prompts?.cleared,
+    target.blocked,
+  );
   const controlQueue = new ControlQueue(
     native.submit,
     () => notRunningError(options.agent),
@@ -139,51 +163,11 @@ export function bindSessionControl(
     },
     () => session.status === "running",
     session.stopCompletion.submitted,
-    input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared),
+    cleanup,
     native.admit,
   );
+  controlQueue.watchInputTarget = target.watch;
+  controlQueue.waitForInputTarget = target.wait;
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
-  return { controlQueue, pasteGuard, promptSubmissions: prompts };
-}
-
-type IdleSession = Pick<
-  SessionLifecycle,
-  "terminal" | "closing" | "status" | "inputBlocking" | "automationInputBlocking"
->;
-
-/**
- * A session's native idle evidence, read once its frame is classified: a render notifies its
- * listeners before the PTY render observer classifies the frame (C-API-48). Only the CLI's
- * output after Enter is progress: a host render wakes the read but never supplies it. Unsubscribing
- * also cancels a delivery already queued.
- * The resize repaint window uses the same delivery path (C-PTY-09).
- */
-export function nativeIdleSource(
-  session: IdleSession,
-  readEmpty: () => object | undefined,
-): IdleSource {
-  return {
-    capture: () => {
-      const progressed = captureRenderProgress(session.terminal, "pty");
-      const isReady = () =>
-        !session.closing.signal.aborted &&
-        progressed() &&
-        session.status === "ready" &&
-        !session.inputBlocking &&
-        !session.automationInputBlocking;
-      return { isReady, isIdle: () => isReady() && readEmpty() !== undefined };
-    },
-    subscribe: (listener) => {
-      let live = true;
-      const off = subscribeRender(session.terminal, () =>
-        queueMicrotask(() => {
-          if (live) listener();
-        }),
-      );
-      return () => {
-        live = false;
-        off();
-      };
-    },
-  };
+  return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
 }

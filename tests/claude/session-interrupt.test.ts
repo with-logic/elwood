@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import type { ClaudeHookEventFor } from "../../src/index.ts";
 import { startClaude } from "../../src/index.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -44,6 +44,8 @@ describe("ClaudeSessionApi interrupt", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await submitWithClock(session.sendMessage("write a long essay"));
@@ -61,6 +63,8 @@ describe("ClaudeSessionApi interrupt", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await submitWithClock(session.sendMessage("write a long essay"));
@@ -80,6 +84,8 @@ describe("ClaudeSessionApi interrupt", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     // Drive a FULL interrupt to completion so the coalescing guard's `.finally`
@@ -107,6 +113,8 @@ describe("ClaudeSessionApi interrupt", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     // sendPrompt writes the bracketed paste, then its submitting Enter after a
@@ -132,6 +140,8 @@ describe("ClaudeSessionApi interrupt", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     await session.interrupt();
     expect(ptys[0]!.writes).toEqual([]);
@@ -152,6 +162,8 @@ describe("ClaudeSessionApi interrupt", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     await session.sendMessage("write a long essay");
     const interrupted = session.interrupt({ timeoutMs: 100 });
@@ -162,6 +174,8 @@ describe("ClaudeSessionApi interrupt", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     await session.sendMessage("write a long essay");
     const interrupted = session.interrupt();

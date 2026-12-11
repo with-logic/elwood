@@ -31,7 +31,9 @@ export type PasteConfirmation = {
 export type RecoveryComposer = {
   readonly prepareStaged: (payload: string) => () => boolean;
   readonly emptyFrame: EmptyComposerObserver;
-  /** Empty input while a turn runs, when `emptyFrame` cannot see it; read by association only. */
+  /** Current native geometry of a staged composer, including during work. */
+  readonly stagedFrame: () => boolean;
+  /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
 };
 
@@ -64,10 +66,8 @@ export type PasteGuard = {
   ) => PasteDispatch | undefined;
   readonly beforeCommand?: () => void;
   /**
-   * True when a human or automation-owned dialog is on screen. A dialog can
-   * appear during the paste-settle window; sending the submitting Enter then
-   * would confirm the dialog's highlighted option (e.g. approve a tool). The
-   * Enter is therefore held while this is true and retried once it clears.
+   * True when the current input target is unsafe, including a blocking dialog
+   * or an unrecognized composer. Recheck at the paste and Enter boundaries.
    */
   readonly blocked?: () => boolean;
 } & (

@@ -116,6 +116,7 @@ test("C-API-31 a resumed session leaves recovery active after a mismatched raw e
       source: "resume",
       transcript_path: file,
     });
+    await fixture.paint(codexTty(codexSmallComposer));
     const { beforeRecovery, probeRecovery } = await rawPredecessor(
       { session, file, ...fixture },
       true,

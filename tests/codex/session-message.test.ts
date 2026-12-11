@@ -51,6 +51,7 @@ describe("CodexSessionApi message submission", () => {
     expect(ptys[0]!.writes).toEqual([]);
     // Codex's SessionStart hook is the real pre-input readiness signal.
     await becomeReady(session.elwoodSessionId, cwd);
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
     await queued;
     // C-API-31/FIFO: `queued` resolves only after the paste and its
     // separate submitting Enter have both landed, in order.
@@ -116,6 +117,8 @@ describe("CodexSessionApi message submission", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startCodex({ cwd, persona: "You are a terse reviewer." });
+    ptys[0]!.emitData(codexTty(codexComposer));
+    await session.terminal.settled();
     const queued = session.sendMessage("hello");
     expect(ptys[0]!.writes).toEqual([]);
     await becomeReady(session.elwoodSessionId, cwd);

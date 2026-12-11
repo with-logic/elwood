@@ -40,12 +40,12 @@ describe("ClaudeSessionApi.login lifecycle (C-API-43)", () => {
     // Drive login to completion; only THEN may the queued message dispatch.
     await succeedAndRecover(cwd, session);
     await done;
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
     await message;
     expect(ptys[0]!.writes).toContain(pasted);
     // And it landed strictly AFTER login's writes.
     expect(ptys[0]!.writes.indexOf(pasted)).toBeGreaterThan(ptys[0]!.writes.indexOf("/login"));
-    // 20s budget is scheduling headroom for the full chain under CPU pressure (runs
-    // in well under a second in isolation), not a masked hang.
+    // Keep headroom for the full login chain under parallel CPU load.
   }, 20_000);
 
   test("C-API-43 a SECOND login queues behind the first and does not interleave", async () => {

@@ -4,7 +4,7 @@ import { runContained } from "../contained.ts";
 import { toError } from "../errors.ts";
 import { outsideStopInput } from "../stop-input.ts";
 import { ControlQueueState } from "./state.ts";
-import { notifySubmissionStart, submitControl } from "./submission.ts";
+import { notifySubmissionStart, submitControl, withInputTarget } from "./submission.ts";
 import {
   type ControlOperationKind,
   type ControlOperationTraits,
@@ -48,7 +48,6 @@ export class ControlQueue extends ControlQueueState {
   private readonly guidanceMayBypass: () => boolean;
   private readonly onCallerInputSubmitted: (() => void) | undefined;
   private readonly aroundOperation: AdmissionWrapper | undefined;
-  /** Adapters can supply native ownership for each ordinary message. */
   captureMessageWriteGuard?: () => MessageWriteGuard;
 
   constructor(
@@ -136,7 +135,7 @@ export class ControlQueue extends ControlQueueState {
     let dispatched: Promise<void>;
     try {
       const workSignal = this.armAbort();
-      const work = () => {
+      const submit = () => {
         if (!operation.attach) this.beginSubmission(operation, traits);
         return operation.run
           ? operation.run(workSignal)
@@ -151,6 +150,7 @@ export class ControlQueue extends ControlQueueState {
               operation.kind === "message" ? this.captureMessageWriteGuard?.() : undefined,
             );
       };
+      const work = () => withInputTarget(this.waitForInputTarget, traits, workSignal, submit);
       dispatched = around ? around(work, this.prepareSignal(workSignal), operation.origin) : work();
     } catch (error) {
       this.rollback(operation, priorReady, epoch, toError(error));

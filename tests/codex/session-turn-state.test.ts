@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, dispatchReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -15,12 +15,13 @@ describe("CodexSessionApi turn boundaries", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startCodex({ cwd });
-    await becomeReady(session.elwoodSessionId, cwd);
+    await dispatchReady(session.elwoodSessionId, cwd);
     await expect.poll(() => session.status).toBe("ready");
-    ptys[0]!.emitData("• Working (3s • esc to interrupt)\r\n› ");
+    ptys[0]!.emitData("\u001b[2J\u001b[H• Working (3s • esc to interrupt)\r\n› ");
     await expect.poll(() => session.status).toBe("running");
     ptys[0]!.emitData("\u001b[2J\u001b[H■ Conversation interrupted\r\n› ");
     await expect.poll(() => session.status).toBe("ready");
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
     await session.sendMessage("follow-up after interrupt");
     expect(ptys[0]!.writes.join("")).toContain("follow-up after interrupt");
   });

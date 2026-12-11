@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import type { ElwoodLoopEvent } from "../../src/index.ts";
 import { resumeClaude, startClaude } from "../../src/index.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
@@ -19,6 +20,7 @@ describe("ClaudeSessionApi recurring loops", () => {
 
     const sent = session.sendMessage("/loop 5m remains literal");
     await ready(session.elwoodSessionId, cwd, "claude-1");
+    ptys[0]!.emitData(emptyComposer("claude"));
     await sent;
     expect(ptys[0]!.writes.join("")).toContain("/loop 5m remains literal");
     expect(await session.listLoops()).toHaveLength(1);

@@ -4,7 +4,7 @@ import { liveCodexClearance } from "../../src/codex/screen/live-clearance.ts";
 import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
 import { startCodex } from "../../src/index.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { dispatchReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -23,7 +23,7 @@ test.each([
     if (event.kind === "startup_prompt") answered.push(event.label);
   });
   try {
-    await becomeReady(session.elwoodSessionId, cwd);
+    await dispatchReady(session.elwoodSessionId, cwd);
     expect(session.status).toBe("ready");
     vi.useFakeTimers();
     const pty = ptys[0]!;
@@ -66,7 +66,7 @@ test("C-CODEX-12 a clean native update answers once after its composer returns",
     if (event.kind === "startup_prompt") answered.push(event.label);
   });
   try {
-    await becomeReady(session.elwoodSessionId, cwd);
+    await dispatchReady(session.elwoodSessionId, cwd);
     vi.useFakeTimers();
     ptys[0]!.emitData(
       "\u001b[2J\u001b[HUpdate available! 0.155.1 -> 0.156.1\r\n1. Update now\r\n2. Skip",

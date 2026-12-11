@@ -2,7 +2,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodWarningEvent } from "../../src/core/types.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
-import { resetFakes, showComposer } from "./helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
+import { resetFakes } from "./helpers.ts";
 import { permissionHookReplay } from "./permission-hook-replay.ts";
 
 afterEach(() => {
@@ -150,7 +151,7 @@ test.each([
     expect(h.pty.writes).toEqual(before);
     off();
     await h.dispatch(h.stop);
-    showComposer(h.pty);
+    h.pty.emitData(emptyComposer("codex"));
     await vi.advanceTimersByTimeAsync(1000);
     await queued;
     expect(h.pty.writes.slice(before.length)).toEqual([
@@ -159,10 +160,7 @@ test.each([
     ]);
     if (write)
       expect(warnings).toContainEqual(
-        expect.objectContaining({
-          code: "hook_observer_failed",
-          phase: "lifecycle",
-        }),
+        expect.objectContaining({ code: "hook_observer_failed", phase: "lifecycle" }),
       );
   } finally {
     finishStop.resolve(undefined);

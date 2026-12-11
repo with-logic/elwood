@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { afterEach, describe, expect, test } from "vitest";
 import { withCodexConfigLock } from "../../src/codex/config/lock.ts";
 import { startCodex } from "../../src/index.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import {
   collectWarnings,
@@ -154,6 +155,8 @@ describe("CodexSessionApi setModel", () => {
     }
     await driveSetModel(configPath, switchedConfig);
     await expect(setting).resolves.toBeUndefined();
+    expect(ptys[0]!.writes.join("")).not.toContain("hello");
+    ptys[0]!.emitData(emptyComposer("codex"));
     await expect(message).resolves.toBeUndefined();
     expect(ptys[0]!.writes).toContain("\u001b[200~hello\u001b[201~");
   }, 30_000);

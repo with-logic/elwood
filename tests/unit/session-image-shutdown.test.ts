@@ -14,6 +14,7 @@ import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { attachedImage, png } from "../fixtures/owned-turn/attachments.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 
 const clipboard = vi.hoisted(() => ({ path: "" }));
 vi.mock("../../src/codex/images/clipboard.ts", async (original) => ({
@@ -52,6 +53,7 @@ const adapters = [
         memory_type: "Project",
         load_reason: "session_start",
       });
+      claude.ptys[0]!.emitData(emptyComposer("claude"));
       return session;
     },
     // Claude reads the image from the absolute path Elwood pastes into the composer.

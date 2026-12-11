@@ -105,6 +105,8 @@ for (const agent of ["claude", "codex"] as const) {
       else await codex.becomeReady(session.elwoodSessionId, cwd);
       await expect.poll(() => session.status).toBe("ready");
       vi.useFakeTimers();
+      paint(idle, false);
+      await vi.advanceTimersByTimeAsync(1);
       const sent = session.sendMessage(payload);
       await vi.advanceTimersByTimeAsync(200);
       await sent;

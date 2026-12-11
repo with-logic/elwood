@@ -115,8 +115,7 @@ test("C-API-28 after a render failure, Claude's readiness hook still marks readi
   expect(session.terminal.renderFailed).toBe(true);
   await instructionsLoaded();
   await vi.advanceTimersByTimeAsync(500);
-  // The queue releases, but its write stays withheld: the screen can no longer be
-  // vouched for (C-API-56).
-  expect(statuses).toEqual(["ready", "running"]);
+  // The hook marks readiness, and the failed render holds the write (C-API-56).
+  expect(statuses).toEqual(["ready"]);
   expect(writes).toEqual([]);
 });

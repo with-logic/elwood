@@ -6,13 +6,15 @@ import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
-import { codexSmallComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
+import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
 
-const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
-const draftFrame = codexTty(codexSmallComposer.replace("Ask Codex to do anything", "draft"));
+const working = codexTty(capturedFrame("codex-0.174.0/composer/working-70").trimEnd());
+const idle = capturedFrame("codex-0.174.0/composer/idle-70").trimEnd();
+const draft = idle.replace(/^›.*$/m, "› draft");
+const draftFrame = `${codexTty(draft)}\u001b[${draft.split("\n").findIndex((row) => row.startsWith("›")) + 1};8H`;
 const recording = new URL("../fixtures/codex-0.175.0/signals/rejected-turn.jsonl", import.meta.url);
 const rows = readFileSync(recording, "utf8")
   .trimEnd()
@@ -22,7 +24,6 @@ const rows = readFileSync(recording, "utf8")
     assert(isSurveyEntry(row));
     return row;
   });
-
 function detail(source: "hook" | "log", name: string) {
   const row = rows.find((row) => row.source === source && row.name === name);
   assert(isRecord(row?.detail), `Missing ${source} ${name} in rejected turn`);
@@ -34,13 +35,13 @@ const submit = detail("hook", "UserPromptSubmit");
 assert(isRecord(started) && typeof started["turn_id"] === "string");
 const turnId = started["turn_id"];
 assert(submit["turn_id"] === turnId);
-
 async function launch(headerSessionId = "codex-1") {
-  const harness = await start();
+  const harness = await start({ initialSize: { cols: 70, rows: 30 } });
   const { session } = harness;
   assert(session instanceof CodexSessionImpl);
   const file = join(session.cwd, "rollout.jsonl");
   writeFileSync(file, rolloutHeader(headerSessionId), { mode: 0o600 });
+  await harness.paint(codexTty(idle));
   await becomeReady(session.elwoodSessionId, session.cwd, { transcript_path: file });
   const appendStart = (payload = started) =>
     appendFileSync(file, `${JSON.stringify({ type: "event_msg", payload })}\n`);

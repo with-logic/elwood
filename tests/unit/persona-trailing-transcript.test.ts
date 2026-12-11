@@ -6,7 +6,7 @@ import type { ElwoodAgentSession } from "../../src/core/agent-session.ts";
 import { ClaudeSession, CodexSession } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
-import { claudeIdle, claudeWorking } from "../fixtures/owned-turn/composer.ts";
+import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 
 afterEach(() => {
@@ -60,6 +60,7 @@ test.each([
         )}\n`,
       );
     vi.useFakeTimers();
+    pty.emitData(emptyComposer(agent));
     await hook({ hook_event_name: "SessionStart", source: "startup" });
     if (agent === "claude")
       await hook({
@@ -75,15 +76,9 @@ test.each([
       if (status === "ready") sawReady = true;
     });
     await hook({ hook_event_name: "UserPromptSubmit", turn_id: "persona", prompt: "persona" });
-    pty.emitData(
-      agent === "claude"
-        ? claudeWorking
-        : "\u001b[2J\u001b[H• Working (1s • esc to interrupt)\r\n› ",
-    );
+    pty.emitData(workingComposer(agent));
     await vi.advanceTimersByTimeAsync(50);
-    pty.emitData(
-      agent === "claude" ? claudeIdle : "\u001b[2J\u001b[H■ Conversation interrupted\r\n› ",
-    );
+    pty.emitData(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(100);
     expect(sawReady).toBe(true);
     expect(pty.writes.some((write) => write.includes("caller"))).toBe(false);

@@ -6,7 +6,8 @@ import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, ptys } from "./helpers.ts";
 
 test("C-API-31 five seconds after the physical Enter, a warning for a lost prompt leaves the next message queued", async () => {
-  const { session, warnings, writes } = await start();
+  const { session, warnings, writes, paint } = await start();
+  await paint(codexTty(codexSmallComposer));
   await becomeReady(session.elwoodSessionId, session.cwd);
   const first = session.sendMessage("lost-draft");
   const next = session.sendMessage("next-message");
@@ -49,6 +50,7 @@ test("C-API-31 five seconds after the physical Enter, a warning for a lost promp
 
 test("C-API-31 a fresh working frame confirms Enter when rollout records are unavailable", async () => {
   const { session, warnings, paint } = await start();
+  await paint(codexTty(codexSmallComposer));
   await becomeReady(session.elwoodSessionId, session.cwd);
   const sent = session.sendPrompt("work");
   await vi.advanceTimersByTimeAsync(150);

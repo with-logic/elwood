@@ -2,14 +2,19 @@
 import { expect, test, vi } from "vitest";
 import { withClipboardLock } from "../../src/codex/images/clipboard-lock.ts";
 
-const state = { snapshots: 0, restores: 0, restore: Promise.resolve() };
+const state = {
+  snapshots: 0,
+  restores: 0,
+  restore: Promise.resolve(),
+  set: () => Promise.resolve(),
+};
 vi.mock("../../src/codex/images/clipboard.ts", () => ({
   clipboardImageSupported: () => true,
   snapshotClipboardText: () => {
     state.snapshots += 1;
     return Promise.resolve("prior");
   },
-  setClipboardImage: () => Promise.resolve(),
+  setClipboardImage: () => state.set(),
   restoreClipboardText: async () => {
     state.restores += 1;
     await state.restore;
@@ -57,19 +62,29 @@ test("C-API-46 active cancellation waits for clipboard restoration before settli
   state.restores = 0;
   const abort = new AbortController();
   let settled = false;
-  // A dialog appears once the attach owns the clipboard; a hold before that waits outside it.
-  const dialog = () => state.snapshots > 0;
-  const attach = attachCodexImages(terminal, ["/image.png"], abort.signal, dialog).catch(() => {
-    settled = true;
-  });
-  await tick();
+  const setting = Promise.withResolvers<void>();
+  const finishSetting = Promise.withResolvers<void>();
+  let dialog = false;
+  state.set = () => {
+    setting.resolve();
+    return finishSetting.promise;
+  };
+  const attach = attachCodexImages(terminal, ["/image.png"], abort.signal, () => dialog).catch(
+    () => {
+      settled = true;
+    },
+  );
+  await setting.promise;
+  dialog = true;
   abort.abort();
+  finishSetting.resolve();
   await vi.waitFor(() => expect(state.restores).toBe(1));
   try {
     expect(settled).toBe(false);
     expect(terminal.sendInput).not.toHaveBeenCalled(); // no Ctrl+V reached the dialog
   } finally {
     restore.resolve();
+    state.set = () => Promise.resolve();
     await attach;
   }
   expect(settled).toBe(true);

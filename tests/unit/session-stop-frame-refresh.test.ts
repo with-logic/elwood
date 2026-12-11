@@ -1,5 +1,5 @@
 /** Cached frame refreshes cannot establish work for newer physical input (C-TURN-04). */
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { claudeScreenFactTable, claudeTrustClearance } from "../../src/claude/screen-table.ts";
 import { codexScreenFactTable, codexTrustClearance } from "../../src/codex/screen-table.ts";
 import { AttentionWatcher } from "../../src/core/attention.ts";
@@ -13,7 +13,10 @@ import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { idleStartupAutomation } from "../fixtures/startup-automation.ts";
 
 for (const agent of ["claude", "codex"] as const) {
-  test(`C-TURN-04 ${agent} cached Working refresh cannot authorize a fresh idle completion`, async () => {
+  test.each([
+    false,
+    true,
+  ])(`C-TURN-04 ${agent} cached Working refresh cannot authorize a fresh idle completion (synchronized=%s)`, async (synchronized) => {
     const terminal = createHeadlessTerminal({ cols: 100, rows: 10 }, () => {});
     const engine = new SessionStatusEngine({
       onReady() {},
@@ -70,9 +73,15 @@ for (const agent of ["claude", "codex"] as const) {
     try {
       await paint(working);
       expect(active.status).toBe("running");
+      const submitted = vi.spyOn(observers.turn, "submitted");
+      if (synchronized) await terminal.writeOutput("\u001b[?2026h");
       session.stopCompletion.prepareRenderedReset();
       await terminal.sendInput("\r");
       session.stopCompletion.submitted();
+      if (synchronized) {
+        expect(submitted).toHaveBeenCalledWith(expect.any(Function), true);
+        return;
+      }
       // Trust/deadline refreshes reclassify the retained frame without receiving bytes.
       frames.refresh();
       await paint(idle);

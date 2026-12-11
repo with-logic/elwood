@@ -5,6 +5,7 @@ import { ClaudeSession, type ClaudeSessionOptions, CodexSession } from "../../..
 import * as claude from "../../claude/helpers.ts";
 import * as codex from "../../codex/helpers.ts";
 import type { FakePty } from "../../helpers/fake-pty.ts";
+import { emptyComposer } from "./composer.ts";
 
 export type Agent = "claude" | "codex";
 
@@ -52,15 +53,17 @@ export function nativeHooks(agent: Agent, session: ElwoodAgentSession, cwd: stri
     });
   return {
     hook,
-    ready: () =>
-      agent === "codex"
-        ? codex.becomeReady(session.elwoodSessionId, cwd)
+    ready: () => {
+      if (pty.pendingHandoffOutput !== undefined) pty.emitData(emptyComposer(agent));
+      return agent === "codex"
+        ? codex.becomeReady(session.elwoodSessionId, cwd, {}, pty)
         : hook({
             hook_event_name: "InstructionsLoaded",
             file_path: "/tmp/CLAUDE.md",
             memory_type: "Project",
             load_reason: "session_start",
-          }),
+          });
+    },
     submit: (turn_id: string, prompt: string) =>
       hook({ hook_event_name: "UserPromptSubmit", turn_id, prompt }),
     stop: (turn_id: string, last_assistant_message = "") =>

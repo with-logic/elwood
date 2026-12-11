@@ -6,7 +6,7 @@ import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { readNativeInputFrame } from "../fixtures/native-input-frame.ts";
-import { cursorFrame } from "../fixtures/owned-turn/composer.ts";
+import { cursorFrame, emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import {
   claudeComposer,
@@ -65,6 +65,8 @@ test.each([
     if (scrolled) {
       await viewTerminalHistory(session.terminal, pty);
     }
+    pty.emitData(emptyComposer(agent));
+    await session.terminal.settled();
     vi.useFakeTimers();
     let accepted = false;
     const replay = session.sendMessage(payload, cancellableSubmission(undefined, abort.signal));
@@ -151,6 +153,8 @@ test("C-API-56 captured Codex whitespace-only input cannot release awaited repla
     pty.emitData(cursorFrame(value.text, value.cursorX, value.cursorY, value.visible, value.title));
   };
   try {
+    pty.emitData(emptyComposer("codex"));
+    await session.terminal.settled();
     await codex.becomeReady(session.elwoodSessionId, cwd);
     vi.useFakeTimers();
     let accepted = false;

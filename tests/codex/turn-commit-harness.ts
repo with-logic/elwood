@@ -11,7 +11,7 @@ import { CodexTranscriptWatcher } from "../../src/codex/transcript/index.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { PtyExitLatch } from "../../src/pty/exit-latch.ts";
 import { launchArtifactPaths } from "../helpers/launch-artifacts.ts";
-import { becomeReady, ptys, readBridgeScript, rolloutHeader } from "./helpers.ts";
+import { dispatchReady, ptys, readBridgeScript, rolloutHeader } from "./helpers.ts";
 
 const started: CodexSessionApi[] = [];
 const shutdowns: Promise<unknown>[] = [];
@@ -46,7 +46,7 @@ export async function runningTurn(
   writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd, hooks });
   started.push(session);
-  await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
+  await dispatchReady(session.elwoodSessionId, cwd, { transcript_path: path });
   ptys[0]!.emitData("\u001b[2J\u001b[H• Working (3s • esc to interrupt)\r\n› ");
   await vi.waitFor(
     () => {

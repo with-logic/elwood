@@ -11,7 +11,7 @@ import {
   type StartCodexOptions,
   startCodex,
 } from "../../src/index.ts";
-import { codexTty, tty } from "../fixtures/trust-composer.ts";
+import { codexSmallComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { firstMessage, pasted, recordedHooks } from "../helpers/backstop-release-replay.ts";
 import { replayTurnHooks } from "../helpers/backstop-turn-replay.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -74,9 +74,8 @@ async function seedResumableSessionId(options: StartCodexOptions) {
   });
   vi.useFakeTimers();
   try {
-    const idle = capturedFrame("codex-0.164.0/boot/configured-composer").trimEnd();
     const modes = startupPasteModes("codex-0.175.0/signals/plain-turn");
-    await paintSettled(pty, first, modes + codexTty(idle));
+    await paintSettled(pty, first, modes + codexTty(codexSmallComposer));
     await vi.advanceTimersByTimeAsync(10_000);
     expect(first.status).toBe("ready");
     const seed = "Reply exactly: OK. Do not use tools.";

@@ -1,6 +1,7 @@
 /** Reentrant caller reservations precede due-loop draining (PRD §5.8/§5.9, C-API-48). */
 import { afterEach, expect, test, vi } from "vitest";
 import { CodexSession } from "../../src/index.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
@@ -32,7 +33,7 @@ test("C-API-48 a caller reserved inside a ready listener precedes a due loop", a
         pending = facade.send("caller").catch((error: unknown) => error);
       }
     });
-    ptys[0]!.emitData("\u001b[2J\u001b[H■ Conversation interrupted\r\n› ");
+    ptys[0]!.emitData(emptyComposer("codex"));
     await vi.advanceTimersByTimeAsync(1000);
     expect(pending).toBeDefined();
     expect(fired).not.toHaveBeenCalled();

@@ -124,7 +124,9 @@ test("C-ATTN-10 C-API-37 the next rendered turn ends the last turn's hold", asyn
     // human typed into the terminal does.
     pty.emitData(idleScreen);
     await advanceUntil(() => live.statusDecisions().at(-1)?.evidence === "rendered_turn_ended");
-    pty.emitData(offerScreen(workingText.replace("Probe Offer", "Probe Offer, again")));
+    pty.emitData(
+      offerScreen(workingText.replace("Probe Offer", "Repeat Call"), "\u001b[38;3H\u001b[?25h"),
+    );
     await advanceUntil(() => live.status === "running");
     const sending = live.sendGuidance(guidance);
     await vi.advanceTimersByTimeAsync(turnEndSettleMs - 1);
@@ -142,7 +144,9 @@ test("C-ATTN-10 C-API-37 work that resumes as a dialog clears ends the last turn
     await advanceUntil(() => live.status === "ready");
     pty.emitData(permissionScreen);
     await advanceUntil(() => live.status === "blocked");
-    pty.emitData(offerScreen(workingText.replace("Probe Offer", "Probe Offer, again")));
+    pty.emitData(
+      offerScreen(workingText.replace("Probe Offer", "Repeat Call"), "\u001b[38;3H\u001b[?25h"),
+    );
     await advanceUntil(() => decisions(live).includes("blocking_prompt_cleared:running"));
     const sending = live.sendGuidance(guidance);
     await vi.advanceTimersByTimeAsync(turnEndSettleMs - 1);

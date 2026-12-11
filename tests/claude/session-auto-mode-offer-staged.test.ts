@@ -13,11 +13,17 @@ import type { FakePty } from "../helpers/fake-pty.ts";
 
 afterEach(resetAdapters);
 
-const closed = nativeFrameOutput(
-  readNativeInputFrame(
-    new URL("../fixtures/claude-2.1.332/offer-closed-staged.json", import.meta.url),
-  ),
+const closedFrame = readNativeInputFrame(
+  new URL("../fixtures/claude-2.1.332/offer-closed-staged.json", import.meta.url),
 );
+const closed = nativeFrameOutput(closedFrame);
+const empty = nativeFrameOutput({
+  ...closedFrame,
+  cursorX: 2,
+  text: closedFrame.text
+    .replace(/❯[^\n]+/, "❯ ")
+    .replace("paste again to expand", "⏵⏵ auto mode on"),
+});
 const prompt = "Check: line one.\nLine two.\nLine three.\nReply with exactly OK.";
 const paste = `\u001b[200~${prompt}\u001b[201~`;
 const esc = "\u001b";
@@ -36,6 +42,8 @@ async function withOfferOn(trigger: string, dialog = offerOnScreen) {
   });
   const live = await facade.start();
   const pty: FakePty = helper.ptys[0]!;
+  pty.emitData(empty);
+  await live.terminal.settled();
   await nativeHooks("claude", live, cwd, pty).ready();
   const write = pty.write.bind(pty);
   const firstWriteAtMs = new Map<string, number>();

@@ -20,7 +20,7 @@ export type AttachTerminal = Required<Pick<InputTerminal, "settled" | "renderFai
     snapshot(): { readonly text: string };
   };
 
-/** True while a blocking human-decision dialog is on screen (C-API-37 safety). */
+/** True when the current input target cannot safely receive an image (C-API-37/76). */
 export type BlockedGuard = () => boolean;
 
 /**
@@ -36,14 +36,27 @@ export async function sendObservedImage(
   signal: AbortSignal,
 ): Promise<number> {
   for (;;) {
-    const sameResize = resizeWriteGuard(terminal);
-    await waitUntilAttachSafe(terminal, blocked, signal);
-    const before = imageChipCount(terminal.snapshot().text);
-    if (!sameResize()) continue;
-    stageComposer(terminal);
-    await terminal.sendInput(data);
-    return before;
+    const before = await trySendObservedImage(terminal, data, blocked, signal);
+    if (before !== undefined) return before;
+    await delay(unsafeWriteRetryMs);
   }
+}
+
+/** Attempt one physical image write so a blocked Codex send can release its clipboard lease. */
+export async function trySendObservedImage(
+  terminal: AttachTerminal,
+  data: string,
+  blocked: BlockedGuard | undefined,
+  signal: AbortSignal,
+): Promise<number | undefined> {
+  const sameResize = resizeWriteGuard(terminal);
+  if (await attachUnsafe(terminal, blocked, signal)) return undefined;
+  const before = imageChipCount(terminal.snapshot().text);
+  if (!sameResize() || blocked?.()) return undefined;
+  assertAttachNotAbortedOrRenderFailed(terminal, signal);
+  stageComposer(terminal);
+  await terminal.sendInput(data);
+  return before;
 }
 
 /**
