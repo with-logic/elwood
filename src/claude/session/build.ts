@@ -160,6 +160,7 @@ export async function buildClaudeSession(
     requestedSize,
     loopDefinitions,
     dialogs,
+    observers.readFacts,
   );
   const active = bindTurnSubmission(session, observers);
   dialogs.discovery.bind(terminal, active.closing.signal);

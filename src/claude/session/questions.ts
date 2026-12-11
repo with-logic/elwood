@@ -1,27 +1,34 @@
 /** Correlated Claude hook decisions and verified-idle question recovery (PRD §5.10). */
 import { runContained } from "../../core/contained.ts";
-import { readScreenFacts } from "../../core/screen-facts.ts";
+import type { FrameFactReader } from "../../core/screen-facts.ts";
 import type { ClaudeEventMap } from "../../core/types.ts";
 import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import { onCallerInput } from "../../runtime/session/session-input.ts";
+import { liveClaudeIdleComposer } from "../composer/idle.ts";
 import type { ClaudeHookEvent, ClaudeHookResult } from "../hooks/index.ts";
 import { ClaudeQuestionHookGate } from "../questions/hook-decisions.ts";
 import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
 import { ClaudeQuestionAdapter } from "../questions/index.ts";
-
-import { claudeScreenFactTable } from "../screen-table.ts";
 
 export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   // ClaudeSessionImpl configures synchronously before the bridge can obtain the instance.
   private questionHookGate!: ClaudeQuestionHookGate;
   private questionRecovery?: ClaudeQuestionIdleRecovery;
 
-  protected configureClaudeQuestions(emitter: TypedEmitter<ClaudeEventMap>): void {
+  protected configureClaudeQuestions(
+    emitter: TypedEmitter<ClaudeEventMap>,
+    readFacts: FrameFactReader,
+  ): void {
+    const composer = liveClaudeIdleComposer(() => this.terminal, readFacts);
     const recovery = new ClaudeQuestionIdleRecovery(
       this.terminal,
-      (text) => this.questionComposerIdle(text),
+      (text) => {
+        if (this.closing.signal.aborted || !composer(text)) return false;
+        const { facts } = readFacts({ text, title: this.terminal.title });
+        return !(facts.working_visible || facts.blocking_prompt_visible);
+      },
       (stillIdle) => this.expireIdleQuestions(stillIdle),
       () => this.releaseExpiredQuestion(),
     );
@@ -48,11 +55,6 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       return this.questionHookGate;
     });
   }
-  private questionComposerIdle(text: string): boolean {
-    if (this.closing.signal.aborted || !this.composerIsEmpty(text)) return false;
-    const { facts } = readScreenFacts(claudeScreenFactTable, { text, title: this.terminal.title });
-    return !(facts.working_visible || facts.blocking_prompt_visible);
-  }
   private expireIdleQuestions(stillIdle: () => boolean): boolean {
     let expired = false;
     runContained(() =>
@@ -66,12 +68,13 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   private releaseExpiredQuestion(): void {
     // A closed answer may still be unwinding. Its write reservation continues to gate
     // physical input independently of the native turn's readiness.
-    if (
-      this.status === "running" &&
-      !this.inputBlocking &&
-      !this.automationInputBlocking &&
-      !this.questionHookGate.blocksInput()
-    )
+    const turnIsRunning = this.status === "running";
+    const holdsCleared = !(
+      this.inputBlocking ||
+      this.automationInputBlocking ||
+      this.questionHookGate.blocksInput()
+    );
+    if (turnIsRunning && holdsCleared)
       runContained(() =>
         this.submitEvidence("rendered_turn_ended", false, "Idle composer after question expiry"),
       );

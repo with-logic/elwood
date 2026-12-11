@@ -7,21 +7,22 @@ export class NativeRenderEvidence {
   private readonly listeners = new Set<InvalidationListener>();
   private nextWriteFromPty = false;
   private valid = true;
-  private hostGeneration = 0;
-  private invalidatedAt = -1;
-  private printedAt: number | undefined;
+  private evidenceGeneration = 0;
+  private invalidatedArrivalSequence = -1;
+  private printedArrivalSequence: number | undefined;
   private needsViewportErase = false;
   private pendingHostWrites = 0;
-  private readonly arrival: () => number;
+  private readonly arrivalSequence: () => number;
 
-  constructor(arrival: () => number) {
-    this.arrival = arrival;
+  constructor(arrivalSequence: () => number) {
+    this.arrivalSequence = arrivalSequence;
   }
 
   /** Generation of a rendered, native viewport with printable PTY data received after the fence. */
-  paintGenerationAfter(arrival: number): number | undefined {
-    return this.printedAt !== undefined && this.printedAt > arrival
-      ? this.hostGeneration
+  paintGenerationAfter(arrivalSequence: number): number | undefined {
+    return this.printedArrivalSequence !== undefined &&
+      this.printedArrivalSequence > arrivalSequence
+      ? this.evidenceGeneration
       : undefined;
   }
 
@@ -33,8 +34,10 @@ export class NativeRenderEvidence {
   }
 
   paintedAtCurrentSize(printArrival: number | undefined): void {
-    if (!this.needsViewportErase && printArrival !== undefined && printArrival > this.invalidatedAt)
-      this.printedAt = printArrival;
+    const hasFreshPrintablePaint =
+      printArrival !== undefined && printArrival > this.invalidatedArrivalSequence;
+    if (!this.needsViewportErase && hasFreshPrintablePaint)
+      this.printedArrivalSequence = printArrival;
     if (this.frame === "reflowed") this.frame = "native";
   }
 
@@ -51,9 +54,9 @@ export class NativeRenderEvidence {
   }
 
   private fencePaint(): void {
-    this.hostGeneration++;
-    this.invalidatedAt = this.arrival();
-    this.printedAt = undefined;
+    this.evidenceGeneration++;
+    this.invalidatedArrivalSequence = this.arrivalSequence();
+    this.printedArrivalSequence = undefined;
   }
 
   invalidate(reason?: "resize"): void {

@@ -11,7 +11,7 @@ import {
 import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
 import { AttentionWatcher } from "../../src/core/attention.ts";
 import { observeRenderedFrame, readRenderedFrame } from "../../src/core/rendered-observers.ts";
-import type { RenderedFrame } from "../../src/core/screen-facts.ts";
+import { createFrameFactReader, type RenderedFrame } from "../../src/core/screen-facts.ts";
 import { type NativeBoundary, onNativeBoundary } from "../../src/core/simple/native-boundary.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import type { ElwoodSessionStatus } from "../../src/core/types.ts";
@@ -157,4 +157,17 @@ test("C-ATTN-03 adapters own the fallback suppressed by pending trust", () => {
   expect(readRenderedFrame(observers, screen("partial"), "workspace_trust").matched).toEqual([
     { id: "claude-workspace_trust-prompt", fact: "blocking_prompt_visible", region: "screen" },
   ]);
+});
+
+test("C-QUESTION-03 status and recovery share a reading until its text, title or suppressed rule changes", () => {
+  const { observers } = harness(false);
+  const readFacts = createFrameFactReader(observers.table);
+  const idle = screen(claudeIdle);
+  const shared = { ...observers, readFacts };
+  expect(readRenderedFrame(shared, idle)).toBe(readFacts({ ...idle }));
+  const working = { ...idle, title: "◑ Claude" };
+  const workingReading = readFacts(working);
+  expect(workingReading.facts.working_visible).toBe(true);
+  expect(readFacts(working, "claude-working-title").facts.working_visible).toBe(false);
+  expect(readFacts(screen(claudePermission)).facts.blocking_prompt_visible).toBe(true);
 });

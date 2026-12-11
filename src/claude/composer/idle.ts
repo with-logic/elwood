@@ -10,17 +10,22 @@
  * Attention clearance also accepts it holding staged input that awaits its Enter (C-ATTN-09).
  */
 
+import type { FrameFactReader } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeTrustClearance, liveClaudeClearance } from "../screen-table.ts";
 import { claudeLastComposerClearance } from "./last.ts";
 import { claudeStagedComposerClearance } from "./staged-input.ts";
 
-export function liveClaudeIdleComposer(readTerminal: () => ElwoodTerminal): TrustClearance {
+export function liveClaudeIdleComposer(
+  readTerminal: () => ElwoodTerminal,
+  readFacts?: FrameFactReader,
+): TrustClearance {
   // One check of the live render and cursor, then either text path.
   return liveClaudeClearance(
     readTerminal,
     (text) => claudeTrustClearance(text) || claudeLastComposerClearance(text),
+    readFacts,
   );
 }
 

@@ -24,8 +24,7 @@ export type QuestionObserverFailedWarning = {
   readonly raw: `question_observer_failed phase=${QuestionObserverFailurePhase}`;
 };
 
-/** Allow late tool results 30 seconds on a continuously idle composer. This recovery policy
- * bounds how long a missing result can hold queued input after a dismissal (PRD §5.10). */
+/** Grace period for a missing native question ending while its verified composer stays idle (§5.10). */
 export const questionIdleLimitSeconds = 30;
 
 /** The verified idle composer outlasted the bound for a missing Claude question result. */

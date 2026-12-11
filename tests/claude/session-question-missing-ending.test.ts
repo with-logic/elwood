@@ -1,5 +1,6 @@
 /** Recover a Claude AskUserQuestion with no ending only after verified native idle (PRD §5.10). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { delivery, heldMessage, recoverySession } from "./question-recovery-fixture.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
@@ -32,7 +33,7 @@ test("C-QUESTION-03 a missing ending warns once after 30 seconds of verified idl
     raw: "question_end_unconfirmed",
     message:
       "Claude returned to its idle composer for 30 seconds without confirming the question's end. Elwood released the question.",
-  };
+  } satisfies ElwoodWarningEvent;
   expect(h.warnings).toStrictEqual([warning]);
   expect(h.activities).toStrictEqual([
     {
@@ -43,7 +44,7 @@ test("C-QUESTION-03 a missing ending warns once after 30 seconds of verified idl
       label: warning.code,
       text: warning.message,
       raw: warning,
-    },
+    } satisfies ElwoodActivityEvent,
   ]);
   expect(h.pty.writes).toEqual(delivery);
   await sent;
@@ -136,7 +137,10 @@ test.each([
     [{ questionId: question.id, optionIds: [option.id] }],
     { timeoutMs: 60_000 },
   );
-  void answer.catch(() => undefined);
+  const rejected = expect(answer).rejects.toMatchObject({
+    code: "question_answer_failed",
+    details: { category: "adapter", state: "submitted" },
+  });
   await vi.advanceTimersByTimeAsync(1_500);
   expect(h.pty.writes).toEqual(["\r"]);
   const answerWrites = [...h.pty.writes];
@@ -153,6 +157,7 @@ test.each([
   expect(h.session.status).toBe("running");
   const beforeExpiry = h.session.statusDecisions().length;
   await vi.advanceTimersByTimeAsync(30_100);
+  await rejected;
   expect(reasons).toEqual(["unavailable"]);
   expect(h.warnings.map(({ code }) => code)).toEqual(["question_end_unconfirmed"]);
   if (repaint) {

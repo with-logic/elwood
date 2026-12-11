@@ -10,6 +10,8 @@ import { bindClaudeQuestionAnswers } from "./bind-answers.ts";
 import type { Candidate } from "./candidate.ts";
 import { waitForClaudeQuestionInput } from "./input-grace.ts";
 
+/** Wait for input readiness, recheck request and candidate identity, and take ownership
+ * of the expected answers on the first guarded terminal write (PRD §5.10). */
 export async function answerCandidate(
   candidates: ReadonlyMap<string, Candidate>,
   registry: QuestionRegistry,

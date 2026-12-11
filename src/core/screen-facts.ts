@@ -107,3 +107,24 @@ export function readScreenFacts(
   }
   return { facts, matched };
 }
+
+export type FrameFactReader = (frame: RenderedFrame, suppressedRule?: string) => ScreenFactReading;
+
+/** Share the latest native classification between a session's question and status observers. */
+export function createFrameFactReader(table: ScreenFactTable): FrameFactReader {
+  let last:
+    | { frame: RenderedFrame; suppressedRule: string | undefined; reading: ScreenFactReading }
+    | undefined;
+  return (frame, suppressedRule) => {
+    if (
+      last &&
+      last.frame.text === frame.text &&
+      last.frame.title === frame.title &&
+      last.suppressedRule === suppressedRule
+    )
+      return last.reading;
+    const reading = readScreenFacts(table, frame, suppressedRule);
+    last = { frame, suppressedRule, reading };
+    return reading;
+  };
+}

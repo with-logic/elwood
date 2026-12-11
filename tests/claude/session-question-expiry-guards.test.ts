@@ -51,7 +51,7 @@ test("C-QUESTION-03 a working frame received just before expiry holds input even
 test("C-QUESTION-03 a competing blocking prompt at expiry keeps the queued message and its status", async () => {
   const h = await recoverySession();
   await h.hook("PermissionRequest");
-  h.queue();
+  const sent = h.queue();
   h.startClock();
   await h.paint();
   const session = h.session as ClaudeSessionImpl;
@@ -70,6 +70,10 @@ test("C-QUESTION-03 a competing blocking prompt at expiry keeps the queued messa
   ).toEqual(["blocking_prompt_shown"]);
   expect(session.status).toBe("blocked");
   expect(h.pty.writes).toEqual([]);
+  session.submitEvidence("blocking_prompt_cleared");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.pty.writes).toEqual(delivery);
+  await sent;
 });
 
 test("C-QUESTION-03 a deadline whose candidate already closed cannot declare a turn end", async () => {

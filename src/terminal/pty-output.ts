@@ -17,6 +17,8 @@ export const renderBatchDelayMs = 4;
 // leaves room for whole surrogate pairs while keeping every piece below 64 KiB.
 const pieceCodeUnits = renderBatchBytes / 4;
 
+type PtyReceipt = { readonly resizeGeneration: number; readonly arrivalSequence: number };
+
 type WriteBatch = (
   data: string,
   paintedResizeGeneration: number | undefined,
@@ -57,7 +59,7 @@ export class PtyOutput {
     return this.hasPainted;
   }
 
-  push(data: string, resizeGeneration = 0, arrival = 0): void {
+  push(data: string, receipt: PtyReceipt = { resizeGeneration: 0, arrivalSequence: 0 }): void {
     if (this.disposed) return;
     for (let start = 0; start < data.length; ) {
       this.unstagedUnits = data.length - start;
@@ -70,7 +72,7 @@ export class PtyOutput {
       // xterm can render a flush synchronously, and its observers can dispose the terminal.
       if (this.disposed) return;
       this.chunks.push(chunk);
-      this.observePaint(chunk, resizeGeneration, arrival);
+      this.observePaint(chunk, receipt);
       this.unstagedUnits = data.length - end;
       this.bufferedBytes += bytes;
       this.pendingBytes += bytes;
@@ -91,11 +93,11 @@ export class PtyOutput {
     }
   }
 
-  private observePaint(chunk: string, resizeGeneration: number, arrival: number): void {
+  private observePaint(chunk: string, { resizeGeneration, arrivalSequence }: PtyReceipt): void {
     const painted = this.paint.observe(chunk);
     if (painted) {
       this.hasPainted = true;
-      this.printArrival = arrival;
+      this.printArrival = arrivalSequence;
     }
     if (painted || resizeGeneration === 0) this.paintedResizeGeneration = resizeGeneration;
   }

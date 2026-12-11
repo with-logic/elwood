@@ -1,14 +1,12 @@
 /** Recover a missing Claude question ending after continuous verified idle (PRD §5.10). */
 import { questionIdleLimitSeconds } from "../../core/warnings/questions.ts";
-import { settledLiveSnapshot } from "../../terminal/cursor.ts";
+import { captureNativePaintGeneration, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import { type RenderCursor, renderCursorOf } from "../../terminal/render-cursor.ts";
 
 export class ClaudeQuestionIdleRecovery {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private generation: number | undefined;
-  private readonly cursor: RenderCursor;
-  private ignorePaintThrough: number;
+  private paintGeneration: () => number | undefined;
   private readonly terminal: ElwoodTerminal;
   private readonly idle: (text: string) => boolean;
   private readonly expire: (stillIdle: () => boolean) => boolean;
@@ -22,9 +20,7 @@ export class ClaudeQuestionIdleRecovery {
     release: () => void,
   ) {
     this.terminal = terminal;
-    // ClaudeSession constructs this against the tracked PTY terminal, before it can close.
-    this.cursor = renderCursorOf(terminal.xterm)!;
-    this.ignorePaintThrough = this.cursor.arrival;
+    this.paintGeneration = captureNativePaintGeneration(terminal);
     this.idle = idle;
     this.expire = expire;
     this.release = release;
@@ -32,7 +28,7 @@ export class ClaudeQuestionIdleRecovery {
 
   /** A caller write, new hook or shutdown invalidates both the timer and the frame it trusted. */
   readonly invalidate = (): void => {
-    this.ignorePaintThrough = this.cursor.arrival;
+    this.paintGeneration = captureNativePaintGeneration(this.terminal);
     this.cancel();
   };
   private cancel(): void {
@@ -44,7 +40,7 @@ export class ClaudeQuestionIdleRecovery {
     return this.releasing !== undefined;
   }
   private idleGeneration(): number | undefined {
-    const generation = this.cursor.nativeEvidence.paintGenerationAfter(this.ignorePaintThrough);
+    const generation = this.paintGeneration();
     if (generation === undefined) return undefined;
     const frame = settledLiveSnapshot(this.terminal);
     return frame && this.idle(frame.text) ? generation : undefined;

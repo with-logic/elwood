@@ -9,6 +9,7 @@ import type { ElwoodActivityEvent, ElwoodAgentKind } from "./activity/index.ts";
 import { type AttentionWatcher, activityFromAttention } from "./attention.ts";
 import { runEach } from "./contained.ts";
 import {
+  type FrameFactReader,
   type RenderedFrame,
   readScreenFacts,
   type ScreenFactReading,
@@ -36,6 +37,7 @@ export type RenderedObservers<A extends ElwoodAgentKind = ElwoodAgentKind> = {
   readonly attention: AttentionWatcher;
   /** The superset fact table (includes blocking/attention rules). */
   readonly table: ScreenFactTable;
+  readonly readFacts?: FrameFactReader;
   readonly agent: A;
   readonly elwoodSessionId: string;
   readonly emitActivity: (event: ElwoodActivityEvent) => void;
@@ -64,13 +66,13 @@ export function readRenderedFrame<A extends ElwoodAgentKind>(
   // Classify the frame once; turn and attention watchers share the reading, and the
   // reading is returned so the caller can drive resume-readiness off the same facts.
   // Pending automation owns partial trust repaints, but current human gates still win.
-  const reading = readScreenFacts(
-    observers.table,
-    frame,
+  const suppressedRule =
     automationInputBlocking || trustBlock !== undefined
       ? observers.table.automationOwnedFallback
-      : undefined,
-  );
+      : undefined;
+  const reading =
+    observers.readFacts?.(frame, suppressedRule) ??
+    readScreenFacts(observers.table, frame, suppressedRule);
   if (trustBlock === undefined || reading.facts.blocking_prompt_visible) return reading;
   // This synthetic rule still holds input, but cannot identify what the CLI drew.
   return {
