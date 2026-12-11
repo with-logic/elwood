@@ -116,7 +116,7 @@ test("C-API-77 a paste the release does not own, or one in a closed session, is 
   const outside = watched(inner, false);
   await outside.send();
   expect([inner.observePaste.mock.calls, inner.beforeEnter.mock.calls]).toEqual([
-    [["hello", undefined]],
+    [["hello", undefined, false]],
     [[]],
   ]);
   const closed = watched();

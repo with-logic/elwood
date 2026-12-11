@@ -2,6 +2,7 @@
  * Read Codex turn identity and compare native submit hooks with the pasted prompt
  * (PRD §5.3, §5.8, C-API-77).
  */
+import { digestPrompt } from "../core/input/prompt-digest.ts";
 import {
   createAcceptanceSignal,
   registerAcceptanceSignal,
@@ -27,9 +28,10 @@ function turnId(event: TurnBoundaryHook): string | undefined {
 const codexAcceptanceSignal = createAcceptanceSignal(normalizeCodexPastedPayload);
 
 export const codexTurnIdentity: NativeTurnReader = {
-  prepareAcceptance: (payload) => {
+  prepareAcceptance: (payload, prepared) => {
     // Payload is already sanitized by the physical paste writer: normalize once per owner.
     const submitted = codexAcceptanceSignal.pastedText(payload);
+    if (prepared) prepared.normalizedPromptDigest = digestPrompt(submitted);
     return (event) =>
       codexAcceptanceSignal.submittedText(event) === submitted ? turnId(event) : undefined;
   },

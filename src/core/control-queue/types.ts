@@ -4,6 +4,7 @@
  * to keep each file focused (PRD §5.3, C-API-19/37/44).
  */
 
+import type { BeforePasteEnter } from "../input/paste-guard.ts";
 import type { ControlOperationKind, ControlSubmitMode } from "./traits.ts";
 
 // Writes an op to the terminal; resolves only once the submission (incl. any delayed
@@ -14,7 +15,7 @@ export type ControlSubmitter = (
   mode: ControlSubmitMode,
   signal: AbortSignal,
   onSubmitted?: () => void,
-  beforeEnter?: (payload: string) => void,
+  beforeEnter?: BeforePasteEnter,
 ) => Promise<void>;
 
 /** An abortable task run while its queue op holds the queue; aborts on close. */
@@ -36,7 +37,7 @@ export type ControlSendOptions = {
   /** Retain the active queue slot through close; either write outcome rejects with stoppedError. */
   readonly settleAfterWrite?: true;
   readonly origin?: ControlSubmissionOrigin;
-  readonly beforeEnter?: (payload: string) => void;
+  readonly beforeEnter?: BeforePasteEnter;
 };
 
 type QueuedOperationBase = {
@@ -47,7 +48,7 @@ type QueuedOperationBase = {
   // FROZEN at enqueue: guidance queued before first readiness stays message-like (C-API-37).
   readonly mayBypassReadiness: boolean;
   readonly origin: ControlSubmissionOrigin;
-  readonly beforeEnter?: (payload: string) => void;
+  readonly beforeEnter?: BeforePasteEnter;
   readonly resolve: () => void;
   readonly reject: (error: Error) => void;
 };

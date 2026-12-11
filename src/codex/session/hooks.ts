@@ -103,14 +103,14 @@ async function observeAndRequest(
   observation.run("transcript", () => session?.observeTranscript(event));
   if (event.hook_event_name === "SessionStart") {
     session?.captureSessionStartMetadata(event);
-    // Codex's authoritative pre-input readiness signal: release the first queued
-    // message here, not on the boot-time composer placeholder (C-API-28).
-    // The actual ready transition can be deferred by a startup hold; its own
-    // boundary retains C-API-42's synchronous fallback and catches rejections.
+    // SessionStart releases the first queued message after any startup hold (C-API-28).
+    // The readiness boundary retains C-API-42's synchronous fallback and catches rejections.
     session?.markInitialReadyFromHook(observation);
   }
-  if (session && event.hook_event_name === "UserPromptSubmit")
+  if (session && event.hook_event_name === "UserPromptSubmit") {
     recordNativeTurn(session, event.turn_id);
+    session.observePromptSubmit(event);
+  }
   const prompt =
     event.hook_event_name === "UserPromptSubmit"
       ? session?.promptSubmissions?.observeNativeSubmit({

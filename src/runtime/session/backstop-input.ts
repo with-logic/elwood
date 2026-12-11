@@ -7,7 +7,7 @@
  */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
-import type { PasteDispatch, PasteGuard } from "../../core/input/paste-guard.ts";
+import type { PasteConfirmation, PasteDispatch, PasteGuard } from "../../core/input/paste-guard.ts";
 import {
   acceptanceSignalForSession,
   isNativePromptSubmit,
@@ -28,6 +28,7 @@ import type { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 export type BackstopInputSession = {
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
+  readonly inputConfirmation?: PasteConfirmation;
 };
 
 /** The session's hook stream, which is all the watch reads of its events. */
@@ -123,23 +124,37 @@ function createConfirmationTracker(
 }
 
 /**
- * Wrap a session's paste guard. The release's ownership is read as each paste is written, and
- * the watch starts at that paste's first Enter, never a recovery retry's, so a hook from before
- * it confirms nothing.
+ * At each paste, select the backstop's delivery check if it owns the frame, or the
+ * adapter's ordinary check otherwise. Both track the first physical Enter.
  */
-export function watchBackstopInput(
+export function watchSessionPastes(
   guard: PasteGuard,
   session: BackstopInputSession,
   hooks: BackstopInputHooks,
   options: BackstopInputOptions,
 ): PasteGuard {
   const watch = createConfirmationTracker(session, hooks, options);
+  const capture = guard.captureRecovery;
   return {
     ...guard,
-    observePaste: (payload, empty) => {
-      const observe = guard.observePaste?.(payload, empty);
-      if (!options.releaseOwnsFrame()) return observe;
-      const digest = acceptanceSignalForSession(session).pastedDigest(payload);
+    ...(capture && {
+      captureRecovery: (guidance) => {
+        const recoveryCheck = capture(guidance);
+        return session.inputConfirmation?.captureRecovery(recoveryCheck, guidance) ?? recoveryCheck;
+      },
+    }),
+    observePaste: (payload, empty, purpose, prepared) => {
+      const guidance = purpose === true;
+      const observe = guard.observePaste?.(payload, empty, guidance);
+      if (!options.releaseOwnsFrame())
+        return (
+          session.inputConfirmation?.observePaste(
+            observe ?? forwardWrite,
+            payload,
+            guidance,
+            prepared,
+          ) ?? observe
+        );
       const nativeSubmissionCountAtPaste = options.submissionOrder.nativeSubmissionCount;
       const dropped = backstopInputDroppedForTests();
       const forward = observe ?? forwardWrite;
@@ -149,7 +164,12 @@ export function watchBackstopInput(
         if (data !== "\r" || !firstEnter || session.closing.signal.aborted)
           return forward(data, write);
         firstEnter = false;
-        return forward(data, () => watch(digest, nativeSubmissionCountAtPaste, write));
+        return forward(data, () => {
+          const digest =
+            prepared?.normalizedPromptDigest ??
+            acceptanceSignalForSession(session).pastedDigest(payload);
+          return watch(digest, nativeSubmissionCountAtPaste, write);
+        });
       };
     },
   };

@@ -1,5 +1,7 @@
 /** Capture private per-call input evidence before async preparation (PRD §5.8). */
-export type SubmissionAttempt = { readonly beforeEnter: (payload: string) => void };
+import type { BeforePasteEnter } from "../input/paste-guard.ts";
+
+export type SubmissionAttempt = { readonly beforeEnter: BeforePasteEnter };
 const submissions = new WeakMap<object, SubmissionAttempt>();
 const nativeTurns = new WeakMap<object, string>();
 

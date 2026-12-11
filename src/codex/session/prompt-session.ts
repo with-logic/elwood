@@ -1,0 +1,35 @@
+/** Bind prompt confirmation to Codex hooks and fresh rendered edges (PRD §5.3, §5.7). */
+import type { ElwoodWarningEvent } from "../../core/types.ts";
+import { AgentSessionBase } from "../../runtime/session/base.ts";
+import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
+import type { CodexHookEventFor } from "../hooks/index.ts";
+import { CodexInputConfirmation } from "./input-confirmation.ts";
+
+export abstract class CodexPromptSession extends AgentSessionBase {
+  abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
+  readonly inputConfirmation = new CodexInputConfirmation(this);
+
+  abstract acceptsRolloutSession(nativeSessionId: string): boolean;
+
+  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
+    if (this.acceptsRolloutSession(event.session_id))
+      this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
+  }
+
+  override submitEvidence(
+    kind: StatusEvidenceKind,
+    workingVisible = false,
+    cause?: string,
+  ): StatusDecision {
+    const confirmation = this.inputConfirmation;
+    if (kind === "rendered_turn_started") confirmation.observeWorking();
+    const cleared = kind === "blocking_prompt_cleared" && this.status === "blocked";
+    // Startup can clear a gate onto a boot spinner before the first prompt is writable.
+    if (cleared && workingVisible && this.everReady) confirmation.observeWorking();
+    const renderedEnd = kind === "rendered_turn_ended";
+    const ended = renderedEnd || kind === "hook_turn_ended";
+    if ((ended && this.status !== "blocked") || (cleared && !workingVisible))
+      confirmation.turnEnded();
+    return super.submitEvidence(kind, workingVisible, cause);
+  }
+}
