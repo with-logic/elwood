@@ -34,7 +34,12 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
   teardown_completed: "torn_down",
 };
 
-/** Only startup evidence can take a session live for the first time. */
+/**
+ * Turn and blocking evidence is only meaningful once the session is live: it
+ * describes activity within an interactive session and must not fire from
+ * `starting`. Readiness bootstrap (`startup_usable`, `initial_ready`) is
+ * excluded — those are the transitions that establish liveness.
+ */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
   "rollout_turn_started",
   "hook_turn_ended",
@@ -59,13 +64,7 @@ export type StatusEvidenceContext = {
 export function decideStatus(
   from: ElwoodSessionStatus,
   evidence: StatusEvidenceKind,
-  {
-    inputBlocked = false,
-    workingVisible = false,
-    holdReason,
-    cause,
-    clearsTurnDialog,
-  }: StatusEvidenceContext = {},
+  { inputBlocked, workingVisible, holdReason, cause, clearsTurnDialog }: StatusEvidenceContext = {},
 ): StatusDecision {
   const target =
     evidence === "blocking_prompt_cleared" && workingVisible
@@ -75,11 +74,13 @@ export function decideStatus(
   if (inputBlocked && target === "ready")
     return ignored("ignored: a trust gate or closing session holds input");
   if (holdReason !== undefined) return ignored(`ignored: ${holdReason}`);
-  // Turn and blocking evidence can only act on a live session.
+  // Turn/blocking evidence describes in-session activity; before the session
+  // is live (`starting`) it must not fabricate `ready`/`running`/`blocked`.
   if (requiresLiveSession.has(evidence) && !liveStatuses.has(from)) {
     return ignored(`ignored: ${evidence} before the session is live (${from})`);
   }
-  // A hook can already have advanced startup readiness.
+  // Startup readiness must not regress a session that a hook already advanced:
+  // if `initial_ready` reached `ready` first, a late `startup_usable` is stale.
   if (evidence === "startup_usable" && from !== "starting") {
     return ignored(`ignored: startup_usable after the session left starting (${from})`);
   }
@@ -87,15 +88,14 @@ export function decideStatus(
     return ignored(`ignored: cannot block from ${from}`);
   }
   // Only explicit clearance or a verified end of the dialog’s own turn can release it.
-  if (
-    from === "blocked" &&
-    liveStatuses.has(target) &&
-    evidence !== "blocking_prompt_cleared" &&
-    !(evidence === "rollout_turn_ended" && clearsTurnDialog)
-  ) {
+  const clearsBlock =
+    evidence === "blocking_prompt_cleared" ||
+    (evidence === "rollout_turn_ended" && clearsTurnDialog);
+  if (from === "blocked" && liveStatuses.has(target) && !clearsBlock) {
     return ignored(`ignored: ${evidence} must not reopen a blocked session`);
   }
-  // A late clear may arrive after the composer resumed on its own.
+  // A cleared blocking prompt only settles a session that was actually
+  // blocked; otherwise the clear is stale (the composer resumed on its own).
   if (evidence === "blocking_prompt_cleared" && from !== "blocked") {
     return ignored(`ignored: ${from} is not blocked`);
   }
