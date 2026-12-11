@@ -64,3 +64,25 @@ test("C-CODEX-30 provisional startup on a newly shortened descriptor cannot auth
     [JSON.parse(start), true, false],
   ]);
 });
+
+test("C-CODEX-30 startup catch-up waits for delivery to finish and ends with the watcher", () => {
+  const header = '{"type":"session_meta","payload":{"id":"root"}}\n';
+  const { path } = file(header);
+  const caughtUpDuringDelivery: boolean[] = [];
+  const watcher = new CodexTranscriptWatcher("local", () => {
+    caughtUpDuringDelivery.push(watcher.startupCaughtUp());
+    watcher.scan();
+  });
+  onTestFinished(() => watcher.finish());
+
+  expect(watcher.startupCaughtUp()).toBe(false);
+  watcher.observe(path, "root", true);
+  appendFileSync(path, '{"type":"event_msg","payload":{"type":"task_started","turn_id":"root"}}\n');
+  expect(watcher.startupCaughtUp()).toBe(false);
+  watcher.scan();
+  expect(caughtUpDuringDelivery).toEqual([false]);
+  expect(watcher.startupCaughtUp()).toBe(true);
+
+  watcher.finish();
+  expect(watcher.startupCaughtUp()).toBe(false);
+});
