@@ -16,7 +16,9 @@ afterEach(() => {
 const permission = "Do you want to create elwood.txt?\r\n❯ 1. Yes\r\n  3. No\r\nEsc to cancel";
 const paint = (text: string) => `\x1b[2J\x1b[H${text}`;
 
-function recordedInterrupt(mode: string) {
+type CodeMode = "off" | "on";
+
+function recordedInterrupt(mode: CodeMode) {
   const record = readClaudeSurveyUserTextRecords(`esc-interrupt.code-mode-${mode}`).find(
     (row) =>
       row["rowSource"] === "harness" &&
@@ -77,7 +79,7 @@ test.each([
 test.each([
   "off",
   "on",
-])("C-TURN-01 a captured Code Mode %s interrupt ends its turn without a matching Stop, an idle frame or a banner", async (mode) => {
+] as const)("C-TURN-01 a captured Code Mode %s interrupt ends its turn without a matching Stop, an idle frame or a banner", async (mode) => {
   const record = recordedInterrupt(mode);
   const h = await running();
   try {

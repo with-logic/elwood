@@ -26,9 +26,14 @@ test("C-HOOK-24 only a fresh physical submission can reclaim a retired Claude pr
     await stop();
     expect(session.status).toBe("ready");
 
+    const beforeReplay = session.statusDecisions().length;
     await submit("first", "reused");
     append(user("reused", "first"));
     scan();
+    expect(session.status).toBe("ready");
+    expect(session.statusDecisions().slice(beforeReplay)).not.toContainEqual(
+      expect.objectContaining({ evidence: "hook_turn_started" }),
+    );
     await stop();
     expect(session.status).toBe("ready");
 

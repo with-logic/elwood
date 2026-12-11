@@ -1,6 +1,5 @@
 /** Native Claude turns hold queued messages before a spinner or caller submit (PRD §5.3). */
 import { afterEach, expect, test, vi } from "vitest";
-import { ClaudeNativeTurns } from "../../src/claude/session/native-turns/ownership.ts";
 import { resetFakes } from "./helpers.ts";
 import {
   captureClaudeScan,
@@ -44,47 +43,65 @@ const starts = [
 ] as const;
 
 test.each(
-  starts.flatMap(([shape, record]) =>
-    [false, true].map((renderFirst) => ({ shape, record, renderFirst })),
-  ),
-)("C-TURN-01 a live $shape record binds its turn and holds the next message, rendered first=$renderFirst", async ({
-  record,
-  renderFirst,
-}) => {
+  starts,
+)("C-TURN-01 a live %s record starts an idle turn and holds the next message", async (_, record) => {
   const scan = captureClaudeScan();
-  const { session, hook, pty, append } = await startPromptActivitySession();
+  const h = await startPromptActivitySession();
   try {
-    const send = () => session.sendMessage("queued for the next turn");
-    let held: Promise<void> | undefined;
-    if (renderFirst) {
-      pty.emitData("\x1b]0;◐ Claude Code\x07");
-      await session.terminal.settled();
-      expect(session.statusDecisions().at(-1)?.evidence).toBe("rendered_turn_started");
-      held = send();
-      void held.catch(() => {});
-    }
-    append(record);
+    h.append(record);
     scan();
-    expect(session.status).toBe("running");
-    expect(session.statusDecisions().at(-1)).toMatchObject({
+    expect(h.session.statusDecisions().at(-1)).toMatchObject({
       evidence: "transcript_turn_started",
-      from: renderFirst ? "running" : "ready",
-      to: renderFirst ? undefined : "running",
+      from: "ready",
+      to: "running",
     });
-    await hook(stop("earlier"));
-    expect(session.status).toBe("running");
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-    held ??= send();
+    const held = h.session.sendMessage("queued for the next turn");
     void held.catch(() => {});
+    await h.hook(stop("earlier"));
+    expect(h.session.status).toBe("running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     await vi.advanceTimersByTimeAsync(500);
-    expect(pty.writes).toEqual([]);
-    await hook(stop(record.promptId));
+    expect(h.pty.writes).toEqual([]);
+    await h.hook(stop(record.promptId));
     await vi.advanceTimersByTimeAsync(500);
     await held;
-    expect(pty.writes).toEqual(["\x1b[200~queued for the next turn\x1b[201~", "\r"]);
+    expect(h.pty.writes).toEqual(["\x1b[200~queued for the next turn\x1b[201~", "\r"]);
   } finally {
     vi.useRealTimers();
-    await session.kill();
+    await h.session.kill();
+  }
+});
+
+test.each(
+  starts,
+)("C-TURN-01 a live %s record identifies a rendered turn and keeps its message queued", async (_, record) => {
+  const scan = captureClaudeScan();
+  const h = await startPromptActivitySession();
+  try {
+    h.pty.emitData("\x1b]0;◐ Claude Code\x07");
+    await h.session.terminal.settled();
+    expect(h.session.statusDecisions().at(-1)?.evidence).toBe("rendered_turn_started");
+    const held = h.session.sendMessage("queued for the next turn");
+    void held.catch(() => {});
+    h.append(record);
+    scan();
+    expect(h.session.statusDecisions().at(-1)).toMatchObject({
+      evidence: "transcript_turn_started",
+      from: "running",
+      to: undefined,
+    });
+    await h.hook(stop("earlier"));
+    expect(h.session.status).toBe("running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.pty.writes).toEqual([]);
+    await h.hook(stop(record.promptId));
+    await vi.advanceTimersByTimeAsync(500);
+    await held;
+    expect(h.pty.writes).toEqual(["\x1b[200~queued for the next turn\x1b[201~", "\r"]);
+  } finally {
+    vi.useRealTimers();
+    await h.session.kill();
   }
 });
 
@@ -174,22 +191,4 @@ test("C-TURN-01 a confirmed submit or a root tool hook starts work, but a blocke
   } finally {
     await session.kill();
   }
-});
-
-test("C-TURN-01 C-HOOK-24 a retired prompt cannot become current again and a held guidance Stop may name a new prompt", () => {
-  const turns = new ClaudeNativeTurns();
-  expect(turns.start("x".repeat(1025))).toBe(false);
-  expect(turns.start("first")).toBe(true);
-  expect(turns.currentTurnId).toBe("first");
-  expect(turns.canAcceptEnd(undefined)).toBe(true);
-  expect(turns.canAcceptEnd("other")).toBe(false);
-  turns.holdEnd("first");
-  expect(turns.canAcceptEnd("new-guidance", true)).toBe(true);
-  expect(turns.start(undefined)).toBe(true);
-  expect(turns.currentTurnId).toBe("first");
-  turns.ended("first");
-  expect(turns.canAcceptEnd("first")).toBe(false);
-  expect(turns.start("first")).toBe(false);
-  turns.ended("x".repeat(1025));
-  expect(turns.currentTurnId).toBeUndefined();
 });

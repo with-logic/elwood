@@ -37,7 +37,7 @@ test.each([
   }
 });
 
-test("a transcript interrupt ends after its buffered working repaint", async () => {
+test("C-TURN-01 a transcript interrupt ends after its buffered working repaint", async () => {
   const scan = captureClaudeScan();
   const h = await startPromptActivitySession();
   try {

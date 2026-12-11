@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { ClaudeNativeTurns } from "../../src/claude/session/native-turns/ownership.ts";
 
-test("C-TURN-01 an old turn ID still cannot establish or end a turn after 64 newer turns", () => {
+test("C-TURN-01 an old turn ID still cannot establish or end a turn after 65 newer turns", () => {
   const turns = new ClaudeNativeTurns();
   expect(turns.start("old")).toBe(true);
   turns.ended("old");
@@ -65,4 +65,22 @@ test("C-TURN-01 only the identified owner's end lets a later tool bind while que
   expect(turns.start("new")).toBe(true);
   expect(turns.canBindToolTurn).toBe(false);
   expect(turns.canAcceptEnd("old")).toBe(false);
+});
+
+test("C-TURN-01 C-HOOK-24 a retired prompt cannot become current again and a held guidance Stop may name a new prompt", () => {
+  const turns = new ClaudeNativeTurns();
+  expect(turns.start("x".repeat(1025))).toBe(false);
+  expect(turns.start("first")).toBe(true);
+  expect(turns.currentTurnId).toBe("first");
+  expect(turns.canAcceptEnd(undefined)).toBe(true);
+  expect(turns.canAcceptEnd("other")).toBe(false);
+  turns.holdEnd("first");
+  expect(turns.canAcceptEnd("new-guidance", true)).toBe(true);
+  expect(turns.start(undefined)).toBe(true);
+  expect(turns.currentTurnId).toBe("first");
+  turns.ended("first");
+  expect(turns.canAcceptEnd("first")).toBe(false);
+  expect(turns.start("first")).toBe(false);
+  turns.ended("x".repeat(1025));
+  expect(turns.currentTurnId).toBeUndefined();
 });

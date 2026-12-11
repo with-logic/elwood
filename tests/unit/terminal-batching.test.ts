@@ -122,7 +122,9 @@ test("C-API-56 a settle pass that found nothing still observes the NEXT write", 
 
 test("a captured PTY render includes staged bytes and completes even with a later render pending", async () => {
   const draws: ReturnType<typeof Promise.withResolvers<void>>[] = [];
-  const output = new PtyOutput(() => {
+  const writes: string[] = [];
+  const output = new PtyOutput((data) => {
+    writes.push(data);
     const draw = Promise.withResolvers<void>();
     draws.push(draw);
     return draw.promise;
@@ -134,6 +136,7 @@ test("a captured PTY render includes staged bytes and completes even with a late
   output.push("after Stop");
   const second = output.renderReceived();
   expect(second).not.toBe(first);
+  expect(writes).toEqual(["working", "after Stop"]);
   draws[0]!.resolve();
   await first;
   expect(output.renderReceived()).toBe(second);

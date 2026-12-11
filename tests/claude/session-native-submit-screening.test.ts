@@ -38,7 +38,7 @@ test("C-TURN-01 a pending submit decision takes precedence over its transcript c
   }
 });
 
-test("a submit hook screens its transcript row during hook publication", async () => {
+test("C-TURN-01 a submit hook screens its transcript row during hook publication", async () => {
   const scan = captureClaudeScan();
   const { session, append, submit } = await startPromptActivitySession();
   const observed: string[] = [];
