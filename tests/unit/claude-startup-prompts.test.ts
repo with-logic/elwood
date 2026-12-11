@@ -9,16 +9,10 @@ import {
   ClaudeStartupPromptResponder,
 } from "../../src/claude/startup-prompts.ts";
 import type { SettledStartupOutcome } from "../../src/core/startup/write.ts";
+import { browserPrompt } from "../fixtures/claude-first-run-choices.ts";
 import { claudeTrust } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { fakeOfferSpacing } from "../helpers/offer-spacing.ts";
-
-// Captured from a real claude session that wedged an embedded start.
-const browserPrompt = [
-  "  ❯ 1. Yes, use my browser",
-  "    2. No, keep browser tools off",
-  "  Enter to confirm · Esc to keep browser tools off",
-].join("\n");
 
 const esc = String.fromCharCode(0x1b);
 

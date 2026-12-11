@@ -3,10 +3,12 @@
  * each rejects with `claude_start_failed`, its own `details.category`, and a message that names
  * why and the remedy, writes nothing, and tears the probe down.
  */
+
 import { afterEach, expect, test, vi } from "vitest";
 import * as probeTrust from "../../src/claude/probe-trust.ts";
 import { GateDeadline, gateBudgetMs } from "../../src/core/trust/deadline.ts";
 import { ElwoodError } from "../../src/index.ts";
+import { pluginPrompt, skillPrompt } from "../fixtures/claude-first-run-choices.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
   atLaunchPath,
@@ -78,18 +80,8 @@ test.each([
     "workspace_mcp_servers",
     /^Claude asks to use an MCP server this folder declares/,
   ],
-  [
-    "Claude's plugin prompt",
-    "Do you trust the plugin?\n1. Yes, trust it\n2. No",
-    "workspace_plugins",
-    /^Claude asks to trust a plugin/,
-  ],
-  [
-    "Claude's skill prompt",
-    "Load this skill?\n1. Yes, load this skill\n2. No",
-    "workspace_skills",
-    /^Claude asks to load a skill/,
-  ],
+  ["Claude's plugin prompt", pluginPrompt, "workspace_plugins", /^Claude asks to trust a plugin/],
+  ["Claude's skill prompt", skillPrompt, "workspace_skills", /^Claude asks to load a skill/],
 ] as const)("C-CLAUDE-29 the probe refuses %s", async (_, frame, category, reason) => {
   const end = await probeEnd(await probeShown("2.1.332", (cwd) => atLaunchPath(frame, cwd)));
   expect(end).toEqual(refused(reason, category));
