@@ -9,7 +9,7 @@
  */
 
 import { outsideStopInput } from "../../core/stop-input.ts";
-import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
+import type { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import {
   type ChunkBudget,
   type DrainContext,
@@ -18,8 +18,10 @@ import {
 } from "../../core/transcript/drain.ts";
 import { DropReporter, ReadErrorReporter } from "../../core/transcript/drops.ts";
 import { recoverFromPollError } from "../../core/transcript/poll-recovery.ts";
+import { isValidCodexRolloutPath } from "../../state/codex-rollout.ts";
 import { CodexLineEmitter, type CodexTranscriptDelivery } from "./emit.ts";
 import { CodexTranscriptFsGuard } from "./fs-guard.ts";
+import { type CodexRolloutCursor, openCodexRolloutCursor } from "./rollout-cursor.ts";
 import type { CodexTranscriptNotices } from "./watcher-config.ts";
 
 export type {
@@ -33,8 +35,8 @@ const defaultScanIntervalMs = 250; // poll cadence: transcript activity is not l
 const scanChunksPerScan = 16;
 
 export class CodexTranscriptWatcher {
-  private cursor: BoundedTranscriptCursor | undefined;
-  private pendingResume: BoundedTranscriptCursor | undefined;
+  private cursor: CodexRolloutCursor | undefined;
+  private pendingResume: CodexRolloutCursor | undefined;
   private interval: ReturnType<typeof setInterval> | undefined;
   // A permanent terminal latch: once finished, no scan/flush/observe restarts it.
   private finished = false;
@@ -63,7 +65,7 @@ export class CodexTranscriptWatcher {
   }
 
   /** Save a pre-PTY EOF. Publish its appends only once the resumed launch commits. */
-  seedResume(cursor: BoundedTranscriptCursor | undefined): void {
+  seedResume(cursor: CodexRolloutCursor | undefined): void {
     this.pendingResume = cursor;
   }
 
@@ -76,16 +78,26 @@ export class CodexTranscriptWatcher {
   // Begin watching `path`, baselining at its CURRENT end so history is NOT replayed.
   // A matching pending resume keeps its pre-PTY cursor until launch commit. This
   // also does nothing if already watching this path or finished. A switch drops the old path.
-  observe(path: string): void {
-    if (this.finished || this.cursor?.path === path || this.pendingResume?.path === path) return;
+  observe(path: string, nativeSessionId?: string): void {
+    if (this.finished) return;
+    if (!isValidCodexRolloutPath(path)) {
+      this.guard.rejectInvalidPath();
+      return;
+    }
+    if (this.cursor?.path === path && this.cursor.nativeSessionId === nativeSessionId) return;
+    if (
+      this.pendingResume?.path === path &&
+      (nativeSessionId === undefined || this.pendingResume.nativeSessionId === nativeSessionId)
+    )
+      return;
     this.pendingResume = undefined;
     this.stop();
-    const cursor = this.guard.read(path, () => new BoundedTranscriptCursor(path));
+    const cursor = this.guard.read(path, () => openCodexRolloutCursor(path, nativeSessionId));
     if (cursor) this.watch(cursor);
     else this.cursor = undefined;
   }
 
-  private watch(cursor: BoundedTranscriptCursor): void {
+  private watch(cursor: CodexRolloutCursor): void {
     this.cursor = cursor;
     // A scan() throw (a throwing drop/activity/warning listener) must not escape the
     // timer as an uncaught exception — contain it, stop, and route a bounded live

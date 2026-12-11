@@ -51,3 +51,22 @@ test("C-STATE-15 ending a pending launch discards its baseline", () => {
   watcher.scan();
   expect(seen).toEqual([]);
 });
+
+test("a matching hook with the native session ID keeps the privately verified pre-launch offset", () => {
+  const { watcher, seen, path } = preparedWatcher();
+  appendFileSync(path, '{"type":"after-launch"}\n');
+  watcher.observe(path, nativeSessionId);
+  watcher.startSeededResume();
+  watcher.finish();
+  expect(seen).toEqual([{ type: "after-launch" }]);
+});
+
+test("a new native session on the same path supersedes a pending resume baseline", () => {
+  const { watcher, seen, path } = preparedWatcher();
+  appendFileSync(path, '{"type":"earlier-session"}\n');
+  watcher.observe(path, "successor");
+  watcher.startSeededResume();
+  appendFileSync(path, '{"type":"after-hook"}\n');
+  watcher.finish();
+  expect(seen).toEqual([{ type: "after-hook" }]);
+});
