@@ -21,7 +21,7 @@ import {
   e2eTimeoutMs,
   invokeHookBridge,
   makeProject,
-  observeSession,
+  observeCodexSession,
   sandboxedCodexHome,
   skipIf,
   skipReason,
@@ -67,7 +67,7 @@ test("C-E2E-03 real Codex bridge handles typed hook responses", {
         hooks,
       }),
     );
-    const observed = observeSession(session);
+    const observed = observeCodexSession(session);
     const base = { session_id: "codex-bridge-e2e", cwd: project.cwd, turn_id: "turn-1" };
     await invokeHookBridge(project, session.elwoodSessionId, {
       session_id: "codex-bridge-e2e",

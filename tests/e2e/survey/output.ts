@@ -10,17 +10,22 @@
  *   and paths (context records and activities are reduced before this, see `recorder.ts`).
  * - `ELWOOD_SURVEY_SCREENS_DIR`: the screen at each `blocked` status, after a soft timeout and on
  *   a failure, for a person to name the prompt. Screens can hold account details.
- * Raw recordings and screens are written owner-only (`private-files.ts`), and a root inside the
- * repository is refused. Every directory and file name comes from the target, each checked to be
- * one plain path component.
+ * Raw recordings and screens are written owner-only, and a root inside the repository is
+ * refused; no file is written through a symlink, a FIFO or a hard link (`private-files.ts`).
+ * Every directory and file name comes from the target, each checked to be one plain path
+ * component.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import type { ElwoodAgentSession } from "../../../src/index.ts";
 import { contentLeaks } from "./content-free.ts";
 import type { SurveyEntry } from "./entry.ts";
-import { assertComponent, privateDir, writePrivateFile } from "./private-files.ts";
+import {
+  assertComponent,
+  ownDirectoryUnder,
+  privateDir,
+  writeOwnFile,
+  writePrivateFile,
+} from "./private-files.ts";
 
 export type SurveyTarget = {
   readonly agent: "claude" | "codex";
@@ -55,9 +60,8 @@ export function writeFixture(
   const leaks = contentLeaks(entries);
   if (leaks.length > 0) return leaks;
   const names = targetNames(target, ".jsonl");
-  const dir = join(resolve(root), names.dir, "signals");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, names.file), jsonl(entries));
+  const dir = ownDirectoryUnder(root, [names.dir, "signals"]);
+  writeOwnFile(dir, names.file, jsonl(entries), 0o644);
   return [];
 }
 

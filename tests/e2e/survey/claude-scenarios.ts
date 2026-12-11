@@ -48,12 +48,23 @@ function trustState(cwd: string): Record<string, string | number | boolean> {
   };
 }
 
+/**
+ * How long a scenario waits after the hook it interrupts on before pressing Escape. After
+ * `PreToolUse` the tool is already underway. After `PermissionRequest` Claude has yet to draw its
+ * prompt and Elwood to report the session blocked, so Escape waits a second longer to land on it.
+ */
+const escapeAfterMs = { PreToolUse: 2_000, PermissionRequest: 3_000 } as const;
+
 /** Sends `prompt`, waits for the hook that shows it is underway, then presses Escape. */
-async function interrupted(context: ClaudeScenarioContext, prompt: string, signal: string) {
+async function interrupted(
+  context: ClaudeScenarioContext,
+  prompt: string,
+  signal: keyof typeof escapeAfterMs,
+) {
   await context.session.waitForStatus((status) => status === "ready", 60_000);
   await sendPrompt(context, prompt);
   await awaitSignal(context.recording, named("hook", signal), 90_000);
-  await settle(signal === "PreToolUse" ? 2_000 : 3_000);
+  await settle(escapeAfterMs[signal]);
   await escapeToTurnEnd(context, turnEnd);
 }
 
@@ -116,9 +127,10 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
     run: (c) => claudeTurn(c, "Reply with exactly OK.", 60_000),
   },
   {
-    // A turn that ends while its command still runs: whether Claude starts the next turn by
-    // itself when the command finishes, and what reports it.
-    name: "self-started-turn",
+    // A turn that ends while its background command still runs: whether Claude starts a turn
+    // by itself when the command finishes, and what reports it. Named for its setup, since
+    // whether such a turn comes depends on the Code Mode.
+    name: "background-command",
     run: async (c) => {
       await claudeTurn(
         c,

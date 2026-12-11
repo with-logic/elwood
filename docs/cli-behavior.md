@@ -4921,7 +4921,11 @@ is not retried: a missed question could be Elwood's.
 The signal survey (C-E2E-56, `tests/e2e/signal-survey-codex.e2e.ts`) records every hook, every
 rollout record from the file's first line, terminal protocol events and Elwood's statuses for ten
 scripted scenarios. The recordings are `tests/fixtures/codex-0.175.0/signals/*.jsonl`. What they
-show, at 100×40 on macOS:
+show, at 100×40 on macOS. The times below come from an earlier recording of the same release on an
+idle machine. The committed recordings were made under load, with a video call running: the same
+hooks and records came in the same order, only later. There, bracketed paste turned on 3.3–12.1 s
+after launch, the boot spinner left the title 4.7–14.3 s after launch, `task_started` came
+10–100 ms and `UserPromptSubmit` up to 720 ms after Enter, and a resume was `ready` after 2.6 s.
 
 **Turn end.** The `Stop` hook fires only when a reply completes, 0–10 ms before the rollout's
 `event_msg/task_complete`. An Escape during a tool call, on an approval prompt or on a blocking
@@ -4973,16 +4977,21 @@ the new model and effort about 10 ms after its Enter, with no turn; the next tur
 The Claude half of the survey (`tests/e2e/signal-survey-claude.e2e.ts`) runs ten scenarios
 with Code Mode off and again with it on, on Haiku at 100×40. The recordings are
 `tests/fixtures/claude-2.1.341/signals/<scenario>.code-mode-<off|on>.jsonl`. Code Mode changed how
-tools run but added no prompt, at startup or mid-turn.
+tools run but added no prompt, at startup or mid-turn. As for Codex, the times below come from an
+earlier recording on an idle machine, and the committed recordings, made under load, show the same
+order, later: bracketed paste 2.7–5.6 s and `SessionStart` 3.0–6.0 s after launch, the `user`
+record up to 160 ms after Enter and `UserPromptSubmit` 40–140 ms after it, and a resume `ready`
+after 1.3–1.5 s.
 
 **Turn end.** `Stop` fires when a reply completes and carries `background_tasks`, the commands
 still running. An Escape during a tool call or on a permission prompt fires no `Stop`. A refused
 model fires `StopFailure` with `error: model_not_found`. Elwood's `ready` came in the same 10 ms
 step as `Stop` in every turn but one, where it came 10 ms after.
 
-**Turn start.** The transcript writes a `user` record 0–50 ms after Elwood wrote Enter
-(`sendPrompt` writes it 150–160 ms after it is called, once 310 ms), and `UserPromptSubmit`
-reaches Elwood 20–50 ms after that record is written. With Code Mode off, a turn that ended while a
+**Turn start.** The transcript writes a `user` record 0–50 ms after Elwood wrote Enter.
+`sendPrompt` writes Enter 150–160 ms after it is called, and 300–310 ms after for the first prompt
+after a model switch. `UserPromptSubmit` reaches Elwood 20–50 ms after that record is written.
+With Code Mode off, a turn that ended while a
 `run_in_background` command ran was followed, when the command finished, by a turn Claude started
 by itself: the transcript wrote `queue-operation` enqueue and dequeue, then `user`, and
 `UserPromptSubmit` fired. With Code Mode on, tools run through its REPL: each Bash call fires two

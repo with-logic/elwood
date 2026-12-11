@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "vitest";
 import { contentLeaks } from "../../../e2e/survey/content-free.ts";
-import type { SurveyEntry } from "../../../e2e/survey/entry.ts";
+import { isSurveyEntry, type SurveyEntry } from "../../../e2e/survey/entry.ts";
 
 /** A hook entry with the given detail. */
 function hook(detail: unknown): SurveyEntry {
@@ -47,8 +47,26 @@ describe("C-E2E-56 survey content check", () => {
   });
 
   test("names a title part that is not one of the redactor's placeholders or a CLI marker", () => {
-    const title = { atMs: 0, source: "terminal", name: "title", detail: { text: "<secret>" } };
-    expect(contentLeaks([title as SurveyEntry])).toEqual(["terminal:title:text (8 chars)"]);
+    const title = {
+      atMs: 0,
+      source: "terminal",
+      name: "title",
+      detail: { text: "<secret>" },
+    } satisfies SurveyEntry;
+    expect(contentLeaks([title])).toEqual(["terminal:title:text (8 chars)"]);
+  });
+
+  test("names a field an entry does not have, and a read-time mark on an entry not from a log", () => {
+    const entries = [
+      { atMs: 0, source: "hook", name: "Stop", prompt: "hello there" },
+      { atMs: 0, source: "status", name: "ready", timedAtRead: true },
+      { atMs: 0, source: "log", name: "user", timedAtRead: true },
+    ];
+    expect(entries.map(isSurveyEntry)).toEqual([false, false, true]);
+    expect(contentLeaks(entries as SurveyEntry[])).toEqual([
+      "hook:Stop:<field> (17 chars)",
+      "status:ready:<field> (15 chars)",
+    ]);
   });
 
   test("names free text, connector tools and title text by place and length", () => {

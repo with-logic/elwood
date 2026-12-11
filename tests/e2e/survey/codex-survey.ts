@@ -65,7 +65,7 @@ export async function surveyCodex(
   const track = (session: CodexSessionApi) => {
     current = session;
     sessions.push(session);
-    recording.attach(eventSource(session));
+    recording.attach(eventSource(session), session.statusDecisions());
     saveBlockedScreens(session, target);
     return session;
   };

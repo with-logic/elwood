@@ -16,7 +16,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { isRecord } from "../../../../src/core/predicates.ts";
 import { TranscriptTail } from "../../../e2e/survey/transcript-tail.ts";
+
+/** A record's field, or undefined when the record is not an object. */
+const field = (record: unknown, key: string) => (isRecord(record) ? record[key] : undefined);
 
 describe("C-E2E-56 survey log tail", () => {
   let dir = "";
@@ -86,18 +90,33 @@ describe("C-E2E-56 survey log tail", () => {
     const big = "x".repeat((1 << 20) + 10);
     const filler = `{"type":"filler","text":"${"y".repeat(600_000)}"}`;
     writeFileSync(log, `${filler}\n${filler}\n${big}\n{"type":"after"}\n${big}`);
-    const records: { type?: unknown; length?: unknown }[] = [];
-    const tail = new TranscriptTail((record) => records.push(record as never), [dir]);
+    const records: unknown[] = [];
+    const tail = new TranscriptTail((record) => records.push(record), [dir]);
     tail.follow(log);
-    expect(records.map(({ type }) => type)).toEqual(["filler"]);
+    expect(records.map((record) => field(record, "type"))).toEqual(["filler"]);
     tail.stop();
-    expect(records.map(({ type }) => type)).toEqual([
+    expect(records.map((record) => field(record, "type"))).toEqual([
       "filler",
       "filler",
       "<oversized-line>",
       "after",
       "<oversized-line>",
     ]);
-    expect(records[2]?.length).toBeGreaterThan(1 << 20);
+    expect(field(records[2], "length")).toBeGreaterThan(1 << 20);
+  });
+
+  test("keeps a character whose bytes are split across two reads", () => {
+    const log = join(dir, "split.jsonl");
+    const opening = '{"type":"a","text":"';
+    // The first line ends 24 bytes before the 1 MiB read boundary, which falls inside the "é".
+    const first = `${opening}${"y".repeat((1 << 20) - 48)}"}\n`;
+    const second = '{"type":"split","text":"é"}\n';
+    expect(Buffer.byteLength(first) + second.indexOf("é")).toBe((1 << 20) - 1);
+    writeFileSync(log, first + second);
+    const records: unknown[] = [];
+    const tail = new TranscriptTail((record) => records.push(record), [dir]);
+    tail.follow(log);
+    tail.stop();
+    expect(records.map((record) => field(record, "text"))).toEqual([expect.any(String), "é"]);
   });
 });

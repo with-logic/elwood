@@ -1,7 +1,8 @@
 /**
  * What both CLIs' signal-survey runners share (C-E2E-56, PRD §12): the terminal size every start
  * and resume uses, the redactor for scratch paths in titles, the order in which a scenario's
- * recording is finished and saved, and the report of what every recording must show.
+ * recording is finished and saved, the report of what every recording must show, and how a
+ * scenario's session is stopped.
  */
 
 import { realpathSync } from "node:fs";
@@ -18,6 +19,7 @@ import {
   writeSurvey,
 } from "./output.ts";
 import type { SignalRecording } from "./recorder.ts";
+import { tailDiagnostic } from "./transcript-tail.ts";
 import { timedOutStep } from "./waits.ts";
 
 /** The terminal size of every surveyed start and resume, so recordings compare across them. */
@@ -95,17 +97,25 @@ export type RecordingReport = {
   readonly diagnostic: string;
 };
 
-/** What every recording must show: at least one hook, one `logName` record, and no content. */
+const diagnosticNames: ReadonlySet<string> = new Set(Object.values(tailDiagnostic));
+
+/**
+ * What every recording must show: at least one hook, one `logName` record the CLI wrote (the
+ * tail's own reports about a log, such as a refused or unparsed one, do not count), and no content.
+ */
 export function recordingReport(
   entries: readonly SurveyEntry[],
   scenario: string,
   logName: string,
 ): RecordingReport {
   const sources = new Set(entries.map((entry) => entry.source));
+  const logged = entries.some(
+    (entry) => entry.source === "log" && !diagnosticNames.has(entry.name),
+  );
   const leaks = contentLeaks(entries);
   const problems = [
     ...(sources.has("hook") ? [] : [`${scenario} recorded no hook`]),
-    ...(sources.has("log") ? [] : [`${scenario} recorded no ${logName} record`]),
+    ...(logged ? [] : [`${scenario} recorded no ${logName} record`]),
     ...(leaks.length === 0 ? [] : [`${scenario} recorded content at ${leaks.join("; ")}`]),
   ];
   const waits = entries
@@ -113,4 +123,34 @@ export function recordingReport(
     .map((entry) => (entry.detail as { waitingFor?: unknown } | undefined)?.waitingFor);
   const timeouts = waits.length === 0 ? "no soft timeouts" : `timed out on ${waits.join(", ")}`;
   return { problems, diagnostic: `${scenario}: ${entries.length} entries, ${timeouts}` };
+}
+
+/**
+ * Runs a scenario, then stops its session. A stop that was not confirmed fails the run, keeping
+ * the scenario's own error beside it, and calls `onUnconfirmed`: the CLI may still be running in
+ * the private home that later scenarios share, so the runner can refuse them.
+ */
+export async function runThenStop<T>(
+  run: () => Promise<T>,
+  stop: () => Promise<boolean>,
+  onUnconfirmed: () => void,
+): Promise<T> {
+  let outcome: { readonly value: T } | { readonly error: unknown };
+  try {
+    outcome = { value: await run() };
+  } catch (error) {
+    outcome = { error };
+  }
+  if (!(await stop())) {
+    onUnconfirmed();
+    const unconfirmed = new Error("The session's stop was not confirmed; its CLI may still run.");
+    throw "error" in outcome
+      ? new AggregateError(
+          [outcome.error, unconfirmed],
+          "The scenario and its session's stop failed.",
+        )
+      : unconfirmed;
+  }
+  if ("error" in outcome) throw outcome.error;
+  return outcome.value;
 }

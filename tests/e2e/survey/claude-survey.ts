@@ -18,7 +18,7 @@ import { cleanup, type E2eProject, makeProject } from "../helpers.ts";
 import { eventSource } from "../session-events.ts";
 import { type SurveyTarget, saveBlockedScreens } from "./output.ts";
 import { SignalRecording, type SurveyEntry } from "./recorder.ts";
-import { recordScenario, redactor, surveySize } from "./run.ts";
+import { recordScenario, redactor, runThenStop, surveySize } from "./run.ts";
 
 export type ClaudeScenarioContext = {
   readonly session: ClaudeSessionApi;
@@ -38,12 +38,20 @@ export type ClaudeScenario = {
   run(context: ClaudeScenarioContext): Promise<void>;
 };
 
+/**
+ * Set once a scenario's Claude was not confirmed stopped: it may still use the private Claude home
+ * every scenario shares, so later scenarios refuse to run beside it.
+ */
+let claudeMayStillRun = false;
+
 /** Runs a scenario against the Claude on `PATH` under one Code Mode and returns its entries. */
 export async function surveyClaude(
   version: string,
   scenario: ClaudeScenario,
   mode: CodeMode,
 ): Promise<readonly SurveyEntry[]> {
+  if (claudeMayStillRun)
+    throw new Error("An earlier scenario's Claude was not confirmed stopped; refusing to run.");
   const configDir = process.env["CLAUDE_CONFIG_DIR"];
   if (configDir === undefined) throw new Error("claude-home.ts did not set CLAUDE_CONFIG_DIR");
   const project = makeProject("claude");
@@ -73,7 +81,7 @@ export async function surveyClaude(
   let current: ClaudeSessionApi | undefined;
   const track = (session: ClaudeSessionApi) => {
     current = session;
-    recording.attach(eventSource(session));
+    recording.attach(eventSource(session), session.statusDecisions());
     saveBlockedScreens(session, target);
     return session;
   };
@@ -92,26 +100,28 @@ export async function surveyClaude(
       }),
     );
   };
-  try {
-    return await recordScenario(
-      recording,
-      target,
-      () => current,
-      async () => {
-        recording.step("start", { codeMode: mode === "on" });
-        const first = track(await startClaude(options));
-        await scenario.run({
-          get session() {
-            return current ?? first;
-          },
-          recording,
-          project,
-          resume: () => resume(current ?? first),
-        });
-      },
-    );
-  } finally {
-    await cleanup(current);
-    restoreZdotdir();
-  }
+  return await runThenStop(
+    () =>
+      recordScenario(
+        recording,
+        target,
+        () => current,
+        async () => {
+          recording.step("start", { codeMode: mode === "on" });
+          const first = track(await startClaude(options));
+          await scenario.run({
+            get session() {
+              return current ?? first;
+            },
+            recording,
+            project,
+            resume: () => resume(current ?? first),
+          });
+        },
+      ),
+    () => cleanup(current).finally(restoreZdotdir),
+    () => {
+      claudeMayStillRun = true;
+    },
+  );
 }

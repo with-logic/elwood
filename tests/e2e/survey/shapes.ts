@@ -65,7 +65,7 @@ export const keptValueKey = new RegExp(
     "reasoning_summary|permission_mode|permissionMode|approval_policy|approvals_reviewer",
     "requested_approvals_reviewer|collaboration_mode_kind|multi_agent_version|network|grantScope",
     "targetScope|thinkingDisplay|toolCallEnded|toolDenialKind|entrypoint|error|apiErrorType",
-    "codex_error_info|content_item_kinds|keys|agent",
+    "codex_error_info|content_item_kinds|keys|agent|evidence",
   ].join("|")})$`,
 );
 /** Keys that hold a tool's input or output: everything under them is content, even one word. */

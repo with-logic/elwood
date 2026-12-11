@@ -36,12 +36,12 @@ function scrubDetail(entry: SurveyEntry, ids: Ordinals): unknown {
 export function scrub(raw: readonly SurveyEntry[]): SurveyEntry[] {
   const ids = new Ordinals();
   const entries = raw.map((entry): SurveyEntry => {
+    const name = entry.source === "step" ? entry.name : nameShape(entry.name);
+    const detail = entry.detail === undefined ? {} : { detail: scrubDetail(entry, ids) };
     const { atMs, source } = entry;
-    const name = source === "step" ? entry.name : nameShape(entry.name);
+    if (source !== "log") return { atMs, source, name, ...detail };
     const timing = entry.timedAtRead === true ? { timedAtRead: true as const } : {};
-    return entry.detail === undefined
-      ? { atMs, source, name, ...timing }
-      : { atMs, source, name, detail: scrubDetail(entry, ids), ...timing };
+    return { atMs, source, name, ...detail, ...timing };
   });
   let lastTitle = "";
   return entries

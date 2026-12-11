@@ -2,7 +2,9 @@
  * Terminal events for the signal survey (C-E2E-56, PRD §12): the private modes a CLI sets or
  * resets (bracketed paste, focus reporting, the alternate screen, mouse reporting), the kitty
  * keyboard protocol, and the window title. Only changes are kept, so a fixture shows when bracketed
- * paste turned on, not every repaint. An escape sequence split across chunks is carried over. A
+ * paste turned on, not every repaint. An escape sequence split across chunks is carried over to the
+ * next chunk, up to 512 characters: a longer unfinished tail is no sequence this parser reads (a
+ * title is far shorter), so it is dropped rather than held forever. A
  * title is recorded raw (its glyph class and its text with scratch paths redacted); `titleText`
  * makes it content-free when the recording is scrubbed, keeping only its ` | `-separated parts that
  * are the redactor's path placeholders or fixed CLI markers.
@@ -17,13 +19,17 @@ type ModeName =
   | "alternate-screen"
   | "bracketed-paste";
 type TitleGlyph = "braille-spinner" | "star-spinner" | "star" | "none";
+/** The kitty keyboard protocol's push, set and pop operators. */
+type KeyboardOp = ">" | "=" | "<";
+const keyboardOps: readonly string[] = [">", "=", "<"] satisfies readonly KeyboardOp[];
+const isKeyboardOp = (op: string): op is KeyboardOp => keyboardOps.includes(op);
 
 /** One change, each name with its own detail. */
 export type TerminalSignal =
   | { readonly name: ModeName; readonly detail: { readonly on: boolean } }
   | {
       readonly name: "kitty-keyboard";
-      readonly detail: { readonly flags: number; readonly op: string };
+      readonly detail: { readonly flags: number; readonly op: KeyboardOp };
     }
   | {
       readonly name: "title";
@@ -61,15 +67,17 @@ export function titleText(title: string): string {
     .join(" | ");
 }
 
+/** A title's leading glyph class, checked in this order. */
+function titleGlyph(title: string): TitleGlyph {
+  if (brailleSpinner.test(title)) return "braille-spinner";
+  if (starSpinner.test(title)) return "star-spinner";
+  if (title.startsWith("✳")) return "star";
+  return "none";
+}
+
 /** A title's leading glyph class and its text with scratch paths redacted, still raw. */
 function titleDetail(title: string, redact: (text: string) => string) {
-  const glyph: TitleGlyph = brailleSpinner.test(title)
-    ? "braille-spinner"
-    : starSpinner.test(title)
-      ? "star-spinner"
-      : title.startsWith("✳")
-        ? "star"
-        : "none";
+  const glyph = titleGlyph(title);
   const rest = (glyph === "none" ? title : [...title].slice(1).join("")).trim();
   return { glyph, title: redact(rest) };
 }
@@ -97,7 +105,8 @@ export class TerminalSignalParser {
     for (const match of body.matchAll(sequence)) {
       const [, modes, setOrReset, keyboardOp, flags, title] = match;
       if (modes !== undefined) signals.push(...this.#modeChanges(modes, setOrReset === "h"));
-      else if (keyboardOp !== undefined) signals.push(...this.#keyboardChange(keyboardOp, flags));
+      else if (keyboardOp !== undefined && isKeyboardOp(keyboardOp))
+        signals.push(...this.#keyboardChange(keyboardOp, flags));
       else if (title !== undefined) signals.push(...this.#titleChange(title));
     }
     return signals;
@@ -112,7 +121,7 @@ export class TerminalSignalParser {
     });
   }
 
-  #keyboardChange(op: string, flags: string | undefined): TerminalSignal[] {
+  #keyboardChange(op: KeyboardOp, flags: string | undefined): TerminalSignal[] {
     const next = op === "<" ? "0" : flags || "0";
     if (next === this.#keyboard) return [];
     this.#keyboard = next;

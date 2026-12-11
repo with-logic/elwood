@@ -8,6 +8,7 @@
 
 import { existsSync } from "node:fs";
 import type {
+  CodexSessionApi,
   CodexTranscriptEvent,
   ElwoodActivityEvent,
   ElwoodCommonEventMap,
@@ -63,8 +64,12 @@ export type ObservedSession = {
   readonly hooks: HookEvent[];
   readonly warnings: ElwoodWarningEvent[];
   readonly hookErrors: HookErrorEvent[];
-  readonly transcripts: CodexTranscriptEvent[];
   dispose(): void;
+};
+
+/** What a Codex session emitted, its `codex:transcript` events included. */
+export type ObservedCodexSession = ObservedSession & {
+  readonly transcripts: CodexTranscriptEvent[];
 };
 
 export function observeSession(session: E2eSession): ObservedSession {
@@ -76,7 +81,6 @@ export function observeSession(session: E2eSession): ObservedSession {
     hooks: [] as HookEvent[],
     warnings: [] as ElwoodWarningEvent[],
     hookErrors: [] as HookErrorEvent[],
-    transcripts: [] as CodexTranscriptEvent[],
   };
   const unsubscribers = [
     source.on("terminal:data", (event) => observed.terminal.push(event.data)),
@@ -85,12 +89,26 @@ export function observeSession(session: E2eSession): ObservedSession {
     source.on("hook", (event) => observed.hooks.push(event)),
     source.on("warning", (event) => observed.warnings.push(event)),
     source.on("hookError", (event) => observed.hookErrors.push(event)),
-    source.on("codex:transcript", (event) => observed.transcripts.push(event)),
   ];
   return {
     ...observed,
     dispose: () => {
       for (const unsubscribe of unsubscribers) unsubscribe();
+    },
+  };
+}
+
+/** Observes a Codex session like `observeSession`, also collecting its `codex:transcript`. */
+export function observeCodexSession(session: CodexSessionApi): ObservedCodexSession {
+  const observed = observeSession(session);
+  const transcripts: CodexTranscriptEvent[] = [];
+  const unsubscribe = session.on("codex:transcript", (event) => transcripts.push(event));
+  return {
+    ...observed,
+    transcripts,
+    dispose: () => {
+      observed.dispose();
+      unsubscribe();
     },
   };
 }

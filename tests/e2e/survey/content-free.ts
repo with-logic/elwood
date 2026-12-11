@@ -6,12 +6,13 @@
  * identifier or a `<key:N>` placeholder (always one under `answers`). Inside an account block
  * every value, `null` included, must be `<account>`. An id kept verbatim also fails. An entry's
  * source must be listed, and its name must be safe words part by part (`shapes.ts`). A scripted
- * step must be one the survey lists, with a detail of flags, counts and identifiers only. A leak
+ * step must be one the survey lists, with a detail of flags, counts and identifiers only. An
+ * entry may have no field but its own (`entryFields`), and only a log entry a `timedAtRead`. A leak
  * is reported by where it is and how long it is, never by what it says: an entry whose source or
  * name leaks is reported as `<entry>:<name>`.
  */
 
-import { type SurveyEntry, surveySources, surveySteps } from "./entry.ts";
+import { entryFields, type SurveyEntry, surveySources, surveySteps } from "./entry.ts";
 import {
   accountKey,
   accountValue,
@@ -101,6 +102,11 @@ export function contentLeaks(entries: readonly SurveyEntry[]): string[] {
     const where = named ? `${entry.source}:${entry.name}` : "<entry>:<name>";
     const nameLeak = named ? [] : [`${where} (${entry.name.length} chars)`];
     const leaks = entry.source === "step" ? stepLeaks(entry.detail) : detailLeaks(entry);
-    return [...nameLeak, ...leaks.map((leak) => `${where}:${leak}`)];
+    const fields = Object.entries(entry)
+      .filter(
+        ([field]) => !entryFields.has(field) || (field === "timedAtRead" && entry.source !== "log"),
+      )
+      .map(([field, value]) => `<field> (${field.length + size(value)} chars)`);
+    return [...nameLeak, ...[...leaks, ...fields].map((leak) => `${where}:${leak}`)];
   });
 }

@@ -9,6 +9,7 @@
  * `timedAtRead`. Gaps in output of a second or more are kept as `quiet`. Startup output replayed
  * to the first subscriber is marked `replayed`: its times are not its own. Each attached session,
  * a resume included, gets its own terminal parser, so a resumed CLI's terminal setup is recorded.
+ * Status transitions made before the session was attached are replayed and marked the same way.
  *
  * Entries are kept raw, in the order recorded; `finish` returns them scrubbed (`scrub.ts`), and
  * `raw` returns them for saving outside the repository. Two kinds are reduced here, before they
@@ -17,6 +18,7 @@
  * source and label.
  */
 
+import type { ElwoodStatusDecision } from "../../../src/index.ts";
 import type { E2eEventSource } from "../session-events.ts";
 import type { StepDetail, SurveyEntry, SurveySource, SurveyStep } from "./entry.ts";
 import { scrub } from "./scrub.ts";
@@ -50,8 +52,15 @@ export class SignalRecording {
     this.#tail = new TranscriptTail((record) => this.#log(record), logRoots);
   }
 
-  /** Subscribes to a session's events; a resumed session is attached again. */
-  attach(source: E2eEventSource): void {
+  /**
+   * Subscribes to a session's events; a resumed session is attached again. Start and resume
+   * resolve only once the CLI is usable, so `before`, the session's `statusDecisions()` at that
+   * point, is replayed first: each transition is marked `replayed` and timed at the attach.
+   * Activities from before the attach are not seen.
+   */
+  attach(source: E2eEventSource, before: readonly ElwoodStatusDecision[] = []): void {
+    for (const { to, evidence } of before)
+      if (to !== undefined) this.#add("status", to, { replayed: true, evidence });
     const terminal = new TerminalSignalParser(this.#redact);
     this.#lastOutput = undefined;
     this.#unsubscribers.push(

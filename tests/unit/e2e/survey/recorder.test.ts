@@ -62,6 +62,23 @@ describe("C-E2E-56 survey recorder", () => {
     recording.finish();
   });
 
+  test("replays the status transitions made before the session was attached", () => {
+    const recording = new SignalRecording((text) => text, []);
+    const session = new FakeSession();
+    recording.attach(session, [
+      { evidence: "startup_usable", from: "starting", to: "running", reason: "cold start" },
+      { evidence: "rendered_turn_started", from: "running", to: undefined, reason: "ignored" },
+      { evidence: "initial_ready", from: "running", to: "ready", reason: "composer" },
+    ]);
+    session.emit("status", { status: "running" });
+    expect(recording.raw().map(({ name, detail }) => ({ name, detail }))).toEqual([
+      { name: "running", detail: { replayed: true, evidence: "startup_usable" } },
+      { name: "ready", detail: { replayed: true, evidence: "initial_ready" } },
+      { name: "running", detail: undefined },
+    ]);
+    recording.finish();
+  });
+
   test("starts quiet tracking over for a resumed session", () => {
     vi.useFakeTimers({ toFake: ["performance", "Date"] });
     const recording = new SignalRecording((text) => text, []);

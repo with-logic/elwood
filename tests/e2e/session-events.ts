@@ -1,7 +1,9 @@
 /**
  * The typed event view the real-CLI e2e suite subscribes through (PRD §12): the events both
- * adapters emit, with the payload each one carries. It has no side effects, so the signal
- * survey's unit tests can import it without the e2e helpers' environment setup.
+ * adapters emit, with the payload each one carries. A Codex-only event such as
+ * `codex:transcript` is not in it; subscribe to that on a `CodexSessionApi` itself. It has no
+ * side effects, so the signal survey's unit tests can import it without the e2e helpers'
+ * environment setup.
  */
 
 import type {
@@ -9,7 +11,6 @@ import type {
   ClaudeSessionApi,
   CodexHookEvent,
   CodexSessionApi,
-  CodexTranscriptEvent,
   ElwoodCommonEventMap,
   ElwoodDialogEvent,
   Unsubscribe,
@@ -18,13 +19,12 @@ import type {
 export type E2eSession = ClaudeSessionApi | CodexSessionApi;
 export type HookEvent = ClaudeHookEvent | CodexHookEvent;
 
-/** The events the suite subscribes to, with the payload each adapter emits. */
+/** The events both adapters emit that the suite subscribes to, with each adapter's payload. */
 export type E2eEvents = Pick<
   ElwoodCommonEventMap,
   "terminal:data" | "status" | "activity" | "warning" | "hookError" | "question" | "delivery"
 > & {
   readonly hook: HookEvent;
-  readonly "codex:transcript": CodexTranscriptEvent;
   readonly dialog: ElwoodDialogEvent<"claude"> | ElwoodDialogEvent<"codex">;
 };
 
