@@ -1034,7 +1034,10 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   `<local-command-stdout>` element. Changing only Sonnet's effort from low to
   medium appended ``with `medium` effort`` to that result. Both Code Mode
   settings produced these results before another turn, without changing the
-  settings file. Canceling the picker wrote a system `local_command` record
+  settings file. Selecting Default in Claude 2.1.345 produced
+  ``Set model to `Opus 5.5 (default)` for this session only`` in both Code Modes.
+  See [the linked command and result](../tests/fixtures/claude-2.1.345/model-command-default.jsonl).
+  Canceling the picker wrote a system `local_command` record
   with `commandRun.command` set to `model` and stdout beginning `Kept model as`.
   With Code Mode off, both linked records were timestamped 1 ms after the
   session-only effort key and 3 ms after the affirmative cache-warning Enter

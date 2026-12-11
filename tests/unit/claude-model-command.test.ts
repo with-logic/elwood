@@ -122,3 +122,17 @@ test.each([
     }),
   ).toBe(expected);
 });
+
+test("C-API-24 a Default marker does not substitute for the requested effort", () => {
+  const observe = createClaudeModelResultObserver("session", "default", "medium");
+  observe(command);
+  expect(
+    observe({
+      ...result,
+      message: {
+        role: "user",
+        content: result.message.content.replace("Haiku 5.5", "Opus 5.5 (default)"),
+      },
+    }),
+  ).toBeUndefined();
+});

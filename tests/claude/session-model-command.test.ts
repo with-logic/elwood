@@ -7,6 +7,7 @@ import {
   claudeEffortCacheConfirmation,
   claudeHookSwitchConfirmation,
   claudeModelCacheConfirmation341,
+  claudePicker,
   claudePickerCursorOnHaiku,
 } from "../helpers/model-pickers.ts";
 import { start } from "./backstop-harness.ts";
@@ -17,8 +18,8 @@ const capture = readFileSync(
   "utf8",
 );
 // Put the capture's native timestamps on the current fake picker operation.
-function records() {
-  return capture.replaceAll(
+function records(source = capture) {
+  return source.replaceAll(
     '{"type"',
     `{"timestamp":${JSON.stringify(new Date().toISOString())},"type"`,
   );
@@ -151,5 +152,25 @@ test.each([
   }
   if (outcome === "rejected") expect(result()).toMatchObject({ code: "model_automation_failed" });
   else expect(result()).toBe("applied");
+  await setting;
+});
+
+test("C-API-24 the captured Default result confirms the session-only selection without an idle composer", async () => {
+  const picker = claudePicker
+    .replace("   ❯ 3. Fable", "     3. Fable")
+    .replace("     1. Default", "   ❯ 1. Default");
+  const { path, paint, writes, setting, result } = await driveSelection("default", picker);
+  expect(writes().at(-1)).toBe("s");
+  const defaultResult = readFileSync(
+    new URL("../fixtures/claude-2.1.345/model-command-default.jsonl", import.meta.url),
+    "utf8",
+  );
+  appendFileSync(path, records(defaultResult));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(result()).toBeUndefined();
+
+  await paint("Exited /model during a running turn");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(result()).toBe("applied");
   await setting;
 });

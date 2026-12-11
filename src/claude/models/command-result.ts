@@ -58,9 +58,11 @@ function selectionResult(
     family !== null &&
     selected.startsWith(`claude-${family[1]}-`) &&
     selected.endsWith("[1m]") === requested.endsWith("[1m]");
-  if (requested === selected || sameFamily)
+  // Claude identifies the resolved model explicitly when the picker applied Default.
+  const appliedDefault = requested === "default" && /^\S.* \(default\)$/.test(label);
+  if (requested === selected || sameFamily || appliedDefault)
     return effort === undefined || match[2] === effort ? "applied" : undefined;
-  // Claude resolves the Default row to a served model; its label alone cannot verify it.
+  // An unmarked concrete model does not identify a Default selection.
   return requested === "default" ? undefined : "rejected";
 }
 

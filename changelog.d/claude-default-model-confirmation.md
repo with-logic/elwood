@@ -1,0 +1,1 @@
+- Claude `setModel("default")` now recognizes the linked session-only result that marks the resolved model as default.
