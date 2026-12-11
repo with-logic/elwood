@@ -31,7 +31,7 @@ export abstract class SessionLifecycle {
   protected readonly controlQueue: ControlQueue;
   readonly stopCompletion = new StopCompletion(this);
   readonly promptSubmissions: PromptSubmissions | undefined;
-  protected everReady = false;
+  everReady = false;
   private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
   permissionAttention?: import("./permission-attention.ts").PermissionAttention;
   inputBlocking = false;
@@ -74,7 +74,6 @@ export abstract class SessionLifecycle {
       promptNormalizer: this.promptNormalizer(),
       composer: () => this.recoveryComposer,
       blocked: () => this.queuedInputBlocked(),
-      hasReachedReadiness: () => this.everReady,
       readEmpty: () => this.emptyComposerFrame(),
       turnStarted: (origin) => {
         this.loops.turnStarted(origin);
