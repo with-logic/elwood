@@ -1,0 +1,1 @@
+- Claude and Codex sessions report a content-free `frame_observer_failed` warning if question discovery throws while observing a rendered frame. Terminal output continues.

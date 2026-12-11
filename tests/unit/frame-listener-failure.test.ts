@@ -3,7 +3,10 @@
  * other notifications or its `terminal:data`. One content-free `frame_observer_failed`
  * warning reports it, on both adapters (PRD §5.4, C-API-72).
  */
+
 import { afterEach, expect, test, vi } from "vitest";
+import { ClaudeQuestionAdapter } from "../../src/claude/questions/index.ts";
+import { CodexQuestionAdapter } from "../../src/codex/questions/adapter.ts";
 import {
   type ElwoodActivityEvent,
   type ElwoodAgentSession,
@@ -27,6 +30,7 @@ afterEach(async () => {
 const clear = "\u001b[2J\u001b[H";
 const adapters = {
   codex: {
+    questionAdapter: CodexQuestionAdapter.prototype,
     fakes: codex,
     start: startCodex,
     dialog:
@@ -34,6 +38,7 @@ const adapters = {
     composer: codexTty(codexComposer),
   },
   claude: {
+    questionAdapter: ClaudeQuestionAdapter.prototype,
     fakes: claude,
     start: startClaude,
     dialog: "Do you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n\r\nEsc to cancel",
@@ -131,4 +136,26 @@ test.each([
   expect(statuses).toEqual(["blocked"]);
   expect(chunks.at(-1)).toContain(dialog);
   expect(delivered(run, agent)).toEqual(oneWarning(run, agent));
+});
+
+test.each([
+  "codex",
+  "claude",
+] as const)("C-API-72 %s reports a throwing question render observer once and delivers both frames", async (agent) => {
+  const run = await started(agent);
+  const { questionAdapter, dialog, composer } = adapters[agent];
+  const render = vi.spyOn(questionAdapter, "render").mockImplementation(() => {
+    throw new Error(sentinel);
+  });
+  try {
+    await run.paint(dialog);
+    expect(render).toHaveBeenCalled();
+    render.mockClear();
+    await run.paint(composer);
+    expect(render).toHaveBeenCalled();
+    expect(run.chunks).toEqual([clear + dialog, clear + composer]);
+    expect(delivered(run, agent)).toEqual(oneWarning(run, agent));
+  } finally {
+    render.mockRestore();
+  }
 });
