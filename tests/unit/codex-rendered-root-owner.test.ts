@@ -60,3 +60,12 @@ test("C-TURN-04 working dialog clearance obeys the root's paint fence", () => {
   watcher.adoptWorkingClearance(working);
   expect(watcher.observe(idle)).toBe("ended");
 });
+
+test("C-TURN-04 a duplicate verified start leaves the same root's working evidence intact", () => {
+  const watcher = new TurnStateWatcher();
+  watcher.arm();
+  watcher.verifiedRootStarted("root", () => true);
+  expect(watcher.observe(working)).toBe("started");
+  watcher.verifiedRootStarted("root", () => false);
+  expect(watcher.observe(idle)).toBe("ended");
+});

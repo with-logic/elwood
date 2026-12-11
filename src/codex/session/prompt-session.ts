@@ -1,10 +1,9 @@
-/** Bind prompt confirmation to Codex hooks and fresh rendered edges (PRD §5.3, §5.7). */
+/** Bind Codex prompt confirmation to verified starts and rendered edges (PRD §5.3, §5.7). */
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { captureRenderProgress } from "../../terminal/cursor.ts";
-import type { CodexHookEventFor } from "../hooks/index.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 
 export abstract class CodexPromptSession extends AgentSessionBase {
@@ -19,11 +18,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     return !root || root === nativeSessionId;
   };
 
-  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
-    if (this.acceptsRolloutSession(event.session_id))
-      this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
-  }
-
   observeVerifiedRootStart(turnId: string): void {
     this.renderedTurn.verifiedRootStarted(turnId, captureRenderProgress(this.terminal, "pty"));
     this.inputConfirmation.observeVerifiedRootStart(turnId);
@@ -31,7 +25,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
 
   override submitEvidence(
     kind: StatusEvidenceKind,
-    workingVisible = false,
+    workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
     const confirmation = this.inputConfirmation;

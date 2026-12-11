@@ -44,7 +44,7 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
     this.cancelFallback();
   }
 
-  override observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
+  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
     if (
       !this.acceptsRolloutSession(event.session_id) ||
       this.retiredTurnIds.includes(event.turn_id)
@@ -57,7 +57,7 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
         ownsSubmission: this.stopCompletion.captureSubmissionGeneration(),
       });
     }
-    super.observePromptSubmit(event);
+    this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
   }
 
   override observeVerifiedRootStart(turnId: string): void {
