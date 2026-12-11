@@ -136,6 +136,8 @@ test.each([
   await vi.advanceTimersByTimeAsync(150);
   await sent;
   const queued = session.sendMessage("queued");
+  await vi.advanceTimersByTimeAsync(150);
+  expect(ptys[0]!.writes.join("")).not.toContain("queued");
   append(prior.end);
   await poll();
   if (kind === "prompt") {

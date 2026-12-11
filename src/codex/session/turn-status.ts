@@ -78,9 +78,9 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     if (this.isForeignSession(nativeSessionId)) return;
     if (this.endedTurnId === turnId) return;
     if (this.activeTurnId && this.activeTurnId !== turnId) {
-      // Hook-only sessions still expose Stop readiness. The mismatched Stop
-      // cannot retire the current submission or a turn confirmed by the rollout.
-      if (!this.rolloutStarted) super.submitEvidence("hook_turn_ended");
+      // Hook-only Stop readiness is safe until a newer physical Enter owns the next turn.
+      if (!(this.rolloutStarted || this.inputConfirmation.awaitsSuccessor))
+        super.submitEvidence("hook_turn_ended");
       return;
     }
     this.submitEvidence("hook_turn_ended");

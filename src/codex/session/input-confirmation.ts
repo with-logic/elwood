@@ -29,7 +29,6 @@ export class CodexInputConfirmation {
   private active = false;
   private nativeTurnId: string | undefined;
   private rolloutStarts = 0;
-  private rolloutTurnId: string | undefined;
   // Retain only the latest successor after its warning. A timeout never releases the queue.
   private successor: Submission | undefined;
 
@@ -51,10 +50,7 @@ export class CodexInputConfirmation {
   /** A hook, rollout start and working frame can all describe the same turn. */
   turnStarted(native?: NativeStart): void {
     const turnId = native?.turnId;
-    if (native?.source === "rollout") {
-      this.rolloutStarts += 1;
-      this.rolloutTurnId = native.turnId;
-    }
+    if (native?.source === "rollout") this.rolloutStarts += 1;
     const newNativeTurn =
       turnId !== undefined && this.nativeTurnId !== undefined && turnId !== this.nativeTurnId;
     if (!this.active || newNativeTurn) {
@@ -124,8 +120,7 @@ export class CodexInputConfirmation {
       digest: acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
     const previous = this.successor;
-    if (previous || (this.rolloutTurnId !== undefined && this.rolloutTurnId === this.nativeTurnId))
-      this.successor = entry;
+    if (entry.requiresNewStart) this.successor = entry;
     this.pending.add(entry);
     try {
       await dispatch();
@@ -148,8 +143,7 @@ export class CodexInputConfirmation {
               code: "prompt_start_unconfirmed",
               raw: "prompt_start_unconfirmed",
               severity: "warning",
-              message:
-                "Codex showed no turn within five seconds of the prompt's Enter. Check the composer before sending the prompt again.",
+              message: `Codex showed no turn within ${confirmationMs / 1_000} seconds of the prompt's Enter. Check the composer before sending the prompt again.`,
             },
           ]),
         );

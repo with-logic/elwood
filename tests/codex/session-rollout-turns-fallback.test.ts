@@ -4,6 +4,7 @@ import { onNativeBoundary } from "../../src/core/simple/native-boundary.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { ptys } from "./helpers.ts";
 import { boundaries, launch } from "./rollout-turns-harness.ts";
 
 const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
@@ -121,4 +122,50 @@ test("C-CODEX-30 a committed end wins while a dismissed approval awaits fallback
     expect.objectContaining({ evidence: "rollout_turn_ended", from: "blocked", to: "ready" }),
   );
   expect(session.status).toBe("ready");
+});
+
+test.each([
+  "hook",
+  "screen",
+] as const)("C-CODEX-30 a %s-only older turn end holds queued input until the physically submitted prompt finishes", async (source) => {
+  const { session, attach, paint, stopHook } = await launch();
+  await attach();
+  const submitHook = (turnId: string, prompt: string) =>
+    ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "codex-1",
+      turn_id: turnId,
+      prompt,
+      cwd: session.cwd,
+    });
+  const prior = session.sendPrompt("original");
+  await vi.advanceTimersByTimeAsync(150);
+  await prior;
+  if (source === "hook") await submitHook("prior", "original");
+  else await paint(working);
+  const successor = session.sendPrompt("busy");
+  await vi.advanceTimersByTimeAsync(150);
+  await successor;
+  const queued = session.sendMessage("queued");
+  if (source === "hook") {
+    // A stale Stop for either the confirmed turn or an unrelated turn cannot spend this Enter.
+    await stopHook("unrelated");
+    await stopHook("prior");
+  } else {
+    await paint(working);
+    await paint(idle);
+  }
+  await vi.advanceTimersByTimeAsync(150);
+  expect(ptys[0]!.writes.join("")).not.toContain("queued");
+  expect(session.status).toBe("running");
+  if (source === "hook") {
+    await submitHook("next", "busy");
+    await stopHook("next");
+  } else {
+    await paint(working);
+    await paint(idle);
+  }
+  await vi.advanceTimersByTimeAsync(150);
+  await queued;
+  expect(ptys[0]!.writes.join("")).toContain("queued");
 });
