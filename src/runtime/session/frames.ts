@@ -14,8 +14,9 @@ import {
 import type { RenderedFrame, ScreenFacts } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { createFrameObserverFailureReporter } from "../../core/warnings/frames.ts";
+import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
-import { repaintGeneration, repaintPending } from "../../terminal/cursor.ts";
+import { repaintGeneration, repaintPending, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ReadinessGate } from "../readiness/gate.ts";
 import { createAttentionClearance } from "./attention-clearance.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
@@ -53,6 +54,21 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     lastRepaint = repaint;
   };
   let ruleIds: readonly string[] = [];
+  const unknownGateRule = `${observers.agent}-unknown_gate-prompt`;
+  let reportedUnknownDialog = false;
+  const enteredUnknownDialog = (
+    active: FrameSession,
+    current: RenderedFrame,
+    rendered: ReturnType<typeof readRenderedFrame>,
+  ) => {
+    const unknown = rendered.matched.some(({ id }) => id === unknownGateRule);
+    // A retained trust hold on a blank or partial repaint cannot end the episode.
+    const nativeGate = rendered.facts.blocking_prompt_visible && !rendered.retainedTrust;
+    if (unknown === reportedUnknownDialog || (active.inputBlocking && !nativeGate)) return false;
+    if (settledLiveSnapshot(active.terminal)?.text !== current.text) return false;
+    reportedUnknownDialog = unknown;
+    return unknown;
+  };
   let pendingAutomationClearance = false;
   const replayAutomationClearance = (active: FrameSession, facts: ScreenFacts) => {
     if (
@@ -101,6 +117,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       (active.inputBlocking && !reading.facts.working_visible && !reading.facts.composer_visible);
     const currentRuleIds = blockingRuleIds(reading);
     if (currentRuleIds.length > 0 || !active.inputBlocking) ruleIds = currentRuleIds;
+    const warnUnknownDialog = enteredUnknownDialog(active, current, rendered);
     if (automationReleased && active.status === "blocked") pendingAutomationClearance = true;
     // Settle automation against this frame before evidence/readiness releases input.
     live.observeClearance?.(current.text);
@@ -124,6 +141,12 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       // Automation can consume the human clear edge. Retain its replay until a
       // positive frame shows either resumed work or an idle composer.
       () => replayAutomationClearance(active, reading.facts),
+      () => {
+        if (warnUnknownDialog)
+          observers.warnings.emitWarnings([
+            screenUnrecognizedWarning(observers.elwoodSessionId, observers.agent, "dialog"),
+          ]);
+      },
       () => readiness.unrecognizedStartup.report(current.text),
       () =>
         readiness.observeReadinessFrame(
