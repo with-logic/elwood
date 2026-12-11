@@ -34,6 +34,7 @@ async function replayTurn(session: ClaudeSessionApi) {
     import.meta.url,
   );
   const lines = readFileSync(survey, "utf8").trimEnd().split("\n");
+  // Deliver UserPromptSubmit before Stop and preserve the intervening transcript writes.
   for (const line of lines) {
     const entry: unknown = JSON.parse(line, (key, value: unknown) => {
       if ((key === "prompt" || key === "content") && value === "<text:39>") return prompt;
