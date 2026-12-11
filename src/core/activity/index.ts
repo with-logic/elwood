@@ -133,8 +133,9 @@ function sharedHookActivity(
 export function activityFromClaudeHook(
   elwoodSessionId: string,
   event: ClaudeHookEvent,
+  permissionToolUseId?: string,
 ): NativeActivity {
-  const base = meta.hookActivityBase("claude", elwoodSessionId, event);
+  const base = meta.hookActivityBase("claude", elwoodSessionId, event, permissionToolUseId);
   const shared = sharedHookActivity(base, event);
   return shared ?? { ...base, kind: "hook", label: event.hook_event_name };
 }
@@ -151,8 +152,9 @@ export function activityFromClaudeHook(
 export function activityFromCodexHook(
   elwoodSessionId: string,
   event: CodexHookEvent,
+  permissionToolUseId?: string,
 ): ElwoodActivityEvent {
-  const base = meta.hookActivityBase("codex", elwoodSessionId, event);
+  const base = meta.hookActivityBase("codex", elwoodSessionId, event, permissionToolUseId);
   const shared = sharedHookActivity(base, event);
   return shared ?? { ...base, kind: "hook", label: event.hook_event_name };
 }

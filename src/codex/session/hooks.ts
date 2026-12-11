@@ -6,6 +6,7 @@
  */
 
 import * as activity from "../../core/activity/index.ts";
+import type { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { hookObservationBoundary } from "../../core/hook-observation.ts";
@@ -71,10 +72,12 @@ export async function dispatchHook(
   options: StartCodexOptions,
   record: SessionRecord,
   session?: CodexSessionImpl,
+  bashPermissionCalls?: BashPermissionCalls,
 ) {
   const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
+  const permissionToolUseId = bashPermissionCalls?.observe(event);
   return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
-    observeAndRequest(event, emitter, options, record, session),
+    observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
   );
 }
 
@@ -84,6 +87,7 @@ async function observeAndRequest(
   options: StartCodexOptions,
   record: SessionRecord,
   session?: CodexSessionImpl,
+  permissionToolUseId?: string,
 ) {
   const submissionGenerationUnchanged =
     event.hook_event_name === "Stop"
@@ -117,7 +121,7 @@ async function observeAndRequest(
     const projected =
       event.hook_event_name === "UserPromptSubmit" && prompt
         ? codexApiUserActivity(record.elwoodSessionId, event, prompt)
-        : activity.activityFromCodexHook(record.elwoodSessionId, event);
+        : activity.activityFromCodexHook(record.elwoodSessionId, event, permissionToolUseId);
     emitter.emit("activity", projected);
   });
   const outcome = await requestCodexHook(
