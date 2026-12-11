@@ -23,9 +23,10 @@ import {
   codexPollStoppedWarning,
   codexReadErrorWarning,
 } from "../transcript/index.ts";
-import { codexTurnFailureActivity } from "../transcript/rejection.ts";
+import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
+import type { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
   codexResumeModelReadFailedWarning,
@@ -59,6 +60,7 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
+  getSession?: () => { readonly turnCommit: CodexTurnCommit } | undefined,
 ): WiredCodexTranscriptWatcher {
   // The shared router buffers diagnostics observed BEFORE the sink exists (the watcher
   // is built first) and delivers each exactly once with clear-before-delivery + throw
@@ -106,15 +108,27 @@ export function createCodexTranscriptWatcher(
     }
   }
   const clipboardCopies = new CodexClipboardCopies();
+  function observeLive(item: unknown): void {
+    clipboardCopies.observe(item);
+    const session = getSession?.();
+    if (!session) return;
+    session.turnCommit.observe(item);
+    try {
+      confirmCodexRejection(session, item);
+    } catch {
+      reportListenerError("codex:transcript");
+    }
+  }
   const usageLimits = new CodexUsageLimitObserver();
   const watcher = new CodexTranscriptWatcher(
     elwoodSessionId,
-    (event, isReplay) =>
+    (event, isReplay, verified) =>
       duringDelivery(() => {
-        clipboardCopies.observe(event.item);
+        const live = verified && !isReplay;
+        if (live) observeLive(event.item);
         const projected = activity.activityFromCodexTranscript(event);
         const failure = codexTurnFailureActivity(event);
-        const rejectedQuota = isReplay ? undefined : usageLimits.observe(event.item);
+        const rejectedQuota = live ? usageLimits.observe(event.item) : undefined;
         const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
         deliver("codex:transcript", event);
         deliver("activity", projected);

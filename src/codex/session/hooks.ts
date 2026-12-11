@@ -98,7 +98,7 @@ async function observeAndRequest(
   if (event.hook_event_name === "Stop" && event.transcript_path)
     session?.turnCommit.expect(event.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
-  observation.run("transcript", () => session?.observeTranscript(event.transcript_path));
+  observation.run("transcript", () => session?.observeTranscript(event));
   if (event.hook_event_name === "SessionStart") {
     session?.captureSessionStartMetadata(event);
     // Codex's authoritative pre-input readiness signal: release the first queued

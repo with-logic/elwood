@@ -17,14 +17,13 @@ import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts"
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import type { CodexModelConfig } from "../config/default-model.ts";
-import type { CodexHookEventFor } from "../hooks/index.ts";
+import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
 import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
 import { createCodexRecoveryComposer } from "../screen/staged-input.ts";
 import type { CodexTranscriptWatcher } from "../transcript/index.ts";
-import { confirmCodexRejection } from "../transcript/rejection.ts";
 import type { CodexHookBridge } from "./bridge.ts";
 import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
@@ -100,8 +99,6 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
       () => this.record.codex.resumeId,
     );
     this.dialogs = dialogs;
-    emitter.on("codex:transcript", ({ item }) => confirmCodexRejection(this, item));
-    emitter.on("codex:transcript", (event) => this.turnCommit.observe(event.item));
   }
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>) {
     const added = this.emitter.listen(event, handler);
@@ -176,8 +173,11 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
       this.hookReadyObservation = previous;
     }
   }
-  observeTranscript(path?: string | null): void {
-    if (path) this.transcriptWatcher?.observe(path);
+  observeTranscript({ session_id, hook_event_name, transcript_path }: CodexHookEvent): void {
+    const root = this.record.codex.resumeId;
+    if (!transcript_path || (root && root !== session_id)) return;
+    const expected = root ?? (hook_event_name === "SessionStart" ? session_id : undefined);
+    this.transcriptWatcher?.observe(transcript_path, expected);
   }
   override stop(): Promise<void> {
     this.closing.abort();
