@@ -92,6 +92,12 @@ first such failure. A delayed initial-ready hook cannot release input into the a
 Status decisions identify the record as `rollout_turn_started` or
 `rollout_turn_ended` (C-CODEX-30).
 
+A live record can change status only while the reader can verify the same
+owner-controlled regular file. At fresh startup, an unreadable or malformed
+prefix leaves turn ownership uncertain. Elwood reports a content-free diagnostic
+and holds hook-driven initial readiness until independent evidence establishes
+that the session can accept input.
+
 If records are unavailable, the adapter uses the unblocked Stop hook and the
 working indicator, idle composer and interrupt banner in §5.3. A Stop handler
 can continue the turn. The adapter scans committed live records with the bounded
