@@ -1,1 +1,1 @@
-- Codex now keeps prompt confirmation warnings and Enter recovery attached to the submitting Enter when older rollout starts or Stops arrive late.
+- Delayed Codex events from earlier turns leave the current prompt’s Enter recovery and `prompt_start_unconfirmed` warning active.

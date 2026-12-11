@@ -6,6 +6,7 @@ import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { captureRenderProgress } from "../../terminal/cursor.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
+import { normalizeCodexPastedPayload } from "../input-text.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
@@ -28,7 +29,10 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     const { session_id, turn_id, prompt } = event;
     if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
       return;
-    this.nativeTurns.submitted(turn_id, this.inputConfirmation.observeSubmit(turn_id, prompt));
+    this.nativeTurns.submitted(
+      turn_id,
+      this.inputConfirmation.observeSubmit(turn_id, normalizeCodexPastedPayload(prompt)),
+    );
   }
 
   captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
@@ -64,8 +68,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       case "start": {
         const { turnId } = boundary;
         if (!this.nativeTurns.acceptsRootTurnId(turnId)) return undefined;
-        const physicalEnter = this.inputConfirmation.observeVerifiedRootStart(turnId);
-        const admitted = this.nativeTurns.started(turnId, physicalEnter);
+        const startAttribution = this.inputConfirmation.observeVerifiedRootStart(turnId);
+        const admitted = this.nativeTurns.started(turnId, startAttribution);
         if (admitted) {
           this.renderedTurn.verifiedRootStarted(
             turnId,

@@ -44,16 +44,16 @@ export class CodexNativeTurns {
     );
   }
 
-  submitted(turnId: string, entered: StartOwner): void {
-    if (this.resolveCurrentRoot()?.turnId !== turnId) this.bind(turnId, entered, true);
+  submitted(turnId: string, attribution: StartOwner): void {
+    if (this.resolveCurrentRoot()?.turnId !== turnId) this.bind(turnId, attribution, true);
   }
 
-  started(turnId: string, entered: StartOwner): boolean {
+  started(turnId: string, attribution: StartOwner): boolean {
     let root = this.resolveCurrentRoot();
     if (root?.turnId !== turnId) {
       // A different rollout start may precede the still-unverified submitted hook owner.
       if (root && !root.verified && !root.ended) return false;
-      root = this.bind(turnId, entered);
+      root = this.bind(turnId, attribution);
     }
     if (!root || root.verified || root.ended) return false;
     root.verified = true;
@@ -62,13 +62,13 @@ export class CodexNativeTurns {
 
   private bind(
     turnId: string,
-    entered: StartOwner,
+    attribution: StartOwner,
     authenticatedSubmit = false,
   ): RootTurn | undefined {
     const prior = this.root;
-    if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId || entered === "ambiguous")
+    if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId || attribution === "ambiguous")
       return undefined;
-    if (entered && entered.generation < (this.ledger.current?.generation ?? 0)) {
+    if (attribution && attribution.generation < (this.ledger.current?.generation ?? 0)) {
       this.retire(turnId);
       return undefined;
     }
@@ -76,7 +76,7 @@ export class CodexNativeTurns {
     // A physical Enter without a native root ID needs evidence identifying that Enter.
     const canAdmit =
       current === prior?.owner || (authenticatedSubmit && current === this.unaliasedEndOwner);
-    const owner = entered ?? (canAdmit ? this.ledger.admitNativeStart(current) : undefined);
+    const owner = attribution ?? (canAdmit ? this.ledger.admitNativeStart(current) : undefined);
     if (!(owner && this.ledger.owns(owner)) || prior?.owner === owner) return undefined;
     const root: RootTurn = { turnId, owner, verified: false, ended: false, ending: undefined };
     if (owner === this.ledger.pendingEnter) this.provisional = root;

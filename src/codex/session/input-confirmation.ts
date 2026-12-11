@@ -13,19 +13,16 @@ import type {
 } from "../../runtime/session/submission-ledger.ts";
 import { armPromptDeadline } from "./prompt-deadline.ts";
 import { CodexRolloutStarts, type StartOwner, type StartSlot } from "./rollout-starts.ts";
-import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 
 type Session = SessionWarningSink & {
   readonly elwoodSessionId: string;
   readonly submissionLedger?: SubmissionLedger;
   readonly closing: { readonly signal: AbortSignal };
+  readonly terminal?: { readonly xterm: object };
 };
 
 type Submission = StartSlot & {
-  readonly confirm: () => void;
   readonly requiresNewStart: boolean;
-  readonly priorTurnId: string | undefined;
-  readonly normalizedPromptDigest: string;
   timer?: NodeJS.Timeout;
 };
 
@@ -33,7 +30,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
   private readonly session: Session;
   private readonly pending = new Set<Submission>();
   private readonly starts = new CodexRolloutStarts();
-  private readonly unmatchedStarts = new UnmatchedSubmitStarts();
   private workingEnter: Submission | undefined;
   private turnActive = false;
   private nativeTurnId: string | undefined;
@@ -41,6 +37,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   private lastSubmittedTurnId: string | undefined;
   constructor(session: Session) {
     this.session = session;
+    if (session.terminal) this.starts.watchCallerInput(session.terminal, session.closing.signal);
     session.closing.signal.addEventListener(
       "abort",
       () => {
@@ -57,17 +54,19 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.workingEnter = this.pending.values().next().value!;
       this.pending.delete(this.workingEnter);
     }
+    // Rendered-only work still occupies a slot in the ordering of future rollout starts.
     if (!(this.turnActive || this.workingEnter || this.pending.size > 0))
       this.starts.stage({ owner: () => undefined });
     this.turnActive = true;
   }
 
   observeVerifiedRootStart(turnId: string): StartOwner {
-    const fresh = !this.unmatchedStarts.excludesStart(turnId) && turnId !== this.lastEndedTurnId;
+    const fresh = this.starts.isFirstVerifiedStart(turnId) && turnId !== this.lastEndedTurnId;
     const slot = this.starts.match(turnId, fresh && turnId !== this.nativeTurnId);
     if (slot === "ambiguous") return slot;
     const owner = slot?.owner();
     slot?.confirm?.();
+    // Keep the old identity for alias retirement without changing the current monitor state.
     if (owner && !this.session.submissionLedger?.owns(owner)) return owner;
     if (!fresh || turnId === this.nativeTurnId) return owner;
     this.starts.noteStart(!!owner || !this.turnActive || this.nativeTurnId !== undefined);
@@ -81,42 +80,43 @@ export class CodexInputConfirmation implements PasteConfirmation {
     const known = this.starts.physicalOwnerOf(turnId);
     if (known !== undefined) return known;
     if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
-    let match: Submission | undefined;
-    if (this.pending.size || this.workingEnter) {
-      const digest = acceptanceSignalForSession(this.session).submittedDigest({
-        hook_event_name: "UserPromptSubmit",
-        prompt,
-      });
-      const matches = (entry: Submission) =>
-        entry.priorTurnId !== turnId && entry.normalizedPromptDigest === digest;
-      match = this.pending.values().find(matches);
-      const working = this.workingEnter;
-      if (!match && working && matches(working) && this.nativeTurnId === undefined) match = working;
-    }
+    const match =
+      this.pending.size || this.workingEnter
+        ? this.starts.matchEcho(
+            turnId,
+            acceptanceSignalForSession(this.session).submittedDigest({
+              hook_event_name: "UserPromptSubmit",
+              prompt,
+            }),
+            this.pending,
+            this.nativeTurnId === undefined ? this.workingEnter : undefined,
+            this.session.submissionLedger,
+          )
+        : undefined;
+    if (match === "ambiguous") return match;
+    const owner = match?.owner();
     if (match) {
       match.turnId = turnId;
-      match.confirm();
-    } else this.unmatchedStarts.remember(turnId);
+      match.confirm?.();
+      if (owner && !this.session.submissionLedger?.owns(owner)) return owner;
+    } else this.starts.rememberUnmatched(turnId);
     this.retireWorkingEnter();
     this.turnActive = true;
     this.lastSubmittedTurnId = this.nativeTurnId = turnId;
-    return match?.owner();
+    return owner;
   }
 
   turnEnded(): void {
     this.retireWorkingEnter();
     // An end with no observed start can confirm one preceding Enter. An end
     // for a known turn never confirms a physical Enter that targets its successor.
-    if (!this.turnActive) this.confirmUnpairedEnd();
+    if (!this.turnActive && this.pending.size === 1) {
+      const entry = this.pending.values().next().value!;
+      if (!(entry.requiresNewStart || this.starts.hasEarlierStart(entry))) this.remove(entry);
+    }
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;
     this.turnActive = false;
     this.nativeTurnId = undefined;
-  }
-
-  private confirmUnpairedEnd(): void {
-    if (this.pending.size > 1) return;
-    const entry = this.pending.values().next().value;
-    if (entry && !entry.requiresNewStart && !this.starts.hasEarlierStart(entry)) this.remove(entry);
   }
 
   private retireWorkingEnter(): void {

@@ -110,3 +110,57 @@ test("C-API-31 an older Stop cannot clear the next Enter's warning", async () =>
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
 });
+
+async function echoRecovery(predecessor: boolean) {
+  const { session, paint, writes, warnings } = await start({ initialSize: { cols: 70, rows: 40 } });
+  await becomeReady(session.elwoodSessionId, session.cwd);
+  await paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
+  const send = async () => {
+    const accepted = session.sendPrompt("draft");
+    await vi.advanceTimersByTimeAsync(150);
+    await accepted;
+  };
+  if (predecessor) {
+    await send();
+    await paint(`\x1b]0;⠋ codex\x07${working}`);
+  }
+  await send();
+  const echo = (prompt: string) =>
+    ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "codex-1",
+      turn_id: predecessor ? "older" : "current",
+      prompt,
+      cwd: session.cwd,
+    });
+  const before = [...writes()];
+  const retry = async () => {
+    await paint(`\x1b]0;codex\x07${draftFrame}`);
+    await vi.advanceTimersByTimeAsync(1_000);
+    return writes().slice(before.length);
+  };
+  return { echo, retry, warnings, session };
+}
+
+test("C-API-31 a delayed same-text echo leaves the successor's retry and warning armed", async () => {
+  const replay = await echoRecovery(true);
+  await replay.echo("draft");
+  expect(await replay.retry()).toEqual(["\r"]);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(replay.warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
+});
+
+test.each([
+  "",
+  "native text differs",
+])("C-API-31 an unmatched owning echo %j revokes retry", async (prompt) => {
+  const replay = await echoRecovery(false);
+  await replay.echo(prompt);
+  expect(await replay.retry()).toEqual([]);
+});
+
+test("C-API-31 a textless predecessor hook leaves the successor's retry armed", async () => {
+  const replay = await echoRecovery(true);
+  await replay.echo("");
+  expect(await replay.retry()).toEqual(["\r"]);
+});
