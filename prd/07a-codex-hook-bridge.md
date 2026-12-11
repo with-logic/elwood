@@ -81,7 +81,18 @@ these shapes on the wire.
 
 ### 7A.3 Readiness
 
-For Codex, `Stop` is the canonical signal that a turn completed. If a `Stop`
+After first readiness, a verified live root `task_started` suspends queued input
+before public transcript listeners run. Its matching `task_complete` or
+`turn_aborted` restores readiness after transcript and activity delivery.
+A matching end can clear an approval or question for the active turn. Workspace
+trust and other blocking screens continue to hold input. While the native turn
+is open, a fresh rendered idle edge or unblocked matching `Stop` allows a short
+grace for the end record, then restores ordinary readiness if it stays missing.
+
+A failing public status or activity listener on these asynchronous transitions
+produces one live `codex_transcript_turn_observer_error` warning per session.
+
+Without a verified live turn, `Stop` remains the ordinary completion signal. If a `Stop`
 handler returns a continuation/blocking decision, Elwood must not mark the
 session ready. Before an unblocked Codex `Stop` marks the session ready, Elwood
 should read the committed live transcript data with one bounded per-pass scan

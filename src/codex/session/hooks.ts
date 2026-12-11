@@ -157,21 +157,20 @@ async function observeAndRequest(
     ),
   );
   if (event.hook_event_name === "Stop" && !blocked) {
-    // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
-    // for finish(), so hundreds of turns never exhaust it into false backlog drops.
+    // Reserve the terminal drain budget for finish().
     observation.run("transcript", () => session?.scanTranscript());
     // Diagnostic callbacks may submit input; report before comparing physical generations.
     observation.report();
     // Guidance may steer the current turn; every physical submission supersedes this Stop.
     if (submissionGenerationUnchanged?.() ?? true)
       observation.run("lifecycle", () => {
-        if (session)
+        if (session?.acceptsRolloutSession(event.session_id))
           confirmNativeBoundary(session, {
             kind: "stop",
             turnId: event.turn_id,
             signal: event.last_assistant_message ?? "",
           });
-        session?.submitEvidence("hook_turn_ended");
+        if (session?.acceptsStopStatus(event)) session.submitEvidence("hook_turn_ended");
       });
   }
   observation.report();

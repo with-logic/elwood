@@ -55,8 +55,10 @@ export function createSessionStatusEngine(input: StatusWiringInput): SessionStat
   // session is running, blocked, or otherwise unable to accept a message"). Neither
   // implies a NEW turn — that is `turnStarted`, driven by the queue's own submission.
   const suspend = () => {
-    input.loops.running();
-    input.queue.suspendReadiness();
+    runEach(
+      () => input.loops.running(),
+      () => input.queue.suspendReadiness(),
+    );
   };
   return new SessionStatusEngine({
     onReady: input.markReady,
@@ -65,10 +67,12 @@ export function createSessionStatusEngine(input: StatusWiringInput): SessionStat
     queueRunning: suspend,
     // Released internal work outlives Stop, as status observers do.
     queueReady: () =>
-      outsideStopInput(() => {
-        input.loops.ready();
-        input.queue.markReady();
-      }),
+      outsideStopInput(() =>
+        runEach(
+          () => input.loops.ready(),
+          () => input.queue.markReady(),
+        ),
+      ),
     queueBlocked: suspend,
     queueClose: () => {
       input.loops.pause();

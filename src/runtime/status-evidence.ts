@@ -20,6 +20,7 @@ export type StatusDecision = ElwoodStatusDecision;
 const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>> = {
   startup_usable: "running",
   initial_ready: "ready",
+  rollout_turn_started: "running",
   hook_turn_ended: "ready",
   rollout_turn_ended: "ready",
   rendered_turn_started: "running",
@@ -33,13 +34,9 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
   teardown_completed: "torn_down",
 };
 
-/**
- * Turn and blocking evidence is only meaningful once the session is live: it
- * describes activity within an interactive session and must not fire from
- * `starting`. Readiness bootstrap (`startup_usable`, `initial_ready`) is
- * excluded — those are the transitions that establish liveness.
- */
+/** Only startup evidence can take a session live for the first time. */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
+  "rollout_turn_started",
   "hook_turn_ended",
   "rollout_turn_ended",
   "rendered_turn_started",
@@ -52,7 +49,7 @@ const requiresLiveSession = new Set<StatusEvidenceKind>([
 export type StatusEvidenceContext = {
   readonly inputBlocked?: boolean;
   readonly workingVisible?: boolean;
-  /** Why an adapter holds this turn end; evidence that would mark ready is then ignored. */
+  /** Why an adapter holds this evidence without changing status. */
   readonly holdReason?: string;
   /** What ended an adapter's hold on this evidence, named on the decision it applies. */
   readonly cause?: string | undefined;
@@ -70,7 +67,7 @@ export function decideStatus(
   const ignored = (reason: string): StatusDecision => ({ evidence, from, to: undefined, reason });
   if (inputBlocked && target === "ready")
     return ignored("ignored: a trust gate or closing session holds input");
-  if (holdReason !== undefined && target === "ready") return ignored(`ignored: ${holdReason}`);
+  if (holdReason !== undefined) return ignored(`ignored: ${holdReason}`);
   // Turn/blocking evidence describes in-session activity; before the session
   // is live (`starting`) it must not fabricate `ready`/`running`/`blocked`.
   if (requiresLiveSession.has(evidence) && !liveStatuses.has(from)) {
@@ -86,8 +83,13 @@ export function decideStatus(
     return ignored(`ignored: cannot block from ${from}`);
   }
   // Readiness, caller submissions, and turn edges cannot clear a visible human prompt.
-  // Only observed clearance may restore its running or ready state.
-  if (from === "blocked" && liveStatuses.has(target) && evidence !== "blocking_prompt_cleared") {
+  // A matching native end may retire a turn-owned dialog after the adapter verifies it.
+  if (
+    from === "blocked" &&
+    liveStatuses.has(target) &&
+    evidence !== "blocking_prompt_cleared" &&
+    evidence !== "rollout_turn_ended"
+  ) {
     return ignored(`ignored: ${evidence} must not reopen a blocked session`);
   }
   // A cleared blocking prompt only settles a session that was actually

@@ -6,7 +6,11 @@ export type NativeBoundary =
       readonly turnId: string | undefined;
       readonly signal: BoundarySignal;
     }
-  | { readonly kind: "rendered" };
+  | {
+      readonly kind: "rendered";
+      /** Scope a deferred frame to its accepted turn. An immediate untagged frame applies to the current acceptance. */
+      readonly turnId?: string;
+    };
 type Observer = (boundary: NativeBoundary) => void;
 const observers = new WeakMap<object, Set<Observer>>();
 

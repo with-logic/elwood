@@ -1,0 +1,1 @@
+- Codex sessions now report running and ready from verified live turn records, including interrupted approvals and questions that leave the old dialog on screen.

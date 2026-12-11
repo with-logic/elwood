@@ -24,6 +24,16 @@ import { CodexUpdatePromptTracker } from "./update/tracker.ts";
 
 export { codexComposerClearance as codexTrustClearance } from "./screen/clearance.ts";
 
+const turnDialogs = {
+  approval: "codex-approval-dialog",
+  question: "codex-native-question",
+} as const;
+const turnDialogRuleIds: ReadonlySet<string> = new Set(Object.values(turnDialogs));
+
+export function matchesOnlyCodexTurnDialogs(ruleIds: readonly string[]): boolean {
+  return ruleIds.length > 0 && ruleIds.every((id) => turnDialogRuleIds.has(id));
+}
+
 const verifiedAgainst =
   "codex-cli 0.142.5; work pulses/questions: 0.163.0; resume: 0.164.0; ultra composer: 0.169.0; standalone question footer: 0.171.0; Plan-mode hint badge, parked question cursor, pending answers and wrapped question footers: 0.172.0; ruled composer, streaming hint, approval, questions, update offer, resume, interrupt and Plan mode: 0.174.0";
 
@@ -73,13 +83,13 @@ function codexScreenFactRules(updatePromptVisible: (frame: string) => boolean): 
       all: [/Conversation interrupted/],
     },
     {
-      id: "codex-approval-dialog",
+      id: turnDialogs.approval,
       fact: "blocking_prompt_visible",
       all: [/Would you like to|Allow command\?/i, /Press enter to confirm or esc to cancel/i],
     },
     { id: "codex-update-prompt", fact: "blocking_prompt_visible", match: updatePromptVisible },
     {
-      id: "codex-native-question",
+      id: turnDialogs.question,
       fact: "blocking_prompt_visible",
       match: blockingQuestionVisible,
     },

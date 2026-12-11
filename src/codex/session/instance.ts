@@ -29,14 +29,14 @@ import { switchCodexModel } from "./config-switch.ts";
 import type { CodexSessionDialogs } from "./dialogs.ts";
 import { observeCodexInitialReady } from "./initial-ready.ts";
 import { sessionModelPicker } from "./model-picker.ts";
-import { CodexPromptSession } from "./prompt-session.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
+import { CodexTurnSession } from "./turn-status.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
 const cliExitWaitMs = 5_000;
-export class CodexSessionImpl extends CodexPromptSession implements CodexSessionApi {
+export class CodexSessionImpl extends CodexTurnSession implements CodexSessionApi {
   protected override promptNormalizer() {
     return normalizeCodexPastedPayload;
   }
@@ -55,6 +55,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   private readonly rootNativeSessionId = () => this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
+  protected readonly deliverRolloutStatus: (work: () => void) => void;
   constructor(
     record: SessionRecord,
     stateDir: string,
@@ -68,6 +69,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     loopDefinitions: readonly PersistedLoopDefinition[],
     modelConfig: CodexModelConfig,
     dialogs: CodexSessionDialogs,
+    deliverRolloutStatus: (work: () => void) => void,
   ) {
     super(
       "codex",
@@ -95,6 +97,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.modelConfig = modelConfig;
     this.picker = sessionModelPicker(terminal, modelConfig, runtime, this.rootNativeSessionId);
     this.dialogs = dialogs;
+    this.deliverRolloutStatus = deliverRolloutStatus;
   }
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>) {
     const added = this.emitter.listen(event, handler);

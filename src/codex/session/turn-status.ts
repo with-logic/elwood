@@ -1,0 +1,107 @@
+/** Resolve post-ready Codex status from verified native boundaries and fallback evidence (§7A.3). */
+import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
+import type { CodexHookEventFor } from "../hooks/index.ts";
+import { matchesOnlyCodexTurnDialogs } from "../screen-table.ts";
+import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import { CodexPromptSession } from "./prompt-session.ts";
+import { CodexRolloutOrder } from "./rollout-order.ts";
+import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
+
+export abstract class CodexTurnSession extends CodexPromptSession {
+  protected abstract readonly deliverRolloutStatus: (work: () => void) => void;
+  abstract readonly scanTranscript: () => void;
+  blockingRuleIds: () => readonly string[] = () => [];
+  private readonly order = new CodexRolloutOrder();
+  private sawVerifiedBoundary = false;
+  private readonly fallback = new CodexTurnFallback();
+  override observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
+    if (!this.acceptsRolloutSession(event.session_id) || this.order.endedTurnId === event.turn_id)
+      return;
+    super.observePromptSubmit(event);
+    if (this.everReady && this.order.activeTurnId !== event.turn_id) {
+      this.order.observeSubmit(event.turn_id);
+      this.fallback.cancel();
+    }
+  }
+
+  acceptsStopStatus(event: CodexHookEventFor<"Stop">): boolean {
+    return (
+      !this.sawVerifiedBoundary ||
+      (this.acceptsRolloutSession(event.session_id) && this.order.acceptsStopTurn(event.turn_id))
+    );
+  }
+
+  observeRolloutBoundary({ type, turnId }: CodexRolloutBoundary): void {
+    if (!this.everReady || this.closing.signal.aborted) return;
+    if (this.order.endedTurnId === turnId || !this.order.observeBoundary({ type, turnId })) return;
+    this.sawVerifiedBoundary = true;
+    if (type === "task_started") {
+      this.fallback.cancel();
+      super.submitEvidence("rollout_turn_started", false, type);
+      return;
+    }
+    const renderedTurnId = this.fallback.renderedTurnId;
+    this.retireTurn();
+    this.inputConfirmation.turnEnded();
+    if (this.status === "blocked") {
+      // Retain trust, update, and any unknown or mixed human gate.
+      if (this.inputBlocking && !matchesOnlyCodexTurnDialogs(this.blockingRuleIds())) return;
+      this.inputBlocking = false;
+    }
+    confirmDeferredRender(this, renderedTurnId, () =>
+      super.submitEvidence("rollout_turn_ended", false, type),
+    );
+  }
+
+  private retireTurn(): void {
+    this.fallback.cancel();
+    this.order.retire();
+  }
+
+  override submitEvidence(
+    kind: StatusEvidenceKind,
+    workingVisible = false,
+    cause?: string,
+  ): StatusDecision {
+    if (!this.everReady) return super.submitEvidence(kind, workingVisible, cause);
+    const renderedStart = kind === "rendered_turn_started";
+    const renderedEnd = kind === "rendered_turn_ended";
+    if ((renderedStart || renderedEnd) && this.order.scanSupersedesFrame(kind, this.scanTranscript))
+      return this.statusEngine.submit(kind, {
+        holdReason: "a committed rollout boundary supersedes this frame",
+      });
+    if (
+      renderedStart ||
+      kind === "caller_submitted" ||
+      kind === "blocking_prompt_shown" ||
+      (kind === "blocking_prompt_cleared" && workingVisible)
+    )
+      this.fallback.cancel();
+    const idleClearance = kind === "blocking_prompt_cleared" && !workingVisible;
+    if (idleClearance && this.order.awaitingFreshWorking)
+      return this.statusEngine.submit(kind, { holdReason: "awaiting the accepted Codex turn" });
+    if (renderedEnd || kind === "hook_turn_ended" || idleClearance) {
+      if (this.order.rolloutStarted) return this.deferEnd(kind, cause);
+      if (this.status !== "blocked" || idleClearance) this.retireTurn();
+    }
+    return super.submitEvidence(kind, workingVisible, cause);
+  }
+
+  private deferEnd(kind: StatusEvidenceKind, cause?: string): StatusDecision {
+    const turnId = this.order.activeTurnId;
+    const sameSubmission = this.stopCompletion.captureSubmissionGeneration();
+    const renderedTurnId = kind === "rendered_turn_ended" ? turnId : this.fallback.renderedTurnId;
+    this.fallback.defer(renderedTurnId, () => {
+      if (this.closing.signal.aborted) return;
+      this.scanTranscript();
+      if (this.order.activeTurnId !== turnId || !sameSubmission()) return;
+      if (this.status !== "blocked" || kind === "blocking_prompt_cleared") this.retireTurn();
+      this.deliverRolloutStatus(() =>
+        confirmDeferredRender(this, renderedTurnId, () =>
+          super.submitEvidence(kind, false, cause),
+        ),
+      );
+    });
+    return this.statusEngine.submit(kind, { holdReason: "awaiting the active Codex rollout end" });
+  }
+}

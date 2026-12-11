@@ -1,9 +1,4 @@
-/**
- * Deliver Codex rollout records and isolate session, transcript and activity observers.
- * Warnings observed before the session exists are buffered until flushPendingWarnings.
- * Implements PRD §5.4/§5.7, C-CODEX-20 and C-LIFE-10.
- */
-
+/** Wire verified Codex rollout delivery, diagnostics, and the terminal exit barrier (§5.4/§5.7). */
 import * as activity from "../../core/activity/index.ts";
 import * as observation from "../../core/activity/session-observation.ts";
 import { createTranscriptObservation } from "../../core/transcript/observation.ts";
@@ -24,6 +19,7 @@ import {
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { rootTurnStartId } from "../transcript/root-turn-start.ts";
+import { codexRolloutBoundary } from "../transcript/turn-end.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 import type { CodexEventMap } from "./types.ts";
@@ -44,6 +40,7 @@ type WiredCodexTranscriptWatcher = {
   ) => string | undefined;
   /** Include deferred startup-warning fan-out in the exit-order barrier. */
   readonly duringDelivery: (work: () => void) => void;
+  readonly deliverTurnObserver: (work: () => void) => void;
   readonly flushPendingWarnings: () => void;
   /** Drive `watcher.finish()` behind an error boundary, then run `afterFlush` in a
    * `finally` so an internal final-flush error never skips terminal:exit (C-LIFE-10). */
@@ -55,7 +52,7 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () => Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> | undefined,
+  getSession?: () => (Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> & Partial<Pick<CodexSessionImpl, "observeRolloutBoundary">>) | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -120,26 +117,32 @@ export function createCodexTranscriptWatcher(
     turnObservation.deliver(() => confirmCodexRejection(session, item));
   }
   const usageLimits = new CodexUsageLimitObserver();
+  function publishRecord(event: CodexEventMap["codex:transcript"], live: boolean): void {
+    const projected = activity.activityFromCodexTranscript(event);
+    const failure = codexTurnFailureActivity(event);
+    observation.setSessionActivityInput(projected, live);
+    if (failure) observation.setSessionActivityInput(failure, live);
+    const rejectedQuota = live ? usageLimits.observe(event.item) : undefined;
+    const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
+    deliver("codex:transcript", event);
+    deliver("activity", projected);
+    if (quotaWarning) route(quotaWarning);
+    if (failure) {
+      emitter.observeRejections(reportFailureRejection, () => deliver("activity", failure));
+    }
+  }
   const watcher = new CodexTranscriptWatcher(
     elwoodSessionId,
     (event, isReplay, matchesNativeSession) =>
       duringDelivery(() => {
         const authorizesSessionActions = matchesNativeSession && !isReplay;
+        const boundary = authorizesSessionActions && codexRolloutBoundary(event.item);
+        if (boundary && boundary.type === "task_started")
+          turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
         if (authorizesSessionActions) observeLive(event.item);
-        const projected = activity.activityFromCodexTranscript(event);
-        const failure = codexTurnFailureActivity(event);
-        observation.setSessionActivityInput(projected, authorizesSessionActions);
-        if (failure) observation.setSessionActivityInput(failure, authorizesSessionActions);
-        const rejectedQuota = authorizesSessionActions
-          ? usageLimits.observe(event.item)
-          : undefined;
-        const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
-        deliver("codex:transcript", event);
-        deliver("activity", projected);
-        if (quotaWarning) route(quotaWarning);
-        if (failure) {
-          emitter.observeRejections(reportFailureRejection, () => deliver("activity", failure));
-        }
+        publishRecord(event, authorizesSessionActions);
+        if (boundary && boundary.type !== "task_started")
+          turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
       }),
     {
       onDrop: (notice) => route(codexDropWarning(notice)),
@@ -193,5 +196,5 @@ export function createCodexTranscriptWatcher(
     route(codexRolloutLocatorUnavailableWarning(elwoodSessionId));
     return undefined;
   };
-  return { watcher, duringDelivery, flushPendingWarnings, finishSafely, seedResume };
+  return { watcher, duringDelivery, flushPendingWarnings, finishSafely, seedResume, deliverTurnObserver: turnObservation.deliver };
 }

@@ -178,6 +178,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     refresh();
   });
   return {
+    blockingRuleIds: (): readonly string[] => ruleIds,
     refresh,
     /** Frame processing outside `refresh`, such as update discovery after a skip, reports here. */
     reportFailure,
