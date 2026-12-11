@@ -7,6 +7,8 @@ export type PasteDispatch = (
   dispatch: () => void | Promise<void>,
 ) => void | Promise<void>;
 
+export type RecoveryCheck = { readonly revoked: () => boolean };
+
 /** Native adapters prepare one staged-input predicate for each recovery sequence. */
 export type RecoveryComposer = {
   readonly prepareStaged: (payload: string) => () => boolean;
@@ -23,13 +25,17 @@ export type PasteGuard = {
   readonly beforeEnter?: () => void;
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
-  /** Capture before paste/Enter: a later authenticated UserPromptSubmit hook revokes retries. */
-  readonly captureRecovery?: () => { readonly revoked: () => boolean };
+  /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */
+  readonly captureRecovery?: (guidance: boolean) => RecoveryCheck;
   /** Reuse a token per completed empty frame; only a later frame gets a new identity. */
   readonly emptyFrame?: EmptyComposerObserver;
   /** Prompt association's other proof of empty input, while a turn runs (PRD §5.4, C-API-71). */
   readonly workingEmptyFrame?: EmptyComposerObserver;
-  readonly observePaste?: (payload: string, empty: object | undefined) => PasteDispatch | undefined;
+  readonly observePaste?: (
+    payload: string,
+    empty: object | undefined,
+    guidance?: boolean,
+  ) => PasteDispatch | undefined;
   readonly beforeCommand?: () => void;
   /**
    * True when a human or automation-owned dialog is on screen. A dialog can

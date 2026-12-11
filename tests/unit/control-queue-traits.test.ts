@@ -18,7 +18,7 @@ describe("control-queue traits", () => {
       reportsCallerSubmission: true,
       consumesReadiness: true,
       readiness: "running_after_ready",
-      submitMode: "pasted_input",
+      submitMode: "guidance",
     });
     expect(controlOperationTraits.prompt).toEqual({
       reportsCallerSubmission: true,

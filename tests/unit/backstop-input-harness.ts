@@ -6,7 +6,8 @@ import type { ElwoodCommonEventMap, ElwoodWarningEvent } from "../../src/core/ty
 import { TypedEmitter } from "../../src/events/emitter.ts";
 import {
   type BackstopInputHooks,
-  watchBackstopInput,
+  type BackstopInputSession,
+  watchSessionPastes,
 } from "../../src/runtime/session/backstop-input.ts";
 import { PasteSubmissionTracker } from "../../src/runtime/session/paste-submission-tracker.ts";
 export const prompt = (text: string): TurnBoundaryHook => ({
@@ -16,7 +17,11 @@ export const prompt = (text: string): TurnBoundaryHook => ({
 export const stop: TurnBoundaryHook = { hook_event_name: "Stop" };
 
 /** A guard over `inner` whose release ownership is `owns`, and what it reports and dispatches. */
-export function watched(inner: Partial<PasteGuard> = {}, owns = true) {
+export function watched(
+  inner: Partial<PasteGuard> = {},
+  owns = true,
+  inputConfirmation?: BackstopInputSession["inputConfirmation"],
+) {
   const handlers = new Set<(hook: TurnBoundaryHook) => void>();
   const hooks = {
     on: (_event, handler) => {
@@ -26,9 +31,13 @@ export function watched(inner: Partial<PasteGuard> = {}, owns = true) {
   } satisfies BackstopInputHooks;
   const events = new TypedEmitter<ElwoodCommonEventMap & { hook: TurnBoundaryHook }>();
   const emitWarnings = vi.fn<(warnings: readonly ElwoodWarningEvent[]) => void>();
-  const session = { elwoodSessionId: "s-1", closing: new AbortController() };
+  const session = {
+    elwoodSessionId: "s-1",
+    closing: new AbortController(),
+    ...(inputConfirmation && { inputConfirmation }),
+  };
   const submissions = new PasteSubmissionTracker(events, session.closing.signal);
-  const guard = watchBackstopInput(
+  const guard = watchSessionPastes(
     { snapshot: () => "", staged: () => false, ...inner },
     session,
     hooks,
