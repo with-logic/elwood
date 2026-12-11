@@ -168,8 +168,6 @@ test("C-CODEX-31 a repeated raw prompt cannot inherit a verified Enter with no s
     prompt: "repeat",
     cwd: h.cwd,
   } satisfies CodexHookEventFor<"UserPromptSubmit">);
-  const queued = h.session.sendMessage("after repeat");
-  void queued.catch(() => undefined);
   await h.stopHook(a.start.payload.turn_id);
   await vi.advanceTimersByTimeAsync(400);
   expect(h.session.status).toBe("running");
