@@ -6,38 +6,14 @@
  * C-TRUST-01), while queued input stays held until the composer (C-API-28). The answer
  * is reported once, when the composer verifies it (C-CLAUDE-10, C-TRUST-01).
  */
-import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { type ClaudeSessionApi, type ElwoodSessionStatus, startClaude } from "../../src/index.ts";
 import { isTerminalProtocolReply } from "../e2e/terminal-protocol-reply.ts";
 import { folderTrustScreenVisible } from "../e2e/trust-screens.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { loadTrustBootCapture } from "./trust-boot-capture.ts";
 
-type Chunk = { readonly atMs: number; readonly data: string };
-
-function isChunk(value: unknown): value is Chunk {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "atMs" in value &&
-    typeof value.atMs === "number" &&
-    "data" in value &&
-    typeof value.data === "string"
-  );
-}
-
-function loadCapture(): readonly Chunk[] {
-  const fixture = new URL(
-    "../fixtures/claude-2.1.310/trust-slow-boot/folder-trust-to-composer.json",
-    import.meta.url,
-  );
-  const parsed: unknown = JSON.parse(readFileSync(fixture, "utf8"));
-  if (!(Array.isArray(parsed) && parsed.every(isChunk)))
-    throw new Error("the capture fixture must be an array of { atMs, data } chunks");
-  return parsed;
-}
-
-const capture = loadCapture();
+const capture = loadTrustBootCapture();
 
 function chunkIndexOf(marker: string): number {
   const index = capture.findIndex((chunk) => chunk.data.includes(marker));
