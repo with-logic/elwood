@@ -34,6 +34,12 @@ discovery order. Subscribe first and buffer lifecycle events while loading the
 snapshot; install the snapshot, then replay those buffered edges by request ID.
 This prevents a request closed during loading from reappearing in the UI.
 
+Claude reports `blocked` while it waits for an `AskUserQuestion` decision.
+Once the permission hook confirms an unanswered question, hosts can read it
+with `listQuestions()` before the picker appears. An early `answerQuestions()`
+call waits for the matching picker before sending its first key. Ordinary
+messages stay queued while the question or another native dialog holds input.
+
 When someone presses Escape in a Claude questionnaire, Elwood reports
 `closed` with reason `cancelled` once Claude records the matching failed tool
 call. The composer can reappear before that record arrives. A late record from

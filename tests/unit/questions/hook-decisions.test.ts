@@ -57,9 +57,10 @@ test("a turn boundary invalidates stale outcomes before a fresh correlated hook 
   gate.render(fixture("questions"));
   expect(requests.list()).toEqual([]);
   gate.resolveHookResult(current.raw, { behavior: "allow", updatedInput: { answers: {} } });
-  expect(requests.list()).toEqual([]);
+  const confirmed = requests.list();
+  expect(confirmed).toHaveLength(1);
   gate.render(fixture("questions"));
-  expect(requests.list()).toHaveLength(1);
+  expect(requests.list()).toEqual(confirmed);
   expect(requests.keyFor(requests.list()[0]!.id)).toBe("new");
   expect(requests.find("native")).toBeUndefined();
   expect(gate.blocksInput()).toBe(true);
