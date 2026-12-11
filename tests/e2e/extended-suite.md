@@ -36,8 +36,8 @@ Captured Codex update offers run in the default suite (C-CODEX-12, C-E2E-26/27/3
 | --- | --- |
 | `agent-flows`, `simple-ergonomic`, `codex-native-response`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send and stream behavior, real hook delivery, recovery and persisted conversation continuation. |
 | `cli`, `cli-commands`, `cli-detect`, `cli-session-id`, `runtime-edge-flows`, `long-state` | Exercise compiled command output, paths, persisted state and PTY process behavior from outside the library. |
-| `claude-hook-bridge`, `codex-hook-bridge`, `fidelity`, `resume-posture`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
+| `claude-hook-bridge`, `codex-hook-bridge`, `resume-posture`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
 | `codex-login-shell-home`, `codex-login-shell-home-cwd`, `codex-login-shell-home-symlink` | Depend on real shell startup ordering or directory resolution. |
 | `codex-stop-commit` | Check config persistence and restoration, concurrent writers or committed data immediately after a stop. |
-| `composer-cleanup`, `images`, `long-persona`, `paste-recovery`, `pasted-content-claude` | Validate how a real composer consumes image, paste, draft and Enter writes. |
+| `composer-cleanup`, `images`, `long-persona`, `paste-recovery` | Validate how a real composer consumes image, paste, draft and Enter writes. |
 | `claude-fullscreen-canary`, `claude-home-guard`, `claude-home-isolation`, `codex-home-isolation`, `codex-snapshot-reap`, `scratch-marker-cleanup`, `scratch-processes`, `scratch-sweep`, `teardown-reap` | Check actual processes, writable homes, renderer selection, or cleanup after failure. A recording cannot establish that a process exited. |

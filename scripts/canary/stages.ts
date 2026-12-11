@@ -78,6 +78,7 @@ export const failureStages = {
   99: "decision smoke: Codex update dismissal unreadable",
   110: "decision smoke: no working OSC window title",
   111: "decision smoke: OSC window title still shows work at idle",
+  112: "decision smoke: native configuration fidelity",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;
