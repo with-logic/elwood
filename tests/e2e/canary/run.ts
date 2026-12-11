@@ -8,7 +8,7 @@ import { notZsh } from "../exporting-zdotdir.ts";
 import { pinClaudeBinary } from "../pinned/claude.ts";
 import { pinCodexBinary } from "../pinned/codex.ts";
 import { claudeScenarios, claudeTrustState } from "../survey/claude-scenarios.ts";
-import { surveyClaude } from "../survey/claude-survey.ts";
+import { defaultClaudeConfigDir, surveyClaude } from "../survey/claude-survey.ts";
 import {
   codexScenarios,
   codexTrustState,
@@ -65,18 +65,14 @@ export async function runCanaryCase(
       const { verifyCodexProfileDefault } = await import("./codex-profile-default.ts");
       await verifyCodexProfileDefault();
     }
-    const record = async () => {
+    const record = () => {
       switch (item.agent) {
         case "claude": {
           const scenario = claudeScenarios.find(({ name }) => name === item.scenario);
           assert.ok(scenario, "unknown Claude survey scenario");
           const selected =
             scenario.name === "resume"
-              ? withAutoModeResume(
-                  scenario,
-                  (await import("../claude-home.ts")).defaultClaudeConfigDir,
-                  mark,
-                )
+              ? withAutoModeResume(scenario, defaultClaudeConfigDir, mark)
               : scenario;
           const setup = {
             ...selected,

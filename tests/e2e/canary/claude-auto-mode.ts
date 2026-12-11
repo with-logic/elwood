@@ -18,6 +18,8 @@ import { waitFor } from "../wait-for.ts";
 
 const draft = "First line.\nSecond line.\nThird line.\nReply with exactly OK. Do not use tools.";
 
+/** Seed the worker's private Claude configuration and return a resume scenario that checks
+ * the native offer, staged draft and dismissal timestamp on both sides of resume. */
 export function withAutoModeResume(
   scenario: ClaudeScenario,
   privateConfigDir: string,
@@ -58,9 +60,9 @@ export function withAutoModeResume(
       let firstSubmitted = false;
       const chosenYes = outputMatcher(/Yes✔/);
       const openedSetup = outputMatcher(/Spacetotoggle/);
-      let accepted = false;
+      let affirmativeSetupObserved = false;
       const offOutput = session.on("terminal:data", ({ data }) => {
-        accepted ||= chosenYes(data) || openedSetup(data);
+        affirmativeSetupObserved ||= chosenYes(data) || openedSetup(data);
       });
       const offActivity = session.on("activity", (activity) => {
         if (activity.kind === "startup_prompt" && activity.label === "auto_mode_setup")
@@ -73,41 +75,43 @@ export function withAutoModeResume(
         }
         if (event.hook_event_name === "Stop") stops++;
       });
+      const dismissedOnce = () => dismissals === 1 && !affirmativeSetupObserved;
+      const draftSubmittedOnce = () => draftSubmits === 1;
       let offersAfterResume = 0;
       let offResume: (() => void) | undefined;
       try {
         mark("decision smoke: Claude Auto Mode offer or dismissal missing");
-        await session.waitForStatus((status) => status === "ready", 60_000);
+        // These five pre-resume waits total 150 s. The resumed turn needs up to 153 s,
+        // leaving over 90 s of the 400 s worker timeout for launch, resume and cleanup.
+        await session.waitForStatus((status) => status === "ready", 45_000);
         await sendPrompt(context, "Count from 1 to 40, one number per line. No tools.");
         await waitFor(
           () => firstSubmitted && screen().includes("esc to interrupt"),
           "working turn",
-          30_000,
+          15_000,
         );
         await session.sendKeys(`\u001b[200~${draft}\u001b[201~`);
         await waitFor(
           () => dismissals > 0 && !isClaudeAutoModeOffer(screen()),
           "Auto Mode decline",
-          90_000,
+          40_000,
         );
         const stamp = dismissedAt();
-        if (
-          stamp === undefined ||
-          !(seededAt <= stamp && stamp <= Date.now()) ||
-          dismissals !== 1 ||
-          accepted
-        )
+        const hasFreshDismissalStamp =
+          stamp !== undefined && seededAt <= stamp && stamp <= Date.now();
+        if (!(hasFreshDismissalStamp && dismissedOnce()))
           throw new CanaryCheckFailure(
             "decision smoke: Claude Auto Mode offer or dismissal missing",
           );
 
-        mark("decision smoke: Claude staged draft not submitted");
-        await waitFor(() => stops === 1 && staged(screen()), "staged draft after decline", 15_000);
+        mark("decision smoke: Claude staged draft turn not confirmed");
+        await waitFor(() => stops === 1 && staged(screen()), "staged draft after decline", 10_000);
         await session.sendKeys("\r");
-        await waitFor(() => draftSubmits === 1 && stops >= 2, "staged draft turn", 90_000);
-        mark("decision smoke: Claude Auto Mode snooze lost");
+        await waitFor(() => draftSubmittedOnce() && stops >= 2, "staged draft turn", 40_000);
+        mark("survey");
         await finishClaudeResume({
           ...context,
+          // The second turn must use the session that resume() installs.
           get session() {
             return context.session;
           },
@@ -123,14 +127,13 @@ export function withAutoModeResume(
             return resumed;
           },
         });
-        if (
-          dismissedAt() !== stamp ||
-          dismissals !== 1 ||
-          draftSubmits !== 1 ||
-          offersAfterResume ||
-          isClaudeAutoModeOffer(context.session.terminal.snapshot().text) ||
-          accepted
-        )
+        if (!draftSubmittedOnce())
+          throw new CanaryCheckFailure("decision smoke: Claude staged draft turn not confirmed");
+        mark("decision smoke: Claude Auto Mode snooze lost");
+        const snoozePreserved = dismissedAt() === stamp && dismissedOnce();
+        const offerReappeared =
+          offersAfterResume > 0 || isClaudeAutoModeOffer(context.session.terminal.snapshot().text);
+        if (!snoozePreserved || offerReappeared)
           throw new CanaryCheckFailure("decision smoke: Claude Auto Mode snooze lost");
         mark("survey");
       } finally {

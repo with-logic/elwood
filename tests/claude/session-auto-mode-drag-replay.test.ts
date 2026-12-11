@@ -1,4 +1,7 @@
-/** The 2.1.332 Auto Mode menu, delayed resize repaint and composer holding the four-line paste. */
+/**
+ * Claude 2.1.332's Auto Mode menu, delayed resize repaint and staged four-line paste
+ * (C-PTY-09, C-ATTN-09, C-CLAUDE-27).
+ */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { isClaudeAutoModeOffer } from "../../src/claude/auto-mode/offer.ts";
 import { claudeStagedComposerClearance } from "../../src/claude/composer/staged-input.ts";
@@ -29,6 +32,7 @@ const finalRows = (text: string) => text.split("\n").slice(10).join("\n");
 const mouseTracking = "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h";
 const esc = "\x1b";
 const down = "\x1b[B";
+const dragIntervalMs = 100;
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 let live: ClaudeSessionApi;
 
@@ -81,7 +85,7 @@ test.each([
   for (const rows of [28, 32, 28, 30]) {
     await live.resize({ cols: 140, rows });
     pty.emitData(mouseTracking);
-    await advance(100);
+    await advance(dragIntervalMs);
     expect(pty.writes).toEqual(originalWrites);
     expect(statuses).toEqual([]);
   }
@@ -89,7 +93,8 @@ test.each([
   pty.emitData(
     offerScreen(finalRows(human ? notNowText : offerText), human ? "\x1b[23;3H" : "\x1b[22;3H"),
   );
-  await advance(resizeRepaintMs - 100 - 1);
+  // The last drag step has already advanced one interval toward the repaint deadline.
+  await advance(resizeRepaintMs - dragIntervalMs - 1);
   expect(pty.writes).toEqual(originalWrites);
   expect(statuses).toEqual([]);
   expect(declines).toEqual([]);

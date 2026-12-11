@@ -1,4 +1,4 @@
-/** A real Claude session over the fake PTY for auto-mode offer delivery tests. */
+/** A real Claude session over the fake PTY for Auto Mode offer delivery (C-ATTN-09, C-ATTN-10, PRD §5.3). */
 import { vi } from "vitest";
 import { offerScreen, workingText } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks } from "../fixtures/owned-turn/session.ts";

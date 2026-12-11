@@ -77,7 +77,7 @@ export const failureStages = {
   98: "decision smoke: Codex not ready after update Skip",
   99: "decision smoke: Codex update dismissal unreadable",
   100: "decision smoke: Claude Auto Mode offer or dismissal missing",
-  101: "decision smoke: Claude staged draft not submitted",
+  101: "decision smoke: Claude staged draft turn not confirmed",
   102: "decision smoke: Claude Auto Mode snooze lost",
   110: "decision smoke: no working OSC window title",
   111: "decision smoke: OSC window title still shows work at idle",

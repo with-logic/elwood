@@ -31,11 +31,11 @@ test("C-CLI-05 a JSONL run succeeds after the completed prompt paints the captur
     cwd,
     stateDir: join(cwd, ".elwood"),
   });
-  const id = randomUUID();
+  const elwoodSessionId = randomUUID();
   const facade = new HeadlessCliSession(
     request,
-    id,
-    createCliLaunch(request, id, defaultCliLaunchDependencies),
+    elwoodSessionId,
+    createCliLaunch(request, elwoodSessionId, defaultCliLaunchDependencies),
   );
   const live = await facade.start();
   const pty = ptys[0]!;

@@ -1,8 +1,8 @@
-/** Replay the native resume canary's evidence for declining the offer and submitting its draft. */
+/** Replay the native resume canary's Auto Mode decline, draft and snooze checks (C-E2E-57). */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { startClaude } from "../../../../src/index.ts";
+import { type ClaudeSessionApi, startClaude } from "../../../../src/index.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "../../../claude/helpers.ts";
 import { withAutoModeResume } from "../../../e2e/canary/claude-auto-mode.ts";
 import { finishClaudeResume } from "../../../e2e/survey/claude-scenarios.ts";
@@ -19,7 +19,7 @@ const staged = nativeFrameOutput(
   ),
 );
 const offerStage = "decision smoke: Claude Auto Mode offer or dismissal missing";
-const draftStage = "decision smoke: Claude staged draft not submitted";
+const draftStage = "decision smoke: Claude staged draft turn not confirmed";
 const snoozeStage = "decision smoke: Claude Auto Mode snooze lost";
 const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
@@ -30,20 +30,22 @@ test.each([
   ["wrong submission", draftStage],
   ["duplicate submission", draftStage],
   ["offer after resume", snoozeStage],
+  ["resume failed", "survey"],
 ] as const)("C-CLAUDE-27 C-ATTN-09 native Auto Mode resume checks %s", async (evidence, stage) => {
   installFakes();
-  const home = tempDir();
-  const config = join(home, ".claude.json");
-  writeFileSync(config, "{}");
-  const cwd = tempDir();
-  const live = await startClaude({
-    cwd,
-    permissionMode: "auto",
-    initialSize: { cols: 140, rows: 40 },
-  });
-  // A resumed session has its own observers and fresh attention state.
-  let resumed = live;
+  let live: ClaudeSessionApi | undefined;
+  let resumed: ClaudeSessionApi | undefined;
   try {
+    const home = tempDir();
+    const config = join(home, ".claude.json");
+    writeFileSync(config, "{}");
+    const cwd = tempDir();
+    live = await startClaude({
+      cwd,
+      permissionMode: "auto",
+      initialSize: { cols: 140, rows: 40 },
+    });
+    // A resumed session has its own observers and fresh attention state.
     if (evidence === "offer after resume") {
       resumed = await startClaude({ cwd: tempDir(), initialSize: { cols: 140, rows: 40 } });
       await nativeHooks("claude", resumed, resumed.cwd, ptys[1]!).ready();
@@ -55,17 +57,24 @@ test.each([
     const mark = vi.fn();
     const probe = withAutoModeResume({ name: "resume", run: () => Promise.resolve() }, home, mark);
     const recording = new SignalRecording((text) => text, []);
-    const resume = vi.fn(() => Promise.resolve(resumed));
+    let current = live;
+    const resume = vi.fn(() => {
+      if (evidence === "resume failed") return Promise.reject(new Error("resume failed"));
+      current = resumed ?? current;
+      return Promise.resolve(current);
+    });
     vi.mocked(finishClaudeResume).mockImplementationOnce(async (context) => {
-      await context.resume();
+      const active = await context.resume();
       if (evidence === "offer after resume") {
         ptys[1]!.emitData(offerOnScreen);
-        await new Promise<void>((resolve) => setTimeout(resolve, 100));
+        await active.terminal.settled();
       }
     });
     const outcome = probe
       .run({
-        session: live,
+        get session() {
+          return current;
+        },
         project: { cwd, stateDir: home, sessionDir: (id) => join(home, id) },
         recording,
         resume,
@@ -105,7 +114,9 @@ test.each([
     if (stage === draftStage) await advance(90_000);
     expect(mark.mock.lastCall).toEqual([stage]);
     expect(resume).toHaveBeenCalledTimes(stage === snoozeStage || stage === "survey" ? 1 : 0);
-    if (stage === "survey") expect(await outcome).toBe("passed");
+    if (evidence === "resume failed")
+      expect(await outcome).toMatchObject({ message: "resume failed" });
+    else if (stage === "survey") expect(await outcome).toBe("passed");
     else if (stage === draftStage)
       expect(await outcome).toMatchObject({ message: "Timed out waiting for staged draft turn" });
     else expect(await outcome).toMatchObject({ reason: stage });
@@ -113,9 +124,9 @@ test.each([
     vi.useRealTimers();
     try {
       try {
-        if (resumed !== live) await resumed.teardown();
+        await resumed?.teardown();
       } finally {
-        await live.teardown();
+        await live?.teardown();
       }
     } finally {
       vi.resetAllMocks();

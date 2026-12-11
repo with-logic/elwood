@@ -61,7 +61,7 @@ test.each([
   const hooks = nativeHooks("claude", live, cwd, pty);
   const transcript = join(cwd, "transcript.jsonl");
   writeFileSync(transcript, "");
-  const native = {
+  const claudeSessionMetadata = {
     session_id: "claude-1",
     cwd,
     transcript_path: transcript,
@@ -81,14 +81,14 @@ test.each([
     append({
       ...user,
       cwd,
-      sessionId: native.session_id,
+      sessionId: claudeSessionMetadata.session_id,
       permissionMode: "auto",
       uuid: turnId,
       promptId: turnId,
       turnPromptId: turnId,
       message: { role: "user", content: prompt },
     });
-    await hooks.hook({ ...submit, ...native, prompt_id: turnId, prompt });
+    await hooks.hook({ ...submit, ...claudeSessionMetadata, prompt_id: turnId, prompt });
     // The Stop below arrives while Claude is still visibly working.
     const working = live.terminal.settled();
     await vi.advanceTimersByTimeAsync(1);
@@ -98,7 +98,7 @@ test.each([
     append({
       ...assistant,
       cwd,
-      sessionId: native.session_id,
+      sessionId: claudeSessionMetadata.session_id,
       uuid: `${turnId}-answer`,
       parentUuid: turnId,
       turnPromptId: turnId,
@@ -106,7 +106,7 @@ test.each([
     });
     await hooks.hook({
       ...stop,
-      ...native,
+      ...claudeSessionMetadata,
       prompt_id: turnId,
       last_assistant_message: lastAssistantMessage,
     });
