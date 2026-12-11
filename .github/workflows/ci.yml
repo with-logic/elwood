@@ -130,6 +130,8 @@ jobs:
               exit 1
             fi
           done
+          # Vitest resolves test paths in the blobs against the workspace the shards recorded.
+          # Use that path as --root and load the config from the Ubuntu checkout.
           npm test -- --config="$PWD/vitest.config.ts" --root="$producer_root" \
             --merge-reports="$artifacts/reports" --silent --reporter=json \
             --outputFile="$RUNNER_TEMP/vitest-results/tests.json" \
