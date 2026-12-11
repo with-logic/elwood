@@ -6,7 +6,9 @@
  * still. Cleanup releases the taken draft on the writer's own proof, and the second send
  * submits without clear keys (C-API-56, C-ATTN-10, PRD §5.3, §5.8).
  */
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
+import { FALLBACK_QUIET_MS } from "../../src/core/simple/turn/defaults.ts";
 import { idleScreen, offerScreen, workingText } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
@@ -32,35 +34,48 @@ test.each([
   const live = await facade.start();
   const pty = helper.ptys[0]!;
   const hooks = nativeHooks("claude", live, cwd, pty);
+  const submitWorking = async (turn: string, prompt: string) => {
+    pty.emitData(offerScreen(workingText));
+    await hooks.submit(turn, prompt);
+    // The Stop below arrives while Claude is still visibly working.
+    const working = live.terminal.settled();
+    await vi.advanceTimersByTimeAsync(1);
+    await working;
+  };
   let replies: Promise<unknown> | undefined;
   try {
     await hooks.ready();
     pty.emitData(idleScreen);
-    await expect.poll(() => live.status).toBe("ready");
+    await live.waitForStatus((status) => status === "ready", 1_000);
+    await live.terminal.settled();
+    vi.useFakeTimers();
 
     const firstReply = facade.send(first);
     replies = firstReply.catch(() => undefined);
-    await expect.poll(() => pty.writes.includes("\r")).toBe(true);
-    pty.emitData(offerScreen(workingText));
-    await hooks.submit("turn-1", first);
-    await expect.poll(() => live.status).toBe("running");
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
+    expect(pty.writes).toContain("\r");
+    await submitWorking("turn-1", first);
+    expect(live.status).toBe("running");
     // Claude fires Elwood's `Stop` while it still draws the turn as working.
     await hooks.stop("turn-1");
     beforeReply(pty);
+    await vi.advanceTimersByTimeAsync(FALLBACK_QUIET_MS);
     expect(await firstReply).toBe("");
     afterReply(pty);
 
     // Only the two pastes and their Enters: no clear keys went to the empty composer.
     const secondReply = facade.send(second);
     replies = secondReply.catch(() => undefined);
-    await expect.poll(() => pty.writes.length, { timeout: 3_000 }).toBe(4);
+    for (let elapsed = 0; elapsed < 3_000 && pty.writes.length < 4; elapsed += 25)
+      await vi.advanceTimersByTimeAsync(25);
     expect(pty.writes).toEqual([paste(first), "\r", paste(second), "\r"]);
-    pty.emitData(offerScreen(workingText));
-    await hooks.submit("turn-2", second);
+    await submitWorking("turn-2", second);
     await hooks.stop("turn-2");
     pty.emitData(idleScreen);
+    await vi.advanceTimersByTimeAsync(FALLBACK_QUIET_MS);
     expect(await secondReply).toBe("");
   } finally {
+    vi.useRealTimers();
     await facade.teardown();
     await replies;
   }
