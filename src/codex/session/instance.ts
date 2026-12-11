@@ -17,7 +17,6 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import type { CodexModelConfig } from "../config/default-model.ts";
 import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
-import { isCodexSessionStartId } from "../hooks/validate.ts";
 import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelOptions } from "../models/options.ts";
@@ -151,14 +150,14 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
       () => this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
     );
   captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">, observer: HookObservation) {
-    const { session_id: nativeId, transcript_path: path } = event;
-    if (!(isCodexSessionStartId(nativeId) && this.acceptsRolloutSession(nativeId))) return;
-    this.liveNativeSessionId = nativeId; // Live ownership survives persistence failure.
+    const { session_id: nativeSessionId, transcript_path: path } = event;
+    if (!this.acceptsRolloutSession(nativeSessionId)) return;
+    this.liveNativeSessionId = nativeSessionId; // Live ownership survives persistence failure.
     if (!this.record.codex.resumeId)
       observer.run("lifecycle", () =>
-        this.persist(updateSessionResumeId(this.record, "codex", nativeId)),
+        this.persist(updateSessionResumeId(this.record, "codex", nativeSessionId)),
       );
-    deliverFrameWarnings(this, this.rolloutLocator.observe(nativeId, path));
+    deliverFrameWarnings(this, this.rolloutLocator.observe(nativeSessionId, path));
   }
   setInitialReadyHook(fire: () => void): void {
     this.onInitialReady = fire;

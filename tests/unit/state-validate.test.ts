@@ -95,6 +95,18 @@ describe("session record validation", () => {
     expect(validateSessionRecord(good, id)).not.toBeNull();
   });
 
+  test("C-STATE-04 reads a legacy blank Codex resume ID as absent", () => {
+    const base = codexRecord(tempDir("elwood-validate-"));
+    const launch = { sandbox: "workspace-write", approvalPolicy: "on-request" };
+    expect(
+      validateSessionRecord({ ...base, codex: { resumeId: " \t", launch } }, id)?.codex,
+    ).toEqual({ launch });
+    expect(
+      validateSessionRecord({ ...base, codex: { resumeId: "native", launch } }, id)?.codex,
+    ).toEqual({ resumeId: "native", launch });
+    expect(validateSessionRecord({ ...base, codex: { resumeId: 42, launch } }, id)).toBeNull();
+  });
+
   test("C-STATE-13 rejects an out-of-union codex sandbox", () => {
     const root = tempDir("elwood-validate-");
     const base = codexRecord(root);

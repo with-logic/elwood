@@ -9,6 +9,7 @@ import {
   optionalNullableString,
   optionalString,
 } from "../../core/predicates.ts";
+import { isCodexNativeSessionId } from "../native-session-id.ts";
 import type { CodexHookEvent } from "./index.ts";
 
 export { isCodexHookResult } from "./validate-result.ts";
@@ -16,11 +17,6 @@ export { isCodexHookResult } from "./validate-result.ts";
 export function normalizeCodexHookEvent(event: CodexHookEvent): CodexHookEvent {
   if (!("tool_name" in event) || isPublicToolName(event.tool_name)) return event;
   return { ...event, tool_name: `unknown:${event.tool_name}` } as CodexHookEvent;
-}
-
-/** Native IDs are opaque. A blank or non-string value cannot identify a session. */
-export function isCodexSessionStartId(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
 }
 
 export function isCodexHookEvent(value: unknown): value is CodexHookEvent {
@@ -59,7 +55,7 @@ function hasCommonFields(record: Readonly<Record<string, unknown>>): boolean {
   const sessionId = record["session_id"];
   const validSessionId =
     record["hook_event_name"] === "SessionStart"
-      ? isCodexSessionStartId(sessionId)
+      ? isCodexNativeSessionId(sessionId)
       : typeof sessionId === "string";
   return (
     typeof record["hook_event_name"] === "string" &&
