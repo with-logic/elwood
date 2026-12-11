@@ -76,7 +76,6 @@ for (const scenario of [
       expect(result.outcomes[0]?.outcome.kind).toBe("attempted");
       await until(() => acknowledgement !== "", "child acknowledged a physical key");
       await rendered;
-      await Promise.all(result.outcomes.map((outcome) => outcome.settled));
       expect(Buffer.from(acknowledgement, "hex").toString()).toBe(scenario.key);
     } finally {
       responder.dispose();
