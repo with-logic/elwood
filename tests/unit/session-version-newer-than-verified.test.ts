@@ -19,6 +19,7 @@ import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { resumeVersionWarnings } from "../e2e/canary/version-warnings.ts";
 import { claudeComposer, claudeTty, codexComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { newerThanVerified } from "../helpers/newer-than-verified.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
 import { personaHooks } from "../helpers/persona-hooks.ts";
 
@@ -108,15 +109,8 @@ describe.each(adapters)("C-LIFE-15 $agent", ({ agent, helper, installed, start, 
     const first = await start(cwd);
     const started = observe(first);
     const expected = {
+      ...newerThanVerified(agent, installed, "0.0.1"),
       elwoodSessionId: first.elwoodSessionId,
-      agent,
-      source: "lifecycle",
-      code: "agent_version_newer_than_verified",
-      severity: "warning",
-      message: `${agent === "claude" ? "Claude Code" : "Codex CLI"} ${installed} is newer than 0.0.1, the newest version Elwood was verified on.`,
-      installedVersion: installed,
-      newestVerifiedVersion: "0.0.1",
-      raw: installed,
     } satisfies AgentVersionNewerThanVerifiedWarning;
     expect(started.warnings).toEqual([]);
     expect(await started.newerThanVerifiedWarnings()).toEqual([expected]);

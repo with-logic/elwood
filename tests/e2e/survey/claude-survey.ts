@@ -28,6 +28,7 @@ export type ClaudeScenarioContext = {
   readonly session: ClaudeSessionApi;
   readonly recording: SignalRecording;
   readonly project: E2eProject;
+  /** True requires decision evidence for the canary. Ordinary surveys record the observed signals. */
   readonly canary: boolean;
   /** Stops the session, keeping its record, and resumes it; both are recorded. */
   resume(): Promise<ClaudeSessionApi>;

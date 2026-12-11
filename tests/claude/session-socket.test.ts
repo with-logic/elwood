@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
 import { resumeClaude, startClaude } from "../../src/index.ts";
+import { initialDeadlineMs } from "../../src/runtime/readiness/initial-ready.ts";
 import { resetSocketHomeRootForTests } from "../../src/state/socket-home.ts";
 import { readSessionRecord } from "../../src/state/store.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
@@ -103,16 +104,17 @@ test.each([
   }
   try {
     session.on("hook", (h) => received.push(h.hook_event_name));
-    const socket = checkLaunch(0);
-    expect(socket.length).toBeLessThan(104);
-    expect(dirname(dirname(socket))).toBe(tmpdir());
+    const socketPath = checkLaunch(0);
+    const socketHome = dirname(socketPath);
+    expect(socketPath.length).toBeLessThan(104);
+    expect(dirname(socketHome)).toBe(tmpdir());
     const raw = JSON.parse(readFileSync(join(sessionDir, "session.json"), "utf8"));
     expect(raw).not.toHaveProperty("paths");
     await replay(0, hooks[0]!);
     vi.useFakeTimers();
     try {
       showComposer();
-      await vi.advanceTimersByTimeAsync(10_010);
+      await vi.advanceTimersByTimeAsync(initialDeadlineMs);
       expect(session.status).toBe("ready");
       const sent = session.sendMessage(prompt);
       void sent.catch(() => {});
@@ -127,17 +129,17 @@ test.each([
     await replay(0, hooks[2]!);
     expect(received).toEqual(["SessionStart", "UserPromptSubmit", "Stop"]);
     await first.stop();
-    expect(existsSync(dirname(socket))).toBe(false);
+    expect(existsSync(socketHome)).toBe(false);
     session = await resumeClaude({ cwd, stateDir, env, elwoodSessionId: id });
     session.on("hook", (h) => received.push(h.hook_event_name));
-    const resumed = checkLaunch(1);
-    expect(resumed).not.toBe(socket);
-    expect(dirname(resumed)).toBe(dirname(socket));
-    expect(resumed.length).toBeLessThan(104);
+    const resumedSocketPath = checkLaunch(1);
+    expect(resumedSocketPath).not.toBe(socketPath);
+    expect(dirname(resumedSocketPath)).toBe(socketHome);
+    expect(resumedSocketPath.length).toBeLessThan(104);
     await replay(1, hooks[3]!);
     expect(received).toEqual(["SessionStart", "UserPromptSubmit", "Stop", "SessionStart"]);
     await session.teardown();
-    expect(existsSync(dirname(socket))).toBe(false);
+    expect(existsSync(socketHome)).toBe(false);
     expect(existsSync(sessionDir)).toBe(false);
   } finally {
     await session.teardown();

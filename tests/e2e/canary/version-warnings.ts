@@ -8,16 +8,18 @@ import {
   setNewestVerifiedVersionForTests,
 } from "../../../src/core/warnings/version.ts";
 import type { ElwoodAgentKind } from "../../../src/index.ts";
+import { newerThanVerified } from "../../helpers/newer-than-verified.ts";
 
 /** The installer read installedVersion directly from the binary the worker pins for this case. */
 export function resumeVersionWarnings(agent: ElwoodAgentKind, installedVersion: string) {
   const lower = "0.0.1";
-  const launches: { sessionId: string; warnings: AgentVersionNewerThanVerifiedWarning[] }[] = [];
+  const launches: { elwoodSessionId: string; warnings: AgentVersionNewerThanVerifiedWarning[] }[] =
+    [];
   setNewestVerifiedVersionForTests(agent, installedVersion);
   return {
     observe(session: ElwoodAgentSession) {
       const warnings: AgentVersionNewerThanVerifiedWarning[] = [];
-      launches.push({ sessionId: session.elwoodSessionId, warnings });
+      launches.push({ elwoodSessionId: session.elwoodSessionId, warnings });
       session.on("warning", (warning) => {
         if (warning.code === "agent_version_newer_than_verified") warnings.push(warning);
       });
@@ -28,19 +30,15 @@ export function resumeVersionWarnings(agent: ElwoodAgentKind, installedVersion: 
       assert.equal(launches.length, 2, "expected the original launch and the resume");
       const [start, resumed] = launches;
       assert.ok(start && resumed);
-      assert.equal(resumed.sessionId, start.sessionId, "expected the same Elwood session");
+      assert.equal(
+        resumed.elwoodSessionId,
+        start.elwoodSessionId,
+        "expected the same Elwood session",
+      );
       assert.deepEqual(start.warnings, [], "equal installed and verified versions must stay quiet");
-      const name = agent === "claude" ? "Claude Code" : "Codex CLI";
       const expected: AgentVersionNewerThanVerifiedWarning = {
-        elwoodSessionId: resumed.sessionId,
-        agent,
-        source: "lifecycle",
-        code: "agent_version_newer_than_verified",
-        severity: "warning",
-        message: `${name} ${installedVersion} is newer than ${lower}, the newest version Elwood was verified on.`,
-        installedVersion,
-        newestVerifiedVersion: lower,
-        raw: installedVersion,
+        ...newerThanVerified(agent, installedVersion, lower),
+        elwoodSessionId: resumed.elwoodSessionId,
       };
       assert.deepEqual(resumed.warnings, [expected], "resume must emit the installed version once");
     },

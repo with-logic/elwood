@@ -9,6 +9,7 @@ import { longPersona } from "../../fixtures/long-persona.ts";
 import { useExportingZdotdir } from "../exporting-zdotdir.ts";
 import type { CodeMode } from "../survey/claude-survey.ts";
 import type { CodexScenario } from "../survey/codex-survey.ts";
+import { runThenStop } from "../survey/run.ts";
 import { waitFor } from "../wait-for.ts";
 
 const persona = longPersona("For this first turn only, reply exactly: ELWOOD_PERSONA_OK.");
@@ -44,6 +45,7 @@ export function withCodexPersona(scenario: CodexScenario): CodexScenario {
 /** Run in a separate scratch project, outside the auto-mode scenario's draft and resume. */
 export async function verifyClaudePersonaResume(mode: CodeMode): Promise<void> {
   const { cleanup, makeProject } = await import("../helpers.ts");
+  const { keepClaudeHomes } = await import("../claude-home.ts");
   const project = makeProject("claude");
   const codeMode = mode === "on" ? "1" : "0";
   const restore = useExportingZdotdir(
@@ -62,7 +64,7 @@ export async function verifyClaudePersonaResume(mode: CodeMode): Promise<void> {
   const sessionStart = (): undefined => {
     starts++;
   };
-  try {
+  async function checkPersona() {
     session = await startClaude({
       ...options,
       model: "haiku",
@@ -101,11 +103,6 @@ export async function verifyClaudePersonaResume(mode: CodeMode): Promise<void> {
     });
     await waitFor(() => starts > 1 || undefined, "resumed SessionStart", 60_000);
     checkPosture();
-  } finally {
-    try {
-      assert.ok(await cleanup(session), "could not clean up the persona session");
-    } finally {
-      restore();
-    }
   }
+  await runThenStop(checkPersona, () => cleanup(session).finally(restore), keepClaudeHomes);
 }

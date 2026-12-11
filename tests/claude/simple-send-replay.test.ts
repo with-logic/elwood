@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
 import { ClaudeSession } from "../../src/index.ts";
+import type { CodeMode } from "../e2e/survey/claude-survey.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { surveyTurn } from "../helpers/survey-turn.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -13,10 +14,11 @@ afterEach(() => {
   resetFakes();
 });
 
-test.each([
-  "off",
-  "on",
-])("C-E2E-14 Claude send reuses its live conversation (Code Mode %s)", async (mode) => {
+const modes = ["off", "on"] as const satisfies readonly CodeMode[];
+
+test.each(
+  modes,
+)("C-E2E-14 Claude send reuses its live conversation (Code Mode %s)", async (mode) => {
   const row = surveyTurn(`claude-2.1.341/signals/model-and-effort.code-mode-${mode}`);
   installFakes({ version: "2.1.345" });
   const cwd = tempDir();
