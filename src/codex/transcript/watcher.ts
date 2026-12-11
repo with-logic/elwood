@@ -1,17 +1,11 @@
 /**
- * Best-effort live observation of Codex transcript JSONL items, bounded.
- * Implements PRD §7A and §5.4 (C-API-12): committed message/tool/reasoning items
- * are sourced from the JSONL transcript Codex writes; reads are bounded (fixed-size
- * chunks, a max-pending ceiling, a per-scan chunk budget) so a hundreds-of-MiB file
- * never OOMs or blocks the event loop, and lost committed data is surfaced through
- * bounded, content-free drop notices. A transcript not created yet is waited on silently;
- * one removed after it existed is a read race that warns (§5.7, C-CODEX-23).
+ * Poll committed Codex JSONL records with bounded reads and content-free drop
+ * notices (§7A, §5.4, C-API-12). Wait for absent files and warn on removal (§5.7).
  */
 
 import { runContained } from "../../core/contained.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
-import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
-import { observedSize } from "../../core/transcript/cursor-io.ts";
+import type { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import {
   type ChunkBudget,
   type DrainContext,
@@ -21,7 +15,7 @@ import {
 import { DropReporter, ReadErrorReporter } from "../../core/transcript/drops.ts";
 import { recoverFromPollError } from "../../core/transcript/poll-recovery.ts";
 import { CodexLineEmitter, type CodexTranscriptDelivery } from "./emit.ts";
-import { readFreshCodexTurn } from "./fresh-turn.ts";
+import { CodexOpenTurn, codexTranscriptBaseline } from "./fresh-turn.ts";
 import { CodexTranscriptFsGuard } from "./fs-guard.ts";
 import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
 import type { CodexTranscriptNotices } from "./watcher-config.ts";
@@ -38,6 +32,7 @@ const scanChunksPerScan = 16;
 
 export class CodexTranscriptWatcher {
   private cursor: BoundedTranscriptCursor | undefined;
+  private provisional: { sessionId: string; turn: CodexOpenTurn } | undefined;
   private pendingResume: BoundedTranscriptCursor | undefined;
   private interval: ReturnType<typeof setInterval> | undefined;
   // A permanent terminal latch: once finished, no scan/flush/observe restarts it.
@@ -89,24 +84,31 @@ export class CodexTranscriptWatcher {
     if (cursor !== undefined) this.watch(cursor);
   }
 
-  // Begin watching `path`, baselining at its CURRENT end so history is NOT replayed.
-  // A matching pending resume keeps its pre-PTY cursor until launch commit. This
-  // also does nothing if already watching this path or finished. A switch drops the old path.
+  /** Preserve public activity before SessionStart identifies the native session. */
+  observeFirstPath(path: string, sessionId: string): void {
+    if (this.finished || this.cursor || this.pendingResume) return;
+    this.provisional = { sessionId, turn: new CodexOpenTurn() };
+    this.attach(path, sessionId);
+  }
+
   observe(path: string, freshNativeSessionId?: string): void {
-    if (this.finished || this.cursor?.path === path || this.pendingResume?.path === path) return;
+    if (this.finished || this.pendingResume?.path === path) return;
+    const provisional = this.provisional;
+    this.provisional = undefined;
+    if (this.cursor?.path === path) {
+      if (provisional && provisional.sessionId === freshNativeSessionId)
+        this.observeBoundary(provisional.turn.open);
+      return;
+    }
     this.pendingResume = undefined;
+    this.attach(path, freshNativeSessionId);
+  }
+
+  private attach(path: string, freshNativeSessionId?: string): void {
     this.stop();
-    const initial = this.guard.read(path, () => {
-      const size = observedSize(path);
-      const fresh =
-        size !== undefined && freshNativeSessionId
-          ? readFreshCodexTurn(path, size, freshNativeSessionId)
-          : undefined;
-      return {
-        cursor: new BoundedTranscriptCursor(path, { size: fresh?.committed ?? size }),
-        fresh,
-      };
-    });
+    const initial = this.guard.read(path, () =>
+      codexTranscriptBaseline(path, freshNativeSessionId),
+    );
     if (initial) {
       this.watch(initial.cursor);
       this.observeBoundary(initial.fresh?.open);
@@ -116,7 +118,8 @@ export class CodexTranscriptWatcher {
 
   private observeBoundary(boundary: CodexRolloutBoundary | undefined): void {
     const observe = this.onBoundary;
-    if (boundary && observe) runContained(() => observe(boundary));
+    if (this.provisional) this.provisional.turn.observe(boundary);
+    else if (boundary && observe) runContained(() => observe(boundary));
   }
 
   private watch(cursor: BoundedTranscriptCursor): void {

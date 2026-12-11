@@ -133,3 +133,42 @@ test("C-CODEX-30 only a hook from the established native session may redirect th
   watcher.scan();
   expect(raw).toHaveLength(2);
 });
+
+test("C-CODEX-30 the first hook exposes activity before SessionStart authenticates lifecycle evidence", () => {
+  const path = join(tempDirForUnit(), "rollout.jsonl");
+  writeFileSync(path, lines(header));
+  const raw: unknown[] = [];
+  const boundaries: CodexRolloutBoundary[] = [];
+  const emitter = new TypedEmitter<CodexEventMap>();
+  emitter.on("codex:transcript", ({ item }) => raw.push(item));
+  const { watcher } = createCodexTranscriptWatcher(
+    "local",
+    emitter,
+    () => undefined,
+    (boundary) => boundaries.push(boundary),
+  );
+  onTestFinished(() => watcher.finish());
+  const hook = { session_id: session, transcript_path: path, cwd: "/" };
+  observeCodexHookTranscript(
+    watcher,
+    { ...hook, hook_event_name: "Stop", turn_id: "previous", stop_hook_active: false },
+    undefined,
+  );
+  const first = record("task_started");
+  appendFileSync(path, lines(first));
+  watcher.scan();
+  expect(raw).toEqual([first]);
+  expect(boundaries).toEqual([]);
+  observeCodexHookTranscript(
+    watcher,
+    { ...hook, hook_event_name: "SessionStart", source: "startup" },
+    undefined,
+  );
+  expect(raw).toEqual([first]);
+  expect(boundaries).toEqual([{ type: "task_started", turnId: "first" }]);
+  const end = record("turn_aborted");
+  appendFileSync(path, lines(end));
+  watcher.scan();
+  expect(raw).toEqual([first, end]);
+  expect(boundaries.at(-1)).toEqual({ type: "turn_aborted", turnId: "first" });
+});

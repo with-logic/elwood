@@ -10,7 +10,10 @@ export function observeCodexHookTranscript(
   const path = event.transcript_path;
   if (!(path && event.session_id) || (nativeSessionId && nativeSessionId !== event.session_id))
     return;
-  if (!nativeSessionId && event.hook_event_name !== "SessionStart") return;
+  if (!nativeSessionId && event.hook_event_name !== "SessionStart") {
+    watcher?.observeFirstPath(path, event.session_id);
+    return;
+  }
   const fresh =
     !nativeSessionId && event.hook_event_name === "SessionStart" && event.source === "startup";
   watcher?.observe(path, fresh ? event.session_id : undefined);

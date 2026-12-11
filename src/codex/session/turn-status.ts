@@ -72,7 +72,13 @@ export abstract class CodexTurnSession extends AgentSessionBase {
 
   observeStopHook(sessionId: string, id: string): void {
     if (this.otherSession(sessionId)) return;
-    if (this.endedTurn === id || (this.activeTurn && this.activeTurn !== id)) return;
+    if (this.endedTurn === id) return;
+    if (this.activeTurn && this.activeTurn !== id) {
+      // Hook-only sessions still expose Stop readiness. The mismatched Stop
+      // cannot retire the current submission or a turn confirmed by the rollout.
+      if (!this.rolloutStarted) super.submitEvidence("hook_turn_ended");
+      return;
+    }
     this.submitEvidence("hook_turn_ended");
   }
 
