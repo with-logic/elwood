@@ -56,12 +56,16 @@ export function readStagedWhitespace(
 }
 
 /** Candidate live rows. The caller still verifies native composer geometry. */
-export function readCandidateComposerFrame(terminal: ElwoodTerminal, table: ScreenFactTable) {
+export function readCandidateComposerFrame(
+  terminal: ElwoodTerminal,
+  table: ScreenFactTable,
+  acceptWorking = false,
+) {
   const frame = settledLiveSnapshot(terminal);
   // The native caret prefix occupies two cells; staged text/chips advance beyond them.
   if (!(frame && settledCursorVisible(terminal.xterm)) || frame.cursorX < 2) return undefined;
   const { facts } = readScreenFacts(table, { text: frame.text, title: terminal.title });
-  if (facts.working_visible || facts.blocking_prompt_visible) return undefined;
+  if (facts.blocking_prompt_visible || (!acceptWorking && facts.working_visible)) return undefined;
   const cursorRow = frame.cursorY;
   // The live snapshot has xterm's actual row count, which bounds cursorY.
   return { frame, cursorRow, cursorLine: frame.lines[cursorRow]! };

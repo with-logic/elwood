@@ -15,6 +15,8 @@ describe("CodexSessionApi guidance", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startCodex({ cwd });
+    ptys[0]!.emitData(codexTty(codexComposer));
+    await session.terminal.settled();
     const startup = session.sendGuidance("startup-safe");
     expect(ptys[0]!.writes).toEqual([]);
     await becomeReady(session.elwoodSessionId, cwd);
@@ -31,6 +33,8 @@ describe("CodexSessionApi guidance", () => {
     await urgent;
     expect(ptys[0]!.writes.slice(-2)).toEqual(["\u001b[200~enter-running-turn\u001b[201~", "\r"]);
     ptys[0]!.emitData("\u001b[2J\u001b[H■ Conversation interrupted\r\n› ");
+    await expect.poll(() => session.status).toBe("ready");
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
     await waiting;
     expect(ptys[0]!.writes.slice(-2)).toEqual(["\u001b[200~wait-for-ready\u001b[201~", "\r"]);
   });

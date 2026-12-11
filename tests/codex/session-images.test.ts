@@ -48,13 +48,26 @@ afterEach(() => {
   clip.afterRestore = undefined;
 });
 
-/** Emit the `[Image #1]` chip once the Ctrl+V lands so the attach wait resolves. */
+function paintComposer(marker: "›" | "»" = "›", draft?: string): void {
+  const frame = codexSmallComposer.replace(
+    "› Ask Codex to do anything",
+    `${marker} ${draft ?? "Ask Codex to do anything"}`,
+  );
+  const row = frame.split("\n").findLastIndex((line) => line.startsWith(marker));
+  const column = draft ? draft.length + 3 : 3;
+  ptys[0]!.emitData(`\x1b[2J\x1b[H${frame.replaceAll("\n", "\r\n")}\x1b[${row + 1};${column}H`);
+}
+
+/** Replay the native chip paint after Ctrl+V. */
 function driveChip(marker: "›" | "»" = "›"): void {
-  const tick = () => {
-    if (ptys[0]!.writes.includes(CTRL_V)) ptys[0]!.emitData(`[999;1H[K${marker} [Image #1]`);
-    else setTimeout(tick, 20);
-  };
-  setTimeout(tick, 20);
+  const pty = ptys[0]!;
+  const write = pty.write.bind(pty);
+  const watcher = vi.spyOn(pty, "write").mockImplementation((input) => {
+    write(input);
+    if (input === CTRL_V) paintComposer(marker, "[Image #1]");
+  });
+  onTestFinished(() => watcher.mockRestore());
+  paintComposer(marker);
 }
 
 test("C-API-70 image-bearing sends report a matching hook as native-only", async () => {
@@ -132,6 +145,7 @@ describe("CodexSessionApi image attachment (C-API-44/46)", () => {
     // Attach the rejection handler BEFORE driving readiness (validation rejects at
     // dispatch), so the rejection is never momentarily unhandled.
     const settled = expect(promise).rejects.toMatchObject({ code: "invalid_image" });
+    paintComposer();
     await becomeReady(session.elwoodSessionId, cwd);
     await settled;
     expect(ptys[0]!.writes).toEqual([]);

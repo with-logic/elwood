@@ -51,6 +51,12 @@ export function createClaudeRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: () => () => claudeInputStaged(terminal),
     emptyFrame: () => claudeEmptyInputFrame(terminal),
+    stagedFrame: () =>
+      readStagedComposerFrame(
+        readCandidateComposerFrame(terminal, claudeScreenFactTable, true),
+        matchesEmptyInputWithStagedFooter,
+        "❯ ",
+      ) !== undefined,
     workingEmptyFrame: () => claudeWorkingEmptyInputFrame(terminal),
   };
 }

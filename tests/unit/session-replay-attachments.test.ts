@@ -45,16 +45,14 @@ async function realDeadline<T>(work: Promise<T>): Promise<T> {
 }
 
 const agents = ["claude", "codex"] as const;
+const initialSize = { cols: 200, rows: 35 };
 for (const agent of agents) {
   test.each([
     "",
     "  \t ",
   ])(`C-API-56 ${agent} owns attached bytes with payload %j until fresh acceptance`, async (text) => {
     const { helper, cwd } = prepareAdapter(agent);
-    const session = await (agent === "claude" ? startClaude : startCodex)({
-      cwd,
-      initialSize: { cols: 200, rows: 35 },
-    });
+    const session = await (agent === "claude" ? startClaude : startCodex)({ cwd, initialSize });
     const pty = helper.ptys[0]!;
     const abort = new AbortController();
     shareImageBudget(session, new QueuedImageBudget(png.length * 2));
@@ -78,6 +76,7 @@ for (const agent of agents) {
       }
     });
     try {
+      await paint(false);
       await nativeHooks(agent, session, cwd, pty).ready();
       await expect.poll(() => session.status).toBe("ready");
       const firstSubmitted = Promise.withResolvers<void>();
@@ -152,11 +151,9 @@ for (const agent of agents) {
   });
 }
 
-test.each(
-  agents,
-)("C-API-44 C-API-56 %s clears a cancelled image and text draft before the first Enter", async (agent) => {
+test.each(agents)("C-API-44/56 %s clears a cancelled image draft before Enter", async (agent) => {
   const { helper, cwd } = prepareAdapter(agent);
-  const session = await (agent === "claude" ? startClaude : startCodex)({ cwd });
+  const session = await (agent === "claude" ? startClaude : startCodex)({ cwd, initialSize });
   const pty = helper.ptys[0]!;
   const abort = new AbortController();
   const marker = "cancelled image draft";
@@ -181,6 +178,8 @@ test.each(
     }
   });
   try {
+    paint("");
+    await session.terminal.settled();
     await nativeHooks(agent, session, cwd, pty).ready();
     await session.waitForStatus((status) => status === "ready", 5_000);
     vi.useFakeTimers();

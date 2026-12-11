@@ -43,9 +43,23 @@ function normalizedLastLine(payload: string): string {
   return trimmed.slice(start).trim().replace(/\s+/gu, " ");
 }
 
+/** Native geometry can also verify a draft after a queued paste. */
+function hasStagedComposer(terminal: ElwoodTerminal): boolean {
+  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true);
+  const matcher = codexEmptyInputMatcherFor(terminal);
+  return ["›", "»"].some((prefix) => {
+    const empty = `${prefix} Ask Codex to do anything`;
+    return Boolean(
+      readStagedComposerFrame(current, matcher, empty) ||
+        readStagedWhitespace(current, matcher, empty),
+    );
+  });
+}
+
 export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
+    stagedFrame: () => hasStagedComposer(terminal),
   };
 }

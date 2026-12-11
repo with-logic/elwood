@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, test } from "vitest";
 import { startClaude } from "../../src/index.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -39,6 +39,7 @@ describe("ClaudeSessionApi compact", () => {
     expect(session.status).toBe("ready");
     // Command submissions do not consume readiness: a queued message after a
     // command submits without waiting for another readiness signal.
+    showComposer();
     await session.sendMessage("hello after compact");
     expect(ptys[0]!.writes).toContain("\u001b[200~hello after compact\u001b[201~");
   });
@@ -65,6 +66,7 @@ describe("ClaudeSessionApi compact", () => {
       code: "compact_failed",
     });
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
+    showComposer();
     await session.sendMessage("hello after timeout");
     expect(ptys[0]!.writes).not.toContain("/compact");
     expect(ptys[0]!.writes).toContain("\u001b[200~hello after timeout\u001b[201~");

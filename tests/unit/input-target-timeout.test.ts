@@ -65,7 +65,9 @@ test("C-API-76 a rejected queue reservation never acquires target timers", async
     () => undefined,
   );
   const watch = vi.fn(hold.watch);
-  queue.watchInputTarget = watch;
+  queue.addInputTargetWatch();
+  queue.addInputTargetWatch(watch);
+  queue.addInputTargetWatch();
   await expect(queue.send("a".repeat(inputQueueLimits.bytes + 1), "message")).rejects.toMatchObject(
     {
       code: "input_queue_full",

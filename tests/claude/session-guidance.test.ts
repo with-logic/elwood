@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import type { ClaudeHookEventFor } from "../../src/index.ts";
 import { startClaude } from "../../src/index.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -34,6 +34,8 @@ describe("ClaudeSessionApi guidance", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     const startup = session.sendGuidance("startup-safe");
     expect(ptys[0]!.writes).toEqual([]);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
@@ -124,6 +126,8 @@ describe("ClaudeSessionApi guidance", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    showComposer();
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     ptys[0]!.failOnWrite = "\r";
     await expect(session[method]("submission-fails")).rejects.toThrow("terminal disposed");

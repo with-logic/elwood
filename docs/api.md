@@ -237,6 +237,13 @@ at ten minutes the send rejects with `wait_timeout`. The host can use
 `sendKeys`, `terminal.sendInput` or `xterm.input` to clear the screen and can
 choose whether to retry an expired send.
 
+Queued prompt text requires a settled native composer before paste and again
+before Enter. An unfamiliar screen or a host repaint can hold the write even if
+the session is ready. A composer holding the draft can authorize its Enter. If
+the target remains unfamiliar, `screen_unrecognized` with `check: "input_target"`
+warns at two minutes and the held send rejects with `wait_timeout` at ten
+minutes. Raw keys stay available, and the host can choose whether to send again.
+
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.
 After the session has been ready once, guidance sent while `running` bypasses

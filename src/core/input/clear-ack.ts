@@ -5,6 +5,7 @@ import {
   throwIfInputAborted,
   waitForInput,
   writeUnsafe,
+  writeWhenSafe,
 } from "./abort.ts";
 import { composerClearKeys, unsafeWriteRetryMs } from "./constants.ts";
 
@@ -21,11 +22,14 @@ export async function clearAndObserveComposer(
   observeEmpty: EmptyComposerObserver,
   signal: AbortSignal,
   captureRenderProgress: () => () => boolean,
+  writeBlocked = blocked,
 ): Promise<void> {
   const before = observeEmpty();
   throwIfInputAborted(signal);
-  const progressed = captureRenderProgress();
-  await terminal.sendInput(composerClearKeys);
+  const progressed = await writeWhenSafe(terminal, { blocked: writeBlocked }, signal, () => {
+    const proof = captureRenderProgress();
+    return Promise.resolve(terminal.sendInput(composerClearKeys)).then(() => proof);
+  });
   const deadline = new AbortController();
   const timer = setTimeout(
     () => deadline.abort(new Error("Composer clear was not observed.")),

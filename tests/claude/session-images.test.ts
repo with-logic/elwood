@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { startClaude } from "../../src/index.ts";
+import { imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 let cancelChips: (() => void) | undefined;
@@ -25,8 +26,7 @@ const paste = (text: string) => `${ESC}[200~${text}${ESC}[201~`;
 /**
  * Emits the `[Image #k]` chips one at a time as each path paste lands, so every
  * per-image attach wait observes its own count increase (mirroring how the real
- * CLI adds one chip per pasted path). The chips are rendered on the LAST terminal
- * row (`ESC[999;1H`) so they land in the composer region the confirmation scans.
+ * CLI adds one chip per pasted path). Each paint retains the native composer.
  */
 function driveChips(count: number): void {
   let emitted = 0;
@@ -36,7 +36,7 @@ function driveChips(count: number): void {
     while (emitted < pastes && emitted < count) {
       emitted += 1;
       const chips = Array.from({ length: emitted }, (_, i) => `[Image #${i + 1}]`).join(" ");
-      ptys[0]!.emitData(`[999;1H[K❯ ${chips}`);
+      ptys[0]!.emitData(imageComposer("claude", chips, true, ""));
     }
     if (emitted < count) timer = setTimeout(tick, 20);
   };
@@ -45,6 +45,7 @@ function driveChips(count: number): void {
 }
 
 async function ready(cwd: string, elwoodSessionId: string): Promise<void> {
+  ptys[0]!.emitData(imageComposer("claude", "", true, ""));
   await ptys[0]!.dispatchHook(elwoodSessionId, {
     hook_event_name: "InstructionsLoaded",
     session_id: "claude-1",

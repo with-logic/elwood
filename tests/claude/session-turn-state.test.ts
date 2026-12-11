@@ -75,11 +75,14 @@ describe("ClaudeSessionApi turn boundaries", () => {
     expect(statuses).toContain("running");
     expect(statuses.at(-1)).toBe("ready");
     // C-TURN-01: readiness is real — a queued message now submits.
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
     await session.sendMessage("follow-up after interrupt");
     expect(ptys[0]!.writes.join("")).toContain("follow-up after interrupt");
   });
 });
 
+const narrowComposer =
+  "\u001b[2J\u001b[HClaude Code v2.1.345\r\n──────────\r\n❯ \r\n──────────\u001b[3;3H";
 const interruptBanner46 = "  ⎿  Interrupted· What should Claude do \r\n❯ ";
 
 describe("ClaudeSessionApi narrow-width turn boundaries", () => {
@@ -90,6 +93,7 @@ describe("ClaudeSessionApi narrow-width turn boundaries", () => {
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     expect(session.status).toBe("ready");
     // The turn starts via submission; the elided footer never shows the token.
+    ptys[0]!.emitData(narrowComposer);
     await session.sendMessage("long persona turn");
     expect(session.status).toBe("running");
     ptys[0]!.emitData("  essay text streaming, no footer token\r\n❯ ");
@@ -97,6 +101,7 @@ describe("ClaudeSessionApi narrow-width turn boundaries", () => {
     // Escape: the CLI renders the Interrupted banner — that alone ends the turn.
     ptys[0]!.emitData(interruptBanner46);
     await expect.poll(() => session.status).toBe("ready");
+    ptys[0]!.emitData(narrowComposer);
     await session.sendMessage("follow-up after narrow interrupt");
     expect(ptys[0]!.writes.join("")).toContain("follow-up after narrow interrupt");
   });

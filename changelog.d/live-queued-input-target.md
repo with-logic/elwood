@@ -1,0 +1,1 @@
+- Queued Claude and Codex prompts wait for a recognized native composer before writing their paste or Enter. An unfamiliar live screen warns after two minutes and rejects the held send after ten minutes.

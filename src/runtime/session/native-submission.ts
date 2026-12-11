@@ -11,8 +11,10 @@ import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { pasteRecoveryFailedWarning } from "../../core/warnings/paste-recovery.ts";
+import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
+import { bindLiveInputTarget } from "./live-input-target.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
@@ -83,7 +85,6 @@ export function bindNativeInput(
     );
   return { admit, submit: write, readEmpty };
 }
-
 /** Create the queue and its input observers before installing any session listeners. */
 export function bindSessionControl(
   session: SessionLifecycle & { readonly inputConfirmation?: PasteConfirmation },
@@ -119,21 +120,43 @@ export function bindSessionControl(
     { ...(prompts?.guard(guard) ?? guard), onRecoveryFailure },
     () => session.inputConfirmation,
   );
-  const submit = queuedInputSubmitter(input.automated, pasteGuard);
+  const target = bindLiveInputTarget(
+    input.caller,
+    closing,
+    options.composer,
+    options.blocked,
+    () => session.status !== "starting",
+    () =>
+      options.emitWarnings([
+        screenUnrecognizedWarning(session.elwoodSessionId, options.agent, "input_target"),
+      ]),
+  );
+  const write = queuedInputSubmitter(input.automated, { ...pasteGuard, blocked: target.blocked });
+  const command = queuedInputSubmitter(input.automated, pasteGuard);
+  const submit: ControlSubmitter = (...args) =>
+    args[1] === "command" ? command(...args) : write(...args);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
+  const cleanup = input.composerCleanup(
+    options.blocked,
+    closing,
+    native.readEmpty,
+    prompts?.cleared,
+    target.blocked,
+  );
   const controlQueue = new ControlQueue(
     native.submit,
     () => notRunningError(options.agent),
     options.turnStarted,
     () => session.status === "running",
     session.stopCompletion.submitted,
-    input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared),
+    cleanup,
     native.admit,
   );
+  controlQueue.watchInputTarget = target.watch;
+  controlQueue.waitForInputTarget = target.wait;
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard, promptSubmissions: prompts };
 }
-
 type IdleSession = Pick<
   SessionLifecycle,
   "terminal" | "closing" | "status" | "inputBlocking" | "automationInputBlocking"

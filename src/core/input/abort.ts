@@ -103,7 +103,7 @@ export async function writeWhenSafe<T>(
         continue;
       }
     }
-    if (sameResize()) return dispatch();
+    if (sameResize() && guard?.blocked?.() !== true) return dispatch();
   }
 }
 

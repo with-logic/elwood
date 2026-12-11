@@ -7,6 +7,7 @@ import type {
   ControlSubmitter,
   MessageWriteGuard,
   QueuedOperation,
+  WatchInputTarget,
 } from "./types.ts";
 
 export function submissionMode(
@@ -46,6 +47,25 @@ export function notifySubmissionStart(
     !operation.origin.awaitInputConsumption
   )
     runContained(() => turnStarted(operation.origin));
+}
+
+/** Preserve the earlier watcher when a session adds its startup hold. */
+export function combineInputTargetWatches(
+  prior: WatchInputTarget | undefined,
+  next: WatchInputTarget | undefined,
+): WatchInputTarget | undefined {
+  if (!(prior && next)) return next ?? prior;
+  return (cancel, send) => next(cancel, (guard) => prior(guard, send));
+}
+
+/** Wait before starting a caller turn, within the operation's queue slot. */
+export function withInputTarget(
+  wait: ((signal: AbortSignal) => Promise<void>) | undefined,
+  traits: ControlOperationTraits,
+  signal: AbortSignal,
+  submit: () => Promise<void>,
+): Promise<void> {
+  return traits.reportsCallerSubmission && wait ? wait(signal).then(submit) : submit();
 }
 
 /** Attachment completion and physical writes remain outside the caller's Stop scope. */

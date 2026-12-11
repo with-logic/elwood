@@ -54,6 +54,7 @@ export class ComposerCleanup {
   private stagedGeneration: AbortSignal | undefined;
   private readonly terminal: InputTerminal;
   private readonly blocked: () => boolean;
+  private readonly writeBlocked: () => boolean;
   private readonly closing: AbortSignal;
   private readonly rawInputSignal: () => AbortSignal;
   private readonly observeEmpty: EmptyComposerObserver;
@@ -68,9 +69,11 @@ export class ComposerCleanup {
     observeEmpty: EmptyComposerObserver,
     captureRenderProgress: () => () => boolean,
     onCleared?: () => void,
+    writeBlocked = blocked,
   ) {
     this.terminal = terminal;
     this.blocked = blocked;
+    this.writeBlocked = writeBlocked;
     this.closing = closing;
     this.rawInputSignal = rawInputSignal;
     this.observeEmpty = observeEmpty;
@@ -86,12 +89,10 @@ export class ComposerCleanup {
       { once: true },
     );
   }
-
   /** Staged input a dialog can hold until its Enter or abandonment (C-ATTN-09); "" for an image. */
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
-
   stage(text: string): AbortSignal {
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
@@ -126,7 +127,7 @@ export class ComposerCleanup {
       const sameResize = resizeWriteGuard(this.terminal);
       if (
         this.reconcileDraftOwnership() &&
-        !(await writeUnsafe(this.terminal, { blocked: this.blocked }, this.closing)) &&
+        !(await writeUnsafe(this.terminal, { blocked: this.writeBlocked }, this.closing)) &&
         sameResize()
       ) {
         try {
@@ -150,7 +151,7 @@ export class ComposerCleanup {
       try {
         const sameResize = resizeWriteGuard(this.terminal);
         if (
-          !(await writeUnsafe(this.terminal, { blocked: this.blocked }, observe)) &&
+          !(await writeUnsafe(this.terminal, { blocked: this.writeBlocked }, observe)) &&
           sameResize()
         ) {
           await this.releaseOrClear(observe);
@@ -182,6 +183,7 @@ export class ComposerCleanup {
         this.observeEmpty,
         signal,
         this.captureRenderProgress,
+        this.writeBlocked,
       );
     } catch {
       throwIfInputAborted(signal);

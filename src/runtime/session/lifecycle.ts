@@ -151,7 +151,7 @@ export abstract class SessionLifecycle {
   }
   bindInitialReadinessHold(hold: import("../readiness/gate.ts").InitialReadinessHold): void {
     this.initialReadinessHold = hold;
-    this.controlQueue.watchInputTarget = hold.watchInputTarget;
+    this.controlQueue.addInputTargetWatch(hold.watchInputTarget);
   }
   submitEvidence(kind: StatusEvidenceKind, workingVisible = false, cause?: string): StatusDecision {
     const hold = this.everReady ? undefined : this.initialReadinessHold;

@@ -145,6 +145,7 @@ export class SessionInputOwnership {
     closing: AbortSignal,
     observeEmpty: EmptyComposerObserver,
     onCleared?: () => void,
+    writeBlocked = blocked,
   ): ComposerCleanup["run"] {
     const cleanup = new ComposerCleanup(
       this.automated,
@@ -154,6 +155,7 @@ export class SessionInputOwnership {
       observeEmpty,
       () => captureRenderProgress(this.automated, "pty"),
       onCleared,
+      writeBlocked,
     );
     composerOwners.set(this.automated.xterm, cleanup);
     return (work, signal) => cleanup.run(work, signal);

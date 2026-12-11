@@ -65,13 +65,15 @@ test("C-API-44 image and text wait for a live model picker while history stays s
     expect(attachment.entered).toBe(false);
     expect(clipboard.images).toEqual([]);
     expect(ptys[0]!.writes).toEqual([]);
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty("› Ask Codex to do anything\n  gpt-5.5 high")}`);
+    const empty = "› Ask Codex to do anything\n  gpt-5.5 high";
+    const draw = (frame: string) => ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(frame)}`);
+    draw(empty);
     await session.terminal.settled();
     await expect.poll(() => ptys[0]!.writes).toEqual(["\u0016"]);
     // The wrapper observed entry, then ran the real attachment implementation.
     expect(attachment.entered).toBe(true);
     expect(clipboard.images).toEqual([image]);
-    ptys[0]!.emitData("\u001b[999;1H\u001b[K› [Image #1]");
+    draw(empty.replace("Ask Codex to do anything", "[Image #1]"));
     await sent;
     expect(session.terminal.snapshot().text).toContain("Historical output");
     expect(ptys[0]!.writes).toEqual(["\u0016", paste("caption"), "\r"]);
