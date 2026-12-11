@@ -96,6 +96,10 @@ test("C-API-24 a partially rendered switch dialog cannot authorize model input",
   const { parseClaudeSwitchConfirmation } = await import(
     "../../src/claude/model-switch-confirmation.ts"
   );
+  const { claudeModelCacheConfirmation341: cache } = await import("../helpers/model-pickers.ts");
+  expect(parseClaudeSwitchConfirmation(cache.replace("re-read.", "re-read"))).toMatchObject({
+    isCacheWarning: false,
+  });
   expect(parseClaudeSwitchConfirmation("Switch model?\n❯ No, go back")).toBeUndefined();
   expect(parseClaudeSwitchConfirmation("Switch model?\n❯ Yes, switch to Opus")).toBeUndefined();
 });

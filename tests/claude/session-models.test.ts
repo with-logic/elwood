@@ -11,6 +11,7 @@ import {
   claudeEffortCacheConfirmation,
   claudeHookSwitchConfirmation,
   claudeHookSwitchConfirmationWithCacheReason,
+  claudeModelCacheConfirmation341,
   claudeModelCacheConfirmationOnNo,
   claudeModelCacheConfirmationOnYes,
   claudeModelCacheConfirmationYesBelow,
@@ -85,15 +86,19 @@ describe("ClaudeSessionApi model picker", () => {
     await setting;
   });
 
-  test("C-API-24 setModel accepts the numbered effort cache warning", async () => {
+  test.each([
+    ["numbered effort", claudeEffortCacheConfirmation],
+    ["2.1.341 post-turn model", claudeModelCacheConfirmation341.replaceAll("Sonnet 5.5", "Haiku")],
+  ])("C-API-24 setModel accepts the %s cache warning", async (_name, warning) => {
     const { enterCount, setting, pty } = await driveSetModelToApply();
-    pty.emitData(asScreen(claudeEffortCacheConfirmation));
+    pty.emitData(asScreen(warning));
     await expect
       .poll(() => pty.writes.filter((write) => write === "\r").length)
       .toBeGreaterThan(enterCount);
     expect(await isSettled(setting)).toBe(false);
     pty.emitData(asScreen("❯ "));
     await setting;
+    expect(enterWrites(pty)).toBe(enterCount + 1);
   });
 
   test("C-API-24 setModel follows a reordered cache-warning cursor downward", async () => {

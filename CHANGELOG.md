@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- On Claude Code 2.1.341, `setModel` can switch models after a completed turn. Elwood now recognizes the shorter cache warning and waits for the composer to return (PRD §5.3, C-API-24).
+
 ## [0.9.3] - 2026-12-10
 
 - A Codex session takes input again after a person interrupts a question Codex asked before it
