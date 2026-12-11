@@ -96,7 +96,7 @@ test.each([
   await vi.advanceTimersByTimeAsync(60_000);
   expect(ptys[0]!.writes).toEqual(["\u001b[200~ordinary initial prompt\u001b[201~", "\r"]);
   // This fake never starts a turn after Enter, so delivery confirmation expires.
-  expect(warnings.map(({ code }) => code)).toEqual(["input_not_delivered"]);
+  expect(warnings.map(({ code }) => code)).toEqual(["prompt_start_unconfirmed"]);
   expect(activities.some((event) => event.kind === "unrecognized_startup")).toBe(false);
 });
 

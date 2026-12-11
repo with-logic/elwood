@@ -10,5 +10,5 @@ type TurnWarning<Code extends string> = {
 };
 
 export type CodexTurnWarning =
-  | TurnWarning<"input_not_delivered">
+  | TurnWarning<"prompt_start_unconfirmed">
   | TurnWarning<"codex_turn_observer_failed">;

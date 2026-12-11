@@ -14,20 +14,20 @@ test("C-CODEX-30 five seconds after the physical Enter, a lost prompt warns and 
   await first;
   expect(writes()).toEqual(["\u001b[200~lost-draft\u001b[201~", "\r"]);
   await vi.advanceTimersByTimeAsync(4_999);
-  expect(warnings.map((warning) => warning.code)).not.toContain("input_not_delivered");
+  expect(warnings.map((warning) => warning.code)).not.toContain("prompt_start_unconfirmed");
   await vi.advanceTimersByTimeAsync(1);
-  const warning = warnings.find(({ code }) => code === "input_not_delivered");
+  const warning = warnings.find(({ code }) => code === "prompt_start_unconfirmed");
   expect(warning).toMatchObject({
     elwoodSessionId: session.elwoodSessionId,
     agent: "codex",
     source: "lifecycle",
-    code: "input_not_delivered",
-    raw: "input_not_delivered",
+    code: "prompt_start_unconfirmed",
+    raw: "prompt_start_unconfirmed",
     severity: "warning",
   });
   expect(JSON.stringify(warning)).not.toMatch(/lost-draft|next-message/);
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(warnings.filter((warning) => warning.code === "input_not_delivered")).toHaveLength(1);
+  expect(warnings.filter((warning) => warning.code === "prompt_start_unconfirmed")).toHaveLength(1);
   expect(writes()).toHaveLength(2);
   expect(session.status).toBe("running");
 });
@@ -43,5 +43,5 @@ test("C-CODEX-30 a fresh working frame confirms Enter when rollout records are u
     expect.objectContaining({ evidence: "rendered_turn_started" }),
   );
   await vi.advanceTimersByTimeAsync(5_000);
-  expect(warnings.map(({ code }) => code)).not.toContain("input_not_delivered");
+  expect(warnings.map(({ code }) => code)).not.toContain("prompt_start_unconfirmed");
 });

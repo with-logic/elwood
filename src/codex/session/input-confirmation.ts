@@ -145,8 +145,8 @@ export class CodexInputConfirmation {
               elwoodSessionId: this.session.elwoodSessionId,
               agent: "codex",
               source: "lifecycle",
-              code: "input_not_delivered",
-              raw: "input_not_delivered",
+              code: "prompt_start_unconfirmed",
+              raw: "prompt_start_unconfirmed",
               severity: "warning",
               message:
                 "Codex showed no turn within five seconds of the prompt's Enter. Check the composer before sending the prompt again.",

@@ -110,7 +110,7 @@ test("C-HOOK-15 a committed Stop cannot release the input physically submitted i
   await vi.advanceTimersByTimeAsync(4_999);
   expect(warnings).toEqual([]);
   await vi.advanceTimersByTimeAsync(1);
-  expect(warnings).toEqual(["input_not_delivered"]);
+  expect(warnings).toEqual(["prompt_start_unconfirmed"]);
   const statuses: string[] = [];
   session.on("status", ({ status }) => statuses.push(status));
   append(end);

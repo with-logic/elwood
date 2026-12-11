@@ -96,7 +96,7 @@ exceeds the bounded scan, or contains unparseable records, Elwood emits a
 content-free transcript diagnostic.
 The initial hook keeps queued input held until a verified turn end, an unblocked
 Stop, or a rendered turn end establishes readiness.
-Status decisions identify the record as `rollout_turn_started` or
+Status decisions use the evidence values `rollout_turn_started` and
 `rollout_turn_ended` (C-CODEX-30).
 
 If records are unavailable, the adapter uses the unblocked Stop hook and the
