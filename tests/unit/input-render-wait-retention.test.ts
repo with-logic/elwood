@@ -61,3 +61,19 @@ test("C-API-56 synchronous render observers can cancel before settlement waiting
     pending.resolve();
   }
 });
+
+test("C-API-56 aborting a render observation does not report a timeout", async () => {
+  const cancel = new AbortController();
+  const onObservationTimeout = vi.fn();
+  const settled = new Promise<void>(() => undefined);
+  const observing = writeUnsafe(
+    { sendInput: vi.fn(), settled: () => settled },
+    {
+      onObservationTimeout,
+    },
+    cancel.signal,
+  );
+  cancel.abort();
+  await expect(observing).resolves.toBe(true);
+  expect(onObservationTimeout).not.toHaveBeenCalled();
+});

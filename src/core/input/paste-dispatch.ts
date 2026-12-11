@@ -1,4 +1,5 @@
 /** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
+import { runContained } from "../contained.ts";
 import type { InputTerminal } from "./abort.ts";
 import type { PasteDispatch, PasteDraftLease, PasteEnterPhase, PasteGuard } from "./paste-guard.ts";
 
@@ -37,13 +38,17 @@ export function observeDraftHold(
   guard: PasteGuard | undefined,
   lease: PasteDraftLease | undefined,
 ) {
-  const blocked = guard?.blocked;
-  if (!(blocked && lease)) return guard;
+  if (!lease) return guard;
   return {
     blocked: () => {
-      const held = blocked();
+      const held = guard?.blocked?.() === true;
       if (held) lease.hold();
       return held;
+    },
+    onObservationTimeout: () => {
+      // This runs even if a missing render prevents the target check from running.
+      lease.observationTimedOut();
+      runContained(() => guard?.onRecoveryFailure?.());
     },
   };
 }

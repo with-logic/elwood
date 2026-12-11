@@ -44,6 +44,7 @@ export type PasteDraftLease = {
   readonly signal: AbortSignal;
   readonly verify: (phase: PasteEnterPhase) => void;
   readonly hold: () => void;
+  readonly observationTimedOut: () => void;
   readonly dispose: () => void;
   readonly supersede: () => void;
   readonly cleared: () => boolean;
@@ -90,7 +91,7 @@ export type PasteGuard = {
   readonly captureRenderProgress?: () => () => boolean;
   /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */
   readonly captureRecovery?: (guidance: boolean) => RecoveryCheck;
-  /** Report an unexpected failure after the submitting Enter has settled. */
+  /** Warn that Elwood could not safely submit or recover a staged paste. */
   readonly onRecoveryFailure?: () => void;
   /** Reuse a token per completed empty frame; only a later frame gets a new identity. */
   readonly emptyFrame?: EmptyComposerObserver;

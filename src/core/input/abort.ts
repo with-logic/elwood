@@ -77,10 +77,15 @@ export function captureWriteBlock(terminal: InputTerminal, blocked?: () => boole
     terminal.renderFailed === true || cursor?.arrival !== arrival || blocked?.() === true;
 }
 
+type WriteGuard = {
+  readonly blocked?: () => boolean;
+  readonly onObservationTimeout?: () => void;
+};
+
 /** Recheck resize authority in the same continuation that dispatches the queued write. */
 export async function writeWhenSafe<T>(
   terminal: InputTerminal,
-  guard: { readonly blocked?: () => boolean } | undefined,
+  guard: WriteGuard | undefined,
   signal: AbortSignal | undefined,
   dispatch: () => T | Promise<T>,
   allowed?: () => boolean,
@@ -119,7 +124,7 @@ export async function writeWhenSafe<T>(
  */
 export async function writeUnsafe(
   terminal: InputTerminal,
-  guard?: { readonly blocked?: () => boolean },
+  guard?: WriteGuard,
   signal?: AbortSignal,
   waitForRender = false,
 ): Promise<boolean> {
@@ -133,8 +138,10 @@ export async function writeUnsafe(
       waitForRender ? undefined : observeBudgetMs,
       repaint,
     ))
-  )
+  ) {
+    if (!signal?.aborted) guard?.onObservationTimeout?.();
     return true;
+  }
   return repaint?.pending === true || terminal.renderFailed === true || guard?.blocked?.() === true;
 }
 

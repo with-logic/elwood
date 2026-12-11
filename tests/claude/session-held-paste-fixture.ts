@@ -4,6 +4,7 @@ import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks } from "../fixtures/owned-turn/session.ts";
+import type { FakePty } from "../helpers/fake-pty.ts";
 
 export const staged = readNativeInputFrame(
   new URL("../fixtures/claude-2.1.332/offer-closed-staged.json", import.meta.url),
@@ -28,6 +29,7 @@ type TestSession = {
 export type Entry = (
   facade: TestSession["facade"],
   live: Awaited<ReturnType<TestSession["facade"]["start"]>>,
+  pty: FakePty,
 ) => Promise<unknown>;
 export const queued: Entry = (_facade, live) => live.sendMessage(prompt);
 
@@ -59,7 +61,7 @@ export async function coveredPaste(
     } else pty.emitData(dialog);
   });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-  const sending = enter(facade, live).catch((error: unknown) => error);
+  const sending = enter(facade, live, pty).catch((error: unknown) => error);
   await vi.advanceTimersByTimeAsync(300);
   return { facade, live, pty, hooks, sending, ledger, ledgerEnters };
 }

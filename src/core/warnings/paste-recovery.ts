@@ -1,4 +1,4 @@
-/** Content-free warning for a detached paste recovery failure (PRD §5.7). */
+/** Content-free warning for a staged paste Elwood could not safely submit or recover (PRD §5.7). */
 import type { ElwoodAgentKind } from "../activity/index.ts";
 
 export function pasteRecoveryFailedWarning(elwoodSessionId: string, agent: ElwoodAgentKind) {

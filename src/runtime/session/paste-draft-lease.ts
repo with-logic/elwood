@@ -54,6 +54,7 @@ export function capturePasteDraftLease(
     hold: () => {
       held = true;
     },
+    observationTimedOut: () => fail("Could not observe the staged paste before Enter."),
     verify: (phase) => {
       throwIfInputAborted(abort.signal);
       const draft = observe();
