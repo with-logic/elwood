@@ -1,0 +1,106 @@
+/** Run the PRD §12 signal canary. A worker owns its CLI home, scratch project and Elwood state. */
+import { spawn } from "node:child_process";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { canaryCases } from "../../tests/e2e/canary/cases.ts";
+import { install } from "./install.mjs";
+
+function selection() {
+  const str = { type: "string" };
+  const { values } = parseArgs({ options: { agent: str, case: str, shard: str } });
+  const cases = canaryCases.filter(
+    ({ id, agent }) =>
+      (!values.case || id === values.case) && (!values.agent || agent === values.agent),
+  );
+  if (!values.shard) return cases;
+  const shard = /^([1-9]\d*)\/([1-9]\d*)$/u.exec(values.shard);
+  if (!shard || Number(shard[1]) > Number(shard[2])) return [];
+  return cases.filter((_, i) => i % Number(shard[2]) === Number(shard[1]) - 1);
+}
+
+function worker({ id, agent }, { version, binary }, empty) {
+  // Start from a small environment. The child only needs its own auth source to seed its private
+  // homes. In particular it cannot inherit workflow commands, the webhook or survey output paths.
+  const env = {
+    HOME: process.env.HOME,
+    PATH: process.env.PATH,
+    TMPDIR: process.env.TMPDIR,
+    USER: process.env.USER,
+    LOGNAME: process.env.LOGNAME,
+    SHELL: process.env.SHELL,
+    LANG: process.env.LANG ?? "en_US.UTF-8",
+    TERM: "xterm-256color",
+    CLAUDE_CONFIG_DIR: agent === "claude" ? process.env.CLAUDE_CONFIG_DIR : empty,
+    CLAUDE_CODE_OAUTH_TOKEN: agent === "claude" ? process.env.CLAUDE_CODE_OAUTH_TOKEN : undefined,
+    CODEX_HOME: agent === "codex" ? process.env.CODEX_HOME : empty,
+    ELWOOD_E2E_REQUIRE: "1",
+    ELWOOD_CANARY_CASE: id,
+    ELWOOD_CANARY_VERSION: version,
+    ELWOOD_CANARY_BINARY: binary,
+  };
+  const child = spawn(
+    process.execPath,
+    [
+      "--no-warnings",
+      "--test-timeout=400000",
+      "--test-reporter=./scripts/canary/result.mjs",
+      "--test",
+      "tests/e2e/canary/worker.ts",
+    ],
+    { env, stdio: "ignore" },
+  );
+  return new Promise((resolve) => {
+    child.once("error", () => resolve(false));
+    child.once("close", (code) => resolve(code === 0));
+  });
+}
+
+async function run(cases, root) {
+  const empty = join(root, "empty");
+  mkdirSync(empty, { mode: 0o700 });
+  const installs = new Map();
+  const agents = new Set(cases.map(({ agent }) => agent));
+  let failed = false;
+  await Promise.all(
+    [...agents].map(async (agent) => {
+      try {
+        const cli = await install(agent, root);
+        process.stdout.write(`${agent} ${cli.version}\n`);
+        if (process.env.GITHUB_OUTPUT)
+          appendFileSync(process.env.GITHUB_OUTPUT, `${agent}=${cli.version}\n`);
+        installs.set(agent, cli);
+      } catch {
+        process.stderr.write(`FAIL ${agent} CLI installation or version check\n`);
+        failed = true;
+      }
+    }),
+  );
+
+  const pending = cases.filter(({ agent }) => installs.has(agent)).values();
+  async function next() {
+    for (const item of pending) {
+      const passed = await worker(item, installs.get(item.agent), empty);
+      process.stdout.write(`${passed ? "PASS" : "FAIL"} ${item.id}\n`);
+      if (!passed) failed = true;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(cases.length, 6) }, next));
+  return !failed;
+}
+
+let root;
+try {
+  const cases = selection();
+  if (!cases.length) throw new Error("No matching canary case.");
+  root = mkdtempSync(join(tmpdir(), "elwood-canary-"));
+  if (!(await run(cases, root))) process.exitCode = 1;
+} catch {
+  process.stderr.write(
+    "Canary could not start. Check the case, agent, shard and temp directory.\n",
+  );
+  process.exitCode = 1;
+} finally {
+  if (root) rmSync(root, { recursive: true, force: true });
+}
