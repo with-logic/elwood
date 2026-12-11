@@ -44,6 +44,7 @@ export type ElwoodWarningEvent =
   | lifecycle.InitialReadinessWarning
   | lifecycle.FrameObserverFailedWarning
   | lifecycle.ClaudeQueuedTurnUnconfirmedWarning
+  | ReturnType<typeof import("./raw-start.ts").rawStartUnconfirmedWarning>
   | {
       readonly elwoodSessionId: string;
       readonly agent: "codex";

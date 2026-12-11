@@ -20,7 +20,7 @@ const automationScopes = new WeakMap<
 >();
 
 /** Keyed by the session's xterm, which every terminal view of that session shares. */
-const callerInputListeners = new WeakMap<object, Set<() => void>>();
+const callerInputListeners = new WeakMap<object, Set<(input: string | Uint8Array) => void>>();
 /** Each session's composer owner, keyed the same way. */
 const composerOwners = new WeakMap<object, ComposerCleanup>();
 
@@ -41,7 +41,7 @@ export function stagedInputText(terminal: { readonly xterm: object }): string | 
  */
 export function onCallerInput(
   terminal: { readonly xterm: object },
-  listener: () => void,
+  listener: (input: string | Uint8Array) => void,
 ): () => void {
   const listeners = callerInputListeners.get(terminal.xterm);
   listeners?.add(listener);
@@ -92,7 +92,7 @@ export class SessionInputOwnership {
 
   constructor(inner: ElwoodTerminal) {
     let origin: "automation" | "caller" | undefined;
-    const listeners = new Set<() => void>();
+    const listeners = new Set<(input: string | Uint8Array) => void>();
     callerInputListeners.set(inner.xterm, listeners);
     // Runs before the caller's keys are written: picker operations and the startup
     // answers registered through onCallerInput stop, so none of their writes follow them.
@@ -101,7 +101,7 @@ export class SessionInputOwnership {
       this.current = new AbortController();
       composerOwners.get(inner.xterm)?.noteCallerInput(data, this.current.signal);
       previous.abort(callerInputIntervention());
-      for (const listener of listeners) listener();
+      for (const listener of listeners) listener(data);
     };
     // onData also carries parser-generated protocol replies; only input invocations
     // represent caller keys. Native startup queries must not revoke draft ownership.

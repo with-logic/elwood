@@ -281,6 +281,17 @@ The `Stop` hook is the canonical signal that a Claude turn completed and the
 session is ready for the next prompt. If a `Stop` handler blocks stopping and
 returns feedback to Claude, Elwood must not mark the session ready.
 
+A raw Enter after readiness, while Claude has no blocking prompt, reserves a
+possible successor. Further
+typing does not revoke that reservation. If a predecessor ends while the
+successor's authenticated `UserPromptSubmit` is still unresolved, Elwood holds
+readiness and queued input. An allowed submit commits the successor. A denied
+submit restores the still-owned predecessor ending. A newer submission
+supersedes the earlier reservation, and ending the session discards it. If
+Claude sends no submit hook within two seconds, Elwood releases the unheard
+reservation and emits `raw_start_unconfirmed` (§5.7). A reused prompt ID cannot
+authorize a late predecessor ending while it remains ambiguous.
+
 An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at
 a `Stop` at once, as a new turn under a new prompt ID with its own `Stop`, so the

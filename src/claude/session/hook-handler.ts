@@ -121,6 +121,7 @@ export function buildClaudeHookHandler(
     const boundary = captureQuestionBoundary(event, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
+    const answerGuidance = deps.getSession()?.recordGuidanceHook(event);
     const finishDeferred = publish(event, observation, question.publish);
     if (event.hook_event_name === "StopFailure") {
       observation.run("activity", () =>
@@ -128,8 +129,6 @@ export function buildClaudeHookHandler(
       );
       observation.run("activity", () => boundary.questionTurnEnd?.finish());
     }
-    // Only the dispatcher, which fails open rather than throw, runs before the answer is recorded.
-    const answerGuidance = deps.getSession()?.recordGuidanceHook(event);
     const outcome = await requestHook(
       {
         hasListeners: (name) => emitter.hasListeners(name),

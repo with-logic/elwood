@@ -58,7 +58,6 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
   // Below the 100-column startup floor: bootstrap wide, restore at readiness (C-API-36).
   private awaitingInitialReady: boolean;
   private initialReadyDone = false;
-  // Edge-detects a mid-session login-expiry banner so it warns once per occurrence.
   private readonly loginExpiredWatcher = new LoginExpiredWatcher();
   constructor(
     record: SessionRecord,
@@ -87,6 +86,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     );
     registerAcceptanceSignal(this, claudeAcceptanceSignal);
     this.configureClaudeQuestions(emitter, readFacts);
+    this.watchRawStarts();
     this.runtimeParts = runtimeParts;
     this.emitter = emitter;
     this.picker = claudeSessionModelPicker(

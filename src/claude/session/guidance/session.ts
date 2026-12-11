@@ -9,11 +9,14 @@
  */
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
+import { rawStartUnconfirmedWarning } from "../../../core/warnings/raw-start.ts";
+import { onCallerInput } from "../../../runtime/session/session-input.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
 import { claudePromptStopBoundary } from "../prompt-activity.ts";
+import { ClaudeRawStarts, isRawEnter } from "../raw-start.ts";
 import { ClaudeTurnEndSession } from "../turn-end-hold.ts";
 import {
   type ClaudeGuidanceLedger,
@@ -44,6 +47,28 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
+  readonly rawStarts = new ClaudeRawStarts(this.submissionLedger);
+
+  protected watchRawStarts(): void {
+    const off = onCallerInput(this.terminal, (input) => {
+      if (!(isRawEnter(input) && this.everReady) || this.isInputBlocked()) return;
+      this.rawStarts.reserve(() =>
+        this.emitWarningLater(rawStartUnconfirmedWarning(this.elwoodSessionId)),
+      );
+    });
+    this.closing.signal.addEventListener(
+      "abort",
+      () => {
+        off();
+        this.rawStarts.close();
+      },
+      { once: true },
+    );
+  }
+
+  protected override queuedInputBlocked(): boolean {
+    return this.submissionLedger.pendingRawStart !== undefined || super.queuedInputBlocked();
+  }
   readonly suspendGuidanceTurn = claudePromptStopBoundary(this.promptSubmissions);
 
   /**
@@ -59,7 +84,21 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   recordGuidanceHook(event: ClaudeHookEvent): GuidanceAnswer | undefined {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit") return undefined;
-    return this.guidance.heard(claudePromptId(event["prompt_id"]));
+    const promptId = claudePromptId(event["prompt_id"]);
+    if (event["agent_id"] !== undefined) return this.guidance.heard(promptId);
+    const reservation = this.rawStarts.captureSubmit();
+    if (reservation)
+      return (blocked) => {
+        if (!this.rawStarts.settle(reservation, blocked, promptId)) return;
+        this.guidance.startRawTurn(promptId);
+        this.submitEvidence("caller_submitted");
+      };
+    const generation = this.submissionLedger.captureCallerWriteFence();
+    const answer = this.guidance.heard(promptId);
+    return (blocked) => {
+      if (!blocked && generation()) this.rawStarts.open(promptId);
+      answer?.(blocked);
+    };
   }
 
   /** `StopCompletion` reports each physical submission Elwood makes inside a Claude turn. */
@@ -80,6 +119,19 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
+    if (this.submissionLedger.pendingRawStart) {
+      if (kind === "blocking_prompt_cleared") {
+        if (!workingVisible)
+          this.rawStarts.deferEnd(() => this.submitEvidence("rendered_turn_ended"));
+        return super.submitEvidence(kind, true, cause);
+      }
+      if (kind === "hook_turn_ended" || kind === "rendered_turn_ended") {
+        this.rawStarts.deferEnd(() => this.submitEvidence(kind, workingVisible, cause));
+        return this.statusEngine.submit(kind, {
+          holdReason: "A raw Claude submission is unresolved",
+        });
+      }
+    }
     const hold = kind === "rendered_turn_ended" ? this.guidance.holdRenderedEnd() : undefined;
     if (hold !== undefined)
       return this.statusEngine.submit(kind, { holdReason: holdReasons[hold] });

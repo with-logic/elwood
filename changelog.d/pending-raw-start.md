@@ -1,0 +1,1 @@
+- Hold Claude queued input while a raw submission is being confirmed, including when its predecessor stops or the caller types again.
