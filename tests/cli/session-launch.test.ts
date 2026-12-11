@@ -141,6 +141,23 @@ describe("CLI adapter launch mapping", () => {
     });
   });
 
+  test.each([
+    ["claude", "Opus 4.8 (1M context)", { model: "claude-opus-4-8[1m]" }],
+    ["claude", "provider/custom", { model: "provider/custom" }],
+    ["codex", "provider/\u007f", { configOverrides: [String.raw`model="provider/\u007f"`] }],
+    ["codex", 'provider/m-"one"', { configOverrides: [String.raw`model="provider/m-\"one\""`] }],
+  ] as const)("C-CLI-06 resume passes %s model %s and effort at launch", async (agent, model, override) => {
+    const h = harness();
+    const launch = createCliLaunch(
+      request(agent, { resume: "saved", model, reasoningEffort: "high" }),
+      "saved",
+      h.dependencies,
+    );
+    await expect(launch()).rejects.toThrow(agent === "codex" ? "resumeCodex" : "resumeClaude");
+    expect(h.calls).toHaveLength(1);
+    expect(h.calls[0]?.options).toMatchObject({ ...override, reasoningEffort: "high" });
+  });
+
   // `--trust` is the caller's own automatic trust, so it approves Claude's hooks prompt too
   // (§12A.2); only the model probe passes `startClaudeWithId` a policy that refuses it.
   test.each([

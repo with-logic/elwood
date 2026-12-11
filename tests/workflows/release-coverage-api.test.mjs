@@ -109,18 +109,21 @@ test("persistent API failures respect the CI deadline and keep safe timing conte
   assert.deepEqual(waits, [900_000, 600_000]);
 });
 
-test("release coverage names every platform in the required CI matrix", () => {
+test("PR coverage runs on Ubuntu and release coverage checks every main-push platform", () => {
   const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
-  const matrix = /^ {8}os: &platforms \[([^\]]+)\]$/mu.exec(workflow)?.[1];
-  assert(matrix);
+  const matrices =
+    /^ {8}os: &platforms \$\{\{ fromJSON\(github\.event_name == 'pull_request' && '([^']+)' \|\| '([^']+)'\) \}\}$/mu.exec(
+      workflow,
+    );
+  assert(matrices);
+  assert.deepEqual(JSON.parse(matrices[1]), ["ubuntu-latest"]);
   const checkJob = workflow.split(/^ {2}check:\s*$/mu)[1];
   assert.match(checkJob, /^ {4}name: check \(\$\{\{ matrix\.os \}\}\)$/mu);
   assert.match(checkJob, /^ {8}os: \*platforms$/mu);
   assert.deepEqual(
     [...coverageJobNames].sort(),
-    matrix
-      .split(",")
-      .map((platform) => `check (${platform.trim()})`)
+    JSON.parse(matrices[2])
+      .map((platform) => `check (${platform})`)
       .sort(),
   );
 });

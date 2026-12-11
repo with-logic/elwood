@@ -39,6 +39,17 @@ const controlRow = new RegExp(
   `^\\s*(?:(?:${efforts.join("|")})(?: \\(default\\))?(?: ←/→ to adjust)?|○ Effort not supported for \\S.*)\\s*$`,
   "i",
 );
+/** The target row’s displayed effort inside a validated /model picker. */
+export function pickerEffort(text: string): ClaudeReasoningEffort | undefined {
+  const region = text.slice(Math.max(0, text.lastIndexOf("Select model")));
+  const row = region
+    .split("\n")
+    .findLast((line) => controlRow.test(line))
+    ?.trim()
+    .toLowerCase();
+  return claudeReasoningEfforts.find((level) => row?.startsWith(effortLabels[level].toLowerCase()));
+}
+
 const effortPrefixes = efforts.flatMap((effort) => [
   effort,
   `${effort} (default)`,

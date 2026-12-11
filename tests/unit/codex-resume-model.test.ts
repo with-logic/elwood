@@ -69,14 +69,30 @@ test.each([
   );
 });
 
+test.each([
+  null,
+  {},
+  { model: " " },
+])("C-CODEX-21 incomplete own settings prevent replaying stale model evidence", (settings) => {
+  const applied = JSON.stringify({
+    type: "event_msg",
+    payload: { type: "thread_settings_applied", thread_id: id, thread_settings: settings },
+  });
+  const path = rollout(`${context("old")}\n${applied}\n`);
+  expect(seedCodexResumeCursor(path, id, true)).toMatchObject({
+    model: undefined,
+    modelReadFailed: false,
+  });
+});
+
 test("C-CODEX-21 an incomplete or failed read gives no model", () => {
   const fd = openSync(rollout(""), "r");
   try {
-    expect(readCodexResumeModel(fd, 1024)).toEqual({ model: undefined, failed: true });
+    expect(readCodexResumeModel(fd, 1024, id)).toEqual({ model: undefined, failed: true });
   } finally {
     closeSync(fd);
   }
-  expect(readCodexResumeModel(-1, 1024)).toEqual({ model: undefined, failed: true });
+  expect(readCodexResumeModel(-1, 1024, id)).toEqual({ model: undefined, failed: true });
 });
 
 test("C-CODEX-21 accepts a model exactly one KiB in UTF-8", () => {

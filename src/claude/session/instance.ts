@@ -24,15 +24,13 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeAcceptanceSignal } from "../accepted-turn.ts";
 import { attachClaudeImages } from "../attach-images.ts";
 import { liveClaudeIdleComposer } from "../composer/idle.ts";
-import { claudeLastComposerClearance } from "../composer/last.ts";
 import { createClaudeRecoveryComposer } from "../composer/staged-input.ts";
 import { normalizeClaudePastedPayload } from "../input-text.ts";
 import { runSessionLogin } from "../login/session-login.ts";
 import type { ClaudeLoginOptions } from "../login/types.ts";
 import { LoginExpiredWatcher, loginExpiredWarning } from "../login-expired.ts";
-import { claudeModelPicker } from "../model-picker.ts";
+import { claudeSessionModelPicker } from "../model-picker.ts";
 import { resizeRestoreFailedWarning } from "../resize-restore.ts";
-import { liveClaudeClearance } from "../screen-table.ts";
 import { CLAUDE_STARTUP_MIN_COLS } from "../startup-size.ts";
 import type { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
 import { type ClaudeRuntimeParts, stopClaudeRuntime } from "./cleanup.ts";
@@ -49,10 +47,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
   protected override get interruptRetryMs(): number {
     return 250;
   }
-  protected readonly picker = {
-    ...claudeModelPicker,
-    isClear: liveClaudeClearance(() => this.terminal, claudeLastComposerClearance),
-  };
+  protected readonly picker: ReturnType<typeof claudeSessionModelPicker>;
   protected override composerIsEmpty(text: string): boolean {
     return liveClaudeIdleComposer(() => this.terminal)(text);
   }
@@ -93,6 +88,11 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     this.configureClaudeQuestions();
     this.runtimeParts = runtimeParts;
     this.emitter = emitter;
+    this.picker = claudeSessionModelPicker(
+      emitter,
+      () => this.terminal,
+      () => this.record.claude.resumeId,
+    );
     this.dialogs = dialogs;
     this.requestedSize = requestedSize;
     this.awaitingInitialReady = requestedSize.cols < CLAUDE_STARTUP_MIN_COLS;

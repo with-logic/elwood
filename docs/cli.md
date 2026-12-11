@@ -88,6 +88,9 @@ Run `elwood --help` for the full flag list. Launch controls include `--model`,
 `--codex-sandbox`, `--codex-approval-policy`, `--state-dir`, `--verbose`,
 `--debug`, and `--trust` / `--no-trust`. Live session warnings are quiet by
 default; use `--verbose` or `--debug` to see them, including for `elwood models`.
+New sessions and exact resumes pass the selected model and effort at launch,
+before the first turn. For example, `elwood resume <session-id> --model <model-id> --reasoning-effort high`
+applies both to the resumed conversation.
 The built-in non-interactive posture is Claude `dontAsk`, or Codex `workspace-write` with approval policy `never`.
 
 For an unattended run that must never stop on a permission prompt, prefer the

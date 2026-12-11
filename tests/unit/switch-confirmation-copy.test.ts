@@ -1,7 +1,10 @@
 /** Replay Claude's recorded post-turn model dialogs through the live picker grammar (C-ATTN-04). */
 import { expect, test, vi } from "vitest";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
-import { parseClaudeSwitchConfirmation } from "../../src/claude/model-switch-confirmation.ts";
+import {
+  affirmativeCacheEffort,
+  parseClaudeSwitchConfirmation,
+} from "../../src/claude/model-switch-confirmation.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import {
   asScreen,
@@ -106,4 +109,12 @@ test("C-ATTN-04 a normalized warning keeps the selected No distinct from the aff
     affirmativeIndex: 0,
     selectedIndex: 1,
   });
+});
+
+test("C-API-24 the recased effort warning confirms the level in the selected action", () => {
+  const text = claudeEffortCacheConfirmation
+    .toUpperCase()
+    .replace("SWITCH TO XHIGH", "SWITCH   TO XHIGH");
+  expect(parseClaudeSwitchConfirmation(text)?.kind).toBe("cache_warning");
+  expect(affirmativeCacheEffort(text)).toBe("xhigh");
 });

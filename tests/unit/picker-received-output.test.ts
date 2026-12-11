@@ -9,6 +9,7 @@ import { setPickerModel } from "../../src/core/models/picker.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { claudePicker } from "../helpers/model-pickers.ts";
 import { type Barrier, closedComposer, pickerHarness } from "../helpers/picker-harness.ts";
+import { scripted } from "./scripted-terminal.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -77,4 +78,12 @@ test("C-API-56 setModel sends no key once a render fails after the picker opened
   });
   // Cleanup's Escape is withheld for the same reason, so nothing follows `/model`.
   expect(writes).toEqual(["/model"]);
+});
+
+test("C-API-56 an apply cannot begin transcript confirmation when the owned picker was replaced", async () => {
+  const terminal = scripted(question);
+  await expect(
+    claudeModelPicker.apply({ terminal, submit: async () => {} }, 100, "sonnet", ""),
+  ).rejects.toMatchObject({ code: "model_automation_failed" });
+  expect(terminal.inputs).toEqual([]);
 });

@@ -3,10 +3,8 @@
  * arrived while the previous frame was rendering is never written against a stale
  * snapshot (PRD §4.1/§5.1/§5.4, C-API-56).
  *
- * Verifying these: the fail-before baseline is `origin/main` (or the last merged commit),
- * NEVER `HEAD`. Once the branch carries an earlier round's fix, reverting only the call
- * sites leaves that protection in place and these tests pass — which looks like weak
- * tests but is a broken harness. Restore every touched source file from `origin/main`.
+ * Against the pre-barrier revision (6a1f0005), the virtual-time sequence below sends a
+ * skip key to the replacement prompt and the empty-write assertion fails.
  */
 import { afterEach, expect, test, vi } from "vitest";
 import { startCodex } from "../../src/index.ts";
@@ -46,19 +44,20 @@ test("C-API-56 an update skip is withheld when a trust gate arrives mid-write", 
     pty.emitData(cleared(trustGate));
   });
   try {
+    vi.useFakeTimers();
     pty.emitData(cleared(updateScreen));
-    await vi.waitFor(() => expect(session.terminal.snapshot().text).toContain("No, quit"));
-    await vi.waitFor(() => expect(session.status).toBe("blocked"), { timeout: 5_000 });
-    // Real time, deliberately: the barrier's own settle/veto runs on real promises, and
-    // fake timers let this pass WITHOUT the fix (verified), so they would not be a
-    // regression test at all. 6 s outlasts the 1 s observation budget and the 5 s update-skip retry window.
-    await new Promise((resolve) => setTimeout(resolve, 6000));
+    // Both frames render before the first skip key is due. Then let every retry expire.
+    await vi.advanceTimersByTimeAsync(100);
+    expect(session.terminal.snapshot().text).toContain("No, quit");
+    expect(session.status).toBe("blocked");
+    await vi.advanceTimersByTimeAsync(6_000);
     expect(pty.writes).toEqual([]); // no "2" reached the gate, then or later
     // A key nobody sent must not be reported as an answered prompt.
     expect(startupPrompts).toEqual([]);
     expect(warnings).toEqual([]); // nor a write-failure warning for a key nobody sent
     expect(session.status).toBe("blocked"); // still the human's to answer
   } finally {
+    vi.useRealTimers();
     await session.teardown();
   }
 });

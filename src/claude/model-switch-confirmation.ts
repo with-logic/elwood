@@ -4,6 +4,7 @@
  */
 
 import { replyRow } from "../core/models/dialog-region.ts";
+import { type ClaudeReasoningEffort, claudeReasoningEfforts } from "../core/reasoning-effort.ts";
 import { normalizedScreenText } from "../core/screen-text.ts";
 import {
   type ClaudeSwitchSubject,
@@ -68,6 +69,16 @@ export function parseClaudeSwitchConfirmation(text: string): ClaudeSwitchConfirm
     selectedIndex: options.findIndex((option) => option.selected),
     kind: classifySwitchCopy(dialog),
   };
+}
+
+/** The affirmative action in a verified effort warning can disagree with the explanatory copy. */
+export function affirmativeCacheEffort(text: string): ClaudeReasoningEffort | undefined {
+  const dialog = switchDialogRegion(text);
+  if (dialog?.subject !== "effort level") return;
+  const labels = actionBlock(dialog.text.split("\n"))
+    .slice(-2)
+    .map((row) => normalizedScreenText(optionPattern.exec(row)![2]!));
+  return claudeReasoningEfforts.find((level) => labels.includes(`yes, switch to ${level}`));
 }
 
 /** True for built-in and hook-requested model/effort switch confirmations. */

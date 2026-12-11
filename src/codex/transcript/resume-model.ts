@@ -1,7 +1,7 @@
-/** Read Codex's last usable native turn model from a verified rollout (PRD §5.6, C-CODEX-21). */
+/** Read Codex's latest applied or recorded turn model from a verified rollout (PRD §5.6, C-CODEX-21). */
 import { isRecord } from "../../core/predicates.ts";
 import { readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
-import { payloadOf } from "./payload.ts";
+import { appliedSettingsPayload, payloadOf } from "./payload.ts";
 
 // Bound launch-time reads while leaving room for output written after the last turn context.
 const maxTailBytes = 1024 * 1024;
@@ -17,9 +17,12 @@ export type CodexResumeModelRead = {
 const missingModel: CodexResumeModelRead = { model: undefined, failed: false };
 const failedRead: CodexResumeModelRead = { model: undefined, failed: true };
 
-/** The latest complete turn context may supply a model. Leave history reconstruction to
- * Codex when a newer rollback or compaction makes that context insufficient evidence. */
-export function readCodexResumeModel(fd: number, rolloutSizeBytes: number): CodexResumeModelRead {
+/** Scan newest first: a picker change can supersede the last turn without starting another one. */
+export function readCodexResumeModel(
+  fd: number,
+  rolloutSizeBytes: number,
+  nativeSessionId: string,
+): CodexResumeModelRead {
   try {
     const start = Math.max(0, rolloutSizeBytes - maxTailBytes);
     const boundary = Math.max(0, start - 1);
@@ -41,6 +44,12 @@ export function readCodexResumeModel(fd: number, rolloutSizeBytes: number): Code
         return missingModel;
       if (type === "turn_context")
         return { model: modelSelector(payload?.["model"]), failed: false };
+      const applied = appliedSettingsPayload(item, nativeSessionId);
+      if (applied) {
+        const settings = applied["thread_settings"];
+        const model = isRecord(settings) ? modelSelector(settings["model"]) : undefined;
+        return { model, failed: false };
+      }
       end = lineStart - 1;
     }
   } catch {

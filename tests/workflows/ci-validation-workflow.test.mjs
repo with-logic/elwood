@@ -1,4 +1,4 @@
-/** Keep static checks off the test-shard path and required on both platforms (PRD §12). */
+/** Check the PR and main-push runner matrices and their coverage gates (PRD §12). */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -8,25 +8,33 @@ const workflow = readFileSync(new URL("../../.github/workflows/ci.yml", import.m
 const jobs = workflow.split(/^ {2}(?:test|validate|check):$/mu);
 const [, shards, validation, check] = jobs;
 
-test("both required checks fail if a test shard or validation job fails or is skipped", () => {
+test("validation and coverage use the shard platforms while site checks run on Ubuntu", () => {
+  assert.match(shards, /^ {8}os: &platforms /mu);
+  assert.match(validation, /^ {8}os: \*platforms$/mu);
+  assert.match(check, /^ {8}os: \*platforms$/mu);
+  const site = readFileSync(
+    new URL("../../.github/workflows/site-ci.yml", import.meta.url),
+    "utf8",
+  );
+  assert.match(site, /^ {2}site-check:\n {4}runs-on: ubuntu-latest$/mu);
+});
+
+test("a platform check fails if a test shard or validation job fails or is skipped", () => {
   assert.equal(jobs.length, 4);
-  assert.match(workflow, /^ {8}os: &platforms \[macos-latest, ubuntu-latest\]$/mu);
   assert.match(
     check,
     /^ {4}name: check \(\$\{\{ matrix\.os \}\}\)\n {4}needs: \[test, validate\]\n(?: {4}#[^\n]*\n)* {4}if: always\(\)$/mu,
   );
-  assert.match(check, /^ {8}os: \*platforms$/mu);
   assert.match(
     check,
     /- name: Require successful tests and validation\n {8}if: needs\.test\.result != 'success' \|\| needs\.validate\.result != 'success'\n {8}run: exit 1\n/u,
   );
 });
 
-test("typechecks and workflow tests run on both platforms independently of the test shards", () => {
+test("typechecks and workflow tests run independently of the test shards", () => {
   assert.doesNotMatch(shards, /^ {4}needs:/mu);
   assert.doesNotMatch(shards, /name: (?:Typecheck, lint and line cap|Workflow tests)/u);
   assert.doesNotMatch(validation, /^ {4}needs:/mu);
-  assert.match(validation, /^ {8}os: \*platforms$/mu);
   assert.match(
     validation,
     /- name: Typecheck, lint and line cap\n {8}run: npm run typecheck && npm run lint && npm run check:lines\n/u,

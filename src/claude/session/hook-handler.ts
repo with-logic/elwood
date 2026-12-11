@@ -28,6 +28,7 @@ import type { ClaudeSessionImpl } from "./instance.ts";
 import {
   associateClaudePrompt,
   publishClaudeHookActivity,
+  publishClaudeStopResult,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
 
@@ -149,6 +150,7 @@ export function buildClaudeHookHandler(
     );
     const blocked = isBlock(outcome.result);
     observation.run("lifecycle", () => answerGuidance?.(blocked));
+    const completingStop = event.hook_event_name === "Stop" && !blocked;
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
     // Claude can emit SessionStart before a conversation transcript exists.
     // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
@@ -156,19 +158,19 @@ export function buildClaudeHookHandler(
       observation.run("lifecycle", () =>
         deps.getSession()?.rememberClaudeSessionId(event.session_id),
       );
-    observation.run("activity", () =>
-      emitter.emit(
-        "activity",
-        activity.activityFromHookResult(
-          "claude",
-          record.elwoodSessionId,
-          event.hook_event_name,
-          outcome.result,
-          outcome.failedOpen,
-          subagentObservation(event, blocked, deps.getSession()?.closing.signal),
-        ),
-      ),
-    );
+    observation.run("activity", () => {
+      const result = activity.activityFromHookResult(
+        "claude",
+        record.elwoodSessionId,
+        event.hook_event_name,
+        outcome.result,
+        outcome.failedOpen,
+        subagentObservation(event, blocked, deps.getSession()?.closing.signal),
+      );
+      const publish = () => emitter.emit("activity", result);
+      if (completingStop) publishClaudeStopResult(result, transcriptWatcher, observation, publish);
+      else publish();
+    });
     observation.run("activity", () => deps.onHookOutcome?.(event, outcome.result));
     if (event.hook_event_name === "InstructionsLoaded")
       observation.run("lifecycle", () => ready.mark());
@@ -177,8 +179,7 @@ export function buildClaudeHookHandler(
       (event.source === "startup" || event.source === "resume")
     )
       observation.run("lifecycle", deps.sessionStarted);
-    if (event.hook_event_name === "Stop" && !blocked) {
-      observation.run("transcript", () => transcriptWatcher.scan());
+    if (completingStop) {
       // Diagnostic callbacks may submit input; report before comparing physical generations.
       observation.report();
       // Guidance may steer the current turn; every physical submission supersedes this Stop.

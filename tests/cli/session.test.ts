@@ -124,7 +124,7 @@ describe("headless CLI session", () => {
     expect(live.args["sendMessage"]?.[0]).toBe("be concise");
   });
 
-  test("C-CLI-08 resume switches model before user work and never applies persona", async () => {
+  test("C-CLI-06/C-CLI-08 resume setup opens no model picker and sends no persona", async () => {
     const root = tempDir("elwood-cli-session-");
     const live = new FakeUnderlying();
     const session = new HeadlessCliSession(
@@ -133,7 +133,7 @@ describe("headless CLI session", () => {
       async () => live,
     );
     await session.setup();
-    expect(live.calls).toEqual(["setModel"]);
+    expect(live.calls).toEqual([]);
     expect(live.sends).toBe(0);
   });
 

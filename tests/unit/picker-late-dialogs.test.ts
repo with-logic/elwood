@@ -53,7 +53,7 @@ test.each([
     picker.run("set_model", spec, 50, async (io) => {
       await io.submit("/model", never);
       screen.text = pickerText;
-      return spec.apply(io, 5000);
+      await spec.apply(io, 5000, "gpt-5.4", "");
     }),
   ).rejects.toMatchObject({ code: "model_automation_failed" });
   setTimeout(() => {

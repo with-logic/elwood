@@ -3,87 +3,25 @@
  * Implements PRD §5.3, §5.7, C-API-23, and C-API-24.
  */
 
-import type { ElwoodAgentKind } from "../activity/index.ts";
 import { delay } from "../delay.ts";
 import { elwoodError } from "../errors.ts";
-import type { ObservedTerminal } from "../input/abort.ts";
 import { arrowDown, arrowUp } from "../input/constants.ts";
 import { waitUntilClosed } from "./close-wait.ts";
 import { sendPickerInput } from "./input.ts";
 import { isOwnCompletePicker } from "./own-picker.ts";
-import type {
-  AgentModelOption,
-  ModelDialogAuthority,
-  ModelDialogStage,
-  ParsedModelPicker,
-} from "./rows.ts";
+import type { AgentModelOption, ParsedModelPicker } from "./rows.ts";
+import type { ModelPickerIo, ModelPickerSpec } from "./spec.ts";
 import { modelTarget } from "./target.ts";
 import { defaultModelTimeoutMs, openCommandScreen, waitForScreen } from "./tui-screen.ts";
 import { selectViewportModel } from "./viewport/move.ts";
 import { cursorOption, revealPickerRows } from "./window.ts";
 
 export { isOwnCompletePicker } from "./own-picker.ts";
+export type { ModelChangeConfirmation, ModelPickerIo, ModelPickerSpec } from "./spec.ts";
 
 export function pickerTimeout(options?: { readonly timeoutMs?: number }): number {
   return options?.timeoutMs ?? defaultModelTimeoutMs;
 }
-
-export type ModelPickerIo = {
-  /** Every key is written behind its received-output barrier (C-API-56). */
-  readonly terminal: ObservedTerminal;
-  readonly blocked?: () => boolean;
-  readonly signal?: AbortSignal;
-  readonly submit: (command: string, signal: AbortSignal) => Promise<void>;
-};
-
-export type ModelPickerSpec = {
-  readonly agent: ElwoodAgentKind;
-  /** A native model-dialog shell can hold input before its rows finish; it is never written to. */
-  readonly isCandidate: (text: string) => boolean;
-  /**
-   * Our picker's own window as far as it painted, hint row or not, vouched for as a parsed
-   * window is (two model rows, or a counted marker). Only under the authority of the
-   * transaction that opened it does failure cleanup give it the picker stage's Escape (C-API-55).
-   */
-  readonly isOwnPickerWindow: (text: string, authority: ModelDialogAuthority) => boolean;
-  /** Positive native composer evidence for releasing a foreign-dialog hold. */
-  readonly isClear: (text: string) => boolean;
-  /**
-   * Only that the picker's title is on screen: a transcript can print it, and a picker
-   * still painting shows it over stale rows. It gates the `/model` open wait and may hold
-   * input; it never ends a close wait (which reads only the bottom-most region) and never
-   * authorizes a write.
-   */
-  readonly hasPickerHeader: (text: string) => boolean;
-  /**
-   * A complete confirmation that needs a caller decision, either because a hook requested
-   * it or because its native cache warning could not be verified (PRD §5.3).
-   */
-  readonly requiresCallerDecision: (text: string) => boolean;
-  /**
-   * The live, bottom-most model dialog: the only one Elwood may cancel or hold input on.
-   * `authority` is REQUIRED and carries proof Elwood opened this dialog (see
-   * `ModelDialogAuthority`); without it every frame is `undefined`, whatever it renders.
-   * The parameter is not optional so a caller cannot reach recognition without first
-   * saying, in the type system, on whose authority it is reading the screen.
-   */
-  readonly activeDialog: (
-    text: string,
-    authority: ModelDialogAuthority,
-  ) => ModelDialogStage | undefined;
-  readonly parse: (text: string) => ParsedModelPicker;
-  readonly target?: (id: string) => (option: AgentModelOption) => boolean;
-  /**
-   * Completes listed rows from state the picker does not render, inside the operation's
-   * queue slot and under its deadline/termination `signal`. Codex reads its configured
-   * default and cached speed capabilities here (PRD §5.3, §5.11).
-   */
-  readonly enrichOptions?: (
-    options: readonly AgentModelOption[],
-    signal: AbortSignal,
-  ) => Promise<readonly AgentModelOption[]>;
-  readonly apply: (io: ModelPickerIo, timeoutMs: number) => Promise<void>;
-};
 
 const escapeKey = "\u001b";
 const arrowStepMs = 80;
@@ -115,6 +53,7 @@ export async function setPickerModel(
   id: string,
   timeoutMs: number,
 ): Promise<void> {
+  const beforeOpen = io.terminal.snapshot().text;
   const opening = await openAndParse(io, spec, timeoutMs);
   const isTarget = (spec.target ?? modelTarget)(id);
   const ownCompletePicker = isOwnCompletePicker(spec);
@@ -163,8 +102,8 @@ export async function setPickerModel(
     `${spec.agent} picker cursor on "${id}"`,
     io.signal,
   );
-  await spec.apply(io, timeoutMs);
-  await waitUntilClosed(io, spec, timeoutMs);
+  const confirmation = await spec.apply(io, timeoutMs, id, beforeOpen);
+  await waitUntilClosed(io, spec, timeoutMs, confirmation);
 }
 
 async function openAndParse(

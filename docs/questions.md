@@ -34,6 +34,11 @@ discovery order. Subscribe first and buffer lifecycle events while loading the
 snapshot; install the snapshot, then replay those buffered edges by request ID.
 This prevents a request closed during loading from reappearing in the UI.
 
+When someone presses Escape in a Claude questionnaire, Elwood reports
+`closed` with reason `cancelled` once Claude records the matching failed tool
+call. The composer can reappear before that record arrives. A late record from
+an earlier question with the same tool ID leaves its successor open.
+
 ## Request and answer contract
 
 A request contains an opaque `id`, `agent`, `delivery` (`blocking` or `queued`),

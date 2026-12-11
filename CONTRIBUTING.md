@@ -41,8 +41,9 @@ On Linux, install `lsof` before running the test gate. On Ubuntu, use
 5. `vitest run --coverage` with 100% line, branch, function, and statement
    coverage.
 
-CI runs the same Vitest suite in four shards per platform. A required check
-merges the four reports for its platform and enforces the same coverage thresholds.
+Pull requests run the four Vitest shards and site checks on Ubuntu. Pushes to
+`main` also run the suite on macOS. Each platform check merges its four reports
+and enforces the same 100% coverage thresholds.
 CI also runs `node --test tests/workflows/*.test.mjs` to check workflow gates,
 review triggers, secret-scan ranges, and release re-runs. Run it after changing
 the workflows. The release tests run offline, against a local registry that

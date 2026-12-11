@@ -18,6 +18,7 @@ import {
 import { type ClaudeTranscriptEvent, LineEmitter } from "./emit.ts";
 import { TranscriptFsGuard } from "./fs-guard.ts";
 import { observeTranscriptBaseline } from "./observe-initial.ts";
+import { boundedStopScan, chunksPerPass, scanCursor } from "./scan.ts";
 import type { FinishTaskPromptHook, TaskPromptPublisher } from "./task-prompt-origins.ts";
 import type { UserPromptHookEvidence } from "./user-prompt-types.ts";
 import type { TranscriptNoticeHandlers } from "./watcher-config.ts";
@@ -26,8 +27,6 @@ export type { TranscriptNoticeHandlers } from "./watcher-config.ts";
 export type { ClaudeTranscriptEvent, TranscriptDropNotice, TranscriptReadErrorNotice };
 
 const pollMs = 500; // poll cadence: transcript activity is not latency-critical
-/** Read passes per scan, shared across ALL cursors (×256 KiB ≈ 4 MiB): a huge delta drains across poll ticks, not one event-loop block (§9.2). */
-const scanChunksPerScan = 16;
 
 export class ClaudeTranscriptWatcher {
   private readonly cursors = new Map<string, TranscriptCursor>();
@@ -111,13 +110,17 @@ export class ClaudeTranscriptWatcher {
     );
   }
 
-  scan(): void {
+  scan(onStopBacklog?: (pass: () => boolean) => void): void {
     if (this.finished) return;
-    const budget = { chunks: scanChunksPerScan };
+    if (onStopBacklog) {
+      boundedStopScan(this.drain, this.cursors, () => this.finished, onStopBacklog);
+      return;
+    }
+    const budget = { chunks: chunksPerPass };
     for (const cursor of this.cursors.values()) {
       if (budget.chunks <= 0) break; // watcher-wide budget spent; resume next tick
       cursor.runInitialRetry(budget);
-      this.scanCursor(cursor, budget);
+      scanCursor(this.drain, cursor, budget);
     }
     this.drops.flushPass(); // bounded drop delivery: one warning per (path, cause) per scan
   }
@@ -140,7 +143,7 @@ export class ClaudeTranscriptWatcher {
     if (this.polling || this.finished) return;
     this.polling = true;
     try {
-      const budget = { chunks: scanChunksPerScan }; // one budget for the whole pass
+      const budget = { chunks: chunksPerPass }; // one budget for the whole pass
       for (const cursor of this.cursors.values()) {
         const changed = await this.guard.readAsync(cursor.path, () => cursor.needsScan());
         // Re-check after the await: finish() or retire() may have run mid-stat (§5.4).
@@ -148,7 +151,7 @@ export class ClaudeTranscriptWatcher {
         if (this.cursors.get(cursor.path) !== cursor) continue;
         if (budget.chunks <= 0) break; // watcher-wide budget spent this tick
         cursor.runInitialRetry(budget);
-        if (changed) this.scanCursor(cursor, budget);
+        if (changed) scanCursor(this.drain, cursor, budget);
         this.afterScanForTests?.(); // test seam: drive finish() between cursors
       }
     } finally {
@@ -185,16 +188,5 @@ export class ClaudeTranscriptWatcher {
       }, this.pollIntervalMs),
     );
     this.interval.unref?.();
-  }
-
-  // Share the read budget across cursors. Parsing and delivery run outside the FS guard.
-  private scanCursor(cursor: TranscriptCursor, budget: ChunkBudget): void {
-    while (budget.chunks > 0) {
-      budget.chunks -= 1;
-      const chunk = this.guard.read(cursor.path, () => cursor.readLiveChunk());
-      if (chunk === undefined) return; // contained FS failure; keep last offset
-      if (chunk.text.length > 0) this.lines.emitLines(cursor.path, chunk.text, cursor);
-      if (!chunk.canContinueNow) return;
-    } // budget exhausted with more to read: the next poll tick resumes here.
   }
 }

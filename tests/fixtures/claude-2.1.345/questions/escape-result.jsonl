@@ -1,0 +1,1 @@
+{"type":"user","promptId":"prompt-1","uuid":"row-1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"question-1","is_error":true,"content":"[redacted]"}]}}
