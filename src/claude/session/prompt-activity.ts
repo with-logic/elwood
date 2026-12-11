@@ -75,7 +75,7 @@ export async function withClaudeStopBoundary<T>(
     readonly elwoodSessionId: string;
     readonly suspendGuidanceTurn?: ((turnId: string | undefined) => () => void) | undefined;
   },
-  dispatch: () => Promise<T>,
+  dispatch: (close?: () => void) => Promise<T>,
 ): Promise<T> {
   const resume =
     event.hook_event_name === "Stop"

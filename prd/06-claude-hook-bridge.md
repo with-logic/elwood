@@ -101,6 +101,7 @@ Later `sendPrompt`, `sendMessage`, or `sendGuidance` calls from that context rej
 `wait_timeout` before image capture, attachment, or queue admission, including the
 lazy session facade. The boundary identifies the live runtime instance, so another
 adapter or state directory may reuse the same Elwood ID without sharing authority.
+Finalization closes input admission before Claude waits for received terminal output to render.
 Already admitted input remains valid; the bridge does not wait for unawaited observers
 or timed-out user code. Unrelated caller contexts, other sessions, non-Stop hooks,
 raw keys, and independent non-turn controls are unaffected. Session status changes do

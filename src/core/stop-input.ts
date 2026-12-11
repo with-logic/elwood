@@ -32,16 +32,19 @@ function stopContext(session: StopInputSession, ownsPromptStop?: () => boolean):
 /** Observers, handlers, and reply diagnostics share a lifetime until dispatch settles. */
 export async function withStopInput<T>(
   { hookName, session, ownsPromptStop }: StopScope,
-  observeAndRequest: () => Promise<T>,
+  observeAndRequest: (close?: () => void) => Promise<T>,
 ): Promise<T> {
   if (hookName !== "Stop") return observeAndRequest();
   const context = stopContext(session, ownsPromptStop);
-  try {
-    return await inputContext.run(context, observeAndRequest);
-  } finally {
+  const close = () => {
     context.closed = true;
     // Detached work can retain the scope after dispatch ends.
     context.ownsPromptStop = undefined;
+  };
+  try {
+    return await inputContext.run(context, observeAndRequest, close);
+  } finally {
+    close();
   }
 }
 

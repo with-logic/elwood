@@ -53,7 +53,9 @@ export function buildClaudeHookHandler(
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
     const session = deps.getSession();
     if (event.hook_event_name === "UserPromptSubmit") session?.observeClaudeSubmit(event);
-    return await withClaudeStopBoundary(event, session ?? record, () => observeAndRequest(event));
+    return await withClaudeStopBoundary(event, session ?? record, (close) =>
+      observeAndRequest(event, close),
+    );
   };
   function publish(
     event: ClaudeHookEvent,
@@ -116,7 +118,7 @@ export function buildClaudeHookHandler(
     }
     return deferred;
   }
-  async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
+  async function observeAndRequest(event: ClaudeHookEvent, closeStop?: () => void) {
     const boundary = captureClaudeTurnEndBoundary(event, deps.getSession(), transcriptWatcher);
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
@@ -171,15 +173,13 @@ export function buildClaudeHookHandler(
     observation.run("activity", () => question.settle(outcome.result));
     if (event.hook_event_name === "InstructionsLoaded")
       observation.run("lifecycle", () => ready.mark());
-    if (
-      event.hook_event_name === "SessionStart" &&
-      (event.source === "startup" || event.source === "resume")
-    )
+    const source = event.hook_event_name === "SessionStart" && event.source;
+    if (source === "startup" || source === "resume")
       observation.run("lifecycle", deps.sessionStarted);
     if (pendingStop) {
-      await pendingStop.renderReceived();
-      // Diagnostic callbacks may submit input; report before comparing physical generations.
       observation.report();
+      closeStop?.();
+      await pendingStop.renderReceived();
       pendingStop.finish();
     }
     if (event.hook_event_name === "StopFailure") await boundary?.afterFailure(observation);
