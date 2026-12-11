@@ -1,6 +1,7 @@
 /** A partial Codex repaint cannot consume a question whose title prefixes its neighbor (PRD §5.10). */
 import { expect, test } from "vitest";
 import { harness } from "./adapter-helpers.ts";
+import { editorFrame } from "./editor-fixtures.ts";
 import { captured, frame, records } from "./helpers.ts";
 import { queuedCall } from "./native-adapter-fixtures.ts";
 
@@ -44,4 +45,39 @@ test.each([
   h.adapter.render(frame(`${beforeTitle}${title}${answer}${panelEnd}`));
   h.adapter.render(frame(remaining));
   expect(h.registry.list().map((request) => request.questions[0]?.prompt)).toEqual([available]);
+});
+
+test("an editor publishes the remaining question when the pending answer rendered before metadata", () => {
+  const h = harness();
+  const current = editorFrame(captured("async-after-first.txt"), {
+    editorLine: "  Type your answer",
+    cursorLineBefore: "  ",
+    dimmed: true,
+  });
+  h.adapter.render(current);
+  h.observe(records("async-records.json")[1]);
+  h.adapter.render(current);
+  expect(h.registry.list().map((request) => request.questions[0]?.prompt)).toEqual([
+    "ELWOOD_ASYNC_NOTE: What note?",
+  ]);
+});
+
+const unmatched = frame(`${beforeTitle}First${answer}${remaining}`);
+
+test("an unmatched row disappears with its panel", () => {
+  const h = harness();
+  h.adapter.render(unmatched);
+  h.adapter.render(captured("async-completed.txt"));
+  h.observe(queuedCall("new", "First"));
+  h.adapter.render(frame(remaining));
+  expect(h.registry.list().map((request) => request.questions[0]?.prompt)).toEqual(["First"]);
+});
+
+test("old pending pixels cannot consume a question raised after turn end", () => {
+  const h = harness();
+  h.adapter.render(unmatched);
+  h.observe({ payload: { type: "turn_complete" } });
+  h.observe(queuedCall("new", "First"));
+  h.adapter.render(unmatched);
+  expect(h.registry.list().map((request) => request.questions[0]?.prompt)).toEqual(["First"]);
 });

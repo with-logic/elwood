@@ -12,6 +12,10 @@ import { jsonRecord, questionCall, questionEnvelope, questionReplies } from "./r
 export type { Candidate } from "./candidate-store.ts";
 
 export class CodexQuestionCandidates extends CandidateStore {
+  /** Advancing this generation retires pending-screen evidence at turn end or disable. */
+  get questionEpoch(): number {
+    return this.mutationEpoch;
+  }
   /** Bind before driver input; the transaction signal releases values after native closure. */
   expectAnswer(
     candidate: Candidate,

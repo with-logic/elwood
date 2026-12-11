@@ -41,15 +41,15 @@ function inPendingBody(row: string): boolean {
 /** A bounded panel can establish that occurrences disappeared as well as that new ones appeared. */
 export type PendingPanel = { readonly prompts: readonly string[]; readonly complete: boolean };
 
-function panelEndsAt(rows: readonly string[], cols: number, queued: boolean): boolean {
-  if (queued && rows[0]?.trimEnd() === queuedPanelHeader) {
+function panelEndsAt(rows: readonly string[], cols: number, queuedPanelVisible: boolean): boolean {
+  if (queuedPanelVisible && rows[0]?.trimEnd() === queuedPanelHeader) {
     // Both the editor and badge readers verify the last queued header in the frame.
     return rows.findLastIndex((row) => row.trim() === queuedPanelHeader) === 0;
   }
   return composerRowStart.test(rows[0] ?? "") && codexComposerRow(rows, false, cols) === 0;
 }
 
-/** Captures separate each item title from its four-space-indented answer with a blank row.
+/** A blank row separates each item title from its four-space-indented answer.
  * A title alone, even with the rest of the panel still visible, can be mid-paint. */
 function hasAnswerRow(body: readonly string[], titleRow: number): boolean {
   return (
@@ -60,7 +60,10 @@ function hasAnswerRow(body: readonly string[], titleRow: number): boolean {
 }
 
 /** Read only the contiguous pending block directly beneath the latest working row. */
-export function nativePendingPanel(frame: QuestionFrame, queued: boolean): PendingPanel {
+export function nativePendingPanel(
+  frame: QuestionFrame,
+  queuedPanelVisible: boolean,
+): PendingPanel {
   const prompts: string[] = [];
   const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
   if (working < 0) return { prompts, complete: false };
@@ -68,7 +71,10 @@ export function nativePendingPanel(frame: QuestionFrame, queued: boolean): Pendi
   const body = pendingBody(rows);
   if (!body) {
     const next = rows.findIndex((row) => !blank(row));
-    return { prompts, complete: next >= 0 && panelEndsAt(rows.slice(next), frame.cols, queued) };
+    return {
+      prompts,
+      complete: next >= 0 && panelEndsAt(rows.slice(next), frame.cols, queuedPanelVisible),
+    };
   }
   let index = 0;
   let completeItems = true;
@@ -82,7 +88,10 @@ export function nativePendingPanel(frame: QuestionFrame, queued: boolean): Pendi
       else completeItems = false;
     }
   }
-  return { prompts, complete: completeItems && panelEndsAt(body.slice(index), frame.cols, queued) };
+  return {
+    prompts,
+    complete: completeItems && panelEndsAt(body.slice(index), frame.cols, queuedPanelVisible),
+  };
 }
 
 /** Ignore contiguous indented assistant quotations; a blank or unindented row ends that history. */
