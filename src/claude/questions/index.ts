@@ -41,7 +41,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       if (event.source !== "transcript" || event.kind !== "tool_result" || !event.toolUseId)
         return false;
       const candidate = this.toolIndex.find(event.toolUseId, event.turnId);
-      if (!(candidate && isFailedTranscriptToolResult(event))) return false;
+      if (!(candidate && isFailedTranscriptToolResult(event.raw, event.toolUseId))) return false;
       onCancelled?.(candidate);
       this.close(candidate, "cancelled");
       return true;
