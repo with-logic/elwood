@@ -11,23 +11,20 @@ import type {
 } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
-import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import { claudeCloseReason } from "./acceptance.ts";
 import { answerCandidate } from "./answer-candidate.ts";
 import {
   type Candidate,
+  candidateForRequestHook,
   candidatePanel,
   composerClosesCandidate,
-  createCandidate,
-  hasPendingHook,
   isLiveEmptyComposer,
 } from "./candidate.ts";
-import { matchesOpeningHook, observeOpeningMirror } from "./correlation.ts";
-import { completedQuestion, dismissedQuestion, isUnblockedStopResult } from "./hook-evidence.ts";
+import { completedQuestion, dismissedQuestion } from "./hook-evidence.ts";
 import { questionFrameHoldsInput } from "./screen.ts";
-import { deferCandidateClosures } from "./stop-closure.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
+import { QuestionTurnHistory, type QuestionTurnSource } from "./turn-end.ts";
 
 export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly notifications = new QuestionNotificationErrors();
@@ -36,33 +33,34 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
   private held = false;
   private lastNativeQuestions: readonly QuestionDefinition[] | undefined;
   private readonly registry: QuestionRegistry;
-  constructor(registry: QuestionRegistry) {
+  readonly turns: QuestionTurnHistory;
+  constructor(registry: QuestionRegistry, source?: QuestionTurnSource) {
+    this.turns = new QuestionTurnHistory(source);
     this.registry = registry;
   }
-  observe(event: ElwoodActivityEvent): boolean {
-    return this.notifications.run(() => this.observeHook(event));
+  observe(event: ElwoodActivityEvent, bind?: (candidate: Candidate) => void): boolean {
+    return this.notifications.run(() => this.observeHook(event, bind));
   }
-  private observeHook(event: ElwoodActivityEvent): boolean {
+  private observeHook(event: ElwoodActivityEvent, bind?: (candidate: Candidate) => void): boolean {
     if (event.source !== "hook") {
       const candidate = dismissedQuestion(this.toolIndex, event);
       if (!candidate) return false;
       this.close(candidate, "cancelled");
       return true;
     }
-    if (isUnblockedStopResult(event)) {
+    if (event.kind !== "hook") return false;
+    if (event.hookEventName === "SessionEnd") {
       const changed = Boolean(this.candidates.size || this.held || this.registry.hasPending());
-      this.held = false;
-      const close = (candidate: Candidate) => this.close(candidate, "unavailable");
-      if (deferCandidateClosures(event, this.candidates, this.notifications, close)) return changed;
       for (const candidate of this.candidates.values()) this.toolIndex.retire(candidate);
       this.candidates.clear();
+      this.held = false;
       this.notifications.capture(() => this.registry.clear("unavailable"));
       return changed;
     }
-    if (event.kind !== "hook") return false;
     const hook = record(event.raw);
     if (hook["tool_name"] !== "AskUserQuestion") return false;
-    const questions = record(hook["tool_input"])["questions"];
+    const input = record(hook["tool_input"]);
+    const questions = input["questions"];
     if (!isQuestions(questions)) return false;
     const hookEventName = hook["hook_event_name"];
     if (
@@ -70,50 +68,51 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       hookEventName === "PostToolUseFailure" ||
       hookEventName === "PermissionDenied"
     ) {
-      const match = completedQuestion(this.candidates, hook, questions, this.toolIndex);
-      if (!match) return false;
-      this.close(match, claudeCloseReason(hookEventName, hook, match.expectedAnswers));
+      const candidate = completedQuestion(this.candidates, hook, questions, this.toolIndex);
+      if (!candidate) return false;
+      this.close(candidate, claudeCloseReason(hookEventName, hook, candidate.expectedAnswers));
       return true;
     }
     if (hookEventName !== "PreToolUse" && hookEventName !== "PermissionRequest") return false;
-    const toolUseId = hook["tool_use_id"];
-    if (observeOpeningMirror(this.candidates, questions, hook)) return false;
-    const nativeKey = typeof toolUseId === "string" ? toolUseId : JSON.stringify(questions);
-    return this.replaceCandidate(nativeKey, questions, hook);
-  }
-  private replaceCandidate(
-    nativeKey: string,
-    questions: AskUserQuestionInput["questions"],
-    hook: Readonly<Record<string, unknown>>,
-  ): boolean {
-    const existing = this.candidates.get(nativeKey);
-    // Metadata mirrors cannot release an uncertain native answer reservation.
-    if (existing && (existing.expectedAnswers !== undefined || this.registry.isRetired(nativeKey)))
-      return false;
-    const previous = this.registry.find(nativeKey);
-    if (existing) this.toolIndex.retire(existing);
-    this.candidates.set(
-      nativeKey,
-      createCandidate(nativeKey, questions, this.lastNativeQuestions, hook),
+    const candidate = candidateForRequestHook(
+      hook,
+      questions,
+      this.candidates,
+      this.registry,
+      this.lastNativeQuestions,
+      this.turns,
+      bind,
     );
+    if (!candidate) return false;
+    this.turns.observeCandidate(candidate);
+    const key = candidate.nativeKey;
+    const existing = this.candidates.get(key);
+    if (existing === candidate) return false;
+    if (existing) this.toolIndex.retire(existing);
+    const previous = this.registry.find(key);
+    this.candidates.set(key, candidate);
     if (previous)
       this.notifications.capture(() => this.registry.closeForElwood(previous.id, "unavailable"));
     return true;
   }
-  /** A caller resolved the hook; retain native correlation but withdraw automation authority. */
-  withdraw(event: ElwoodActivityEvent): void {
-    this.notifications.run(() => this.withdrawHook(event));
+  captureTurnEnd(promptId: string | undefined) {
+    return this.turns.capture(this.candidates, promptId, (candidate) =>
+      this.close(candidate, "unavailable"),
+    );
   }
-  private withdrawHook(event: ElwoodActivityEvent): void {
-    const hook = record(event.raw);
-    const questions = record(hook["tool_input"])["questions"];
-    if (!isQuestions(questions)) return;
-    for (const candidate of this.candidates.values()) {
-      if (!matchesOpeningHook(candidate, questions, hook)) continue;
-      candidate.publishable = false;
-      const request = this.registry.find(candidate.nativeKey);
-      if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
-    }
+  isLive(candidate: Candidate): boolean {
+    return this.candidates.get(candidate.nativeKey) === candidate;
+  }
+  /** A denial may cover indistinguishable candidates, but never a later replacement. */
+  withdraw(owners: readonly Candidate[]): void {
+    this.notifications.run(() => {
+      for (const candidate of owners) {
+        if (!this.isLive(candidate)) continue;
+        candidate.publishable = false;
+        const request = this.registry.find(candidate.nativeKey);
+        if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+      }
+    });
   }
   get hasCandidates(): boolean {
     return this.candidates.size > 0;
@@ -139,17 +138,16 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
           : this.registry.close(request.id, reason),
       );
   }
-  render(frame: QuestionFrame, pendingHooks: Iterable<ElwoodActivityEvent> = []): void {
-    this.notifications.run(() => this.renderCandidates(frame, pendingHooks));
+  render(frame: QuestionFrame, pending?: ReadonlySet<Candidate>): void {
+    this.notifications.run(() => this.renderCandidates(frame, pending));
   }
   private renderCandidates(
     frame: QuestionFrame,
-    pendingHooks: Iterable<ElwoodActivityEvent>,
+    pending: ReadonlySet<Candidate> | undefined,
   ): void {
     this.held = questionFrameHoldsInput(frame);
-    const pending = [...pendingHooks];
     const panels = [...this.candidates.values()]
-      .filter((candidate) => !hasPendingHook(candidate, pending))
+      .filter((candidate) => !pending?.has(candidate))
       .map((candidate) => candidatePanel(frame, candidate, this.held));
     const matching = panels.filter((panel) => panel.matchesNativePanel);
     if (matching.length > 1) {

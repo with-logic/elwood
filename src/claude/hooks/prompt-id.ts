@@ -9,3 +9,6 @@ export function claudePromptIdsCompatible(left: unknown, right: unknown): boolea
   const b = claudePromptId(right);
   return a === undefined || b === undefined || a === b;
 }
+
+/** Bound retained native prompt IDs in the units counted by JavaScript string length. */
+export const maxQuestionPromptIdCodeUnits = 1_024;

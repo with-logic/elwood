@@ -2,7 +2,6 @@
 import { appendFileSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { ClaudeQuestionAdapter } from "../../src/claude/questions/index.ts";
-import { deferredStopClosures } from "../../src/claude/questions/stop-closure.ts";
 import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
 import type { ElwoodQuestionEvent } from "../../src/index.ts";
 import { tmpFile } from "../unit/claude-transcript-helpers.ts";
@@ -133,18 +132,13 @@ test("C-QUESTION-03 delayed Stop fallback preserves a successor using the same t
   };
   const first = open();
   expect(first).toBeDefined();
-  let finish: (() => void) | undefined;
-  const stop = { ...nativeHook("Stop"), kind: "hook_result" as const, hookEventName: "Stop" };
-  deferredStopClosures.set(stop, (close) => {
-    finish = close;
-  });
-  adapter.observe(stop);
+  const ending = adapter.captureTurnEnd(undefined);
   adapter.observe(nativeHook("PostToolUse"));
   const next = open();
   expect(next).toBeDefined();
   expect(next?.id).not.toBe(first?.id);
-  expect(finish).toBeDefined();
-  finish?.();
+  expect(ending.isCurrent()).toBe(false);
+  ending.finish();
   expect(requests.list()).toEqual([next]);
 });
 

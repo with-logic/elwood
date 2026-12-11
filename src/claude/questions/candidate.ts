@@ -1,22 +1,23 @@
 /** Preserve independent Claude native question identities and matching evidence (PRD §5.10). */
-import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
-import { record } from "../../core/activity/meta.ts";
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
+import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudeComposerInputColumn } from "../composer/cursor.ts";
 import { claudeEmptyInputRows } from "../composer/empty-input.ts";
 import { claudeIdentifier } from "../hooks/identifier.ts";
+import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
-import { isQuestions } from "../validate/tool-values.ts";
 import type { ClaudeExpectedAnswers } from "./acceptance.ts";
-import { matchesNativeQuestions, matchesOpeningHook } from "./correlation.ts";
+import { matchesCandidateHook, matchesNativeQuestions } from "./correlation.ts";
 import { normalizeClaudeQuestionText } from "./rows.ts";
 import { parseClaudeQuestionScreen, readTabbedClaudeQuestionPanel } from "./screen.ts";
+import type { QuestionTurnHistory } from "./turn-end.ts";
 
 export type Candidate = {
   readonly nativeKey: string;
   readonly toolUseId: string | undefined;
   promptId: string | undefined;
+  readonly isSubmissionGenerationCurrent: (() => boolean) | undefined;
   sawPermissionRequest: boolean;
   transcriptPath: string | undefined;
   readonly questions: readonly QuestionDefinition[];
@@ -31,16 +32,19 @@ export type Candidate = {
   inputReadyAtMs: number | undefined;
   readonly requiresExactQuestionMatch: boolean;
 };
-export function createCandidate(
+function createCandidate(
   nativeKey: string,
   questions: AskUserQuestionInput["questions"],
   lastNativeQuestions: readonly QuestionDefinition[] | undefined,
   hook: Readonly<Record<string, unknown>>,
+  promptId: string | undefined,
+  isSubmissionGenerationCurrent: (() => boolean) | undefined,
 ): Candidate {
   return {
     nativeKey,
     toolUseId: claudeIdentifier(hook["tool_use_id"]),
-    promptId: claudeIdentifier(hook["prompt_id"]),
+    promptId,
+    isSubmissionGenerationCurrent,
     sawPermissionRequest: hook["hook_event_name"] === "PermissionRequest",
     transcriptPath: claudeIdentifier(hook["transcript_path"]),
     expectedAnswers: undefined,
@@ -59,17 +63,63 @@ export function createCandidate(
     })),
   };
 }
-/** Unresolved mirrors withhold the canonical candidate without suppressing independent hooks. */
-export function hasPendingHook(
-  candidate: Candidate,
-  pending: readonly ElwoodActivityEvent[],
-): boolean {
-  return pending.some((event) => {
-    const hook = record(event.raw);
-    const questions = record(hook["tool_input"])["questions"];
-    return isQuestions(questions) && matchesOpeningHook(candidate, questions, hook);
-  });
+/** Bind repeated request hooks only within the physical submission that owns them. */
+export function candidateForRequestHook(
+  hook: Readonly<Record<string, unknown>>,
+  questions: AskUserQuestionInput["questions"],
+  candidates: ReadonlyMap<string, Candidate>,
+  registry: QuestionRegistry,
+  lastNativeQuestions: readonly QuestionDefinition[] | undefined,
+  turns: QuestionTurnHistory,
+  bind?: (candidate: Candidate) => void,
+): Candidate | undefined {
+  const toolUseId = claudeIdentifier(hook["tool_use_id"]);
+  const promptId = claudePromptId(hook["prompt_id"]) ?? turns.activePromptId();
+  const mirrors: Candidate[] = [];
+  for (const candidate of candidates.values()) {
+    if (
+      candidate.isSubmissionGenerationCurrent?.() !== false &&
+      claudePromptIdsCompatible(candidate.promptId, promptId) &&
+      matchesCandidateHook(candidate, questions, toolUseId, hook["hook_event_name"])
+    ) {
+      bind?.(candidate);
+      mirrors.push(candidate);
+    }
+  }
+  if (mirrors.length > 0) {
+    const exact =
+      toolUseId === undefined ? undefined : mirrors.find((c) => c.nativeKey === toolUseId);
+    const target = exact ?? (mirrors.length === 1 ? mirrors[0] : undefined);
+    if (target) enrichOpeningMirror(target, hook, promptId);
+    return target ?? mirrors[0];
+  }
+  const key = toolUseId ?? JSON.stringify(questions);
+  const occupant = candidates.get(key);
+  // A metadata mirror cannot release an uncertain native answer reservation.
+  if (occupant && (occupant.expectedAnswers !== undefined || registry.isRetired(key)))
+    return undefined;
+  const candidate = createCandidate(
+    key,
+    questions,
+    lastNativeQuestions,
+    hook,
+    promptId,
+    turns.captureSubmissionGeneration(),
+  );
+  bind?.(candidate);
+  return candidate;
 }
+
+function enrichOpeningMirror(
+  candidate: Candidate,
+  hook: Readonly<Record<string, unknown>>,
+  promptId: string | undefined,
+): void {
+  candidate.promptId ??= promptId;
+  candidate.transcriptPath ??= claudeIdentifier(hook["transcript_path"]);
+  candidate.sawPermissionRequest ||= hook["hook_event_name"] === "PermissionRequest";
+}
+
 /** Loose unsupported choice rows may establish chrome, while publication needs a complete parse. */
 export function candidatePanel(frame: QuestionFrame, candidate: Candidate, held: boolean) {
   const screen = parseClaudeQuestionScreen(frame, candidate.questions);

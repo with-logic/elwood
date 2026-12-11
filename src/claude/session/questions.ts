@@ -15,6 +15,7 @@ import { ClaudeQuestionAdapter } from "../questions/index.ts";
 export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   // ClaudeSessionImpl configures synchronously before the bridge can obtain the instance.
   private questionHookGate!: ClaudeQuestionHookGate;
+  private questionAdapter!: ClaudeQuestionAdapter;
   private questionRecovery?: ClaudeQuestionIdleRecovery;
 
   protected configureClaudeQuestions(
@@ -48,10 +49,11 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       { once: true },
     );
     this.configureQuestions((registry) => {
-      this.questionHookGate = new ClaudeQuestionHookGate(
-        new ClaudeQuestionAdapter(registry),
-        recovery,
-      );
+      this.questionAdapter = new ClaudeQuestionAdapter(registry, {
+        activePromptId: () => this.promptSubmissions?.activeNativeTurnId,
+        captureSubmissionGeneration: () => this.stopCompletion.captureSubmissionGeneration(),
+      });
+      this.questionHookGate = new ClaudeQuestionHookGate(this.questionAdapter, recovery);
       return this.questionHookGate;
     });
   }
@@ -81,6 +83,18 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   }
   protected override isInputBlocked(): boolean {
     return this.questionRecovery?.holdsInput === true || super.isInputBlocked();
+  }
+  noteQuestionPromptSubmit(
+    promptId: string | undefined,
+    kind: "main" | "same_turn_guidance",
+  ): void {
+    this.questionAdapter.turns.notePromptSubmit(promptId, kind);
+  }
+  captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {
+    if (event["agent_id"] !== undefined) return undefined;
+    if (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure")
+      return this.questionHookGate.captureTurnEnd(promptId);
+    return undefined;
   }
   resolveQuestionHook(event: ClaudeHookEvent, result: ClaudeHookResult): void {
     this.questionHookGate.resolveHookResult(event, result);

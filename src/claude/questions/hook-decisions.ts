@@ -6,7 +6,7 @@ import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/ques
 import type { ElwoodQuestionRequest } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
-import { isUnblockedStopResult } from "./hook-evidence.ts";
+import type { Candidate } from "./candidate.ts";
 import type { ClaudeQuestionAdapter } from "./index.ts";
 
 type QuestionIdleRecovery = {
@@ -15,7 +15,7 @@ type QuestionIdleRecovery = {
 };
 
 export class ClaudeQuestionHookGate implements QuestionAdapter {
-  private readonly pending = new Map<unknown, ElwoodActivityEvent>();
+  private readonly pending = new Map<unknown, Candidate[]>();
   private readonly adapter: ClaudeQuestionAdapter;
   private requestGeneration = 0;
   private readonly recovery: QuestionIdleRecovery | undefined;
@@ -34,26 +34,40 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     if (isQuestionRequestHook) {
       this.requestGeneration++;
       this.recovery?.invalidate();
-      this.pending.set(event.raw, event);
-      this.adapter.observe(event);
+      const owners: Candidate[] = [];
+      this.pending.set(event.raw, owners);
+      this.adapter.observe(event, (candidate) => owners.push(candidate));
       return false;
     }
-    if (isUnblockedStopResult(event)) this.pending.clear();
+    if (event.source === "hook" && event.kind === "hook" && event.hookEventName === "SessionEnd")
+      this.pending.clear();
     return this.adapter.observe(event);
   }
 
+  captureTurnEnd(promptId: string | undefined) {
+    const ending = this.adapter.captureTurnEnd(promptId);
+    return { ...ending, finish: () => runEach(ending.finish, () => this.refreshRecovery()) };
+  }
+  /** A tool result or a turn ending can retire the owner while its caller is still deciding. */
+  private livePending(): ReadonlyMap<unknown, Candidate[]> {
+    for (const [raw, owners] of this.pending) {
+      if (owners.length > 0 && !owners.some((owner) => this.adapter.isLive(owner)))
+        this.pending.delete(raw);
+    }
+    return this.pending;
+  }
   /** Use the exact frozen original hook passed to onHookOutcome, never a clone or activity wrapper. */
   resolveHookResult(originalHookEvent: unknown, hookResult: ClaudeHookResult): void {
-    const pending = this.pending.get(originalHookEvent);
-    if (!pending) return;
+    const owners = this.pending.get(originalHookEvent);
     this.pending.delete(originalHookEvent);
+    if (!owners) return;
     runEach(
       () => {
         const decision = record(hookResult);
         const answered =
           Object.keys(record(record(decision["updatedInput"])["answers"])).length > 0;
         const denied = decision["permissionDecision"] === "deny" || decision["behavior"] === "deny";
-        if (answered || denied) this.adapter.withdraw(pending);
+        if (answered || denied) this.adapter.withdraw(owners);
       },
       () => this.refreshRecovery(),
     );
@@ -62,10 +76,10 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
   }
 
   private refreshRecovery(): void {
-    this.recovery?.refresh(this.pending.size === 0 && this.adapter.hasCandidates);
+    this.recovery?.refresh(this.livePending().size === 0 && this.adapter.hasCandidates);
   }
   expireIdleQuestions(onExpired: () => void, stillIdle: () => boolean): void {
-    if (this.pending.size > 0 || !this.adapter.hasCandidates) return;
+    if (this.livePending().size > 0 || !this.adapter.hasCandidates) return;
     const generation = this.requestGeneration;
     runEach(
       () =>
@@ -77,12 +91,12 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
   }
   render(frame: QuestionFrame): void {
     runEach(
-      () => this.adapter.render(frame, this.pending.values()),
+      () => this.adapter.render(frame, new Set([...this.livePending().values()].flat())),
       () => this.refreshRecovery(),
     );
   }
   blocksInput(): boolean {
-    return this.pending.size > 0 || this.adapter.blocksInput();
+    return this.adapter.blocksInput() || this.livePending().size > 0;
   }
   answer(
     request: ElwoodQuestionRequest,

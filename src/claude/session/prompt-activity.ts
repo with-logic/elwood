@@ -9,13 +9,13 @@ import { outsideStopInput, withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
-import { deferredStopClosures } from "../questions/stop-closure.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { FinishTaskPromptHook } from "../transcript/task-prompt-origins.ts";
+import type { ClaudeSessionImpl } from "./instance.ts";
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(
-  ledger: PromptSubmissions | undefined,
+  session: Pick<ClaudeSessionImpl, "promptSubmissions" | "noteQuestionPromptSubmit"> | undefined,
   event: ClaudeHookEventFor<"UserPromptSubmit">,
   displayed: ReturnType<typeof activityFromClaudeHook>,
   visible: boolean,
@@ -23,12 +23,22 @@ export function associateClaudePrompt(
 ): ElwoodActivityEvent {
   const body = displayed.kind === "user_message" ? displayed.text : undefined;
   const turnId = displayed.turnId ?? "";
+  const ledger = session?.promptSubmissions;
+  const guidanceTurnAtEnter = ledger?.pendingGuidanceTurnId;
   const prompt = ledger?.observeNativeSubmit({
     turnId,
     nativePrompt: body === undefined ? undefined : event.prompt,
     displayedNativeText: body,
     replayed: !visible,
   });
+  if (event["agent_id"] === undefined) {
+    // The ledger has just verified whether this submit is guidance on the running turn.
+    // Capture its owner before transcript scans or public hook listeners can reenter.
+    session?.noteQuestionPromptSubmit(
+      claudePromptId(event["prompt_id"]),
+      prompt !== undefined && guidanceTurnAtEnter === turnId ? "same_turn_guidance" : "main",
+    );
+  }
   // An idle paint can end the active turn before Claude re-screens queued guidance.
   if (
     ledger !== undefined &&
@@ -122,31 +132,27 @@ export function publishClaudeHookActivity(
   return deferred;
 }
 
-/** A successful Stop's generic closure follows any committed native question result. */
-export function publishClaudeStopResult(
-  result: ElwoodActivityEvent,
+/** Scan to the Stop's captured EOF before releasing its questions and readiness. */
+export function afterCommittedQuestionResults(
   watcher: Pick<ClaudeTranscriptWatcher, "scan">,
   observation: HookObservation,
-  publish: () => void,
-): void {
+  hasQuestions: boolean,
+  finish: () => void,
+): () => void {
+  let complete = finish;
   observation.run("transcript", () =>
     watcher.scan((pass) => {
-      deferredStopClosures.set(result, (close) => {
-        function resume() {
-          let more = false;
-          observation.run("transcript", () => {
-            more = pass();
-          });
-          if (more) setImmediate(resume);
-          else observation.run("activity", close);
-        }
-        outsideStopInput(() => setImmediate(resume));
-      });
+      if (!hasQuestions) return;
+      function resume() {
+        let more = false;
+        observation.run("transcript", () => {
+          more = pass();
+        });
+        if (more) setImmediate(resume);
+        else observation.run("activity", finish);
+      }
+      complete = () => outsideStopInput(() => setImmediate(resume));
     }),
   );
-  try {
-    publish();
-  } finally {
-    deferredStopClosures.delete(result);
-  }
+  return complete;
 }
