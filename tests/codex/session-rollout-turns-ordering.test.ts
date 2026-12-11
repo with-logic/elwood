@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { ptys } from "./helpers.ts";
+import { recordedSuccessor } from "./rollout-successor.ts";
 import { boundaries, launch } from "./rollout-turns-harness.ts";
 
 const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
@@ -43,8 +44,9 @@ test("C-CODEX-30 foreign or retired submit and Stop hooks cannot replace live ro
   const { session, append, attach, poll, cwd, stopHook } = await launch();
   const previous = boundaries("plain-turn");
   const current = boundaries("startup-trust");
+  const middle = recordedSuccessor();
   await attach();
-  append(previous.start, previous.end, current.start);
+  append(previous.start, previous.end, middle.start, middle.end, current.start);
   await poll();
   const submit = (native: string, turn: string) =>
     ptys[0]!.dispatchHook(session.elwoodSessionId, {

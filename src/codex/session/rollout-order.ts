@@ -3,19 +3,20 @@ import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
 
 export class CodexRolloutOrder {
   activeTurnId: string | undefined;
-  endedTurnId: string | undefined;
+  // Late hooks can trail multiple completed turns; retain only recent native IDs.
+  private readonly retired: string[] = [];
   rolloutStarted = false;
   awaitingFreshWorking = false;
   private earlierTurnId: string | undefined;
   private generation = 0;
 
-  get readingEarlierTurn(): boolean {
-    return this.earlierTurnId !== undefined;
+  hasRetired(turnId: string): boolean {
+    return this.retired.includes(turnId);
   }
 
   acceptsStopTurn(turnId: string): boolean {
     return (
-      turnId !== this.endedTurnId &&
+      !this.hasRetired(turnId) &&
       (this.activeTurnId === undefined || turnId === this.activeTurnId)
     );
   }
@@ -30,7 +31,10 @@ export class CodexRolloutOrder {
   }
 
   retire(): void {
-    this.endedTurnId = this.activeTurnId ?? this.endedTurnId;
+    if (this.activeTurnId !== undefined) {
+      this.retired.push(this.activeTurnId);
+      if (this.retired.length > 64) this.retired.shift();
+    }
     this.activeTurnId = undefined;
     this.earlierTurnId = undefined;
     this.awaitingFreshWorking = false;
@@ -67,7 +71,7 @@ export class CodexRolloutOrder {
     const generation = this.generation;
     const previousTurnId = this.activeTurnId;
     scan();
-    if (this.readingEarlierTurn) return true;
+    if (this.earlierTurnId !== undefined) return true;
     const scannedBoundary = generation !== this.generation;
     // Even after the earlier end commits, its trailing idle frame can arrive late.
     if (kind === "rendered_turn_started" && (!scannedBoundary || this.rolloutStarted))

@@ -15,7 +15,7 @@ export abstract class CodexTurnSession extends CodexPromptSession {
   private sawVerifiedBoundary = false;
   private readonly fallback = new CodexTurnFallback();
   override observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
-    if (!this.acceptsRolloutSession(event.session_id) || this.order.endedTurnId === event.turn_id)
+    if (!this.acceptsRolloutSession(event.session_id) || this.order.hasRetired(event.turn_id))
       return;
     super.observePromptSubmit(event);
     if (this.everReady && this.order.activeTurnId !== event.turn_id) {
@@ -33,7 +33,7 @@ export abstract class CodexTurnSession extends CodexPromptSession {
 
   observeRolloutBoundary({ type, turnId }: CodexRolloutBoundary): void {
     if (!this.everReady || this.closing.signal.aborted) return;
-    if (this.order.endedTurnId === turnId || !this.order.observeBoundary({ type, turnId })) return;
+    if (this.order.hasRetired(turnId) || !this.order.observeBoundary({ type, turnId })) return;
     this.sawVerifiedBoundary = true;
     if (type === "task_started") {
       this.fallback.cancel();
