@@ -89,11 +89,11 @@ export class CliLifecycle {
       this.requestControl("kill");
   }
 
-  agentExited(): void {
+  agentExited(message = "Agent exited before completing the turn."): void {
     if (this.cleaning) return;
     this.record({
       code: "agent_exited",
-      message: "Agent exited before completing the turn.",
+      message,
       exitCode: 1,
     });
   }

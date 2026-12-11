@@ -2,7 +2,15 @@
  * Foreground spawning preserves agent exit codes and maps launch errors.
  * Covers PRD §12A.9 and C-CLI-25 with real local child processes.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -14,6 +22,7 @@ import * as shell from "../../src/runtime/shell.ts";
 const roots: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -98,5 +107,28 @@ describe("spawnInteractiveAgent", () => {
     await expect(
       spawnInteractiveAgent({ agent: "claude", command: "claude", args: [], cwd: tmpdir() }),
     ).rejects.toMatchObject({ code: "claude_start_failed" });
+  });
+
+  test("C-CLI-25 foreground Codex starts the canonical target selected by the login PATH", async () => {
+    const root = mkdtempSync(join(tmpdir(), "interactive-codex-"));
+    roots.push(root);
+    const bin = join(root, "launch bin");
+    mkdirSync(bin);
+    vi.stubEnv("PATH", bin);
+    const native = join(root, "actual codex");
+    const output = join(root, "seen");
+    writeFileSync(native, `#!/bin/sh\nprintf '%s\n' "$0" "$@" > ${shell.shellQuote(output)}\n`, {
+      mode: 0o700,
+    });
+    symlinkSync(native, join(bin, "codex"));
+    expect(
+      await spawnInteractiveAgent({
+        agent: "codex",
+        command: "codex",
+        args: ["a b", "'literal'"],
+        cwd: root,
+      }),
+    ).toBe(0);
+    expect(readFileSync(output, "utf8")).toBe(`${realpathSync.native(native)}\na b\n'literal'\n`);
   });
 });

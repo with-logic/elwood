@@ -122,7 +122,10 @@ test.each(
   );
   expect(result).toMatchObject({
     code: `${agent}_start_failed`,
-    message: `${agent} exited during startup.`,
+    message:
+      agent === "codex"
+        ? "Codex exited with code 96 before ready."
+        : `${agent} exited during startup.`,
     details: { exitCode: 96 },
   });
   expect(result).not.toHaveProperty("details.cwd");

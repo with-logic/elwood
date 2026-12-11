@@ -24,6 +24,7 @@ import {
   reportFailedStatus,
 } from "./config/home.ts";
 import { trackCodexStartupProfile } from "./config/startup-profile.ts";
+import { canonicalCodexHandoff } from "./executable.ts";
 import * as preflight from "./preflight.ts";
 import type { StartCodexOptions } from "./session/types.ts";
 import {
@@ -86,7 +87,7 @@ export async function spawnCodexPty(
   let pty: PtyProcess;
   try {
     pty = spawnSessionPty(
-      { before: reportCodexHomeCommand(reportPath), command },
+      { before: reportCodexHomeCommand(reportPath), command, handoffSetup: canonicalCodexHandoff },
       {
         cwd: options.launchDirectory.cwd,
         directoryIdentity: options.launchDirectory.identity,

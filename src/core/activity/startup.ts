@@ -125,6 +125,16 @@ function maskedScreen(screen: string, credentialTest: LaunchCredentialCheck | un
  * splitting a surrogate pair (C-ATTN-06). Redacting first keeps the cut from leaving a
  * value's tail, or a key's without its `sk-`.
  */
+export function redactStartupScreen(screen: string, credentialTest: LaunchCredentialCheck): string {
+  return (
+    redactSkKeys(maskedScreen(screen, credentialTest))
+      .trimEnd()
+      .slice(-maxStartupScreenCodeUnits)
+      // Drop the low surrogate if the cut fell inside a character.
+      .replace(/^[\udc00-\udfff]/u, "")
+  );
+}
+
 export function unrecognizedStartupActivity({
   agent,
   elwoodSessionId,
@@ -132,11 +142,7 @@ export function unrecognizedStartupActivity({
   label = "initial_ready_backstop",
   credentialTest,
 }: UnrecognizedStartupInput): UnrecognizedStartupActivity {
-  const text = redactSkKeys(maskedScreen(screen, credentialTest))
-    .trimEnd()
-    .slice(-maxStartupScreenCodeUnits)
-    // Drop the low surrogate if the cut fell inside a character.
-    .replace(/^[\udc00-\udfff]/u, "");
+  const text = redactStartupScreen(screen, credentialTest);
   return {
     elwoodSessionId,
     agent,

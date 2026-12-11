@@ -49,7 +49,10 @@ fi\n`;
   writeFileSync(join(home, ".bash_profile"), profile);
   const shell = loginShells[0];
   if (!shell) throw new Error("A login shell is required");
-  const env = { HOME: home, ZDOTDIR: home, PATH: "/usr/bin:/bin", TERM: "xterm-256color" };
+  writeFileSync(join(home, "codex"), '#!/bin/sh\ncd -P "$CODEX_HOME" && pwd -P\n', {
+    mode: 0o700,
+  });
+  const env = { HOME: home, ZDOTDIR: home, PATH: `${home}:/usr/bin:/bin`, TERM: "xterm-256color" };
 
   const detached = spawnSync(shell, ["-l", "-i", "-c", 'printf %s "$CODEX_HOME"'], {
     env,
@@ -75,8 +78,7 @@ fi\n`;
     // The real shell must supply the report; discard FakePty's default environment report.
     rmSync(report);
     const receipt = join(options.cwd, "shell-selected-home");
-    const standIn = `/bin/sh -c ${shellQuote('cd -P "$CODEX_HOME" && pwd -P')} > ${shellQuote(receipt)}`;
-    const command = script.slice(0, handoff.index + handoff[0].length) + standIn;
+    const command = `${script.slice(0, handoff.index + handoff[0].length)}codex > ${shellQuote(receipt)}`;
     const child = nodePtyFactory({
       ...options,
       command: boundedLogin,

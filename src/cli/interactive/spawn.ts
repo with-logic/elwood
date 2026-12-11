@@ -5,11 +5,12 @@
  */
 
 import { spawn } from "node:child_process";
+import { resolveCodexExecutable } from "../../codex/executable.ts";
 import { causeDetails, elwoodError, errnoCode } from "../../core/errors.ts";
 import { exitStatus } from "../../runtime/exit-status.ts";
 import { isProbeSetupError } from "../../runtime/probe/setup-error.ts";
 import { type CommandResult, currentCommandRunner } from "../../runtime/seams.ts";
-import { probeShellCommand, userShell } from "../../runtime/shell.ts";
+import { probeShellCommand, shellQuote, userShell } from "../../runtime/shell.ts";
 import type { CliAgent } from "../types.ts";
 
 export type InteractiveLaunch = {
@@ -23,11 +24,11 @@ export type InteractiveLaunch = {
 export type InteractiveSpawner = (launch: InteractiveLaunch) => Promise<number>;
 
 export const spawnInteractiveAgent: InteractiveSpawner = async (launch) => {
-  const path = await loginShellPath(launch.cwd).catch((error: unknown) => {
+  const { command, path } = await loginShellExecutable(launch).catch((error: unknown) => {
     throw spawnFailure(launch, error);
   });
   return new Promise((resolve, reject) => {
-    const child = spawn(launch.command, launch.args, {
+    const child = spawn(command, launch.args, {
       cwd: launch.cwd,
       env: { ...process.env, PATH: path },
       stdio: "inherit",
@@ -54,19 +55,24 @@ function spawnFailure(launch: InteractiveLaunch, error: unknown) {
  * lookup is a probe like detection's, so the user's profile gets the login shell's own bound
  * and the `printf` the command's (§9.2, C-PERF-05).
  */
-async function loginShellPath(cwd: string): Promise<string | undefined> {
+async function loginShellExecutable({ agent, command, cwd }: InteractiveLaunch) {
   // The login shell expands its own `$PATH` into the argument, and `/bin/sh`, which loads no
   // startup file, prints it with its builtin `printf`. A `printf` function or alias in the
   // user's startup files therefore cannot print something else, and an empty PATH still
   // prints. The NUL frame tells an empty PATH from a lookup that printed nothing.
-  const command = probeShellCommand(`/bin/sh -c 'printf "\\0%s\\0" "$1"' sh "$PATH"`);
-  const result = await currentCommandRunner()(userShell(), command, { cwd });
+  const codex = agent === "codex" && command === "codex";
+  const script = codex
+    ? String.raw`${resolveCodexExecutable}printf '\0%s\0%s\0' "$1" "$elwood_codex"`
+    : String.raw`printf '\0%s\0' "$1"`;
+  const lookup = probeShellCommand(`/bin/sh -p -c ${shellQuote(script)} sh "$PATH"`);
+  const result = await currentCommandRunner()(userShell(), lookup, { cwd });
   // A shell that exited on its own, successfully, may never have run the lookup (§12A.9).
   const status = result.error === undefined ? result.status : result.error.shellStatus;
   if (status !== 0) throw lookupFailure(result);
   const parts = result.stdout.split("\u0000");
   // Early-exiting shell startup can succeed without running the probe.
-  return parts.length >= 3 ? parts.at(-2) : process.env["PATH"];
+  if (codex && parts.length >= 4) return { command: parts.at(-2)!, path: parts.at(-3) };
+  return { command, path: parts.length >= 3 ? parts.at(-2) : process.env["PATH"] };
 }
 
 function lookupFailure({ status, error }: CommandResult): Error {

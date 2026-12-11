@@ -51,6 +51,7 @@ export async function assertStartupUsable(input: {
   readonly sawStopMarker?: (() => boolean) | undefined;
   readonly directoryGuard?: DirectoryGuardObservation | undefined;
   readonly waitMs?: number;
+  readonly exitMessage?: ((exit: PtyExit) => string) | undefined;
 }): Promise<void> {
   await delay(input.waitMs ?? startupWaitMs);
   const exit = readStartupValue(input.exit);
@@ -62,10 +63,14 @@ export async function assertStartupUsable(input: {
     const directoryStopped =
       directory !== undefined &&
       (await stoppedByGuard(exit.exitCode, directory.sawMarker, directoryGuardExitCode));
-    const guard = stopped ? `: ${homeGuardStoppedReason}` : "";
-    const message = directoryStopped
-      ? `${input.adapter} did not start: ${directoryGuardStoppedReason}.`
-      : `${input.adapter} exited during startup${guard}.`;
+    let message: string;
+    if (directoryStopped) {
+      message = `${input.adapter} did not start: ${directoryGuardStoppedReason}.`;
+    } else if (stopped) {
+      message = `${input.adapter} exited during startup: ${homeGuardStoppedReason}.`;
+    } else {
+      message = input.exitMessage?.(exit) ?? `${input.adapter} exited during startup.`;
+    }
     throw elwoodError(`${input.adapter}_start_failed`, message, {
       exitCode: exit.exitCode,
       signal: exit.signal,

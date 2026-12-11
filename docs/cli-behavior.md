@@ -29,6 +29,16 @@ With the advertised bypass flag alone for hook trust, an Elwood PTY session reac
 returned to `ready`. Elwood uses the legacy override only when the CLI lacks the
 flag (`src/codex/command.ts`, C-CODEX-06). Workspace trust still follows `autotrust`.
 
+## Standalone Codex 0.175.0 can fail through an executable symlink
+
+On macOS, a scratch symlink to the installed standalone Codex 0.175.0
+reproduced a filesystem sandbox helper failure before readiness. The native
+process exited with code 1 and reported `Operation not permitted`. The protected
+`codex/plain-turn` canary through the same symlink reached readiness and completed
+a turn after Elwood resolved the executable before spawning it (§4.2).
+Claude Code 2.1.345 completed the equivalent canary through a symlink with
+Code Mode off and on.
+
 ## Approval policy compatibility
 
 Codex 0.155.1 rejects `--ask-for-approval untrusted`; its accepted values are

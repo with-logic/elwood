@@ -1,12 +1,5 @@
-/**
- * Codex's initial-readiness gate. Its deadline needs the configured composer: Codex's native
- * status footer. When the session requests an effort Codex labels (`readiness-effort.ts`),
- * the footer counts only once its label is not `default`, or once the wait for that label
- * ends: 50 seconds after launch, or at the deadline, 10 seconds after the first frame, when
- * that is later. An effort Elwood does not recognize holds no wait. It is reported once, as is
- * missing evidence at the backstop (`readinessBackstopMs` after the first frame, 60 seconds
- * by default), as a content-free warning (PRD §5.3, §5.7, C-API-28, C-API-75).
- */
+/** Codex readiness uses the native footer and, when available, the requested effort label.
+ * Missing evidence at the backstop is reported as a content-free warning (PRD §5.3, §5.7). */
 import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
 import { defaultWaitTimeoutMs } from "../../core/session-wait.ts";
@@ -29,6 +22,7 @@ import {
 } from "../update/repaint.ts";
 import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness-effort.ts";
 import { codexStartupDenylistMatchers } from "./startup-denylist.ts";
+import { codexStartupErrorLine } from "./startup-exit-line.ts";
 import type { CodexEventMap, StartCodexOptions } from "./types.ts";
 
 /** Codex's header drawn alone while it loads (C-ATTN-11). */
@@ -125,10 +119,7 @@ export function codexConfiguredCheck(
   };
 }
 
-/**
- * `codexHome` reads the `CODEX_HOME` the launch shell reported, for the config files a fresh
- * start's effort can come from; undefined while the report is incomplete.
- */
+/** A fresh start can read its requested effort from the reported `CODEX_HOME` config. */
 export function createCodexReadinessGate(
   onReady: () => void,
   launch: CodexReadinessLaunch,
@@ -148,6 +139,7 @@ export function createCodexReadinessGate(
   });
   // A test can hide Codex's footer everywhere the gate reads it (C-E2E-42).
   const footer = configuredUnlessHidden(codexReadinessEvidence);
+  let signInShown = false;
   const gate = createStartupReadinessGate(
     () => {
       startupProfile.end();
@@ -167,6 +159,9 @@ export function createCodexReadinessGate(
         codexUnconfiguredComposerVisible(frame, cols) ||
         footer(frame, cols),
       ...codexStartupDenylistMatchers,
+      onSignInScreen: () => {
+        signInShown = true;
+      },
       ownStartupHold: (frame, cols) =>
         footer(frame, cols) && !footer(frame, cols, requested.effort()),
       preInputScreen: (frame) => isCodexBootFrame(frame) || codexResumeLoading.test(frame),
@@ -177,6 +172,11 @@ export function createCodexReadinessGate(
   );
   return {
     ...gate,
+    startupExitLine: (terminal: ElwoodTerminal) =>
+      codexStartupErrorLine(
+        terminal,
+        (text) => signInShown || codexStartupDenylistMatchers.signInScreen(text),
+      ),
     observeStartupFrame(rendered: ElwoodTerminal, freshPaint: boolean) {
       if (freshPaint) startupProfile.observe(rendered);
       return gate.observeStartupFrame(rendered);

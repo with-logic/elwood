@@ -10,7 +10,12 @@ import { currentPtyFactory } from "../seams.ts";
 import { loginShellCommand, userShell } from "../shell.ts";
 
 /** A session's launch: a step to run before the handoff, and the CLI's shell words. */
-export type SessionLaunch = { readonly before?: string; readonly command: string };
+export type SessionLaunch = {
+  readonly before?: string;
+  readonly command: string;
+  /** Clean-shell setup before the marker, which may replace the executable word. */
+  readonly handoffSetup?: string;
+};
 
 /**
  * Throws before it spawns anything when the random source cannot generate the handoff's nonce;
@@ -25,7 +30,7 @@ export function spawnSessionPty(
   const pty = currentPtyFactory()({
     ...options,
     command: userShell(),
-    args: loginShellCommand(`${before}${handoff.exec(launch.command)}`),
+    args: loginShellCommand(`${before}${handoff.exec(launch.command, launch.handoffSetup)}`),
   });
   registerLaunchHandoff(pty, handoff);
   return pty;

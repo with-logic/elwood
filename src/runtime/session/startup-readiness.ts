@@ -37,6 +37,7 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
   /** The agent's sign-in screens: once one is shown, no report carries a screen (C-ATTN-06). */
   readonly signInScreen: (frame: string) => boolean;
+  readonly onSignInScreen?: () => void;
   readonly warnings: SessionWarningSink & {
     duringDelivery?(deliver: () => void): void;
   };
@@ -45,9 +46,7 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   };
 };
 
-/** Create the shared startup and resume gate. A quiet input-loop signal can mark the
- * current configured composer ready. Dialog and automation holds, missing-composer
- * diagnostics and the readiness backstop are applied to the same settled frame. */
+/** Judge a settled startup or resume frame for readiness, input holds and diagnostics. */
 export function createStartupReadinessGate(
   onReady: () => void,
   resumed: boolean,
@@ -58,6 +57,7 @@ export function createStartupReadinessGate(
     inputLoopHold,
     nativeStartupScreen,
     signInScreen,
+    onSignInScreen,
     warnings,
     events,
     ...releaseEvidence
@@ -68,8 +68,7 @@ export function createStartupReadinessGate(
   sessionStarted(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
-  // Latched in `settle`, which every reported text passes first: a later frame, such as a resize
-  // Codex did not repaint, can break the phrases while part of a key stays (C-ATTN-06).
+  // Latch before reporting because a later repaint can break the phrases and retain a key (C-ATTN-06).
   let signInShown = false;
   const report = (frameText: string, label?: "initial_ready_deadline") => {
     const text = signInShown ? redactedSignInScreenText : frameText;
@@ -84,7 +83,6 @@ export function createStartupReadinessGate(
   let terminal: ElwoodTerminal | undefined;
   let completedText: string | undefined;
   let previousCodexWidth: number | undefined;
-  // The deadline can classify a frame long after it rendered.
   const frameCompleted = () =>
     watching &&
     terminal !== undefined &&
@@ -95,7 +93,10 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    if (settled) signInShown ||= signInScreenUnlessHidden(signInScreen, settled.text);
+    if (settled && !signInShown && signInScreenUnlessHidden(signInScreen, settled.text)) {
+      signInShown = true;
+      onSignInScreen?.();
+    }
     if (settled && capture) {
       screen = settled.text;
       screenCols = ptyDrawnCols(from);
@@ -131,8 +132,7 @@ export function createStartupReadinessGate(
       onTargetUnknown: (held) => targetTimeout.observe(held),
       watchInputTarget: targetTimeout.watch,
       configured: configuredComposer,
-      // Codex may have drawn a footer that only reached the host after the resize.
-      // Its previous width is evidence for this diagnostic only.
+      // Output can reach the model at the previous width during a resize.
       nativeStartupScreen: (frame, cols) =>
         nativeStartupScreen(frame, cols) ||
         (previousCodexWidth !== undefined && nativeStartupScreen(frame, previousCodexWidth)),
@@ -192,7 +192,6 @@ export function createStartupReadinessGate(
       },
     },
     observeStartupFrame(rendered) {
-      // A synchronized repaint can span PTY writes. Keep the previous settled text.
       loop.observe(rendered);
       return settle(rendered) ?? cachedLiveSnapshot(rendered);
     },

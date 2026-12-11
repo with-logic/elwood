@@ -1,6 +1,5 @@
 /** Builds a live CodexSessionApi from a record + runtime. Implements PRD §5.5, §5.6, §5.7, §7A, §8, §9. */
 import { startHookBridge } from "../../bridge/start.ts";
-import { activityFromTerminalExit as terminalExitActivity } from "../../core/activity/index.ts";
 import { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { defaultTerminalSize } from "../../core/defaults.ts";
 import { emitSettledStartupOutcomes as emitSettledStartup } from "../../core/startup/write.ts";
@@ -8,7 +7,6 @@ import { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyExit } from "../../pty/types.ts";
 import { loadRuntimeLoopDefinitions as loadLoops } from "../../runtime/loop-restore.ts";
-import { finishSessionExit } from "../../runtime/session/exit.ts";
 import { createSessionFrameObserver } from "../../runtime/session/frames.ts";
 import { withAutomatedInput } from "../../runtime/session/session-input.ts";
 import { bindStartupLifetime } from "../../runtime/session/startup-lifetime.ts";
@@ -33,6 +31,7 @@ import { buildCodexHookErrorHandler, dispatchHook, registerInitialHooks } from "
 import { CodexSessionImpl } from "./instance.ts";
 import { createCodexReadinessGate } from "./readiness.ts";
 import { writeCodexRuntimeFiles } from "./runtime.ts";
+import { codexPreReadyExitMessage, finishCodexExit } from "./startup-exit.ts";
 import { createCodexStartupWarningGate } from "./startup-warnings.ts";
 import { bindCodexQuotaStats } from "./stats.ts";
 import { createCodexTranscriptWatcher as wireTranscript } from "./transcript.ts";
@@ -92,7 +91,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     answerUpdate: (proof) => promptResponder.updates.answer(proof),
   });
   let observedExit: PtyExit | undefined;
-  const terminalReplay = new TerminalReplayBuffer(record.elwoodSessionId);
+  const terminalReplay = new TerminalReplayBuffer(elwoodSessionId);
   terminalReplay.captureStartupAttention(emitter);
   const onReady = () => {
     dialogs.endStartup();
@@ -101,6 +100,8 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     session?.completeInitialReady(); // shared anti-starvation ready boundary (C-API-42)
   };
   const readiness = createCodexReadinessGate(onReady, input, warnGate, emitter, launched);
+  const startupExitLine = () => readiness.startupExitLine(terminal);
+  const exitMessage = (exit: PtyExit) => codexPreReadyExitMessage(exit.exitCode, startupExitLine());
   const observers = codexFrameObservers(emitter, elwoodSessionId, autotrust, clearance, () =>
     cursor.cachedLiveSnapshot(terminal),
   );
@@ -177,14 +178,10 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
         dialogs.trust.nativeExit(exit);
         activeSession.beginExitFinalization();
         activeSession.closing.abort();
-        const emitExit = () => {
-          emitter.emit("terminal:exit", { elwoodSessionId, ...exit });
-          emitter.emit("activity", terminalExitActivity("codex", elwoodSessionId, exit.exitCode));
-        };
-        const finalize = () => finishSessionExit(emitExit, () => activeSession.submitExit());
+        const finalize = () => finishCodexExit(activeSession, exit, startupExitLine, emitter);
         finishSafely(() => warnGate.afterDelivery(finalize));
       });
-      await assertStartupThenRelease("codex", startupOutput, () => observedExit);
+      await assertStartupThenRelease("codex", startupOutput, () => observedExit, exitMessage);
       activeSession.submitEvidence("startup_usable");
       frameObserver.blockOnceLive(activeSession);
       input.activate();
