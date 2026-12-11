@@ -80,6 +80,17 @@ test.each([
   await vi.advanceTimersByTimeAsync(500);
   await switching;
   expect(readFileSync(config, "utf8")).toBe(configuredDefault);
+
+  const reopened = capturedWalk(`codex-0.175.0/model-picker/reopened-${target}`);
+  const relisting = session.listModels();
+  await afterKeys(["/model", "\r"], reopened.opening);
+  for (const step of reopened.steps) await afterKeys([step.key], step.frame);
+  await afterKeys(["\u001b"], codexComposer);
+  await vi.advanceTimersByTimeAsync(500);
+  const after = await relisting;
+  expect(after.map(({ id }) => id)).toEqual(models.map(({ id }) => id));
+  expect(after.filter(({ isCurrent }) => isCurrent).map(({ id }) => id)).toEqual([target]);
+  expect(after.filter(({ isDefault }) => isDefault).map(({ id }) => id)).toEqual(["gpt-6-sol"]);
 });
 
 test("C-API-23 C-API-24 an 80-column picker preserves wrapped descriptions and reopens on the selected model", async () => {
