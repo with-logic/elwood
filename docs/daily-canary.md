@@ -1,0 +1,45 @@
+# Verifying a CLI release
+
+From a checkout with dependencies installed, run `npm run canary`. It selects Claude Code's
+native `latest` release and the `latest` npm release of `@openai/codex`, installs temporary
+copies, and reports their versions. Run on a machine with zsh as the login shell and credentials
+for the CLIs you select. The cases start real sessions and consume model quota.
+
+To verify a particular candidate, set its exact version and select its CLI. For example:
+
+```sh
+ELWOOD_CANARY_CLAUDE_VERSION=2.1.345 npm run canary -- --agent claude
+```
+
+The [extended test inventory](../tests/e2e/extended-suite.md) lists the optional real-CLI tests
+and candidates for fixture replay.
+
+The complete survey and its decision smoke checks must pass on that version before raising
+`newestVerifiedVersions`. Record the version, date and run next to the constant. Both Code Mode
+settings are part of Claude verification. To reproduce one reported failure, pass its case ID,
+for example `npm run canary -- --case codex/plain-turn`. A single case or shard is partial evidence.
+
+Each case runs in a separate process. This isolates the environment changes used to pin binaries
+and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon
+state and Claude transcripts, and a fresh project and Elwood state directory. Each session has
+its own hook socket. Workers can share an installed binary and read the source login concurrently.
+
+## Scheduled runs
+
+GitHub Actions runs the canary daily at 08:17 UTC on the default branch. It resolves both versions
+once, then distributes the cases across four runner shards per CLI. Each shard runs its cases in
+parallel. Job output identifies failed case IDs. A failure sends the resolved versions and a run
+link to `#eng-alerts`. If version lookup fails, the alert identifies the unavailable version.
+
+Add these three repository secrets under **Settings → Secrets and variables → Actions**. A run
+with missing secrets lists their names in the preparation job and skips verification.
+
+| Repository secret | How to create it |
+| --- | --- |
+| `ELWOOD_CANARY_CLAUDE_TOKEN` | Run `claude setup-token` with the canary's Claude account, finish browser sign-in and save the resulting long-lived token. [Claude Code authentication](https://code.claude.com/docs/en/authentication) |
+| `ELWOOD_CANARY_CODEX_AUTH_JSON` | Create an OpenAI API project key with access to the survey's models. In a fresh temporary `CODEX_HOME`, run `codex -c 'cli_auth_credentials_store="file"' login --with-api-key`, supplying the key on stdin. Store that directory's complete `auth.json` as the secret. An API-key login can be copied to all workers without competing for an OAuth refresh. [Codex authentication](https://developers.openai.com/codex/auth) |
+| `ELWOOD_CANARY_SLACK_WEBHOOK` | In the Slack app's settings, enable Incoming Webhooks, choose **Add New Webhook to Workspace**, select **#eng-alerts** and authorize. Store the resulting channel-specific URL. [Slack incoming webhooks](https://api.slack.com/messaging/webhooks) |
+
+For a local run, the existing real-CLI helpers use your local logins. The hosted run supplies the
+Claude token only on Claude shards and seeds each Codex shard from its credential file. The Slack
+webhook is available only to the hosted notification step.

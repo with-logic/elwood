@@ -55,12 +55,16 @@ Useful narrower commands:
 npm run typecheck
 npm run lint            # or npm run lint:fix
 npx vitest run tests/unit/some-file.test.ts
-npm run test:e2e        # real Claude/Codex sessions; uses model quota
+npm run canary          # verify CLI versions with the survey and decision smoke checks
+npm run test:e2e        # extended, optional real-agent suite; uses model quota
 ```
 
 The e2e suite skips any test whose agent CLI is not installed. It starts real
 sessions in temporary directories and answers workspace trust prompts for those
 directories automatically.
+
+See the [daily canary guide](docs/daily-canary.md) for version selection, a single-case run,
+and scheduled-run credentials.
 
 ### First execution of test helpers on macOS
 
