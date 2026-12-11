@@ -2,6 +2,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { vi } from "vitest";
+import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
 import { startClaude } from "../../src/index.ts";
 import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
 
@@ -26,6 +27,7 @@ export async function replay(
     .trim()
     .split("\n")
     .map((s) => JSON.parse(s));
+  const observe = vi.spyOn(ClaudeTranscriptWatcher.prototype, "observe");
   const session = await startClaude({
     cwd,
     ...(decision && { hooks: { PermissionRequest: decision } }),
@@ -77,12 +79,16 @@ export async function replay(
           s.name === "user" &&
           JSON.stringify(s.detail).includes(`"tool_use_id":"${pre["tool_use_id"]}"`),
       )!.detail;
-    const record = async (changes: Row = {}) => {
+    const observation = observe.mock.calls.findLastIndex(([seen]) => seen === path);
+    const watcher = observe.mock.contexts[observation];
+    observe.mockRestore();
+    if (!(watcher instanceof ClaudeTranscriptWatcher)) throw new Error("No live transcript reader");
+    const record = (changes: Row = {}) => {
       appendFileSync(
         path,
         `${JSON.stringify({ ...result, timestamp: new Date().toISOString(), ...changes })}\n`,
       );
-      await vi.advanceTimersByTimeAsync(1100);
+      watcher.scan();
     };
     return {
       session,
@@ -95,6 +101,7 @@ export async function replay(
       request: () => dispatch(survey[permit]!.detail),
     };
   } catch (e) {
+    observe.mockRestore();
     vi.useRealTimers();
     await session.teardown();
     throw e;

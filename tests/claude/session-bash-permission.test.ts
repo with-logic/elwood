@@ -55,11 +55,11 @@ test.each([
   try {
     expect((await h.request()).exitCode).toBe(0);
     expect(h.session.status).toBe("blocked");
-    await h.record({ isSidechain: true });
-    await h.record({ sessionId: "foreign" });
-    await h.record({ promptId: "foreign" });
+    h.record({ isSidechain: true });
+    h.record({ sessionId: "foreign" });
+    h.record({ promptId: "foreign" });
     expect(h.session.status).toBe("blocked");
-    await h.record();
+    h.record();
     expect(h.session.status).toBe("running");
   } finally {
     vi.useRealTimers();
