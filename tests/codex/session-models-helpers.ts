@@ -93,12 +93,17 @@ export async function driveUntilConfigWritten(
   await until(() => pty.writes.filter((w) => w === "\r").length >= 3);
 }
 
-export function becomeReadyFor(elwoodSessionId: string, cwd: string, ptyIndex: number) {
+export function becomeReadyFor(
+  elwoodSessionId: string,
+  cwd: string,
+  ptyIndex = 0,
+  model = "gpt-5.3-codex",
+) {
   return ptys[ptyIndex]!.dispatchHook(elwoodSessionId, {
     hook_event_name: "SessionStart",
     session_id: `codex-${ptyIndex + 1}`,
     cwd,
-    model: "gpt-5.3-codex",
+    model,
     source: "startup",
   });
 }

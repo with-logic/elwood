@@ -1,9 +1,9 @@
-/** Read the native hook or rollout record from a committed real-CLI signal survey. */
+/** Read a hook or rollout row from the recorded plain turn (C-CLAUDE-20, C-CODEX-21, C-E2E-41). */
 import { readFileSync } from "node:fs";
 import { isRecord } from "../../src/core/predicates.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
 
-export function effortSignal(agent: "codex" | "claude", source: "hook" | "log", name: string) {
+export function plainTurnRecord(agent: "codex" | "claude", source: "hook" | "log", name: string) {
   const path =
     agent === "codex"
       ? "codex-0.175.0/signals/plain-turn"

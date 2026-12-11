@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
 import { type CodexSessionApi, resumeCodex, startCodex } from "../../src/index.ts";
 import { codexCustomModelFooter175 } from "../fixtures/codex-footer-captures/0.175.ts";
-import { effortSignal } from "../helpers/effort-replay.ts";
+import { plainTurnRecord } from "../helpers/survey-record.ts";
 import { paint } from "./effort-footer.ts";
 import { installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const threadModel = "gpt-elwood-resume-thread-model";
-const thread = "effort-resume-thread";
+const nativeSessionId = "effort-resume-thread";
 const screen = codexCustomModelFooter175.rows.join("\n");
 const footer = (level: string) =>
   paint(screen.replace("elwood-footer-model default", `${threadModel} ${level}`));
@@ -33,7 +33,7 @@ test("C-CODEX-21 an effort-only resume uses the model from the previous turn’s
     initialSize: { cols: 180, rows: 30 },
   } as const;
   const rollout = join(cwd, "rollout.jsonl");
-  writeFileSync(rollout, rolloutHeader(thread));
+  writeFileSync(rollout, rolloutHeader(nativeSessionId));
   const first = await startCodex({ ...options, model: threadModel, reasoningEffort: "medium" });
   let resumed: CodexSessionApi | undefined;
   try {
@@ -44,10 +44,10 @@ test("C-CODEX-21 an effort-only resume uses the model from the previous turn’s
     await original.dispatchHook(
       elwoodSessionId,
       {
-        ...effortSignal("codex", "hook", "SessionStart"),
+        ...plainTurnRecord("codex", "hook", "SessionStart"),
         cwd,
         model: threadModel,
-        session_id: thread,
+        session_id: nativeSessionId,
         transcript_path: rollout,
       },
       stateDir,
@@ -57,7 +57,7 @@ test("C-CODEX-21 an effort-only resume uses the model from the previous turn’s
     const sent = first.sendMessage("The loopback fixture rejects this test prompt.");
     await vi.advanceTimersByTimeAsync(500);
     await sent;
-    const recorded = effortSignal("codex", "log", "turn_context");
+    const recorded = plainTurnRecord("codex", "log", "turn_context");
     if (!isRecord(recorded["payload"])) throw new Error("Missing recorded turn context");
     const context = {
       timestamp: recorded["timestamp"],
@@ -68,7 +68,7 @@ test("C-CODEX-21 an effort-only resume uses the model from the previous turn’s
     const locator: unknown = JSON.parse(
       readFileSync(join(stateDir, "sessions", elwoodSessionId, "codex-rollout.json"), "utf8"),
     );
-    expect(locator).toEqual({ nativeSessionId: thread, path: rollout });
+    expect(locator).toEqual({ nativeSessionId, path: rollout });
     expect(
       readFileSync(rollout, "utf8")
         .trimEnd()
@@ -81,7 +81,7 @@ test("C-CODEX-21 an effort-only resume uses the model from the previous turn’s
     resumed = await resumeCodex({ ...options, elwoodSessionId, reasoningEffort: "low" });
     const successor = ptys[1]!;
     const command = successor.options.args.join(" ");
-    expect(command).toContain(`resume '${thread}'`);
+    expect(command).toContain(`resume '${nativeSessionId}'`);
     expect(command).toContain(`-c 'model="${threadModel}"'`);
     expect(command).toContain(`-c 'model_reasoning_effort="low"'`);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });

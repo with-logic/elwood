@@ -5,6 +5,7 @@ import { type CodexSessionApi, startCodex } from "../../../src/index.ts";
 import { readSessionRecord } from "../../../src/state/store.ts";
 import { codexLaunches, runCodexTest } from "../codex-test-end.ts";
 import { makeProject, sandboxedCodexHome } from "../scratch.ts";
+import { offlineCodexConfig } from "./codex-offline-config.ts";
 import { checkIdleComposer } from "./idle-composer.ts";
 
 const catalog = fileURLToPath(
@@ -13,16 +14,7 @@ const catalog = fileURLToPath(
 // The native composer only needs the catalog. No provider or credentials are needed.
 const config = `model_catalog_json = ${JSON.stringify(catalog)}
 model = "gpt-6-astra"
-model_provider = "fixture"
-check_for_update_on_startup = false
-[model_providers.fixture]
-name = "Offline fixture"
-base_url = "http://127.0.0.1:1/v1"
-wire_api = "responses"
-requires_openai_auth = false
-[tui]
-screen_reader_detection_done = true
-`;
+${offlineCodexConfig}`;
 
 export async function verifyCodexHighTrustStartup(
   mark: (stage: RunningStage) => void,

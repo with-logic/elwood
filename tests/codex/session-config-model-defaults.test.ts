@@ -12,6 +12,7 @@ import {
 } from "../helpers/model-pickers.ts";
 import { installFakes, ptys, settleMs, tempDir } from "./helpers.ts";
 import {
+  becomeReadyFor,
   cleanupModelSessions,
   collectWarnings,
   driveSetModel,
@@ -27,15 +28,9 @@ afterEach(cleanupModelSessions);
 
 async function start(options: StartCodexOptions, model = "gpt-5.5", boot?: string) {
   const session = trackModelSession(await startCodex(options));
-  const pty = ptys.at(-1)!;
-  if (boot) pty.emitData(asScreen(boot));
-  await pty.dispatchHook(session.elwoodSessionId, {
-    hook_event_name: "SessionStart",
-    session_id: `codex-${ptys.length}`,
-    cwd: options.cwd,
-    model,
-    source: "startup",
-  });
+  const ptyIndex = ptys.length - 1;
+  if (boot) ptys[ptyIndex]!.emitData(asScreen(boot));
+  await becomeReadyFor(session.elwoodSessionId, options.cwd, ptyIndex, model);
   await until(() => session.status === "ready", { label: "Codex readiness" });
   return session;
 }
@@ -61,18 +56,21 @@ test.each([
     layout: "current marker only",
     frame: codexPickerCurrentMarkerOnly,
     model: "gpt-5.5",
-    drawn: [],
+    defaultsBefore: [],
+    defaultsAfter: ["gpt-5.4-mini"],
   },
   {
     layout: "native default",
     frame: codexPickerSplitMarkers,
     model: "gpt-5.4",
-    drawn: ["gpt-5.5"],
+    defaultsBefore: ["gpt-5.5"],
+    defaultsAfter: ["gpt-5.5"],
   },
 ])("C-API-23 an edit between listings preserves the current model with $layout", async ({
   frame,
   model,
-  drawn,
+  defaultsBefore,
+  defaultsAfter,
 }) => {
   const cwd = tempDir();
   const config = sandboxCodexHome(cwd);
@@ -80,11 +78,11 @@ test.each([
   writeFileSync(config, initial);
   installFakes();
   const session = await start({ cwd }, model);
-  expect(await listMarkers(session, frame)).toEqual({ current: [model], defaults: drawn });
+  expect(await listMarkers(session, frame)).toEqual({ current: [model], defaults: defaultsBefore });
   writeFileSync(config, `model = "gpt-5.4-mini"\n${initial}`);
   expect(await listMarkers(session, frame)).toEqual({
     current: [model],
-    defaults: drawn.length ? drawn : ["gpt-5.4-mini"],
+    defaults: defaultsAfter,
   });
 });
 
@@ -154,7 +152,8 @@ test("C-CODEX-14 two projects switching concurrently restore the shared default 
   installFakes();
   const a = await start({ cwd: tempDir() });
   const b = await start({ cwd: tempDir() });
-  const warnings = [collectWarnings(a), collectWarnings(b)];
+  const warningsA = collectWarnings(a);
+  const warningsB = collectWarnings(b);
   const settingA = a.setModel("gpt-5.4");
   await driveUntilConfigWritten(config, switchedConfig, 0);
   expect(readFileSync(config, "utf8")).toBe(switchedConfig);
@@ -166,12 +165,10 @@ test("C-CODEX-14 two projects switching concurrently restore the shared default 
   expect(readFileSync(config, "utf8")).toBe(userConfig);
   await driveSetModel(config, switchedConfig, 1);
   await settingB;
-  for (const [index, session] of [a, b].entries()) {
-    expect(await listMarkers(session, codexPickerSplitMarkers, index)).toEqual({
-      current: ["gpt-5.4"],
-      defaults: ["gpt-5.5"],
-    });
-  }
+  const switchedMarkers = { current: ["gpt-5.4"], defaults: ["gpt-5.5"] };
+  expect(await listMarkers(a, codexPickerSplitMarkers, 0)).toEqual(switchedMarkers);
+  expect(await listMarkers(b, codexPickerSplitMarkers, 1)).toEqual(switchedMarkers);
   expect(readFileSync(config, "utf8")).toBe(userConfig);
-  expect(warnings).toEqual([[], []]);
+  expect(warningsA).toEqual([]);
+  expect(warningsB).toEqual([]);
 });

@@ -58,6 +58,11 @@ export async function runCanaryCase(
       mark("decision smoke: Codex high-trust startup");
       await verifyCodexHighTrustStartup(mark);
     }
+    if (item.id === "codex/model-and-effort") {
+      mark("decision smoke: Codex profile default");
+      const { verifyCodexProfileDefault } = await import("./codex-profile-default.ts");
+      await verifyCodexProfileDefault();
+    }
     const record = () => {
       switch (item.agent) {
         case "claude": {
