@@ -5,7 +5,7 @@ import { shellQuote } from "../../../src/runtime/shell.ts";
 import { anthropicCredentialVariables } from "../claude-login.ts";
 import { useExportingZdotdir } from "../exporting-zdotdir.ts";
 
-export function rendererProfile(root: string, codeMode: string) {
+export function rendererProfile(root: string, codeMode: "0" | "1") {
   const marker = join(root, "renderer-profile-ran");
   const exports = anthropicCredentialVariables.map((key) => `${key}=elwood-invalid-credential`);
   const restore = useExportingZdotdir(

@@ -35,10 +35,13 @@ process.exitCode = child.error?.code === "ETIMEDOUT" ? 124 : (child.status ?? 1)
  * Only the session's PTY has both a terminal and ELWOOD_SESSION_ID. The stand-in records
  * the physical home it inherits, independently of the report Elwood reads.
  */
-export function sessionsUnderProfile(selectedHome: string, detachedHome: string) {
+export function sessionsUnderProfile(
+  sessionCodexHomeShellExpression: string,
+  detachedHome: string,
+) {
   const home = tempDir();
   const profile = `if [ -t 0 ] && [ -n "$ELWOOD_SESSION_ID" ]; then
-  export CODEX_HOME=${selectedHome}
+  export CODEX_HOME=${sessionCodexHomeShellExpression}
 else
   export CODEX_HOME=${shellQuote(detachedHome)}
 fi\n`;
@@ -107,7 +110,7 @@ fi\n`;
     if (status === null) throw new Error("Timed out waiting for the PTY exit event");
     if (status === 124) throw new Error("Login-shell stand-in timed out");
     if (status !== 0) throw new Error(`Login-shell stand-in exited with ${status}`);
-    await becomeReadyFor(session.elwoodSessionId, options.cwd, index, undefined, stateDir);
+    await becomeReadyFor(session.elwoodSessionId, options.cwd, { ptyIndex: index, stateDir });
     await until(() => session.status === "ready");
     return {
       session,

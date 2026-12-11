@@ -20,11 +20,11 @@ export function trackChildrenOf(pid) {
 }
 
 /** The live fixture's PPID, or undefined once the kernel reports it gone or a zombie. */
-function liveParentOf(pid, timeout) {
+function liveParentOf(pid, timeoutMs) {
   if (!pids.has(pid)) throw new Error("Unregistered fixture process");
   const result = spawn("/bin/ps", ["-p", String(pid), "-o", "ppid=,stat="], {
     encoding: "utf8",
-    timeout,
+    timeout: timeoutMs,
     killSignal: "SIGKILL",
   });
   if (result.status === 1 && !result.stdout.trim()) return undefined;

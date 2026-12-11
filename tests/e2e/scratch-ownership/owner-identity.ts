@@ -27,6 +27,7 @@ function nativeText(
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
+/** Snapshot the OS state and start time for one PID. An absent result means the probe was inconclusive. */
 export function processIdentity(
   pid: number,
 ): { readonly stat: string; readonly startTime: string } | undefined {

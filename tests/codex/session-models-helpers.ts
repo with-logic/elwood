@@ -96,9 +96,11 @@ export async function driveUntilConfigWritten(
 export function becomeReadyFor(
   elwoodSessionId: string,
   cwd: string,
-  ptyIndex = 0,
-  model = "gpt-5.3-codex",
-  stateDir?: string,
+  {
+    ptyIndex = 0,
+    model = "gpt-5.3-codex",
+    stateDir,
+  }: { ptyIndex?: number; model?: string; stateDir?: string } = {},
 ) {
   return ptys[ptyIndex]!.dispatchHook(
     elwoodSessionId,

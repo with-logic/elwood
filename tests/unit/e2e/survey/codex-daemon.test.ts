@@ -4,11 +4,13 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { verifyCodexDaemonCleanup } from "../../../e2e/canary/codex-daemon.ts";
+import type { sandboxedCodexHome } from "../../../e2e/scratch.ts";
 import { tempDir } from "../../../helpers/tmp.ts";
 
 const sandbox = vi.hoisted(() => ({
-  create: vi.fn(),
-  start: vi.fn(),
+  create: vi.fn<typeof sandboxedCodexHome>(),
+  start:
+    vi.fn<(signal: SpawnSyncOptions["killSignal"], timeout: SpawnSyncOptions["timeout"]) => void>(),
   ps: vi.fn<(args: string[]) => string>(),
 }));
 vi.mock("../../../e2e/scratch.ts", () => ({
@@ -32,13 +34,15 @@ vi.mock("node:child_process", async (originalModule) => {
 afterEach(() => vi.restoreAllMocks());
 
 test.each([
-  ["stopped", undefined],
-  ["updater zombie", undefined],
-  ["PID reused", undefined],
-  ["probe inconclusive", "could not confirm"],
-  ["updater survived", "survived disposal"],
-  ["duplicate PID", "distinct daemon and updater"],
-] as const)("C-E2E-03 the native daemon canary reports %s", async (condition, failure) => {
+  ["gone", "gone", undefined],
+  ["gone", "zombie", undefined],
+  ["gone", "reused", undefined],
+  ["gone", "exits during ps", undefined],
+  ["gone", "unknown", "could not confirm"],
+  ["gone", "live", "survived disposal"],
+  ["live", "gone", "survived disposal"],
+  ["gone", "duplicate PID", "distinct daemon and updater"],
+] as const)("C-E2E-03 daemon %s and updater %s", async (daemon, updater, failure) => {
   const root = tempDir();
   const home = join(root, "home");
   mkdirSync(home);
@@ -53,7 +57,7 @@ test.each([
       'dir="$CODEX_HOME/app-server-daemon"',
       'mkdir "$dir" || exit 1',
       'echo \'{"pid":101}\' > "$dir/daemon.pid"',
-      `echo '{"pid":${condition === "duplicate PID" ? 101 : 102}}' > "$dir/daemon-updater.pid"`,
+      `echo '{"pid":${updater === "duplicate PID" ? 101 : 102}}' > "$dir/daemon-updater.pid"`,
       "",
     ].join("\n"),
     { mode: 0o700 },
@@ -63,11 +67,22 @@ test.each([
     disposed = true;
     rmSync(home, { recursive: true });
   };
-  sandbox.create.mockReturnValue({ home, dispose });
+  sandbox.create.mockImplementation((project) => ({
+    home,
+    project,
+    configPath: join(home, "config.toml"),
+    restoreHome() {},
+    dispose,
+  }));
+  const stateFor = (pid: number) => (pid === 101 ? daemon : updater);
+  let exitedDuringPs = false;
   vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
     expect(signal).toBe(0);
     expect([101, 102]).toContain(pid);
-    if (disposed && (pid === 101 || condition === "stopped")) {
+    if (
+      disposed &&
+      (stateFor(pid) === "gone" || (stateFor(pid) === "exits during ps" && exitedDuringPs))
+    ) {
       throw Object.assign(new Error("gone"), { code: "ESRCH" });
     }
     return true;
@@ -76,9 +91,13 @@ test.each([
     const pid = Number(args.at(-1));
     expect(args).toEqual(["-o", "stat=,lstart=", "-p", String(pid)]);
     expect([101, 102]).toContain(pid);
-    if (disposed && condition === "probe inconclusive") return "";
-    const state = disposed && condition === "updater zombie" ? "Z" : "S";
-    const year = disposed && condition === "PID reused" ? "2026" : "2025";
+    if (disposed && stateFor(pid) === "exits during ps") {
+      exitedDuringPs = true;
+      return "";
+    }
+    if (disposed && stateFor(pid) === "unknown") return "";
+    const state = disposed && stateFor(pid) === "zombie" ? "Z" : "S";
+    const year = disposed && stateFor(pid) === "reused" ? "2026" : "2025";
     return `${state} Mon Dec  1 00:00:00 ${year}`;
   });
   const result = verifyCodexDaemonCleanup(binary);

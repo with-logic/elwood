@@ -38,7 +38,7 @@ export function privateTempDir({
 /** The directories `privateTempDir` created: the only ones `removeOrReport` removes. */
 const created = new Set<string>();
 
-/** Removes `dir`, a `privateTempDir` directory that `label` names, when the process exits. */
+/** Register exit removal of a private directory. Call the returned function to keep it at exit. */
 export function removeAtExit(dir: string, label: string): () => void {
   const remove = () => removeOrReport(dir, label);
   process.on("exit", remove);

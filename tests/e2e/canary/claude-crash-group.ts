@@ -3,6 +3,11 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isRecord } from "../../../src/core/predicates.ts";
 
+// Bound startup and leave time for the worker to observe the group's exit.
+const crashWatchdogMs = 30_000;
+// Observe the launch record well before Claude clears it after ten healthy seconds.
+const launchRecordPollMs = 100;
+
 const [binary, globalConfig, evidence] = process.argv.slice(2);
 if (!(binary && globalConfig && evidence)) throw new Error("Missing renderer crash fixture paths");
 // node-pty starts us as a session and process-group leader. Check before starting a child.
@@ -14,7 +19,7 @@ const crash = () => process.kill(group, "SIGKILL");
 const child = spawn(binary, [], { stdio: "inherit" });
 child.once("exit", crash);
 child.once("error", crash);
-setTimeout(crash, 30_000);
+setTimeout(crash, crashWatchdogMs);
 setInterval(() => {
   let config: unknown;
   try {
@@ -32,4 +37,4 @@ setInterval(() => {
     // Missing evidence makes the worker fail. Always stop this private group before exiting.
   }
   crash();
-}, 100);
+}, launchRecordPollMs);

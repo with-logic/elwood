@@ -21,7 +21,7 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | --- | --- |
 | `version-newer-than-verified` | The version probe runs on the candidate during the canary. `tests/unit/version-newer-than-verified-preflight.test.ts` and `tests/unit/session-version-newer-than-verified.test.ts` exercise the threshold, delivery and warning fields. Keep the optional live check for changes in probe behavior. |
 | `turn-failure-activity-claude`, `turn-failure-activity-codex` | The rejected-turn surveys establish the native rejection signals. `tests/{claude,codex}/session-turn-failure-activity.test.ts` test projection onto the public activity stream. |
-| `cli-commands-scratch` | These assert the test harness's result, disposal and file permissions. Running them on each CLI version adds no compatibility evidence. |
+| `cli-commands-scratch` | This checks CLI results and scratch disposal. The default host test in `tests/unit/e2e-home-launch.test.ts` checks private file permissions. |
 
 The Codex sign-in privacy cases C-E2E-49 and C-E2E-53 use captured screens in `tests/codex/session-sign-in-privacy-replay.test.ts`. The real shell export is covered in `tests/unit/launch-handoff-credentials.test.ts`. The `codex/startup-trust` canary opens the native key field at 40 columns.
 

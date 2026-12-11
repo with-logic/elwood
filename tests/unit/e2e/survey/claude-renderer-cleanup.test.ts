@@ -1,10 +1,14 @@
 /** Keep the renderer proof's private config intact on failure and away from a live child (C-E2E-23). */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, expect, test, vi } from "vitest";
+import type { ClaudeSessionApi, ElwoodScreen } from "../../../../src/index.ts";
 import { verifyClaudeRenderer } from "../../../e2e/canary/claude-renderer.ts";
+import type { keepClaudeHomes } from "../../../e2e/claude-home.ts";
 import type { cleanup } from "../../../e2e/helpers.ts";
+import { parseSeen, runChild } from "../../../helpers/claude-home-child.ts";
+import { tempDir } from "../../../helpers/tmp.ts";
 
 const mocks = await vi.hoisted(async () => {
   const { mkdtempSync } = await import("node:fs");
@@ -13,7 +17,9 @@ const mocks = await vi.hoisted(async () => {
   return {
     home: mkdtempSync(join(tmpdir(), "elwood-renderer-")),
     cleanup: vi.fn<typeof cleanup>(),
-    keepHomes: vi.fn(),
+    keepHomes: vi.fn<typeof keepClaudeHomes>(),
+    waitForStatus: vi.fn<ClaudeSessionApi["waitForStatus"]>(),
+    readScreen: vi.fn<ClaudeSessionApi["readScreen"]>(),
   };
 });
 vi.mock("../../../e2e/claude-home.ts", () => ({
@@ -32,7 +38,8 @@ vi.mock("../../../e2e/helpers.ts", () => ({
 vi.mock("../../../../src/index.ts", () => ({
   startClaude: () =>
     Promise.resolve({
-      waitForStatus: () => Promise.reject(new Error("native startup failed")),
+      waitForStatus: mocks.waitForStatus,
+      readScreen: mocks.readScreen,
     }),
 }));
 vi.mock("node-pty", () => ({
@@ -63,6 +70,7 @@ test.each([
     fullscreenBootPending: { survey: {} },
   });
   writeFileSync(config, original);
+  mocks.waitForStatus.mockRejectedValue(new Error("native startup failed"));
   mocks.cleanup.mockResolvedValue(confirmed);
   mocks.keepHomes.mockClear();
   const failure = verifyClaudeRenderer("/selected/claude", "off");
@@ -71,4 +79,38 @@ test.each([
   );
   expect(readFileSync(config, "utf8") === original).toBe(confirmed);
   expect(mocks.keepHomes).toHaveBeenCalledTimes(confirmed ? 0 : 1);
+});
+
+test("C-E2E-23 a stalled screen read reaches the renderer deadline and cleans up the session", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubEnv("CLAUDE_CONFIG_DIR", mocks.home);
+    writeFileSync(config, "{}");
+    writeFileSync(join(project, "credential-variables"), "");
+    mocks.waitForStatus.mockResolvedValueOnce("ready");
+    mocks.readScreen.mockReturnValueOnce(Promise.withResolvers<ElwoodScreen>().promise);
+    mocks.cleanup.mockClear().mockResolvedValueOnce(true);
+    const failure = expect(verifyClaudeRenderer("/selected/claude", "off")).rejects.toThrow(
+      "Claude did not hold its alternate buffer",
+    );
+    await vi.advanceTimersByTimeAsync(20_000);
+    await failure;
+    expect(mocks.readScreen).toHaveBeenCalledOnce();
+    expect(mocks.cleanup).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("C-E2E-23 keepClaudeHomes preserves both private directories when the worker exits", () => {
+  const env = {
+    TMPDIR: tempDir("renderer-tmp-"),
+    HOME: tempDir("renderer-home-"),
+    CLAUDE_CONFIG_DIR: "",
+  };
+  const child = runChild(env, { scenario: "keep-homes" });
+  expect(child.status, child.stderr).toBe(0);
+  const seen = parseSeen(child.stdout);
+  expect(statSync(seen.dir).isDirectory()).toBe(true);
+  expect(statSync(seen.claudeTemp).isDirectory()).toBe(true);
 });

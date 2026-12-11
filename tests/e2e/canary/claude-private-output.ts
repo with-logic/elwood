@@ -7,7 +7,6 @@ import type { RunningStage } from "../../../scripts/canary/stages.ts";
 import { pathWithin } from "../../helpers/path-containment.ts";
 import { defaultClaudeConfigDir, defaultClaudeTempDir } from "../claude-home.ts";
 import { assertClaudeTempFolderUnder } from "../claude-temp.ts";
-import { claudeTrustState } from "../survey/claude-scenarios.ts";
 import type { ClaudeScenarioContext } from "../survey/claude-survey.ts";
 
 /** The submit hook supplies the path of this very turn. Read only its real path, never its contents. */
@@ -23,7 +22,6 @@ export async function checkClaudePrivateOutput(
   try {
     await run(context);
     mark("decision smoke: Claude private home");
-    assert.ok(claudeTrustState(context.project.cwd).trustAccepted, "private project trust entry");
     assert.ok(transcript, "the turn provided its transcript path");
     assert.ok(statSync(transcript).isFile(), "the turn wrote a transcript file");
     assert.ok(

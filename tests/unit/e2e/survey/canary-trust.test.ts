@@ -31,7 +31,9 @@ vi.mock("../../../e2e/canary/codex-startup.ts", () => ({
     run: (scenario: CodexScenario) => unknown,
   ) => run(scenario),
 }));
-vi.mock("../../../e2e/canary/codex-daemon.ts", () => ({ verifyCodexDaemonCleanup: vi.fn() }));
+vi.mock("../../../e2e/canary/codex-daemon.ts", () => ({
+  verifyCodexDaemonCleanup: vi.fn<typeof verifyCodexDaemonCleanup>(),
+}));
 vi.mock("../../../e2e/canary/codex-high-trust.ts", () => ({
   verifyCodexHighTrustStartup: vi.fn(),
 }));
@@ -49,22 +51,16 @@ test.each([
   ["resume", "0.175.0", false],
 ] as const)("the %s canary on %s runs its supported native checks", async (scenario, version, daemon) => {
   vi.clearAllMocks();
+  const binary = "/test/bin/codex";
   const stop = new Error("captured survey options");
   const run = vi
     .mocked(scenario === "startup-trust" ? surveyNativeCodexStartup : surveyCodex)
     .mockRejectedValueOnce(stop);
   await expect(
-    runCanaryCase(
-      { agent: "codex", scenario, id: `codex/${scenario}` },
-      "/test/bin/codex",
-      version,
-      () => {},
-    ),
+    runCanaryCase({ agent: "codex", scenario, id: `codex/${scenario}` }, binary, version, () => {}),
   ).rejects.toBe(stop);
   expect(verifySignedOutCodexKeyPage).toHaveBeenCalledTimes(scenario === "startup-trust" ? 1 : 0);
-  expect(vi.mocked(verifyCodexDaemonCleanup).mock.calls).toEqual(
-    daemon ? [["/test/bin/codex"]] : [],
-  );
+  expect(vi.mocked(verifyCodexDaemonCleanup).mock.calls).toEqual(daemon ? [[binary]] : []);
   expect(verifyCodexHighTrustStartup).toHaveBeenCalledTimes(scenario === "startup-trust" ? 1 : 0);
   const [, wrapped, canary] = run.mock.lastCall!;
   expect(canary?.beforeRecording).toBe(scenario === "startup-trust" ? checkFolderBack : undefined);

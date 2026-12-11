@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node-pty";
 import { isRecord } from "../../../src/core/predicates.ts";
-import type { ClaudeSessionApi } from "../../../src/index.ts";
+import type { ClaudeSessionApi, ElwoodScreen } from "../../../src/index.ts";
 import { startClaude } from "../../../src/index.ts";
 import { recordCredentialVariables, recordedVariables } from "../claude-credential-hook.ts";
 import { parseGlobalConfig, privateGlobalConfig } from "../claude-global-config.ts";
@@ -20,8 +20,8 @@ import { runThenStop } from "../survey/run.ts";
 import { rendererProfile } from "./claude-renderer-profile.ts";
 
 const globalConfig = join(defaultClaudeConfigDir, ".claude.json");
-/** Claude writes its launch record as it starts, before its first frame. */
-const recordTimeoutMs = 30_000;
+/** Allow the SessionStart hook to finish writing its credential-variable names. */
+const credentialRecordWaitMs = 30_000;
 /** From launch to Claude's ready composer, as elsewhere in the suite. */
 const readyTimeoutMs = 120_000;
 /** Claude can still be switching buffers just after `ready`. */
@@ -50,7 +50,7 @@ function writeConfig(text: string): void {
  */
 async function leaveLaunchRecord(
   binary: string,
-  codeMode: string,
+  codeMode: "0" | "1",
   unconfirmed: () => void,
 ): Promise<void> {
   const cwd = realpathSync(makeProject("claude").cwd);
@@ -89,16 +89,26 @@ async function leaveLaunchRecord(
 }
 
 /** Require the expected buffer to hold through a full observation window. */
-async function settledBuffer(session: ClaudeSessionApi, expected: string): Promise<string> {
+async function settledBuffer(
+  session: ClaudeSessionApi,
+  expected: ElwoodScreen["buffer"],
+): Promise<ElwoodScreen["buffer"]> {
   const deadline = Date.now() + rendererTimeoutMs;
+  const timedOut = () => new Error(`Claude did not hold its ${expected} buffer`);
+  const expiry = Promise.withResolvers<never>();
+  const timer = setTimeout(() => expiry.reject(timedOut()), rendererTimeoutMs);
   let heldSince: number | undefined;
-  for (;;) {
-    const { buffer } = await session.readScreen();
-    const now = Date.now();
-    if (now >= deadline) throw new Error(`Claude did not hold its ${expected} buffer`);
-    heldSince = buffer === expected ? (heldSince ?? now) : undefined;
-    if (heldSince !== undefined && now - heldSince >= rendererHoldMs) return buffer;
-    await delay(rendererPollMs);
+  try {
+    for (;;) {
+      const { buffer } = await Promise.race([session.readScreen(), expiry.promise]);
+      const now = Date.now();
+      if (now >= deadline) throw timedOut();
+      heldSince = buffer === expected ? (heldSince ?? now) : undefined;
+      if (heldSince !== undefined && now - heldSince >= rendererHoldMs) return buffer;
+      await Promise.race([delay(rendererPollMs), expiry.promise]);
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -107,7 +117,10 @@ async function settledBuffer(session: ClaudeSessionApi, expected: string): Promi
  * The launch shell unsets `CLAUDE_CODE_NO_FLICKER` after the developer's startup files run,
  * since either value of it picks a renderer and skips the crash check.
  */
-async function startedBuffer(expected: string, unconfirmed: () => void): Promise<string> {
+async function startedBuffer(
+  expected: ElwoodScreen["buffer"],
+  unconfirmed: () => void,
+): Promise<ElwoodScreen["buffer"]> {
   const project = makeProject("claude");
   const record = recordCredentialVariables(project.cwd);
   const session = await startClaude({ ...project, autotrust: true });
@@ -117,7 +130,7 @@ async function startedBuffer(expected: string, unconfirmed: () => void): Promise
       const variables = await waitFor(
         () => recordedVariables(record),
         "Claude credential hook",
-        recordTimeoutMs,
+        credentialRecordWaitMs,
       );
       assert.deepEqual(variables, [], "Claude received an Anthropic credential variable");
       const buffer = await settledBuffer(session, expected);

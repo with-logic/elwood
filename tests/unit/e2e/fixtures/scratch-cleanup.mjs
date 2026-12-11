@@ -2,9 +2,8 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: private helpers run only inside the worker test.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -24,16 +23,17 @@ const { markScratchOwner, ownedScratchPrefixes } = await import(
 );
 
 const mode = process.env.ELWOOD_SCRATCH_CASE;
-const marker = `elwood-cleanup-${randomUUID()}`;
+const marker = process.env.ELWOOD_SCRATCH_MARKER;
+assert.ok(marker, "the test must supply its fixture marker");
 const ownedPids = [];
 // Report as soon as a process starts so the outer test can reap it if this worker fails early.
 function remember(dir, pid) {
   track(pid);
   ownedPids.push(pid);
-  writeFileSync(
-    process.env.ELWOOD_SCRATCH_REPORT,
-    JSON.stringify({ dir, marker, pids: ownedPids }),
-  );
+  const reportFile = process.env.ELWOOD_SCRATCH_REPORT;
+  // A worker timeout while updating the file leaves the previous complete report readable.
+  writeFileSync(`${reportFile}.tmp`, JSON.stringify({ dir, pids: ownedPids }));
+  renameSync(`${reportFile}.tmp`, reportFile);
 }
 
 /** A disposable stand-in for a process installed under a Codex home, with its own process group. */

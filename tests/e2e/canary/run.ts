@@ -52,7 +52,7 @@ export async function runCanaryCase(
     stage = value;
   };
   const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
-  const checkClaudeHome = item.id === "claude/plain-turn/off";
+  const isClaudePlainTurnOffCase = item.id === "claude/plain-turn/off";
   const configuredStartup = item.id === "codex/plain-turn";
   try {
     const checksCodexStartupTrust = item.id === "codex/startup-trust";
@@ -93,7 +93,9 @@ export async function runCanaryCase(
           );
           const setup: typeof scenario = {
             ...selected,
-            run: checkClaudeHome ? (context) => checkClaudePrivateOutput(context, run, mark) : run,
+            run: isClaudePlainTurnOffCase
+              ? (context) => checkClaudePrivateOutput(context, run, mark)
+              : run,
           };
           return surveyClaude(
             version,
@@ -153,7 +155,7 @@ export async function runCanaryCase(
     mark("decision smoke");
     if (configuredStartup) verifyDefaultTurn(entries);
     verifyDecisions(item, entries);
-    if (checkClaudeHome) {
+    if (isClaudePlainTurnOffCase) {
       mark("decision smoke: Claude fullscreen recovery");
       await verifyClaudeRenderer(binary, "off");
     }

@@ -31,7 +31,7 @@ async function start(options: StartCodexOptions, model = "gpt-5.5", boot?: strin
   const session = trackModelSession(await startCodex(options));
   const ptyIndex = ptys.length - 1;
   if (boot) ptys[ptyIndex]!.emitData(asScreen(boot));
-  await becomeReadyFor(session.elwoodSessionId, options.cwd, ptyIndex, model);
+  await becomeReadyFor(session.elwoodSessionId, options.cwd, { ptyIndex, model });
   await until(() => session.status === "ready", { label: "Codex readiness" });
   return session;
 }
