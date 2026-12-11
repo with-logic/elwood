@@ -85,7 +85,10 @@ Codex records turn boundaries as committed rollout `event_msg` items. A live
 `task_started` identifies the active turn. Its `task_complete` or `turn_aborted`
 returns the session to ready, including from that turn's approval or question.
 Other turns, historical records, startup gates and shutdown retain their own
-state. A delayed initial-ready hook cannot release input into the active turn.
+state. Sync listener throws and returned Promise rejections during a rollout
+status transition or its deferred fallback preserve turn bookkeeping. The live
+session emits one content-free `codex_turn_observer_failed` warning on its
+first such failure. A delayed initial-ready hook cannot release input into the active turn.
 Status decisions identify the record as `rollout_turn_started` or
 `rollout_turn_ended` (C-CODEX-30).
 

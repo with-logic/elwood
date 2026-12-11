@@ -1,0 +1,52 @@
+/** Listener faults during asynchronous Codex turn transitions are contained (§7A.3, C-CODEX-30). */
+import { expect, test, vi } from "vitest";
+import { boundaries, launch } from "./rollout-turns-harness.ts";
+
+test.each([
+  "rollout",
+  "fallback",
+] as const)("C-CODEX-30 a %s end reports the first status listener failure and preserves ready", async (source) => {
+  const { session, attach, append, poll, stopHook } = await launch();
+  const { start, end } = boundaries("plain-turn");
+  await attach();
+  append(start);
+  await poll();
+  const warnings: unknown[] = [];
+  session.on("warning", (warning) => warnings.push(warning));
+  const late = Promise.withResolvers<void>();
+  // Suppress the unhandled rejection on the broken baseline. Only Elwood can emit the warning.
+  void late.promise.catch(() => undefined);
+  const off = session.on("status", ({ status }) => (status === "ready" ? late.promise : undefined));
+  if (source === "rollout") {
+    append(end);
+    await poll();
+  } else {
+    await stopHook(start.payload.turn_id);
+    await vi.advanceTimersByTimeAsync(750);
+  }
+  expect(session.status).toBe("ready");
+  late.reject(new Error("private listener failure"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(warnings).toEqual([expect.objectContaining({ code: "codex_turn_observer_failed" })]);
+  expect(JSON.stringify(warnings)).not.toContain("private listener failure");
+  off();
+});
+
+test("C-CODEX-30 a throwing status activity listener reports once across rollout turns", async () => {
+  const { session, attach, append, poll } = await launch();
+  const { start, end } = boundaries("plain-turn");
+  await attach();
+  const warnings: string[] = [];
+  session.on("warning", (event) => {
+    warnings.push(event.code);
+    throw new Error("private diagnostic failure");
+  });
+  const off = session.on("activity", (event) => {
+    if (event.kind === "status") throw new Error("private activity failure");
+  });
+  append(start, end);
+  await poll();
+  expect(session.status).toBe("ready");
+  expect(warnings).toEqual(["codex_turn_observer_failed"]);
+  off();
+});

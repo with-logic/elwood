@@ -1,15 +1,19 @@
 /** Codex rollout turn boundaries and fallback to hook or rendered evidence (PRD §7A.3, C-CODEX-30). */
 import { runContained } from "../../core/contained.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
+import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
+import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import type { CodexEventMap } from "./types.ts";
 
 // Codex returns from the Stop hook before it writes task_complete. Allow three reader ticks.
 const fallbackDelayMs = 750;
 const turnDialogs = new Set(["codex-approval-dialog", "codex-native-question"]);
 
 export abstract class CodexTurnSession extends AgentSessionBase {
+  protected abstract readonly emitter: Pick<TypedEmitter<CodexEventMap>, "observeErrors">;
   abstract readonly inputConfirmation: { turnStarted(source?: "rollout"): void; turnEnded(): void };
   abstract readonly scanTranscript: () => void;
   private activeTurn: string | undefined;
@@ -19,6 +23,24 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private boundaryGeneration = 0;
   private callerPending = false;
   private fallback: ReturnType<typeof setTimeout> | undefined;
+
+  private readonly reportTurnObserverFailure = createOnceWhileLiveReporter(
+    { emitWarnings: (warnings) => this.emitWarnings(warnings) },
+    () => !this.closing.signal.aborted,
+    () => ({
+      elwoodSessionId: this.elwoodSessionId,
+      agent: "codex",
+      source: "lifecycle",
+      code: "codex_turn_observer_failed",
+      severity: "warning",
+      message: "A Codex turn status notification failed.",
+      raw: "codex_turn_observer_failed",
+    }),
+  );
+
+  private observeTurnStatus<T>(apply: () => T): T {
+    return this.emitter.observeErrors(this.reportTurnObserverFailure, apply, true);
+  }
 
   private cancelFallback(): void {
     clearTimeout(this.fallback);
@@ -94,6 +116,8 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     workingVisible = false,
     cause?: string,
   ): StatusDecision {
+    if (kind === "rollout_turn_started" || kind === "rollout_turn_ended")
+      return this.observeTurnStatus(() => super.submitEvidence(kind, workingVisible, cause));
     if (kind === "caller_submitted") {
       this.cancelFallback();
       this.callerPending = true;
@@ -138,7 +162,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
             runContained(() => {
               this.scanTranscript();
               if (this.activeTurn === expected && sameSubmission())
-                this.applyFallback(kind, workingVisible, cause);
+                this.observeTurnStatus(() => this.applyFallback(kind, workingVisible, cause));
             });
           }, fallbackDelayMs),
         );

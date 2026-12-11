@@ -52,7 +52,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
     enrichOptions: (options, signal) => enrichCodexModels(options, signal, this.modelConfig),
   };
   private readonly bridge: CodexHookBridge;
-  private readonly emitter: TypedEmitter<CodexEventMap>;
+  protected override readonly emitter: TypedEmitter<CodexEventMap>;
   private readonly transcriptWatcher: CodexTranscriptWatcher | undefined;
   readonly rolloutLocator: ReturnType<typeof bindCodexRolloutLocator>;
   private onInitialReady: (() => void) | undefined;
