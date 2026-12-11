@@ -90,7 +90,8 @@ status transition or its deferred fallback preserve turn bookkeeping. The live
 session emits one content-free `codex_turn_observer_failed` warning on its
 first such failure. A delayed initial-ready hook cannot release input into the active turn.
 A live record can change status only while the reader can verify the same
-owner-controlled regular file. If an existing fresh rollout prefix is unreadable,
+owner-controlled regular file and its session metadata identifies the native session
+that supplied the hook. If an existing fresh rollout prefix is unreadable,
 exceeds the bounded scan, or contains unparseable records, Elwood emits a
 content-free transcript diagnostic.
 The initial hook keeps queued input held until a verified turn end, an unblocked
@@ -103,7 +104,9 @@ working indicator, idle composer and interrupt banner in §5.3. A Stop handler
 can continue the turn. The adapter scans committed live records with the bounded
 per-pass budget before applying a fallback end. Once a rollout has shown a turn
 start, its Stop or rendered end allows 750 ms for the matching record before
-taking effect. New work supersedes a pending screen end. The terminal drain budget is
+taking effect. A newer physical prompt holds queued messages across the previous
+turn’s end. Guidance sent to the active turn keeps its existing ownership.
+New work supersedes a pending screen end. The terminal drain budget is
 reserved for PTY exit.
 
 A turn Codex rejects (for example an unknown model) fires no `Stop`. Its only

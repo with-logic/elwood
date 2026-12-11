@@ -13,7 +13,7 @@ test.each([
   "plain-turn",
   "esc-interrupt",
   "rejected-turn",
-])("C-CODEX-30 the %s recording starts and ends a turn without repaint or Stop", async (scenario) => {
+] as const)("C-CODEX-30 the %s recording starts and ends a turn without repaint or Stop", async (scenario) => {
   const { session, attach, append, poll } = await launch();
   await attach();
   const { start, end } = boundaries(scenario);
@@ -36,7 +36,7 @@ test.each([
 test.each([
   ["approval", codexCommandApprovalRender],
   ["interrupted-question", tty(capturedFrame("codex-0.171.0/questions/blocking-modal-single"))],
-])("C-CODEX-30 Escape in %s clears only its own blocked turn", async (scenario, modal) => {
+] as const)("C-CODEX-30 Escape in %s clears only its own blocked turn", async (scenario, modal) => {
   const { session, attach, append, poll, paint } = await launch();
   const { start, end } = boundaries(scenario);
   await attach();

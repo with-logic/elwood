@@ -4,7 +4,8 @@ import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { ElwoodSessionStatus } from "../../core/types.ts";
 
-// Codex returns from Stop before writing task_complete. The grace period is a fixed wall-clock interval.
+// Stop can precede task_complete. This fixed grace allows several default 250 ms polls
+// to see the record while keeping hook-only readiness under a second.
 const fallbackDelayMs = 750;
 
 export class CodexTurnFallback {

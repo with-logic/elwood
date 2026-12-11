@@ -6,6 +6,7 @@ import { outsideStopInput } from "../../core/stop-input.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
 
+// Recorded starts arrive within 100 ms. Five seconds tolerates a busy CLI while surfacing a missed Enter.
 const confirmationMs = 5_000;
 
 type Session = SessionWarningSink & {
