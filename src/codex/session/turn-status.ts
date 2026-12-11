@@ -14,6 +14,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   abstract readonly scanTranscript: () => void;
   private activeTurn: string | undefined;
   private endedTurn: string | undefined;
+  private stopOwner: { id: string; unchanged: () => boolean } | undefined;
   private rolloutStarted = false;
   private boundaryGeneration = 0;
   private callerPending = false;
@@ -48,6 +49,11 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     return native !== undefined && id !== native;
   }
 
+  /** The matching rollout end inherits its unblocked Stop's physical submission guard. */
+  retainStopOwner(sessionId: string, id: string, unchanged: () => boolean): void {
+    if (!this.otherSession(sessionId)) this.stopOwner = { id, unchanged };
+  }
+
   observeStopHook(sessionId: string, id: string): void {
     if (this.otherSession(sessionId)) return;
     if (this.endedTurn === id || (this.activeTurn && this.activeTurn !== id)) return;
@@ -68,7 +74,12 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     }
     if (turnId !== this.activeTurn) return;
     this.boundaryGeneration++;
+    const superseded = this.stopOwner?.id === turnId && !this.stopOwner.unchanged();
     this.retireTurn();
+    if (superseded) {
+      this.callerPending = true;
+      return;
+    }
     if (this.status === "blocked") {
       if (this.inputBlocking && !(rules.length && rules.every((id) => turnDialogs.has(id)))) return;
       // The native end retires this turn's input hold. Startup and automation

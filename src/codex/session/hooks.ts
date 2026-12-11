@@ -153,6 +153,8 @@ async function observeAndRequest(
     ),
   );
   if (event.hook_event_name === "Stop" && !blocked) {
+    if (submissionGenerationUnchanged)
+      session?.retainStopOwner(event.session_id, event.turn_id, submissionGenerationUnchanged);
     // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
     // for finish(), so hundreds of turns never exhaust it into false backlog drops.
     observation.run("transcript", () => session?.scanTranscript());

@@ -87,3 +87,30 @@ test("C-CODEX-30 exit drains committed records without applying pending readines
   await vi.advanceTimersByTimeAsync(800);
   expect(statuses).toEqual(["exited"]);
 });
+
+test("C-HOOK-15 a committed Stop cannot release the input physically submitted inside its callback", async () => {
+  const { session, attach, append, poll, stopHook } = await launch();
+  const { start, end } = boundaries("plain-turn");
+  const newer = boundaries("startup-trust");
+  await attach();
+  append(start);
+  await poll();
+  const entered = Promise.withResolvers<void>();
+  session.on("hook:Stop", async () => {
+    entered.resolve();
+    await session.sendPrompt("newer");
+  });
+  const stopping = stopHook(start.payload.turn_id);
+  await entered.promise;
+  await vi.advanceTimersByTimeAsync(250);
+  await stopping;
+  const statuses: string[] = [];
+  session.on("status", ({ status }) => statuses.push(status));
+  append(end);
+  await poll();
+  expect(statuses).toEqual([]);
+  expect(session.status).toBe("running");
+  append(newer.start, newer.end);
+  await poll();
+  expect(statuses).toEqual(["ready"]);
+});
