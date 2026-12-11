@@ -110,7 +110,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     readiness,
     clearance,
   );
-  const promptResponder = new CodexStartupPromptResponder(
+  const promptResponder: CodexStartupPromptResponder = new CodexStartupPromptResponder(
     record.elwoodSessionId,
     autotrust,
     () => dialogs.trust.reconcileAfter(frameObserver.refresh),
