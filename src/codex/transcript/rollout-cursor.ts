@@ -39,7 +39,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   private firstRead = true;
   private partialVerified = true;
   private chunkVerified = false;
-
   constructor(
     path: string,
     stat: BigIntStats | undefined,
@@ -52,13 +51,23 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.resumed = resumed;
   }
 
-  initializeStartup(fd: number, size: number, nativeSessionId: string): CodexStartupPrefix {
-    this.startupPrefix = readCodexStartupPrefix(fd, size, nativeSessionId);
-    this.startupTail = this.startupPrefix.kind === "pending" ? this.startupPrefix.tail : undefined;
-    return this.startupPrefix;
+  initializeStartup(
+    fd: number,
+    prefixSizeBytes: number,
+    nativeSessionId: string,
+  ): CodexStartupPrefix {
+    const prefix = readCodexStartupPrefix(fd, prefixSizeBytes, nativeSessionId);
+    this.startupPrefix = prefix;
+    switch (prefix.kind) {
+      case "pending":
+        this.startupTail = prefix.tail;
+        return prefix;
+      case "settled":
+      case "dropped":
+        this.startupTail = undefined;
+        return prefix;
+    }
   }
-
-  /** Preserve the provisional public cursor while checking its pinned file for a fresh root hook. */
   promotedStartup(nativeSessionId: string): CodexStartupPrefix | undefined {
     if (this.resumed) return undefined;
     if (this.retired || this.rewound || this.nativeSessionId !== nativeSessionId)
@@ -88,11 +97,9 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.verifiedFrom = this.readOrRetire(() => this.liveSize()) ?? 0;
     this.nativeSessionId = nativeSessionId;
   }
-
   override readLiveChunk(): ChunkRead {
     return this.readOrRetire(() => super.readLiveChunk());
   }
-
   private readOrRetire<T>(read: () => T): T {
     try {
       return read();
@@ -158,7 +165,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.chunkVerified = read.verified;
     return read.range;
   }
-
   /** A buffered line may start in replay or in a chunk with an unverified header. */
   lineAuthority(text: string) {
     const boundary = this.completedTail;
@@ -170,18 +176,15 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     if (boundary && !malformed) this.onStartupBoundary?.(boundary);
     return { first, following, malformed };
   }
-
   override remainingBytes(): number {
     const size = this.readOrRetire(() => this.liveSize());
     return Math.max(0, (size ?? 0) - this.offset);
   }
-
   matchesSessionHeader(fd: number, size: number): boolean {
     if (!this.nativeSessionId) return false;
     this.header ??= new CodexRolloutHeader();
     return this.header.matches(fd, size, this.nativeSessionId);
   }
-
   private checkFile(stat: BigIntStats): void {
     if (this.startupTail && stat.size < this.startupTail.attachmentEofOffsetBytes)
       this.startupTail = undefined;

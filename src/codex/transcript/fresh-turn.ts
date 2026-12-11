@@ -47,13 +47,14 @@ export function applyBoundary(
 const maxFreshBytes = 1024 * 1024;
 export function readCodexStartupPrefix(
   fd: number,
-  size: number,
+  prefixSizeBytes: number,
   nativeSessionId: string,
 ): CodexStartupPrefix {
   const hold = { state: "hold" } as const;
-  if (size > maxFreshBytes) return { kind: "dropped", turn: hold, drop: "unread_backlog" };
-  const bytes = readTranscriptBytes(fd, 0, size);
-  if (bytes.length !== size) throw staleTranscript();
+  if (prefixSizeBytes > maxFreshBytes)
+    return { kind: "dropped", turn: hold, drop: "unread_backlog" };
+  const bytes = readTranscriptBytes(fd, 0, prefixSizeBytes);
+  if (bytes.length !== prefixSizeBytes) throw staleTranscript();
   const committed = bytes.lastIndexOf(10) + 1;
   if (!committed) return { kind: "settled", turn: hold };
   if (!matchesCodexPrefixHeader(bytes, nativeSessionId))
@@ -69,7 +70,7 @@ export function readCodexStartupPrefix(
       return { kind: "dropped", turn: hold, drop: "unparseable" };
     }
   }
-  if (committed < size)
+  if (committed < prefixSizeBytes)
     return {
       kind: "pending",
       turn: turn.state === "open" ? turn : hold,
