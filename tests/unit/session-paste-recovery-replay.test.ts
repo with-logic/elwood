@@ -1,6 +1,6 @@
 /** A native submit acknowledgment suppresses Enter retries even while a stale draft paints (C-API-31). */
 import { afterEach, expect, test, vi } from "vitest";
-import { createClaudeRecoveryComposer } from "../../src/claude/composer/staged-input.ts";
+import { createClaudeNativeComposerInput } from "../../src/claude/composer/staged-input.ts";
 import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/index.ts";
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
@@ -65,7 +65,7 @@ for (const [agent, version, start, resume] of adapters) {
       pty.emitData(agent === "claude" ? idleClaude : emptyComposer(agent));
       await session.terminal.settled();
       const claudeTarget =
-        agent === "claude" ? createClaudeRecoveryComposer(session.terminal) : undefined;
+        agent === "claude" ? createClaudeNativeComposerInput(session.terminal) : undefined;
       if (claudeTarget) expect(claudeTarget.emptyFrame()).toBeDefined();
       await session.waitForStatus((status) => status === "ready", 1_000);
 

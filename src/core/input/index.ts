@@ -21,12 +21,16 @@ import {
   submittedComposer,
 } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
-import { bindPasteDispatch } from "./paste-dispatch.ts";
+import {
+  bindPasteDispatch,
+  prepareFirstEnterCheck,
+  preparePasteRecoveryRevocation,
+} from "./paste-dispatch.ts";
 import type { BeforePasteEnter, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { preparePasteNudges } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
 
-export type { PasteGuard, RecoveryComposer } from "./paste-guard.ts";
+export type { NativeComposerInput, PasteGuard } from "./paste-guard.ts";
 export { sanitizePasteText } from "./sanitize.ts";
 
 export const commandEnterDelayMs = 150;
@@ -52,8 +56,7 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
  * Sanitize the input to keep embedded control bytes from escaping the paste (§5.3).
  * Ordinary sends release composer ownership on Enter while recovery runs in the
  * background. Awaited input retains ownership until a fresh empty frame. Raw input
- * revokes recovery and cleanup over the replacement draft; raw input that lands
- * before awaited input's Enter rejects that input without the Enter.
+ * revokes recovery and cleanup, and cancels an Enter that requires draft evidence.
  */
 async function writePastedPrompt(
   terminal: InputTerminal,
@@ -69,10 +72,9 @@ async function writePastedPrompt(
 ): Promise<void> {
   const prepared: PreparedPaste = {};
   const awaitInputConsumption = mode === "awaited_input";
-  const trackRawInput = awaitInputConsumption || messageWriteGuard !== undefined;
   const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
-    guard,
+    guard?.blockedForPaste ? { blocked: guard.blockedForPaste } : guard,
     signal,
     async () => {
       // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
@@ -86,6 +88,7 @@ async function writePastedPrompt(
         observe,
         guard?.forwardFirstEnter,
         guidance,
+        prepared,
       );
       const rawInputSignal = stageComposer(terminal, payload);
       const nudgeSignal =
@@ -99,9 +102,7 @@ async function writePastedPrompt(
         nudgeSignal,
         nudgeDelayMs,
         priorEmptyFrame,
-        messageWriteGuard
-          ? () => recovery?.revoked() === true || !messageWriteGuard("recovery")
-          : recovery?.revoked,
+        preparePasteRecoveryRevocation(prepared, recovery?.revoked, messageWriteGuard),
         writeRecoveryEnter,
       );
       await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
@@ -109,13 +110,11 @@ async function writePastedPrompt(
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),
   );
+  if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = true;
+  const trackRawInput = awaitInputConsumption || !!prepared.workingDraft || !!messageWriteGuard;
   try {
     await waitForInput(settleDelayMs, signal);
-    // Hold the submitting Enter while a blocking dialog is on screen: firing it
-    // would confirm the dialog's highlighted option instead of submitting the
-    // staged paste (C-API-37 dialog safety). The paste stays staged behind the
-    // dialog until it clears. Raw edits take over awaited input and guarded messages,
-    // cancelling Enter even while the guard holds the staged paste (C-API-56).
+    // A blocking dialog holds Enter, and raw input revokes guarded drafts even while held.
     const entering = trackRawInput ? nudgeSignal : signal;
     await writeWhenSafe(
       terminal,
@@ -127,7 +126,7 @@ async function writePastedPrompt(
         beforeEnter?.(payload, prepared);
         return writeFirstEnter();
       },
-      messageWriteGuard && (() => messageWriteGuard("enter")),
+      prepareFirstEnterCheck(prepared, messageWriteGuard),
     );
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);
@@ -143,6 +142,8 @@ async function writePastedPrompt(
   } catch (error) {
     if (trackRawInput || signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);
     throw trackRawInput ? submissionError(error) : error;
+  } finally {
+    if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = false;
   }
 }
 

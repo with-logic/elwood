@@ -1,11 +1,17 @@
-/** Codex recovery matches sanitized text or images only within the live idle composer (PRD §5.3). */
+/** Codex working-guidance draft evidence and idle recovery (PRD §5.3, C-API-56). */
 import { imageChipCount } from "../../core/images/chip-wait.ts";
 import {
   readCandidateComposerFrame,
   readStagedComposerFrame,
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { createFrameFactReader, type FrameFactReader } from "../../core/screen-facts.ts";
+import {
+  cachedLiveSnapshot,
+  captureNativePaintGeneration,
+  settledPtySnapshot,
+} from "../../terminal/cursor.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
 import { codexDefaultPlaceholder } from "./clearance.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
@@ -44,23 +50,58 @@ function normalizedLastLine(payload: string): string {
   return trimmed.slice(start).trim().replace(/\s+/gu, " ");
 }
 
-/** Native geometry can also verify a draft after a queued paste. */
-function hasStagedComposer(terminal: ElwoodTerminal): boolean {
-  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true);
+/** Read only the caret-owned draft so spinner or transcript changes cannot establish a paste. */
+function readComposerDraftEvidence(
+  terminal: ElwoodTerminal,
+  readFacts: FrameFactReader,
+): string | undefined {
+  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
+  if (!current) return undefined;
   const matcher = codexEmptyInputMatcherFor(terminal);
-  return ["›", "»"].some((prefix) => {
+  for (const prefix of ["›", "»"]) {
     const empty = `${prefix} ${codexDefaultPlaceholder}`;
-    return Boolean(
-      readStagedComposerFrame(current, matcher, empty) ||
-        readStagedWhitespace(current, matcher, empty),
-    );
-  });
+    // An empty caret sits at column 2. A one-space draft advances it to column 3.
+    // Use that position as a comparison token when there is no visible text.
+    if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
+    const draft = readStagedComposerFrame(current, matcher, empty);
+    if (draft !== undefined) return draft;
+  }
+  return undefined;
 }
 
-export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
+/** Share the working draft observed by the target check and the first guidance Enter. */
+export function createCodexNativeComposerInput(terminal: ElwoodTerminal) {
+  const readFacts = createFrameFactReader(codexScreenFactTable);
+  let lastFrame: TerminalSnapshot | undefined;
+  let evidence: string | undefined;
+  const readDraftEvidence = () => {
+    const frame = settledPtySnapshot(terminal);
+    if (frame !== lastFrame) {
+      lastFrame = frame;
+      evidence = frame && readComposerDraftEvidence(terminal, readFacts);
+    }
+    return evidence;
+  };
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
-    stagedFrame: () => hasStagedComposer(terminal),
+    stagedFrame: () => readDraftEvidence() !== undefined,
+    prepareWorkingDraft: (payload: string) => {
+      const { facts } = readFacts({
+        text: cachedLiveSnapshot(terminal).text,
+        title: terminal.title,
+      });
+      if (!facts.working_visible) return undefined;
+      const before = readDraftEvidence();
+      const hasText = payload !== "";
+      if (!hasText && before === undefined) return undefined;
+      const nativePaint = captureNativePaintGeneration(terminal);
+      return () => {
+        if (hasText && nativePaint() === undefined) return false;
+        const draft = readDraftEvidence();
+        // Image-only guidance starts with a verified chip before its empty text paste.
+        return draft !== undefined && (hasText ? draft !== before : draft === before);
+      };
+    },
   };
 }

@@ -2,8 +2,12 @@
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
-import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
-import type { BeforePasteEnter, PasteConfirmation } from "../../core/input/paste-guard.ts";
+import { type NativeComposerInput, queuedInputSubmitter } from "../../core/input/index.ts";
+import type {
+  BeforePasteEnter,
+  PasteConfirmation,
+  PasteGuard,
+} from "../../core/input/paste-guard.ts";
 import { personaBoundary } from "../../core/persona.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
@@ -12,9 +16,8 @@ import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { pasteRecoveryFailedWarning } from "../../core/warnings/paste-recovery.ts";
-import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
-import { bindLiveInputTarget } from "./live-input-target.ts";
+import { bindInputTargetWarning, bindLiveInputTarget } from "./live-input-target.ts";
 import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
@@ -95,12 +98,14 @@ export function bindSessionControl(
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
     readonly blocked: () => boolean;
-    readonly composer: () => RecoveryComposer;
+    readonly composer: () => NativeComposerInput;
     readonly readEmpty: () => object | undefined;
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
   },
 ) {
   const closing = session.closing.signal;
+  const { agent, emitWarnings } = options;
+  const { elwoodSessionId } = session;
   const prompts = options.resumed
     ? undefined
     : new PromptSubmissions(input.caller, closing, options.promptNormalizer);
@@ -112,18 +117,22 @@ export function bindSessionControl(
     session.stopCompletion.prepareRenderedReset,
   );
   const onRecoveryFailure = () => {
-    if (!closing.aborted)
-      options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
+    if (!closing.aborted) emitWarnings([pasteRecoveryFailedWarning(elwoodSessionId, agent)]);
   };
   let startedDuringTurn = false;
   const pasteGuard = watchSessionPastes(
     {
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure,
-      forwardFirstEnter: (forward, guidance) =>
-        guidance && startedDuringTurn && session.status === "running"
-          ? forward()
-          : session.submissionLedger.forwardEnter(forward),
+      blockedForCommand: () => target.blockedForCommand(),
+      forwardFirstEnter: (forward, guidance, prepared) => {
+        const steersActiveTurn = guidance && startedDuringTurn && session.status === "running";
+        const dispatch = steersActiveTurn
+          ? forward
+          : () => session.submissionLedger.forwardEnter(forward);
+        const draft = prepared.workingDraft;
+        return draft ? target.forwardWorkingEnter(draft, dispatch) : dispatch();
+      },
     },
     () => session.inputConfirmation,
   );
@@ -135,23 +144,30 @@ export function bindSessionControl(
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
     hasReachedReadiness: () => session.everReady,
-    warn: () =>
-      options.emitWarnings([
-        screenUnrecognizedWarning(session.elwoodSessionId, options.agent, "input_target"),
-      ]),
+    warn: bindInputTargetWarning(elwoodSessionId, agent, emitWarnings),
   });
-  const guarded = { ...pasteGuard, blocked: target.blocked };
-  const write = queuedInputSubmitter(input.automated, guarded);
-  const command = queuedInputSubmitter(input.automated, pasteGuard);
-  const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);
-  const rawDraft = bindRawDraftClearance(
-    input.caller,
-    () => {
-      const composer = options.composer();
-      return Boolean(composer.emptyFrame() ?? composer.workingEmptyFrame?.());
+  const commandGuard = {
+    ...pasteGuard,
+    beforeCommand: () => {
+      target.beginTextWrite();
+      pasteGuard.beforeCommand?.();
     },
-    submit,
-  );
+  } satisfies PasteGuard;
+  const guarded = {
+    ...commandGuard,
+    blocked: target.blocked,
+    blockedForPaste: target.blockedForPaste,
+    observePaste: (payload, empty, guidance, prepared) => {
+      target.beginTextWrite();
+      const staged = guidance ? options.composer().prepareWorkingDraft?.(payload) : undefined;
+      if (prepared && staged) prepared.workingDraft = target.prepareWorkingDraft(staged);
+      return pasteGuard.observePaste?.(payload, empty, guidance, prepared);
+    },
+  } satisfies PasteGuard;
+  const write = queuedInputSubmitter(input.automated, guarded);
+  const command = queuedInputSubmitter(input.automated, commandGuard);
+  const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);
+  const rawDraft = bindRawDraftClearance(input.caller, target.isEmpty, submit);
   const native = bindNativeInput(session, events, options.readEmpty, rawDraft);
   const cleanup = input.composerCleanup(
     options.blocked,

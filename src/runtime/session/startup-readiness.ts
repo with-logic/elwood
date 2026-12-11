@@ -129,7 +129,7 @@ export function createStartupReadinessGate(
     resumed,
     {
       backstopMs,
-      onTargetUnknown: (held) => targetTimeout.observe(held),
+      onTargetUnknown: (held) => targetTimeout.observe(held ? "screen" : undefined),
       watchInputTarget: targetTimeout.watch,
       configured: configuredComposer,
       // Output can reach the model at the previous width during a resize.

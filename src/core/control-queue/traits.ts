@@ -18,6 +18,8 @@ export type ControlSubmitMode =
   | "guidance"
   | "awaited_input"
   | "command";
+/** Pasted input always verifies a composer. Commands wait only when prior guidance needs clearance. */
+export type InputTargetPolicy = "composer" | "prior_draft";
 export type TextSubmissionKind = "message" | "raw_message" | "guidance" | "prompt";
 export type ExclusiveControlKind = "compact" | "list_models" | "set_model" | "login";
 export type ControlOperationKind = TextSubmissionKind | ExclusiveControlKind;
@@ -81,6 +83,8 @@ export type ControlOperationTraits = {
   // caller submission), not for "starting" a turn.
   readonly reportsCallerSubmission: boolean;
   readonly consumesReadiness: boolean;
+  /** Selects the native target check before the queue leaves preparation. */
+  readonly inputTarget: InputTargetPolicy;
   readonly readiness: ReadinessPolicy;
   readonly submitMode: ControlSubmitMode;
 };
@@ -96,42 +100,49 @@ export const controlOperationTraits: Readonly<
   message: {
     reportsCallerSubmission: true,
     consumesReadiness: true,
+    inputTarget: "composer",
     readiness: "ready",
     submitMode: "pasted_input",
   },
   raw_message: {
     reportsCallerSubmission: true,
     consumesReadiness: true,
+    inputTarget: "composer",
     readiness: "after_initial_readiness",
     submitMode: "raw_message",
   },
   guidance: {
     reportsCallerSubmission: true,
     consumesReadiness: true,
+    inputTarget: "composer",
     readiness: "running_after_ready",
     submitMode: "guidance",
   },
   prompt: {
     reportsCallerSubmission: true,
     consumesReadiness: true,
+    inputTarget: "composer",
     readiness: "always",
     submitMode: "pasted_input",
   },
   compact: {
     reportsCallerSubmission: false,
     consumesReadiness: false,
+    inputTarget: "prior_draft",
     readiness: "ready",
     submitMode: "command",
   },
   list_models: {
     reportsCallerSubmission: false,
     consumesReadiness: false,
+    inputTarget: "prior_draft",
     readiness: "always",
     submitMode: "command",
   },
   set_model: {
     reportsCallerSubmission: false,
     consumesReadiness: false,
+    inputTarget: "prior_draft",
     readiness: "always",
     submitMode: "command",
   },
@@ -140,6 +151,7 @@ export const controlOperationTraits: Readonly<
   login: {
     reportsCallerSubmission: false,
     consumesReadiness: false,
+    inputTarget: "prior_draft",
     readiness: "always",
     submitMode: "command",
   },

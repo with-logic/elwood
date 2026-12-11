@@ -11,8 +11,19 @@ export type PasteDispatch = (
 export type PreparedPaste = {
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
+  workingDraft?: WorkingDraft;
 };
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
+
+/** A working guidance draft keeps its Enter authority until the native composer clears. */
+export type WorkingDraft = {
+  /** A completed native repaint shows the staged input. */
+  readonly staged: () => boolean;
+  /** The bracketed paste was written and its first Enter is still pending. */
+  awaitingEnter: boolean;
+  /** A fresh native repaint shows empty input after that Enter. */
+  consumed: boolean;
+};
 
 export type RecoveryCheck = { readonly revoked: () => boolean };
 
@@ -27,8 +38,8 @@ export type PasteConfirmation = {
   readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
 };
 
-/** Native adapters prepare one staged-input predicate for each recovery sequence. */
-export type RecoveryComposer = {
+/** Native composer evidence for initial writes, draft clearance, and recovery. */
+export type NativeComposerInput = {
   readonly prepareStaged: (payload: string) => () => boolean;
   readonly emptyFrame: EmptyComposerObserver;
   /** Current native geometry of a staged composer, including during work. */
@@ -36,6 +47,8 @@ export type RecoveryComposer = {
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
+  /** Capture the draft paint evidence required by a guidance paste made during native work. */
+  readonly prepareWorkingDraft?: (payload: string) => (() => boolean) | undefined;
 };
 
 /** Adapter view of "the paste is still staged in the composer". */
@@ -48,6 +61,7 @@ export type PasteGuard = {
   readonly forwardFirstEnter?: (
     forward: () => void | Promise<void>,
     guidance: boolean,
+    prepared: PreparedPaste,
   ) => void | Promise<void>;
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
@@ -66,13 +80,17 @@ export type PasteGuard = {
     prepared?: PreparedPaste,
   ) => PasteDispatch | undefined;
   readonly beforeCommand?: () => void;
+  /** A successor paste may need stronger proof than Enter or recovery. */
+  readonly blockedForPaste?: () => boolean;
+  /** A pending working draft also blocks command text, before its separate picker Enter. */
+  readonly blockedForCommand?: () => boolean;
   /**
    * True when the current input target is unsafe, including a blocking dialog
    * or an unrecognized composer. Recheck at the paste and Enter boundaries.
    */
   readonly blocked?: () => boolean;
 } & (
-  | Pick<RecoveryComposer, "prepareStaged">
+  | Pick<NativeComposerInput, "prepareStaged">
   | {
       readonly snapshot: () => string;
       /** Legacy write-only guards receive the sanitized payload on each observation. */

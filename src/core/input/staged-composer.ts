@@ -1,7 +1,7 @@
 /** Native staged composer evidence and idle draft recovery (PRD §5.3, C-API-31). */
 import { settledCursorVisible, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import { readScreenFacts, type ScreenFactTable } from "../screen-facts.ts";
+import { type FrameFactReader, readScreenFacts, type ScreenFactTable } from "../screen-facts.ts";
 
 export function readStagedComposer(
   terminal: ElwoodTerminal,
@@ -63,11 +63,13 @@ export function readCandidateComposerFrame(
   terminal: ElwoodTerminal,
   table: ScreenFactTable,
   acceptWorking = false,
+  readFacts?: FrameFactReader,
 ) {
   const frame = settledLiveSnapshot(terminal);
   // The native caret prefix occupies two cells; staged text/chips advance beyond them.
   if (!(frame && settledCursorVisible(terminal.xterm)) || frame.cursorX < 2) return undefined;
-  const { facts } = readScreenFacts(table, { text: frame.text, title: terminal.title });
+  const rendered = { text: frame.text, title: terminal.title };
+  const { facts } = readFacts ? readFacts(rendered) : readScreenFacts(table, rendered);
   if (facts.blocking_prompt_visible || (!acceptWorking && facts.working_visible)) return undefined;
   const cursorRow = frame.cursorY;
   // The live snapshot has xterm's actual row count, which bounds cursorY.

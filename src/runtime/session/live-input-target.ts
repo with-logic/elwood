@@ -1,23 +1,48 @@
 /** Bounds queued input until the CLI draws a usable native composer (C-API-76). */
+import type { ElwoodAgentKind } from "../../core/activity/index.ts";
+import type { InputTargetPolicy } from "../../core/control-queue/traits.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
-import type { RecoveryComposer } from "../../core/input/paste-guard.ts";
+import type { NativeComposerInput, WorkingDraft } from "../../core/input/paste-guard.ts";
 import type { ScreenFactReading } from "../../core/screen-facts.ts";
-import { settledLiveSnapshot, settledPtySnapshot, subscribeRender } from "../../terminal/cursor.ts";
+import type { ElwoodWarningEvent } from "../../core/types.ts";
+import {
+  composerDraftPendingWarning,
+  screenUnrecognizedWarning,
+} from "../../core/warnings/screen.ts";
+import {
+  captureNativePaintGeneration,
+  settledLiveSnapshot,
+  settledPtySnapshot,
+  subscribeRender,
+} from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
-import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
+import { type InputTargetHold, InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 
 type LiveInputTargetOptions = {
   readonly terminal: ElwoodTerminal;
   readonly closing: AbortSignal;
-  readonly composer: () => RecoveryComposer;
+  readonly composer: () => NativeComposerInput;
   readonly isInputBlocked: () => boolean;
   readonly hasOwnedHold: () => boolean;
   readonly hasReachedReadiness: () => boolean;
-  readonly warn: () => void;
+  readonly warn: (hold: InputTargetHold) => void;
 };
 
 const knownDialogFrames = new WeakMap<ElwoodTerminal["xterm"], string>();
+
+export function bindInputTargetWarning(
+  elwoodSessionId: string,
+  agent: ElwoodAgentKind,
+  emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void,
+) {
+  const screen = () => screenUnrecognizedWarning(elwoodSessionId, agent, "input_target");
+  const reports = {
+    screen,
+    draft: agent === "codex" ? () => composerDraftPendingWarning(elwoodSessionId) : screen,
+  } satisfies Record<InputTargetHold, () => ElwoodWarningEvent>;
+  return (hold: InputTargetHold) => emitWarnings([reports[hold]()]);
+}
 
 /** Keep the current recognized dialog separate from the latch for partial repaints. */
 export function bindFrameDialogObservation(unknownGateRule: string, genericDialogRule?: string) {
@@ -47,7 +72,7 @@ export function bindFrameDialogObservation(unknownGateRule: string, genericDialo
 }
 
 /**
- * `watch` binds each send to unfamiliar-target deadlines after initial readiness.
+ * `watch` bounds each send waiting on composer recognition, draft paint, or draft clearance.
  * `wait` keeps the queue slot before submission, and `blocked` rechecks each physical write.
  * A currently recognized modal or owned interaction keeps its own lifetime.
  */
@@ -62,25 +87,47 @@ export function bindLiveInputTarget({
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
   let classified: TerminalSnapshot | undefined;
-  let recognized = false;
-  const isInputTargetRecognized = (frame: TerminalSnapshot | undefined) => {
-    if (!frame) return false;
+  let empty = false;
+  let staged = false;
+  let preparing: WorkingDraft | undefined;
+  let entered: { paint: () => number | undefined; draft: WorkingDraft } | undefined;
+  const classifyTarget = (frame: TerminalSnapshot | undefined) => {
     if (classified !== frame) {
       classified = frame;
       const native = composer();
-      recognized = Boolean(
-        native.emptyFrame() ?? native.workingEmptyFrame?.() ?? native.stagedFrame(),
-      );
+      empty = frame !== undefined && Boolean(native.emptyFrame() ?? native.workingEmptyFrame?.());
+      staged = frame !== undefined && !empty && native.stagedFrame();
     }
-    return recognized;
   };
-  const update = () => {
+  const update = (beforePaste = false) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
-    const recognized = isInputTargetRecognized(frame);
+    classifyTarget(frame);
+    const pendingClearance = entered?.draft.consumed === false ? entered : undefined;
+    const composerClear = empty && !held;
+    const freshPaint = pendingClearance?.paint() !== undefined;
+    if (pendingClearance && composerClear && freshPaint) pendingClearance.draft.consumed = true;
+    const recognized = empty || staged;
+    const precedingDraft = entered?.draft.consumed === false;
+    const awaitingDraft = preparing?.awaitingEnter === true && !preparing.staged();
     const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
-    timeout.observe(hasReachedReadiness() && !recognized && !knownDialog && !hasOwnedHold());
-    return held || !recognized;
+    const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
+    let missingEvidence: InputTargetHold | undefined;
+    if (!recognized) missingEvidence = "screen";
+    else if (precedingDraft || awaitingDraft) missingEvidence = "draft";
+    timeout.observe(mayTimeOut ? missingEvidence : undefined);
+    return held || !recognized || (beforePaste && precedingDraft);
+  };
+  const blockedForPaste = () => update(true);
+  // Retain the restriction until command text writes, even after its preflight succeeds.
+  const blockedForCommand = () => entered !== undefined && (blockedForPaste() || !empty);
+  const targetCheck = (policy: InputTargetPolicy) => {
+    switch (policy) {
+      case "composer":
+        return blockedForPaste;
+      case "prior_draft":
+        return blockedForCommand;
+    }
   };
   // Frame observers run after render listeners. Check after they publish modal ownership.
   const off = subscribeRender(terminal, () => {
@@ -97,12 +144,35 @@ export function bindLiveInputTarget({
   return {
     // Recheck the current target and update the timeout at the physical key boundary.
     blocked: update,
+    isEmpty: () => {
+      classifyTarget(settledPtySnapshot(terminal));
+      return empty;
+    },
+    blockedForPaste,
+    blockedForCommand,
+    beginTextWrite: () => {
+      preparing = undefined;
+      entered = undefined;
+    },
+    prepareWorkingDraft(staged: () => boolean): WorkingDraft {
+      preparing = { staged, awaitingEnter: false, consumed: false };
+      return preparing;
+    },
+    // Preserve the predecessor's draft until a native paint verifies fresh empty input.
+    async forwardWorkingEnter(
+      draft: WorkingDraft,
+      write: () => void | Promise<void>,
+    ): Promise<void> {
+      const nativePaint = captureNativePaintGeneration(terminal);
+      preparing = undefined;
+      await write();
+      entered = { paint: nativePaint, draft };
+    },
     watch,
-    wait: (signal: AbortSignal) => {
+    wait: (signal: AbortSignal, policy: InputTargetPolicy) => {
       throwIfInputAborted(signal);
-      return update()
-        ? writeWhenSafe(terminal, { blocked: update }, signal, () => undefined)
-        : undefined;
+      const blocked = targetCheck(policy);
+      return blocked() ? writeWhenSafe(terminal, { blocked }, signal, () => undefined) : undefined;
     },
   };
 }

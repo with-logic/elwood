@@ -1,7 +1,7 @@
 /** Session lifetime, input holds and cleanup (PRD §5/§8/§9). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
-import type { PasteGuard, RecoveryComposer } from "../../core/input/index.ts";
+import type { NativeComposerInput, PasteGuard } from "../../core/input/index.ts";
 import { registerPrivateOutputSecrets } from "../../core/private-output-secrets.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
@@ -74,7 +74,7 @@ export abstract class SessionLifecycle {
       emitWarnings: (warnings) => this.emitWarnings(warnings),
       resumed: record[agent].resumeId !== undefined,
       promptNormalizer: this.promptNormalizer(),
-      composer: () => this.recoveryComposer,
+      composer: () => this.composerInput,
       blocked: () => this.queuedInputBlocked(),
       readEmpty: () => this.emptyComposerFrame(),
       turnStarted: (origin) => {
@@ -174,7 +174,7 @@ export abstract class SessionLifecycle {
   readonly beginExitFinalization = () => this.shutdown.beginExitFinalization();
   readonly statusDecisions = (): readonly StatusDecision[] => this.statusEngine.decisions();
   protected abstract emptyComposerFrame(): object | undefined;
-  protected abstract readonly recoveryComposer: RecoveryComposer;
+  protected abstract readonly composerInput: NativeComposerInput;
   protected abstract queuedInputBlocked(): boolean;
   protected abstract stopRuntime(): Promise<void>;
   protected abstract emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;

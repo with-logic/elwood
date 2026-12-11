@@ -22,7 +22,7 @@ import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
-import { createCodexRecoveryComposer } from "../screen/staged-input.ts";
+import { createCodexNativeComposerInput } from "../screen/staged-input.ts";
 import type { CodexTranscriptWatcher } from "../transcript/index.ts";
 import type { CodexApprovals } from "./approval/index.ts";
 import type { CodexHookBridge } from "./bridge.ts";
@@ -141,7 +141,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   waitForActivity(match: (event: ElwoodActivityEvent) => boolean, timeoutMs?: number) {
     return sessionWaitForActivity(this, match, timeoutMs);
   }
-  protected readonly recoveryComposer = createCodexRecoveryComposer(this.terminal);
+  protected readonly composerInput = createCodexNativeComposerInput(this.terminal);
   protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
     attachCodexImages(this.automatedTerminal, paths, signal, this.pasteGuard.blocked, () =>
       this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),

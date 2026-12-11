@@ -25,7 +25,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeAcceptanceSignal } from "../accepted-turn.ts";
 import { attachClaudeImages } from "../attach-images.ts";
 import { liveClaudeIdleComposer } from "../composer/idle.ts";
-import { createClaudeRecoveryComposer } from "../composer/staged-input.ts";
+import { createClaudeNativeComposerInput } from "../composer/staged-input.ts";
 import { normalizeClaudePastedPayload } from "../input-text.ts";
 import { runSessionLogin } from "../login/session-login.ts";
 import type { ClaudeLoginOptions } from "../login/types.ts";
@@ -119,7 +119,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
   waitForActivity(match: (event: ElwoodActivityEvent) => boolean, timeoutMs?: number) {
     return sessionWaitForActivity(this, match, timeoutMs);
   }
-  protected readonly recoveryComposer = createClaudeRecoveryComposer(this.terminal);
+  protected readonly composerInput = createClaudeNativeComposerInput(this.terminal);
   // Claude reads a pasted absolute path; the paste is held while a dialog shows (C-API-45/37).
   protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
     attachClaudeImages(this.automatedTerminal, paths, signal, this.pasteGuard.blocked);
