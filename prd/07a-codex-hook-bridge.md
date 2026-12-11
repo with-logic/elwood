@@ -113,10 +113,12 @@ checks fail, the watcher reports a content-free read error and stops reading
 that file. A path that has yet to be created follows the waiting rules in §5.7.
 
 Records from a safely opened file can supply public transcript observations.
-Clipboard cleanup, shutdown commit confirmation, and turn rejection handling
-require a fresh record from a file whose first complete `session_meta` identifies
-the current native session. Replayed records and files with a missing or
-mismatched session header cannot authorize those actions.
+A record can drive session actions or update private session data only when it
+is fresh and the file's first complete `session_meta` identifies the current
+native session. This applies to clipboard cleanup, shutdown commit confirmation,
+turn rejection, quota warnings, question handling, and dashboard snapshots
+(§5.12). Public observers can still receive replayed records and records with
+missing or mismatched session metadata.
 
 Committed assistant commentary is normalized as `assistant_progress` under
 §5.4, separately from final `assistant_message` activity. The transcript summary

@@ -27,19 +27,23 @@ function setup() {
   return { path, records, errors, watcher };
 }
 
+const crossing = line("crossing");
 test.each([
-  true,
-  false,
-])("promotion preserves unread records and excludes the line crossing its boundary (partial %s)", (partial) => {
+  { name: "split", prefix: crossing.slice(0, 8), suffix: crossing.slice(8), authorized: false },
+  { name: "complete", prefix: "", suffix: crossing, authorized: true },
+])("promotion preserves unread records and classifies a $name line", ({
+  prefix,
+  suffix,
+  authorized,
+}) => {
   const { path, records, watcher } = setup();
-  const crossing = line("crossing");
-  appendFileSync(path, `${line("before")}\n${partial ? crossing.slice(0, 8) : ""}`);
+  appendFileSync(path, `${line("before")}\n${prefix}`);
   watcher.observe(path, "native");
-  appendFileSync(path, `${partial ? crossing.slice(8) : crossing}\n${line("after")}\n`);
+  appendFileSync(path, `${suffix}\n${line("after")}\n`);
   watcher.scan();
   expect(records).toEqual([
     [{ type: "before" }, false],
-    [{ type: "crossing" }, !partial],
+    [{ type: "crossing" }, authorized],
     [{ type: "after" }, true],
   ]);
 });
@@ -58,13 +62,16 @@ test("promotion preserves a previously buffered partial", () => {
 });
 
 test.each([
-  "during promotion",
-  "after retirement",
-])("same-path attachment preserves pinned identity %s", (stage) => {
+  { stage: "during promotion", beforePromotion: () => {} },
+  {
+    stage: "after retirement",
+    beforePromotion: (watcher: CodexTranscriptWatcher) => watcher.scan(),
+  },
+])("same-path attachment preserves pinned identity $stage", ({ beforePromotion }) => {
   const { path, records, errors, watcher } = setup();
   renameSync(path, `${path}.original`);
   writeFileSync(path, `${header}\n`);
-  if (stage === "after retirement") watcher.scan();
+  beforePromotion(watcher);
   watcher.observe(path, "native");
   appendFileSync(path, `${line("withheld")}\n`);
   watcher.observe(path, "other");

@@ -23,7 +23,9 @@ test.each([
   harness.installFakes();
   const cwd = harness.tempDir();
   const transcript = join(cwd, "transcript.jsonl");
-  writeFileSync(transcript, "");
+  writeFileSync(transcript, agent === "codex" ? codex.rolloutHeader("codex-1") : "", {
+    mode: 0o600,
+  });
   const facade =
     agent === "claude"
       ? new ClaudeSession({ cwd, persona: "persona" })

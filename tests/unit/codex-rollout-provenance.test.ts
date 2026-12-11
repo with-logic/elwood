@@ -3,7 +3,7 @@ import { appendFileSync, chmodSync, closeSync, openSync, writeFileSync } from "n
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { openCodexRolloutCursor } from "../../src/codex/transcript/rollout-cursor.ts";
-import { matchesRolloutHeader } from "../../src/codex/transcript/rollout-header.ts";
+import { CodexRolloutHeader } from "../../src/codex/transcript/rollout-header.ts";
 import { CodexTranscriptWatcher } from "../../src/codex/transcript/watcher.ts";
 import { tempDirForUnit } from "./helpers.ts";
 
@@ -148,7 +148,7 @@ test("a shortened header cannot verify an earlier size snapshot", () => {
   writeFileSync(path, header("native"));
   const fd = openSync(path, "r");
   try {
-    expect(matchesRolloutHeader(fd, 512, "native")).toBe(false);
+    expect(new CodexRolloutHeader().matches(fd, 512, "native")).toBe(false);
   } finally {
     closeSync(fd);
   }

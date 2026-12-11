@@ -16,8 +16,7 @@ import type { CodexTranscriptEvent } from "./types.ts";
 export type CodexTranscriptDelivery = (
   event: CodexTranscriptEvent,
   isReplay: boolean,
-  verified: boolean,
-  line: string,
+  matchesNativeSession: boolean,
 ) => void;
 
 /** Turns raw transcript text into parsed events for one watcher. */
@@ -41,10 +40,10 @@ export class CodexLineEmitter {
     if (startedOversizedDrop) this.drops.drop(path, "oversized");
     const isReplay = cursor.lastReadWasReplay;
     const authority = cursor instanceof CodexRolloutCursor ? cursor.lineAuthority(text) : undefined;
-    let verified = authority?.first === true;
+    let matchesNativeSession = authority?.first === true;
     for (const line of lines) {
-      this.publishLine(path, line, isReplay, verified);
-      verified = authority?.following === true;
+      this.publishLine(path, line, isReplay, matchesNativeSession);
+      matchesNativeSession = authority?.following === true;
     }
   }
 
@@ -53,7 +52,12 @@ export class CodexLineEmitter {
     this.publishLine(path, line, cursor.lastReadWasReplay, false);
   }
 
-  private publishLine(path: string, line: string, isReplay: boolean, verified: boolean): void {
+  private publishLine(
+    path: string,
+    line: string,
+    isReplay: boolean,
+    matchesNativeSession: boolean,
+  ): void {
     if (!line.trim()) return;
     const item = parseLine(line);
     if (item === undefined) {
@@ -68,8 +72,7 @@ export class CodexLineEmitter {
         summary: summarizeTranscriptItem(item),
       },
       isReplay,
-      verified,
-      line,
+      matchesNativeSession,
     );
   }
 }

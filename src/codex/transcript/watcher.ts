@@ -75,9 +75,9 @@ export class CodexTranscriptWatcher {
     if (cursor !== undefined) this.watch(cursor);
   }
 
-  // Begin watching `path`, baselining at its CURRENT end so history is NOT replayed.
-  // A matching pending resume keeps its pre-PTY cursor until launch commit. This
-  // also does nothing if already watching this path or finished. A switch drops the old path.
+  // A new path starts at its current EOF. Same-path observations keep the cursor
+  // and update native-session authority, including while a resume awaits launch.
+  // A finished watcher ignores every observation.
   observe(path: string, nativeSessionId?: string): void {
     if (this.finished) return;
     if (!isValidCodexRolloutPath(path)) {

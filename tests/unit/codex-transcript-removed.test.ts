@@ -109,7 +109,8 @@ test("C-CODEX-23 a removal between a scan's reads warns and is never read as a t
   let reads = 0;
   const parked = `${path}.parked`;
   cursorIo.setByteReaderForTests((file, start, length, _onFile, verifiedFd) => {
-    const bytes = cursorIo.readTranscriptBytes(verifiedFd!, start, length);
+    if (verifiedFd === undefined) throw new Error("Expected a verified rollout descriptor");
+    const bytes = cursorIo.readTranscriptBytes(verifiedFd, start, length);
     reads += 1;
     if (reads === 1) renameSync(file, parked); // gone after the scan's first read
     return bytes;

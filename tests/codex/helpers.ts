@@ -99,7 +99,7 @@ export async function startAutotrustCodex(cwd: string, cols = 100) {
 
 const defaultNativeSessionId = "codex-1";
 
-/** The committed session_meta record at the start of Codex's rollout (PRD §7A.3). */
+/** The committed session_meta record at the start of Codex's rollout (PRD §7A.4, C-CODEX-23). */
 export function rolloutHeader(nativeSessionId = defaultNativeSessionId): string {
   return `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n`;
 }

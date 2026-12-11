@@ -21,10 +21,13 @@ const rejected = {
 const line = `${JSON.stringify(rejected)}\n`;
 
 test.each([
-  ["headerless", ""],
-  ["different session", rolloutHeader("other")],
-  ["current session", rolloutHeader()],
-])("%s records stay public while only current records drive actions", async (name, header) => {
+  { name: "headerless", header: "", turns: [] },
+  { name: "different session", header: rolloutHeader("other"), turns: [] },
+  { name: "current session", header: rolloutHeader(), turns: ["turn-1"] },
+])("C-CODEX-23 $name records stay public while only current records drive actions", async ({
+  header,
+  turns,
+}) => {
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "rollout.jsonl");
@@ -51,22 +54,16 @@ test.each([
     session.scanTranscript();
     expect(observed[0]).toBe("raw");
     expect(observed).toContain("turn_failure");
-    if (name === "current session") {
-      expect(clipboard).toHaveBeenCalledOnce();
-      expect(release).toHaveBeenCalledWith("turn-1");
-      expect(boundary).toHaveBeenCalledWith(expect.objectContaining({ turnId: "turn-1" }));
-    } else {
-      expect(clipboard).not.toHaveBeenCalled();
-      expect(release).not.toHaveBeenCalled();
-      expect(boundary).not.toHaveBeenCalled();
-    }
+    expect(clipboard).toHaveBeenCalledTimes(turns.length);
+    expect(release.mock.calls.map(([turn]) => turn)).toEqual(turns);
+    expect(boundary.mock.calls.map(([outcome]) => outcome.turnId)).toEqual(turns);
   } finally {
     off();
     await session.teardown();
   }
 });
 
-test("only the established root can switch the attached rollout", async () => {
+test("C-CODEX-23 only the established root can switch the attached rollout", async () => {
   installFakes();
   const cwd = tempDir();
   const root = join(cwd, "root.jsonl");
@@ -113,14 +110,40 @@ test("only the established root can switch the attached rollout", async () => {
   }
 });
 
-test.each([
-  true,
+const records = [
+  null,
   false,
-])("public listeners cannot alter private normalized activity (matched %s)", async (matched) => {
+  0,
+  "plain text",
+  ["array", { nested: [1] }],
+  {
+    type: "event_msg",
+    payload: { type: "token_count", rate_limits: { primary: { used_percent: 33 } } },
+  },
+];
+const labels = ["unknown", "unknown", "unknown", "unknown", "unknown", "token_count"];
+test.each([
+  {
+    name: "matching",
+    header: rolloutHeader(),
+    events: labels.flatMap((label) => ["raw", label, `private ${label}`]),
+    privateRecords: records,
+    usage: [33],
+    quota: { windows: [{ usedPercent: 33 }] },
+  },
+  {
+    name: "different",
+    header: rolloutHeader("other"),
+    events: labels.flatMap((label) => ["raw", label]),
+    privateRecords: [],
+    usage: [],
+    quota: { state: "unavailable" },
+  },
+])("C-CODEX-23 public listeners cannot alter private normalized activity ($name session)", async (scenario) => {
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "rollout.jsonl");
-  writeFileSync(path, matched ? rolloutHeader() : rolloutHeader("other"));
+  writeFileSync(path, scenario.header);
   const session = (await startCodex({ cwd })) as CodexSessionImpl;
   const seen: string[] = [];
   const privateItems: unknown[] = [];
@@ -144,28 +167,12 @@ test.each([
   });
   try {
     await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
-    const records = [
-      null,
-      false,
-      0,
-      "plain text",
-      ["array", { nested: [1] }],
-      {
-        type: "event_msg",
-        payload: { type: "token_count", rate_limits: { primary: { used_percent: 33 } } },
-      },
-    ];
     appendFileSync(path, records.map((record) => `${JSON.stringify(record)}\n`).join(""));
     session.scanTranscript();
-    const labels = ["unknown", "unknown", "unknown", "unknown", "unknown", "token_count"];
-    expect(seen).toEqual(
-      labels.flatMap((label) => (matched ? ["raw", label, `private ${label}`] : ["raw", label])),
-    );
-    expect(privateItems).toEqual(matched ? records : []);
-    expect(privateQuota).toEqual(matched ? [33] : []);
-    const { quota } = await session.getStats();
-    if (matched) expect(quota).toMatchObject({ windows: [{ usedPercent: 33 }] });
-    else expect(quota).toEqual({ state: "unavailable" });
+    expect(seen).toEqual(scenario.events);
+    expect(privateItems).toEqual(scenario.privateRecords);
+    expect(privateQuota).toEqual(scenario.usage);
+    expect((await session.getStats()).quota).toMatchObject(scenario.quota);
   } finally {
     off();
     await session.teardown();

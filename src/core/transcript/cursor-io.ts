@@ -41,7 +41,8 @@ export function statIfPresent(path: string): Stats | undefined {
 
 export type RangeRead = { readonly text: string; readonly bytes: number };
 
-/** The injectable read seam, optionally reporting the descriptor that supplied the bytes. */
+/** A borrowed verifiedFd supplies the bytes synchronously. Otherwise the reader opens path
+ * and passes that descriptor's Stats to onFile before reading. */
 export type ByteReader = (
   path: string,
   start: number,

@@ -4,36 +4,50 @@ import { isRecord } from "../../core/predicates.ts";
 import { payloadOf } from "./payload.ts";
 
 const maxHeaderBytes = 256 * 1024;
-const headerReadSize = 16 * 1024;
+const initialReadBytes = 4096;
 
-export function matchesRolloutHeader(fd: number, size: number, nativeSessionId: string): boolean {
-  const bytes = Buffer.allocUnsafe(Math.min(size, maxHeaderBytes));
-  let offset = 0;
-  while (offset < bytes.length) {
-    const count = readSync(
-      fd,
-      bytes,
-      offset,
-      Math.min(bytes.length - offset, headerReadSize),
-      offset,
-    );
-    if (count === 0) break;
-    const end = offset + count;
-    const newline = bytes.subarray(offset, end).indexOf(10);
-    if (newline !== -1) {
-      try {
-        const item: unknown = JSON.parse(bytes.toString("utf8", 0, offset + newline));
-        return (
-          isRecord(item) &&
-          item["type"] === "session_meta" &&
-          payloadOf(item)?.["id"] === nativeSessionId &&
-          nativeSessionId.trim().length > 0
-        );
-      } catch {
-        return false;
+/** One cursor's workspace. Reread the open descriptor on every check to detect in-place rewrites. */
+export class CodexRolloutHeader {
+  private bytes = Buffer.allocUnsafe(initialReadBytes);
+  private cachedLine: Buffer | undefined;
+  private cachedId: string | undefined;
+
+  matches(fd: number, size: number, nativeSessionId: string): boolean {
+    const limit = Math.min(size, maxHeaderBytes);
+    const cachedEnd = this.cachedLine === undefined ? 0 : this.cachedLine.length + 1;
+    let offset = 0;
+    while (offset < limit) {
+      if (offset === this.bytes.length) {
+        const grown = Buffer.allocUnsafe(Math.min(maxHeaderBytes, offset * 2));
+        this.bytes.copy(grown);
+        this.bytes = grown;
       }
+      // An unchanged header needs just its previous bytes and newline.
+      const windowEnd = offset < cachedEnd ? cachedEnd : limit;
+      const end = Math.min(limit, this.bytes.length, windowEnd);
+      const count = readSync(fd, this.bytes, offset, end - offset, offset);
+      if (count === 0) break;
+      const newline = this.bytes.subarray(offset, offset + count).indexOf(10);
+      if (newline !== -1) {
+        const line = this.bytes.subarray(0, offset + newline);
+        if (!this.cachedLine?.equals(line)) {
+          this.cachedLine = Buffer.from(line);
+          this.cachedId = headerId(line);
+        }
+        return this.cachedId === nativeSessionId;
+      }
+      offset += count;
     }
-    offset = end;
+    return false;
   }
-  return false;
+}
+
+function headerId(line: Buffer): string | undefined {
+  try {
+    const item: unknown = JSON.parse(line.toString("utf8"));
+    const id = isRecord(item) && item["type"] === "session_meta" && payloadOf(item)?.["id"];
+    return typeof id === "string" && id.trim().length > 0 ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }

@@ -10,16 +10,16 @@ import {
 } from "../../core/transcript/cursor-io.ts";
 import {
   type FileIdentity,
-  requireOwnedRollout,
-  requireRolloutIdentity,
-  staleRollout,
-  withOwnedRollout,
-} from "./owned-rollout.ts";
-import { matchesRolloutHeader } from "./rollout-header.ts";
+  requireOwnedTranscript,
+  requireTranscriptIdentity,
+  staleTranscript,
+  withOwnedTranscript,
+} from "../../core/transcript/owned-cursor.ts";
+import { CodexRolloutHeader } from "./rollout-header.ts";
 
 export function openCodexRolloutCursor(path: string, nativeSessionId?: string): CodexRolloutCursor {
   try {
-    return withOwnedRollout(
+    return withOwnedTranscript(
       path,
       (_fd, stat) => new CodexRolloutCursor(path, stat, nativeSessionId),
     );
@@ -35,6 +35,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   private verifiedFrom = 0;
   private identity: FileIdentity | undefined;
   private readonly resumed: boolean;
+  private header: CodexRolloutHeader | undefined;
   private retired = false;
   private firstRead = true;
   private partialVerified = true;
@@ -86,7 +87,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     try {
       // An idle poll checks metadata without opening the file. Every byte read rechecks its fd.
       const stat = lstatSync(this.path, { bigint: true });
-      requireOwnedRollout(stat);
+      requireOwnedTranscript(stat);
       this.checkFile(stat);
       const size = Number(stat.size);
       this.verifiedFrom = Math.min(this.verifiedFrom, size);
@@ -98,15 +99,12 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   }
 
   protected override readRange(start: number, length: number): RangeRead {
-    const read = withOwnedRollout(this.path, (fd, stat) => {
+    const read = withOwnedTranscript(this.path, (fd, stat) => {
       this.checkFile(stat);
       // Truncation between lstat and open invalidates the offset and any buffered partial.
-      if (stat.size < start + length) throw staleRollout();
+      if (stat.size < start + length) throw staleTranscript();
       const publicPrefix = this.verifiedFrom - start;
-      const verified =
-        publicPrefix <= 0 &&
-        !!this.nativeSessionId &&
-        matchesRolloutHeader(fd, Number(stat.size), this.nativeSessionId);
+      const verified = publicPrefix <= 0 && this.matchesSessionHeader(fd, Number(stat.size));
       // The initial EOF may fall inside a record. Its suffix cannot establish a new native event.
       const startsLine =
         !this.firstRead || start === 0 || readTranscriptBytes(fd, start - 1, 1)[0] === 10;
@@ -142,9 +140,16 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     return Math.max(0, (size ?? 0) - this.offset);
   }
 
+  matchesSessionHeader(fd: number, size: number): boolean {
+    if (!this.nativeSessionId) return false;
+    this.header ??= new CodexRolloutHeader();
+    return this.header.matches(fd, size, this.nativeSessionId);
+  }
+
   private checkFile(stat: BigIntStats): void {
     this.identity ??= stat;
-    requireRolloutIdentity(stat, this.identity);
-    if (this.resumed && stat.size < this.offset) throw staleRollout();
+    requireTranscriptIdentity(stat, this.identity);
+    // A saved locator authorizes only appends beyond the pre-launch EOF. Rewinding would replay history.
+    if (this.resumed && stat.size < this.offset) throw staleTranscript();
   }
 }

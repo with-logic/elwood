@@ -163,8 +163,7 @@ async function observeAndRequest(
     // Diagnostic callbacks may submit input; report before comparing physical generations.
     observation.report();
     // Guidance may steer the current turn; every physical submission supersedes this Stop.
-    const sameSubmissionGeneration = submissionGenerationUnchanged?.() ?? true;
-    if (sameSubmissionGeneration)
+    if (submissionGenerationUnchanged?.() ?? true)
       observation.run("lifecycle", () => {
         if (session)
           confirmNativeBoundary(session, {

@@ -143,3 +143,17 @@ test.each([
   appendSettings(invalid);
   expect(poll?.()).toBeUndefined();
 });
+
+test("C-API-24 a rewritten native session header invalidates cached picker settings", () => {
+  const { path, begin } = fixture();
+  const poll = begin();
+  appendFileSync(path, `${applied}\n`);
+  expect(poll?.()).toEqual({ model: "gpt-6-astra", effort: "low" });
+  const other = "x".repeat(id.length);
+  const foreignHeader = JSON.stringify({ type: "session_meta", payload: { id: other } });
+  // The same inode, file size and previously matching row remain visible to the picker.
+  writeFileSync(path, `${foreignHeader}\n${applied}\n`);
+  expect(poll?.()).toBeUndefined();
+  appendFileSync(path, `${original}\n`);
+  expect(poll?.()).toBeUndefined();
+});
