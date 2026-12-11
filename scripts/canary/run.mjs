@@ -1,12 +1,17 @@
 /** Run the PRD §12 signal canary. A worker owns its CLI home, scratch project and Elwood state. */
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { canaryCases } from "../../tests/e2e/canary/cases.ts";
 import { install } from "./install.mjs";
 import { failureStages } from "./stages.ts";
+
+// Allow the longest 360-second survey scenario to finish and release its PTY.
+const WORKER_TEST_TIMEOUT_MS = 400_000;
+// CI shards share each runner's CPU and file descriptors across these real CLI processes.
+const MAX_CONCURRENT_WORKERS = 6;
 
 function selection() {
   const str = { type: "string" };
@@ -45,7 +50,7 @@ function worker({ id, agent }, { version, binary }, empty) {
     process.execPath,
     [
       "--no-warnings",
-      "--test-timeout=400000",
+      `--test-timeout=${WORKER_TEST_TIMEOUT_MS}`,
       "--test-reporter=./scripts/canary/result.mjs",
       "--test",
       "tests/e2e/canary/worker.ts",
@@ -71,8 +76,6 @@ async function run(cases, root) {
       try {
         const cli = await install(agent, root);
         process.stdout.write(`${agent} ${cli.version}\n`);
-        if (process.env.GITHUB_OUTPUT)
-          appendFileSync(process.env.GITHUB_OUTPUT, `${agent}=${cli.version}\n`);
         installs.set(agent, cli);
       } catch {
         process.stderr.write(`FAIL ${agent} CLI installation or version check\n`);
@@ -93,7 +96,7 @@ async function run(cases, root) {
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(cases.length, 6) }, next));
+  await Promise.all(Array.from({ length: Math.min(cases.length, MAX_CONCURRENT_WORKERS) }, next));
   return !failed;
 }
 

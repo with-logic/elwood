@@ -7,7 +7,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -41,7 +40,6 @@ function fixture(t) {
   const seed = join(dir, "seed");
   mkdirSync(seed);
   writeFileSync(join(seed, "auth.json"), "test auth");
-  const output = join(dir, "outputs");
   const run = (...args) =>
     spawnSync(process.execPath, ["scripts/canary/run.mjs", ...args], {
       cwd: dir,
@@ -51,25 +49,23 @@ function fixture(t) {
         HOME: dir,
         PATH: `${dir}:${process.env.PATH}`,
         CODEX_HOME: seed,
-        GITHUB_OUTPUT: output,
+        GITHUB_OUTPUT: join(dir, "outputs"),
         SLACK_WEBHOOK_URL: "fake",
         CLAUDE_CODE_OAUTH_TOKEN: "fixture",
         ELWOOD_CANARY_CLAUDE_VERSION: "2.0.1",
       },
     });
-  return { dir, output, run };
+  return { dir, run };
 }
 
 test("C-E2E-57 the canary runs cases in parallel, reports versions, and finishes the batch after failure", (t) => {
-  const { dir, output, run } = fixture(t);
+  const { dir, run } = fixture(t);
   writeFileSync(join(dir, "fail"), "");
   writeFileSync(join(dir, "rendezvous"), "");
   const result = run();
   assert.equal(result.status, 1);
-  assert.deepEqual(readFileSync(output, "utf8").trim().split("\n").sort(), [
-    "claude=2.0.1",
-    "codex=0.1.2",
-  ]);
+  assert.match(result.stdout, /^claude 2\.0\.1$/mu);
+  assert.match(result.stdout, /^codex 0\.1\.2$/mu);
   assert.doesNotMatch(result.stdout + result.stderr, /private output marker/u);
   for (const id of ["claude-one-on", "claude-two-off", "codex-one", "codex-two"])
     assert.ok(existsSync(join(dir, id)), id);
@@ -103,11 +99,41 @@ test("a candidate verification shard runs only its share of the selected CLI", (
 });
 
 test("a corrupt native release fails before any scenario runs", (t) => {
-  const { dir, output, run } = fixture(t);
+  const { dir, run } = fixture(t);
   writeFileSync(join(dir, "corrupt"), "");
   const result = run("--agent", "claude");
   assert.equal(result.status, 1);
   assert.match(result.stderr, /FAIL claude CLI installation or version check/u);
-  assert.equal(existsSync(output), false);
   assert.equal(existsSync(join(dir, "claude-one-on")), false);
+});
+
+test("the native installer bounds each response and removes an incomplete binary", (t) => {
+  const { dir } = fixture(t);
+  for (const mode of [
+    "large-version",
+    "large-manifest",
+    "invalid-size",
+    "long-body",
+    "short-body",
+  ]) {
+    writeFileSync(join(dir, "download-mode"), mode);
+    const root = join(dir, mode);
+    mkdirSync(root);
+    const install = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        'import {install} from "./scripts/canary/install.mjs"; await install("claude",process.argv[1]);',
+        root,
+      ],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: { PATH: `${dir}:${process.env.PATH}` },
+      },
+    );
+    assert.equal(install.status, 1, mode);
+    assert.equal(existsSync(join(root, "claude", "claude")), false, mode);
+  }
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
+/** Offline CLI installer fixture for the PRD §12 canary. */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: This executable fixture asserts its process boundary.
 import assert from "node:assert/strict";
-/** Offline CLI installer fixture for the PRD §12 canary. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
