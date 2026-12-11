@@ -31,11 +31,17 @@ export function isTurnEndPayload(payload: Readonly<Record<string, unknown>>): bo
 }
 
 /** A native turn boundary detached from the mutable public transcript event (§7A.4). */
-export type CodexRolloutBoundary = {
-  readonly type: BoundaryType;
-  readonly phase: (typeof rolloutBoundaryPhase)[BoundaryType];
-  readonly turnId: string;
-};
+export type CodexRolloutBoundary<T extends BoundaryType = BoundaryType> = {
+  [K in T]: {
+    readonly type: K;
+    readonly phase: (typeof rolloutBoundaryPhase)[K];
+    readonly turnId: string;
+  };
+}[T];
+
+function boundaryFor<T extends BoundaryType>(type: T, turnId: string): CodexRolloutBoundary<T> {
+  return { type, phase: rolloutBoundaryPhase[type], turnId };
+}
 
 export function codexRolloutBoundary(item: unknown): CodexRolloutBoundary | undefined {
   if (!isRecord(item) || item["type"] !== "event_msg") return undefined;
@@ -44,5 +50,5 @@ export function codexRolloutBoundary(item: unknown): CodexRolloutBoundary | unde
   const type = payload["type"];
   if (!isBoundaryType(type)) return undefined;
   const turnId = rootTurnId(payload);
-  return turnId === undefined ? undefined : { type, phase: rolloutBoundaryPhase[type], turnId };
+  return turnId === undefined ? undefined : boundaryFor(type, turnId);
 }

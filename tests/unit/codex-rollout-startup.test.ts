@@ -2,6 +2,7 @@
 import { appendFileSync, chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { applyBoundary } from "../../src/codex/transcript/fresh-turn.ts";
 import { seedCodexResumeCursor } from "../../src/codex/transcript/resume-cursor.ts";
 import { CodexTranscriptWatcher } from "../../src/codex/transcript/watcher.ts";
 import { tempDirForUnit } from "./helpers.ts";
@@ -41,6 +42,16 @@ test.each([
   expect(observe()).toEqual(expected);
   watcher.finish();
   expect(deliver).not.toHaveBeenCalled();
+});
+
+test("C-CODEX-30 a duplicate root start retains the observed turn until a distinct start", () => {
+  const open = { state: "open", turnId: "one" } as const;
+  const start = { phase: "start", type: "task_started", turnId: "one" } as const;
+  expect(applyBoundary(open, start)).toBe(open);
+  expect(applyBoundary(open, { ...start, turnId: "two" })).toEqual({
+    state: "open",
+    turnId: "two",
+  });
 });
 
 test("C-CODEX-30 holds an open turn across an incomplete matching end until it commits", () => {

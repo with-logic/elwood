@@ -6,22 +6,35 @@ import { matchesCodexPrefixHeader } from "./rollout-header.ts";
 import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
 
 export type CodexStartupTurn =
-  | { readonly state: "clear" | "hold" }
-  | { readonly state: "open" | "ended"; readonly turnId: string };
+  | { readonly state: "clear" }
+  | { readonly state: "hold" }
+  | { readonly state: "open"; readonly turnId: string }
+  | { readonly state: "ended"; readonly turnId: string };
 
+/** `kind` describes the prefix read and any remaining tail. `turn` describes its private
+ * readiness evidence. A settled read with no complete header still holds startup. */
 export type CodexStartupPrefix =
   | { readonly kind: "settled"; readonly turn: CodexStartupTurn }
-  | { readonly kind: "pending"; readonly turn: CodexStartupTurn; readonly tail: CodexStartupTail }
+  | {
+      readonly kind: "pending";
+      readonly turn: Extract<CodexStartupTurn, { state: "hold" | "open" }>;
+      readonly tail: CodexStartupTail;
+    }
   | {
       readonly kind: "dropped";
       readonly turn: { readonly state: "hold" };
       readonly drop: "unparseable" | "unread_backlog";
     };
 
-function applyBoundary(turn: CodexStartupTurn, boundary: CodexRolloutBoundary): CodexStartupTurn {
+export function applyBoundary(
+  turn: CodexStartupTurn,
+  boundary: CodexRolloutBoundary,
+): CodexStartupTurn {
   switch (boundary.phase) {
     case "start":
-      return { state: "open", turnId: boundary.turnId };
+      return turn.state === "open" && turn.turnId === boundary.turnId
+        ? turn
+        : { state: "open", turnId: boundary.turnId };
     case "end":
       return turn.state === "open" && turn.turnId === boundary.turnId
         ? { state: "ended", turnId: boundary.turnId }
