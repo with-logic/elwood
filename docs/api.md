@@ -221,7 +221,12 @@ readiness-waiting messages but never interleaves with an in-flight paste/Enter
 sequence. Before the session's first readiness, the write waits for a
 configured composer or readiness hook, so before the backstop it never lands on a
 startup screen Elwood does not recognize. `listModels`, `setModel` and Claude's
-`login` wait the same way. If no configured composer appears, a backstop warns 60
+`login` wait the same way.
+
+At startup and resume, a native bracketed-paste enable, or Claude's startup
+or resume `SessionStart`, can release queued input on a verified composer after
+500 ms of quiet CLI output. The normal startup dialog and effort checks apply.
+If no configured composer appears, a backstop warns 60
 seconds after the first frame; `readinessBackstopMs` on a start or resume moves it, to
 a whole number of milliseconds from 10,000 to 3,600,000.
 

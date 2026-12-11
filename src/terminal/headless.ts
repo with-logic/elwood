@@ -3,7 +3,7 @@ import xtermHeadless from "@xterm/headless";
 import type { TerminalSize } from "../core/types.ts";
 import type { PtyProcess } from "../pty/types.ts";
 import { observedInputWriter } from "./forwarded-input.ts";
-import { trackLaunchHandoff } from "./launch/handoff.ts";
+import { subscribeLaunchOutput } from "./launch/input-loop.ts";
 import { PtyOutput } from "./pty-output.ts";
 import { type PtyRenderObserver, RenderCursor } from "./render-cursor.ts";
 import { reportRenderFailed } from "./render-failure.ts";
@@ -66,17 +66,12 @@ class HeadlessTerminal implements ElwoodTerminal {
       return terminal.#enqueueOutput(data, paintedResizeGeneration, notify);
     }, pty.flowControl);
     terminal.#ptyOutput = output;
-    const handoff = trackLaunchHandoff(terminal.xterm, pty); // Never drawn: C-PTY-10
     terminal.#cursor.ptyRenderObserver = () => {
       const drawing = terminal.#cursor.ptyPending || terminal.xterm.modes.synchronizedOutputMode;
       if (!drawing || terminal.renderFailed) onRendered(undefined, terminal, false, false);
     };
     terminal.disposers.push(
-      pty.onData((received) => {
-        const data = handoff.strip(received);
-        if (data.length > 0) terminal.#cursor.receivedPty();
-        output.push(data, terminal.#cursor.repaint.generation);
-      }),
+      subscribeLaunchOutput(terminal.xterm, pty, terminal.#cursor, output, terminal.renders),
       pty.onExit(() => output.releaseFlowControl()),
     );
     return terminal;

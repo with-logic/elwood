@@ -23,20 +23,16 @@ import type { BackstopReleaseEvidence } from "../readiness/backstop-release.ts";
 import { configuredUnlessHidden } from "../readiness/configured-composer-seam.ts";
 import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
 import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
+import { createInputLoopWatch } from "../readiness/input-loop.ts";
 import { signInScreenUnlessHidden } from "../readiness/sign-in-screen-seam.ts";
 import { createReadinessGate } from "./readiness.ts";
 
-/**
- * What the adapter gives the gate: the screen evidence that decides readiness and the
- * backstop's release, including its denylist and late gate, and where the gate reports
- * (C-ATTN-11, C-API-76). `ownStartupHold` also keeps the
- * backstop's `unrecognized_startup` activity off its screen, though the `initial_ready_backstop`
- * warning still fires there.
- */
 type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
   /** The host's `readinessBackstopMs`; 60 seconds when absent (C-API-75). */
   readonly backstopMs?: number | undefined;
+  /** A native dialog can carry rows that also look like the CLI's configured footer. */
+  readonly inputLoopHold?: (frame: string, cols?: number) => boolean;
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
@@ -51,17 +47,9 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   };
 };
 
-/**
- * Retain the last settled startup screen until readiness, cancellation, or the backstop. The
- * backstop emits a content-free warning and, when no recognized dialog, startup automation or
- * wait of the adapter's own (`ownStartupHold`) holds readiness, the screen as
- * `unrecognized_startup` activity; from then on held input goes to the first screen without a
- * hold, never a startup-denylist screen (C-API-76). An unrecognized startup screen is reported
- * the same way while a frame is observed. The deadline re-reads the terminal, which a resize can
- * have reflowed, as does `rereadFrame`, for evidence that changes with time. Once the start has
- * shown a sign-in screen, every report carries `redactedSignInScreenText` instead; otherwise the
- * launch's credential values are masked in it (C-ATTN-06).
- */
+/** Create the shared startup and resume gate. A quiet input-loop signal can mark the
+ * current configured composer ready. Dialog and automation holds, missing-composer
+ * diagnostics and the readiness backstop are applied to the same settled frame. */
 export function createStartupReadinessGate(
   onReady: () => void,
   resumed: boolean,
@@ -69,6 +57,7 @@ export function createStartupReadinessGate(
     session: { agent, elwoodSessionId },
     backstopMs = defaultReadinessBackstopMs,
     configured,
+    inputLoopHold,
     nativeStartupScreen,
     signInScreen,
     warnings,
@@ -78,6 +67,7 @@ export function createStartupReadinessGate(
 ): ReadinessGate & {
   observeStartupFrame(terminal: ElwoodTerminal): TerminalSnapshot;
   rereadFrame(): void;
+  sessionStarted(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
   // Latched in `settle`, which every reported text passes first: a later frame, such as a resize
@@ -92,9 +82,7 @@ export function createStartupReadinessGate(
   let screen = "";
   let screenCols: number | undefined;
   let capture = true;
-  // Frames are watched until readiness or cancellation.
   let watching = true;
-  // The live terminal and its last settled text, kept to reject a stale frame at the deadline.
   let terminal: ElwoodTerminal | undefined;
   let completedText: string | undefined;
   let previousCodexWidth: number | undefined;
@@ -105,7 +93,6 @@ export function createStartupReadinessGate(
     terminal !== undefined &&
     completedText !== undefined &&
     settledLiveSnapshot(terminal)?.text === completedText;
-  /** Settle on the terminal's current frame, or on no completed frame while it repaints. */
   const settle = (from: ElwoodTerminal): TerminalSnapshot | undefined => {
     terminal = from;
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
@@ -118,9 +105,7 @@ export function createStartupReadinessGate(
     }
     return settled;
   };
-  // At the deadline a resize can have reflowed the screen without the CLI repainting it. Its
-  // rows keep the width the CLI drew them at (C-CODEX-26). `settle` reassigns `terminal`, so
-  // the observed terminal is read once.
+  // Reflow can leave the CLI's rows drawn at the width before resize (C-CODEX-26).
   const deadlineFrame = (): SettledFrame | undefined => {
     const observed = terminal;
     const settled = observed && settle(observed);
@@ -133,7 +118,9 @@ export function createStartupReadinessGate(
   const stopWatching = () => {
     stopCapture();
     watching = false;
+    loop.stop();
   };
+  const configuredComposer = configuredUnlessHidden(configured);
   const gate = createReadinessGate(
     () => {
       onReady();
@@ -142,7 +129,7 @@ export function createStartupReadinessGate(
     resumed,
     {
       backstopMs,
-      configured: configuredUnlessHidden(configured),
+      configured: configuredComposer,
       // Codex may have drawn a footer that only reached the host after the resize.
       // Its previous width is evidence for this diagnostic only.
       nativeStartupScreen: (frame, cols) =>
@@ -177,7 +164,9 @@ export function createStartupReadinessGate(
     },
   );
   let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
+  // Re-read the settled live frame when a quiet interval or deadline expires.
   const rereadFrame = () => rejudgeListener?.(deadlineFrame());
+  const loop = createInputLoopWatch(rereadFrame);
   gate.setFrameRejudgeListener(rereadFrame);
   return {
     ...gate,
@@ -185,6 +174,13 @@ export function createStartupReadinessGate(
       rejudgeListener = listener;
     },
     rereadFrame,
+    sessionStarted: loop.sessionStarted,
+    observeReadinessFrame(facts, automation, frame, cols) {
+      gate.observeReadinessFrame(facts, automation, frame, cols);
+      if (!facts.composer_visible || facts.working_visible || gate.holdsReadiness()) return;
+      if (loop.accepts(frame) && !inputLoopHold?.(frame, cols) && configuredComposer(frame, cols))
+        gate.ready.mark();
+    },
     ready: {
       ...gate.ready,
       cancel() {
@@ -194,6 +190,7 @@ export function createStartupReadinessGate(
     },
     observeStartupFrame(rendered) {
       // A synchronized repaint can span PTY writes. Keep the previous settled text.
+      loop.observe(rendered);
       return settle(rendered) ?? cachedLiveSnapshot(rendered);
     },
   };

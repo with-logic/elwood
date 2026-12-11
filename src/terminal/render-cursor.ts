@@ -97,7 +97,7 @@ export class RenderCursor {
         // treats its own output as its display, since it has no CLI attached.
         const painted = this.ptyOutput()?.hasPrintableOutput ?? this.arrivals > 0;
         if (painted) {
-          this.nativeEvidence.invalidate();
+          this.nativeEvidence.invalidate("resize");
           this.repaint.restart();
         }
       }),
@@ -136,13 +136,12 @@ export class RenderCursor {
     this.renderedRevision = revision;
     this.renderedArrivals = arrival;
     if (drawnCols !== undefined) {
+      this.nativeEvidence.paintedAtCurrentSize();
       this.renderedPtyArrival = arrival;
       this.drawnCols = drawnCols;
     }
     this.cachedFrame = undefined;
-    this.notify();
-  }
-  private notify(): void {
+
     for (const listener of this.listeners) listener();
   }
   /** The width of the last native paint that was current when its render completed. */

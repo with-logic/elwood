@@ -50,6 +50,26 @@ async function resumed(options: { readonly readinessBackstopMs?: number } = {}) 
   return { session, activities };
 }
 
+test("C-API-28 a resumed Codex input loop waits for a recognized composer footer", async () => {
+  const { session } = await resumed();
+  const queued = session.sendMessage("queued on resume");
+  void queued.catch(() => {});
+  // A completed turn's captured composer, with a hint the footer grammar doesn't recognize.
+  const screen = capturedFrame("codex-0.174.0/composer/after-turn-70")
+    .trimEnd()
+    .replace("? for shortcuts", "new shortcut hint");
+  await paint(session, codexTty(screen));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ptys[1]!.writes).toEqual([]);
+  await paint(session, `\u001b[?2004h${codexTty(screen)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ptys[1]!.writes).toEqual([]);
+  await paint(session, codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ptys[1]!.writes).toEqual(["\u001b[200~queued on resume\u001b[201~", "\r"]);
+  await queued;
+});
+
 test("C-ATTN-11 a resumed Codex session blocks on an unrecognized screen until a verified composer", async () => {
   const { session, activities } = await resumed();
   const sent = session.sendMessage("held behind the screen");

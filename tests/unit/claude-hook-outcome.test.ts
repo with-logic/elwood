@@ -36,6 +36,7 @@ test.each([
     options: { cwd: "/tmp" },
     emitter,
     ready: initialReady(() => {}),
+    sessionStarted: () => {},
     transcriptWatcher: {
       scan: () => {},
       observeUserPromptHook: ({ hasText }) => hasText,

@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Claude and Codex can release the first queued message as soon as their input loop is active and startup output settles. Trust, sign-in, update and Codex effort waits still hold input.
+
 - Hosts can list and answer Claude Code’s compact single-choice picker, including its alternative-text editor (PRD §5.10, C-QUESTION-03).
 
 - On Claude Code 2.1.341, `setModel` can switch models after a completed turn. Elwood now recognizes the shorter cache warning and waits for the composer to return (PRD §5.3, C-API-24).

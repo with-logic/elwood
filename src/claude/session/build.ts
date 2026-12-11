@@ -88,6 +88,7 @@ export async function buildClaudeSession(
       emitter,
       transcriptWatcher: wired.watcher,
       ready: readiness.ready,
+      sessionStarted: readiness.sessionStarted,
       getSession: () => session,
       getTurnWatcher: () => observers.turn,
       observeHookTranscript: (event) => observeTranscript(wired.watcher, event),
