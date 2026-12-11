@@ -55,7 +55,9 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       { once: true },
     );
     this.configureQuestions((registry) => {
-      this.questionStatus = new ClaudeQuestionStatus(this, registry);
+      this.questionStatus = new ClaudeQuestionStatus(this, registry, readFacts, () =>
+        this.reportQuestionObserverFailure(),
+      );
       this.questionAdapter = new ClaudeQuestionAdapter(
         registry,
         {
