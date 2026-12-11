@@ -44,12 +44,18 @@ export function activeRegion(text: string): string {
   return lines.slice(-6).join("\n");
 }
 
-/** Four modal anchors and at most six acknowledgement words, each on its own row. */
+/** The acknowledgement occupies at most one row per word. */
+const maxAcknowledgementRows = 6;
+const loginModal = new RegExp(
+  String.raw`(?:^|\n)❯ /login\n+[─━]{3,}\n+Login\n+Logged in as([^\n]*)(?:\n+([^\n]+(?:\n[^\n]+){0,${maxAcknowledgementRows - 1}}))?$`,
+);
+
+/** Keep the four anchor rows and the full acknowledgement. */
 function loginModalTail(text: string): string {
   const rows: string[] = [];
   let end = text.trimEnd().length;
   let nonblank = 0;
-  while (end > 0 && nonblank < 10) {
+  while (end > 0 && nonblank < 4 + maxAcknowledgementRows) {
     const start = text.lastIndexOf("\n", end - 1) + 1;
     const row = text.slice(start, end).trim();
     rows.push(row);
@@ -67,10 +73,7 @@ export function classifyClaudeLoginSuccess(text: string): "absent" | "pending" |
   if (!text.includes("❯ /login")) return "absent";
   // Keep blank rows inside the acknowledgement: a gap breaks a wrapped label.
   const region = loginModalTail(text);
-  const modal =
-    /(?:^|\n)❯ \/login\n+[─━]{3,}\n+Login\n+Logged in as([^\n]*)(?:\n+([^\n]+(?:\n[^\n]+){0,5}))?$/.exec(
-      region,
-    );
+  const modal = loginModal.exec(region);
   if (!modal) return "absent";
   const footer = modal[2] ?? "";
   const label = normalizedScreenText(footer).replace(/(?:…|\.\.\.)$/, "");
