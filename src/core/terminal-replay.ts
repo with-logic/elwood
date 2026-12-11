@@ -6,6 +6,7 @@
  */
 
 import type { ElwoodActivityEvent } from "./activity/index.ts";
+import { onSessionActivity } from "./activity/session-observation.ts";
 
 type TerminalDataEvent = {
   readonly elwoodSessionId: string;
@@ -53,7 +54,7 @@ export class TerminalReplayBuffer {
   captureStartupAttention(source: {
     on(event: "activity", handler: (event: ElwoodActivityEvent) => void): () => void;
   }): void {
-    this.stopAttentionCapture = source.on("activity", (event) => {
+    this.stopAttentionCapture = onSessionActivity(source, (event) => {
       if (event.kind === "attention") this.startupAttention.push(event);
     });
   }

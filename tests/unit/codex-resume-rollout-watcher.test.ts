@@ -14,9 +14,13 @@ function preparedWatcher() {
   const path = join(dir, "saved.jsonl");
   writeFileSync(path, header);
   const seen: unknown[] = [];
-  const watcher = new CodexTranscriptWatcher("session", ({ item }) => seen.push(item));
+  const authority: boolean[] = [];
+  const watcher = new CodexTranscriptWatcher("session", ({ item }, _replay, verified) => {
+    seen.push(item);
+    authority.push(verified);
+  });
   watcher.seedResume(seedCodexResumeCursor(path, nativeSessionId));
-  return { watcher, seen, path, dir };
+  return { watcher, seen, authority, path, dir };
 }
 
 test("C-STATE-15 a hook naming the saved rollout preserves the pre-PTY EOF", () => {
@@ -50,4 +54,25 @@ test("C-STATE-15 ending a pending launch discards its baseline", () => {
   watcher.startSeededResume();
   watcher.scan();
   expect(seen).toEqual([]);
+});
+
+test("C-STATE-15 C-CODEX-23 a matching hook with the native session ID keeps the privately verified pre-launch offset", () => {
+  const { watcher, seen, authority, path } = preparedWatcher();
+  appendFileSync(path, '{"type":"after-launch"}\n');
+  watcher.observe(path, nativeSessionId);
+  watcher.startSeededResume();
+  watcher.finish();
+  expect(seen).toEqual([{ type: "after-launch" }]);
+  expect(authority).toEqual([true]);
+});
+
+test("C-STATE-15 C-CODEX-23 a conflicting native session preserves the pending resume file and public offset", () => {
+  const { watcher, seen, authority, path } = preparedWatcher();
+  appendFileSync(path, '{"type":"earlier-session"}\n');
+  watcher.observe(path, "successor");
+  watcher.startSeededResume();
+  appendFileSync(path, '{"type":"after-hook"}\n');
+  watcher.finish();
+  expect(seen).toEqual([{ type: "earlier-session" }, { type: "after-hook" }]);
+  expect(authority).toEqual([false, false]);
 });

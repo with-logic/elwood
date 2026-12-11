@@ -41,12 +41,14 @@ export function statIfPresent(path: string): Stats | undefined {
 
 export type RangeRead = { readonly text: string; readonly bytes: number };
 
-/** The injectable read seam, optionally reporting the descriptor that supplied the bytes. */
+/** A borrowed verifiedFd supplies the bytes synchronously. Otherwise the reader opens path
+ * and passes that descriptor's Stats to onFile before reading. */
 export type ByteReader = (
   path: string,
   start: number,
   length: number,
   onFile?: (status: Stats) => void,
+  verifiedFd?: number,
 ) => Buffer;
 
 /** Keep the opened descriptor scoped to the callback and always close it.
@@ -60,7 +62,8 @@ export function withTranscriptFile<T>(path: string, read: (fd: number, status: S
   }
 }
 
-const realReadBytes: ByteReader = (path, start, length, onFile) => {
+const realReadBytes: ByteReader = (path, start, length, onFile, verifiedFd) => {
+  if (verifiedFd !== undefined) return readTranscriptBytes(verifiedFd, start, length);
   return withTranscriptFile(path, (fd, status) => {
     if (!status.isFile()) {
       const code = status.isDirectory() ? "EISDIR" : "EINVAL";
@@ -82,7 +85,7 @@ export function readTranscriptBytes(fd: number, start: number, length: number): 
 // only AFTER a successful read) or count read amplification. Forward reads and
 // Claude current-turn replay both use this seam.
 let readBytesImpl: ByteReader = realReadBytes;
-export const readBytes: ByteReader = (p, s, l, onFile) => readBytesImpl(p, s, l, onFile);
+export const readBytes: ByteReader = (...args) => readBytesImpl(...args);
 
 // Reads `length` bytes at `start`, decoding only to the last COMPLETE UTF-8 code
 // point (a split multibyte char is left for the next read, not corrupted). `start`

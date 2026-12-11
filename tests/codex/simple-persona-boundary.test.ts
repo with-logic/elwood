@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { CodexSession } from "../../src/index.ts";
 import { codexIdle } from "../fixtures/owned-turn/composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -38,7 +38,7 @@ test.each(["go", "  go  "])("C-API-48 persona cannot settle caller %j", async (p
   installFakes();
   const cwd = tempDir();
   const transcript = join(cwd, "rollout.jsonl");
-  writeFileSync(transcript, "");
+  writeFileSync(transcript, rolloutHeader(), { mode: 0o600 });
   const facade = new CodexSession({ cwd, persona: "go" });
   let settled = false;
   const result = facade.send(prompt).then(

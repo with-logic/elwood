@@ -105,6 +105,21 @@ observation event. The event may summarize transcript item kind, label, and text
 and may include the raw item for immediate in-memory rendering. Elwood must not
 persist raw transcript items or derived prompt/tool content in Elwood state.
 
+When a hook names a rollout, Elwood accepts a bounded absolute path and reads
+only a regular file owned by the current user with the POSIX group and other
+write bits clear. This follows the mode-bit check described in §8. It opens the file without following a final symlink, checks the open
+descriptor, and verifies the same file identity for subsequent reads. If those
+checks fail, the watcher reports a content-free read error and stops reading
+that file. A path that has yet to be created follows the waiting rules in §5.7.
+
+Records from a safely opened file can supply public transcript observations.
+A record can drive session actions or update private session data only when it
+is fresh and the file's first complete `session_meta` identifies the current
+native session. This applies to clipboard cleanup, shutdown commit confirmation,
+turn rejection, quota warnings, question handling, and dashboard snapshots
+(§5.12). Public observers can still receive replayed records and records with
+missing or mismatched session metadata.
+
 Committed assistant commentary is normalized as `assistant_progress` under
 §5.4, separately from final `assistant_message` activity. The transcript summary
 uses `kind: "commentary"`, `label: "assistant"`, and readable `text` for the

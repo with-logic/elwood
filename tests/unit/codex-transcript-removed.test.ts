@@ -3,7 +3,7 @@
  * one not created yet waits silently (PRD §5.7, C-CODEX-23). Mirrors C-CLAUDE-24.
  */
 
-import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -54,12 +54,14 @@ test("C-CODEX-23 removal after a scan saw the file warns on each poll until a fi
   const { watcher, errors, labels } = watch(path);
   writeFileSync(path, record("first"));
   watcher.scan();
-  unlinkSync(path);
+  const parked = `${path}.parked`;
+  renameSync(path, parked);
   watcher.scan();
   watcher.scan();
   expect(errors).toEqual(["ENOENT", "ENOENT"]);
-  // Once a file is back, the warnings stop; a shorter one reads as a truncation, as before.
-  writeFileSync(path, record("a"));
+  // The registered file returns; its shorter contents now read as a truncation.
+  writeFileSync(parked, record("a"));
+  renameSync(parked, path);
   watcher.scan();
   expect({ errors, labels }).toEqual({ errors: ["ENOENT", "ENOENT"], labels: ["first", "a"] });
   watcher.finish();
@@ -78,13 +80,10 @@ test("C-CODEX-23 a file that existed at registration and was then removed warns"
 test("C-CODEX-23 registration and existence come from one stat", () => {
   const path = transcriptPath();
   writeFileSync(path, record("history"));
-  // The registration stat sees the file; it is gone before any later check.
-  vi.spyOn(cursorIo, "observedSize").mockImplementationOnce(() => {
-    const size = Buffer.byteLength(record("history"));
-    unlinkSync(path);
-    return size;
-  });
+  const separateStat = vi.spyOn(cursorIo, "observedSize");
   const { watcher, errors } = watch(path);
+  expect(separateStat).not.toHaveBeenCalled();
+  unlinkSync(path);
   watcher.scan();
   expect(errors).toEqual(["ENOENT"]);
   watcher.finish();
@@ -108,15 +107,17 @@ test("C-CODEX-23 a removal between a scan's reads warns and is never read as a t
   const content = names.map(record).join("");
   writeFileSync(path, content);
   let reads = 0;
-  cursorIo.setByteReaderForTests((file, start, length) => {
-    const bytes = readFileSync(file).subarray(start, start + length);
+  const parked = `${path}.parked`;
+  cursorIo.setByteReaderForTests((file, start, length, _onFile, verifiedFd) => {
+    if (verifiedFd === undefined) throw new Error("Expected a verified rollout descriptor");
+    const bytes = cursorIo.readTranscriptBytes(verifiedFd, start, length);
     reads += 1;
-    if (reads === 1) unlinkSync(file); // gone after the scan's first read
+    if (reads === 1) renameSync(file, parked); // gone after the scan's first read
     return bytes;
   });
   watcher.scan();
   expect(errors).toEqual(["ENOENT"]);
-  writeFileSync(path, content); // back before the next scan: resumes, no replay
+  renameSync(parked, path); // the same file returns: resume without replay
   watcher.scan();
   watcher.scan();
   expect({ errors, labels }).toEqual({ errors: ["ENOENT"], labels: names });

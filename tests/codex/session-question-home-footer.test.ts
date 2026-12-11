@@ -5,7 +5,7 @@ import { afterEach, expect, test } from "vitest";
 import { type ElwoodQuestionEvent, startCodex } from "../../src/index.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { captured, records } from "../unit/codex-questions/helpers.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -15,7 +15,7 @@ test.each([
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd, initialSize: { cols, rows: 45 } });
   try {
     await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });

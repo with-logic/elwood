@@ -5,14 +5,22 @@ import { BoundedTranscriptCursor } from "./cursor.ts";
 import { type RangeRead, readRange, readTranscriptBytes } from "./cursor-io.ts";
 
 const groupOrOtherWriteBits = 0o022n;
-type FileIdentity = Readonly<Pick<BigIntStats, "dev" | "ino">>;
+export type FileIdentity = Readonly<Pick<BigIntStats, "dev" | "ino">>;
 
 export class OwnedTranscriptCursor extends BoundedTranscriptCursor {
   private readonly identity: FileIdentity;
 
-  constructor(path: string, stat: BigIntStats, startAt = Number(stat.size)) {
+  private readonly matchesHeader: ((fd: number, size: number) => boolean) | undefined;
+
+  constructor(
+    path: string,
+    stat: BigIntStats,
+    startAt = Number(stat.size),
+    matchesHeader?: (fd: number, size: number) => boolean,
+  ) {
     super(path, { size: startAt });
     this.identity = { dev: stat.dev, ino: stat.ino };
+    this.matchesHeader = matchesHeader;
   }
 
   /** Only complete records begun after this call can confirm a setting change. */
@@ -62,7 +70,7 @@ export class OwnedTranscriptCursor extends BoundedTranscriptCursor {
 
   protected override readRange(start: number, length: number): RangeRead {
     return readRange(this.path, start, length, (_path, from, bytes) =>
-      this.withVerifiedFile((fd) => readTranscriptBytes(fd, from, bytes)),
+      this.withVerifiedFile((fd) => readTranscriptBytes(fd, from, bytes), from + bytes),
     );
   }
 
@@ -72,16 +80,14 @@ export class OwnedTranscriptCursor extends BoundedTranscriptCursor {
 
   private withVerifiedFile<T>(
     use: (fd: number, size: number) => Exclude<T, PromiseLike<unknown>>,
+    minimumSize = this.offset,
   ): T {
     return withOwnedTranscript<T>(this.path, (fd, stat) => {
       // The baseline authorizes appends to this file. A replacement or truncation must
       // not turn that authority into replay of older content.
-      if (
-        stat.dev !== this.identity.dev ||
-        stat.ino !== this.identity.ino ||
-        stat.size < this.offset
-      )
-        throw staleTranscript();
+      requireTranscriptIdentity(stat, this.identity);
+      if (stat.size < minimumSize) throw staleTranscript();
+      if (this.matchesHeader && !this.matchesHeader(fd, Number(stat.size))) throw staleTranscript();
       return use(fd, Number(stat.size));
     });
   }
@@ -95,17 +101,24 @@ export function withOwnedTranscript<T>(
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd, { bigint: true });
-    const regularFile = stat.isFile();
-    const ownedByCurrentUser = Number(stat.uid) === process.getuid?.();
-    const writableByOthers = (stat.mode & groupOrOtherWriteBits) !== 0n;
-    if (!(regularFile && ownedByCurrentUser) || writableByOthers) throw staleTranscript();
+    requireOwnedTranscript(stat);
     return use(fd, stat);
   } finally {
     closeSync(fd);
   }
 }
 
-function staleTranscript(): Error {
+export function requireOwnedTranscript(stat: BigIntStats): void {
+  const ownedByCurrentUser = Number(stat.uid) === process.getuid?.();
+  const writableByOthers = (stat.mode & groupOrOtherWriteBits) !== 0n;
+  if (!(stat.isFile() && ownedByCurrentUser) || writableByOthers) throw staleTranscript();
+}
+
+export function requireTranscriptIdentity(stat: BigIntStats, identity: FileIdentity): void {
+  if (stat.dev !== identity.dev || stat.ino !== identity.ino) throw staleTranscript();
+}
+
+export function staleTranscript(): Error {
   return Object.assign(new Error("The verified native transcript is no longer available."), {
     code: "ESTALE",
   });

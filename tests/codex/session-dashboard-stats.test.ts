@@ -3,7 +3,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { CodexSession, startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -11,7 +11,7 @@ test("C-STATS-01/04 raw listeners cannot change normalized usage or snapshots", 
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "rollout.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const facade = new CodexSession({ cwd });
   const session = await facade.start();
   const order: string[] = [];
@@ -95,7 +95,7 @@ test("C-STATS-04 Codex quota clamps future timestamps, replaces ties, and expire
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "rollout.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd });
   const received = Date.UTC(2026, 10, 20);
   const reset = received + 60_000;
@@ -148,4 +148,41 @@ test("C-STATS-04 Codex quota clamps future timestamps, replaces ties, and expire
     clock.mockRestore();
     await session.stop();
   }
+});
+
+test("C-CODEX-23 foreign-session counters stay public without changing snapshots or warning", async () => {
+  installFakes();
+  const cwd = tempDir();
+  const path = join(cwd, "rollout.jsonl");
+  writeFileSync(path, rolloutHeader("another-session"), { mode: 0o600 });
+  const session = await startCodex({ cwd });
+  const counts: number[] = [];
+  const warnings: string[] = [];
+  session.on("warning", (event) => warnings.push(event.code));
+  session.on("activity", ({ tokenUsage }) => {
+    if (tokenUsage?.scope === "thread") counts.push(tokenUsage.total.totalTokens);
+  });
+  try {
+    await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
+    const record = {
+      type: "event_msg",
+      payload: {
+        type: "token_count",
+        info: { total_token_usage: { input_tokens: 7, output_tokens: 2, total_tokens: 9 } },
+        rate_limits: {
+          limit_id: "codex",
+          rate_limit_reached_type: "rate_limit_reached",
+          primary: { used_percent: 100, window_minutes: 300 },
+        },
+      },
+    };
+    appendFileSync(path, `${JSON.stringify(record)}\n`);
+  } finally {
+    await session.stop();
+  }
+  expect(counts).toEqual([9]);
+  expect(warnings).not.toContain("usage_limit_reached");
+  const stats = await session.getStats();
+  expect(stats.latestTokenUsage).toBeUndefined();
+  expect(stats.quota).toEqual({ state: "unavailable" });
 });

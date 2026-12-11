@@ -17,6 +17,11 @@ export class CodexTranscriptFsGuard {
     this.readErrors = readErrors;
   }
 
+  /** Avoid reflecting an invalid or oversized hook value into a warning. */
+  rejectInvalidPath(): void {
+    this.readErrors.record("", { code: "EINVAL" });
+  }
+
   // Contains a sync read failure (never crashes the timer/hook dispatch) and records
   // a bounded diagnostic so a persistent fault stays visible (§5.4).
   read<T>(path: string, read: () => T): T | undefined {

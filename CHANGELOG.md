@@ -24,6 +24,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Claude and Codex recognize composer, status and dialog labels across changes in capitalization and spacing. Claude’s post-turn model switch also accepts a reworded ending to its cache warning while leaving hook confirmations to the caller (PRD §5.3).
 
+- Codex now checks the rollout file a hook names before reading it. Clipboard cleanup, turn rejection, and shutdown commit confirmation require a fresh record from the current native session (PRD §7A.4, C-CODEX-23).
+
 - Hosts can list and answer Claude Code’s compact single-choice picker, including its alternative-text editor (PRD §5.10, C-QUESTION-03).
 
 - Claude releases an abandoned question after 30 seconds at its verified idle composer and emits `question_end_unconfirmed` (PRD §5.10, C-QUESTION-03).

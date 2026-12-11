@@ -9,6 +9,7 @@
  */
 
 import * as activity from "../../core/activity/index.ts";
+import * as observation from "../../core/activity/session-observation.ts";
 import {
   createTranscriptWarningRouter,
   type TranscriptWarningSink,
@@ -23,9 +24,10 @@ import {
   codexPollStoppedWarning,
   codexReadErrorWarning,
 } from "../transcript/index.ts";
-import { codexTurnFailureActivity } from "../transcript/rejection.ts";
+import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
+import type { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
   codexResumeModelReadFailedWarning,
@@ -59,10 +61,8 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
+  getSession?: () => { readonly turnCommit: CodexTurnCommit } | undefined,
 ): WiredCodexTranscriptWatcher {
-  // The shared router buffers diagnostics observed BEFORE the sink exists (the watcher
-  // is built first) and delivers each exactly once with clear-before-delivery + throw
-  // containment (see core/transcript/warning-router).
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
   function duringDelivery(work: () => void): void {
@@ -103,18 +103,36 @@ export function createCodexTranscriptWatcher(
       emitter.emit(channel, event);
     } catch {
       reportListenerError(channel);
+    } finally {
+      observation.sessionActivityInputs.delete(event);
     }
   }
   const clipboardCopies = new CodexClipboardCopies();
+  function observeLive(item: unknown): void {
+    clipboardCopies.observe(item);
+    const session = getSession?.();
+    if (!session) return;
+    session.turnCommit.observe(item);
+    try {
+      confirmCodexRejection(session, item);
+    } catch {
+      reportListenerError("codex:transcript");
+    }
+  }
   const usageLimits = new CodexUsageLimitObserver();
   const watcher = new CodexTranscriptWatcher(
     elwoodSessionId,
-    (event, isReplay) =>
+    (event, isReplay, matchesNativeSession) =>
       duringDelivery(() => {
-        clipboardCopies.observe(event.item);
+        const authorizesSessionActions = matchesNativeSession && !isReplay;
+        if (authorizesSessionActions) observeLive(event.item);
         const projected = activity.activityFromCodexTranscript(event);
         const failure = codexTurnFailureActivity(event);
-        const rejectedQuota = isReplay ? undefined : usageLimits.observe(event.item);
+        observation.setSessionActivityInput(projected, authorizesSessionActions);
+        if (failure) observation.setSessionActivityInput(failure, authorizesSessionActions);
+        const rejectedQuota = authorizesSessionActions
+          ? usageLimits.observe(event.item)
+          : undefined;
         const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
         deliver("codex:transcript", event);
         deliver("activity", projected);

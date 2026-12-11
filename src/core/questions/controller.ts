@@ -1,7 +1,9 @@
 /** Bind public question discovery, guarded answers and shutdown (PRD §5.10). */
+
 import { subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../activity/index.ts";
+import { onSessionActivity } from "../activity/session-observation.ts";
 import type { Unsubscribe } from "../types.ts";
 import type { QuestionAdapter } from "./adapter.ts";
 import { readQuestionFrame } from "./input.ts";
@@ -43,7 +45,7 @@ export class SessionQuestions {
         }
       }
     };
-    const offActivity = events.on("activity", (event) => {
+    const offActivity = onSessionActivity(events, (event) => {
       // Feeding our own notifications or failure diagnostic back into discovery can recurse.
       if (
         closing.aborted ||

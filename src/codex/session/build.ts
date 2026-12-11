@@ -35,27 +35,27 @@ import { createCodexReadinessGate } from "./readiness.ts";
 import { writeCodexRuntimeFiles } from "./runtime.ts";
 import { createCodexStartupWarningGate } from "./startup-warnings.ts";
 import { bindCodexQuotaStats } from "./stats.ts";
-import * as transcript from "./transcript.ts";
+import { createCodexTranscriptWatcher as wireTranscript } from "./transcript.ts";
 import type { CodexEventMap } from "./types.ts";
 import { emitUpdateAttention } from "./update-attention.ts";
 export async function buildCodexSession(input: BuildCodexSessionInput): Promise<CodexSessionImpl> {
   const { record, stateDir, runtime, options, resumed, preflightWarnings } = input;
   const { elwoodSessionId } = record;
   secureMkdir(runtime.sessionDir);
-  const publish = runtime.stateOwnership.publishFile;
-  writeSessionRecord(record, runtime.sessionDir, publish);
-  const files = { readFile: runtime.stateOwnership.readFile, writeFile: publish };
-  const loopDefinitions = resumed ? loadLoops(stateDir, record.elwoodSessionId, files) : [];
+  const { readFile, publishFile: writeFile } = runtime.stateOwnership;
+  writeSessionRecord(record, runtime.sessionDir, writeFile);
+  const loops = resumed ? loadLoops(stateDir, elwoodSessionId, { readFile, writeFile }) : [];
   writeCodexRuntimeFiles(runtime);
   const emitter = new TypedEmitter<CodexEventMap>();
   registerInitialHooks(emitter, options.hooks);
   let session: CodexSessionImpl | undefined;
+  const getSession = () => session;
   const warnGate = createCodexStartupWarningGate(
-    () => session,
+    getSession,
     () => promptResponder.closingSignal.aborted,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const wired = transcript.createCodexTranscriptWatcher(elwoodSessionId, emitter, () => warnGate);
+  const wired = wireTranscript(elwoodSessionId, emitter, () => warnGate, getSession);
   const { watcher: transcriptWatcher, flushPendingWarnings, finishSafely } = wired;
   const bashPermissionCalls = new BashPermissionCalls("codex");
   const bridge = currentCodexHookBridgeFactory()(
@@ -63,7 +63,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     runtime.bridgeToken,
     record.elwoodSessionId,
     async (hook) => dispatchHook(hook, emitter, options, record, session, bashPermissionCalls),
-    buildCodexHookErrorHandler(record, emitter, () => session),
+    buildCodexHookErrorHandler(record, emitter, getSession),
   );
   await startHookBridge(bridge, runtime.socketPath);
   const launched = await spawnCodexPty(record, runtime, options, () =>
@@ -106,7 +106,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   );
   const frameObserver = createSessionFrameObserver(
     { ...observers, warnings: warnGate },
-    () => session,
+    getSession,
     () => promptResponder,
     readiness,
     clearance,
@@ -153,7 +153,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     emitter,
     terminalReplay,
     transcriptWatcher,
-    loopDefinitions,
+    loops,
     modelConfig,
     dialogs,
   );

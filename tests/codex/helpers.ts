@@ -97,6 +97,13 @@ export async function startAutotrustCodex(cwd: string, cols = 100) {
   return { cwd, session, pty: ptys.at(-1)! };
 }
 
+const defaultNativeSessionId = "codex-1";
+
+/** The committed session_meta record at the start of Codex's rollout (PRD §7A.4, C-CODEX-23). */
+export function rolloutHeader(nativeSessionId = defaultNativeSessionId): string {
+  return `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n`;
+}
+
 /**
  * Drives a fake Codex session to initial readiness the way the real CLI does:
  * via its `SessionStart` hook (C-API-28). The rendered composer marker is a
@@ -112,7 +119,7 @@ export function becomeReady(
 ) {
   return ptys[0]!.dispatchHook(elwoodSessionId, {
     hook_event_name: "SessionStart",
-    session_id: "codex-1",
+    session_id: defaultNativeSessionId,
     cwd,
     model: "gpt-5.3-codex",
     source: "startup",

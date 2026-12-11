@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { createFacadeFixture, nativeHooks } from "../fixtures/owned-turn/session.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { snapshot } from "../unit/codex-questions/snapshot-fixtures.ts";
-import { becomeReady, ptys, resetFakes } from "./helpers.ts";
+import { becomeReady, ptys, resetFakes, rolloutHeader } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -14,7 +14,7 @@ afterEach(() => {
 test("C-API-48 C-QUESTION-02 a committed final and matching Stop drain after native Plan idle", async () => {
   const { cwd, facade } = createFacadeFixture("codex", { initialSize: { cols: 140, rows: 45 } });
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const plan = snapshot("plan-completed.json");
   let result: Promise<unknown> | undefined;
   let settled = false;

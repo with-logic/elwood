@@ -6,6 +6,7 @@
  */
 
 import { claudeAutoModeOfferRuleId } from "../../claude/auto-mode/offer.ts";
+import { onSessionActivity } from "../../core/activity/session-observation.ts";
 import {
   blockingTrustSpecs,
   type TrustPromptSpec,
@@ -37,7 +38,7 @@ export function subscribeRunEvents(
   let promptSawRunning = false;
   let promptReachedReadyAfterRunning = false;
   const common = [
-    session.on("activity", (event) => {
+    onSessionActivity(session, (event) => {
       if (event.kind === "attention" && event.label === "codex-update-prompt") {
         if (updateAttention === undefined) lifecycle.block(event.label);
         else updateAttention.attention(event.promptGeneration);

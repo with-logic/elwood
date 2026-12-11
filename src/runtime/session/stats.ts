@@ -1,5 +1,7 @@
 /** Project in-memory session observations for the dashboard API (PRD §5.12, C-STATS-04). */
+
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
+import { onSessionActivity } from "../../core/activity/session-observation.ts";
 import { optional } from "../../core/optional.ts";
 import type { QuotaSnapshot, SessionStats } from "../../core/stats/snapshot-types.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
@@ -36,7 +38,7 @@ export abstract class SessionStatsReader extends SessionLifecycle {
     loops: readonly PersistedLoopDefinition[],
   ) {
     super(agent, record, stateDir, runtime, pty, input, events, replay, loops);
-    events.on("activity", (event) => this.observeStats(event));
+    onSessionActivity(events, (event) => this.observeStats(event));
     events.on("terminal:exit", () => this.subagents.clear());
   }
 

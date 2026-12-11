@@ -8,7 +8,7 @@ import { CodexSession } from "../../src/index.ts";
 import { effectiveRequest } from "../cli/main-fakes.ts";
 import { codexIdle } from "../fixtures/owned-turn/composer.ts";
 import { nativeHooks } from "../fixtures/owned-turn/session.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -23,7 +23,7 @@ test.each([
   installFakes();
   const cwd = tempDir();
   const transcript = join(cwd, "rollout.jsonl");
-  writeFileSync(transcript, "");
+  writeFileSync(transcript, rolloutHeader(), { mode: 0o600 });
   const owner = new CodexSession({ cwd });
   let result: Promise<unknown> | undefined;
   let settled = false;

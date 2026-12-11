@@ -8,14 +8,14 @@ import {
   type ElwoodWarningEvent,
   startCodex,
 } from "../../src/index.ts";
-import { becomeReady, installFakes, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 test("C-QUESTION-05 budget disablement emits one content-free warning and activity", async () => {
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd });
   try {
     await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });

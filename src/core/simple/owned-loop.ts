@@ -1,4 +1,5 @@
 /** Bind one selected Codex loop to native acceptance and confirmed completion (PRD §5.9). */
+import { onSessionActivity } from "../activity/session-observation.ts";
 import { createBoundaryObserver } from "./boundary-observer.ts";
 import { boundaryText } from "./boundary-signal.ts";
 import type { BoundarySession } from "./observe-boundary.ts";
@@ -24,7 +25,7 @@ export function observeOwnedLoop(
     session.on("hook", (event) => {
       accepted = identity.observe(event);
     }),
-    session.on("activity", (event) => {
+    onSessionActivity(session, (event) => {
       if (identity.acceptsContent(event.turnId)) observer.observeActivity(event);
     }),
     session.on("status", ({ status }) => {

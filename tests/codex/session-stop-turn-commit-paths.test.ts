@@ -2,13 +2,23 @@
  * Every path to a graceful shutdown during a Codex `Stop` hook meets the wait for the
  * turn's record, and the paths that must not wait do not (PRD §5.7, C-LIFE-13).
  */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import type { CodexSessionApi } from "../../src/index.ts";
+import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import {
   quietProcessTree,
   setProcessTreeOpsForTests,
 } from "../../src/runtime/shutdown/reap-tree.ts";
-import { installFakes, ptys, reapedGroups, resetFakes, tempDir } from "./helpers.ts";
+import {
+  becomeReady,
+  installFakes,
+  ptys,
+  reapedGroups,
+  resetFakes,
+  rolloutHeader,
+  tempDir,
+} from "./helpers.ts";
 import {
   appendRecord,
   endStarted,
@@ -121,4 +131,70 @@ test.each([
   );
   await shutdown;
   expect(ptys[0]!.killSignals).toEqual([verb === "kill" ? "SIGKILL" : "SIGTERM"]);
+});
+
+test.each([
+  false,
+  true,
+])("C-LIFE-13 a child Stop preserves the root commit wait (blocked %s)", async (blocked) => {
+  installFakes();
+  const cwd = tempDir();
+  const { session, path } = await runningTurn(cwd, {
+    Stop: (event) =>
+      event.session_id === "child" && blocked
+        ? { decision: "block", reason: "continue" }
+        : undefined,
+  });
+  await stopHook(session, cwd, path);
+  await stopHook(session, cwd, path, {
+    session_id: "child",
+    turn_id: blocked ? "turn-1" : "child-turn",
+  });
+  const shutdown = tracked(session.stop());
+  try {
+    expect(ptys[0]!.killSignals).toEqual([]);
+    appendRecord(path, "task_complete", "child-turn");
+    await transcriptReads(1);
+    expect(ptys[0]!.killSignals).toEqual([]);
+  } finally {
+    appendRecord(path, "task_complete", "turn-1");
+    await shutdown;
+  }
+  expect(ptys[0]!.killSignals).toEqual(["SIGTERM"]);
+});
+
+test("C-LIFE-13 a pending pre-root Stop cannot clear a newly established root's wait", async () => {
+  installFakes();
+  const cwd = tempDir();
+  const path = join(cwd, "rollout.jsonl");
+  writeFileSync(path, rolloutHeader());
+  const entered = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const session = await startCodex({
+    cwd,
+    hooks: {
+      Stop: async (event) => {
+        if (event.session_id !== "child") return;
+        entered.resolve();
+        await finish.promise;
+        return { decision: "block", reason: "continue" };
+      },
+    },
+  });
+  try {
+    const child = stopHook(session, cwd, path, { session_id: "child" });
+    await entered.promise;
+    await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
+    await stopHook(session, cwd, path);
+    finish.resolve();
+    await child;
+    const shutdown = tracked(session.stop());
+    expect(ptys[0]!.killSignals).toEqual([]);
+    appendRecord(path, "task_complete", "turn-1");
+    await shutdown;
+    expect(ptys[0]!.killSignals).toEqual(["SIGTERM"]);
+  } finally {
+    finish.resolve();
+    await session.teardown();
+  }
 });

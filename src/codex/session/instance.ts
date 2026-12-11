@@ -17,14 +17,13 @@ import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts"
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import type { CodexModelConfig } from "../config/default-model.ts";
-import type { CodexHookEventFor } from "../hooks/index.ts";
+import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
 import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
 import { createCodexRecoveryComposer } from "../screen/staged-input.ts";
 import type { CodexTranscriptWatcher } from "../transcript/index.ts";
-import { confirmCodexRejection } from "../transcript/rejection.ts";
 import type { CodexHookBridge } from "./bridge.ts";
 import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
@@ -53,6 +52,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
   private hookReadyObservation: HookObservation | undefined;
   private readonly cliExit = new PtyExitLatch(this.pty);
   private readonly modelConfig: CodexModelConfig;
+  private readonly rootNativeSessionId = () => this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
   constructor(
@@ -93,15 +93,8 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
     );
     this.turnCommit = new CodexTurnCommit(() => transcriptWatcher?.poll(), this.cliExit, this);
     this.modelConfig = modelConfig;
-    this.picker = sessionModelPicker(
-      this.terminal,
-      modelConfig,
-      runtime,
-      () => this.record.codex.resumeId,
-    );
+    this.picker = sessionModelPicker(terminal, modelConfig, runtime, this.rootNativeSessionId);
     this.dialogs = dialogs;
-    emitter.on("codex:transcript", ({ item }) => confirmCodexRejection(this, item));
-    emitter.on("codex:transcript", (event) => this.turnCommit.observe(event.item));
   }
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>) {
     const added = this.emitter.listen(event, handler);
@@ -161,8 +154,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
     if (!this.record.codex.resumeId)
       this.persist(updateSessionResumeId(this.record, "codex", nativeSessionId));
     if (this.record.codex.resumeId !== nativeSessionId) return;
-    const warnings = this.rolloutLocator.observe(nativeSessionId, path);
-    deliverFrameWarnings(this, warnings);
+    deliverFrameWarnings(this, this.rolloutLocator.observe(nativeSessionId, path));
   }
   setInitialReadyHook(fire: () => void): void {
     this.onInitialReady = fire;
@@ -176,8 +168,13 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
       this.hookReadyObservation = previous;
     }
   }
-  observeTranscript(path?: string | null): void {
-    if (path) this.transcriptWatcher?.observe(path);
+  readonly acceptsRolloutSession = (nativeSessionId: string) =>
+    !this.rootNativeSessionId() || this.rootNativeSessionId() === nativeSessionId;
+  observeTranscript({ session_id, hook_event_name, transcript_path }: CodexHookEvent): void {
+    if (!(transcript_path && this.acceptsRolloutSession(session_id))) return;
+    const expectedNativeSessionId =
+      this.rootNativeSessionId() ?? (hook_event_name === "SessionStart" ? session_id : undefined);
+    this.transcriptWatcher?.observe(transcript_path, expectedNativeSessionId);
   }
   override stop(): Promise<void> {
     this.closing.abort();
