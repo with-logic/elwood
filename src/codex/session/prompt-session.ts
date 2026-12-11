@@ -2,19 +2,11 @@
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
-import type { CodexHookEventFor } from "../hooks/index.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   readonly inputConfirmation = new CodexInputConfirmation(this);
-
-  abstract acceptsRolloutSession(nativeSessionId: string): boolean;
-
-  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
-    if (this.acceptsRolloutSession(event.session_id))
-      this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
-  }
 
   override submitEvidence(
     kind: StatusEvidenceKind,

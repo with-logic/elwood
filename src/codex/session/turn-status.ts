@@ -15,13 +15,14 @@ export type CodexTurnObservers = {
 export abstract class CodexTurnSession extends CodexPromptSession {
   protected abstract readonly turnObservers: CodexTurnObservers;
   abstract readonly scanTranscript: () => void;
+  abstract acceptsRolloutSession(nativeSessionId: string): boolean;
   private readonly order = new CodexRolloutOrder();
   private sawVerifiedBoundary = false;
   private readonly fallback = new CodexTurnFallback();
-  override observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
+  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
     if (!this.acceptsRolloutSession(event.session_id) || this.order.hasRetired(event.turn_id))
       return;
-    super.observePromptSubmit(event);
+    this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
     if (this.everReady && this.order.activeTurnId !== event.turn_id) {
       this.order.observeSubmit(event.turn_id);
       this.fallback.cancel();
@@ -71,7 +72,7 @@ export abstract class CodexTurnSession extends CodexPromptSession {
 
   override submitEvidence(
     kind: StatusEvidenceKind,
-    workingVisible = false,
+    workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
     if (!this.everReady) return super.submitEvidence(kind, workingVisible, cause);
