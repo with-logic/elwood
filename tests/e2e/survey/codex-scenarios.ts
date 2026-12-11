@@ -143,6 +143,9 @@ export const codexScenarios: readonly CodexScenario[] = [
     run: async (context) => {
       await codexTurn(context, "Reply with exactly OK and nothing else.");
       await context.resume();
+      // Give the restored screen time to replay before another prompt can account for a turn.
+      await context.session.waitForStatus((status) => status === "ready", 60_000);
+      await settle(2_000);
       await codexTurn(context, "Reply with exactly AGAIN and nothing else.");
     },
   },

@@ -45,6 +45,10 @@ export const failureStages = {
   64: "decision smoke: missing native MCP diagnostics",
   65: "decision smoke: restore Codex Default mode",
   66: "decision smoke: configured Codex startup",
+  67: "decision smoke: rejected turn expected one UserPromptSubmit",
+  68: "decision smoke: rejected turn missing model_unavailable failure",
+  69: "decision smoke: rejected turn unexpectedly fired Stop",
+  70: "decision smoke: phantom turn on Codex resume",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

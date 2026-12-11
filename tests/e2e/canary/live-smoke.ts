@@ -37,8 +37,18 @@ export function withLiveSmoke<
       });
       try {
         await scenario.run(context);
-        if (!(submits === 1 && matched && rejected && !stopped))
+        if (submits !== 1)
+          throw new CanaryCheckFailure(
+            "decision smoke: rejected turn expected one UserPromptSubmit",
+          );
+        if (!matched)
           throw new CanaryCheckFailure("decision smoke: rejected prompt echo unconfirmed");
+        if (stopped)
+          throw new CanaryCheckFailure("decision smoke: rejected turn unexpectedly fired Stop");
+        if (!rejected)
+          throw new CanaryCheckFailure(
+            "decision smoke: rejected turn missing model_unavailable failure",
+          );
       } finally {
         offHook();
         offActivity();

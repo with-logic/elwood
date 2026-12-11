@@ -6,6 +6,20 @@ import type { ElwoodAgentKind, ElwoodAgentSession } from "../../src/index.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import type { FakePty } from "./fake-pty.ts";
 
+function replaySource(agent: ElwoodAgentKind, scenario: string, turn: number) {
+  switch (agent) {
+    case "claude":
+      return {
+        file: `claude-2.1.341/signals/${scenario}.code-mode-off`,
+        hookId: { prompt_id: `prompt-${turn}` },
+      };
+    case "codex":
+      return { file: `codex-0.175.0/signals/${scenario}`, hookId: { turn_id: `turn-${turn}` } };
+    default:
+      throw new Error(`No turn replay for ${agent satisfies never}`);
+  }
+}
+
 /** Restore the local identities and prompt redacted by the survey. A rejected Codex turn has no ending hook. */
 export async function replayTurnHooks(
   agent: ElwoodAgentKind,
@@ -16,10 +30,7 @@ export async function replayTurnHooks(
   rejected = false,
 ) {
   const scenario = rejected ? "rejected-turn" : "plain-turn";
-  const file =
-    agent === "claude"
-      ? `claude-2.1.341/signals/${scenario}.code-mode-off`
-      : `codex-0.175.0/signals/${scenario}`;
+  const { file, hookId } = replaySource(agent, scenario, turn);
   const recording = readFileSync(new URL(`../fixtures/${file}.jsonl`, import.meta.url), "utf8");
   const transcript = join(session.cwd, "transcript.jsonl");
   const rejectedRollout = agent === "codex" && rejected;
@@ -50,7 +61,7 @@ export async function replayTurnHooks(
       cwd: session.cwd,
       session_id: "native-replay",
       transcript_path: transcript,
-      ...(agent === "claude" ? { prompt_id: `prompt-${turn}` } : { turn_id: `turn-${turn}` }),
+      ...hookId,
       ...(entry.name === "UserPromptSubmit" ? { prompt } : {}),
     });
     if (reply.exitCode !== 0) throw new Error(`Hook replay failed for ${entry.name}`);

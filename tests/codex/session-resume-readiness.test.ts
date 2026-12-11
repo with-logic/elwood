@@ -5,7 +5,12 @@
  */
 
 import { afterEach, expect, test, vi } from "vitest";
-import { type ElwoodSessionStatus, resumeCodex, startCodex } from "../../src/index.ts";
+import {
+  type CodexHookEventFor,
+  type ElwoodSessionStatus,
+  resumeCodex,
+  startCodex,
+} from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -79,18 +84,18 @@ test("C-API-28 resume does not mark on a configured composer that received PTY o
   expect(ptys[1]!.writes.join("")).toContain("queued at resume");
 });
 
-test("C-API-28 C-E2E-03 a message queued on resume and a second turn reach their hooks exactly once", async () => {
+test("C-API-28 a message queued on resume and a second turn reach their hooks exactly once", async () => {
   const cwd = tempDir();
   installFakes();
   const original = await startCodex({ cwd });
-  const id = original.elwoodSessionId;
-  await becomeReady(id, cwd);
+  const elwoodSessionId = original.elwoodSessionId;
+  await becomeReady(elwoodSessionId, cwd);
   await original.stop();
   const prompts: string[] = [];
   const stops: string[] = [];
   const session = await resumeCodex({
     cwd,
-    elwoodSessionId: id,
+    elwoodSessionId,
     hooks: {
       UserPromptSubmit: (event) => {
         prompts.push(event.prompt);
@@ -127,16 +132,21 @@ test("C-API-28 C-E2E-03 a message queued on resume and a second turn reach their
       const turn = { cwd, model: "gpt-6-luna", session_id: "codex-1", turn_id: `turn-${index}` };
       expect(
         (
-          await pty.dispatchHook(id, {
+          await pty.dispatchHook(elwoodSessionId, {
             ...turn,
             hook_event_name: "UserPromptSubmit",
             prompt: message,
-          })
+          } satisfies CodexHookEventFor<"UserPromptSubmit">)
         ).exitCode,
       ).toBe(0);
       expect(
-        (await pty.dispatchHook(id, { ...turn, hook_event_name: "Stop", stop_hook_active: false }))
-          .exitCode,
+        (
+          await pty.dispatchHook(elwoodSessionId, {
+            ...turn,
+            hook_event_name: "Stop",
+            stop_hook_active: false,
+          } satisfies CodexHookEventFor<"Stop">)
+        ).exitCode,
       ).toBe(0);
       expect(session.status).toBe("ready");
     }

@@ -9,6 +9,8 @@ import { type CodexScenario, surveyCodex } from "../survey/codex-survey.ts";
 import { until } from "../survey/waits.ts";
 import { codexFolderTrust } from "../trust-screens.ts";
 
+const probeServerName = "elwood_probe";
+
 /** Remove just the hook-trust bypass in this isolated PTY. Keep the pinned binary and its permissions. */
 function withoutHookTrustBypass(args: readonly string[]) {
   return args.map((arg) =>
@@ -25,11 +27,11 @@ function hasProbeDiagnostics(text: string): boolean {
     warnings.some(
       (w) =>
         w.code === "mcp_server_not_logged_in" &&
-        w.mcpServerName === "elwood_probe" &&
-        w.recoveryCommand === "codex mcp login elwood_probe",
+        w.mcpServerName === probeServerName &&
+        w.recoveryCommand === `codex mcp login ${probeServerName}`,
     ) &&
     warnings.some(
-      (w) => w.code === "mcp_startup_incomplete" && w.failedServers.includes("elwood_probe"),
+      (w) => w.code === "mcp_startup_incomplete" && w.failedServers.includes(probeServerName),
     )
   );
 }
@@ -66,7 +68,7 @@ export async function surveyNativeCodexStartup(
             `
 [hooks]
 SessionStart = [{matcher="startup",hooks=[{type="command",command="true"}]}]
-[mcp_servers.elwood_probe]
+[mcp_servers.${probeServerName}]
 url = "http://127.0.0.1:${address.port}/mcp"
 startup_timeout_sec = 2
 `,
@@ -74,15 +76,15 @@ startup_timeout_sec = 2
         },
         async run(context) {
           const { session } = context;
-          let reviewed = false;
+          let sawHookReviewGate = false;
           let warningSurface: "badge" | "collapsed" | "details" | undefined;
           let sawDiagnostics = false;
           const observe = () => {
             const { text } = session.terminal.snapshot();
             if (text.includes("Hooks need review") && text.includes("Trust all and continue"))
-              reviewed = true;
+              sawHookReviewGate = true;
             if (
-              !reviewed ||
+              !sawHookReviewGate ||
               text.includes("Hooks need review") ||
               codexFolderTrust.question.test(text)
             )
@@ -98,7 +100,7 @@ startup_timeout_sec = 2
           try {
             observe();
             await scenario.run(context);
-            if (!reviewed)
+            if (!sawHookReviewGate)
               throw new CanaryCheckFailure("decision smoke: missing native Codex hook review");
             if (!challenged)
               throw new CanaryCheckFailure("decision smoke: missing MCP login challenge");

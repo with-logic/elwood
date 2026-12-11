@@ -38,7 +38,7 @@ export type CodexScenario = {
   readonly name: string;
   /** Start options; the survey owns the folder, state dir, terminal size and filesystem sandbox. */
   readonly start?: Partial<Omit<StartCodexOptions, "cwd" | "stateDir" | "initialSize" | "sandbox">>;
-  /** Runs before the launch, for a scenario that shapes the project. */
+  /** Prepares the temporary project or the private Codex sandbox before launch. */
   readonly prepare?: (project: E2eProject, sandbox: CodexSandbox) => void;
   run(context: CodexScenarioContext): Promise<void>;
 };

@@ -8,14 +8,15 @@ const connectionHoldMs = 12_000;
 const startupTimeoutMs = 70_000;
 const requestedEffort = "low";
 const model = "gpt-6-luna";
+const footerEffort = new RegExp(
+  `^ {2}${RegExp.escape(model)} (default|${requestedEffort})\\b`,
+  "im",
+);
 const commandTimeoutMs = 10_000;
 
 /** Use the native footer, independently of Elwood's own readiness matcher. */
 function effortLabel({ terminal }: CodexScenarioContext["session"]) {
-  return terminal
-    .snapshot()
-    .text.match(/^ {2}gpt-6-luna (default|low)\b/im)?.[1]
-    ?.toLowerCase();
+  return footerEffort.exec(terminal.snapshot().text)?.[1]?.toLowerCase();
 }
 
 async function verifyPlanMode(
@@ -89,7 +90,7 @@ export async function withConfiguredStartup<T>(
             if (!ready && effortLabel(session) === "default") sawDefault = true;
             return ready;
           }, startupTimeoutMs);
-          if (!(observed && configured && proxied))
+          if (!(observed && sawDefault && configured && proxied))
             throw new CanaryCheckFailure("decision smoke: configured Codex startup");
         } finally {
           unsubscribe();

@@ -6,7 +6,7 @@ import { describe, expect, test, vi } from "vitest";
 import { isRecord } from "../../../../src/core/predicates.ts";
 import { type CanaryCase, canaryCases } from "../../../e2e/canary/cases.ts";
 import { withLiveSmoke } from "../../../e2e/canary/live-smoke.ts";
-import { verifyDecisions, verifyDefaultTurn } from "../../../e2e/canary/smoke.ts";
+import { verifyDecisions } from "../../../e2e/canary/smoke.ts";
 import { claudeScenarios } from "../../../e2e/survey/claude-scenarios.ts";
 import { codexScenarios } from "../../../e2e/survey/codex-scenarios.ts";
 import { isSurveyEntry, type SurveyEntry } from "../../../e2e/survey/entry.ts";
@@ -49,17 +49,6 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
     // and Enter were seen, but the host never received the public question.
     if (item.scenario === "ask-user-question") expect(check).toThrow("question/raised");
     else expect(check).not.toThrow();
-  });
-
-  test("C-E2E-34 the plain turn runs in native Default mode after the startup smoke", () => {
-    const entries = fixture({ id: "codex/plain-turn", scenario: "plain-turn", agent: "codex" });
-    expect(() => verifyDefaultTurn(entries)).not.toThrow();
-    const planTurn = entries.map((entry) =>
-      entry.source === "log" && entry.name === "event_msg/task_started"
-        ? { ...entry, detail: { payload: { collaboration_mode_kind: "plan" } } }
-        : entry,
-    );
-    expect(() => verifyDefaultTurn(planTurn)).toThrow("Codex turn did not start in Default mode");
   });
 
   test("Claude accepts a blocking request closed by its native answer", () => {
