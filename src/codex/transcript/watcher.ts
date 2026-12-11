@@ -69,7 +69,6 @@ export class CodexTranscriptWatcher {
     if (cursor !== undefined) this.watch(cursor);
   }
 
-  // Same-path observations keep their current offset, including for a staged resume.
   observe(
     path: string,
     nativeSessionId?: string,
@@ -141,10 +140,11 @@ export class CodexTranscriptWatcher {
       recoverFromPollError(this, this.onPollError, error);
     }
   }
-
   scan(): void {
     const cursor = this.cursor;
-    if (this.finished || !cursor || this.scanning) return;
+    if (this.finished || !cursor) return;
+    // Synchronous record listeners can re-enter scan before the current pass delivers its records.
+    if (this.scanning) return;
     this.scanning = true;
     let caughtUp: boolean | undefined;
     try {
