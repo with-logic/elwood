@@ -56,11 +56,14 @@ for (const agent of ["claude", "codex"] as const) {
     const finishSubmission = async () => {
       // Materialization and cleanup use real file I/O. Advance the chip and
       // paste settle timers only once the corresponding PTY write reaches us.
+      // A missing write must time out inside the test so its finally closes the facade.
+      const waitForWrite = (written: Promise<void>) =>
+        vi.waitFor(() => written, { interval: 0, timeout: 5_000 });
       for (const image of writes.images) {
-        await image.promise;
+        await waitForWrite(image.promise);
         await vi.advanceTimersByTimeAsync(250);
       }
-      await writes.text.promise;
+      await waitForWrite(writes.text.promise);
       await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
     };
     const write = pty.write.bind(pty);
