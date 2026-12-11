@@ -1,0 +1,1 @@
+- Keep retries and the unconfirmed warning for a queued Codex prompt when a late confirmation belongs to an earlier raw submission.

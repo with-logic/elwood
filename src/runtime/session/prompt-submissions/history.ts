@@ -2,7 +2,7 @@
 import { digestPrompt } from "../../../core/input/prompt-digest.ts";
 
 const maxNativeTurnIds = 1_024;
-const maxNativeTurnIdCodeUnits = 128;
+export const maxNativeTurnIdCodeUnits = 128;
 const maxRetiredPrompts = 64;
 
 type ObservedTurn = "new" | "live" | "replay";
