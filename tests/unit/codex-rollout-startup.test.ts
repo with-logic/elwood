@@ -1,7 +1,8 @@
-/** A fresh startup may read only bounded, private turn evidence from the pinned rollout (§7A.3). */
+/** A fresh startup may read only bounded, private turn evidence from the pinned rollout (§7A.4). */
 import { appendFileSync, chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { applyBoundary } from "../../src/codex/transcript/fresh-turn.ts";
 import { seedCodexResumeCursor } from "../../src/codex/transcript/resume-cursor.ts";
 import { CodexTranscriptWatcher } from "../../src/codex/transcript/watcher.ts";
 import { tempDirForUnit } from "./helpers.ts";
@@ -28,18 +29,29 @@ test.each([
   [meta + row("task_started") + row("task_complete", "stale"), { state: "open", turnId: "one" }],
   [meta + row("task_started") + row("turn_aborted"), { state: "ended", turnId: "one" }],
   [meta + row("task_started") + row("task_complete"), { state: "ended", turnId: "one" }],
+  [meta + row("task_started") + row("turn_complete"), { state: "ended", turnId: "one" }],
+  [meta + row("task_started") + row("turn_failed"), { state: "ended", turnId: "one" }],
   ["", { state: "hold" }],
   [meta.slice(0, -1), { state: "hold" }],
   [meta.replace("root", "other"), { state: "hold" }],
   [`${meta}{`, { state: "hold" }],
   [`${meta}secret invalid\n`, { state: "hold" }],
-  [meta + "x".repeat(1024 * 1024), { state: "hold" }],
   [undefined, undefined],
 ] as const)("C-CODEX-30 reads private startup state %#", (prefix, expected) => {
   const { observe, deliver, watcher } = setup(prefix);
   expect(observe()).toEqual(expected);
   watcher.finish();
   expect(deliver).not.toHaveBeenCalled();
+});
+
+test("C-CODEX-30 a duplicate root start retains the observed turn until a distinct start", () => {
+  const open = { state: "open", turnId: "one" } as const;
+  const start = { phase: "start", type: "task_started", turnId: "one" } as const;
+  expect(applyBoundary(open, start)).toBe(open);
+  expect(applyBoundary(open, { ...start, turnId: "two" })).toEqual({
+    state: "open",
+    turnId: "two",
+  });
 });
 
 test("C-CODEX-30 holds an open turn across an incomplete matching end until it commits", () => {
@@ -51,7 +63,7 @@ test("C-CODEX-30 holds an open turn across an incomplete matching end until it c
   appendFileSync(path, row("turn_aborted").slice(-4));
   watcher.scan();
   expect(deliver).not.toHaveBeenCalled();
-  expect(split.mock.calls).toEqual([[{ type: "turn_aborted", turnId: "one" }]]);
+  expect(split.mock.calls).toEqual([[{ type: "turn_aborted", phase: "end", turnId: "one" }]]);
 });
 
 test("C-CODEX-30 does not read startup history from a saved resume or an unsafe descriptor", () => {
@@ -79,31 +91,47 @@ test("C-CODEX-30 recovers a provisionally observed open turn without republishin
   ]);
 });
 
-test("C-CODEX-30 ignores speculative, nested, and malformed boundaries", () => {
-  const { observe } = setup(
-    meta +
-      "null\n{}\n" +
-      '{"type":"event_msg"}\n' +
-      row("other") +
-      row("task_started", "") +
-      row("task_started", "child", { root_turn_id: "parent" }) +
-      row("task_started", "child", { turn_attribution: { parent_turn_id: "parent" } }) +
-      row("task_started", "parent", {
-        root_turn_id: "parent",
-        turn_attribution: { parent_turn_id: null },
-      }),
-  );
-  expect(observe()).toEqual({ state: "open", turnId: "parent" });
+test.each([
+  "null\n",
+  "{}\n",
+  '{"type":"event_msg"}\n',
+  row("other"),
+  row("task_started", ""),
+  row("task_started", "child", { root_turn_id: "parent" }),
+  row("task_started", "child", { turn_attribution: { parent_turn_id: "parent" } }),
+])("C-CODEX-30 ignores an unsupported or nested boundary %#", (record) => {
+  expect(setup(meta + record).observe()).toEqual({ state: "clear" });
 });
 
-test.each([
-  { prefix: "private malformed\n", cause: "unparseable" },
-  { prefix: "z".repeat(1024 * 1024), cause: "unread_backlog" },
-])("C-CODEX-30 reports one content-free $cause observation", ({ prefix, cause }) => {
-  const { observe, onDrop, path } = setup(meta + prefix);
+test("C-CODEX-30 recognizes an explicitly attributed root turn", () => {
+  const record = row("task_started", "parent", {
+    root_turn_id: "parent",
+    turn_attribution: { parent_turn_id: null },
+  });
+  expect(setup(meta + record).observe()).toEqual({ state: "open", turnId: "parent" });
+});
+
+test("C-CODEX-30 reads an exactly 1 MiB prefix and reports one drop for the first byte over", () => {
+  const limit = 1024 * 1024;
+  const prefix = `${(meta + row("task_started").trimEnd()).padEnd(limit - 1)}\n`;
+  expect(Buffer.byteLength(prefix)).toBe(limit);
+  const exact = setup(prefix);
+  expect(exact.observe()).toEqual({ state: "open", turnId: "one" });
+  expect(exact.onDrop).not.toHaveBeenCalled();
+
+  const over = setup(`${prefix}\n`);
+  expect(over.observe()).toEqual({ state: "hold" });
+  expect(over.observe()).toBeUndefined();
+  expect(over.onDrop.mock.calls).toEqual([
+    [{ path: over.path, cause: "unread_backlog", elwoodSessionId: "local" }],
+  ]);
+});
+
+test("C-CODEX-30 reports one content-free unparseable observation", () => {
+  const { observe, onDrop, path } = setup(`${meta}private malformed\n`);
   expect(observe()).toEqual({ state: "hold" });
   expect(observe()).toBeUndefined();
-  expect(onDrop.mock.calls).toEqual([[{ path, cause, elwoodSessionId: "local" }]]);
+  expect(onDrop.mock.calls).toEqual([[{ path, cause: "unparseable", elwoodSessionId: "local" }]]);
 });
 
 test("C-CODEX-30 a provisional rewind stays public-only at startup", () => {

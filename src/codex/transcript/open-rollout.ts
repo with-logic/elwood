@@ -8,12 +8,12 @@ type OpenedRollout = { readonly cursor: CodexRolloutCursor; readonly startupRead
 export function openCodexRolloutCursor(
   path: string,
   nativeSessionId?: string,
-  fresh = false,
+  shouldReadStartupPrefix = false,
 ): OpenedRollout {
   try {
     return withOwnedTranscript(path, (fd, stat) => {
       const cursor = new CodexRolloutCursor(path, stat, nativeSessionId);
-      if (fresh && nativeSessionId) {
+      if (shouldReadStartupPrefix && nativeSessionId) {
         try {
           cursor.initializeStartup(fd, Number(stat.size), nativeSessionId);
         } catch (error) {
