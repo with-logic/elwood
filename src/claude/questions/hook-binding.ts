@@ -1,33 +1,67 @@
 /** Bind a caller hook to the Claude tool-call generations present at arrival (PRD §5.10). */
 import { record } from "../../core/activity/meta.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
-import { claudePromptId } from "../hooks/prompt-id.ts";
+import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
+import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import type { Candidate } from "./candidate.ts";
-import { matchesCandidateHook, matchesNativeQuestions } from "./correlation.ts";
+import { matchesNativeQuestions } from "./correlation.ts";
 
 export type QuestionHookBinding = {
   readonly targets: readonly Candidate[];
   readonly permission: boolean;
+  readonly created: boolean;
 };
 
-/** A PermissionRequest may have a different ID. Prefer an exact ID before using its content. */
+/** Bind both delivery orders before recording a caller decision or publishing a screen. */
 export function bindQuestionHook(
   candidates: ReadonlyMap<string, Candidate>,
   raw: unknown,
+  activePrompt: string | undefined,
+  create: (
+    key: string,
+    questions: AskUserQuestionInput["questions"],
+    prompt: string | undefined,
+  ) => Candidate | undefined,
 ): QuestionHookBinding {
   const hook = record(raw);
   const permission = hook["hook_event_name"] === "PermissionRequest";
   const questions = record(hook["tool_input"])["questions"];
-  if (!isQuestions(questions)) return { targets: [], permission };
-  const id = hook["tool_use_id"];
-  const exact = typeof id === "string" ? candidates.get(id) : undefined;
-  const pool = exact ? [exact] : [...candidates.values()];
-  const targets = pool.filter((candidate) =>
-    matchesCandidateHook(candidate, questions, id, hook["hook_event_name"]),
+  if (!(isQuestions(questions) && questions.length))
+    return { targets: [], permission, created: false };
+  const id = claudePromptId(hook["tool_use_id"]);
+  const prompt = claudePromptId(hook["prompt_id"]) ?? activePrompt;
+  const compatible = [...candidates.values()].filter(
+    (candidate) =>
+      claudePromptIdsCompatible(prompt, candidate.promptId) &&
+      matchesNativeQuestions(questions, candidate.questions),
   );
-  if (targets.length === 1) targets[0]!.promptId ??= claudePromptId(hook["prompt_id"]);
-  return { targets, permission };
+  const exact =
+    id === undefined ? [] : compatible.filter((c) => c.preId === id || c.permissionId === id);
+  const targets = exact.length
+    ? exact
+    : compatible.filter((c) => id === undefined || (permission ? !c.sawPermission : !c.sawPre));
+  let created = false;
+  if (!targets.length) {
+    const key = id ?? JSON.stringify(questions);
+    const candidate = create(key, questions, prompt);
+    if (candidate) {
+      targets.push(candidate);
+      created = true;
+    }
+  }
+  if (targets.length === 1) {
+    const candidate = targets[0]!;
+    candidate.promptId ??= prompt;
+    if (permission) {
+      candidate.sawPermission = true;
+      candidate.permissionId ??= id;
+    } else {
+      candidate.sawPre = true;
+      candidate.preId ??= id;
+    }
+  }
+  return { targets, permission, created };
 }
 
 /** A caller may answer, deny, or replace the question definitions before the CLI draws them. */

@@ -13,6 +13,11 @@ import { parseClaudeQuestionScreen, readTabbedClaudeQuestionPanel } from "./scre
 export type Candidate = {
   readonly nativeKey: string;
   promptId: string | undefined;
+  /** PreToolUse identifies the transcript call even when permission arrived first. */
+  preId: string | undefined;
+  permissionId: string | undefined;
+  sawPre: boolean;
+  sawPermission: boolean;
   pendingHooks: number;
   readonly questions: readonly QuestionDefinition[];
   /**
@@ -36,6 +41,10 @@ export function createCandidate(
   return {
     nativeKey,
     promptId: claudePromptId(promptId),
+    preId: undefined,
+    permissionId: undefined,
+    sawPre: false,
+    sawPermission: false,
     pendingHooks: 0,
     expectedAnswers: undefined,
     confirmedByPermission: false,

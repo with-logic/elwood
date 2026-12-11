@@ -12,7 +12,7 @@ import {
   type TurnBoundaryHook,
 } from "../../core/simple/turn-types.ts";
 import type { StopFailureEvent } from "./events-extra.ts";
-import { claudePromptId, sameClaudePrompt } from "./prompt-id.ts";
+import { claudePromptId, claudePromptIdsCompatible } from "./prompt-id.ts";
 
 /** Accepts the structural diagnostic fields so internal adapters share one selector. */
 export function stopFailureDiagnostic(event: {
@@ -73,6 +73,6 @@ export const claudeBoundarySignal: BoundarySignalReader = (event: ClaudeBoundary
   if (event.hook_event_name !== "StopFailure") return defaultBoundarySignal(event);
   const { message, agentError } = stopFailureDiagnostic(event);
   const belongsTo = (acceptedBy: ClaudeBoundaryHook) =>
-    sameClaudePrompt(event.prompt_id, acceptedBy.prompt_id);
+    claudePromptIdsCompatible(event.prompt_id, acceptedBy.prompt_id);
   return { text: "", failure: { message, agentError, belongsTo } };
 };
