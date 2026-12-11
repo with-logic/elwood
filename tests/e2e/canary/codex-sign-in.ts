@@ -1,4 +1,4 @@
-/** Confirms the native sign-in path and dummy-key field used by the startup-report replays. */
+/** Native sign-in proof for PRD §12 and the C-E2E-49/53 startup-report replays. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CodexSessionApi, startCodex } from "../../../src/index.ts";
@@ -8,6 +8,7 @@ import { waitFor } from "../wait-for.ts";
 
 const dummyKey = "azk-elwood-fake-0123456789abcdef0123";
 
+/** Navigate a signed-out profile-key session to the key field and stop before saving it. */
 export async function verifySignedOutCodexKeyPage(): Promise<void> {
   const project = makeProject("codex");
   const sandbox = sandboxedCodexHome(

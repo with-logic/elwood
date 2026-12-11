@@ -33,9 +33,10 @@ export async function runCanaryCase(
   };
   const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
   try {
-    if ((item.agent === "claude" || item.id === "codex/startup-trust") && notZsh)
+    const checksSignedOutKeyPage = item.id === "codex/startup-trust";
+    if ((item.agent === "claude" || checksSignedOutKeyPage) && notZsh)
       throw new CanaryCheckFailure("survey: requires zsh login shell");
-    if (item.id === "codex/startup-trust") {
+    if (checksSignedOutKeyPage) {
       mark("decision smoke: signed-out API key page");
       await verifySignedOutCodexKeyPage();
     }
