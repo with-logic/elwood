@@ -46,7 +46,6 @@ export class CodexTranscriptWatcher {
   private readonly lines: CodexLineEmitter;
   private readonly notices: CodexTranscriptNotices;
   private readonly terminalBudget: ChunkBudget = newTerminalBudget();
-
   private readonly onBoundary: ((boundary: CodexRolloutBoundary) => void) | undefined;
 
   constructor(
@@ -98,11 +97,16 @@ export class CodexTranscriptWatcher {
       this.cursor?.path === path &&
       (!provisional || provisional.sessionId === freshNativeSessionId)
     ) {
-      if (provisional) {
-        if (this.cursor instanceof CodexLiveCursor && this.cursor.verified)
-          this.observeBoundary(provisional.turn.open);
-        else this.unverifiedPrefix = true;
-      }
+      if (
+        provisional &&
+        this.cursor instanceof CodexLiveCursor &&
+        this.cursor.rejectedForBoundaries
+      ) {
+        if (!this.unverifiedPrefix) {
+          this.unverifiedPrefix = true;
+          this.guard.report(path, { code: "ESTALE" });
+        }
+      } else this.observeBoundary(provisional?.turn.open);
       return;
     }
     this.pendingResume = undefined;
@@ -132,14 +136,12 @@ export class CodexTranscriptWatcher {
 
   private watch(cursor: BoundedTranscriptCursor): void {
     this.cursor = cursor;
-    // The timer contains callback failures and reports them through shared poll recovery.
     this.interval = outsideStopInput(() =>
       setInterval(() => this.poll(), this.notices.scanIntervalMs ?? defaultScanIntervalMs),
     );
     this.interval.unref?.();
   }
 
-  /** A failed scan ends polling and reports a content-free warning. */
   poll(): void {
     try {
       this.scan();

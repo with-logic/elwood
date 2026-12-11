@@ -18,6 +18,11 @@ export class CodexLiveCursor extends BoundedTranscriptCursor {
     this.publicOnly = size !== undefined && !identity;
   }
 
+  /** An absent rollout can still acquire an identity. A rejected file stays public-only. */
+  get rejectedForBoundaries(): boolean {
+    return this.publicOnly;
+  }
+
   get verified(): boolean {
     return !this.publicOnly && this.identity !== undefined;
   }

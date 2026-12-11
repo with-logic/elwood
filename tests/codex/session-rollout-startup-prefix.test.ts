@@ -66,6 +66,8 @@ test("C-CODEX-30 an invalidated provisional file cannot promote its earlier open
   const { session, cwd, path, append, attach, poll, stopHook } = await launch();
   const { start } = boundaries("plain-turn");
   const observed: unknown[] = [];
+  const warnings: unknown[] = [];
+  session.on("warning", (event) => warnings.push(event));
   session.on("codex:transcript", (event) => observed.push(event.item));
   await firstPathHook(session.elwoodSessionId, cwd, path, "codex-1");
   append(start);
@@ -77,6 +79,9 @@ test("C-CODEX-30 an invalidated provisional file cannot promote its earlier open
   expect(session.statusDecisions()).not.toContainEqual(
     expect.objectContaining({ evidence: "rollout_turn_started" }),
   );
+  expect(warnings).toEqual([
+    expect.objectContaining({ code: "transcript_read_error", lastErrorCode: "ESTALE" }),
+  ]);
   expect(session.status).toBe("running");
   await stopHook(start.payload.turn_id);
   expect(session.status).toBe("ready");
@@ -109,4 +114,19 @@ test("C-CODEX-30 a file replaced after a failed prefix read stays public-only", 
   expect(session.statusDecisions()).not.toContainEqual(
     expect.objectContaining({ evidence: "rollout_turn_started" }),
   );
+});
+
+test.each([
+  "absent",
+  "unreadable",
+] as const)("C-CODEX-30 an initially %s provisional path preserves its startup diagnosis", async (state) => {
+  const { session, cwd, path, attach } = await launch();
+  if (state === "absent") unlinkSync(path);
+  else chmodSync(path, 0o666);
+  const warnings: string[] = [];
+  session.on("warning", (event) => warnings.push(event.code));
+  await firstPathHook(session.elwoodSessionId, cwd, path, "codex-1");
+  await attach();
+  expect(warnings).toEqual(state === "absent" ? [] : ["transcript_read_error"]);
+  expect(session.status).toBe(state === "absent" ? "ready" : "running");
 });
