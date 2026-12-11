@@ -51,7 +51,8 @@ export class CodexLiveCursor extends BoundedTranscriptCursor {
       return super.readLiveChunk();
     } catch (error) {
       const code = errnoCode(error);
-      if (this.publicOnly || (code !== "ESTALE" && code !== "ELOOP")) throw error;
+      const isRolloutIdentityFailure = code === "ESTALE" || code === "ELOOP";
+      if (this.publicOnly || !isRolloutIdentityFailure) throw error;
       // Retire authority before reporting: a warning listener can synchronously poll or finish.
       this.publicOnly = true;
       this.onReadError?.(error);

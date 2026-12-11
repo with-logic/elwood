@@ -1,10 +1,22 @@
 /** Only records read from the verified file can change Codex turn status (§7A.3, C-CODEX-30). */
-import { appendFileSync, chmodSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  openSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import type { CodexRolloutBoundary } from "../../src/codex/transcript/turn-end.ts";
 import { CodexTranscriptWatcher } from "../../src/codex/transcript/watcher.ts";
 import { tempDirForUnit } from "./helpers.ts";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return { ...fs, openSync: vi.fn(fs.openSync) };
+});
 
 const header = JSON.stringify({ type: "session_meta", payload: { id: "native" } });
 function line(type: string) {
@@ -84,4 +96,26 @@ test("C-CODEX-30 a verified terminal partial record stays public-only", () => {
   watcher.finish();
   expect(records).toEqual([JSON.parse(start)]);
   expect(boundaries).toEqual([]);
+});
+
+test("C-CODEX-30 rechecks the opened descriptor after the path metadata matched", async () => {
+  const dir = tempDirForUnit();
+  const path = join(dir, "rollout.jsonl");
+  const rotatedPath = join(dir, "rotated.jsonl");
+  writeFileSync(path, `${header}\n`);
+  const { watcher, records, boundaries, errors } = watch(path);
+
+  const original = line("task_started");
+  const rotated = line("turn_aborted");
+  appendFileSync(path, `${original}\n`);
+  writeFileSync(rotatedPath, `${header}\n${rotated}\n`);
+  // Model rotation at open. Metadata describes the original inode and the descriptor reads the new one.
+  const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+  vi.mocked(openSync).withImplementation(
+    (_path, flags) => fs.openSync(rotatedPath, flags),
+    () => watcher.scan(),
+  );
+  expect(records).toEqual([JSON.parse(rotated)]);
+  expect(boundaries).toEqual([]);
+  expect(errors).toEqual(["ESTALE"]);
 });
