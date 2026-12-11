@@ -50,8 +50,10 @@ test("C-PERF-06 C-API-56 a trust gate still staged in a render batch holds the s
   expect(frames.length).toBe(rendered); // still staged: the gate has not been rendered
   await vi.advanceTimersByTimeAsync(2_000);
   expect(ptys[0]!.writes).toEqual([PASTE]); // the Enter did not confirm the gate's option
+  const rejected = expect(queued).rejects.toMatchObject({ code: "wait_timeout" });
+  // Trust clears to an empty composer, so the old paste no longer owns Enter.
   ptys[0]!.emitData(composer);
   await vi.advanceTimersByTimeAsync(500);
-  await queued;
-  expect(ptys[0]!.writes.slice(0, 2)).toEqual([PASTE, "\r"]);
+  await rejected;
+  expect(ptys[0]!.writes).toEqual([PASTE]);
 });

@@ -7,7 +7,7 @@ import { AttentionWatcher } from "../../src/core/attention.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import { startClaude } from "../../src/index.ts";
 import { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
-import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
+import { emptyComposer, imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 import { instructionsLoaded } from "./login-helpers.ts";
 
@@ -107,7 +107,7 @@ test("C-ATTN-02 a composer repaint cannot release a newer private hold while ano
 });
 
 test("C-ATTN-02 a permission hold acquired after paste still withholds its Enter", async () => {
-  const { session, pty, attention } = await setup();
+  const { session, pty, attention, draw } = await setup();
   try {
     const write = pty.write.bind(pty);
     vi.spyOn(pty, "write").mockImplementation((value) => {
@@ -119,6 +119,7 @@ test("C-ATTN-02 a permission hold acquired after paste still withholds its Enter
     void queued.catch(() => {});
     await vi.advanceTimersByTimeAsync(500);
     expect(pty.writes).toEqual(["\u001b[200~staged draft\u001b[201~"]);
+    await draw(imageComposer("claude", "staged draft", false, ""));
     attention.complete("after-paste", "hook", Date.now());
     await vi.advanceTimersByTimeAsync(1000);
     await queued;

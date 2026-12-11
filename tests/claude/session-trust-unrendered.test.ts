@@ -63,10 +63,12 @@ test("C-API-56 a trust gate received in the turn the Enter is due holds the subm
   expect(ptys[0]!.writes).toEqual([PASTE]);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(ptys[0]!.writes).toEqual([PASTE]); // the Enter did not confirm the gate's option
+  const rejected = expect(queued).rejects.toMatchObject({ code: "wait_timeout" });
+  // Trust clears to an empty composer, so the old paste no longer owns Enter.
   ptys[0]!.emitData(composer);
   await vi.advanceTimersByTimeAsync(500);
-  await queued;
-  expect(ptys[0]!.writes.slice(0, 2)).toEqual([PASTE, "\r"]);
+  await rejected;
+  expect(ptys[0]!.writes).toEqual([PASTE]);
 });
 
 test("C-API-56 a trust gate received in the turn a recovery nudge is due holds the recovery Enter", async () => {
