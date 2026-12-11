@@ -110,7 +110,13 @@ test.each([
   }
 });
 
-test("C-API-59 a StopFailure arriving after its turn settled does not fail the next turn", async () => {
+test.each([
+  { nextId: "p2", accepted: false },
+  { nextId: "p1", accepted: true },
+])("C-API-59 a late StopFailure cannot fail a successor under $nextId", async ({
+  nextId,
+  accepted,
+}) => {
   installFakes();
   const cwd = tempDir();
   const transcript = join(cwd, "transcript.jsonl");
@@ -168,14 +174,20 @@ test("C-API-59 a StopFailure arriving after its turn settled does not fail the n
       },
       { timeout: 5_000 },
     );
-    // Turn one's rejection lands late: after turn two's Enter, before its own submit hook.
+    const failures = vi.fn();
+    live.on("hook", (event) => {
+      if (event.hook_event_name === "StopFailure") failures();
+    });
+    if (accepted) await turn("two", nextId);
+    // The predecessor can fail even after the successor has accepted the same alias.
     await hook({
       hook_event_name: "StopFailure",
       prompt_id: "p1",
       error: "model_not_found",
       last_assistant_message: "There's an issue with the selected model (bogus).",
     });
-    await turn("two", "p2");
+    expect(failures).toHaveBeenCalledOnce();
+    if (!accepted) await turn("two", nextId);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await second).toEqual({ reply: "" });
   } finally {

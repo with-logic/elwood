@@ -23,8 +23,9 @@ import {
   afterCommittedQuestionResults,
   associateClaudePrompt,
   publishClaudeHookActivity,
+  withClaudeStopBoundary,
 } from "./prompt-activity.ts";
-import { type captureQuestionBoundary, withClaudeQuestionBoundary } from "./question-boundary.ts";
+import { captureQuestionBoundary } from "./question-boundary.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
@@ -44,15 +45,19 @@ export type ClaudeHookHandlerDeps = {
 };
 
 /** Builds the async hook-message handler passed to the Claude hook bridge factory. */
-export function buildClaudeHookHandler(
-  deps: ClaudeHookHandlerDeps,
-): (input: unknown) => Promise<BridgeProcessResult> {
-  const { record, options, emitter, transcriptWatcher, ready } = deps;
+export function buildClaudeHookHandler(deps: ClaudeHookHandlerDeps) {
+  const { record, options, emitter, transcriptWatcher, ready, sessionStarted } = deps;
   const bashPermissionCalls = new BashPermissionCalls("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
-    return await withClaudeQuestionBoundary(event, deps.getSession(), record, (boundary) =>
-      observeAndRequest(event, boundary),
+    const session = deps.getSession();
+    const boundary = captureQuestionBoundary(event, session);
+    const dispatch = () => observeAndRequest(event, boundary);
+    return await withClaudeStopBoundary(
+      event,
+      session ?? record,
+      dispatch,
+      boundary.ownsPromptStop,
     );
   };
   function publish(
@@ -119,7 +124,7 @@ export function buildClaudeHookHandler(
   async function observeAndRequest(
     event: ClaudeHookEvent,
     boundary: ReturnType<typeof captureQuestionBoundary>,
-  ): Promise<BridgeProcessResult> {
+  ) {
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
     const { deferred, start } = publish(event, observation, question.publish);
@@ -149,8 +154,7 @@ export function buildClaudeHookHandler(
     const completingStop =
       event.hook_event_name === "Stop" && event["agent_id"] === undefined && !blocked;
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
-    // Claude can emit SessionStart before a conversation transcript exists.
-    // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
+    // Persist the resume ID after an allowed submit, when the transcript exists (C-CLAUDE-08).
     if (event.hook_event_name === "UserPromptSubmit" && !blocked)
       observation.run("lifecycle", () =>
         deps.getSession()?.rememberClaudeSessionId(event.session_id),
@@ -182,7 +186,7 @@ export function buildClaudeHookHandler(
       event.hook_event_name === "SessionStart" &&
       (event.source === "startup" || event.source === "resume")
     )
-      observation.run("lifecycle", deps.sessionStarted);
+      observation.run("lifecycle", sessionStarted);
     if (finishStop) {
       // Diagnostic callbacks may submit input; report before comparing physical generations.
       observation.report();

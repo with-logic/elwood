@@ -24,11 +24,11 @@ import { cachedLiveSnapshot, settledLiveSnapshot, subscribeRender } from "../../
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ElwoodScreen, ReadScreenOptions } from "../../terminal/screen.ts";
 import { readTerminalScreen } from "../../terminal/screen.ts";
-import { CommandSurface } from "./commands.ts";
+import { CommandSurface, stagedInterruptStatus } from "./commands.ts";
 import { DeliverySessionBase } from "./delivery.ts";
 import { type AttachTask, enqueueSubmission, type SubmitKind } from "./image-attach.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
-import { SessionInputOwnership, stagedInputText } from "./session-input.ts";
+import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 type Timeout = { readonly timeoutMs?: number };
@@ -74,8 +74,8 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       },
       subscribeRender: (listener) => subscribeRender(terminal, listener),
       statusEvents,
-      status: () => this.status,
-      interruptStaged: () => agent === "claude" && stagedInputText(terminal) !== undefined,
+      status: () =>
+        agent === "claude" ? stagedInterruptStatus(terminal, this.status) : this.status,
       everReady: () => this.everReady,
       ...(this.interruptRetryMs === undefined ? {} : { interruptRetryMs: this.interruptRetryMs }),
       blocked: () => super.isInputBlocked(),

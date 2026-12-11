@@ -20,7 +20,9 @@ import {
 } from "../../core/models/picker.ts";
 import type { AgentModelOption, ModelDialogAuthority } from "../../core/models/rows.ts";
 import type { ElwoodSessionStatus } from "../../core/types.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { PickerTransactions } from "./picker.ts";
+import { stagedInputText } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 /**
@@ -31,6 +33,14 @@ import type { SessionStatusEmitter } from "./status-wiring.ts";
  * that distinction visible rather than looking like a borrowed `opened: true`.
  */
 const anyDialog: ModelDialogAuthority = { opened: true };
+
+/** A Claude paste is interruptible as soon as it owns the composer. */
+export function stagedInterruptStatus(
+  terminal: ElwoodTerminal,
+  status: ElwoodSessionStatus,
+): ElwoodSessionStatus {
+  return status === "ready" && stagedInputText(terminal) !== undefined ? "running" : status;
+}
 
 type Timeout = { readonly timeoutMs?: number };
 
@@ -46,7 +56,6 @@ export type CommandSurfaceDeps = {
   readonly status: () => ElwoodSessionStatus;
   readonly everReady: () => boolean;
   readonly interruptRetryMs?: number;
-  readonly interruptStaged?: () => boolean;
   readonly blocked: () => boolean;
   readonly picker: () => ModelPickerSpec;
   readonly controlQueue: ControlQueue;
@@ -75,14 +84,10 @@ export class CommandSurface {
   interrupt(options?: Timeout): Promise<void> {
     if (this.interrupting) return this.interrupting;
     const sendEscape = () => Promise.resolve(this.deps.terminal.sendInput(interruptKey));
-    const { statusEvents, status, everReady, interruptStaged } = this.deps;
-    const interruptStatus = (): ElwoodSessionStatus => {
-      const live = status();
-      return live === "ready" && interruptStaged?.() ? "running" : live;
-    };
+    const { statusEvents, status, everReady } = this.deps;
     const running = sessionInterrupt(
       statusEvents,
-      interruptStatus,
+      status,
       everReady,
       sendEscape,
       options?.timeoutMs,

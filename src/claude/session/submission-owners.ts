@@ -5,7 +5,7 @@ import type {
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
 import type { ClaudeHookEventFor } from "../hooks/index.ts";
-import { boundedQuestionPromptId, claudePromptId } from "../hooks/prompt-id.ts";
+import { claudePromptId } from "../hooks/prompt-id.ts";
 import { digestClaudePastedPayload } from "../input-text.ts";
 import { claudePasteEnvelopeId, claudeSubmitPresentation } from "../pasted-content.ts";
 import { userPromptRecord } from "../transcript/user-record.ts";
@@ -15,7 +15,9 @@ type Root = {
   id: string | undefined;
 };
 
-const maxRetainedAliases = 1_024;
+// Keep known aliases and open roots. At capacity new ambiguous evidence cannot claim ownership.
+const maxRetainedOwnershipEntries = 1_024;
+const maxOwnerIdLength = 1_024;
 
 export class ClaudeSubmissionOwners {
   private root: Root | undefined;
@@ -37,8 +39,12 @@ export class ClaudeSubmissionOwners {
   }
 
   noteRawKey(input: string | Uint8Array): void {
-    const final = typeof input === "string" ? input.charCodeAt(input.length - 1) : input.at(-1);
-    this.rawEnter = final === 13;
+    if (typeof input === "string") {
+      this.rawEnter = input.endsWith("\r") || input.endsWith("\r\n");
+    } else {
+      const last = input.at(-1);
+      this.rawEnter = last === 13 || (last === 10 && input.at(-2) === 13);
+    }
   }
 
   screenHook(
@@ -48,9 +54,8 @@ export class ClaudeSubmissionOwners {
     admitHookRoot = true,
   ) {
     if (event["agent_id"] !== undefined || replayed) return undefined;
-    const promptId = claudePromptId(event["prompt_id"]);
-    const id = boundedQuestionPromptId(promptId);
-    if (id === null) return undefined;
+    const id = claudePromptId(event["prompt_id"]);
+    if (id !== undefined && id.length > maxOwnerIdLength) return undefined;
     const screening = { id };
     this.screening = screening;
     const expected = this.ledger.pendingEnter ?? this.ledger.current;
@@ -81,6 +86,7 @@ export class ClaudeSubmissionOwners {
   transcript(item: unknown, id: string | undefined) {
     if (
       id === undefined ||
+      id.length > maxOwnerIdLength ||
       this.screening?.id === id ||
       !isRecord(item) ||
       item["promptId"] !== id ||
@@ -91,7 +97,7 @@ export class ClaudeSubmissionOwners {
     )
       return undefined;
     const uuid = claudePromptId(item["uuid"]);
-    if (!uuid || uuid.length > 1_024 || this.observedRoots.has(uuid)) return undefined;
+    if (!uuid || uuid.length > maxOwnerIdLength || this.observedRoots.has(uuid)) return undefined;
     const user = userPromptRecord(item);
     const message = item["message"];
     const emptyPoll =
@@ -106,10 +112,10 @@ export class ClaudeSubmissionOwners {
       origin["kind"] === "task-notification";
     const text = item["rowSource"] === "harness" ? undefined : user?.text;
     if (text === undefined && !emptyPoll && !task) return undefined;
-    if (this.observedRoots.size === maxRetainedAliases) return undefined;
+    if (this.observedRoots.size === maxRetainedOwnershipEntries) return undefined;
     this.observedRoots.add(uuid);
     return this.start(
-      boundedQuestionPromptId(id),
+      id,
       text === undefined ? undefined : digestClaudePastedPayload(text),
       emptyPoll || task || this.rawEnter,
       false,
@@ -117,17 +123,16 @@ export class ClaudeSubmissionOwners {
   }
 
   private start(
-    id: string | null | undefined,
+    id: string | undefined,
     digest: string | undefined,
     nativeRoot: boolean,
     fromHook: boolean,
     textless = false,
   ) {
-    if (id === null) return undefined;
     const earlier = id !== undefined && this.aliases.has(id);
     if (
-      (!earlier && this.aliases.size === maxRetainedAliases) ||
-      this.openRoots.size === maxRetainedAliases
+      (!earlier && this.aliases.size === maxRetainedOwnershipEntries) ||
+      this.openRoots.size === maxRetainedOwnershipEntries
     )
       return undefined;
     const identity = this.identify(

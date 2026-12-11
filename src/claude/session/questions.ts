@@ -126,10 +126,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   ): void {
     this.questionAdapter.turns.notePromptSubmit(promptId, kind);
   }
-  captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {
-    if (event["agent_id"] !== undefined) return undefined;
-    if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure")
-      return undefined;
+  captureQuestionTurnEnd(promptId: string | undefined, failure: boolean) {
     const ending = this.questionHookGate.captureTurnEnd(promptId);
     const release = this.questionAdapter.hooks.directAnswer.captureEnd(ending);
     return {
@@ -139,7 +136,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         try {
           ending.finish();
         } finally {
-          if (event.hook_event_name === "StopFailure" && releasedOwnerIsCurrent?.())
+          if (failure && releasedOwnerIsCurrent?.())
             this.submitEvidence("hook_turn_ended", false, "Directly answered Claude turn failed");
         }
       },

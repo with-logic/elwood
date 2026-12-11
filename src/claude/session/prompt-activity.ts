@@ -5,7 +5,7 @@ import {
   claudeHarnessUserActivity,
 } from "../../core/activity/prompt-presentation.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
-import { outsideStopInput } from "../../core/stop-input.ts";
+import { outsideStopInput, withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
@@ -13,7 +13,7 @@ import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { FinishTaskPromptHook } from "../transcript/task-prompt-origins.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
 
-/** Observe native submits and enrich a visible message only when the API send matches. */
+/** Project the submit activity and return a callback that confirms its turn after screening. */
 export function associateClaudePrompt(
   session: ClaudeSessionImpl | undefined,
   event: ClaudeHookEventFor<"UserPromptSubmit">,
@@ -73,6 +73,25 @@ export function claudePromptStopBoundary(ledger: PromptSubmissions | undefined) 
       stoppingTurns.delete(stopping);
     };
   };
+}
+
+/** Keep input scoped to the captured Stop until hook dispatch settles. */
+export function withClaudeStopBoundary<T>(
+  event: ClaudeHookEvent,
+  session: {
+    readonly elwoodSessionId: string;
+    readonly suspendGuidanceTurn?: ClaudeSessionImpl["suspendGuidanceTurn"];
+  },
+  dispatch: () => Promise<T>,
+  ownsPromptStop?: () => boolean,
+): Promise<T> {
+  const resume = ownsPromptStop?.()
+    ? session.suspendGuidanceTurn?.(claudePromptId(event["prompt_id"]), ownsPromptStop)
+    : undefined;
+  return withStopInput(
+    { hookName: event.hook_event_name, session, ...(ownsPromptStop && { ownsPromptStop }) },
+    dispatch,
+  ).finally(resume);
 }
 
 type UnassociatedPrompt = Extract<ElwoodActivityEvent, { readonly kind: "user_message" }> & {

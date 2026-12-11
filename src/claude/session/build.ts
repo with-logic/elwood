@@ -57,7 +57,8 @@ export async function buildClaudeSession(
     (deliver) => wired.duringDelivery(deliver),
   );
   const wired = watchClaudeTurnTranscript(elwoodSessionId, emitter, () => warnGate, getSession);
-  const observers = buildClaudeObservers(elwoodSessionId, options.autotrust ?? false, emitter);
+  const autotrust = options.autotrust ?? false;
+  const observers = buildClaudeObservers(elwoodSessionId, autotrust, emitter);
   const idleComposerClearance = liveClaudeIdleComposer(() => terminal);
   const dialogs: ClaudeWorkspaceTrustEvents = new ClaudeWorkspaceTrustEvents(emitter, {
     elwoodSessionId,
@@ -66,7 +67,7 @@ export async function buildClaudeSession(
     humanOwnedPrompt: () => promptResponder.humanOwnedPrompt,
     clearance: idleComposerClearance,
     isLive: () => session?.closing.signal.aborted === false,
-    manualTrust: !options.autotrust,
+    manualTrust: !autotrust,
   });
   const gateWiring = { warnings: warnGate, events: emitter, configured: idleComposerClearance };
   const readiness = createClaudeReadinessGate(
@@ -118,7 +119,7 @@ export async function buildClaudeSession(
     liveClaudeAttentionClearance(idleComposerClearance, () => terminal, stagedInputPending),
   );
   const promptResponder = new ClaudeStartupPromptResponder(
-    options.autotrust ?? false,
+    autotrust,
     () => dialogs.reconcileAfter(frameObserver.refresh),
     idleComposerClearance,
     dialogs.onWorkspaceTrustTakeover,
@@ -132,12 +133,11 @@ export async function buildClaudeSession(
     if (data !== undefined) terminalReplay.push(data); // A resize rereads the frame (C-PTY-09).
     const snapshot = readiness.observeStartupFrame(renderedTerminal);
     latestRenderedText = snapshot.text;
-    const read = () => latestRenderedText;
     const autos = answerClaudeFramePrompts(
       promptResponder,
       renderedTerminal,
       snapshot.text,
-      read,
+      () => latestRenderedText,
       freshPaint,
     );
     dialogs.reconcile();

@@ -6,6 +6,7 @@
 import { createAcceptanceSignal } from "../core/simple/acceptance-signal.ts";
 import type { TurnBoundaryHook } from "../core/simple/turn-types.ts";
 import type { ClaudeHookEventFor } from "./hooks/index.ts";
+import { unownedClaudeEndings } from "./hooks/stop-failure.ts";
 import {
   normalizeClaudePastedPayload as comparable,
   digestClaudePastedPayload,
@@ -48,4 +49,5 @@ export const claudeAcceptanceSignal = createAcceptanceSignal(
     pastedDigest: digestClaudePastedPayload,
     submittedDigest: (hook) => digestClaudePastedPayload(echoedText(hook.prompt, hook)),
   },
+  (hook) => !unownedClaudeEndings.has(hook),
 );

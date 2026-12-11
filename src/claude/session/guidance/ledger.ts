@@ -39,6 +39,7 @@ export class ClaudeGuidanceLedger {
   private held = false;
   private disposed = false;
   private screening = 0;
+  // A root reset revokes outstanding guidance answers before their handlers return.
   private screeningOwner = {};
   /** Allowed guidance that neither a tool boundary nor a queued turn has delivered yet. */
   private undelivered = false;

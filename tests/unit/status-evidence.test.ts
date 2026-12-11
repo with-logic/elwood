@@ -96,6 +96,8 @@ describe("decideStatus", () => {
     "rollout_turn_ended",
     "rendered_turn_ended",
     "caller_submitted",
+    "hook_turn_started",
+    "transcript_turn_started",
     "rendered_turn_started",
   ] as const)("C-ATTN-02 %s must not reopen a blocked session", (evidence) => {
     // Late readiness and turn evidence must preserve a visible blocking prompt.

@@ -3,7 +3,7 @@
  * separate native evidence. A recovery Enter for the same paste and guidance
  * within a running turn keep the original identity. */
 export type SubmissionIdentity = Readonly<{ generation: number }>;
-type EnterWrite = () => void | Promise<void>;
+type EnterWrite = (identity: SubmissionIdentity) => void | Promise<void>;
 
 export class SubmissionLedger {
   private nextGeneration = 0;
@@ -39,7 +39,7 @@ export class SubmissionLedger {
     const identity = Object.freeze({ generation: ++this.nextGeneration });
     this.forwarding = identity;
     try {
-      await dispatch();
+      await dispatch(identity);
       this.committed = identity;
     } finally {
       this.forwarding = undefined;

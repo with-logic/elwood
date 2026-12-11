@@ -24,7 +24,7 @@ function record(id: string, text = "hello") {
 }
 
 async function enter(ledger: SubmissionLedger, owners: ClaudeSubmissionOwners, text: string) {
-  await ledger.forwardEnter(() => owners.notePhysicalEnter(ledger.pendingEnter!, text));
+  await ledger.forwardEnter((identity) => owners.notePhysicalEnter(identity, text));
 }
 
 test("C-HOOK-11 a rejected or stale submit callback cannot claim a successor's identity", async () => {
@@ -44,6 +44,10 @@ test("C-HOOK-11 a rejected or stale submit callback cannot claim a successor's i
   expect(owners.transcript(record("next", "next"), "next")).toBe(current);
   expect(owners.captureEnd("stale", false)).toBeUndefined();
   expect(owners.captureEnd("next", false)?.current()).toBe(true);
+  const older = owners.screenHook(submit("older", "older"), false, false)!;
+  const newer = owners.screenHook(submit("newer", "newer"), false, false)!;
+  expect(newer(false)).toBeDefined();
+  expect(older(false)).toBeUndefined();
 });
 
 test("C-HOOK-11 native roots require complete, corroborating evidence", async () => {
@@ -80,7 +84,7 @@ test("C-HOOK-11 native roots require complete, corroborating evidence", async ()
   expect(owners.transcript(task, "task")).toBeUndefined();
 
   await enter(ledger, owners, "latest");
-  owners.noteRawKey(new Uint8Array([13]));
+  owners.noteRawKey(new Uint8Array([13, 10]));
   const raw = { ...record("raw"), rowSource: "ui" };
   expect(owners.transcript(raw, "raw")).toBeDefined();
   expect(owners.captureEnd("task", false)).toBeUndefined();

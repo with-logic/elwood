@@ -33,11 +33,12 @@ export function createAcceptanceSignal(
     pastedDigest: (payload: string) => digestPrompt(pastedText(payload)),
     submittedDigest: (hook: NativeSubmit) => digestPrompt(nativeText(hook.prompt, hook)),
   },
+  acceptsStop: (hook: TurnBoundaryHook) => boolean = () => true,
 ) {
   const submittedText = (hook: TurnBoundaryHook) =>
     isNativePromptSubmit(hook) ? nativeText(hook.prompt, hook) : undefined;
   const accepts: AcceptanceSignalReader = (hook, prompt) => {
-    if (hook.hook_event_name === "Stop") return true;
+    if (hook.hook_event_name === "Stop") return acceptsStop(hook);
     const submitted = submittedText(hook);
     return submitted !== undefined && submitted === pastedText(sanitizePasteText(prompt));
   };

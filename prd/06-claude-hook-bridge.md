@@ -293,7 +293,8 @@ An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at
 a `Stop` at once, as a new turn under a new prompt ID with its own `Stop`, so the
 session stays `running` until that turn. Elwood decides this from state it owns
-and from the `prompt_id` on Claude's hooks, never from the transcript:
+and from the `prompt_id` on Claude's hooks. A committed main transcript root
+can establish the current prompt ID before its hook arrives:
 
 - A `UserPromptSubmit` is guidance when it names the running turn's prompt ID, or
   arrives while a `Stop` is held. The caller's handler decides it: blocked

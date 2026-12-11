@@ -128,3 +128,22 @@ test("C-HOOK-24 the hang limit releases a held Stop without reopening a blocked 
     await session.stop();
   }
 });
+
+test("C-HOOK-24 the held predecessor timer cannot reopen a physical successor before its hook", async () => {
+  const { session, stop } = await runningWithGuidance();
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    await stop("p1");
+    expect(lastDecisionReason(session)).toBe(holdReasons.unheard);
+    const next = session.sendPrompt("successor");
+    await vi.advanceTimersByTimeAsync(200);
+    await next;
+    const before = session.statusDecisions().length;
+    await vi.advanceTimersByTimeAsync(queuedTurnHangLimitMs);
+    expect(session.statusDecisions().slice(before)).toEqual([]);
+    expect(session.status).toBe("running");
+  } finally {
+    vi.useRealTimers();
+    await session.stop();
+  }
+});

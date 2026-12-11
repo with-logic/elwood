@@ -128,8 +128,8 @@ export function bindSessionControl(
       forwardFirstEnter: (forward, guidance, payload) =>
         guidance && startedDuringTurn && session.status === "running"
           ? forward()
-          : session.submissionLedger.forwardEnter(() => {
-              session.notePhysicalEnter?.(session.submissionLedger.pendingEnter!, payload);
+          : session.submissionLedger.forwardEnter((identity) => {
+              session.notePhysicalEnter?.(identity, payload);
               return forward();
             }),
     },
