@@ -166,6 +166,8 @@ export class ClaudeQuestionHooks {
       const replaced = previous;
       if (replaced)
         this.notifications.capture(() => this.registry.closeForElwood(replaced.id, "unavailable"));
+      if (binding.created)
+        this.panels.retireOnAdmission(binding.created, this.registry, this.notifications);
       return binding;
     });
   }

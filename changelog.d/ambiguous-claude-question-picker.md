@@ -1,0 +1,1 @@
+Withdraw a published Claude question immediately when a separate call can own the same picker and either call lacks a tool-use ID. Answering the old request returns `question_not_found` without sending terminal input.
