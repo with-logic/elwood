@@ -1,0 +1,1 @@
+- Hold queued Claude input while an owning Stop decides how to finish a dismissed question.

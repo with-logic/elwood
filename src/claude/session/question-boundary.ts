@@ -11,23 +11,41 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
     event.hook_event_name === "Stop"
       ? session?.stopCompletion.captureSubmissionGeneration()
       : undefined;
+  const isCurrent = () =>
+    submissionGenerationUnchanged?.() !== false && questionTurnEnd?.isCurrent() === true;
+  const release =
+    event.hook_event_name === "Stop" && questionTurnEnd?.hasCandidates && isCurrent()
+      ? session?.holdQuestionStop(isCurrent)
+      : undefined;
   let committed = false;
+  let scanScheduled = false;
   // A failure is terminal immediately. Stop can still be vetoed by the caller.
   if (event.hook_event_name === "StopFailure") questionTurnEnd?.startClosing();
   return {
     questionTurnEnd,
+    finishCallback() {
+      if (!scanScheduled) release?.();
+    },
+    completeStop(scan: () => void) {
+      scan();
+      scanScheduled = true;
+    },
     startClosing() {
       committed = submissionGenerationUnchanged?.() !== false;
       if (committed) questionTurnEnd?.startClosing();
     },
     finishStop(arm: () => void, observation: HookObservation) {
-      if (submissionGenerationUnchanged?.() !== false) arm();
-      // A newer submission during the scan keeps its readiness and its own questions.
-      if (committed) observation.run("activity", () => questionTurnEnd?.finish());
-      // A close listener can submit new input before the Stop changes readiness.
-      const superseded =
-        submissionGenerationUnchanged?.() === false || questionTurnEnd?.isCurrent() === false;
-      observation.run("lifecycle", () => session?.submitStop(promptId, superseded));
+      try {
+        if (submissionGenerationUnchanged?.() !== false) arm();
+        // A newer submission during the scan keeps its readiness and its own questions.
+        if (committed) observation.run("activity", () => questionTurnEnd?.finish());
+        // A close listener can submit new input before the Stop changes readiness.
+        const superseded =
+          submissionGenerationUnchanged?.() === false || questionTurnEnd?.isCurrent() === false;
+        observation.run("lifecycle", () => session?.submitStop(promptId, superseded));
+      } finally {
+        release?.();
+      }
     },
   };
 }

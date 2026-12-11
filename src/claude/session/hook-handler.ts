@@ -52,9 +52,11 @@ export function buildClaudeHookHandler(
   const bashPermissionCalls = new BashPermissionCalls("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
-    return await withClaudeStopBoundary(event, deps.getSession() ?? record, () =>
-      observeAndRequest(event),
-    );
+    const session = deps.getSession();
+    const boundary = captureQuestionBoundary(event, session);
+    return await withClaudeStopBoundary(event, session ?? record, () =>
+      observeAndRequest(event, boundary),
+    ).finally(boundary.finishCallback);
   };
   function publish(
     event: ClaudeHookEvent,
@@ -117,8 +119,10 @@ export function buildClaudeHookHandler(
     }
     return deferred;
   }
-  async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureQuestionBoundary(event, deps.getSession());
+  async function observeAndRequest(
+    event: ClaudeHookEvent,
+    boundary: ReturnType<typeof captureQuestionBoundary>,
+  ): Promise<BridgeProcessResult> {
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
     const finishDeferred = publish(event, observation, question.publish);
@@ -185,7 +189,7 @@ export function buildClaudeHookHandler(
     if (finishStop) {
       // Diagnostic callbacks may submit input; report before comparing physical generations.
       observation.report();
-      finishStop();
+      boundary.completeStop(finishStop);
     }
     finishDeferred?.(blocked);
     observation.report();

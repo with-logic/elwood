@@ -20,6 +20,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   // ClaudeSessionImpl configures synchronously before the bridge can obtain the instance.
   private questionHookGate!: ClaudeQuestionHookGate;
   private questionAdapter!: ClaudeQuestionAdapter;
+  private pendingQuestionStops?: Set<() => boolean>;
   private questionRecovery?: ClaudeQuestionIdleRecovery;
 
   protected configureClaudeQuestions(
@@ -119,6 +120,32 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       this.questionRecovery?.holdsInput === true ||
       super.isInputBlocked()
     );
+  }
+  /** Reserve the current question turn across its Stop callback and committed transcript scan. */
+  holdQuestionStop(isCurrent: () => boolean): () => void {
+    this.pendingQuestionStops ??= new Set();
+    const pending = this.pendingQuestionStops;
+    pending.add(isCurrent);
+    return () => {
+      pending.delete(isCurrent);
+    };
+  }
+  private get questionStopPending(): boolean {
+    return this.pendingQuestionStops?.values().some((isCurrent) => isCurrent()) === true;
+  }
+  protected override queuedInputBlocked(): boolean {
+    return this.questionStopPending || super.queuedInputBlocked();
+  }
+  override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
+    if (this.questionStopPending) {
+      if (kind === "rendered_turn_ended")
+        return this.statusEngine.submit(kind, {
+          holdReason: "the owning question Stop is pending",
+        });
+      // Clear the dismissed dialog to running. The Stop's guidance decision owns readiness.
+      if (kind === "blocking_prompt_cleared") return super.submitEvidence(kind, true, cause);
+    }
+    return super.submitEvidence(kind, workingVisible, cause);
   }
   noteQuestionPromptSubmit(
     promptId: string | undefined,
