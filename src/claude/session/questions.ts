@@ -52,8 +52,9 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
             liveIdle()
           ) {
             this.awaitingDismissalFrame = false;
+            // Dismissal already cleared its own block. A later dialog owns its clearance.
             this.submitEvidence(
-              this.status === "blocked" ? "blocking_prompt_cleared" : "rendered_turn_ended",
+              "rendered_turn_ended",
               false,
               "Idle composer after question dismissal",
             );

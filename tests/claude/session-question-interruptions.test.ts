@@ -94,3 +94,41 @@ test("a fresh interruption banner settles interrupt and releases a held message 
   expect(h.session.status).toBe("blocked");
   expect(await h.session.listQuestions()).toHaveLength(1);
 });
+
+test("a dismissal banner without its composer cannot deliver held input into the next permission dialog", async () => {
+  const h = await setup();
+  await h.hook("PermissionRequest");
+  const sent = h.session.sendMessage(held);
+  void sent.catch(() => undefined);
+  await h.hook("PostToolUseFailure", { is_interrupt: true, error: "Interrupted" });
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect(h.session.status).toBe("running");
+
+  h.pty.emitData("\x1b[2J\x1b[H  ⎿  Interrupted · What should Claude do instead?");
+  await h.session.terminal.settled();
+  expect(h.session.status).toBe("running");
+  expect(h.pty.writes).toEqual([]);
+  expect(h.session.statusDecisions().at(-1)).toMatchObject({
+    evidence: "rendered_turn_ended",
+    reason: "ignored: Question dismissal awaits an idle composer",
+  });
+
+  h.pty.emitData(
+    "\x1b[2J\x1b[HDo you want to run this tool?\r\n❯ 1. Yes\r\n  2. No\r\nEsc to cancel",
+  );
+  await h.session.terminal.settled();
+  expect(h.session.status).toBe("blocked");
+  expect(h.pty.writes).toEqual([]);
+  await h.paint();
+  await sent;
+  expect(h.pty.writes).toEqual([paste, "\r"]);
+  expect(
+    h.session
+      .statusDecisions()
+      .filter((d) => d.to === "ready")
+      .at(-1),
+  ).toMatchObject({
+    evidence: "blocking_prompt_cleared",
+    reason: "applied: blocked became ready",
+  });
+});
