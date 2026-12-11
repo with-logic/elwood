@@ -1,10 +1,7 @@
 /** Native dismissal, turn identity, and bounded fallback for Claude question closure (PRD §5.10). */
 import { afterEach, expect, test, vi } from "vitest";
 import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
-import {
-  ClaudeQuestionIdleRecovery,
-  questionIdleLimitMs,
-} from "../../../src/claude/questions/idle-recovery.ts";
+import { ClaudeQuestionIdleRecovery } from "../../../src/claude/questions/idle-recovery.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { registry } from "./helpers.ts";
 import { nativeHook } from "./lifecycle-helpers.ts";
@@ -65,21 +62,23 @@ test("C-QUESTION-03 the missing-result deadline requires continuous idle evidenc
   const release = vi.fn();
   const recovery = new ClaudeQuestionIdleRecovery(() => idle, release);
   recovery.refresh(true);
-  vi.advanceTimersByTime(questionIdleLimitMs - 1);
+  vi.advanceTimersByTime(29_999);
   idle = false;
   recovery.refresh(true);
-  vi.advanceTimersByTime(questionIdleLimitMs);
+  vi.advanceTimersByTime(30_000);
   expect(release).not.toHaveBeenCalled();
   idle = true;
   recovery.refresh(true);
   idle = false;
-  vi.advanceTimersByTime(questionIdleLimitMs);
+  vi.advanceTimersByTime(30_000);
   expect(release).not.toHaveBeenCalled();
   idle = true;
   recovery.refresh(true);
-  vi.advanceTimersByTime(questionIdleLimitMs / 2);
+  vi.advanceTimersByTime(15_000);
   recovery.refresh(true);
-  vi.advanceTimersByTime(questionIdleLimitMs / 2);
+  vi.advanceTimersByTime(14_999);
+  expect(release).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
   expect(release).toHaveBeenCalledOnce();
 });
 
@@ -100,7 +99,7 @@ test("C-QUESTION-03 a Stop disarms the idle deadline even if the question close 
   });
   expect(gate.captureStop(undefined)).toThrow();
   expect(requests.list()).toEqual([]);
-  vi.advanceTimersByTime(questionIdleLimitMs);
+  vi.advanceTimersByTime(30_000);
   expect(expire).not.toHaveBeenCalled();
 });
 

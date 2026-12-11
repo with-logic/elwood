@@ -1,5 +1,5 @@
 /** Recover a missing Claude question ending only after a continuously verified idle composer (PRD §5.10). */
-export const questionIdleLimitMs = 30_000;
+import { questionIdleLimitSeconds } from "../../core/warnings/questions.ts";
 
 export class ClaudeQuestionIdleRecovery {
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -22,6 +22,6 @@ export class ClaudeQuestionIdleRecovery {
     this.timer ??= setTimeout(() => {
       this.timer = undefined;
       if (this.idle()) this.expire();
-    }, questionIdleLimitMs);
+    }, questionIdleLimitSeconds * 1000);
   }
 }

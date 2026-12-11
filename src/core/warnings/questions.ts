@@ -24,6 +24,9 @@ export type QuestionObserverFailedWarning = {
   readonly raw: `question_observer_failed phase=${QuestionObserverFailurePhase}`;
 };
 
+/** Continuous idle duration for Claude question recovery (PRD §5.10). */
+export const questionIdleLimitSeconds = 30;
+
 /** The verified idle composer outlasted the bound for a missing Claude question result. */
 export function questionEndUnconfirmedWarning(elwoodSessionId: string) {
   return Object.freeze({
@@ -33,7 +36,6 @@ export function questionEndUnconfirmedWarning(elwoodSessionId: string) {
     severity: "warning",
     code: "question_end_unconfirmed",
     raw: "question_end_unconfirmed",
-    message:
-      "Claude returned to its idle composer for 30 seconds without confirming the question's end. Elwood released the question.",
+    message: `Claude returned to its idle composer for ${questionIdleLimitSeconds} seconds without confirming the question's end. Elwood released the question.`,
   } as const);
 }

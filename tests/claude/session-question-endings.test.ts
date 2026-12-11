@@ -1,6 +1,6 @@
 /** Restoring Claude readiness after native question dismissal, a missing result or a failed turn (C-QUESTION-03). */
 import { afterEach, expect, test, vi } from "vitest";
-import { questionIdleLimitMs } from "../../src/claude/questions/idle-recovery.ts";
+import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import {
@@ -28,9 +28,16 @@ test.each([
     },
     "native",
   );
-  const warnings: string[] = [];
+  const warnings: ElwoodWarningEvent[] = [];
+  const activities: ElwoodActivityEvent[] = [];
   const statuses: string[] = [];
-  h.session.on("warning", (event) => warnings.push(event.code));
+  h.session.on("warning", (event) => {
+    if (event.code === "question_end_unconfirmed") warnings.push(event);
+  });
+  h.session.on("activity", (event) => {
+    if (event.kind === "warning" && event.label === "question_end_unconfirmed")
+      activities.push(event);
+  });
   h.session.on("status", ({ status }) => statuses.push(status));
   await h.hook("PermissionRequest");
   expect(h.session.status).toBe("blocked");
@@ -43,18 +50,39 @@ test.each([
     await h.show(fixture("questions"));
   }
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-  await vi.advanceTimersByTimeAsync(2 * questionIdleLimitMs);
+  await vi.advanceTimersByTimeAsync(60_000);
   expect(await h.session.listQuestions()).toHaveLength(withdrawn ? 0 : 1);
-  expect(warnings).not.toContain("question_end_unconfirmed");
+  expect(warnings).toEqual([]);
   expect(h.pty.writes).toEqual([]);
   h.pty.emitData(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
   await vi.advanceTimersByTimeAsync(100);
   await h.session.terminal.settled();
-  await vi.advanceTimersByTimeAsync(questionIdleLimitMs - 101);
-  expect(warnings).not.toContain("question_end_unconfirmed");
+  await vi.advanceTimersByTimeAsync(29_899);
+  expect(warnings).toEqual([]);
   expect(h.pty.writes).toEqual([]);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(warnings.filter((code) => code === "question_end_unconfirmed")).toHaveLength(1);
+  const warning = {
+    elwoodSessionId: h.session.elwoodSessionId,
+    agent: "claude",
+    source: "terminal",
+    severity: "warning",
+    code: "question_end_unconfirmed",
+    raw: "question_end_unconfirmed",
+    message:
+      "Claude returned to its idle composer for 30 seconds without confirming the question's end. Elwood released the question.",
+  };
+  expect(warnings).toStrictEqual([warning]);
+  expect(activities).toStrictEqual([
+    {
+      elwoodSessionId: h.session.elwoodSessionId,
+      agent: "claude",
+      source: "terminal",
+      kind: "warning",
+      label: "question_end_unconfirmed",
+      text: warning.message,
+      raw: warning,
+    },
+  ]);
   expect(await h.session.listQuestions()).toEqual([]);
   expect(statuses).toContain("ready");
   expect(h.pty.writes).toEqual(["\x1b[200~held during question recovery\x1b[201~", "\r"]);
