@@ -44,7 +44,10 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
           : undefined;
     return this.trackHold(() => this.observeHook(event), ended);
   }
-  private trackHold<T>(operation: () => T, ended?: "dismissed" | "failed" | "expired" | "composer"): T {
+  private trackHold<T>(
+    operation: () => T,
+    ended?: "dismissed" | "failed" | "expired" | "composer",
+  ): T {
     const before = this.hasHookHold;
     try {
       return operation();
@@ -80,7 +83,10 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
 
   captureStop(promptId: string | undefined): () => void {
     const finish = this.adapter.captureStop(promptId);
-    return () => this.trackHold(finish);
+    return () => {
+      this.trackHold(finish);
+      this.refreshRecovery();
+    };
   }
   private refreshRecovery(): void {
     this.recovery?.refresh(this.pending.size === 0 && this.adapter.hasCandidates);
