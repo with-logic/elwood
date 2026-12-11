@@ -29,7 +29,7 @@ function setup() {
   return { requests, gate, ask, submit };
 }
 
-test("C-QUESTION-03 the same prompt ID on two physical submissions is ambiguous for a hook but a fresh rendered boundary identifies the current one", () => {
+test("C-QUESTION-03 an identified or anonymous ending cannot distinguish two physical submissions sharing a prompt ID", () => {
   const h = setup();
   h.submit("reused");
   h.ask("older");
@@ -41,7 +41,7 @@ test("C-QUESTION-03 the same prompt ID on two physical submissions is ambiguous 
   h.gate.captureTurnEnd(undefined).finish();
   expect(h.requests.list()).toEqual(both);
   h.gate.captureTurnEnd(undefined, "dismissed").finish();
-  expect(h.requests.list()).toEqual([both[0]]);
+  expect(h.requests.list()).toEqual(both);
 });
 
 test("C-QUESTION-03 an anonymous failure can retire parallel questions on one authenticated turn", () => {
@@ -54,7 +54,7 @@ test("C-QUESTION-03 an anonymous failure can retire parallel questions on one au
   expect(h.requests.list()).toEqual([]);
 });
 
-test("C-QUESTION-03 multiple anonymous question owners cannot be inferred from the same frame", () => {
+test("C-QUESTION-03 an anonymous interruption cannot distinguish multiple anonymous question owners", () => {
   const h = setup();
   h.ask("first");
   h.ask("other");
@@ -77,5 +77,19 @@ test("C-QUESTION-03 an anonymous ending retains the new physical generation afte
   h.gate.captureTurnEnd(undefined).finish();
   expect(h.requests.list()).toEqual([later]);
   h.gate.captureTurnEnd(undefined, "dismissed").finish();
-  expect(h.requests.list()).toEqual([]);
+  expect(h.requests.list()).toEqual([later]);
+});
+
+test("C-QUESTION-03 an identified native interruption cancels only questions from its prompt", () => {
+  const h = setup();
+  h.ask("first", "one");
+  h.ask("second", "two");
+  const [first, second] = h.requests.list();
+  const closed: string[] = [];
+  h.requests.onEvent((event) => {
+    if (event.phase === "closed" && event.request === first) closed.push(event.reason);
+  });
+  h.gate.captureTurnEnd("one", "dismissed").finish();
+  expect(h.requests.list()).toEqual([second]);
+  expect(closed).toEqual(["cancelled"]);
 });

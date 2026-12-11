@@ -98,9 +98,6 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       });
     return super.submitEvidence(kind, workingVisible, cause);
   }
-  onRenderedInterrupt(): void {
-    this.questionHookGate.captureTurnEnd(undefined, "dismissed").finish();
-  }
   captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {
     if (event["agent_id"] !== undefined) return undefined;
     if (event.hook_event_name === "StopFailure")

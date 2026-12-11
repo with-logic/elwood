@@ -44,17 +44,10 @@ export class QuestionTurnHistory {
   capture(
     live: ReadonlyMap<string, Candidate>,
     promptId: string | undefined,
-    reason: QuestionTurnClosureReason,
     close: (candidate: Candidate) => void,
   ): CapturedQuestionTurn {
     const candidates = [...live.values()];
-    const held = candidatesForTurnEnd(
-      candidates,
-      promptId,
-      this.source?.activePromptId(),
-      reason === "cancelled",
-      this,
-    );
+    const held = candidatesForTurnEnd(candidates, promptId, this.source?.activePromptId(), this);
     return {
       isCurrent: () =>
         candidates.length === 0 ||
@@ -87,13 +80,11 @@ function questionBelongsToCurrentTurn(candidate: Candidate, activePromptId: stri
   );
 }
 
-/** An asynchronous ID-less hook cannot distinguish overlapping turns. A fresh interrupt edge
- * belongs to the current rendered turn and can use its authenticated prompt ID, when known. */
+/** An asynchronous ID-less ending cannot distinguish overlapping turns. */
 function candidatesForTurnEnd(
   candidates: readonly Candidate[],
   promptId: string | undefined,
   activePromptId: string | undefined,
-  renderedInterrupt: boolean,
   history: QuestionTurnHistory,
 ): readonly Candidate[] {
   if (promptId !== undefined) {
@@ -106,9 +97,8 @@ function candidatesForTurnEnd(
   const current = candidates.filter((candidate) =>
     questionBelongsToCurrentTurn(candidate, activePromptId),
   );
-  if (renderedInterrupt && activePromptId !== undefined) return current;
   if (current.length !== candidates.length) return [];
-  if (!(renderedInterrupt || history.canOwnAnonymousEnding())) return [];
+  if (!history.canOwnAnonymousEnding()) return [];
   if (current.length <= 1) return current;
   const owner = current[0]!.promptId;
   return owner !== undefined && current.every((candidate) => candidate.promptId === owner)

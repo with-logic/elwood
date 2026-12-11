@@ -50,7 +50,6 @@ test.each([
 test.each([
   "Stop",
   "StopFailure",
-  "banner",
 ] as const)("C-QUESTION-03 an unidentified %s ends a sole anonymous question", async (ending) => {
   const h = await setup();
   await h.hook("PermissionRequest", { tool_use_id: "only" });

@@ -72,7 +72,7 @@ test.each([
   expect(warnings).not.toContain("question_end_unconfirmed");
 });
 
-test("C-QUESTION-03 a fresh interruption banner settles interrupt and releases a held message once", async () => {
+test("C-QUESTION-03 a quoted interruption and composer keep an unseen question held until native dismissal", async () => {
   const h = await setup();
   await h.hook("PermissionRequest");
   const [request] = await h.session.listQuestions();
@@ -80,22 +80,25 @@ test("C-QUESTION-03 a fresh interruption banner settles interrupt and releases a
   const interrupted = h.session.interrupt();
   void sent.catch(() => undefined);
   void interrupted.catch(() => undefined);
-  await expect.poll(() => h.pty.writes).toContain("\x1b");
-  const banner = "  ⎿  Interrupted · What should Claude do instead?\n";
-  await h.paint(banner);
-  expect(await h.session.listQuestions()).toEqual([]);
+  await expect.poll(() => h.pty.writes).toEqual(["\x1b"]);
+  await h.paint("● Bash(reading a log)\n  ⎿  Interrupted · What should Claude do instead?\n");
+  await h.paint();
+  expect(await h.session.listQuestions()).toEqual([request]);
+  expect(h.session.status).toBe("blocked");
+  expect(h.pty.writes).toEqual(["\x1b"]);
+
+  await h.hook("PostToolUseFailure", { is_interrupt: true, error: "Interrupted" });
   await interrupted;
   await sent;
+  await h.hook("PostToolUseFailure", { is_interrupt: true, error: "Interrupted" });
+  expect(h.events).toEqual([
+    expect.objectContaining({ phase: "raised", request }),
+    expect.objectContaining({ phase: "closed", request, reason: "cancelled" }),
+  ]);
   expect(h.pty.writes).toEqual(["\x1b", paste, "\r"]);
-  expect(h.events.at(-1)).toMatchObject({ phase: "closed", request, reason: "cancelled" });
-
-  await h.hook("PermissionRequest", { tool_use_id: "successor" });
-  await h.paint(banner);
-  expect(h.session.status).toBe("blocked");
-  expect(await h.session.listQuestions()).toHaveLength(1);
 });
 
-test("a dismissal banner without its composer cannot deliver held input into the next permission dialog", async () => {
+test("C-QUESTION-03 a dismissal banner without its composer cannot deliver held input into the next permission dialog", async () => {
   const h = await setup();
   await h.hook("PermissionRequest");
   const sent = h.session.sendMessage(held);

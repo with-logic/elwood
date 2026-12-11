@@ -29,8 +29,6 @@ export type RenderedObserverTarget = {
    * TurnStateWatcher.observe). Typed as the bounded status union so an invalid test
    * double or typo can't silently disable the `status === "running"` path. */
   readonly status: ElwoodSessionStatus;
-  /** Only a fresh, classified interruption can cancel a native question. */
-  onRenderedInterrupt?(): void;
 };
 
 export type RenderedObservers<A extends ElwoodAgentKind = ElwoodAgentKind> = {
@@ -108,17 +106,21 @@ export function observeRenderedReading(
   const turnEdge = observers.turn.observe(reading.facts, session?.status === "running");
   runEach(
     () => {
-      if (turnEdge === "started") session?.submitEvidence("rendered_turn_started");
-    },
-    () => {
-      if ((turnEdge !== "ended" && turnEdge !== "interrupted") || session === undefined) return;
-      runEach(
-        () => session.submitEvidence("rendered_turn_ended"),
-        () => {
-          if (turnEdge === "interrupted") session.onRenderedInterrupt?.();
-        },
-        () => confirmNativeBoundary(session, { kind: "rendered" }),
-      );
+      if (!session) return;
+      switch (turnEdge) {
+        case "started":
+          session.submitEvidence("rendered_turn_started");
+          return;
+        case "ended":
+        case "interrupted":
+          runEach(
+            () => session.submitEvidence("rendered_turn_ended"),
+            () => confirmNativeBoundary(session, { kind: "rendered" }),
+          );
+          return;
+        default:
+          return turnEdge satisfies undefined;
+      }
     },
     () => observeAttention(observers, reading, session),
   );

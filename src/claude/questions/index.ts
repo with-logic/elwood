@@ -120,7 +120,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
   }
   captureTurnEnd(promptId: string | undefined, reason: QuestionTurnClosureReason = "unavailable") {
     const close = (candidate: Candidate) => this.close(candidate, reason);
-    return this.turns.capture(this.candidates, promptId, reason, close);
+    return this.turns.capture(this.candidates, promptId, close);
   }
   expireIdleQuestions(): void {
     this.notifications.run(() => {

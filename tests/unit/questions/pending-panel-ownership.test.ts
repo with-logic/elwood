@@ -3,8 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { ClaudeHookEventName } from "../../../src/claude/hooks/names.ts";
 import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
+import * as questionScreen from "../../../src/claude/questions/screen.ts";
 import { fixture, frame, registry } from "./helpers.ts";
-import { nativeHook, singleQuestionToolInput } from "./lifecycle-helpers.ts";
+import { composer, nativeHook, singleQuestionToolInput } from "./lifecycle-helpers.ts";
 import { scriptedQuestionIo } from "./scripted-io-helpers.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -123,4 +124,19 @@ test("a pending rival can also own the final review before the submitting Enter"
   gate.observe(nativeHook("PreToolUse", { prompt_id: "second" }));
   gate.render(fixture("review"));
   expect(requests.list()).toEqual([]);
+});
+
+test("C-QUESTION-03 idle frames skip per-call panel parsing while a competing hook is pending", () => {
+  const { gate, requests, request, initial, rival } = setup();
+  gate.observe(rival);
+  const parse = vi.spyOn(questionScreen, "parseClaudeQuestionScreen");
+  try {
+    gate.render(composer());
+    expect(parse).not.toHaveBeenCalled();
+    expect(requests.list()).toEqual([request]);
+    gate.render(initial);
+    expect(requests.list()).toEqual([]);
+  } finally {
+    parse.mockRestore();
+  }
 });
