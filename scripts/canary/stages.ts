@@ -65,6 +65,7 @@ export const failureStages = {
   84: "decision smoke: Claude per-server MCP consent",
   85: "decision smoke: Claude workspace cleanup",
   86: "decision smoke: Claude short-pane picker clearance",
+  90: "decision smoke: native Codex update offer",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

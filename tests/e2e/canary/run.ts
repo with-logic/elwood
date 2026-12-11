@@ -23,6 +23,7 @@ import { verifyCodexHighTrustStartup } from "./codex-high-trust.ts";
 import { verifyCodexModelAndCompaction } from "./codex-model.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withConfiguredStartup } from "./codex-startup.ts";
+import { withNativeUpdateOffer } from "./codex-update.ts";
 import { checkFolderBack } from "./folder-back.ts";
 import { checkIdleComposer } from "./idle-composer.ts";
 import { withLiveSmoke } from "./live-smoke.ts";
@@ -104,6 +105,7 @@ export async function runCanaryCase(
               },
             );
           };
+          if (item.id === "codex/idle-escape") return withNativeUpdateOffer(scenario, mark, run);
           return configuredStartup ? withConfiguredStartup(scenario, mark, run) : run(scenario);
         }
         default:
