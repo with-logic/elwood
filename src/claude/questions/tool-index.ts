@@ -1,0 +1,88 @@
+/** Bounded ownership evidence for Claude question results (PRD §5.10, C-QUESTION-03). */
+import { digestPrompt } from "../../core/input/prompt-digest.ts";
+import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
+import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
+import type { Candidate } from "./candidate.ts";
+import { matchesNativeQuestions } from "./correlation.ts";
+
+const maxRetiredCalls = 1_024;
+const maxIdCodeUnits = 1_024;
+type PriorCall = { readonly promptId: string | undefined; readonly definitionDigest: string };
+
+function definitionDigest(candidate: Candidate): string {
+  return digestPrompt(
+    JSON.stringify(
+      candidate.questions.map((q) => [
+        q.prompt,
+        q.header,
+        q.selection,
+        q.options.map((o) => [o.label, o.description]),
+      ]),
+    ),
+  );
+}
+
+export class ClaudeQuestionToolIndex {
+  private readonly calls: ReadonlyMap<string, Candidate>;
+  private readonly retired = new Map<string, PriorCall[]>();
+  // A set bit means this ID may have omitted history. Collisions conservatively retain a question.
+  private omitted: Uint8Array | undefined;
+  private retiredCount = 0;
+
+  constructor(calls: ReadonlyMap<string, Candidate>) {
+    this.calls = calls;
+  }
+
+  private bucket(toolId: string): number {
+    return Number.parseInt(digestPrompt(toolId).slice(0, 4), 16);
+  }
+  private omit(toolId: string): void {
+    const bit = this.bucket(toolId);
+    this.omitted ??= new Uint8Array(8192);
+    this.omitted[bit >>> 3]! |= 1 << (bit & 7);
+  }
+
+  retire(candidate: Candidate): void {
+    const { toolUseId, promptId } = candidate;
+    if (toolUseId === undefined) return;
+    if (toolUseId.length > maxIdCodeUnits || (promptId?.length ?? 0) > maxIdCodeUnits) {
+      this.omit(toolUseId);
+      return;
+    }
+    const previous = this.retired.get(toolUseId) ?? [];
+    const digest = definitionDigest(candidate);
+    if (previous.some((p) => p.promptId === promptId && p.definitionDigest === digest)) return;
+    if (this.retiredCount === maxRetiredCalls) {
+      for (const id of this.retired.keys()) this.omit(id);
+      this.retired.clear();
+      this.retiredCount = 0;
+    }
+    const calls = this.retired.get(toolUseId) ?? [];
+    calls.push({ promptId, definitionDigest: digest });
+    this.retired.set(toolUseId, calls);
+    this.retiredCount++;
+  }
+
+  /** Only an exact completion hook can distinguish owners by their question definitions. */
+  find(
+    toolUseId: string,
+    prompt: unknown,
+    questions?: AskUserQuestionInput["questions"],
+  ): Candidate | undefined {
+    const match = this.calls.get(toolUseId);
+    const turn = claudePromptId(prompt);
+    if (match?.toolUseId !== toolUseId || !claudePromptIdsCompatible(turn, match.promptId))
+      return undefined;
+    if (this.omitted) {
+      const bit = this.bucket(toolUseId);
+      if (this.omitted[bit >>> 3]! & (1 << (bit & 7))) return undefined;
+    }
+    const previous = this.retired.get(toolUseId);
+    if (!previous) return match;
+    const compatible = previous.filter((p) => claudePromptIdsCompatible(turn, p.promptId));
+    if (compatible.length === 0 && turn === match.promptId) return match;
+    if (!(questions && matchesNativeQuestions(questions, match.questions))) return undefined;
+    const digest = definitionDigest(match);
+    return compatible.some((p) => p.definitionDigest === digest) ? undefined : match;
+  }
+}

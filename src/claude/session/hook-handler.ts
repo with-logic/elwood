@@ -27,6 +27,7 @@ import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
 import {
   associateClaudePrompt,
+  flushBeforeStopResult,
   publishClaudeHookActivity,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
@@ -149,6 +150,7 @@ export function buildClaudeHookHandler(
     );
     const blocked = isBlock(outcome.result);
     observation.run("lifecycle", () => answerGuidance?.(blocked));
+    const completingStop = flushBeforeStopResult(event, blocked, transcriptWatcher, observation);
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
     // Claude can emit SessionStart before a conversation transcript exists.
     // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
@@ -177,8 +179,7 @@ export function buildClaudeHookHandler(
       (event.source === "startup" || event.source === "resume")
     )
       observation.run("lifecycle", deps.sessionStarted);
-    if (event.hook_event_name === "Stop" && !blocked) {
-      observation.run("transcript", () => transcriptWatcher.scan());
+    if (completingStop) {
       // Diagnostic callbacks may submit input; report before comparing physical generations.
       observation.report();
       // Guidance may steer the current turn; every physical submission supersedes this Stop.

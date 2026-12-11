@@ -4,6 +4,7 @@ import {
   claudeApiUserActivity,
   claudeHarnessUserActivity,
 } from "../../core/activity/prompt-presentation.ts";
+import type { HookObservation } from "../../core/hook-observation.ts";
 import { withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
@@ -118,4 +119,16 @@ export function publishClaudeHookActivity(
   );
   if (deferred === undefined) publish(activity);
   return deferred;
+}
+
+/** A successful Stop's generic closure follows any committed native question result. */
+export function flushBeforeStopResult(
+  event: ClaudeHookEvent,
+  blocked: boolean,
+  watcher: Pick<ClaudeTranscriptWatcher, "scan">,
+  observation: HookObservation,
+): boolean {
+  if (event.hook_event_name !== "Stop" || blocked) return false;
+  observation.run("transcript", () => watcher.scan());
+  return true;
 }
