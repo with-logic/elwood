@@ -6,7 +6,7 @@ export type NativeBoundary =
       readonly turnId: string | undefined;
       readonly signal: BoundarySignal;
     }
-  | { readonly kind: "rendered" };
+  | { readonly kind: "rendered"; readonly turnId?: string };
 type Observer = (boundary: NativeBoundary) => void;
 const observers = new WeakMap<object, Set<Observer>>();
 

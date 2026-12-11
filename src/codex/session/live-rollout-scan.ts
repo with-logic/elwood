@@ -1,4 +1,5 @@
 /** Apply live Codex status after the verified rollout scan reconciles its boundaries (§7A.3). */
+import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
 import type { SubmissionIdentity } from "../../runtime/session/submission-ledger.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
@@ -15,6 +16,8 @@ export abstract class CodexLiveRolloutScanSession extends CodexPromptSession {
   private lastVerifiedTurnId: string | undefined;
   private latestEnd: RootEnd | undefined;
   private pendingEnd: ScanEnd | undefined;
+  private pendingClearance: { cause: string | undefined } | undefined;
+  private heldRenderedTurnId: string | undefined;
 
   readonly liveRollout = {
     observeEnd: (boundary: RootEnd) => this.observeLiveRolloutEnd(boundary),
@@ -31,7 +34,13 @@ export abstract class CodexLiveRolloutScanSession extends CodexPromptSession {
       return;
     this.lastVerifiedTurnId = turnId;
     this.currentRoot = { turnId, submission: this.physicalSubmission };
+    this.latestEnd = undefined;
     this.pendingEnd = undefined;
+    this.heldRenderedTurnId = undefined;
+    const clearance = this.pendingClearance;
+    this.pendingClearance = undefined;
+    if (clearance && !this.clearanceBlocked())
+      super.submitEvidence("blocking_prompt_cleared", true, clearance.cause);
     super.submitEvidence("rollout_turn_started", false, "task_started");
   }
 
@@ -47,22 +56,56 @@ export abstract class CodexLiveRolloutScanSession extends CodexPromptSession {
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
-    if (kind !== "rollout_turn_ended" || !this.latestEnd)
-      return super.submitEvidence(kind, workingVisible, cause);
+    const idleClearance = kind === "blocking_prompt_cleared" && !workingVisible;
+    const rolloutReady = kind === "rollout_turn_ended" && this.latestEnd !== undefined;
     // Permission clearance reports readiness from the record callback. Wait for the
     // scan frontier even when the permission was established before live tracking.
-    if (!this.currentRoot)
+    if ((rolloutReady || idleClearance) && this.latestEnd && !this.currentRoot)
       this.pendingEnd = { boundary: this.latestEnd, submission: this.physicalSubmission };
-    return this.statusEngine.submit(kind, { holdReason: "the rollout scan has not settled" });
+    const defersClearance = idleClearance && (this.pendingEnd || this.latestEnd);
+    if (defersClearance) this.pendingClearance = { cause };
+    const heldRender = kind === "rendered_turn_ended" && this.pendingEnd;
+    if (heldRender) this.heldRenderedTurnId = heldRender.boundary.turnId;
+    if (rolloutReady || defersClearance || heldRender)
+      return this.statusEngine.submit(kind, { holdReason: "the rollout scan has not settled" });
+    return super.submitEvidence(kind, workingVisible, cause);
   }
 
   settleLiveRolloutScan(caughtUp: () => boolean): void {
     this.latestEnd = undefined;
     const end = this.pendingEnd;
-    if (!end || this.queuedInputBlocked() || end.submission !== this.physicalSubmission) return;
+    if (!end) return;
+    const submissionIsUnchanged = end.submission === this.physicalSubmission;
+    const clearance = this.pendingClearance;
+    const inputIsBlocked = clearance ? this.clearanceBlocked() : this.queuedInputBlocked();
+    if (!submissionIsUnchanged || inputIsBlocked) return;
     if (!caughtUp()) return;
+    const publishHeldRender = this.heldRenderedTurnId === end.boundary.turnId;
+    this.heldRenderedTurnId = undefined;
     this.pendingEnd = undefined;
+    this.pendingClearance = undefined;
     this.currentRoot = undefined;
-    super.submitEvidence("rollout_turn_ended", false, end.boundary.type);
+    try {
+      if (clearance) super.submitEvidence("blocking_prompt_cleared", false, clearance.cause);
+      else super.submitEvidence("rollout_turn_ended", false, end.boundary.type);
+    } finally {
+      // Hookless turn consumers need the previously held frame after ready is committed.
+      if (
+        publishHeldRender &&
+        this.status === "ready" &&
+        end.submission === this.physicalSubmission
+      )
+        confirmNativeBoundary(this, { kind: "rendered", turnId: end.boundary.turnId });
+    }
+  }
+
+  /** The held status is the transition this clearance is waiting to publish. */
+  private clearanceBlocked(): boolean {
+    return (
+      this.closing.signal.aborted ||
+      this.inputBlocking ||
+      this.automationInputBlocking ||
+      this.permissionAttention?.holdsInput === true
+    );
   }
 }

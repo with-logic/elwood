@@ -92,6 +92,7 @@ describe("decideStatus", () => {
   test.each([
     "initial_ready",
     "hook_turn_ended",
+    "rollout_turn_started",
     "rollout_turn_ended",
     "rendered_turn_ended",
     "caller_submitted",
@@ -114,6 +115,7 @@ describe("decideStatus", () => {
     for (const evidence of [
       "rendered_turn_started",
       "rendered_turn_ended",
+      "rollout_turn_started",
       "rollout_turn_ended",
     ] as const) {
       const decision = decideStatus("exited", evidence);

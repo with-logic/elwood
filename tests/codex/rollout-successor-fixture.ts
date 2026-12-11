@@ -28,7 +28,7 @@ export function boundaries(scenario: string) {
   };
 }
 
-export function recordedSuccessor(id = "second-root") {
+export function recordedSuccessor(successorTurnId = "second-root") {
   const { start, end } = boundaries("esc-interrupt");
   const rekey = (record: typeof start) => {
     const payload: Readonly<Record<string, unknown>> = record.payload;
@@ -37,10 +37,14 @@ export function recordedSuccessor(id = "second-root") {
       ...record,
       payload: {
         ...payload,
-        root_turn_id: id,
-        turn_id: id,
+        root_turn_id: successorTurnId,
+        turn_id: successorTurnId,
         ...(isRecord(attribution) && {
-          turn_attribution: { ...attribution, root_turn_id: id, turn_id: id },
+          turn_attribution: {
+            ...attribution,
+            root_turn_id: successorTurnId,
+            turn_id: successorTurnId,
+          },
         }),
       },
     };
