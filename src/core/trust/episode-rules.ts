@@ -46,17 +46,27 @@ export function automationWritesNothing(episode: Episode, identity: string): boo
 }
 
 /** Hand the gate to a person at its on-screen deadline (C-TRUST-01, C-ATTN-15). */
-export function expireTrustEpisode(episode: Episode, autotrust: boolean, hooks: TrustHooks): void {
+export function expireTrustEpisode(
+  episode: Episode,
+  hooks: TrustHooks,
+  isCurrentAutotrust: () => boolean,
+): void {
   episode.expired = true;
   episode.expiredIdentity = episode.lastIdentity;
   episode.blocked = true;
   episode.attempt?.cancel();
   episode.attempt = undefined;
+  runContained(() => hooks.onStateChange?.());
+  // A status listener can answer or close the gate as soon as it sees the human hold.
   const { candidate } = episode;
-  if (autotrust && !episode.callerOwned && !episode.reportedUnverified && !candidate.option) {
+  if (
+    isCurrentAutotrust() &&
+    !episode.callerOwned &&
+    !episode.reportedUnverified &&
+    !candidate.option
+  ) {
     episode.reportedUnverified = true;
     const check = candidate.valid ? "trust_affirmative_option" : "trust_prompt_wording";
     runContained(() => hooks.onUnverified?.(candidate.spec, check));
   }
-  runContained(() => hooks.onStateChange?.());
 }

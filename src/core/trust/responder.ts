@@ -188,7 +188,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   private arm(episode: Episode): void {
     episode.expired = false;
     this.deadline.start(gateBudgetMs, () =>
-      expireTrustEpisode(episode, this.autotrust, this.hooks),
+      expireTrustEpisode(episode, this.hooks, () => this.autotrust && this.episode === episode),
     );
   }
   private release(cleared: boolean): void {

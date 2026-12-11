@@ -4,7 +4,7 @@
 
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import { agentDisplayName } from "../agent-display-name.ts";
-import type { TrustPromptId } from "../trust/prompts.ts";
+import type { TrustPromptIdFor } from "../trust/prompts.ts";
 import type { ReportUnverifiedTrust, UnverifiedTrustCheck } from "../trust/types.ts";
 
 type WarningFields = {
@@ -16,14 +16,14 @@ type WarningFields = {
   readonly raw: "autotrust_unverified";
 };
 
+type CheckedGate = {
+  [A in ElwoodAgentKind]: { readonly agent: A; readonly label: TrustPromptIdFor<A> };
+}[ElwoodAgentKind];
+
 export type AutotrustUnverifiedWarning = WarningFields &
   (
     | { readonly agent: "codex"; readonly check?: never; readonly label?: never }
-    | {
-        readonly agent: ElwoodAgentKind;
-        readonly check: UnverifiedTrustCheck;
-        readonly label: TrustPromptId;
-      }
+    | (CheckedGate & { readonly check: UnverifiedTrustCheck })
   );
 
 export function reportUnverifiedTrust(
@@ -33,13 +33,15 @@ export function reportUnverifiedTrust(
   return ({ agent, id }, check) => {
     const missing =
       check === "trust_prompt_wording" ? "the prompt wording" : "an affirmative option";
+    // Retain the allowlist's agent/id discrimination when publishing id as label.
+    const gate: CheckedGate =
+      agent === "claude" ? { agent: "claude", label: id } : { agent: "codex", label: id };
     warnings.emitWarnings([
       Object.freeze({
         elwoodSessionId,
-        agent,
+        ...gate,
         code: "autotrust_unverified",
         check,
-        label: id,
         source: "lifecycle",
         severity: "warning",
         message: `Elwood could not verify ${missing} for ${agentDisplayName(agent)}'s ${id} prompt before the trust deadline. The prompt is held for a person.`,

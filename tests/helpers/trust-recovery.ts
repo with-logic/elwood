@@ -94,7 +94,11 @@ export function trustRecoveryTests(harness: Harness): void {
         if (event.kind === "attention") attention.push(event.label);
         if (event.kind === "startup_prompt") answered.push(event.label);
       });
-      session.on("warning", (event) => warnings.push(event));
+      const deliveryStatuses: ElwoodSessionStatus[] = [];
+      session.on("warning", (event) => {
+        warnings.push(event);
+        deliveryStatuses.push(session.status);
+      });
       const queued = session.sendMessage("held until native clearance");
       vi.useFakeTimers();
       const nativeRows = harness.native(cwd).split("\n");
@@ -149,6 +153,7 @@ export function trustRecoveryTests(harness: Harness): void {
       ]);
       expect(warnings[0]?.message).not.toContain("Unknown native copy");
       expect(warnings[0]?.message).not.toContain(cwd);
+      expect(deliveryStatuses).toEqual(["blocked"]);
     });
   });
 
