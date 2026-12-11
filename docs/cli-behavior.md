@@ -212,6 +212,14 @@ captures are in `tests/fixtures/codex-footer-captures/0.175.ts`;
 12 seconds, where the GPT name timed out at 40 seconds before the fix. C-CODEX-26,
 C-CODEX-28, C-E2E-48.
 
+**Turn boundaries in the Codex 0.175.0 rollout.** In the signal survey,
+`task_started` appeared within 100 ms of Enter, before the first path-bearing
+hook. A loopback provider held a real first request open until Escape and
+rejected the next request. The two ends were `turn_aborted` and
+`task_complete`, respectively. Neither fired Stop. The recorded survey
+fixtures under `tests/fixtures/codex-0.175.0/signals/` also cover normal
+completion and Escape inside approvals and questions (C-CODEX-30).
+
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
 invalid and will conclude the hook "never fires". (This once produced a false

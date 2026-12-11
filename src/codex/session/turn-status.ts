@@ -102,10 +102,13 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     if (kind === "rendered_turn_started" || kind === "rendered_turn_ended") {
       // A terminal repaint can precede the next regular transcript poll.
       const generation = this.boundaryGeneration;
+      const expected = this.activeTurn;
       this.scanTranscript();
       if (
         generation !== this.boundaryGeneration &&
-        (!this.rolloutStarted || kind === "rendered_turn_started")
+        (!this.rolloutStarted ||
+          kind === "rendered_turn_started" ||
+          (expected !== undefined && expected !== this.activeTurn))
       )
         return this.statusEngine.submit(kind, {
           holdReason: "a committed rollout boundary supersedes this frame",

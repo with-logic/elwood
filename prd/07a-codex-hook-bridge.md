@@ -92,7 +92,9 @@ Status decisions identify the record as `rollout_turn_started` or
 If records are unavailable, the adapter uses the unblocked Stop hook and the
 working indicator, idle composer and interrupt banner in §5.3. A Stop handler
 can continue the turn. The adapter scans committed live records with the bounded
-per-pass budget before applying a fallback end. The terminal drain budget is
+per-pass budget before applying a fallback end. Once a rollout has shown a turn
+start, its Stop or rendered end allows 750 ms for the matching record before
+taking effect. New work supersedes a pending screen end. The terminal drain budget is
 reserved for PTY exit.
 
 A turn Codex rejects (for example an unknown model) fires no `Stop`. Its only
