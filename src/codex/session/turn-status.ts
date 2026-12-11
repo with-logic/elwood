@@ -74,7 +74,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     if (this.order.endedTurnId === turnId) return;
     if (this.order.activeTurnId && this.order.activeTurnId !== turnId) {
       // Hook-only Stop readiness is safe until a newer physical Enter owns the next turn.
-      if (!this.order.hasSeenBoundary && !this.inputConfirmation.awaitsSuccessor)
+      if (!(this.order.hasSeenBoundary || this.inputConfirmation.awaitsSuccessor))
         super.submitEvidence("hook_turn_ended");
       return;
     }
