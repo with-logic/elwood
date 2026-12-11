@@ -36,7 +36,11 @@ test("C-API-69 publishes structured Codex quota warnings once per unchanged reje
     limit_id: "codex",
     rate_limit_reached_type: "workspace_owner_credits_depleted",
   });
-  writeFileSync(path, creditDenial);
+  const nativeSessionId = "native-quota-session";
+  writeFileSync(
+    path,
+    `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n${creditDenial}`,
+  );
   const session = await startCodex({ cwd });
   const warnings: ElwoodWarningEvent[] = [];
   const activities: ElwoodActivityEvent[] = [];
@@ -52,7 +56,10 @@ test("C-API-69 publishes structured Codex quota warnings once per unchanged reje
   });
   session.on("warning", (event) => warnings.push(event));
   try {
-    await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
+    await becomeReady(session.elwoodSessionId, cwd, {
+      session_id: nativeSessionId,
+      transcript_path: path,
+    });
     appendFileSync(path, tokenCount({ primary: { used_percent: 100 } }));
     appendFileSync(path, tokenCount(quota).repeat(2));
     await expect.poll(() => order.filter((label) => label === "raw")).toHaveLength(3);
