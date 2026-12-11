@@ -16,8 +16,10 @@ test.each([
   const queued = h.session.sendMessage(message);
   void queued.catch(() => undefined);
   const modes = startupPasteModes(`claude-2.1.341/signals/plain-turn.code-mode-${mode}`);
-  const composer = claudeComposer.replace("❯", "➤");
-  await h.draw(modes + claudeTty(composer));
+  const composer = claudeTty(claudeComposer).replace("❯", "➤");
+  await h.draw(modes + composer);
+  const frame = h.session.terminal.snapshot();
+  expect(frame.lines[frame.cursorY]).toMatch(/^➤/);
 
   await vi.advanceTimersByTimeAsync(backstopMs - 100);
   expect(h.session.status).toBe("blocked");

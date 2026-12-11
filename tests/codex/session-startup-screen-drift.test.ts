@@ -67,12 +67,11 @@ test("C-ATTN-06 C-ATTN-14 a wrapped Codex sign-in heading remains private and re
   expect(h.session.status).toBe("blocked");
   expect(h.writes()).toEqual([]);
   expect(h.warnings.map(({ code }) => code)).toContain("initial_ready_backstop");
-  expect(h.activities).toContainEqual(
-    expect.objectContaining({
-      kind: "unrecognized_startup",
-      text: "[REDACTED: start showed a sign-in screen]",
-    }),
-  );
+  const reports = h.activities.filter(({ kind }) => kind === "unrecognized_startup");
+  expect(reports.map(({ label, text }) => [label, text])).toEqual([
+    ["initial_ready_deadline", "[REDACTED: start showed a sign-in screen]"],
+    ["initial_ready_backstop", "[REDACTED: start showed a sign-in screen]"],
+  ]);
 
   await h.paint(codexTty(idle));
   await vi.advanceTimersByTimeAsync(1_000);
