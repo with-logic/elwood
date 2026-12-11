@@ -13,7 +13,7 @@ import {
   codexTty,
   tty,
 } from "../fixtures/trust-composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { dispatchReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import { folderAccessFor, legacyTrustFor } from "./launch-trust-frames.ts";
 
 afterEach(resetFakes);
@@ -29,7 +29,7 @@ describe("CodexSessionApi trust prompts", () => {
     const session = await startCodex({ cwd, autotrust });
     let settled: Promise<void> | undefined;
     try {
-      await becomeReady(session.elwoodSessionId, cwd);
+      await dispatchReady(session.elwoodSessionId, cwd);
       expect(session.status).toBe("ready");
       ptys[0]!.emitData(tty(frame));
       await session.terminal.settled();

@@ -11,7 +11,7 @@ import {
   setProcessTreeOpsForTests,
 } from "../../src/runtime/shutdown/reap-tree.ts";
 import {
-  becomeReady,
+  dispatchReady,
   installFakes,
   ptys,
   reapedGroups,
@@ -184,7 +184,7 @@ test("C-LIFE-13 a pending pre-root Stop cannot clear a newly established root's 
   try {
     const child = stopHook(session, cwd, path, { session_id: "child" });
     await entered.promise;
-    await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
+    await dispatchReady(session.elwoodSessionId, cwd, { transcript_path: path });
     await stopHook(session, cwd, path);
     finish.resolve();
     await child;

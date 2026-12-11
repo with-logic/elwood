@@ -43,7 +43,12 @@ beforeEach(async () => {
     permissionMode: "auto",
     initialSize: { cols: 140, rows: 40 },
   });
-  await nativeHooks("claude", live, live.cwd, ptys[0]!).ready();
+  await nativeHooks("claude", live, live.cwd, ptys[0]!).hook({
+    hook_event_name: "InstructionsLoaded",
+    file_path: "/tmp/CLAUDE.md",
+    memory_type: "Project",
+    load_reason: "session_start",
+  });
   vi.useFakeTimers();
 });
 

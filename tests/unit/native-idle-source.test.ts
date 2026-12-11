@@ -6,7 +6,7 @@
  */
 import { expect, test, vi } from "vitest";
 import { captureNativeIdle, registerNativeIdle } from "../../src/core/simple/native-idle.ts";
-import { nativeIdleSource } from "../../src/runtime/session/native-submission.ts";
+import { nativeIdleSource } from "../../src/runtime/session/native-idle-source.ts";
 import { setupTerminalPty } from "../helpers/terminal-pty.ts";
 
 test("C-API-48 C-PTY-09 native idle reads a frame after the session classifies it", async () => {

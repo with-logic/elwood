@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { codexScreenFactTable } from "../../src/codex/screen-table.ts";
 import { readScreenFacts } from "../../src/core/screen-facts.ts";
 import { startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { dispatchReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 test("C-TURN-03 pulsing collapsed queued-question work stays running", async () => {
@@ -11,7 +11,7 @@ test("C-TURN-03 pulsing collapsed queued-question work stays running", async () 
   const cwd = tempDir();
   const session = await startCodex({ cwd });
   try {
-    await becomeReady(session.elwoodSessionId, cwd);
+    await dispatchReady(session.elwoodSessionId, cwd);
     const paint = (glyph: "•" | "◦") =>
       ptys[0]!.emitData(
         `\x1b[2J\x1b[H${glyph} Working (2s • esc to interrupt)\r\n• Queued follow-up inputs\r\n  ? 1 question\r\n    ⇧← to answer\r\n› Ask Codex to do anything`,
