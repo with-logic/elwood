@@ -7,6 +7,9 @@
 import type { BeforePasteEnter } from "../input/paste-guard.ts";
 import type { ControlOperationKind, ControlSubmitMode } from "./traits.ts";
 
+/** One ordinary message's native ownership check. A refused recovery check revokes retries. */
+export type MessageWriteGuard = (phase: "paste" | "enter" | "recovery") => boolean;
+
 // Writes an op to the terminal; resolves only once the submission (incl. any delayed
 // Enter) has dispatched, so the next op never drains into a half-written composer.
 // `signal` aborts on the NEXT op / on close (stops prior recovery nudges).
@@ -16,6 +19,7 @@ export type ControlSubmitter = (
   signal: AbortSignal,
   onSubmitted?: () => void,
   beforeEnter?: BeforePasteEnter,
+  messageWriteGuard?: MessageWriteGuard,
 ) => Promise<void>;
 
 /** An abortable task run while its queue op holds the queue; aborts on close. */

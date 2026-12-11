@@ -61,11 +61,25 @@ export function bindNativeInput(
       },
     };
   };
-  const write: ControlSubmitter = (input, mode, signal, submitted, beforeEnter) =>
-    submit(input, mode, signal, submitted, (...args) => {
-      loopEnter?.(...args);
-      beforeEnter?.(...args);
-    });
+  const write: ControlSubmitter = (
+    input,
+    mode,
+    signal,
+    submitted,
+    beforeEnter,
+    messageWriteGuard,
+  ) =>
+    submit(
+      input,
+      mode,
+      signal,
+      submitted,
+      (...args) => {
+        loopEnter?.(...args);
+        beforeEnter?.(...args);
+      },
+      messageWriteGuard,
+    );
   return { admit, submit: write, readEmpty };
 }
 
