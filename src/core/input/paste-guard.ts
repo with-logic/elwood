@@ -29,7 +29,11 @@ export type PasteGuard = {
   readonly emptyFrame?: EmptyComposerObserver;
   /** Prompt association's other proof of empty input, while a turn runs (PRD §5.4, C-API-71). */
   readonly workingEmptyFrame?: EmptyComposerObserver;
-  readonly observePaste?: (payload: string, empty: object | undefined) => PasteDispatch | undefined;
+  readonly observePaste?: (
+    payload: string,
+    empty: object | undefined,
+    guidance?: boolean,
+  ) => PasteDispatch | undefined;
   readonly beforeCommand?: () => void;
   /**
    * True when a human or automation-owned dialog is on screen. A dialog can

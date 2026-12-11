@@ -6,6 +6,7 @@ import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-ev
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { matchesOnlyCodexTurnDialogs } from "../screen-table.ts";
 import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import type { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
 import type { CodexEventMap } from "./types.ts";
 
@@ -13,7 +14,7 @@ type HookTurn = Pick<CodexHookEventFor<"Stop">, "session_id" | "turn_id">;
 
 export abstract class CodexTurnSession extends AgentSessionBase {
   protected abstract readonly emitter: Pick<TypedEmitter<CodexEventMap>, "observeErrors">;
-  abstract readonly inputConfirmation: { turnStarted(source?: "rollout"): void; turnEnded(): void };
+  abstract readonly inputConfirmation: Pick<CodexInputConfirmation, "turnStarted" | "turnEnded">;
   abstract readonly scanTranscript: () => void;
   private activeTurn: string | undefined;
   private endedTurn: string | undefined;
@@ -52,14 +53,18 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     this.inputConfirmation.turnEnded();
   }
 
-  observeSubmitHook({ session_id: nativeSessionId, turn_id: turnId }: HookTurn): void {
+  observeSubmitHook({
+    session_id: nativeSessionId,
+    turn_id: turnId,
+    prompt,
+  }: CodexHookEventFor<"UserPromptSubmit">): void {
     if (this.isForeignSession(nativeSessionId) || turnId === this.endedTurn) return;
     if (this.activeTurn !== turnId) {
       this.fallback.cancel();
       this.rolloutStarted = false;
       this.activeTurn = turnId;
     }
-    this.inputConfirmation.turnStarted();
+    this.inputConfirmation.turnStarted({ turnId, source: "hook", prompt });
   }
 
   private isForeignSession(nativeSessionId: string): boolean {
@@ -93,7 +98,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
       this.fallback.cancel();
       this.activeTurn = turnId;
       this.rolloutStarted = true;
-      this.inputConfirmation.turnStarted("rollout");
+      this.inputConfirmation.turnStarted({ turnId, source: "rollout" });
       this.submitEvidence("rollout_turn_started", false, type);
       return;
     }

@@ -29,7 +29,7 @@ export type BackstopInputSession = {
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
   readonly inputConfirmation?: {
-    observePaste(forward: PasteDispatch): PasteDispatch;
+    observePaste(forward: PasteDispatch, payload: string, guidance: boolean): PasteDispatch;
     captureRecovery(hook: { revoked(): boolean }): { revoked(): boolean };
   };
 };
@@ -147,10 +147,16 @@ export function watchBackstopInput(
         return session.inputConfirmation?.captureRecovery(hook) ?? hook;
       },
     }),
-    observePaste: (payload, empty) => {
+    observePaste: (payload, empty, guidance) => {
       const observe = guard.observePaste?.(payload, empty);
       if (!options.releaseOwnsFrame())
-        return session.inputConfirmation?.observePaste(observe ?? forwardWrite) ?? observe;
+        return (
+          session.inputConfirmation?.observePaste(
+            observe ?? forwardWrite,
+            payload,
+            guidance === true,
+          ) ?? observe
+        );
       const digest = acceptanceSignalForSession(session).pastedDigest(payload);
       const nativeSubmissionCountAtPaste = options.submissionOrder.nativeSubmissionCount;
       const dropped = backstopInputDroppedForTests();

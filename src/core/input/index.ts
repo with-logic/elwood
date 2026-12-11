@@ -56,7 +56,7 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
 async function writePastedPrompt(
   terminal: InputTerminal,
   prompt: string,
-  awaitInputConsumption: boolean,
+  mode: Exclude<ControlSubmitMode, "command">,
   guard?: PasteGuard,
   signal?: AbortSignal,
   settleDelayMs = pasteSettleDelayMs,
@@ -64,6 +64,7 @@ async function writePastedPrompt(
   onSubmitted?: () => void,
   beforeEnter?: (payload: string) => void,
 ): Promise<void> {
+  const awaitInputConsumption = mode === "awaited_input";
   const { payload, nudges, nudgeSignal, writeEnter } = await writeWhenSafe(
     terminal,
     guard,
@@ -73,7 +74,7 @@ async function writePastedPrompt(
       const payload = sanitizePasteText(prompt);
       const recovery = guard?.captureRecovery?.();
       const priorEmptyFrame = guard?.emptyFrame?.();
-      const observe = guard?.observePaste?.(payload, priorEmptyFrame);
+      const observe = guard?.observePaste?.(payload, priorEmptyFrame, mode === "guidance");
       const write = (data: string) => {
         const dispatch = () => terminal.sendInput(data);
         return observe ? observe(data, dispatch) : dispatch();
@@ -141,11 +142,11 @@ export async function writeQueuedInput(
   onSubmitted?: () => void,
   beforeEnter?: (payload: string) => void,
 ): Promise<void> {
-  const pasted = (awaitInputConsumption: boolean) => () =>
+  const pasted = (mode: Exclude<ControlSubmitMode, "command">) => () =>
     writePastedPrompt(
       terminal,
       input,
-      awaitInputConsumption,
+      mode,
       guard,
       signal,
       undefined,
@@ -157,8 +158,9 @@ export async function writeQueuedInput(
   const submitters: Readonly<Record<ControlSubmitMode, () => Promise<void>>> = {
     // Resolve only after the input's submitting Enter has dispatched, so the next
     // queued operation cannot write into the composer first (FIFO).
-    pasted_input: pasted(false),
-    awaited_input: pasted(true),
+    pasted_input: pasted("pasted_input"),
+    guidance: pasted("guidance"),
+    awaited_input: pasted("awaited_input"),
     // Slash-command popups (Codex) swallow an Enter that arrives in the same PTY
     // chunk as the command text, so Enter follows as a separate keystroke. The
     // returned promise resolves only after that Enter is dispatched, so a queued
