@@ -1,0 +1,10 @@
+
+
+
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+    ↑ 5 more
+  ❯ 6.  elwood-bogus-model ✔   Custom model
+    ↓ 1 more
+
+  ● High effort (default) ←/→ to adjust                                                            ↓
