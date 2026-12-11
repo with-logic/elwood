@@ -1,10 +1,10 @@
-/** Live Codex session API (PRD §5.7, §7A, §8, and §9). */
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
 import { sessionWaitForActivity, sessionWaitForStatus } from "../../core/session-wait.ts";
 import { deliverFrameWarnings } from "../../core/startup/frame.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
+import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
 import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
@@ -58,6 +58,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   readonly rootNativeSessionId = () => this.liveNativeSessionId ?? this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
+  protected readonly renderedTurn: TurnStateWatcher;
   constructor(
     record: SessionRecord,
     stateDir: string,
@@ -71,6 +72,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     loopDefinitions: readonly PersistedLoopDefinition[],
     modelConfig: CodexModelConfig,
     dialogs: CodexSessionDialogs,
+    renderedTurn: TurnStateWatcher,
   ) {
     super(
       "codex",
@@ -98,6 +100,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.modelConfig = modelConfig;
     this.picker = sessionModelPicker(terminal, modelConfig, runtime, this.rootNativeSessionId);
     this.dialogs = dialogs;
+    this.renderedTurn = renderedTurn;
   }
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>) {
     const added = this.emitter.listen(event, handler);
@@ -113,14 +116,13 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     const session = {
       elwoodSessionId: this.elwoodSessionId,
       resolveConfigPath: this.modelConfig.resolveConfigPath,
-      waitForCliExit: () => this.waitForCliExit(),
+      waitForCliExit: () =>
+        this.closing.signal.aborted
+          ? this.cliExit.within(cliExitWaitMs, { unref: true })
+          : undefined,
       emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => this.emitWarnings(warnings),
     };
     return super.setModel(id, options, (flow, signal) => switchCodexModel(session, flow, signal));
-  }
-  private waitForCliExit(): Promise<unknown> | undefined {
-    if (!this.closing.signal.aborted) return undefined;
-    return this.cliExit.within(cliExitWaitMs, { unref: true }); // never holds the host open
   }
   off<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>): void {
     this.emitter.off(event, handler);
