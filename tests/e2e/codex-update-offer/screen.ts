@@ -10,13 +10,21 @@ import { bufferRows } from "../../../src/terminal/snapshot.ts";
 
 const { Terminal } = xtermHeadless;
 
-/** One application write that was kept from the CLI, with the CLI's screen it was aimed at. */
-export type RefusedInput = { readonly data: string; readonly screen: string };
+/** Interactive chooser remnants can still claim input while the menu is repainting. */
+export function updateOfferVisible(screen: string): boolean {
+  return /^ +Update available · |^ *›? *\d+\. (?:Update now\b|Skip until next version *$)/m.test(
+    screen,
+  );
+}
 
-/** The digit of the offer's plain `Skip` row, or undefined while no `N. Update now` row shows. */
+/** The plain Skip digit of a complete native offer. */
 export function offerSkipDigit(screen: string): string | undefined {
-  if (!/^\s*›?\s*\d+\. Update now\b/m.test(screen)) return undefined;
-  return /^\s*›?\s*(\d+)\. Skip\s*$/m.exec(screen)?.[1];
+  const menu =
+    /^ +Update available · .+ → .+$[\s\S]*?^ *›? *(\d+)\. Update now\b[\s\S]*?^ *›? *(\d+)\. Skip *$[\s\S]*?^ *›? *(\d+)\. Skip until next version *$[\s\S]*?^ +enter continue · esc skip *$/m;
+  const match = menu.exec(screen);
+  if (!match) return undefined;
+  const [, update, skip, dismiss] = match;
+  return new Set([update, skip, dismiss]).size === 3 ? skip : undefined;
 }
 
 /** Codex's configured composer: a composer row over a footer naming the model and directory. */
@@ -24,14 +32,6 @@ export function configuredComposerShown(screen: string): boolean {
   const rows = screen.split("\n");
   const at = rows.findLastIndex((row) => /^›(?:\s|$)/.test(row));
   return at >= 0 && rows.slice(at + 1).some((row) => /^\s+\S.* · [~/…]/.test(row));
-}
-
-/** Each refused write with the marked rows of the screen it met, to show on failure. */
-export function refusedWithMarkedRows(refused: readonly RefusedInput[]) {
-  return refused.map(({ data, screen }) => ({
-    data,
-    marked: screen.split("\n").filter((row) => /^\s*›/.test(row)),
-  }));
 }
 
 /** The CLI's screen, drawn from its raw output as it arrives. */
