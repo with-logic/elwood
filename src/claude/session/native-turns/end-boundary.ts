@@ -1,4 +1,8 @@
-/** Capture the owning Claude turn before hooks, transcript scans and host callbacks run (PRD §5.3). */
+/**
+ * Capture the owning Claude turn before hook callbacks (PRD §5.3).
+ * Stop prepares the question cutoff, waits for received PTY output, then finishes.
+ * StopFailure closes its captured questions at publication and waits internally before committing.
+ */
 import type { HookObservation } from "../../../core/hook-observation.ts";
 import { renderReceivedPty } from "../../../terminal/cursor.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";

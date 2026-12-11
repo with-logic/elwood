@@ -133,7 +133,7 @@ test("C-ATTN-10 a native Stop clearing an auto-mode permission waits for a stabl
   }
 });
 
-test("a delayed Stop cannot finish a successor that Claude started without a physical send", async () => {
+test("C-TURN-01 a delayed Stop cannot finish a successor that Claude started without a physical send", async () => {
   const h = await running();
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();

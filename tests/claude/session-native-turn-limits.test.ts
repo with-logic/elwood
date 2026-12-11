@@ -1,5 +1,6 @@
 /** Claude keeps bounded replay protection and indexes active submit decisions (PRD §5.3). */
 import { afterEach, expect, test, vi } from "vitest";
+import { offerScreen, workingText } from "../fixtures/offer-frames.ts";
 import { resetFakes } from "./helpers.ts";
 import {
   captureClaudeScan,
@@ -36,6 +37,24 @@ test("C-TURN-01 capacity warns once for a new ID and leaves the current turn int
     scan();
     await h.hook({ hook_event_name: "Stop", prompt_id: "other-private-id" });
     expect(h.session.status).toBe("ready");
+    h.pty.emitData(offerScreen(workingText));
+    await h.session.terminal.settled();
+    expect(h.session.statusDecisions().at(-1)).toMatchObject({
+      evidence: "rendered_turn_started",
+      to: "running",
+    });
+    const queued = h.session.sendMessage("after rendered work");
+    void queued.catch(() => undefined);
+    expect(h.pty.writes).toEqual([]);
+    await h.paint();
+    await queued;
+    expect(h.session.statusDecisions()).toContainEqual(
+      expect.objectContaining({
+        evidence: "rendered_turn_ended",
+        to: "ready",
+      }),
+    );
+    expect(h.pty.writes).toEqual(["\x1b[200~after rendered work\x1b[201~", "\r"]);
     expect(warnings.mock.calls).toEqual([
       [
         {
@@ -73,10 +92,13 @@ test("C-TURN-01 concurrent submits sharing an ID screen its rows until both deci
     }
     return undefined;
   });
-  const firstHook = h.submit("first", "shared");
-  await firstEntered.promise;
-  const secondHook = h.submit("second", "shared");
+  const hooks: ReturnType<typeof h.submit>[] = [];
   try {
+    const firstHook = h.submit("first", "shared");
+    hooks.push(firstHook);
+    await firstEntered.promise;
+    const secondHook = h.submit("second", "shared");
+    hooks.push(secondHook);
     await secondEntered.promise;
     await h.submit("separate", "owner");
     second.resolve();
@@ -96,7 +118,10 @@ test("C-TURN-01 concurrent submits sharing an ID screen its rows until both deci
   } finally {
     first.resolve();
     second.resolve();
-    await Promise.all([firstHook, secondHook]);
-    await h.session.kill();
+    try {
+      await Promise.allSettled(hooks);
+    } finally {
+      await h.session.kill();
+    }
   }
 });

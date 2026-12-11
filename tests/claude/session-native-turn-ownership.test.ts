@@ -17,7 +17,7 @@ afterEach(() => {
   resetFakes();
 });
 
-test("screening a main submit ignores a nested submit and admits an independent transcript turn", async () => {
+test("C-TURN-01 screening a main submit ignores a nested submit and admits an independent transcript turn", async () => {
   const scan = captureClaudeScan();
   const { session, hook, submit, append } = await startPromptActivitySession();
   const entered = Promise.withResolvers<void>();
@@ -62,7 +62,7 @@ test("screening a main submit ignores a nested submit and admits an independent 
   }
 });
 
-test("only the first identified tool hook can claim a turn first seen on screen", async () => {
+test("C-TURN-01 only the first identified tool hook can claim a turn first seen on screen", async () => {
   const { session, hook, pty } = await startPromptActivitySession();
   const tool = { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "pwd" } };
   try {
@@ -121,7 +121,7 @@ test("a transcript row arriving before session construction still publishes assi
   expect(emitWarnings).not.toHaveBeenCalled();
 });
 
-test("an interrupt awaiting render cannot end work after a newer physical submission", async () => {
+test("C-TURN-01 an interrupt awaiting render cannot end work after a newer physical submission", async () => {
   const scan = captureClaudeScan();
   const { session, submit, pty, append } = await startPromptActivitySession();
   const permitPaint = Promise.withResolvers<void>();

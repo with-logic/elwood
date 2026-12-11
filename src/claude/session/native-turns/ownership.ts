@@ -31,7 +31,7 @@ export class ClaudeNativeTurns {
     if (this.seen.has(turnId)) {
       if (!(followsEnter && this.canReclaim(turnId))) return false;
       this.reuseGeneration += 1;
-    } else if (!this.admitNewId(turnId)) {
+    } else if (!this.canAdmitNewId(turnId)) {
       return false;
     }
     this.seen.add(turnId);
@@ -51,13 +51,13 @@ export class ClaudeNativeTurns {
     if (turnId === this.currentTurnId) return !this.ownsGuidanceHold;
     return (
       (this.currentTurnId === undefined || (this.ownsGuidanceHold && guidanceHeld)) &&
-      this.admitNewId(turnId)
+      this.canAdmitNewId(turnId)
     );
   }
 
   /** Keep the outgoing ID for guidance correlation, but retire every Stop consumed by the hold. */
   holdEnd(turnId: string | undefined): void {
-    if (turnId !== undefined && this.admitNewId(turnId)) this.seen.add(turnId);
+    if (turnId !== undefined && this.canAdmitNewId(turnId)) this.seen.add(turnId);
     this.advanceOwner();
     this.heldEndId = turnId;
   }
@@ -75,7 +75,7 @@ export class ClaudeNativeTurns {
   }
 
   /** Keep prior IDs for the session. At capacity, decline unknown IDs and rely on the TUI. */
-  private admitNewId(turnId: string): boolean {
+  private canAdmitNewId(turnId: string): boolean {
     if (this.seen.has(turnId) || Buffer.byteLength(turnId) > maxIdentifierBytes) return false;
     if (!this.historyFull) return true;
     const report = this.reportHistoryFull;
@@ -109,7 +109,7 @@ export class ClaudeNativeTurns {
 
   ended(turnId: string | undefined): void {
     const retired = turnId ?? this.heldEndId ?? this.currentTurnId;
-    if (retired !== undefined && (this.seen.has(retired) || this.admitNewId(retired))) {
+    if (retired !== undefined && (this.seen.has(retired) || this.canAdmitNewId(retired))) {
       this.lastRetiredTurnId = retired;
       this.seen.add(retired);
     }

@@ -72,10 +72,10 @@ export abstract class ClaudeGuidanceSession extends ClaudeNativeTurnSession {
   }
 
   /** A matching native ending can clear the turn’s question or permission dialog. */
-  private permissionOrQuestionVisible = false;
+  private permissionOrQuestionBlockActive = false;
   readonly observeNativeTurnAttention = (event: ElwoodActivityEvent): void => {
     if (event.kind === "attention")
-      this.permissionOrQuestionVisible =
+      this.permissionOrQuestionBlockActive =
         event.label === "claude-permission-dialog" || event.label === "claude-question-dialog";
   };
 
@@ -126,11 +126,11 @@ export abstract class ClaudeGuidanceSession extends ClaudeNativeTurnSession {
   ): void {
     const clears =
       this.status === "blocked" &&
-      this.permissionOrQuestionVisible &&
+      this.permissionOrQuestionBlockActive &&
       turnId !== undefined &&
       turnId === this.nativeTurns.currentTurnId;
     this.nativeTurns.ended(turnId);
-    if (clears) this.clearDialogAtTurnEnd(evidence);
+    if (clears) this.clearBlockedStatusAtTurnEnd(evidence);
     else this.submitEvidence(evidence);
   }
 
@@ -139,7 +139,7 @@ export abstract class ClaudeGuidanceSession extends ClaudeNativeTurnSession {
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
-    if (kind === "blocking_prompt_cleared") this.permissionOrQuestionVisible = false;
+    if (kind === "blocking_prompt_cleared") this.permissionOrQuestionBlockActive = false;
     if (kind === "rendered_turn_started" && this.status === "ready")
       this.nativeTurns.advanceOwner();
     const hold = kind === "rendered_turn_ended" ? this.guidance.holdRenderedEnd() : undefined;

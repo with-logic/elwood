@@ -98,7 +98,9 @@ export abstract class ClaudeTurnEndSession extends ClaudeQuestionsSession {
     );
     return this.turnEndHold;
   }
-  protected clearDialogAtTurnEnd(evidence: "hook_turn_ended" | "transcript_turn_ended"): void {
+  protected clearBlockedStatusAtTurnEnd(
+    evidence: "hook_turn_ended" | "transcript_turn_ended",
+  ): void {
     // Status clearance reopens the queue before Claude can paint a post-turn auto-mode offer.
     if (this.isAutoModeAtTurnEnd()) this.turnEnd.arm();
     this.submitEvidence("blocking_prompt_cleared", false, evidence);

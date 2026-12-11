@@ -64,7 +64,7 @@ test("C-TURN-01 a submit hook screens its transcript row during hook publication
   }
 });
 
-test("overlapping submits screen each pending transcript row", async () => {
+test("C-TURN-01 overlapping submits screen each pending transcript row", async () => {
   const scan = captureClaudeScan();
   const { session, submit, append } = await startPromptActivitySession();
   const entered = Promise.withResolvers<void>();
@@ -135,7 +135,7 @@ test.each([
   }
 });
 
-test("a preceding turn's Stop preserves the next submit awaiting its hook decision", async () => {
+test("C-TURN-01 a preceding turn's Stop preserves the next submit awaiting its hook decision", async () => {
   const { session, hook, submit } = await startPromptActivitySession();
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();

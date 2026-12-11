@@ -526,9 +526,10 @@ misattributed to a CLI regression.)
   (Claude footer, Codex "Working" spinner). Elwood's `TurnStateWatcher` keys off
   this, and **arms only after initial readiness** because the Codex MCP boot
   spinner borrows the same wording and would otherwise fabricate a turn.
-- **Escape interrupts fire ZERO hooks on both CLIs** — the rendered TUI is the
-  only interrupt signal. (Claude occasionally fires a `Stop` near a block
-  boundary; it is timing-dependent, so do not assert either way in e2e.)
+- Escape has no dedicated interrupt hook on either CLI. Claude can record the
+  interruption in its live main transcript. When that record is absent, Elwood
+  can detect the interruption from the rendered terminal. A Claude `Stop` near
+  the interrupted block boundary depends on timing.
 - **Narrow terminals elide the footer.** Claude drops `esc to interrupt` below
   ~66 cols (truncation with ellipsis, not wrap); at ~46 cols no screen text marks
   "working" at all. Turn *end* is therefore also detected from interrupt banner
