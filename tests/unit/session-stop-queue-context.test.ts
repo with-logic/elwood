@@ -4,6 +4,7 @@ import type { ElwoodLoopEvent } from "../../src/core/loops/types.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -70,6 +71,7 @@ for (const agent of ["claude", "codex"] as const) {
         void successor.catch(() => undefined);
       }
       expect(entered).toBe(false);
+      pty.emitData(emptyComposer(agent));
       await pty.dispatchHook(session.elwoodSessionId, {
         hook_event_name: "Stop",
         session_id: `${agent}-1`,
@@ -80,6 +82,7 @@ for (const agent of ["claude", "codex"] as const) {
       await vi.advanceTimersByTimeAsync(200);
       await successor;
       expect(entered).toBe(true);
+      pty.emitData(emptyComposer(agent));
       release.resolve();
       await vi.advanceTimersByTimeAsync(200);
       expect(finished).toBe(true);

@@ -1,9 +1,6 @@
 /**
- * With autotrust answering Claude's trust question and its composer hidden from trust clearance
- * and from configured-composer recognition, so the answer is never verified, the answered
- * question holds input until the backstop and not from it, where its screen is reported; a
- * prompt sent meanwhile waits for that release; a recognized dialog in its place still holds,
- * and is no unrecognized screen (PRD §5.3, §5.4, C-API-76, C-TRUST-01).
+ * Autotrust holds input after answering Claude's trust question until native clearance.
+ * Verify the backstop diagnostics when that clearance is missing (C-API-76, C-TRUST-01).
  */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: The tests share their launch and answer steps, which assert as they go.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -187,6 +184,9 @@ test("C-API-76 a prompt sent while Claude's answered trust question holds input 
   await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   await vi.advanceTimersByTimeAsync(1_000);
   // The explicit prompt acquired the slot before the startup gate opened.
+  expect(writes().slice(trustAnswerWriteCount)).toEqual([paste(second), "\r"]);
+  await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(writes().slice(trustAnswerWriteCount)).toEqual([paste(second), "\r", paste(held), "\r"]);
 });
 
