@@ -173,8 +173,6 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
       this.hookReadyObservation = previous;
     }
   }
-  readonly acceptsRolloutSession = (nativeSessionId: string) =>
-    !this.rootNativeSessionId() || this.rootNativeSessionId() === nativeSessionId;
   observeTranscript(event: CodexHookEvent, malformedPath: boolean): void {
     // Only malformed paths reach the watcher as an empty string for its EINVAL warning.
     const path = (malformedPath ? "" : event.transcript_path) ?? "";

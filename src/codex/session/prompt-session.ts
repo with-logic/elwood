@@ -12,7 +12,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   protected abstract readonly renderedTurn: TurnStateWatcher;
   readonly inputConfirmation = new CodexInputConfirmation(this);
 
-  abstract acceptsRolloutSession(nativeSessionId: string): boolean;
+  abstract readonly rootNativeSessionId: () => string | undefined;
+
+  readonly acceptsRolloutSession = (nativeSessionId: string): boolean => {
+    const root = this.rootNativeSessionId();
+    return !root || root === nativeSessionId;
+  };
 
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
     if (this.acceptsRolloutSession(event.session_id))
