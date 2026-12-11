@@ -18,7 +18,7 @@ import {
 import { type ClaudeTranscriptEvent, LineEmitter } from "./emit.ts";
 import { TranscriptFsGuard } from "./fs-guard.ts";
 import { observeTranscriptBaseline } from "./observe-initial.ts";
-import { boundedStopScan, chunksPerPass, scanCursor } from "./scan.ts";
+import * as scans from "./scan.ts";
 import type { FinishTaskPromptHook, TaskPromptPublisher } from "./task-prompt-origins.ts";
 import type { UserPromptHookEvidence } from "./user-prompt-types.ts";
 import type { TranscriptWatcherOptions } from "./watcher-config.ts";
@@ -32,7 +32,6 @@ export class ClaudeTranscriptWatcher {
   private readonly cursors = new Map<string, TranscriptCursor>();
   private interval: ReturnType<typeof setInterval> | undefined;
   private polling = false;
-  // A permanent terminal latch: once finished, no scan/emit/observe/poll runs.
   private finished = false;
   // ONE budget shared across every retire() + finish(): terminal work is watcher-bounded (§9.2).
   private readonly terminalBudget: ChunkBudget = newTerminalBudget();
@@ -110,17 +109,24 @@ export class ClaudeTranscriptWatcher {
     );
   }
 
+  scanForWrite(path: string): scans.WriteScanResult {
+    const locate = () =>
+      this.finished || this.lines.subagentPaths.has(path) ? undefined : this.cursors.get(path);
+    return scans.scanWriteBoundary(this.drain, locate, (error) =>
+      recoverFromPollError(this, this.onPollError, error),
+    );
+  }
   scan(onStopBacklog?: (pass: () => boolean) => void): void {
     if (this.finished) return;
     if (onStopBacklog) {
-      boundedStopScan(this.drain, this.cursors, () => this.finished, onStopBacklog);
+      scans.boundedStopScan(this.drain, this.cursors, () => this.finished, onStopBacklog);
       return;
     }
-    const budget = { chunks: chunksPerPass };
+    const budget = { chunks: scans.chunksPerPass };
     for (const cursor of this.cursors.values()) {
       if (budget.chunks <= 0) break; // watcher-wide budget spent; resume next tick
       cursor.runInitialRetry(budget);
-      scanCursor(this.drain, cursor, budget);
+      scans.scanCursor(this.drain, cursor, budget);
     }
     this.drops.flushPass(); // bounded drop delivery: one warning per (path, cause) per scan
   }
@@ -143,7 +149,7 @@ export class ClaudeTranscriptWatcher {
     if (this.polling || this.finished) return;
     this.polling = true;
     try {
-      const budget = { chunks: chunksPerPass }; // one budget for the whole pass
+      const budget = { chunks: scans.chunksPerPass }; // one budget for the whole pass
       for (const cursor of this.cursors.values()) {
         const changed = await this.guard.readAsync(cursor.path, () => cursor.needsScan());
         // Re-check after the await: finish() or retire() may have run mid-stat (§5.4).
@@ -151,7 +157,7 @@ export class ClaudeTranscriptWatcher {
         if (this.cursors.get(cursor.path) !== cursor) continue;
         if (budget.chunks <= 0) break; // watcher-wide budget spent this tick
         cursor.runInitialRetry(budget);
-        if (changed) scanCursor(this.drain, cursor, budget);
+        if (changed) scans.scanCursor(this.drain, cursor, budget);
         this.afterScanForTests?.(); // test seam: drive finish() between cursors
       }
     } finally {
