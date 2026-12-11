@@ -1015,6 +1015,8 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   In the same release, changing only Sonnet 5.5 effort from low to medium in the picker
   after a turn applied immediately with the session-only key. Claude reported the new
   effort in its command result. Both behaviors were observed with Code Mode off and on.
+  `src/claude/model-switch-confirmation.ts` recognizes the warning.
+  `tests/e2e/claude-model-switch-after-turn.e2e.ts` verifies C-API-24 on the live CLI.
 
 ## Startup screens that show an API key (2026-11-26)
 

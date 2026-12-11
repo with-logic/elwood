@@ -1,5 +1,5 @@
 /**
- * Model picker screen fixtures captured from real CLI sessions (2026-07), plus the
+ * Model picker screen fixtures captured from real CLI sessions, plus the
  * polling helpers the picker-driving tests share (`until`, `flushTerminal`).
  * Supports C-API-23 and C-API-24 tests.
  */
@@ -28,7 +28,7 @@ export const claudeModelCacheConfirmationOnNo = [
   "❯ No, go back",
 ].join("\n");
 
-// Live dialog rows from Claude 2.1.341 after one completed turn.
+// Live dialog rows from Claude 2.1.341 after one completed turn (2026-12-10).
 export const claudeModelCacheConfirmation341 = [
   "  Switch model?",
   "  Your next response will be slower and use more tokens",

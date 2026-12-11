@@ -98,6 +98,7 @@ describe("ClaudeSessionApi model picker", () => {
     expect(await isSettled(setting)).toBe(false);
     pty.emitData(asScreen("❯ "));
     await setting;
+    expect(enterWrites(pty)).toBe(enterCount + 1);
   });
 
   test("C-API-24 setModel follows a reordered cache-warning cursor downward", async () => {
