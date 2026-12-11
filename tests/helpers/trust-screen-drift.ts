@@ -2,8 +2,8 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Both adapter suites run the same public-session assertions.
 import { expect, vi } from "vitest";
 import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
-import type { TrustPromptId } from "../../src/core/trust/prompts.ts";
-import type { ElwoodAgentSession, ElwoodWarningEvent } from "../../src/index.ts";
+import type { TrustPromptIdFor } from "../../src/core/trust/prompts.ts";
+import type { ElwoodAgentKind, ElwoodAgentSession, ElwoodWarningEvent } from "../../src/index.ts";
 
 /** A checked substitution cannot silently turn a drift case into an unchanged fixture. */
 export function changedCopy(frame: string, from: string, to: string): string {
@@ -11,16 +11,16 @@ export function changedCopy(frame: string, from: string, to: string): string {
   return frame.replace(from, to);
 }
 
-export async function verifyDrift(
+export async function verifyDrift<A extends ElwoodAgentKind>(
   h: {
-    session: ElwoodAgentSession;
+    session: ElwoodAgentSession<A>;
     warnings: ElwoodWarningEvent[];
     writes(): string[];
     draw(frame: string): Promise<void>;
   },
   changed: string,
   composer: string,
-  label: TrustPromptId,
+  label: TrustPromptIdFor<NoInfer<A>>,
   backstopMs: number,
 ) {
   const queued = h.session.sendMessage("held through trust review");
