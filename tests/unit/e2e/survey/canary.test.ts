@@ -1,13 +1,15 @@
 /** Replays the survey and missing-decision regressions against the daily smoke gate (PRD §12). */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import { isRecord } from "../../../../src/core/predicates.ts";
 import { type CanaryCase, canaryCases } from "../../../e2e/canary/cases.ts";
+import { withLiveSmoke } from "../../../e2e/canary/run.ts";
 import { verifyDecisions } from "../../../e2e/canary/smoke.ts";
 import { claudeScenarios } from "../../../e2e/survey/claude-scenarios.ts";
 import { codexScenarios } from "../../../e2e/survey/codex-scenarios.ts";
-import type { SurveyEntry } from "../../../e2e/survey/entry.ts";
+import { isSurveyEntry, type SurveyEntry } from "../../../e2e/survey/entry.ts";
 
 function fixture(item: CanaryCase): SurveyEntry[] {
   const dir = item.agent === "claude" ? "claude-2.1.341" : "codex-0.175.0";
@@ -16,7 +18,12 @@ function fixture(item: CanaryCase): SurveyEntry[] {
   return readFileSync(file, "utf8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
+    .map((line, i) => {
+      const entry: unknown = JSON.parse(line);
+      if (!isSurveyEntry(entry))
+        throw new Error(`Invalid survey entry in ${stem} at line ${i + 1}`);
+      return entry;
+    });
 }
 
 describe("C-E2E-57 daily compatibility smoke set", () => {
@@ -59,6 +66,27 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
       { source: "question", name: "closed", atMs: step.atMs, detail },
     );
     expect(() => verifyDecisions(item, entries)).not.toThrow();
+  });
+
+  test.each([
+    "permission",
+    "approval",
+  ])("%s checks the cancelled write in the scratch project", async (name) => {
+    const cwd = mkdtempSync(join(tmpdir(), "elwood-canary-approval-"));
+    try {
+      const context = {
+        project: { cwd },
+        get session(): never {
+          throw new Error("no CLI needed");
+        },
+      };
+      const run = withLiveSmoke({ name, run: () => Promise.resolve() }, () => {});
+      await expect(run(context)).resolves.toBeUndefined();
+      writeFileSync(join(cwd, "survey.txt"), "hello");
+      await expect(run(context)).rejects.toThrow("cancelled write");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 
   const turnCases = canaryCases.filter(({ scenario }) =>

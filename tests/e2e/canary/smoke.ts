@@ -88,7 +88,8 @@ function requireModelEffort(entries: readonly SurveyEntry[], agent: CanaryCase["
  * notifications can arrive in either order, so both must occur within the interaction window.
  */
 export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[]): void {
-  switch (item.scenario) {
+  const scenario = item.scenario;
+  switch (scenario) {
     case "plain-turn":
       completedTurn(item.agent, entries);
       break;
@@ -134,5 +135,13 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
       }
       break;
     }
+    case "tool-call":
+    case "rejected-turn":
+    case "background-command":
+    case "idle-escape":
+      // The recording contract covers these scenarios without an additional decision check.
+      break;
+    default:
+      throw new Error(`Unknown canary scenario: ${scenario satisfies never}`);
   }
 }

@@ -1,6 +1,8 @@
 /** Reuses one signal-survey scenario and its recorder for the required smoke gate (PRD §12). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: The worker calls these assertions inside its Node test.
 import assert from "node:assert/strict";
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
 import type { RunningStage } from "../../../scripts/canary/stages.ts";
 import { notZsh } from "../exporting-zdotdir.ts";
 import { pinClaudeBinary } from "../pinned/claude.ts";
@@ -16,8 +18,10 @@ import { verifyDecisions } from "./smoke.ts";
 
 type MarkStage = (stage: RunningStage) => void;
 
-/** Exercise §5.3's public picker after the survey's raw slash command has switched models. */
-function withModelSmoke<C extends { readonly session: E2eSession }>(
+/** Check outcomes that need the survey session or its scratch project before cleanup (§12). */
+export function withLiveSmoke<
+  C extends { readonly session: E2eSession; readonly project: { readonly cwd: string } },
+>(
   scenario: {
     readonly name: string;
     run(context: C): Promise<void>;
@@ -26,6 +30,17 @@ function withModelSmoke<C extends { readonly session: E2eSession }>(
 ) {
   return async (context: C) => {
     await scenario.run(context);
+    if (scenario.name === "permission" || scenario.name === "approval") {
+      mark("decision smoke");
+      const file = join(context.project.cwd, "survey.txt");
+      assert.equal(
+        lstatSync(file, { throwIfNoEntry: false }),
+        undefined,
+        "cancelled write created survey.txt",
+      );
+      mark("survey");
+      return;
+    }
     if (scenario.name !== "model-and-effort") return;
     mark("decision smoke");
     const { session } = context;
@@ -39,6 +54,10 @@ function withModelSmoke<C extends { readonly session: E2eSession }>(
   };
 }
 
+/**
+ * Pin probes and PTYs to the supplied CLI binary for one versioned survey. Report the
+ * active survey or decision stage on failure, rethrow, and restore the pin on exit.
+ */
 export async function runCanaryCase(
   item: CanaryCase,
   binary: string,
@@ -58,13 +77,13 @@ export async function runCanaryCase(
         assert.ok(scenario, "unknown Claude survey scenario");
         return surveyClaude(
           version,
-          { ...scenario, run: withModelSmoke(scenario, mark) },
+          { ...scenario, run: withLiveSmoke(scenario, mark) },
           item.mode,
         );
       }
       const scenario = codexScenarios.find(({ name }) => name === item.scenario);
       assert.ok(scenario, "unknown Codex survey scenario");
-      return surveyCodex(version, { ...scenario, run: withModelSmoke(scenario, mark) });
+      return surveyCodex(version, { ...scenario, run: withLiveSmoke(scenario, mark) });
     };
     mark("survey");
     const entries = await record();
