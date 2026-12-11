@@ -17,6 +17,15 @@ test("C-API-28 a requested effort holds readiness until Codex 0.172 shows it on 
   expect(codexReadinessEvidence(effortLow, cols, "low")).toBe(true);
 });
 
+test("C-API-28 the applied effort keeps its canonical label across case changes", () => {
+  const frame = effortLow.replace("GPT-6-Luna low", "GPT-6-Luna LOW");
+  expect(codexReadinessEvidence(frame, cols, "low")).toBe(true);
+  expect(classifyCodexFooter(["  GPT-6-Luna LOW"], cols)).toEqual({
+    hasStatus: true,
+    effortLabel: "low",
+  });
+});
+
 test.each([
   ["a tier badge", "  GPT-6-Luna default fast"],
   ["no model", "  default · /tmp/elwood-boot-CAPTURE"],
@@ -24,6 +33,33 @@ test.each([
   const frame = effortDefault.replace(/^ {2}GPT-6-Luna default$/m, row);
   expect(codexReadinessEvidence(frame, cols)).toBe(true);
   expect(codexReadinessEvidence(frame, cols, "low")).toBe(false);
+});
+
+test.each([
+  [
+    "an uppercase service tier",
+    "codex-0.170.0/xhigh-fast-composer",
+    "xhigh fast",
+    "xhigh FAST",
+    "xhigh",
+  ],
+  [
+    "a re-spaced Plan suffix",
+    "codex-0.163.0/questions/blocking-completed",
+    "Plan mode (⇧tab to cycle)",
+    "PLAN   MODE (⇧TAB  TO   CYCLE)",
+    "medium",
+  ],
+])("C-API-28 Codex classifies %s and recognizes readiness", (_, capture, original, display, effort) => {
+  const text = capturedFrame(capture).replace(original, display);
+  const rows = text.split("\n");
+  const composer = rows.findLastIndex((row) => row.startsWith("› Ask Codex"));
+  expect(text).toContain(display);
+  expect(classifyCodexFooter(rows.slice(composer + 1), cols)).toEqual({
+    hasStatus: true,
+    effortLabel: effort,
+  });
+  expect(codexReadinessEvidence(text, cols, "low")).toBe(true);
 });
 
 test.each(

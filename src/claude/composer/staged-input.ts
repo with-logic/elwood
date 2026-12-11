@@ -22,7 +22,7 @@ const stagedFooter = new RegExp(
   String.raw`^\s*(?:paste again to expand(?: +${claudeTokenCount})?|Ctrl\+Y to paste deleted text|ctrl\+g to edit in Nvim)\s*$`,
 );
 const matchesEmptyInputWithStagedFooter = (rows: readonly string[], cursorRow: number) =>
-  claudeEmptyInputRows(rows, cursorRow, stagedFooter);
+  claudeEmptyInputRows(rows, cursorRow, (row) => stagedFooter.test(row));
 
 export function claudeInputStaged(terminal: ElwoodTerminal): boolean {
   return /\[Pasted text|\[Image #\d+\]/.test(

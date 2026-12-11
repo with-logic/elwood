@@ -5,6 +5,8 @@
  * literal strings mirror the CLI's own wording (v2.1.x).
  */
 
+import { normalizedScreenText } from "../../core/screen-text.ts";
+
 /** The "Select login method" list that `/login` shows before authorizing. */
 export const methodPickerVisible = /select login method/i;
 
@@ -42,26 +44,59 @@ export function activeRegion(text: string): string {
   return lines.slice(-6).join("\n");
 }
 
+/** The acknowledgement occupies at most one row per word. */
+const maxAcknowledgementRows = 6;
+const loginModal = new RegExp(
+  String.raw`(?:^|\n)❯ /login\n+[─━]{3,}\n+Login\n+Logged in as([^\n]*)(?:\n+([^\n]+(?:\n[^\n]+){0,${maxAcknowledgementRows - 1}}))?$`,
+);
+
+/** Keep the four anchor rows and the full acknowledgement. */
+function loginModalTail(text: string): string {
+  const rows: string[] = [];
+  let end = text.trimEnd().length;
+  let nonblank = 0;
+  while (end > 0 && nonblank < 4 + maxAcknowledgementRows) {
+    const start = text.lastIndexOf("\n", end - 1) + 1;
+    const row = text.slice(start, end).trim();
+    rows.push(row);
+    if (row !== "") nonblank++;
+    end = start - 1;
+  }
+  return rows.reverse().join("\n");
+}
+
 /**
  * Classify the native modal's shared grammar. Pending includes an incomplete
  * identity/footer; only complete grants blocked status and acknowledgement authority.
  */
 export function classifyClaudeLoginSuccess(text: string): "absent" | "pending" | "complete" {
-  const region = activeRegion(text)
-    .split("\n")
-    .map((row) => row.trim())
-    .join("\n");
-  const modal = /(?:^|\n)❯ \/login\n[─━]{3,}\nLogin\nLogged in as([^\n]*)(?:\n([^\n]*))?$/.exec(
-    region,
-  );
+  if (!text.includes("❯ /login")) return "absent";
+  // Keep blank rows inside the acknowledgement: a gap breaks a wrapped label.
+  const region = loginModalTail(text);
+  const modal = loginModal.exec(region);
   if (!modal) return "absent";
-  return /^ \S.*$/.test(modal[1]!) &&
-    /^Login successful\. Press Enter to continue(?:…|\.\.\.)?$/.test(modal[2] ?? "")
-    ? "complete"
-    : "pending";
+  const footer = modal[2] ?? "";
+  const label = normalizedScreenText(footer).replace(/(?:…|\.\.\.)$/, "");
+  const acknowledgement = "login successful. press enter to continue";
+  if (label === acknowledgement && /^ \S.*$/.test(modal[1]!)) return "complete";
+  // Extra rows can also be a new prompt after a dismissed success modal.
+  if (footer.includes("\n") && !`${acknowledgement}...`.startsWith(label)) return "absent";
+  return "pending";
 }
 
 /** Complete native modal required by both input blocking and guarded acknowledgement. */
 export function isClaudeLoginSuccessDialog(text: string): boolean {
   return classifyClaudeLoginSuccess(text) === "complete";
+}
+
+/** A fresh full modal or ordinary success banner lets the driver wait for readiness. */
+export function freshLoginSuccess(baseline: string): (text: string) => boolean {
+  const wasPresent =
+    loginSucceeded.test(activeRegion(baseline)) ||
+    classifyClaudeLoginSuccess(baseline) !== "absent";
+  return (text) => {
+    if (wasPresent) return false;
+    const modal = classifyClaudeLoginSuccess(text);
+    return modal === "complete" || (modal === "absent" && loginSucceeded.test(activeRegion(text)));
+  };
 }

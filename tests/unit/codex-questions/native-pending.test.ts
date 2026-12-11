@@ -3,16 +3,19 @@ import { expect, test } from "vitest";
 import { questionView } from "../../../src/codex/questions/frame.ts";
 import {
   blankOrPendingMessages,
-  nativePendingPrompts,
   nativeQuestionFragment,
+  observeNativePendingPanel,
 } from "../../../src/codex/questions/native-pending.ts";
 import { frame } from "./helpers.ts";
 import { nativeFrame } from "./native-frame.ts";
 
+const nativePendingPrompts = (input: ReturnType<typeof frame>) =>
+  observeNativePendingPanel(input, false).prompts;
+
 test("a pending submission survives before the editor finishes painting", () => {
   const working = "• Working (3s • esc to interrupt)";
   const pending =
-    "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)\n  ↳ > Q";
+    "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)\n  ↳ > Q\n\n    Blue";
   expect([...nativePendingPrompts(frame(`${working}\n${pending}`))]).toEqual(["Q"]);
   expect([...nativePendingPrompts(frame(`${pending}\n${working}`))]).toEqual([]);
 });
@@ -29,7 +32,7 @@ test.each([
 ])("C-QUESTION-04 the %s composer ends pending-submission evidence", (marker) => {
   const text =
     "• Working (3s • esc to interrupt)\n" +
-    "• Messages to be submitted after next tool call\n  ↳ > Q\n" +
+    `${header}\n  ↳ > Q\n\n    Blue\n` +
     `${marker} Ask Codex to do anything\n  ↳ > unrelated history`;
   expect(nativePendingPrompts(frame(text))).toEqual(["Q"]);
 });
@@ -56,6 +59,35 @@ const [header, item] = between.filter((row) => row !== "");
 // (`codex-0.163.0/questions/editor/queued-long-typed-narrow.json`).
 const narrow = nativeFrame("editor/queued-long-typed-narrow.json").lines.slice(3, 6);
 
+test("C-QUESTION-04 a re-cased wrapped header preserves the original pending prompt", () => {
+  const lines = wrapped.lines.map((row) =>
+    row
+      .replace("Messages to be submitted", "MESSAGES  to be Submitted")
+      .replace("press esc to interrupt", "Press ESC  to interrupt")
+      .replace("  immediately)", "  IMMEDIATELY)"),
+  );
+  const changed = { ...wrapped, lines, text: lines.join("\n") };
+  expect(nativePendingPrompts(changed)).toEqual(["ELWOOD_ASYNC_LITERAL: Enter the literal"]);
+  expect(questionView(changed)?.kind).toBe("queued");
+});
+
+test.each([
+  ["an incomplete redraw", [narrow[0]!, item!]],
+  ["only the heading", [header!.split(" (")[0]!, item!]],
+  ["an intervening screen row", ["Refreshing", ...between]],
+  ["a misaligned continuation", [narrow[0]!, narrow[1]!.trimStart(), item!]],
+])("C-QUESTION-04 %s supplies no pending submission", (_, panel) => {
+  const rows = [...pending.lines.slice(0, pending.cursorRow + 1), ...panel];
+  expect(nativePendingPrompts(frame(rows.join("\n")))).toEqual([]);
+});
+
+test("C-QUESTION-04 a later screen region ends a pending block", () => {
+  const rows = [...pending.lines.slice(0, pending.cursorRow + 1), ...between, "Refreshing", item!];
+  expect(nativePendingPrompts(frame(rows.join("\n")))).toEqual([
+    "ELWOOD_ASYNC_LITERAL: Enter the literal",
+  ]);
+});
+
 test.each([
   [140, pending, 3],
   [80, wrapped, 4],
@@ -77,6 +109,8 @@ test.each([
   ],
   ["the header alone", ["", header!, ""], false],
   ["the header's first words alone", [narrow[0]!, item!], false],
+  ["the header quoted inside a message", [`    ${header}`, item!], false],
+  ["a header ending in a separate cell", [narrow[0]!, narrow[1]!.trimStart(), item!], false],
   ["an item row first", [item!, header!], false],
   ["an unindented answer row", [header!, item!, "  Type your answer"], false],
   ["an unrelated row", ["", "unrelated dialog", ""], false],

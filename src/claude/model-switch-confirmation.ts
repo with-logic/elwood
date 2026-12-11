@@ -3,7 +3,15 @@
  * Implements PRD §5.3, C-API-24, and C-ATTN-04.
  */
 
+import { replyRow } from "../core/models/dialog-region.ts";
 import { type ClaudeReasoningEffort, claudeReasoningEfforts } from "../core/reasoning-effort.ts";
+import { normalizedScreenText } from "../core/screen-text.ts";
+import {
+  type ClaudeSwitchSubject,
+  quotesTheTitle,
+  switchHookInView,
+  switchSubject,
+} from "./models/switch-title.ts";
 
 type SwitchOption = {
   readonly affirmative: boolean;
@@ -11,17 +19,18 @@ type SwitchOption = {
 };
 
 type SwitchDialogRegion = {
-  readonly subject: "model" | "effort level";
+  readonly subject: ClaudeSwitchSubject;
+  readonly hookRequested: boolean;
   readonly text: string;
 };
 
 export type ClaudeSwitchConfirmation = {
   readonly affirmativeIndex: number;
   readonly selectedIndex: number;
-  readonly isCacheWarning: boolean;
+  readonly kind: ReturnType<typeof classifySwitchCopy>;
 };
 
-const optionPattern = /^\s*([❯›])?\s*(?:\d+[.)]\s*)?(Yes,\s*switch to\b.*|No,\s*go back)\s*$/i;
+const optionPattern = /^\s*([❯›])?\s*(?:\d+[.)]\s*)?(Yes,\s*switch\s+to\b.*|No,\s*go\s+back)\s*$/i;
 
 /**
  * The rows of the dialog's own action block: the LAST run of consecutive action rows.
@@ -47,10 +56,6 @@ function actionBlock(region: readonly string[]): readonly string[] {
   }
   return current.length > 0 ? current : block;
 }
-const cacheLead = "Your next response will be slower and use more tokens";
-const cacheReread = /means the full history gets re-read(?: on your next message)?\.(?: |$)/;
-const hookLead = "A PreModelSwitch hook asked you to confirm";
-
 /** Returns a dialog only when its title and complete Yes/No action set render. */
 export function parseClaudeSwitchConfirmation(text: string): ClaudeSwitchConfirmation | undefined {
   const dialog = switchDialogRegion(text);
@@ -62,7 +67,7 @@ export function parseClaudeSwitchConfirmation(text: string): ClaudeSwitchConfirm
   return {
     affirmativeIndex,
     selectedIndex: options.findIndex((option) => option.selected),
-    isCacheWarning: hasCacheWarning(dialog),
+    kind: classifySwitchCopy(dialog),
   };
 }
 
@@ -70,12 +75,10 @@ export function parseClaudeSwitchConfirmation(text: string): ClaudeSwitchConfirm
 export function affirmativeCacheEffort(text: string): ClaudeReasoningEffort | undefined {
   const dialog = switchDialogRegion(text);
   if (dialog?.subject !== "effort level") return;
-  const options = actionBlock(dialog.text.split("\n")).slice(-2);
-  return claudeReasoningEfforts.find((level) =>
-    options.some(
-      (row) => optionPattern.exec(row)?.[2]?.toLowerCase() === `yes, switch to ${level}`,
-    ),
-  );
+  const labels = actionBlock(dialog.text.split("\n"))
+    .slice(-2)
+    .map((row) => normalizedScreenText(optionPattern.exec(row)![2]!));
+  return claudeReasoningEfforts.find((level) => labels.includes(`yes, switch to ${level}`));
 }
 
 /** True for built-in and hook-requested model/effort switch confirmations. */
@@ -90,7 +93,7 @@ export function isClaudeSwitchConfirmation(text: string): boolean {
  */
 export function isClaudeSwitchShell(text: string): boolean {
   const lines = text.split("\n");
-  const title = lines.findLastIndex((line) => switchShellTitle.test(line));
+  const title = lines.findLastIndex((line) => switchSubject(line) !== undefined);
   if (title < 0 || quotesTheTitle(lines, title)) return false;
   const below = lines.slice(title + 1);
   // The shell is NOT a picker: no numbered rows of its own and no closing hint row yet, so
@@ -106,13 +109,12 @@ export function isClaudeSwitchShell(text: string): boolean {
   if (below.some(foreign)) return false;
   // A hook's confirmation wears the same shell, but once its reason has painted the dialog
   // is identifiable and belongs to the human: never hold it as a stage of our own switch.
-  if (below.join(" ").includes(hookLead)) return false;
+  if (switchHookInView(lines, title)) return false;
   // And the shell must actually be a SHELL: its own copy has begun to paint. A bare title
   // with nothing under it is a transcript fragment merely quoting the question.
   return below.some((line) => line.trim() !== "" && !pickerRow.test(line));
 }
 
-const switchShellTitle = /^\s*(?:Switch model|Change effort level)\?\s*$/;
 const caretRow = /^\s*[❯›]/;
 /** A leftover picker row (description column) the warning has painted over but not cleared. */
 const pickerRow = /^\s*[❯›]?\s*\d+\.\s+.+?\s{2,}\S/;
@@ -122,24 +124,14 @@ export function isClaudeIdleComposer(text: string): boolean {
   return /^\s*[❯›]\s*$/m.test(text);
 }
 
-/** An agent reply bullet; the row a quoted dialog hangs directly beneath. */
-const replyRow = /^\s*[●•⏺]/;
-
-/** True when the row immediately above the title is an agent reply rather than a separator. */
-function quotesTheTitle(lines: readonly string[], titleIndex: number): boolean {
-  const above = lines[titleIndex - 1];
-  return above !== undefined && replyRow.test(above);
-}
-
 function switchDialogRegion(text: string): SwitchDialogRegion | undefined {
   const lines = text.split("\n");
   let latest:
     | { readonly index: number; readonly subject: SwitchDialogRegion["subject"] }
     | undefined;
   for (const [index, line] of lines.entries()) {
-    const title = line.trim();
-    if (title === "Switch model?") latest = { index, subject: "model" };
-    if (title === "Change effort level?") latest = { index, subject: "effort level" };
+    const subject = switchSubject(line);
+    if (subject !== undefined) latest = { index, subject };
   }
   if (latest === undefined) return undefined;
   // A live dialog replaces the composer, so the transcript above it always ends in the
@@ -156,7 +148,11 @@ function switchDialogRegion(text: string): SwitchDialogRegion | undefined {
   if (region.slice(lastOption + 1).some((line) => line.trim() !== "" && !footer.test(line))) {
     return undefined;
   }
-  return { subject: latest.subject, text: region.join("\n") };
+  return {
+    subject: latest.subject,
+    text: region.join("\n"),
+    hookRequested: switchHookInView(lines, latest.index),
+  };
 }
 
 function switchOptions(text: string): readonly SwitchOption[] {
@@ -169,12 +165,20 @@ function switchOptions(text: string): readonly SwitchOption[] {
   return options.slice(-2);
 }
 
-function hasCacheWarning(dialog: SwitchDialogRegion): boolean {
-  const normalized = dialog.text.replace(/\s+/g, " ");
-  return (
-    !normalized.includes(hookLead) &&
-    normalized.includes(cacheLead) &&
-    normalized.includes(`This conversation is cached for the current ${dialog.subject}.`) &&
-    cacheReread.test(normalized)
-  );
+function classifySwitchCopy(dialog: SwitchDialogRegion) {
+  if (dialog.hookRequested) return "hook_requested";
+  // The options may contain a model name (including punctuation). They cannot
+  // complete a half-painted sentence or supply any of the warning's own copy.
+  const lines = dialog.text.split("\n");
+  const firstOption = lines.findIndex((line) => optionPattern.test(line));
+  const copy = normalizedScreenText(lines.slice(1, firstOption).join(" "));
+  const checks = [
+    ["missing_cost", /^your next response will be slower and use more tokens\b/],
+    [
+      "missing_subject",
+      new RegExp(`\\bthis conversation is cached for the current ${dialog.subject}\\. `),
+    ],
+    ["missing_reread", /\bmeans the full history gets re-read(?: [^.]+)?\.$/],
+  ] as const;
+  return checks.find(([, pattern]) => !pattern.test(copy))?.[0] ?? "cache_warning";
 }

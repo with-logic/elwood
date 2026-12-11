@@ -17,7 +17,7 @@ import {
   claudeEmptyInputRows,
   claudeFooterlessInput,
 } from "./composer/empty-input.ts";
-import { claudeComposerFooterRow } from "./composer/footer.ts";
+import { claudeComposerFooter, claudeInterruptHint } from "./composer/footer.ts";
 import { isClaudeLoginSuccessDialog } from "./login/screens.ts";
 import { isClaudeSwitchConfirmation } from "./model-switch-confirmation.ts";
 import { hasTabbedClaudeQuestionChrome } from "./questions/screen.ts";
@@ -29,8 +29,8 @@ const claudeWorkingTitle = /^[⠀-⣿◐◑]\s/;
 /** A composer fenced by rules; a named session labels the top rule (`claudeNamedLabel`). */
 const fence = String.raw`(?:^|\n)[─━]{3,}(?:${claudeNamedLabel})?\s*\n${claudeComposerText}\s*\n[─━]{3,}`;
 const fencedComposer = new RegExp(fence);
-/** The fence with Claude's footer as the very next row, where transcript text cannot sit. */
-const footedComposer = new RegExp(String.raw`${fence}[ \t]*\n${claudeComposerFooterRow}(?:\n|$)`);
+/** Capture the row directly below the fence; its text must still match Claude’s footer. */
+const composerFooterCandidate = new RegExp(String.raw`(?=${fence}[ \t]*\n([^\n]*))`, "g");
 
 /**
  * Claude's trust-clearance grammar, owned HERE beside the rest of Claude's verified
@@ -42,7 +42,8 @@ const footedComposer = new RegExp(String.raw`${fence}[ \t]*\n${claudeComposerFoo
 export const claudeTrustClearance: TrustClearance = nativeComposerClearance(
   claudeComposerRow,
   (frame) =>
-    footedComposer.test(frame) || (/Claude Code v[\d.]+/.test(frame) && fencedComposer.test(frame)),
+    frame.matchAll(composerFooterCandidate).some((match) => claudeComposerFooter(match[1]!)) ||
+    (/Claude Code v[\d.]+/.test(frame) && fencedComposer.test(frame)),
 );
 
 /** A per-batch composer cannot release trust until every received byte has rendered. */
@@ -120,7 +121,7 @@ export const claudeScreenFactTable: ScreenFactTable = {
       match: isClaudeAutoModeOffer,
     },
     { id: "claude-composer-marker", fact: "composer_visible", all: [/^\s*❯/m] },
-    { id: "claude-working-footer", fact: "working_visible", all: [/esc to interrupt/i] },
+    { id: "claude-working-footer", fact: "working_visible", all: [claudeInterruptHint] },
     {
       id: "claude-working-title",
       fact: "working_visible",

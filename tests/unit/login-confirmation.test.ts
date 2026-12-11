@@ -5,6 +5,7 @@ import {
   isClaudeLoginSuccessDialog,
 } from "../../src/claude/login/confirmation.ts";
 import type { LoginIo } from "../../src/claude/login/driver.ts";
+import { freshLoginSuccess } from "../../src/claude/login/screens.ts";
 import { runSessionLogin } from "../../src/claude/login/session-login.ts";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import type { ObservedTerminal } from "../../src/core/input/abort.ts";
@@ -13,9 +14,29 @@ import { claudePicker } from "../helpers/model-pickers.ts";
 import { synchronousRender } from "../helpers/synchronous-render.ts";
 
 afterEach(() => vi.useRealTimers());
-
 test("C-API-43 only the complete native success modal authorizes acknowledgement", () => {
   expect(isClaudeLoginSuccessDialog(claudeLoginSuccess)).toBe(true);
+  const quoted = claudeLoginSuccess.replace("user@example.test", "❯ /login");
+  expect(isClaudeLoginSuccessDialog(quoted)).toBe(true);
+});
+
+test("C-API-43 a complete acknowledgement label tolerates capitalization and spacing", () => {
+  const text = claudeLoginSuccess.replace("Press Enter to continue", "press  ENTER   to continue");
+  expect(isClaudeLoginSuccessDialog(text)).toBe(true);
+});
+
+const wrappedLogin = claudeLoginSuccess.replace(
+  "Login successful. Press Enter to continue…",
+  "LOGIN successful.\n  press   ENTER\n  to continue…",
+);
+test("C-API-43 a word-wrapped modal proves success only for a fresh login", () => {
+  const text = claudeLoginSuccess.replace(/Login successful.*$/, (label) =>
+    label.split(" ").join("\n  "),
+  );
+  expect(freshLoginSuccess("")(text)).toBe(true);
+  expect(freshLoginSuccess("")(text.slice(0, -4))).toBe(false);
+  expect(freshLoginSuccess(text)(text)).toBe(false);
+  expect(freshLoginSuccess("")(`${claudeLoginSuccess}\n❯ /help`)).toBe(true);
 });
 
 const successRows = claudeLoginSuccess
@@ -30,6 +51,10 @@ const malformedFrames: readonly (readonly [string, string])[] = [
     (row, index) =>
       [`replaced row ${index + 1}`, claudeLoginSuccess.replace(row, "unrelated")] as const,
   ),
+  ["incomplete wrap", wrappedLogin.replace("to continue…", "to")],
+  ["interrupted wrap", wrappedLogin.replace("  to continue", "  → Another prompt\n  to continue")],
+  ["gap in wrap", wrappedLogin.replace("  to continue", "\n  to continue")],
+  ["trailing input", `${wrappedLogin}\n❯ staged`],
   ["command result", "❯ /login\n  ⎿  Login successful"],
   ["next draft", `${claudeLoginSuccess}\n❯ next draft`],
   ["footer prefix", `${successRows.slice(0, -1).join("\n")}\n  Login suc`],
@@ -62,6 +87,14 @@ function confirmationIo() {
 
 test("C-API-43 acknowledgement bypasses only its own blocked modal and writes once", async () => {
   const { io, terminal } = confirmationIo();
+  await acknowledgeLoginSuccess(io, new AbortController().signal);
+  expect(terminal.sendInput).toHaveBeenCalledExactlyOnceWith("\r");
+});
+
+test("C-API-43 the complete wrapped native modal receives exactly one acknowledgement", async () => {
+  vi.useFakeTimers();
+  const { io, terminal, replace } = confirmationIo();
+  replace(wrappedLogin);
   await acknowledgeLoginSuccess(io, new AbortController().signal);
   expect(terminal.sendInput).toHaveBeenCalledExactlyOnceWith("\r");
 });

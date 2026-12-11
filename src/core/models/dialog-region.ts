@@ -25,7 +25,7 @@ export type DialogGrammar = {
 };
 
 // An agent reply or the composer renders below any header the transcript merely quotes.
-const replyRow = /^\s*[●•⏺]/;
+export const replyRow = /^\s*[●•⏺]/;
 // Both CLIs separate the transcript from the composer or a lower dialog with one of these.
 const blockEnd = /^\s*(?:[─━]{3}.*)?$/;
 /** A real picker always offers a choice, so one row is a quoted fragment, not a dialog. */

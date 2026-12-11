@@ -46,7 +46,7 @@ export class CodexQuestionAdapter implements QuestionAdapter {
         this.hold = true;
         this.composerEligibilityChecked = false;
       }
-      this.pending.observe(frame, view, this.state);
+      this.pending.observe(frame, view, this.state, view?.kind === "queued" || badge !== undefined);
       const current = view?.kind === "queued" ? this.observeQueued(view) : undefined;
       const available = this.state.availableAcceptedQueuedCandidates();
       const queuedConfirmed =

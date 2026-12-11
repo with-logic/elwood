@@ -49,9 +49,9 @@ export class PickerTransactions {
       this.survivorHold.hold();
       return true;
     }
-    // The caller's own dialog replaced ours, so nothing of ours is left to hold on: a
-    // `PreModelSwitch` hook confirmation, whether cleanup ended on it or on its painting shell.
-    if (this.survivor.isCallerDialog(text)) {
+    // Once a complete confirmation requires a caller decision, the picker operation
+    // can relinquish its hold. Normal session rules still govern the open dialog.
+    if (this.survivor.requiresCallerDecision(text)) {
       this.survivor = undefined;
       return false;
     }
@@ -192,7 +192,7 @@ export class PickerTransactions {
     const unknown =
       survives &&
       header &&
-      !spec.isCallerDialog(text) &&
+      !spec.requiresCallerDecision(text) &&
       spec.activeDialog(text, ours) === undefined;
     if ((progress.unparsedPicker || unknown) && this.deps.warnUnrecognizedPicker)
       runContained(this.deps.warnUnrecognizedPicker);

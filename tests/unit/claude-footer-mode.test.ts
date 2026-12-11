@@ -11,6 +11,11 @@ const rule = "─".repeat(40);
 
 test.each([
   { screen: "the captured offer's idle footer", text: offerText, mode: "⏵⏵ auto mode on" },
+  {
+    screen: "its capitalized working footer",
+    text: workingText.replace("auto mode on", "AUTO   MODE ON"),
+    mode: "⏵⏵ auto mode on",
+  },
   { screen: "its working footer", text: workingText, mode: "⏵⏵ auto mode on" },
   {
     screen: "vim insert mode",

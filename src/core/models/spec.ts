@@ -42,11 +42,10 @@ export type ModelPickerSpec = {
    */
   readonly hasPickerHeader: (text: string) => boolean;
   /**
-   * Positive evidence that the bottom-most dialog is the caller's own, which replaced
-   * ours: Claude's `PreModelSwitch` hook confirmation. Elwood neither answers it nor keeps
-   * it as a survivor; it is left for the caller (PRD §5.3).
+   * A complete confirmation that needs a caller decision, either because a hook requested
+   * it or because its native cache warning could not be verified (PRD §5.3).
    */
-  readonly isCallerDialog: (text: string) => boolean;
+  readonly requiresCallerDecision: (text: string) => boolean;
   /**
    * The live, bottom-most model dialog: the only one Elwood may cancel or hold input on.
    * `authority` is REQUIRED and carries proof Elwood opened this dialog (see

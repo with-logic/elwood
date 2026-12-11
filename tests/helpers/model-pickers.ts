@@ -28,7 +28,8 @@ export const claudeModelCacheConfirmationOnNo = [
   "❯ No, go back",
 ].join("\n");
 
-// Live dialog rows from Claude 2.1.341 after one completed turn (2026-12-10).
+// Live 2.1.341 dialog after a turn. The 2.1.345 captures in both Code Modes match
+// this entire dialog after whitespace folding (2026-12-10).
 export const claudeModelCacheConfirmation341 = [
   "  Switch model?",
   "  Your next response will be slower and use more tokens",

@@ -1,28 +1,102 @@
 /** Read live queue submission evidence without retaining answer text (PRD §4, §5.10). */
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
+import { normalizedScreenText } from "../../core/screen-text.ts";
+import { codexComposerRow, composerRowStart } from "../screen/clearance.ts";
 import { codexWorkingScreen } from "../screen/working.ts";
-import { composerInputPrefix, questionHeader, queuedPanelHeader } from "./chrome.ts";
+import { questionHeader, queuedPanelHeader } from "./chrome.ts";
 
-const pendingHeader = "• Messages to be submitted after next tool call";
+const pendingHeader = "• messages to be submitted after next tool call";
 // The whole header, which a pane narrower than it wraps onto indented rows.
 const pendingHeaderText = `${pendingHeader} (press esc to interrupt and send immediately)`;
 const pendingPromptPrefix = "  ↳ > ";
 // A pending message's first row starts with `↳`; its later rows are indented four spaces.
 const pendingMessageRow = /^(?: {2}↳ | {4})/;
+const blank = (row: string) => row.trim() === "";
 
-/** Read pending titles only after the latest working row, stopping at queue/composer chrome. */
-export function nativePendingPrompts(frame: QuestionFrame): readonly string[] {
-  const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
-  if (working < 0) return [];
-  const header = frame.lines.findLastIndex((line) => line.startsWith(pendingHeader));
-  if (header < working) return [];
-  const after = frame.lines.slice(header + 1);
-  const end = after.findIndex(
-    (line) => line === queuedPanelHeader || composerInputPrefix.test(line),
+/** The fragment reader already verified the column-zero bullet and can see an incomplete hint. */
+function startsPendingHeader(line: string): boolean {
+  const title = normalizedScreenText(line);
+  return title === pendingHeader || title.startsWith(`${pendingHeader} `);
+}
+
+/** Body rows after the complete native header, including its two-column continuations. */
+function pendingBody(rows: readonly string[]): readonly string[] | undefined {
+  let index = rows.findIndex((row) => !blank(row));
+  if (index < 0 || !rows[index]!.startsWith("• ")) return undefined;
+  let header = normalizedScreenText(rows[index++]!);
+  while (header !== pendingHeaderText) {
+    const next = rows[index++];
+    if (!(pendingHeaderText.startsWith(`${header} `) && next && /^ {2}\S/.test(next))) {
+      return undefined;
+    }
+    header += ` ${normalizedScreenText(next)}`;
+  }
+  return rows[index]?.startsWith("  ↳ ") ? rows.slice(index) : undefined;
+}
+
+function inPendingBody(row: string): boolean {
+  return blank(row) || pendingMessageRow.test(row);
+}
+
+/** A bounded panel can establish that occurrences disappeared as well as that new ones appeared. */
+export type PendingPanelObservation = {
+  readonly prompts: readonly string[];
+  readonly isPendingRegionComplete: boolean;
+};
+
+function panelEndsAt(rows: readonly string[], cols: number, queuedPanelVisible: boolean): boolean {
+  if (queuedPanelVisible && rows[0]?.trimEnd() === queuedPanelHeader) {
+    // Both the editor and badge readers verify the last queued header in the frame.
+    return rows.findLastIndex((row) => row.trim() === queuedPanelHeader) === 0;
+  }
+  return composerRowStart.test(rows[0] ?? "") && codexComposerRow(rows, false, cols) === 0;
+}
+
+/** A blank row separates each item title from its four-space-indented answer.
+ * A title alone, even with the rest of the panel still visible, can be mid-paint. */
+function hasAnswerRow(body: readonly string[], titleRow: number): boolean {
+  return (
+    titleRow + 2 < body.length &&
+    blank(body[titleRow + 1]!) &&
+    /^ {4} *\S/.test(body[titleRow + 2]!)
   );
-  return (end < 0 ? after : after.slice(0, end))
-    .filter((line) => line.startsWith(pendingPromptPrefix))
-    .map((line) => line.slice(pendingPromptPrefix.length).trimEnd());
+}
+
+/** Read only the contiguous pending block directly beneath the latest working row. */
+export function observeNativePendingPanel(
+  frame: QuestionFrame,
+  queuedPanelVisible: boolean,
+): PendingPanelObservation {
+  const prompts: string[] = [];
+  const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
+  if (working < 0) return { prompts, isPendingRegionComplete: false };
+  const rows = frame.lines.slice(working + 1);
+  const body = pendingBody(rows);
+  if (!body) {
+    const next = rows.findIndex((row) => !blank(row));
+    return {
+      prompts,
+      isPendingRegionComplete:
+        next >= 0 && panelEndsAt(rows.slice(next), frame.cols, queuedPanelVisible),
+    };
+  }
+  let index = 0;
+  let completeItems = true;
+  for (; index < body.length; index++) {
+    const row = body[index]!;
+    if (!inPendingBody(row)) break;
+    if (row.startsWith("  ↳ ")) {
+      const title =
+        row.startsWith(pendingPromptPrefix) && row.slice(pendingPromptPrefix.length).trimEnd();
+      if (title && hasAnswerRow(body, index)) prompts.push(title);
+      else completeItems = false;
+    }
+  }
+  return {
+    prompts,
+    isPendingRegionComplete:
+      completeItems && panelEndsAt(body.slice(index), frame.cols, queuedPanelVisible),
+  };
 }
 
 /** Ignore contiguous indented assistant quotations; a blank or unindented row ends that history. */
@@ -31,7 +105,7 @@ export function nativeQuestionFragment(frame: QuestionFrame): boolean {
     (line) =>
       line.startsWith("• ") &&
       line !== queuedPanelHeader &&
-      !line.startsWith(pendingHeader) &&
+      !startsPendingHeader(line) &&
       !codexWorkingScreen.test(line),
   );
   // Match the composer's bounded assistant-quotation convention: only contiguous
@@ -53,13 +127,5 @@ export function nativeQuestionFragment(frame: QuestionFrame): boolean {
  * until it submits the answer, with the hidden cursor still parked on the working row above.
  */
 export function blankOrPendingMessages(rows: readonly string[]): boolean {
-  const content = rows.filter((row) => row.trim() !== "");
-  if (content.length === 0) return true;
-  const firstPendingMessageRowIndex = content.findIndex((row) => row.startsWith("  ↳ "));
-  if (firstPendingMessageRowIndex < 1) return false;
-  const header = content.slice(0, firstPendingMessageRowIndex).map((row) => row.trim());
-  return (
-    header.join(" ") === pendingHeaderText &&
-    content.slice(firstPendingMessageRowIndex).every((row) => pendingMessageRow.test(row))
-  );
+  return rows.every(blank) || pendingBody(rows)?.every(inPendingBody) === true;
 }

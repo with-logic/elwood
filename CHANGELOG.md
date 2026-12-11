@@ -20,6 +20,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Claude and Codex can release the first queued message as soon as their input loop is active and startup output settles. Trust, sign-in, update and Codex effort waits still hold input.
 
+- Claude and Codex recognize composer, status and dialog labels across changes in capitalization and spacing. Claude’s post-turn model switch also accepts a reworded ending to its cache warning while leaving hook confirmations to the caller (PRD §5.3).
+
 - Hosts can list and answer Claude Code’s compact single-choice picker, including its alternative-text editor (PRD §5.10, C-QUESTION-03).
 
 - On Claude Code 2.1.341, `setModel` can switch models after a completed turn. Elwood now recognizes the shorter cache warning and waits for the composer to return (PRD §5.3, C-API-24).

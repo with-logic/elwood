@@ -61,16 +61,17 @@ export const claudeModelPicker: ModelPickerSpec = {
     (isVouchedModelViewportCandidate(text, pickerGrammar) ||
       parseModelViewport(text, claudeCleanupGrammar) !== undefined),
   hasPickerHeader: (text) => claudeModelPickerHeader.test(text),
-  isCallerDialog: (text) => parseClaudeSwitchConfirmation(text)?.isCacheWarning === false,
-  // A PreModelSwitch hook confirmation shares the warning's shell but is the caller's.
+  requiresCallerDecision: (text) => {
+    const dialog = parseClaudeSwitchConfirmation(text);
+    return dialog !== undefined && dialog.kind !== "cache_warning";
+  },
   activeDialog: (text, authority) => {
-    // Nothing on screen is our dialog unless we opened one; the grammar below only has to
-    // locate Elwood's own dialog, never adjudicate arbitrary agent output (C-API-24).
+    // Elwood can act on a picker only after opening it (C-API-24).
     if (!authority.opened) return undefined;
-    // A complete confirmation is ours only when it is the cache warning; a hook's
-    // confirmation wears the same shell and belongs to the caller.
+    // Hook confirmations and incomplete warning copy require a caller decision.
     const confirmation = parseClaudeSwitchConfirmation(text);
-    if (confirmation !== undefined) return confirmation.isCacheWarning ? "follow-up" : undefined;
+    if (confirmation !== undefined)
+      return confirmation.kind === "cache_warning" ? "follow-up" : undefined;
     // The title without its options yet: hold input on it, but never write to it.
     if (isClaudeSwitchShell(text)) return "painting";
     return parseModelViewport(text, pickerGrammar) !== undefined ||
@@ -121,7 +122,7 @@ async function applyClaudeModel(
   );
   const confirmation = parseClaudeSwitchConfirmation(next);
   const label = "Claude model command result or idle composer";
-  if (confirmation?.isCacheWarning === true) {
+  if (confirmation?.kind === "cache_warning") {
     await confirmCacheWarning(
       io,
       timeoutMs,
@@ -187,13 +188,13 @@ function observeClaudeSelection(id: string, commands?: ClaudeModelCommands) {
 
 function cacheConfirmationWithCursor(text: string): boolean {
   const confirmation = parseClaudeSwitchConfirmation(text);
-  return confirmation?.isCacheWarning === true && confirmation.selectedIndex >= 0;
+  return confirmation?.kind === "cache_warning" && confirmation.selectedIndex >= 0;
 }
 
 function affirmativeCacheConfirmation(text: string): boolean {
   const confirmation = parseClaudeSwitchConfirmation(text);
   return (
-    confirmation?.isCacheWarning === true &&
+    confirmation?.kind === "cache_warning" &&
     confirmation.selectedIndex === confirmation.affirmativeIndex
   );
 }

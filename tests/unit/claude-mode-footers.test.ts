@@ -86,6 +86,8 @@ test("C-API-55 the composer left by a hand-opened /model closed with Escape is i
 });
 
 test.each([
+  // The native labels still identify the footer after case and spacing changes.
+  "  -- insert -- ⏸ MANUAL   MODE on · ? FOR   shortcuts   ● HIGH · /EFFORT",
   // Captured with --effort low, medium, xhigh and max (plain layout, manual mode).
   "  ⏸ manual mode on · ? for shortcuts · ← for agents          ○ low · /effort",
   "  ⏸ manual mode on · ? for shortcuts · ← for agents       ◐ medium · /effort",
@@ -112,6 +114,8 @@ test("C-API-56 a narrow footer may move its token count and effort onto their ow
     "                                                  0 tokens",
     "                                          ● high · /effort",
   ).split("\n");
+  expect(claudeEmptyInputRows(rows, frame.cursorY)).toBe(true);
+  rows[frame.cursorY + 3] = "  0   TOKENS";
   expect(claudeEmptyInputRows(rows, frame.cursorY)).toBe(true);
   rows[frame.cursorY + 3] = "  0 tokens and a reply";
   expect(claudeEmptyInputRows(rows, frame.cursorY)).toBe(false);
