@@ -64,9 +64,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       case "start": {
         const { turnId } = boundary;
         if (!this.nativeTurns.acceptsRootTurnId(turnId)) return undefined;
-        const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
+        const physicalEnter = this.inputConfirmation.observeVerifiedRootStart(turnId);
         const admitted = this.nativeTurns.started(turnId, physicalEnter);
-        this.inputConfirmation.observeVerifiedRootStart(turnId, admitted);
         if (admitted) {
           this.renderedTurn.verifiedRootStarted(
             turnId,

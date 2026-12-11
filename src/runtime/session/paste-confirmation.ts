@@ -12,9 +12,9 @@ export function watchSessionPastes(
   return {
     ...guard,
     ...(capture && {
-      captureRecovery: (guidance) => {
-        const recoveryCheck = capture(guidance);
-        return confirmation()?.captureRecovery(recoveryCheck, guidance) ?? recoveryCheck;
+      captureRecovery: (guidance, prepared) => {
+        const recoveryCheck = capture(guidance, prepared);
+        return confirmation()?.captureRecovery(recoveryCheck, guidance, prepared) ?? recoveryCheck;
       },
     }),
     observePaste: (payload, empty, purpose, prepared) => {

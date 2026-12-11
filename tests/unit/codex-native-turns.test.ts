@@ -148,14 +148,13 @@ async function workingBeforeEcho() {
 
 test("a submit echo can still identify the Enter after anonymous working evidence", async () => {
   const { ledger, monitor } = await workingBeforeEcho();
-  expect(monitor.identifyEnterFromStart("native-id")).toBe(ledger.current);
   expect(monitor.observeSubmit("native-id", "entered")).toBe(ledger.current);
   expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
 });
 
 test("a verified binding retires the anonymous working evidence", async () => {
   const { monitor } = await workingBeforeEcho();
-  monitor.observeVerifiedRootStart("native-id", true);
+  expect(monitor.observeVerifiedRootStart("native-id")).toBeDefined();
   expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
 });
 

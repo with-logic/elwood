@@ -78,7 +78,7 @@ async function writePastedPrompt(
       // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
       const payload = sanitizePasteText(prompt);
       const guidance = mode === "guidance";
-      const recovery = guard?.captureRecovery?.(guidance);
+      const recovery = guard?.captureRecovery?.(guidance, prepared);
       const priorEmptyFrame = guard?.emptyFrame?.();
       const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance, prepared);
       const { write, writeRecoveryEnter, writeFirstEnter } = bindPasteDispatch(

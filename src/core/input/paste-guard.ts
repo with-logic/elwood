@@ -24,7 +24,11 @@ export type PasteConfirmation = {
     guidance: boolean,
     prepared?: PreparedPaste,
   ) => PasteDispatch;
-  readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
+  readonly captureRecovery: (
+    recoveryCheck: RecoveryCheck,
+    guidance: boolean,
+    prepared?: PreparedPaste,
+  ) => RecoveryCheck;
 };
 
 /** Native adapters prepare one staged-input predicate for each recovery sequence. */
@@ -52,7 +56,7 @@ export type PasteGuard = {
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
   /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */
-  readonly captureRecovery?: (guidance: boolean) => RecoveryCheck;
+  readonly captureRecovery?: (guidance: boolean, prepared?: PreparedPaste) => RecoveryCheck;
   /** Report an unexpected failure after the submitting Enter has settled. */
   readonly onRecoveryFailure?: () => void;
   /** Reuse a token per completed empty frame; only a later frame gets a new identity. */

@@ -1,0 +1,1 @@
+- Codex now keeps prompt confirmation warnings and Enter recovery attached to the submitting Enter when older rollout starts or Stops arrive late.

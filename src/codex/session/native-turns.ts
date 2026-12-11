@@ -5,6 +5,7 @@ import type {
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
+import type { StartOwner } from "./rollout-starts.ts";
 
 const recentTurnLimit = 64;
 type End = Extract<CodexRolloutBoundary, { phase: "end" }>;
@@ -43,11 +44,11 @@ export class CodexNativeTurns {
     );
   }
 
-  submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
+  submitted(turnId: string, entered: StartOwner): void {
     if (this.resolveCurrentRoot()?.turnId !== turnId) this.bind(turnId, entered, true);
   }
 
-  started(turnId: string, entered: SubmissionIdentity | undefined): boolean {
+  started(turnId: string, entered: StartOwner): boolean {
     let root = this.resolveCurrentRoot();
     if (root?.turnId !== turnId) {
       // A different rollout start may precede the still-unverified submitted hook owner.
@@ -61,11 +62,16 @@ export class CodexNativeTurns {
 
   private bind(
     turnId: string,
-    entered: SubmissionIdentity | undefined,
+    entered: StartOwner,
     authenticatedSubmit = false,
   ): RootTurn | undefined {
     const prior = this.root;
-    if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId) return undefined;
+    if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId || entered === "ambiguous")
+      return undefined;
+    if (entered && entered.generation < (this.ledger.current?.generation ?? 0)) {
+      this.retire(turnId);
+      return undefined;
+    }
     const current = this.ledger.current;
     // A physical Enter without a native root ID needs evidence identifying that Enter.
     const canAdmit =
@@ -79,12 +85,14 @@ export class CodexNativeTurns {
   }
 
   private promote(root: RootTurn): void {
-    if (this.root) {
-      this.retired.add(this.root.turnId);
-      if (this.retired.size > recentTurnLimit)
-        this.retired.delete(this.retired.values().next().value!);
-    }
+    if (this.root) this.retire(this.root.turnId);
     this.root = root;
+  }
+
+  private retire(turnId: string): void {
+    this.retired.add(turnId);
+    if (this.retired.size > recentTurnLimit)
+      this.retired.delete(this.retired.values().next().value!);
   }
 
   captureStop(turnId: string): () => boolean {

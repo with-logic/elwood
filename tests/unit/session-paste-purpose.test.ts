@@ -43,7 +43,14 @@ test.each([
     started = true;
     await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs);
     expect(sendInput.mock.calls.filter(([data]) => data === "\r")).toHaveLength(expectedEnters);
-    expect(confirmation.captureRecovery).toHaveBeenCalledExactlyOnceWith(recoveryCheck, guidance);
+    expect(confirmation.captureRecovery).toHaveBeenCalledExactlyOnceWith(
+      recoveryCheck,
+      guidance,
+      {},
+    );
+    expect(confirmation.captureRecovery.mock.calls[0]?.[2]).toBe(
+      confirmation.observePaste.mock.calls[0]?.[3],
+    );
     expect(confirmation.observePaste).toHaveBeenCalledExactlyOnceWith(
       expect.any(Function),
       "draft",
