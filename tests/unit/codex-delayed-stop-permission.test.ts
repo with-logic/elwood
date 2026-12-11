@@ -9,14 +9,16 @@ import {
 
 afterEach(resetPermissionReplay);
 
-test("a delayed Stop and subsequent caller allow leave the queued message for the next owning Stop", async () => {
+test("C-ATTN-02 a delayed Stop and subsequent caller allow leave the queued message for the next owning Stop", async () => {
   const stopEntered = Promise.withResolvers<void>();
   const stopReply = Promise.withResolvers<undefined>();
   const decisionEntered = Promise.withResolvers<void>();
   const decisionReply = Promise.withResolvers<{ behavior: "allow" }>();
-  const { session, pty, dispatch, append } = await preparePermissionReplay(() => {
-    decisionEntered.resolve();
-    return decisionReply.promise;
+  const { session, pty, dispatch, append } = await preparePermissionReplay({
+    handler: () => {
+      decisionEntered.resolve();
+      return decisionReply.promise;
+    },
   });
   const stop = {
     session_id: approvalRequest["session_id"],

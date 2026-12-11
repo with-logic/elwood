@@ -20,9 +20,31 @@ type Turn = {
   turnId: string;
   nativeSessionId: string;
   transcriptPath: string;
+  invocations: Map<string, "pre" | "used" | "ambiguous">;
   /** Same-turn submissions and new approvals invalidate pending Stop and rollout finalizers. */
   finalizerRevision: number;
 };
+
+const maxInvocationHistory = 256;
+
+// Completion has no generation on the wire. Once a key is reused, only a turn ending
+// can retire its newer approval. New keys beyond the history limit use the same fallback.
+function observeInvocation(
+  turn: Turn,
+  key: string | undefined,
+  phase: "pre" | "request" | "complete",
+) {
+  if (!key) return;
+  const previous = turn.invocations.get(key);
+  if (previous === "ambiguous" || (!previous && turn.invocations.size >= maxInvocationHistory))
+    return;
+  if ((phase === "pre" && previous) || (phase === "request" && previous === "used")) {
+    turn.invocations.set(key, "ambiguous");
+    return;
+  }
+  turn.invocations.set(key, phase === "pre" ? "pre" : "used");
+  return key;
+}
 
 type HookFinalizer = (result: CodexHookResult) => boolean | undefined;
 
@@ -55,6 +77,7 @@ export class CodexApprovals {
           nativeSessionId: event.session_id,
           transcriptPath: event.transcript_path,
           finalizerRevision: 0,
+          invocations: new Map(),
         };
         this.attention.end("hook", false);
       } else if (this.turn.transcriptPath === event.transcript_path) {
@@ -82,32 +105,23 @@ export class CodexApprovals {
     }
     if (!("tool_name" in event) || isNativeQuestionTool(event.tool_name.replace(/^unknown:/u, "")))
       return;
-    if (event.hook_event_name === "PostToolUse") {
-      this.attention.complete(
-        invocationKey(event.tool_name, event.tool_use_id),
-        "hook",
-        Number.POSITIVE_INFINITY,
-      );
-      return;
-    }
+    const key = invocationKey(event.tool_name, event.tool_use_id ?? inferredToolUseId);
+    if (event.hook_event_name === "PreToolUse") observeInvocation(turn, key, "pre");
+    if (event.hook_event_name === "PostToolUse")
+      this.attention.complete(observeInvocation(turn, key, "complete"), "hook", Date.now());
     if (event.hook_event_name !== "PermissionRequest") return;
     turn.finalizerRevision++;
-    const settle = this.attention.begin(
-      invocationKey(event.tool_name, event.tool_use_id ?? inferredToolUseId),
-    );
+    const settle = this.attention.begin(observeInvocation(turn, key, "request"));
     return (result): undefined => {
-      settle(!(result && "behavior" in result));
+      const requiresHumanDecision = !(result && "behavior" in result);
+      settle(requiresHumanDecision);
     };
   }
 
-  /** Verified live records may finish the turn only after the row's public activities. */
-  record(
-    transcriptPath: string,
-    row: unknown,
-    afterDelivery: (finish: () => void) => void = (finish) => finish(),
-  ) {
+  /** Return an owning turn's finalizer for delivery after the row's public activities. */
+  record(transcriptPath: string, row: unknown) {
     const turn = this.turn;
-    if (!(turn && this.attention.tracksTurnEnd)) return;
+    if (!turn) return;
     const ownsRollout =
       turn.transcriptPath === transcriptPath && turn.nativeSessionId === this.nativeSessionId();
     if (
@@ -118,16 +132,16 @@ export class CodexApprovals {
       return;
     const evidenceTimeMs = Date.parse(row["timestamp"]);
     const payload = row["payload"];
-    if (
-      !(Number.isFinite(evidenceTimeMs) && isRecord(payload)) ||
-      payload["turn_id"] !== turn.turnId ||
-      (payload["thread_id"] !== undefined && payload["thread_id"] !== turn.nativeSessionId)
-    )
-      return;
+    if (!(Number.isFinite(evidenceTimeMs) && isRecord(payload))) return;
+    // Some native turn-end records omit thread_id. The verified rollout already owns the thread.
+    const matchesCurrentTurnPayload =
+      payload["turn_id"] === turn.turnId &&
+      (payload["thread_id"] === undefined || payload["thread_id"] === turn.nativeSessionId);
+    if (!matchesCurrentTurnPayload) return;
     if (isTurnEndPayload(payload)) {
-      if (!this.attention.acceptsEndingAt(evidenceTimeMs)) return;
+      if (!(this.attention.tracksTurnEnd && this.attention.acceptsEndingAt(evidenceTimeMs))) return;
       const revision = turn.finalizerRevision;
-      afterDelivery(() => {
+      return () => {
         if (
           this.turn !== turn ||
           turn.finalizerRevision !== revision ||
@@ -138,8 +152,7 @@ export class CodexApprovals {
         this.turn = undefined;
         this.lastRolloutEnd = turn;
         this.attention.end("transcript", true, "rollout_turn_ended");
-      });
-      return;
+      };
     }
     // Only Bash has a matching CommandExecution completion in the native rollout.
     const item = payload["item"];
@@ -152,8 +165,10 @@ export class CodexApprovals {
         item["status"] === "completed" ||
         item["status"] === "failed")
     ) {
-      this.attention.complete(invocationKey("Bash", item["id"]), "transcript", evidenceTimeMs);
+      const key = observeInvocation(turn, invocationKey("Bash", item["id"]), "complete");
+      this.attention.complete(key, "transcript", evidenceTimeMs);
     }
+    return;
   }
 }
 

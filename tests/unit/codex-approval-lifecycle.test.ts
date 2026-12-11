@@ -38,8 +38,8 @@ test("C-ATTN-02 only a fresh owned CommandExecution can release a Bash request",
   const { tracker, request, append, session, switchThread } = approvalHarness();
   tracker.hook(prompt);
   request("a")(undefined);
-  const past = Date.now() - 1;
-  append(item("a"), past);
+  const beforeRequestMs = Date.now() - 1;
+  append(item("a"), beforeRequestMs);
   append(item("other"));
   append(item("a", "in_progress"));
   append(item(undefined));
@@ -64,10 +64,10 @@ test("C-ATTN-02 a turn-end receipt predating the newest approval cannot clear it
   append(end);
   tracker.hook(prompt);
   request("a")(undefined);
-  const previous = Date.now();
+  const firstRequestMs = Date.now();
   vi.advanceTimersByTime(1);
   request()(undefined);
-  append(end, previous);
+  append(end, firstRequestMs);
   expect(session.status).toBe("blocked");
   append(end);
   expect(session.status).toBe("ready");

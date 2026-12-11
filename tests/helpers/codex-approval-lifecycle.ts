@@ -28,12 +28,14 @@ export const item = (id: string | undefined, status = "declined") => ({
   item: { type: "CommandExecution", id, status },
 });
 export const end = { type: "turn_aborted", turn_id: "t", thread_id: "thread" };
-export const record = (payload: unknown, time = Date.now()) => ({
+/** Build a native rollout row from a payload and an epoch timestamp in milliseconds. */
+export const record = (payload: unknown, timestampMs = Date.now()) => ({
   type: "event_msg",
-  timestamp: new Date(time).toISOString(),
+  timestamp: new Date(timestampMs).toISOString(),
   payload,
 });
 
+/** Run hook and rollout transitions against a running fake PTY with the current native thread. */
 export function approvalHarness() {
   const size = { cols: 90, rows: 24 };
   const pty = new FakePty({ command: "codex", cwd: "/project", args: [], env: {}, size });
@@ -88,8 +90,8 @@ export function approvalHarness() {
       session,
     );
   };
-  const append = (payload: unknown, time?: number) =>
-    tracker.record(base.transcript_path, record(payload, time));
+  const append = (payload: unknown, timestampMs?: number) =>
+    tracker.record(base.transcript_path, record(payload, timestampMs))?.();
   return {
     terminal,
     pty,

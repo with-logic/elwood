@@ -32,7 +32,7 @@ test("C-ATTN-02 a rollout end after completion cannot settle a later physical su
   expect(session.status).toBe("running");
 });
 
-test("an owning ending retires a pending decision before it can publish", () => {
+test("C-ATTN-02 an owning ending retires a pending decision before it can publish", () => {
   const { tracker, request, append, session, attention } = approvalHarness();
   tracker.hook(prompt);
   const decide = request("a")!;

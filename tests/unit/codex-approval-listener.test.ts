@@ -9,10 +9,16 @@ import {
 
 afterEach(resetPermissionReplay);
 
+const privateError = new Error("private listener message");
 test.each([
-  "throw",
-  "reject",
-] as const)("C-ATTN-02 contains a status listener that will %s during native clearance", async (mode) => {
+  [
+    "throw",
+    () => {
+      throw privateError;
+    },
+  ],
+  ["reject", () => Promise.reject(privateError)],
+] as const)("C-ATTN-02 contains a status listener that will %s during native clearance", async (_name, fail) => {
   const { session, dispatch, append } = await preparePermissionReplay();
   try {
     await dispatch(approvalRequest);
@@ -22,9 +28,7 @@ test.each([
     session.on("warning", (event) => warnings.push(event));
     const off = session.on("status", ({ status }) => {
       events.push(status);
-      const error = new Error("private listener message");
-      if (mode === "throw") throw error;
-      return Promise.reject(error);
+      return fail();
     });
     session.on("codex:transcript", () => {
       events.push("raw");
@@ -34,17 +38,13 @@ test.each([
       if (event.source === "transcript") events.push(event.kind);
     });
 
-    append(approvalCompletion);
-    expect(session.status).toBe("running");
-    events.length = 0;
-    append({
+    append(approvalCompletion, {
       type: "task_complete",
       turn_id: approvalRequest["turn_id"],
       error: { message: "private provider message" },
     });
     expect(session.status).toBe("ready");
-    expect(events[0]).toBe("raw");
-    expect(events.slice(-2)).toEqual(["turn_failure", "ready"]);
+    expect(events).toEqual(["running", "raw", "other", "raw", "other", "turn_failure", "ready"]);
     await vi.advanceTimersByTimeAsync(0);
     expect(warnings.map((w) => w.code).sort()).toEqual([
       "codex_transcript_turn_observer_error",

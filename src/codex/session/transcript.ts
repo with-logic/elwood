@@ -42,6 +42,7 @@ type WiredCodexTranscriptWatcher = {
     nativeSessionId: string | undefined,
     includeModel: boolean,
   ) => string | undefined;
+  /** Keep deferred startup warnings inside the exit-order barrier. */
   readonly duringDelivery: (work: () => void) => void;
   readonly flushPendingWarnings: () => void;
   readonly finishSafely: (afterFlush?: () => void) => void;
@@ -116,11 +117,9 @@ export function createCodexTranscriptWatcher(
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
     let ending: (() => void) | undefined;
-    turnObservation.deliver(() =>
-      session.approvals?.record(path, item, (finish) => {
-        ending = finish;
-      }),
-    );
+    turnObservation.deliver(() => {
+      ending = session.approvals?.record(path, item);
+    });
     return ending;
   }
   const usageLimits = new CodexUsageLimitObserver();

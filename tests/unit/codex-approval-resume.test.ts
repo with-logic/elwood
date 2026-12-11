@@ -9,7 +9,7 @@ import {
 afterEach(resetPermissionReplay);
 
 test("C-ATTN-02 a resumed session clears its approval only on the matching live record", async () => {
-  const { session, append, dispatch } = await preparePermissionReplay(undefined, true, "resume");
+  const { session, append, dispatch } = await preparePermissionReplay({ launch: "resume" });
   try {
     await dispatch(approvalRequest);
     expect(session.status).toBe("blocked");

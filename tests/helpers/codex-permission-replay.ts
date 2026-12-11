@@ -7,23 +7,33 @@ import { CodexTranscriptWatcher } from "../../src/codex/transcript/index.ts";
 import { resumeCodex, startCodex } from "../../src/index.ts";
 import * as codex from "../codex/helpers.ts";
 import { approvalRequest, beforeApproval, completion } from "./codex-approval-survey.ts";
+
+/** Restore the clock, spies and fake session dependencies installed by the replay. */
 export function resetPermissionReplay() {
   vi.useRealTimers();
   vi.restoreAllMocks();
   codex.resetFakes();
 }
 
-export async function preparePermissionReplay(
-  handler?: CodexHookHandlers["PermissionRequest"],
-  verified = true,
-  launch: "start" | "resume" = "start",
-) {
+/** Replay hooks up to PermissionRequest. Each append scans its payloads together.
+ * Tear down the returned fake session after use. */
+export async function preparePermissionReplay({
+  handler,
+  rolloutMatchesNativeSession = true,
+  launch = "start",
+}: {
+  handler?: CodexHookHandlers["PermissionRequest"];
+  rolloutMatchesNativeSession?: boolean;
+  launch?: "start" | "resume";
+} = {}) {
   codex.installFakes();
   const cwd = codex.tempDir();
   const path = join(cwd, "session.jsonl");
   writeFileSync(
     path,
-    codex.rolloutHeader(verified ? String(approvalRequest["session_id"]) : "unrelated"),
+    codex.rolloutHeader(
+      rolloutMatchesNativeSession ? String(approvalRequest["session_id"]) : "unrelated",
+    ),
   );
   const captureWatcher = vi.spyOn(CodexTranscriptWatcher.prototype, "observe");
   const options = { cwd, ...(handler && { hooks: { PermissionRequest: handler } }) };
@@ -68,11 +78,10 @@ export async function preparePermissionReplay(
     }
     const watcher = captureWatcher.mock.contexts.at(-1);
     if (!(watcher instanceof CodexTranscriptWatcher)) throw new Error("No live rollout reader");
-    const append = (payload: unknown) => {
-      appendFileSync(
-        path,
-        `${JSON.stringify({ ...completion, timestamp: new Date().toISOString(), payload })}\n`,
-      );
+    const append = (...payloads: unknown[]) => {
+      const timestamp = new Date().toISOString();
+      const rows = payloads.map((payload) => JSON.stringify({ ...completion, timestamp, payload }));
+      appendFileSync(path, `${rows.join("\n")}\n`);
       watcher.scan();
     };
     return { session, pty, attention, append, dispatch };
