@@ -46,7 +46,6 @@ export type ClaudeHookHandlerDeps = {
   readonly getSession: () => ClaudeSessionImpl | undefined;
   readonly getTurnWatcher: () => TurnStateWatcher;
   readonly observeHookTranscript: (event: ClaudeHookEvent) => void;
-  readonly captureQuestionStop?: (promptId: string | undefined) => (() => void) | undefined;
   readonly onHookOutcome?: (event: ClaudeHookEvent, result: ClaudeHookResult) => void;
 };
 
@@ -133,7 +132,7 @@ export function buildClaudeHookHandler(
         : undefined;
     const finishQuestions =
       event.hook_event_name === "Stop"
-        ? deps.captureQuestionStop?.(claudePromptId(event["prompt_id"]))
+        ? deps.getSession()?.captureQuestionStop(claudePromptId(event["prompt_id"]))
         : undefined;
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const finishDeferred = publish(event, observation);

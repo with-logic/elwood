@@ -8,7 +8,7 @@
 
 import type { ScreenFacts } from "./screen-facts.ts";
 
-export type TurnEdge = "started" | "ended";
+export type TurnEdge = "started" | "ended" | "interrupted";
 
 // Consecutive quiet, non-blocking composer frames required to declare the resume
 // transcript replay finished. The replay repaints working footers in bursts with
@@ -125,6 +125,7 @@ export class TurnStateWatcher {
       this.replaySettling = false;
       this.running = facts.working_visible || facts.interrupt_complete_visible;
     }
+    if (!facts.interrupt_complete_visible) this.bannerSeen = false;
     if (!this.running && facts.working_visible) {
       this.running = true;
       return "started";
@@ -135,9 +136,8 @@ export class TurnStateWatcher {
       this.bannerSeen = true;
       this.hasFreshRenderedFrame = undefined;
       this.running = false;
-      return "ended";
+      return "interrupted";
     }
-    if (!facts.interrupt_complete_visible) this.bannerSeen = false;
     // A screen with neither the working token nor the composer holds state.
     // A blocking dialog also holds it: Claude's permission dialog renders a
     // "❯ 1. Yes" caret that would otherwise read as the idle composer, and a

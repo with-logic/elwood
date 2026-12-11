@@ -51,7 +51,7 @@ describe("turn state watching", () => {
     const watcher = new TurnStateWatcher();
     watcher.arm();
     expect(watcher.observe(facts(codexScreenFactTable, codexWorking))).toBe("started");
-    expect(watcher.observe(facts(codexScreenFactTable, codexInterrupted))).toBe("ended");
+    expect(watcher.observe(facts(codexScreenFactTable, codexInterrupted))).toBe("interrupted");
   });
 
   test("C-TURN-03 unarmed watching reports nothing (startup spinners)", () => {
@@ -128,7 +128,7 @@ describe("C-TURN-04 interrupt end banners", () => {
     const watcher = new TurnStateWatcher();
     watcher.arm();
     expect(watcher.observe(facts(claudeScreenFactTable, narrowClaudeWorking))).toBeUndefined();
-    expect(watcher.observe(facts(claudeScreenFactTable, claudeBanner46))).toBe("ended");
+    expect(watcher.observe(facts(claudeScreenFactTable, claudeBanner46))).toBe("interrupted");
     // The banner persists on screen; the edge fires exactly once.
     expect(watcher.observe(facts(claudeScreenFactTable, claudeBanner46))).toBeUndefined();
   });
@@ -137,9 +137,9 @@ describe("C-TURN-04 interrupt end banners", () => {
     const watcher = new TurnStateWatcher();
     watcher.arm();
     expect(watcher.observe(facts(claudeScreenFactTable, claudeWorking))).toBe("started");
-    expect(watcher.observe(facts(claudeScreenFactTable, claudeBanner100))).toBe("ended");
+    expect(watcher.observe(facts(claudeScreenFactTable, claudeBanner100))).toBe("interrupted");
     expect(watcher.observe(facts(claudeScreenFactTable, claudeWorking))).toBe("started");
-    expect(watcher.observe(facts(claudeScreenFactTable, claudeBanner100))).toBe("ended");
+    expect(watcher.observe(facts(claudeScreenFactTable, claudeBanner100))).toBe("interrupted");
   });
 
   test("banners match without colliding with the working token or prose", () => {

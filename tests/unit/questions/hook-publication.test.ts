@@ -107,3 +107,24 @@ test("an answer started before paint waits for the matching frame and its input 
   await answer;
   expect(writes).toEqual(["\r"]);
 });
+
+test("expiring an idle question preserves a successor raised by a close listener", () => {
+  const { gate, requests, holdChanged } = setup();
+  const first = nativeHook("PermissionRequest");
+  const successor = nativeHook("PermissionRequest", { tool_use_id: "successor" });
+  gate.observe(first);
+  gate.resolveHookResult(first.raw, undefined);
+  requests.onEvent((event) => {
+    if (event.phase === "closed") {
+      gate.observe(successor);
+      gate.resolveHookResult(successor.raw, undefined);
+    }
+  });
+  const warn = vi.fn();
+  gate.expireIdleQuestions(warn);
+  const [request] = requests.list();
+  expect(requests.keyFor(request!.id)).toBe("successor");
+  expect(gate.hasHookHold).toBe(true);
+  expect(holdChanged).not.toHaveBeenCalledWith(false, "expired");
+  expect(warn).toHaveBeenCalledOnce();
+});

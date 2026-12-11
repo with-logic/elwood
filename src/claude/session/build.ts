@@ -92,7 +92,6 @@ export async function buildClaudeSession(
       getSession: () => session,
       getTurnWatcher: () => observers.turn,
       observeHookTranscript: (event) => observeTranscript(wired.watcher, event),
-      captureQuestionStop: (id) => session?.captureQuestionStop(id),
       onHookOutcome: (event, result) => session?.resolveQuestionHook(event, result),
     }),
     buildClaudeHookErrorHandler(record, emitter, () => session),
