@@ -1,5 +1,17 @@
 # Hard-Won CLI Behavior Notes
 
+## Claude question dismissal on 2.1.341 and 2.1.345
+
+In both Code Mode settings, Escape dismissed the compact AskUserQuestion picker
+and wrote a transcript tool result with the original tool-use ID and
+`is_error: true`. A closing hook and an Interrupted banner were both absent on
+observed runs. On 2.1.341, releasing into running could strand the queued
+message because the turn watcher had already seen its idle edge while blocked.
+The matching result closes the request. The live idle composer lets the queue
+resume when Claude has finished the turn.
+
+
+
 Elwood drives the real Claude and Codex CLIs through a PTY. Those CLIs have
 undocumented, version-coupled behaviors that repeatedly cost debugging time —
 and that a green unit suite at 100% coverage does **not** catch, because they

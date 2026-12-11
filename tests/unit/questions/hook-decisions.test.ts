@@ -49,7 +49,7 @@ test("a turn boundary invalidates stale outcomes before a fresh correlated hook 
   gate.observe({ ...old, kind: "hook_result", hookEventName: "PreToolUse" });
   gate.observe(nativeHook("PostToolUse"));
   gate.observe(old);
-  gate.observe({ ...old, kind: "hook_result", hookEventName: "Stop", raw: {} });
+  gate.captureStop(undefined)();
   gate.observe(current);
   gate.observe(nativeHook("PreToolUse", { tool_name: "Bash" }));
   gate.resolveHookResult(structuredClone(current.raw), undefined);
@@ -57,7 +57,7 @@ test("a turn boundary invalidates stale outcomes before a fresh correlated hook 
   gate.render(fixture("questions"));
   expect(requests.list()).toEqual([]);
   gate.resolveHookResult(current.raw, { behavior: "allow", updatedInput: { answers: {} } });
-  expect(requests.list()).toEqual([]);
+  expect(requests.list()).toHaveLength(1);
   gate.render(fixture("questions"));
   expect(requests.list()).toHaveLength(1);
   expect(requests.keyFor(requests.list()[0]!.id)).toBe("new");
@@ -72,7 +72,7 @@ test("blocked Stop retains pending authority; unblocked Stop invalidates its lat
   gate.observe(hook);
   gate.observe({ ...stop, raw: { result: { decision: "block" } } });
   expect(gate.blocksInput()).toBe(true);
-  gate.observe({ ...stop, raw: { result: undefined } });
+  gate.captureStop(undefined)();
   expect(gate.blocksInput()).toBe(false);
   gate.resolveHookResult(hook.raw, undefined);
   gate.render(fixture("questions"));

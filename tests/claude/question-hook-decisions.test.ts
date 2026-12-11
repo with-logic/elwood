@@ -86,7 +86,7 @@ test.each([
     outcome = "unanswered";
     if (name === "PermissionRequest") await hook("unanswered", "PreToolUse");
     await hook("unanswered");
-    expect(await session.listQuestions()).toEqual([]);
+    expect(await session.listQuestions()).toHaveLength(name === "PermissionRequest" ? 1 : 0);
     await show();
     expect(await session.listQuestions()).toHaveLength(1);
     expect(events).toHaveLength(1);

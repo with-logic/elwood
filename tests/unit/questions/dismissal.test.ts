@@ -1,0 +1,84 @@
+/** Native dismissal, turn identity, and bounded fallback for Claude question closure (PRD §5.10). */
+import { afterEach, expect, test, vi } from "vitest";
+import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
+import {
+  ClaudeQuestionIdleRecovery,
+  questionIdleLimitMs,
+} from "../../../src/claude/questions/idle-recovery.ts";
+import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
+import { registry } from "./helpers.ts";
+import { nativeHook } from "./lifecycle-helpers.ts";
+
+afterEach(() => vi.useRealTimers());
+
+function request() {
+  const requests = registry();
+  const gate = new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
+  const ask = (id: string, prompt: string) => {
+    const event = nativeHook("PermissionRequest", { tool_use_id: id, prompt_id: prompt });
+    gate.observe(event);
+    gate.resolveHookResult(event.raw, undefined);
+  };
+  return { requests, gate, ask };
+}
+
+test("C-QUESTION-03 only a matching transcript error result cancels a pending Claude question", () => {
+  const { requests, gate, ask } = request();
+  ask("native", "first");
+  const event = {
+    ...nativeHook(),
+    source: "transcript",
+    kind: "tool_result",
+    toolUseId: "native",
+  } as const;
+  const emit = (raw: unknown) => gate.observe({ ...event, raw });
+  const matched = { type: "tool_result", tool_use_id: "native", is_error: true };
+  const result = (block: unknown) => ({ message: { content: [block] } });
+  expect(emit({})).toBe(false);
+  expect(emit(result({ ...matched, type: "other" }))).toBe(false);
+  expect(emit(result({ ...matched, tool_use_id: "else" }))).toBe(false);
+  expect(emit(result({ ...matched, is_error: false }))).toBe(false);
+  const original = requests.list()[0]!;
+  expect(requests.get(original.id)).toBe(original);
+  expect(emit(result(matched))).toBe(true);
+  expect(emit(result(matched))).toBe(false);
+  expect(requests.list()).toEqual([]);
+});
+
+test("C-QUESTION-03 a delayed Stop can retire only its captured generation and prompt", () => {
+  const { gate, requests, ask } = request();
+  ask("first", "old");
+  const finish = gate.captureStop("old");
+  gate.observe(nativeHook("PostToolUseFailure", { tool_use_id: "first" }));
+  ask("first", "new");
+  finish();
+  expect(requests.list()).toHaveLength(1);
+  gate.captureStop("old")();
+  expect(requests.list()).toHaveLength(1);
+  gate.captureStop("new")();
+  expect(requests.list()).toEqual([]);
+});
+
+test("C-QUESTION-03 the missing-result deadline requires continuous idle evidence and rechecks at expiry", () => {
+  vi.useFakeTimers();
+  let idle = true;
+  const release = vi.fn();
+  const recovery = new ClaudeQuestionIdleRecovery(() => idle, release);
+  recovery.refresh(true);
+  vi.advanceTimersByTime(questionIdleLimitMs - 1);
+  idle = false;
+  recovery.refresh(true);
+  vi.advanceTimersByTime(questionIdleLimitMs);
+  expect(release).not.toHaveBeenCalled();
+  idle = true;
+  recovery.refresh(true);
+  idle = false;
+  vi.advanceTimersByTime(questionIdleLimitMs);
+  expect(release).not.toHaveBeenCalled();
+  idle = true;
+  recovery.refresh(true);
+  vi.advanceTimersByTime(questionIdleLimitMs / 2);
+  recovery.refresh(true);
+  vi.advanceTimersByTime(questionIdleLimitMs / 2);
+  expect(release).toHaveBeenCalledOnce();
+});

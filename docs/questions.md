@@ -137,6 +137,14 @@ answers. Avoid logging them if your host treats those answers as sensitive.
 
 ## Native differences
 
+Claude enters `blocked` when an `AskUserQuestion` hook arrives. Once the matching
+permission decision allows native input, hosts can list the question before its
+first paint. An answer waits for a supported live editor before sending keys.
+Escape closes the question when Claude records the matching failed tool result.
+If a closing signal is missing, 30 seconds at a verified idle composer closes
+the stale request and emits `question_end_unconfirmed`. The timer stops as soon
+as the composer loses that idle state.
+
 Claude's `AskUserQuestion` can group tabbed questions into one request, including
 single choice, checkboxes and alternative text on single-select questions.
 On Claude Code 2.1.341 and 2.1.345 the compact picker uses an `Ask · <header>`

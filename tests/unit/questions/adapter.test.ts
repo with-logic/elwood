@@ -129,7 +129,7 @@ describe("Claude hook candidates", () => {
     };
     adapter.observe(stopResult);
     expect(requests.list()).toHaveLength(1);
-    adapter.observe({ ...stopResult, raw: { result: undefined } });
+    adapter.captureStop(undefined)();
     expect(requests.list()).toEqual([]);
   });
   test("unknown native questionnaire rows retain the input hold without publishing guessed metadata", () => {

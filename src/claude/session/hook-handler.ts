@@ -46,6 +46,7 @@ export type ClaudeHookHandlerDeps = {
   readonly getSession: () => ClaudeSessionImpl | undefined;
   readonly getTurnWatcher: () => TurnStateWatcher;
   readonly observeHookTranscript: (event: ClaudeHookEvent) => void;
+  readonly captureQuestionStop?: (promptId: string | undefined) => (() => void) | undefined;
   readonly onHookOutcome?: (event: ClaudeHookEvent, result: ClaudeHookResult) => void;
 };
 
@@ -130,6 +131,10 @@ export function buildClaudeHookHandler(
       event.hook_event_name === "Stop"
         ? deps.getSession()?.stopCompletion.captureSubmissionGeneration()
         : undefined;
+    const finishQuestions =
+      event.hook_event_name === "Stop"
+        ? deps.captureQuestionStop?.(claudePromptId(event["prompt_id"]))
+        : undefined;
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const finishDeferred = publish(event, observation);
     // Only the dispatcher, which fails open rather than throw, runs before the answer is recorded.
@@ -183,7 +188,10 @@ export function buildClaudeHookHandler(
       observation.report();
       // Guidance may steer the current turn; every physical submission supersedes this Stop.
       const superseded = !(submissionGenerationUnchanged?.() ?? true);
-      if (!superseded) deps.getTurnWatcher().arm();
+      if (!superseded) {
+        deps.getTurnWatcher().arm();
+        observation.run("activity", () => finishQuestions?.());
+      }
       const promptId = claudePromptId(event["prompt_id"]);
       observation.run("lifecycle", () => deps.getSession()?.submitStop(promptId, superseded));
     }

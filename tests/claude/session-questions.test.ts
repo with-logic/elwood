@@ -120,6 +120,12 @@ describe("C-QUESTION public Claude session", () => {
     await h.hook("PostToolUse", { tool_use_id: "unrelated", tool_response: {} });
     expect(h.pty.writes).toEqual(["\x1b[B", "human"]);
     await h.hook("PostToolUse", { tool_response: {} });
+    await h.pty.dispatchHook(h.session.elwoodSessionId, {
+      hook_event_name: "Stop",
+      session_id: "native",
+      cwd: h.session.cwd,
+      stop_hook_active: false,
+    });
     await writer;
     expect(h.pty.writes).toEqual([
       "\x1b[B",

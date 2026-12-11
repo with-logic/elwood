@@ -4,18 +4,55 @@ import { record } from "../../core/activity/meta.ts";
 import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/questions/adapter.ts";
 import type { ElwoodQuestionRequest } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
-import { isBlock } from "../hooks/dispatch.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
+import type { QuestionHookBinding } from "./hook-binding.ts";
+import type { ClaudeQuestionIdleRecovery } from "./idle-recovery.ts";
 import type { ClaudeQuestionAdapter } from "./index.ts";
 
+export type QuestionHoldChange = (
+  held: boolean,
+  ended?: "dismissed" | "failed" | "expired" | "composer",
+) => void;
+
 export class ClaudeQuestionHookGate implements QuestionAdapter {
-  private readonly pending = new Map<unknown, ElwoodActivityEvent>();
+  private readonly pending = new Map<unknown, QuestionHookBinding>();
   private readonly adapter: ClaudeQuestionAdapter;
-  constructor(adapter: ClaudeQuestionAdapter) {
+  private readonly holdChanged: QuestionHoldChange;
+  private readonly recovery: ClaudeQuestionIdleRecovery | undefined;
+  private readonly observeFrame: (() => void) | undefined;
+  constructor(
+    adapter: ClaudeQuestionAdapter,
+    holdChanged: QuestionHoldChange = () => undefined,
+    recovery?: ClaudeQuestionIdleRecovery,
+    observeFrame?: () => void,
+  ) {
+    this.recovery = recovery;
+    this.observeFrame = observeFrame;
+    this.holdChanged = holdChanged;
     this.adapter = adapter;
   }
 
+  get hasHookHold(): boolean {
+    return this.adapter.hasHookHold;
+  }
   observe(event: ElwoodActivityEvent): boolean {
+    const ended =
+      event.kind === "tool_result"
+        ? "dismissed"
+        : event.kind === "turn_failure"
+          ? "failed"
+          : undefined;
+    return this.trackHold(() => this.observeHook(event), ended);
+  }
+  private trackHold<T>(operation: () => T, ended?: "dismissed" | "failed" | "expired" | "composer"): T {
+    const before = this.hasHookHold;
+    try {
+      return operation();
+    } finally {
+      if (before !== this.hasHookHold) this.holdChanged(this.hasHookHold, ended);
+    }
+  }
+  private observeHook(event: ElwoodActivityEvent): boolean {
     const hook = record(event.raw);
     const isQuestionRequestHook =
       event.source === "hook" &&
@@ -23,16 +60,12 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
       hook["tool_name"] === "AskUserQuestion" &&
       (hook["hook_event_name"] === "PreToolUse" || hook["hook_event_name"] === "PermissionRequest");
     if (isQuestionRequestHook) {
-      this.pending.set(event.raw, event);
+      this.recovery?.cancel();
       this.adapter.observe(event);
+      this.pending.set(event.raw, this.adapter.bindHook(event.raw));
       return false;
     }
-    const isUnblockedStopResult =
-      event.source === "hook" &&
-      event.kind === "hook_result" &&
-      event.hookEventName === "Stop" &&
-      !isBlock(hook["result"]);
-    if (isUnblockedStopResult) this.pending.clear();
+    if (event.kind === "hook" && event.hookEventName === "SessionEnd") this.pending.clear();
     return this.adapter.observe(event);
   }
 
@@ -41,19 +74,27 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     const pending = this.pending.get(originalHookEvent);
     if (!pending) return;
     this.pending.delete(originalHookEvent);
-    const decision = record(hookResult);
-    const answered = Object.keys(record(record(decision["updatedInput"])["answers"])).length > 0;
-    const denied = decision["permissionDecision"] === "deny" || decision["behavior"] === "deny";
-    if (answered || denied) this.adapter.withdraw(pending);
-    // The CLI cannot paint the resulting panel until the hook response returns.
-    // Only the next completed native frame may publish the resolved candidate.
+    this.trackHold(() => this.adapter.settleHook(pending, hookResult));
+    this.refreshRecovery();
   }
 
+  captureStop(promptId: string | undefined): () => void {
+    const finish = this.adapter.captureStop(promptId);
+    return () => this.trackHold(finish);
+  }
+  private refreshRecovery(): void {
+    this.recovery?.refresh(this.pending.size === 0 && this.adapter.hasCandidates);
+  }
+  expireIdleQuestions(): void {
+    this.trackHold(this.adapter.captureStop(undefined), "expired");
+  }
   render(frame: QuestionFrame): void {
-    this.adapter.render(frame, this.pending.values());
+    this.trackHold(() => this.adapter.render(frame), "composer");
+    this.observeFrame?.();
+    this.refreshRecovery();
   }
   blocksInput(): boolean {
-    return this.pending.size > 0 || this.adapter.blocksInput();
+    return this.adapter.blocksInput();
   }
   answer(
     request: ElwoodQuestionRequest,

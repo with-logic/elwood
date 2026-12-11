@@ -28,7 +28,8 @@ test.each([
   const h = controllerHarness();
   const phases: string[] = [];
   h.events.on("question", (event) => phases.push(event.phase));
-  h.questions.configure((registry) => new ClaudeQuestionAdapter(registry));
+  const adapter = new ClaudeQuestionAdapter(h.questions.registry);
+  h.questions.configure(() => adapter);
   const paint = (text: string) =>
     h.terminal.writeOutput(`\u001b[2J\u001b[H${text.replaceAll("\n", "\r\n")}`);
   try {
@@ -50,13 +51,7 @@ test.each([
     });
     expect(send).not.toHaveBeenCalled();
     if (closure === "hook") h.events.emit("activity", nativeHook("PostToolUse"));
-    if (closure === "Stop")
-      h.events.emit("activity", {
-        ...nativeHook("Stop"),
-        kind: "hook_result",
-        hookEventName: "Stop",
-        raw: {},
-      });
+    if (closure === "Stop") adapter.captureStop(undefined)();
     await paint(`${composer().text}\u001b[3;3H\u001b[?25h`);
     expect(h.questions.registry.find("native")).toBeUndefined();
     expect(h.questions.registry.hasPending()).toBe(false);

@@ -1,0 +1,93 @@
+/** Restoring Claude readiness after native question dismissal, a missing result or a failed turn (C-QUESTION-03). */
+import { afterEach, expect, test, vi } from "vitest";
+import { questionIdleLimitMs } from "../../src/claude/questions/idle-recovery.ts";
+import { claudeTty } from "../fixtures/trust-composer.ts";
+import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
+import { ptys, resetFakes } from "./helpers.ts";
+import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
+import { startActivitySession, user } from "./session-user-activity-helpers.ts";
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await disposeQuestionSessions();
+});
+
+test("C-QUESTION-03 a missing result expires with a named warning only after Claude returns to idle", async () => {
+  const h = await questionSession(singleQuestionToolInput, undefined, "native");
+  const warnings: string[] = [];
+  h.session.on("warning", (event) => warnings.push(event.code));
+  await h.hook("PermissionRequest");
+  expect(h.session.status).toBe("blocked");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  await vi.advanceTimersByTimeAsync(questionIdleLimitMs);
+  expect(await h.session.listQuestions()).toHaveLength(1);
+  h.pty.emitData(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
+  await vi.advanceTimersByTimeAsync(100);
+  await h.session.terminal.settled();
+  expect(h.session.status).toBe("blocked");
+  await vi.advanceTimersByTimeAsync(questionIdleLimitMs);
+  expect(warnings).toContain("question_end_unconfirmed");
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect(h.session.status).toBe("ready");
+});
+
+test("C-QUESTION-03 StopFailure with the matching prompt releases the native question and status", async () => {
+  const h = await questionSession(singleQuestionToolInput, undefined, "native");
+  await h.hook("PermissionRequest", { prompt_id: "own" });
+  expect(h.session.status).toBe("blocked");
+  await h.hook("StopFailure", { prompt_id: "other", error: "rate_limit" });
+  expect(h.session.status).toBe("blocked");
+  await h.hook("StopFailure", { prompt_id: "own", error: "rate_limit" });
+  expect(h.session.status).toBe("ready");
+  expect(await h.session.listQuestions()).toEqual([]);
+});
+
+test("C-QUESTION-03 a rejected transcript result arriving before the idle repaint releases a held turn", async () => {
+  const { session, hook, append } = await startActivitySession();
+  try {
+    await hook({
+      hook_event_name: "InstructionsLoaded",
+      file_path: "/tmp/CLAUDE.md",
+      memory_type: "Project",
+      load_reason: "session_start",
+    });
+    await hook({
+      hook_event_name: "PermissionRequest",
+      tool_name: "AskUserQuestion",
+      tool_input: singleQuestionToolInput,
+      tool_use_id: "native",
+    });
+    expect(session.status).toBe("blocked");
+    append(
+      user("active", [
+        { type: "tool_result", tool_use_id: "native", is_error: true, content: "rejected" },
+      ]),
+    );
+    await hook({
+      hook_event_name: "Notification",
+      notification_type: "idle_prompt",
+      message: "native",
+    });
+    await expect.poll(() => session.listQuestions(), { timeout: 3000 }).toEqual([]);
+    expect(session.status).toBe("running");
+    ptys[0]!.emitData(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
+    await session.terminal.settled();
+    expect(session.status).toBe("ready");
+  } finally {
+    await session.kill();
+    resetFakes();
+  }
+});
+
+test("C-QUESTION-03 ending a Claude session closes its question and rejects its held message", async () => {
+  const h = await questionSession(singleQuestionToolInput, undefined, "native");
+  await h.hook("PermissionRequest");
+  expect(await h.session.listQuestions()).toHaveLength(1);
+  const pending = h.session.sendMessage("held across shutdown");
+  const rejected = expect(pending).rejects.toMatchObject({ code: "session_not_running" });
+  await h.hook("SessionEnd", { reason: "prompt_input_exit" });
+  expect(await h.session.listQuestions()).toEqual([]);
+  await h.session.kill();
+  await rejected;
+  expect(h.pty.writes.join("")).not.toContain("held across shutdown");
+});

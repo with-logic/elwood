@@ -24,6 +24,7 @@ import type * as version from "./version.ts";
 export type ElwoodWarningEvent =
   | TurnEndHoldExpiredWarning
   | questions.QuestionAutomationDisabledWarning
+  | ReturnType<typeof questions.questionEndUnconfirmedWarning>
   | questions.QuestionObserverFailedWarning
   | DialogObserverFailedWarning
   | DeliveryObserverFailedWarning

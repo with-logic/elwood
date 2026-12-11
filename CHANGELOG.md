@@ -12,6 +12,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+- Claude reports `blocked` while AskUserQuestion awaits an answer. Messages held behind the question resume after an answer, dismissal or interrupted turn, including in Code Mode (PRD §5.10, C-QUESTION-03).
+
 - Claude and Codex can release the first queued message as soon as their input loop is active and startup output settles. Trust, sign-in, update and Codex effort waits still hold input.
 
 - Hosts can list and answer Claude Code’s compact single-choice picker, including its alternative-text editor (PRD §5.10, C-QUESTION-03).
