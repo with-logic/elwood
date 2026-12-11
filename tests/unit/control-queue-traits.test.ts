@@ -17,12 +17,14 @@ describe("control-queue traits", () => {
     expect(controlOperationTraits.guidance).toEqual({
       reportsCallerSubmission: true,
       consumesReadiness: true,
+      inputTarget: "composer",
       readiness: "running_after_ready",
       submitMode: "guidance",
     });
     expect(controlOperationTraits.prompt).toEqual({
       reportsCallerSubmission: true,
       consumesReadiness: true,
+      inputTarget: "composer",
       readiness: "always",
       submitMode: "pasted_input",
     });
@@ -30,6 +32,7 @@ describe("control-queue traits", () => {
     expect(controlOperationTraits.compact).toEqual({
       reportsCallerSubmission: false,
       consumesReadiness: false,
+      inputTarget: "prior_draft",
       readiness: "ready",
       submitMode: "command",
     });
@@ -38,6 +41,7 @@ describe("control-queue traits", () => {
       expect(controlOperationTraits[kind]).toEqual({
         reportsCallerSubmission: false,
         consumesReadiness: false,
+        inputTarget: "prior_draft",
         readiness: "always",
         submitMode: "command",
       });

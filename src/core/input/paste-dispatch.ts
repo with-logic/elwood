@@ -1,12 +1,31 @@
 /** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
+import type { MessageWriteGuard } from "../control-queue/types.ts";
 import type { InputTerminal } from "./abort.ts";
-import type { PasteDispatch, PasteGuard } from "./paste-guard.ts";
+import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
+
+export function firstEnterAllowed(prepared: PreparedPaste, guard: MessageWriteGuard | undefined) {
+  const draft = prepared.workingDraft;
+  if (draft === undefined && guard === undefined) return undefined;
+  return () => guard?.("enter") !== false && draft?.staged() !== false;
+}
+
+export function pasteRecoveryRevoked(
+  prepared: PreparedPaste,
+  revoked: (() => boolean) | undefined,
+  guard: MessageWriteGuard | undefined,
+) {
+  return () =>
+    prepared.workingDraft?.consumed === true ||
+    revoked?.() === true ||
+    guard?.("recovery") === false;
+}
 
 export function bindPasteDispatch(
   terminal: InputTerminal,
   observe: PasteDispatch | undefined,
   forwardFirstEnter: PasteGuard["forwardFirstEnter"],
   guidance: boolean,
+  prepared: PreparedPaste,
 ) {
   const sendEnter = () => terminal.sendInput("\r");
   const write = (data: string, dispatch = () => terminal.sendInput(data)) =>
@@ -17,6 +36,9 @@ export function bindPasteDispatch(
     writeRecoveryEnter: () => write("\r", sendEnter),
     /** Dispatch the submitting Enter through the session’s identity boundary. */
     writeFirstEnter: () =>
-      write("\r", forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance) : sendEnter),
+      write(
+        "\r",
+        forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance, prepared) : sendEnter,
+      ),
   };
 }

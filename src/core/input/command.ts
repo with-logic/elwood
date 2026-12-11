@@ -11,7 +11,10 @@ export async function writeCommand(
   guard?: PasteGuard,
   signal?: AbortSignal,
 ): Promise<void> {
-  await writeWhenSafe(terminal, guard, signal, () => {
+  const textGuard = {
+    blocked: () => guard?.blocked?.() === true || guard?.blockedForCommand?.() === true,
+  };
+  await writeWhenSafe(terminal, textGuard, signal, () => {
     guard?.beforeCommand?.();
     stageComposer(terminal, input);
     return terminal.sendInput(input);

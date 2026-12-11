@@ -1,10 +1,12 @@
-/** Codex recovery matches sanitized text or images only within the live idle composer (PRD §5.3). */
+/** Codex staged-draft evidence for initial writes and idle recovery (PRD §5.3, C-API-56). */
 import { imageChipCount } from "../../core/images/chip-wait.ts";
 import {
   readCandidateComposerFrame,
   readStagedComposerFrame,
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
+import { readScreenFacts } from "../../core/screen-facts.ts";
+import { cachedLiveSnapshot, captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
 import { codexDefaultPlaceholder } from "./clearance.ts";
@@ -44,23 +46,43 @@ function normalizedLastLine(payload: string): string {
   return trimmed.slice(start).trim().replace(/\s+/gu, " ");
 }
 
-/** Native geometry can also verify a draft after a queued paste. */
-function hasStagedComposer(terminal: ElwoodTerminal): boolean {
+/** Read only the caret-owned draft so spinner or transcript changes cannot establish a paste. */
+function readComposerDraft(terminal: ElwoodTerminal): string | undefined {
   const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true);
+  if (!current) return undefined;
   const matcher = codexEmptyInputMatcherFor(terminal);
-  return ["›", "»"].some((prefix) => {
+  for (const prefix of ["›", "»"]) {
     const empty = `${prefix} ${codexDefaultPlaceholder}`;
-    return Boolean(
-      readStagedComposerFrame(current, matcher, empty) ||
-        readStagedWhitespace(current, matcher, empty),
-    );
-  });
+    const draft = readStagedComposerFrame(current, matcher, empty);
+    if (draft !== undefined) return draft;
+    if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
+  }
+  return undefined;
 }
 
 export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
-    stagedFrame: () => hasStagedComposer(terminal),
+    stagedFrame: () => readComposerDraft(terminal) !== undefined,
+    prepareWorkingDraft: (payload: string) => {
+      const { facts } = readScreenFacts(codexScreenFactTable, {
+        text: cachedLiveSnapshot(terminal).text,
+        title: terminal.title,
+      });
+      if (!facts.working_visible) return undefined;
+      const before = readComposerDraft(terminal);
+      const hasText = payload !== "";
+      if (!hasText && before === undefined) return undefined;
+      const nativePaint = captureNativePaintGeneration(terminal);
+      return () => {
+        const draft = readComposerDraft(terminal);
+        // An image-only send has an already verified draft before its empty text paste.
+        return (
+          draft !== undefined &&
+          (hasText ? draft !== before && nativePaint() !== undefined : draft === before)
+        );
+      };
+    },
   };
 }
