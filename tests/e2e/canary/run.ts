@@ -32,6 +32,7 @@ import { withClaudeFidelity, withCodexFidelity } from "./config-fidelity.ts";
 import { checkFolderBack } from "./folder-back.ts";
 import { checkIdleComposer } from "./idle-composer.ts";
 import { withLiveSmoke } from "./live-smoke.ts";
+import { verifyClaudePersonaResume, withCodexPersona } from "./long-persona.ts";
 import { surveyNativeCodexStartup } from "./native-codex-startup.ts";
 import { verifyDecisions, verifyDefaultTurn } from "./smoke.ts";
 
@@ -135,6 +136,7 @@ export async function runCanaryCase(
               },
             );
           };
+          if (item.id === "codex/resume") return run(withCodexPersona(scenario));
           if (item.id === "codex/idle-escape") return withNativeUpdateOffer(scenario, mark, run);
           return configuredStartup
             ? withConfiguredStartup(
@@ -166,6 +168,9 @@ export async function runCanaryCase(
     if (isClaudePlainTurnOffCase) {
       mark("decision smoke: Claude fullscreen recovery");
       await verifyClaudeRenderer(binary, "off");
+    }
+    if (item.agent === "claude" && item.scenario === "permission") {
+      await verifyClaudePersonaResume(item.mode);
     }
     if (
       item.id === "claude/startup-trust/off" &&
