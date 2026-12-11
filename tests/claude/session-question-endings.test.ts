@@ -2,7 +2,12 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { questionIdleLimitMs } from "../../src/claude/questions/idle-recovery.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
-import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
+import { fixture } from "../unit/questions/helpers.ts";
+import {
+  composer,
+  nativeQuestions,
+  singleQuestionToolInput,
+} from "../unit/questions/lifecycle-helpers.ts";
 import { ptys, resetFakes } from "./helpers.ts";
 import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
 import { startActivitySession, user } from "./session-user-activity-helpers.ts";
@@ -12,23 +17,48 @@ afterEach(async () => {
   await disposeQuestionSessions();
 });
 
-test("C-QUESTION-03 a missing result expires with a named warning only after Claude returns to idle", async () => {
-  const h = await questionSession(singleQuestionToolInput, undefined, "native");
+test.each([
+  false,
+  true,
+])("C-QUESTION-03 one idle repaint releases a missing native ending and delivers its held message (withdrawn=%s)", async (withdrawn) => {
+  const h = await questionSession(
+    { questions: nativeQuestions },
+    {
+      PreToolUse: { AskUserQuestion: () => ({ permissionDecision: "deny" }) },
+    },
+    "native",
+  );
   const warnings: string[] = [];
+  const statuses: string[] = [];
   h.session.on("warning", (event) => warnings.push(event.code));
+  h.session.on("status", ({ status }) => statuses.push(status));
   await h.hook("PermissionRequest");
   expect(h.session.status).toBe("blocked");
+  const send = h.session.sendMessage("held during question recovery");
+  void send.catch(() => undefined);
+  if (withdrawn) {
+    await h.hook("PreToolUse");
+    expect(h.session.status).toBe("running");
+  } else {
+    await h.show(fixture("questions"));
+  }
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-  await vi.advanceTimersByTimeAsync(questionIdleLimitMs);
-  expect(await h.session.listQuestions()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2 * questionIdleLimitMs);
+  expect(await h.session.listQuestions()).toHaveLength(withdrawn ? 0 : 1);
+  expect(warnings).not.toContain("question_end_unconfirmed");
+  expect(h.pty.writes).toEqual([]);
   h.pty.emitData(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
   await vi.advanceTimersByTimeAsync(100);
   await h.session.terminal.settled();
-  expect(h.session.status).toBe("blocked");
-  await vi.advanceTimersByTimeAsync(questionIdleLimitMs);
-  expect(warnings).toContain("question_end_unconfirmed");
+  await vi.advanceTimersByTimeAsync(questionIdleLimitMs - 101);
+  expect(warnings).not.toContain("question_end_unconfirmed");
+  expect(h.pty.writes).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(warnings.filter((code) => code === "question_end_unconfirmed")).toHaveLength(1);
   expect(await h.session.listQuestions()).toEqual([]);
-  expect(h.session.status).toBe("ready");
+  expect(statuses).toContain("ready");
+  expect(h.pty.writes).toEqual(["\x1b[200~held during question recovery\x1b[201~", "\r"]);
+  await send;
 });
 
 test("C-QUESTION-03 StopFailure with the matching prompt releases the native question and status", async () => {

@@ -1,6 +1,6 @@
 /** Correlated Claude hook decisions gate live discovery (PRD §5.10). */
 
-import { runContained, runEach } from "../../core/contained.ts";
+import { runContained } from "../../core/contained.ts";
 import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
@@ -16,20 +16,20 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   private awaitingDismissalFrame = false;
   protected configureClaudeQuestions(): void {
     this.configureQuestions((registry) => {
+      // The question observer sees this completed frame before inputBlocking is updated.
       const liveIdle = () =>
-        !(this.closing.signal.aborted || this.inputBlocking || this.automationInputBlocking) &&
+        !this.closing.signal.aborted &&
         this.composerIsEmpty(cachedLiveSnapshot(this.terminal).text);
       const recovery = new ClaudeQuestionIdleRecovery(liveIdle, () =>
         runContained(() =>
-          runEach(
-            () => this.questionHookGate.expireIdleQuestions(),
-            () => this.emitWarnings([questionEndUnconfirmedWarning(this.elwoodSessionId)]),
+          this.questionHookGate.expireIdleQuestions(() =>
+            this.emitWarnings([questionEndUnconfirmedWarning(this.elwoodSessionId)]),
           ),
         ),
       );
       this.closing.signal.addEventListener("abort", () => recovery.cancel(), { once: true });
       const gate = new ClaudeQuestionHookGate(
-        new ClaudeQuestionAdapter(registry),
+        new ClaudeQuestionAdapter(registry, () => this.promptSubmissions.activeNativeTurnId),
         (held, ended) => {
           this.awaitingDismissalFrame = false;
           if (held) this.submitEvidence("blocking_prompt_shown", false, "AskUserQuestion hook");
@@ -38,15 +38,22 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
             const idle =
               ended === "failed" || ended === "expired" || (mayHaveReturnedToIdle && liveIdle());
             this.awaitingDismissalFrame = mayHaveReturnedToIdle && !idle;
-            this.submitEvidence("blocking_prompt_cleared", !idle, "AskUserQuestion released");
+            const evidence =
+              idle && this.status === "running" ? "rendered_turn_ended" : "blocking_prompt_cleared";
+            this.submitEvidence(evidence, !idle, "AskUserQuestion released");
           }
         },
         recovery,
         () => {
-          if (this.awaitingDismissalFrame && liveIdle()) {
+          if (
+            this.awaitingDismissalFrame &&
+            !this.inputBlocking &&
+            !this.automationInputBlocking &&
+            liveIdle()
+          ) {
             this.awaitingDismissalFrame = false;
             this.submitEvidence(
-              "rendered_turn_ended",
+              this.status === "blocked" ? "blocking_prompt_cleared" : "rendered_turn_ended",
               false,
               "Idle composer after question dismissal",
             );
@@ -64,7 +71,14 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       return this.statusEngine.submit(kind, {
         holdReason: "AskUserQuestion awaits a native result",
       });
+    if (kind === "rendered_turn_ended" && this.awaitingDismissalFrame)
+      return this.statusEngine.submit(kind, {
+        holdReason: "Question dismissal awaits an idle composer",
+      });
     return super.submitEvidence(kind, workingVisible, cause);
+  }
+  onRenderedInterrupt(): void {
+    this.questionHookGate.interrupt();
   }
   captureQuestionStop(promptId: string | undefined): () => void {
     return this.questionHookGate.captureStop(promptId);

@@ -82,3 +82,49 @@ test("C-QUESTION-03 the missing-result deadline requires continuous idle evidenc
   vi.advanceTimersByTime(questionIdleLimitMs / 2);
   expect(release).toHaveBeenCalledOnce();
 });
+
+test("C-QUESTION-03 a Stop disarms the idle deadline even if the question close observer throws", () => {
+  vi.useFakeTimers();
+  const expire = vi.fn();
+  const requests = registry();
+  const gate = new ClaudeQuestionHookGate(
+    new ClaudeQuestionAdapter(requests),
+    undefined,
+    new ClaudeQuestionIdleRecovery(() => true, expire),
+  );
+  const event = nativeHook("PermissionRequest");
+  gate.observe(event);
+  gate.resolveHookResult(event.raw, undefined);
+  requests.onEvent(() => {
+    throw new Error("close failed");
+  });
+  expect(gate.captureStop(undefined)).toThrow();
+  expect(requests.list()).toEqual([]);
+  vi.advanceTimersByTime(questionIdleLimitMs);
+  expect(expire).not.toHaveBeenCalled();
+});
+
+test("C-QUESTION-03 a pending hook and an already closed question cannot produce a timeout warning", () => {
+  const { gate, requests } = request();
+  const event = nativeHook("PermissionRequest");
+  const warned = vi.fn();
+  gate.observe(event);
+  gate.expireIdleQuestions(warned);
+  gate.resolveHookResult(event.raw, undefined);
+  expect(requests.list()).toHaveLength(1);
+  gate.captureStop(undefined)();
+  gate.expireIdleQuestions(warned);
+  expect(warned).not.toHaveBeenCalled();
+});
+
+test("C-QUESTION-03 timeout tells an active answer that Elwood made the close decision", () => {
+  const { gate, requests, ask } = request();
+  ask("native", "turn");
+  const [active] = requests.list();
+  const close = vi.fn();
+  const warned = vi.fn();
+  requests.onClose(close);
+  gate.expireIdleQuestions(warned);
+  expect(close).toHaveBeenCalledExactlyOnceWith(active!.id, "unavailable", true);
+  expect(warned).toHaveBeenCalledOnce();
+});
