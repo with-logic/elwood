@@ -175,12 +175,14 @@ export class ClaudeQuestionHooks {
         const candidate = target.deref();
         if (!candidate || this.candidates.get(candidate.nativeKey) !== candidate) continue;
         candidate.pendingHooks--;
-        // Claude can send a matching permission mirror after painting the published picker.
-        if (!this.registry.find(candidate.nativeKey)) this.panels.requireNextPaint(candidate);
-        if (targets.length !== 1 || !callerOwnsQuestion(result, candidate)) continue;
-        candidate.publishable = false;
-        const request = this.registry.find(candidate.nativeKey);
-        if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+        if (targets.length === 1 && callerOwnsQuestion(result, candidate)) {
+          candidate.publishable = false;
+          const request = this.registry.find(candidate.nativeKey);
+          if (request)
+            this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+        } else if (candidate.publishable) {
+          this.panels.settleDecision(candidate, this.registry, this.notifications);
+        }
       }
     });
   }

@@ -31,10 +31,10 @@ function setup(grouped = false) {
 }
 
 test.each([
-  { option: 0, previousWrites: [] },
-  { option: 1, previousWrites: ["\x1b[B"] },
-])("C-QUESTION-03 a rival arriving at dispatch prevents Enter for option $option", async ({
-  option,
+  { optionIndex: 0, previousWrites: [] },
+  { optionIndex: 1, previousWrites: ["\x1b[B"] },
+])("C-QUESTION-03 a rival arriving at dispatch prevents Enter for option $optionIndex", async ({
+  optionIndex,
   previousWrites,
 }) => {
   const { gate, request, initial, rival } = setup();
@@ -43,7 +43,7 @@ test.each([
   );
   const { io, writes } = scriptedQuestionIo(initial, [moved], (frame) => gate.render(frame));
   await expect(
-    gate.answer(request, [{ optionIndexes: [option] }], {
+    gate.answer(request, [{ optionIndexes: [optionIndex] }], {
       ...io,
       write: (input, matches, onDispatch, effect) => {
         if (input === "\r") gate.observe(rival);

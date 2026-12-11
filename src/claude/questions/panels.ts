@@ -1,5 +1,6 @@
 /** Index possible owners of the completed Claude question frame before dispatch (PRD §5.10). */
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
+import { readQuestionFrame } from "../../core/questions/input.ts";
 import type { QuestionNotificationErrors } from "../../core/questions/notification-errors.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/questions/types.ts";
@@ -74,6 +75,32 @@ export class ClaudeQuestionPanels {
     notifications.capture(() => registry.retireUnconfirmed(request.id));
   }
 
+  /** A native repaint can arrive while a previously published owner awaits a permission mirror. */
+  settleDecision(
+    candidate: Candidate,
+    registry: QuestionRegistry,
+    notifications: QuestionNotificationErrors,
+  ): void {
+    const prior = registry.find(candidate.nativeKey);
+    if (!prior) {
+      this.requireNextPaint(candidate);
+      return;
+    }
+    if (
+      !this.retiredForAmbiguity.has(prior) ||
+      candidate.pendingHooks ||
+      closingFromStop.has(candidate)
+    )
+      return;
+    const frame = this.terminal ? readQuestionFrame(this.terminal) : this.frame;
+    if (
+      frame &&
+      this.owns(frame, candidate) &&
+      candidatePanel(frame, candidate, this.held).screen?.kind === "question"
+    )
+      this.publish(candidate, registry, notifications);
+  }
+
   private publish(
     candidate: Candidate,
     registry: QuestionRegistry,
@@ -112,6 +139,7 @@ export class ClaudeQuestionPanels {
     }
   }
   remove(candidate: Candidate): void {
+    // The last visible picker may belong to the removed rival. The survivor needs a new paint.
     if (this.owners.delete(candidate) && this.owners.size === 1) {
       for (const remaining of this.owners) this.requireNextPaint(remaining);
     }

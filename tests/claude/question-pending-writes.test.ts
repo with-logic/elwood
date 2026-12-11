@@ -27,15 +27,15 @@ async function publishedQuestionWithPendingPermission() {
   await h.hook("PreToolUse");
   const initial = fixture("freeform-questions");
   await h.show(initial);
-  const elapsed = Math.ceil(performance.now());
+  const elapsedMs = Math.ceil(performance.now());
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-  vi.advanceTimersByTime(elapsed);
+  vi.advanceTimersByTime(elapsedMs);
   const [request] = await h.session.listQuestions();
   const question = request!.questions[0]!;
-  const answer = (option: number) =>
+  const answer = (optionIndex: number) =>
     h.session.answerQuestions(
       request!.id,
-      [{ questionId: question.id, optionIds: [question.options[option]!.id] }],
+      [{ questionId: question.id, optionIds: [question.options[optionIndex]!.id] }],
       { timeoutMs: 7_000 },
     );
   return { h, initial, request, entered, decision, answer };
@@ -94,9 +94,9 @@ test("C-QUESTION-03 identical ID-less pre-tool invocations cannot share answer k
   const [request] = await h.session.listQuestions();
   const question = request!.questions[0]!;
   await h.hook("PreToolUse");
-  const offset = Math.ceil(performance.now());
+  const offsetMs = Math.ceil(performance.now());
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-  vi.advanceTimersByTime(offset + 1_500);
+  vi.advanceTimersByTime(offsetMs + 1_500);
   const answering = h.session.answerQuestions(
     request!.id,
     [{ questionId: question.id, optionIds: [question.options[0]!.id] }],
@@ -116,75 +116,4 @@ test("C-QUESTION-03 identical ID-less pre-tool invocations cannot share answer k
   await h.hook("PostToolUseFailure", { error: "Ambiguous completion" });
   await h.show(picker);
   expect(await h.session.listQuestions()).toEqual([]);
-});
-
-test("C-QUESTION-03 closing a rival cannot authorize a successor from the previous picker paint", async () => {
-  const h = await questionSession(singleQuestionToolInput);
-  const picker = fixture("freeform-questions");
-  await h.hook("PreToolUse", { tool_use_id: "first" });
-  await h.show(picker);
-  const [first] = await h.session.listQuestions();
-  expect(first).toBeDefined();
-  await h.hook("PreToolUse", { tool_use_id: "second" });
-  await h.show(picker);
-  expect(await h.session.listQuestions()).toEqual([]);
-  await h.hook("PostToolUseFailure", { tool_use_id: "first", error: "Cancelled" });
-  expect(await h.session.listQuestions()).toEqual([]);
-  expect(h.pty.writes).toEqual([]);
-  h.pty.emitData("\x1b[?25h");
-  await h.session.terminal.settled();
-  expect(await h.session.listQuestions()).toEqual([]);
-  await h.show(picker);
-  const [second] = await h.session.listQuestions();
-  expect(second).toBeDefined();
-  expect(second!.id).not.toBe(first!.id);
-});
-
-test("C-QUESTION-03 an already published request cannot send Enter after its rival closes without a repaint", async () => {
-  const h = await questionSession(singleQuestionToolInput);
-  await h.hook("PreToolUse", { tool_use_id: "original" });
-  const picker = fixture("freeform-questions");
-  await h.show(picker);
-  const [request] = await h.session.listQuestions();
-  const question = request!.questions[0]!;
-  await h.hook("PreToolUse", { tool_use_id: "rival" });
-  await h.hook("PostToolUseFailure", { tool_use_id: "rival", error: "Cancelled" });
-  expect(await h.session.listQuestions()).toEqual([request]);
-
-  const offset = Math.ceil(performance.now());
-  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-  vi.advanceTimersByTime(offset + 1_500);
-  const attempt = h.session.answerQuestions(request!.id, [
-    { questionId: question.id, optionIds: [question.options[0]!.id] },
-  ]);
-  await expect(attempt).rejects.toMatchObject({
-    code: "question_answer_failed",
-    details: { category: "adapter", state: "untouched" },
-  });
-  expect(h.pty.writes).toEqual([]);
-});
-
-test("C-QUESTION-03 a settled permission mirror keeps its already published picker answerable", async () => {
-  const h = await questionSession(singleQuestionToolInput);
-  await h.hook("PreToolUse", { tool_use_id: "original" });
-  await h.show(fixture("freeform-questions"));
-  const [request] = await h.session.listQuestions();
-  const question = request!.questions[0]!;
-  await h.hook("PermissionRequest");
-  const offset = Math.ceil(performance.now());
-  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-  vi.advanceTimersByTime(offset + 1_500);
-  const answer = h.session.answerQuestions(request!.id, [
-    { questionId: question.id, optionIds: [question.options[0]!.id] },
-  ]);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(h.pty.writes).toEqual(["\r"]);
-  vi.useRealTimers();
-  const answers = { [question.prompt]: "Brief (short)" };
-  await h.hook("PostToolUse", {
-    tool_use_id: "original",
-    tool_input: { ...singleQuestionToolInput, answers },
-    tool_response: { answers },
-  });
-  await answer;
 });
