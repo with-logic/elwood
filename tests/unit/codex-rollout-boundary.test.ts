@@ -64,6 +64,7 @@ test("C-CODEX-30 does not recover history on resume, from the wrong session, or 
     [prefix, undefined],
     [prefix, "foreign"],
     [prefix + lines(record("task_complete")), session],
+    [lines(header, record("task_complete")), session],
     [lines(null), session],
     [lines(record("task_started")), session],
     [`${prefix}bad\n`, session],
