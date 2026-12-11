@@ -36,3 +36,11 @@ test("typechecks and workflow tests run on both platforms independently of the t
     /- name: Workflow tests\n {8}run: node --test tests\/workflows\/\*\.test\.mjs\n/u,
   );
 });
+
+test("platform reports merge on Linux after testing and validation on each native runner", () => {
+  const nativeRunner = /^ {4}runs-on: \$\{\{ matrix\.os \}\}$/mu;
+  assert.match(shards, nativeRunner);
+  assert.match(validation, nativeRunner);
+  assert.match(check, /^ {4}runs-on: ubuntu-latest$/mu);
+  assert.match(check, /pattern: vitest-\$\{\{ matrix\.os \}\}-\*/u);
+});
