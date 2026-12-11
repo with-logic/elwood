@@ -14,6 +14,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Claude questions dismissed with Escape now close as `cancelled` when the transcript identifies the failed tool call (PRD §5.10, C-QUESTION-03).
 
+- A late Claude Stop or StopFailure preserves questions owned by a newer submission, including when raw terminal input reuses a prompt ID. A matching failure reaches listeners before queued input resumes (PRD §5.10).
+
 - Claude and Codex sessions now warn when Elwood cannot verify a trust prompt, identify a native option dialog, recognize the startup composer, or parse an open model picker. Each warning identifies the failed check without including screen text (PRD §5.7, C-ATTN-15).
 
 - A failure while observing Claude transcript turn evidence emits a separate content-free warning (PRD §5.4, C-CLAUDE-15).

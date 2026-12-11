@@ -3,7 +3,7 @@ import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { Candidate } from "./candidate.ts";
-import { matchesNativeQuestions, questionIdentity } from "./correlation.ts";
+import { matchesNativeQuestions, matchesResultPrompt, questionIdentity } from "./correlation.ts";
 
 const maxRetiredCalls = 1_024;
 const maxIdCodeUnits = 1_024;
@@ -40,7 +40,7 @@ export class ClaudeQuestionToolIndex {
   retire(candidate: Candidate): void {
     const { toolUseId, promptId } = candidate;
     if (toolUseId === undefined) return;
-    if (toolUseId.length > maxIdCodeUnits || (promptId?.length ?? 0) > maxIdCodeUnits) {
+    if (toolUseId.length > maxIdCodeUnits || promptId === null) {
       this.omit(toolUseId);
       return;
     }
@@ -66,8 +66,7 @@ export class ClaudeQuestionToolIndex {
   ): Candidate | undefined {
     const match = this.calls.get(toolUseId);
     const turn = claudePromptId(nativePromptId);
-    if (match?.toolUseId !== toolUseId || !claudePromptIdsCompatible(turn, match.promptId))
-      return undefined;
+    if (match?.toolUseId !== toolUseId || !matchesResultPrompt(match, turn, true)) return undefined;
     if (this.omitted) {
       const bit = this.bucket(toolUseId);
       if (this.omitted[bit >>> 3]! & (1 << (bit & 7))) return undefined;
@@ -75,7 +74,9 @@ export class ClaudeQuestionToolIndex {
     const previous = this.retired.get(toolUseId);
     if (!previous) return match;
     const compatible = previous.filter((p) => claudePromptIdsCompatible(turn, p.promptId));
-    if (compatible.length === 0 && turn === match.promptId) return match;
+    // The live candidate already matched the result's prompt (including by digest).
+    // An unidentified candidate cannot disambiguate a previously used tool ID.
+    if (compatible.length === 0 && match.promptId !== undefined) return match;
     if (!(questions && matchesNativeQuestions(questions, match.questions))) return undefined;
     const digest = definitionDigest(match);
     return compatible.some((p) => p.definitionDigest === digest) ? undefined : match;

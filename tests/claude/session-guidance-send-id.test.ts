@@ -7,6 +7,9 @@ import { afterEach, expect, onTestFinished, test } from "vitest";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { claudeTty } from "../fixtures/trust-composer.ts";
+import { fixture } from "../unit/questions/helpers.ts";
+import { singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
 import { paintTurnEnd } from "./guidance-session-helpers.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
@@ -25,19 +28,32 @@ async function runningTurn() {
   return { ...activity, paint };
 }
 
-test("C-API-71 guidance written under Claude's working composer claims its caller ID", async () => {
-  const { session, paint, submit, messages } = await runningTurn();
+test("C-API-71 C-QUESTION-03 verified guidance claims its caller ID and preserves question turn ownership", async () => {
+  const { session, pty, paint, submit, hook, messages } = await runningTurn();
   await paint("working-empty");
   await session.sendGuidance("Note one.", { sendId: "guidance-1" });
   await submit("Note one.", "running");
   await paint("queued-messages");
   await session.sendGuidance("Note two.", { sendId: "guidance-2" });
+  // Claude may open the question while it is still screening the queued guidance.
+  await hook({
+    hook_event_name: "PermissionRequest",
+    prompt_id: "running",
+    tool_name: "AskUserQuestion",
+    tool_input: singleQuestionToolInput,
+    tool_use_id: "asked",
+  });
   await submit("Note two.", "running");
   expect(messages().map((message) => [message.text, message.sendId, message.turnId])).toEqual([
     ["Run the tool.", "turn", "running"],
     ["Note one.", "guidance-1", "running"],
     ["Note two.", "guidance-2", "running"],
   ]);
+  pty.emitData(`\x1b[2J\x1b[H${claudeTty(fixture("freeform-questions").text)}`);
+  await session.terminal.settled();
+  expect(await session.listQuestions()).toHaveLength(1);
+  await hook({ hook_event_name: "StopFailure", prompt_id: "running", error: "rate_limit" });
+  expect(await session.listQuestions()).toEqual([]);
 });
 
 test.each([
