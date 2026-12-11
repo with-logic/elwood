@@ -20,6 +20,12 @@ test("fixture", { skip: existsSync(mark("skip")) }, async (t) => {
     assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
     assert.equal(readFileSync(join(env.CODEX_HOME, "auth.json"), "utf8"), "test auth");
   }
+  if (id === "codex/queued" && existsSync(mark("rendezvous"))) {
+    assert.ok(
+      existsSync(mark("first-failure")),
+      "queued worker started before a slot was released",
+    );
+  }
   writeFileSync(mark(id.replaceAll("/", "-")), String(process.pid));
   if (existsSync(mark("rendezvous"))) {
     // The first failure frees a slot. Keep the five other workers busy until the seventh starts.
@@ -38,6 +44,7 @@ test("fixture", { skip: existsSync(mark("skip")) }, async (t) => {
       "codex/two": "private output marker",
     }[id];
     if (stage) {
+      if (id === "claude/one/on") writeFileSync(mark("first-failure"), "");
       t.diagnostic(stage);
       throw new Error("private output marker");
     }

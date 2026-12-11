@@ -36,6 +36,31 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
     else expect(check).not.toThrow();
   });
 
+  test("Claude accepts a blocking request closed by its native answer", () => {
+    const item = {
+      id: "claude/ask-user-question/on",
+      agent: "claude",
+      scenario: "ask-user-question",
+      mode: "on",
+    } as const;
+    const entries = fixture(item);
+    const answer = entries.findIndex(
+      (entry) => entry.source === "step" && entry.name === "answer by keys",
+    );
+    const step = entries[answer];
+    if (!step) throw new Error("Claude recording lacks the native answer");
+    const detail = { request: { agent: "claude", delivery: "blocking", id: "id#1" } };
+    entries.splice(
+      answer,
+      1,
+      { source: "status", name: "blocked", atMs: step.atMs },
+      { source: "question", name: "raised", atMs: step.atMs, detail },
+      step,
+      { source: "question", name: "closed", atMs: step.atMs, detail },
+    );
+    expect(() => verifyDecisions(item, entries)).not.toThrow();
+  });
+
   const turnCases = canaryCases.filter(({ scenario }) =>
     ["plain-turn", "resume"].includes(scenario),
   );
