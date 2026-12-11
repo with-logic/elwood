@@ -40,14 +40,20 @@ test.each(cases)("C-API-22 $file delivers compaction hooks after two completed t
   };
   const { session, writes } =
     agent === "Claude"
-      ? await startClaude({
-          model: "haiku",
-          env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: mode },
-          hooks,
-        })
+      ? await startClaude(
+          {
+            model: "haiku",
+            env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: mode },
+            hooks,
+          },
+          { version: "2.1.345" },
+        )
       : await startCodex({ hooks }, { version: "0.175.0" });
   const pty = (agent === "Claude" ? claudePtys : codexPtys)[0]!;
-  if (agent === "Claude") expect(pty.options.args.join(" ")).toContain("--model 'haiku'");
+  if (agent === "Claude") {
+    expect(pty.options.args.join(" ")).toContain("--model 'haiku'");
+    expect(pty.options.env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"]).toBe(mode);
+  }
 
   const lines = readFileSync(new URL(`../fixtures/${file}.jsonl`, import.meta.url), "utf8")
     .trim()

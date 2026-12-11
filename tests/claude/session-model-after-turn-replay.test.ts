@@ -19,13 +19,17 @@ test.each([
   "off",
   "on",
 ] as const)("C-API-24 the cached turn's session-only model switch in Code Mode %s", async (mode) => {
-  const { session, paint, writes } = await start({
-    model: "sonnet",
-    reasoningEffort: "low",
-    initialSize: { cols: 100, rows: 40 },
-    env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: mode === "off" ? "0" : "1" },
-  });
+  const { session, paint, writes } = await start(
+    {
+      model: "sonnet",
+      reasoningEffort: "low",
+      initialSize: { cols: 100, rows: 40 },
+      env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: mode === "off" ? "0" : "1" },
+    },
+    { version: "2.1.345" },
+  );
   const pty = ptys[0]!;
+  expect(pty.options.env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"]).toBe(mode === "off" ? "0" : "1");
   const screen = () => session.terminal.snapshot().text;
   const current = () =>
     parseClaudeModelPicker(screen()).options.find((option) => option.isCurrent)?.id;

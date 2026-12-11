@@ -24,8 +24,11 @@ export const paste = (text: string) => `\u001b[200~${text}\u001b[201~`;
 /** The backstop these sessions start with. */
 export const backstopMs = 15_000;
 
-export async function start(options: Partial<StartClaudeOptions> = {}) {
-  installFakes();
+export async function start(
+  options: Partial<StartClaudeOptions> = {},
+  fakes: Parameters<typeof installFakes>[0] = {},
+) {
+  installFakes(fakes);
   const session = await startClaude({
     cwd: tempDir(),
     readinessBackstopMs: backstopMs,
