@@ -99,6 +99,7 @@ test("C-HOOK-15 a committed Stop cannot release the input physically submitted i
   session.on("hook:Stop", async () => {
     entered.resolve();
     await session.sendPrompt("newer");
+    return undefined;
   });
   const stopping = stopHook(start.payload.turn_id);
   await entered.promise;
