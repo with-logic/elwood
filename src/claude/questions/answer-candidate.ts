@@ -19,13 +19,19 @@ export async function answerCandidate(
 ): Promise<void> {
   const key = registry.keyFor(request.id);
   const candidate = key === undefined ? undefined : candidates.get(key);
-  if (candidate?.confirmedByPermission && candidate.inputReadyAtMs === undefined) {
+  if (!candidate) throw questionAnswerFailed();
+  const ownsInput = () =>
+    candidate.pendingHooks === 0 &&
+    candidate.publishable &&
+    candidates.get(candidate.nativeKey) === candidate &&
+    registry.get(request.id) === request;
+  if (!ownsInput()) throw questionAnswerFailed();
+  if (candidate.confirmedByPermission && candidate.inputReadyAtMs === undefined) {
     await io.wait(() => candidate.inputReadyAtMs !== undefined);
   }
-  if (candidate?.inputReadyAtMs === undefined) throw questionAnswerFailed();
+  if (candidate.inputReadyAtMs === undefined) throw questionAnswerFailed();
   await waitForClaudeQuestionInput(candidate.inputReadyAtMs, io.signal);
-  if (candidates.get(candidate.nativeKey) !== candidate || registry.get(request.id) !== request)
-    throw questionAnswerFailed();
+  if (!ownsInput()) throw questionAnswerFailed();
   const bound = bindClaudeQuestionAnswers(request, answers);
   const expected = claudeExpectedAnswers(bound);
   // Elwood owns the questionnaire from its first guarded write.
@@ -34,6 +40,7 @@ export async function answerCandidate(
   };
   return driveClaudeQuestions(request, bound, {
     ...io,
-    write: (input, matches, _, effect) => io.write(input, matches, own, effect),
+    write: (input, matches, _, effect) =>
+      io.write(input, (frame) => ownsInput() && matches(frame), own, effect),
   });
 }
