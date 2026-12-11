@@ -149,6 +149,18 @@ export function codexStreamingHintRow(row: string): boolean {
   return matchesHint(row.replace(trailingBadges, ""), streamingHintRow);
 }
 
+export function codexFooterText(row: string): string {
+  return row.replace(trailingBadges, "").trimEnd();
+}
+
+/** Codex 0.175 exposes this queue shortcut only when there is staged input. */
+export function codexInputFooterHint(row: string, staged: boolean): boolean {
+  return (
+    matchesHint(row, hintFooter) ||
+    (staged && /^ {2}tab to queue message(?: · esc to interrupt)?$/.test(row))
+  );
+}
+
 /**
  * Classify the rows beneath a composer in a terminal `cols` columns wide: every row must
  * be native footer chrome. A continuation row is evidence only directly beneath a status
@@ -159,7 +171,7 @@ export function classifyCodexFooter(
   rowsBelow: readonly string[],
   cols: number,
 ): CodexFooter | undefined {
-  const below = rowsBelow.map((row) => row.replace(trailingBadges, "").trimEnd());
+  const below = rowsBelow.map(codexFooterText);
   const footerRows = isComposerRule(below[0] ?? "", cols) ? below.slice(1) : below;
   let effortLabel: CodexFooterEffortLabel | undefined;
   // The status row, or continuation, that the current row would continue.

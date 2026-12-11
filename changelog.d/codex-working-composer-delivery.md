@@ -1,0 +1,1 @@
+- Codex guidance can reach a verified working composer in order, including when the native footer shows a carried thread title or the draft queue shortcut. Approvals and unfamiliar input screens continue to hold writes.
