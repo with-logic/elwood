@@ -6,7 +6,6 @@ import {
   inputLoopPasteEnabled,
   settledInputLoopSnapshot,
 } from "../../terminal/launch/input-loop.ts";
-import { inputLoopSignalsEnabled } from "./input-loop-seam.ts";
 
 const quietMs = 500;
 
@@ -24,7 +23,7 @@ export function createInputLoopWatch(rejudge: () => void) {
     terminal = current;
     clearTimeout(timer);
     quiet = undefined;
-    if (!(inputLoopSignalsEnabled() && signalled(current))) return;
+    if (!signalled(current)) return;
     timer = setTimeout(() => {
       quiet = current;
       runContained(rejudge);

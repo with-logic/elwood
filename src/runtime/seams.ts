@@ -11,7 +11,6 @@ import type { PtyFactory } from "../pty/types.ts";
 import type { ProbeCleanup } from "./probe/cleanup.ts";
 import { resetProbeTimeoutsForTests, runProbe } from "./probe/index.ts";
 import { resetConfiguredComposerSeamForTests } from "./readiness/configured-composer-seam.ts";
-import { setInputLoopSignalsEnabledForTests } from "./readiness/input-loop-seam.ts";
 import { resetSignInScreenSeamForTests } from "./readiness/sign-in-screen-seam.ts";
 import { resetBackstopInputSeamForTests } from "./session/backstop-input-seam.ts";
 
@@ -88,7 +87,6 @@ export function resetRuntimeSeamsForTests(): void {
   platform = process.platform;
   resetProbeTimeoutsForTests();
   resetConfiguredComposerSeamForTests();
-  setInputLoopSignalsEnabledForTests(true);
   resetSignInScreenSeamForTests();
   resetTrustClearanceSeamForTests();
   resetBackstopInputSeamForTests();

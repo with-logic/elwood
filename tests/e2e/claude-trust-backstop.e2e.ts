@@ -15,7 +15,6 @@ import test from "node:test";
 import { setTrustClearanceHiddenForTests } from "../../src/core/trust/clearance-seam.ts";
 import { type ClaudeSessionApi, startClaude } from "../../src/index.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
-import { setInputLoopSignalsEnabledForTests } from "../../src/runtime/readiness/input-loop-seam.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import {
   lateSubmitSlackMs,
@@ -43,11 +42,10 @@ test("C-E2E-52 real Claude under autotrust gets held input at the backstop after
     const stopped = await cleanup(session).finally(resetRuntimeSeamsForTests);
     assert.ok(stopped, "Claude's stop was not confirmed, so its CLI may still be running");
   });
-  setInputLoopSignalsEnabledForTests(false);
   setConfiguredComposerHiddenForTests(true);
   setTrustClearanceHiddenForTests(true);
   const project = makeProject("claude");
-  // Without an instructions file Claude emits no InstructionsLoaded readiness hook.
+  // Claude reports a loaded instructions file as readiness; without one only the backstop can.
   rmSync(join(project.cwd, "AGENTS.md"));
   const record = recordPty();
   const { turns, hooks } = recordTurns();

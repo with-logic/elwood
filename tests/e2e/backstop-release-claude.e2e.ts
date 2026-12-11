@@ -13,7 +13,6 @@ import { join } from "node:path";
 import test from "node:test";
 import { type ClaudeSessionApi, startClaude } from "../../src/index.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
-import { setInputLoopSignalsEnabledForTests } from "../../src/runtime/readiness/input-loop-seam.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { proveEchoConfirms, proveLostBackstopInput } from "./backstop-input.ts";
@@ -37,11 +36,10 @@ type Variation = { readonly model?: string; readonly dropReleasedInput?: boolean
 
 /** Launch Claude as C-E2E-42 does, with `variation`, and run `prove` on it. */
 async function withUnrecognizedComposer(prove: Proof, variation: Variation = {}) {
-  setInputLoopSignalsEnabledForTests(false);
   setConfiguredComposerHiddenForTests(true);
   setBackstopInputDroppedForTests(variation.dropReleasedInput === true);
   const project = makeProject("claude");
-  // Without an instructions file Claude emits no InstructionsLoaded readiness hook.
+  // Claude reports a loaded instructions file as readiness; without one only the backstop can.
   rmSync(join(project.cwd, "AGENTS.md"));
   const record = recordPty();
   const { turns, hooks } = recordTurns();
