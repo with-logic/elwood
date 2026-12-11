@@ -46,12 +46,8 @@ export class ClaudeQuestionPanels {
       if (this.frame !== frame) return; // A close observer rendered a newer frame.
       if (candidates.get(candidate.nativeKey) !== candidate) continue;
       if (this.ambiguous(candidate)) {
-        this.retireAmbiguous(
-          candidate,
-          registry.find(candidate.nativeKey),
-          registry,
-          notifications,
-        );
+        const request = registry.find(candidate.nativeKey);
+        this.retireAmbiguous(candidate, request, registry, notifications);
         continue;
       }
       if (
