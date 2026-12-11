@@ -169,6 +169,7 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
   },
   {
     name: "resume",
+    start: { permissionMode: "default", tools: ["Read", "Grep"], disallowedTools: ["Bash"] },
     run: async (c) => {
       await claudeTurn(c, "Reply with exactly OK and nothing else.");
       await finishClaudeResume(c);
@@ -177,12 +178,15 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
   {
     name: "startup-trust",
     // Default permissions: with bypass, Claude asks to accept it after the trust answer too.
-    start: { autotrust: false, permissionMode: "default" },
+    start: { autotrust: false, permissionMode: "default", name: "Elwood Named Probe" },
     run: async (c) => {
       c.recording.step("trust state before", claudeTrustState(c.project.cwd));
       await answerTrust(c);
       await settle(3_000);
       c.recording.step("trust state after", claudeTrustState(c.project.cwd));
+      // Claude insets --name into the composer rule once the native trust dialog clears.
+      if (!/^[─━]{3,} Elwood Named Probe [─━]\s*$/m.test(c.session.terminal.snapshot().text))
+        throw new Error("Named Claude composer missing after workspace trust");
       // Hooks and any prompt the mode adds mid-turn show only once a turn runs.
       await claudeTurn(c, "Reply with exactly OK and nothing else.");
     },

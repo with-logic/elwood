@@ -16,6 +16,7 @@ import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { completeFolderTrustScreenVisible } from "../e2e/trust-screens.ts";
 import { claudeLoginSuccess } from "../fixtures/claude-login.ts";
+import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { claudeComposer, claudeTrust, claudeTty } from "../fixtures/trust-composer.ts";
 import { startupScreenReports } from "../helpers/backstop-session.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -49,12 +50,38 @@ async function answered() {
 }
 
 test("C-E2E-09 without autotrust Claude leaves the recorded affirmative choice to the caller", async () => {
-  const { session, paint, writes } = await start({ autotrust: false });
+  const { session, paint, writes } = await start({ autotrust: false, name: "Question Asker" });
   await paint(capturedFrame("claude-2.1.310/folder-trust-no").trimEnd());
   await vi.advanceTimersByTimeAsync(backstopMs);
   expect(completeFolderTrustScreenVisible(session.terminal.snapshot().text)).toBe(true);
   expect(session.status).toBe("blocked");
   expect(writes()).toEqual([]);
+});
+
+test("C-E2E-09 C-TRUST-01 autotrust clears the native gate for a named Claude session", async () => {
+  const named = readNativeInputFrame(
+    new URL("../fixtures/claude-2.1.310/named-empty-input.json", import.meta.url),
+  );
+  const { session, paint, draw, writes, warnings } = await start({
+    name: "Question Asker",
+    initialSize: { cols: named.cols, rows: named.rows },
+    autotrust: true,
+  });
+  expect(ptys[0]!.options.args.join(" ")).toContain("--name 'Question Asker'");
+  await paint(capturedFrame("claude-2.1.310/folder-trust-no").trimEnd());
+  expect(session.status).not.toBe("ready");
+  const navigate = "\u001b[H\u001b[B";
+  expect(writes()).toEqual([navigate]);
+  await paint(capturedFrame("claude-2.1.310/folder-trust-yes").trimEnd());
+  await vi.advanceTimersByTimeAsync(100);
+  expect(writes()).toEqual([navigate, `${navigate}\r`]);
+  await draw(nativeFrameOutput(named));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(warnings.some(({ code }) => code === "initial_ready_backstop")).toBe(false);
+  const screen = session.terminal.snapshot().text;
+  expect(screen).toMatch(/^[─━]{3,} Question Asker [─━]\s*$/m);
+  expect(completeFolderTrustScreenVisible(screen)).toBe(false);
+  expect(session.status).toBe("ready");
 });
 
 test("C-E2E-52 C-API-76 Claude releases the first turn at the backstop after trust, and the next turn after Stop", async () => {
