@@ -13,6 +13,9 @@ import { isRecord } from "../../src/core/predicates.ts";
 import { resumeCodex, startCodex } from "../../src/index.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { codexIdle } from "../fixtures/owned-turn/composer.ts";
+import { codexTty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paintSettled } from "../helpers/paint-settled.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
@@ -31,7 +34,7 @@ function capturedChunks(name: string) {
   });
 }
 
-async function resume() {
+async function resume(readinessBackstopMs?: number) {
   installFakes();
   const cwd = tempDir();
   const original = await startCodex({ cwd });
@@ -50,6 +53,7 @@ async function resume() {
     cwd,
     elwoodSessionId: original.elwoodSessionId,
     initialSize: { cols: 189, rows: 48 },
+    ...(readinessBackstopMs !== undefined && { readinessBackstopMs }),
   });
 }
 
@@ -132,6 +136,42 @@ test.each([
     for (let frame = 0; frame < 5; frame++) await paint(codexIdle);
     await paint(working);
     expect(session.status).toBe("running");
+  } finally {
+    vi.useRealTimers();
+    await session.stop();
+  }
+});
+
+test("C-API-28 C-API-76 a changed Codex resume label warns without releasing input into the boot placeholder", async () => {
+  const backstopMs = 15_000;
+  const session = await resume(backstopMs);
+  const pty = ptys[1]!;
+  const warnings: string[] = [];
+  const statuses: string[] = [];
+  session.on("warning", ({ code }) => warnings.push(code));
+  session.on("status", ({ status }) => statuses.push(status));
+  vi.useFakeTimers();
+  const queued = session.sendMessage("after resume");
+  void queued.catch(() => undefined);
+  try {
+    const placeholder = capturedFrame("codex-0.172.0/update/resume-placeholder").trimEnd();
+    expect(placeholder).toContain("Resuming session…");
+    await paintSettled(
+      pty,
+      session,
+      codexTty(placeholder.replace("Resuming session…", "Restoring conversation…")),
+    );
+    await vi.advanceTimersByTimeAsync(backstopMs + 1_000);
+    expect(warnings).toContain("initial_ready_backstop");
+    expect(statuses).not.toContain("ready");
+    expect(pty.writes).toEqual([]);
+
+    const ready = capturedFrame("codex-0.172.0/update/resume-skipped-composer").trimEnd();
+    await paintSettled(pty, session, codexTty(ready));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(statuses).toContain("ready");
+    expect(pty.writes).toEqual(["\u001b[200~after resume\u001b[201~", "\r"]);
+    await queued;
   } finally {
     vi.useRealTimers();
     await session.stop();
