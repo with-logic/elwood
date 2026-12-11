@@ -16,6 +16,7 @@ import {
   workingText,
 } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
+import { advanceUntil } from "../helpers/advance-until.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
 
 afterEach(resetAdapters);
@@ -59,13 +60,6 @@ async function queuedBehindTurn(onReady?: () => void) {
 const decisions = (live: ClaudeSessionApi) =>
   live.statusDecisions().map(({ evidence, to }) => `${evidence}:${to}`);
 
-/** Stop virtual time at the first observable state, before the next input or frame. */
-async function until(ready: () => boolean, timeoutMs = 1_000) {
-  for (let elapsed = 0; elapsed < timeoutMs && !ready(); elapsed += 25)
-    await vi.advanceTimersByTimeAsync(25);
-  expect(ready()).toBe(true);
-}
-
 /**
  * What was written before the offer painted, behind it until Elwood's own decline went out
  * (C-CLAUDE-27), and once it closed.
@@ -74,12 +68,12 @@ async function writesAroundOffer(live: ClaudeSessionApi, pty: FakePty) {
   await vi.advanceTimersByTimeAsync(turnEndSettleMs / 2);
   const before = [...pty.writes];
   pty.emitData(offerOnScreen);
-  await until(() => live.status === "blocked");
-  await until(() => pty.writes.length > 0, 3_000);
+  await advanceUntil(() => live.status === "blocked");
+  await advanceUntil(() => pty.writes.length > 0, 3_000);
   await vi.advanceTimersByTimeAsync(100);
   const behind = [...pty.writes];
   pty.emitData(idleScreen);
-  await until(() => pty.writes.length >= 3, 3_000);
+  await advanceUntil(() => pty.writes.length >= 3, 3_000);
   return { before, behind, after: [...pty.writes] };
 }
 
@@ -133,7 +127,7 @@ test("C-ATTN-10 a turn that ends on screen before its Stop holds input, even whe
     // The rendered end alone reaches `ready`, and its observer throws. The queued send
     // then starts, so the session reads `running` while its writes wait.
     pty.emitData(idleScreen);
-    await until(() => decisions(live).includes("rendered_turn_ended:ready"));
+    await advanceUntil(() => decisions(live).includes("rendered_turn_ended:ready"));
     expect(await writesAroundOffer(live, pty)).toEqual(heldBehindOffer);
     await sending;
   } finally {
@@ -145,10 +139,10 @@ test("C-ATTN-10 a turn that a dismissed dialog ends holds input past that dialog
   const { teardown, pty, live, sending } = await queuedBehindTurn();
   try {
     pty.emitData(permissionScreen);
-    await until(() => live.status === "blocked");
+    await advanceUntil(() => live.status === "blocked");
     // Dismissing the dialog ends the turn: one frame shows the idle composer in its place.
     pty.emitData(idleScreen);
-    await until(() => decisions(live).includes("blocking_prompt_cleared:ready"));
+    await advanceUntil(() => decisions(live).includes("blocking_prompt_cleared:ready"));
     expect(await writesAroundOffer(live, pty)).toEqual(heldBehindOffer);
     await sending;
   } finally {
@@ -160,13 +154,13 @@ test("C-ATTN-10 C-API-37 the next rendered turn ends the last turn's hold", asyn
   const { teardown, pty, live, hooks } = await inTurn();
   try {
     await hooks.stop("turn-1", "OK");
-    await until(() => live.status === "ready");
+    await advanceUntil(() => live.status === "ready");
     // Nothing is queued while the end frame shows; then the next turn renders, as one a
     // human typed into the terminal does.
     pty.emitData(idleScreen);
-    await until(() => live.statusDecisions().at(-1)?.evidence === "rendered_turn_ended");
+    await advanceUntil(() => live.statusDecisions().at(-1)?.evidence === "rendered_turn_ended");
     pty.emitData(offerScreen(workingText.replace("Probe Offer", "Probe Offer, again")));
-    await until(() => live.status === "running");
+    await advanceUntil(() => live.status === "running");
     const sending = live.sendGuidance(guidance);
     await vi.advanceTimersByTimeAsync(turnEndSettleMs - 1);
     expect(pty.writes).toEqual([`\u001b[200~${guidance}\u001b[201~`, "\r"]);
@@ -180,11 +174,11 @@ test("C-ATTN-10 C-API-37 work that resumes as a dialog clears ends the last turn
   const { teardown, pty, live, hooks } = await inTurn();
   try {
     await hooks.stop("turn-1", "OK");
-    await until(() => live.status === "ready");
+    await advanceUntil(() => live.status === "ready");
     pty.emitData(permissionScreen);
-    await until(() => live.status === "blocked");
+    await advanceUntil(() => live.status === "blocked");
     pty.emitData(offerScreen(workingText.replace("Probe Offer", "Probe Offer, again")));
-    await until(() => decisions(live).includes("blocking_prompt_cleared:running"));
+    await advanceUntil(() => decisions(live).includes("blocking_prompt_cleared:running"));
     const sending = live.sendGuidance(guidance);
     await vi.advanceTimersByTimeAsync(turnEndSettleMs - 1);
     expect(pty.writes).toEqual([`\u001b[200~${guidance}\u001b[201~`, "\r"]);

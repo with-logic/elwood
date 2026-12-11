@@ -6,23 +6,12 @@ import * as codex from "../codex/helpers.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, resetAdapters } from "../fixtures/owned-turn/session.ts";
 
+import { advanceUntil } from "../helpers/advance-until.ts";
+
 afterEach(() => {
   vi.useRealTimers();
   resetAdapters();
 });
-
-/** Step only until the next write or loop event, preserving each intermediate assertion. */
-async function advanceUntil(assertion: () => void): Promise<void> {
-  for (let elapsed = 0; elapsed < 3_000; elapsed += 50) {
-    try {
-      assertion();
-      return;
-    } catch {
-      await vi.advanceTimersByTimeAsync(50);
-    }
-  }
-  assertion();
-}
 
 test.each([
   { agent: "codex", queued: false },
@@ -40,8 +29,9 @@ test.each([
   } = createFacadeFixture(agent, { initialSize: { cols: 200, rows: 32 } });
   const { ptys } = harness;
   const confirmInput = async (enters: number) => {
-    await advanceUntil(() =>
-      expect(ptys[0]!.writes.filter((write) => write === "\r")).toHaveLength(enters),
+    await advanceUntil(
+      () => ptys[0]!.writes.filter((write) => write === "\r").length === enters,
+      3_000,
     );
     // Awaited ergonomic writes need actual post-Enter empty-input evidence.
     ptys[0]!.emitData(emptyComposer(agent));
@@ -114,7 +104,7 @@ test.each([
     };
     await paint("• Working (3s • esc to interrupt)");
     await paint("■ Conversation interrupted");
-    await advanceUntil(() => expect(send).toHaveBeenCalledTimes(2));
+    await advanceUntil(() => send.mock.calls.length === 2, 3_000);
     expect(fired).toBe(false);
     await confirmInput(2);
     await send.mock.results[1]!.value;
@@ -132,7 +122,7 @@ test.each([
     expect(firstSettled).toBe(true);
     await expect(pending).resolves.toBe("");
     if (queued) {
-      await advanceUntil(() => expect(send).toHaveBeenCalledTimes(3));
+      await advanceUntil(() => send.mock.calls.length === 3, 3_000);
       expect(fired).toBe(false);
       await confirmInput(3);
       await send.mock.results[2]!.value;
@@ -148,7 +138,7 @@ test.each([
       await vi.advanceTimersByTimeAsync(2100);
       await expect(successor).resolves.toBe("");
     }
-    await advanceUntil(() => expect(fired).toBe(true));
+    await advanceUntil(() => fired, 3_000);
     expect(send).toHaveBeenCalledTimes(queued ? 3 : 2);
   } finally {
     vi.useRealTimers();

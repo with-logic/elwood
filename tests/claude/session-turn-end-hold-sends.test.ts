@@ -11,6 +11,7 @@ import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import { FALLBACK_QUIET_MS } from "../../src/core/simple/turn/defaults.ts";
 import { idleScreen, offerScreen, workingText } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
+import { advanceUntil } from "../helpers/advance-until.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
 
 afterEach(resetAdapters);
@@ -66,8 +67,7 @@ test.each([
     // Only the two pastes and their Enters: no clear keys went to the empty composer.
     const secondReply = facade.send(second);
     replies = secondReply.catch(() => undefined);
-    for (let elapsed = 0; elapsed < 3_000 && pty.writes.length < 4; elapsed += 25)
-      await vi.advanceTimersByTimeAsync(25);
+    await advanceUntil(() => pty.writes.length >= 4, 3_000);
     expect(pty.writes).toEqual([paste(first), "\r", paste(second), "\r"]);
     await submitWorking("turn-2", second);
     await hooks.stop("turn-2");
