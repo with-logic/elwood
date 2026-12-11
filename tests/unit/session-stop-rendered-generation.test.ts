@@ -140,19 +140,16 @@ for (const agent of ["claude", "codex"] as const) {
         await vi.advanceTimersByTimeAsync(200);
       }
       await settled("Stop callback and reply", stopped);
-      const later = session.sendMessage("queued successor");
-      void later.catch(() => undefined);
       await vi.advanceTimersByTimeAsync(300);
       expect(session.status).toBe("running");
-      expect(pty.writes.some((value) => value.includes("queued successor"))).toBe(false);
       if (mode === "idle") {
         await paint("");
-        expect(pty.writes.some((value) => value.includes("queued successor"))).toBe(false);
+        expect(session.status).toBe("running");
         await paint(working);
         await paint("");
       } else if (retainsBanner || mode === "pending-banner") {
         await paint(banner);
-        expect(pty.writes.some((value) => value.includes("queued successor"))).toBe(false);
+        expect(session.status).toBe("running");
         await paint("");
         await paint(banner);
       } else if (mode === "write-working") {
@@ -164,8 +161,7 @@ for (const agent of ["claude", "codex"] as const) {
         await paint(banner);
         if (agent === "codex") await paint("");
       }
-      await settled("queued successor", later);
-      expect(pty.writes.some((value) => value.includes("queued successor"))).toBe(true);
+      await vi.waitFor(() => expect(session.status).toBe("ready"));
     } finally {
       vi.useRealTimers();
       await session.teardown();

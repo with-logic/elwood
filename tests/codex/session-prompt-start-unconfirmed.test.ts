@@ -5,14 +5,11 @@ import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady } from "./helpers.ts";
 
-test("C-API-31 five seconds after the physical Enter, a warning leaves the next message queued until the confirmation deadline", async () => {
+test("C-API-31 five seconds after the physical Enter, a warning for a lost prompt does not make the next raw message wait for Stop", async () => {
   const { session, warnings, writes, paint } = await start();
   await paint(codexTty(codexSmallComposer));
   await becomeReady(session.elwoodSessionId, session.cwd);
   const first = session.sendMessage("lost-draft");
-  const next = session.sendMessage("next-message");
-  const settled = vi.fn<() => void>();
-  void next.then(settled, settled);
   await vi.advanceTimersByTimeAsync(150);
   await first;
   expect(writes()).toEqual([paste("lost-draft"), "\r"]);
@@ -31,12 +28,11 @@ test("C-API-31 five seconds after the physical Enter, a warning leaves the next 
       "Elwood could not confirm whether Codex accepted the prompt within 5 seconds of Enter. Check the composer before sending the prompt again.",
   });
   expect(JSON.stringify(warning)).not.toMatch(/lost-draft|next-message/);
-  await vi.advanceTimersByTimeAsync(9_999);
   expect(warnings.filter((warning) => warning.code === "prompt_start_unconfirmed")).toHaveLength(1);
-  expect(settled).not.toHaveBeenCalled();
   expect(writes()).toHaveLength(2);
   expect(session.status).toBe("running");
-  await vi.advanceTimersByTimeAsync(151);
+  const next = session.sendMessage("next-message");
+  await vi.advanceTimersByTimeAsync(150);
   expect(writes()).toEqual([paste("lost-draft"), "\r", paste("next-message"), "\r"]);
   await expect(next).resolves.toBeUndefined();
 });

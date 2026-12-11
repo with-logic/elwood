@@ -1,5 +1,6 @@
 /** Working dialog clearance keeps physical queued input suspended (C-ATTN-02). */
 import { afterEach, expect, test } from "vitest";
+import type { ClaudeHookEventFor } from "../../src/claude/hooks/index.ts";
 import { startClaude } from "../../src/index.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
@@ -37,7 +38,7 @@ test.each([
         cwd,
         prompt_id: "first",
         prompt: "first turn",
-      });
+      } satisfies ClaudeHookEventFor<"UserPromptSubmit">);
       expect(
         session.statusDecisions().filter((event) => event.evidence === "caller_submitted"),
       ).toHaveLength(1);

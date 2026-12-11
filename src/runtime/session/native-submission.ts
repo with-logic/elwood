@@ -21,7 +21,6 @@ import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
-import { watchRawMessage } from "./raw-message-confirmation.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
@@ -175,7 +174,6 @@ export function bindSessionControl(
   );
   controlQueue.watchInputTarget = target.watch;
   controlQueue.waitForInputTarget = target.wait;
-  controlQueue.watchRawMessage = watchRawMessage(session, events, () => input.signal());
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
 }

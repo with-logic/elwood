@@ -61,7 +61,7 @@ export abstract class ControlQueueState {
     const { queue, admissions, ready, everReady } = this;
     const loopsHeld = this.loopHolds.size > 0;
     if (admissions.size > 0)
-      return this.scan.select(queue, admissions, ready, everReady, loopsHeld);
+      return this.scan.select(queue, admissions, { ready, everReady, loopsHeld });
     if (ready) return loopsHeld ? this.scan.findIndex(queue, (op) => op.origin.kind !== "loop") : 0;
     return this.bypassable > 0
       ? this.scan.findIndex(queue, (op) => overtakesReadiness(op, everReady))

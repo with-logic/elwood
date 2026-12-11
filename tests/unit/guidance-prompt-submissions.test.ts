@@ -2,9 +2,9 @@
 import { expect, onTestFinished, test } from "vitest";
 import { normalizeClaudePastedPayload } from "../../src/claude/input-text.ts";
 import { normalizeCodexPastedPayload } from "../../src/codex/input-text.ts";
+import type { TextSubmissionKind } from "../../src/core/control-queue/traits.ts";
 import { DeliveryReceipt, unconfirmed } from "../../src/core/delivery/receipt.ts";
 import type { ElwoodDeliveryOutcome } from "../../src/core/delivery/types.ts";
-import type { SubmitKind } from "../../src/runtime/session/image-attach.ts";
 import { PromptSubmissions } from "../../src/runtime/session/prompt-submissions/index.ts";
 import { SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
 import { claudePasteEnvelope } from "../fixtures/claude-paste.ts";
@@ -28,7 +28,7 @@ function runningTurn(normalize = normalizeCodexPastedPayload) {
   });
   const write = async (
     text: string,
-    kind: SubmitKind,
+    kind: TextSubmissionKind,
     sendId?: string,
     receipt?: DeliveryReceipt,
   ) => {

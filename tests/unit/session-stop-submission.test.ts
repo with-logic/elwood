@@ -118,15 +118,10 @@ for (const agent of ["claude", "codex"] as const) {
       if (mode === "blocked") expect(JSON.parse(reply.stdout)).toMatchObject({ decision: "block" });
       else expect(reply).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       if (submittedNext) {
-        const later = session.sendMessage("later");
-        void later.catch(() => undefined);
-        await vi.advanceTimersByTimeAsync(200);
-        expect(pty.writes.some((value) => value.includes("later"))).toBe(false);
         handleStop = async () => undefined;
         await stop();
         await vi.advanceTimersByTimeAsync(200);
-        await later;
-        expect(pty.writes.some((value) => value.includes("later"))).toBe(true);
+        expect(session.status).toBe("ready");
       }
     } finally {
       vi.useRealTimers();

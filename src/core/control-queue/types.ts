@@ -22,13 +22,6 @@ export type ControlSubmitter = (
   messageWriteGuard?: MessageWriteGuard,
 ) => Promise<void>;
 
-/** Observe an owned first Enter without changing the raw send's physical-write promise. */
-export type WatchRawMessage = (signal: AbortSignal) => {
-  readonly beforeEnter: BeforePasteEnter;
-  readonly wait: () => Promise<void>;
-  readonly dispose: () => void;
-};
-
 /** An abortable task run while its queue op holds the queue; aborts on close. */
 export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 

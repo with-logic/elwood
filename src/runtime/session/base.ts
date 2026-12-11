@@ -1,6 +1,7 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
+import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
@@ -26,7 +27,7 @@ import type { ElwoodScreen, ReadScreenOptions } from "../../terminal/screen.ts";
 import { readTerminalScreen } from "../../terminal/screen.ts";
 import { CommandSurface } from "./commands.ts";
 import { DeliverySessionBase } from "./delivery.ts";
-import { type AttachTask, enqueueSubmission, type SubmitKind } from "./image-attach.ts";
+import { type AttachTask, enqueueSubmission } from "./image-attach.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -169,7 +170,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }
-  private enqueue(input: string, kind: SubmitKind, options?: SendOptions): Promise<void> {
+  private enqueue(input: string, kind: TextSubmissionKind, options?: SendOptions): Promise<void> {
     try {
       assertStopInput(this);
     } catch (error) {

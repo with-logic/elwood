@@ -4,6 +4,7 @@
  */
 
 import { afterEach, describe, expect, test } from "vitest";
+import type { ClaudeHookEventFor } from "../../src/claude/hooks/index.ts";
 import { resumeClaude, startClaude } from "../../src/index.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { viewTerminalHistory } from "../helpers/live-buffer-fixture.ts";
@@ -20,12 +21,13 @@ const instructionsLoaded = (cwd: string) => ({
   load_reason: "session_start",
 });
 
-const userSubmission = (cwd: string) => ({
-  hook_event_name: "UserPromptSubmit",
-  session_id: "claude-1",
-  cwd,
-  prompt: "existing conversation",
-});
+const userSubmission = (cwd: string) =>
+  ({
+    hook_event_name: "UserPromptSubmit",
+    session_id: "claude-1",
+    cwd,
+    prompt: "existing conversation",
+  }) satisfies ClaudeHookEventFor<"UserPromptSubmit">;
 
 const workingFooter = "❯ \r\n  ⏵⏵ bypass permissions · esc to interrupt · ← for agents";
 const idleFooter = "❯ \r\n  ⏵⏵ bypass permissions · ← for agents";

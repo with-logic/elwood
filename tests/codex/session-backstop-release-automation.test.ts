@@ -63,9 +63,8 @@ test("C-API-76 a prompt sent while the answered trust prompt holds input waits f
   setConfiguredComposerHiddenForTests(false);
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
-  // The prompt bypasses the readiness queue and starts a turn (§5.3). The message
-  // queued earlier goes out on that turn's Stop, which this fake never sends.
-  expect(writes()).toEqual(["1\r", paste(second), "\r"]);
+  // The explicit prompt acquired the slot before the startup gate opened.
+  expect(writes()).toEqual(["1\r", paste(second), "\r", paste(held), "\r"]);
 });
 
 /** The release pasted the queued message; `sendPrompt` writes even while its turn runs. */

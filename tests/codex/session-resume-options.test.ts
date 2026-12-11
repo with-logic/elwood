@@ -6,6 +6,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { resumeCodex, startCodex } from "../../src/index.ts";
 import { setCommandRunnerForTests } from "../../src/runtime/seams.ts";
 import { safeSessionDir } from "../../src/state/files.ts";
@@ -77,7 +78,7 @@ describe("CodexSessionApi resume options", () => {
       cwd,
       turn_id: "resumed-turn",
       prompt: "queued during resume",
-    });
+    } satisfies CodexHookEventFor<"UserPromptSubmit">);
     // Native frames still project the end without a Stop.
     ptys[1]!.emitData("\u001b[2J\u001b[H• Working (3s • esc to interrupt)\r\n› ");
     await resumed.terminal.settled(); // The busy and idle states are distinct observed frames.

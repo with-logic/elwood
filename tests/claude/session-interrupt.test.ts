@@ -97,7 +97,7 @@ describe("ClaudeSessionApi interrupt", () => {
       cwd,
       prompt_id: "essay",
       prompt: "write a long essay",
-    });
+    } satisfies ClaudeHookEventFor<"UserPromptSubmit">);
     const first = session.interrupt();
     await vi.advanceTimersByTimeAsync(0);
     expect(escapes(ptys[0]!.writes)).toBe(1);

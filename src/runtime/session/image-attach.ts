@@ -24,9 +24,6 @@ import {
 } from "../../core/images/index.ts";
 import type { ImageInput } from "../../core/images/types.ts";
 
-/** A text-submission kind carried by the control queue. */
-export type SubmitKind = "prompt" | "message" | "raw_message" | "guidance";
-
 /** An attach step run inside a queued op, before the text write. */
 export type AttachTask = (signal: AbortSignal) => Promise<void>;
 

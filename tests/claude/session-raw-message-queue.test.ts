@@ -1,5 +1,6 @@
-/** Raw sends share a composer slot and advance on matching native input (PRD §5.3). */
+/** Raw sends share a composer slot through physical Enter (PRD §5.3, C-API-19). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetFakes } from "./helpers.ts";
@@ -12,7 +13,7 @@ afterEach(() => {
 
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 
-test("raw messages use a working native composer and wait for each matching submit", async () => {
+test("C-API-19 a working native composer takes three FIFO raw messages without submit hooks", async () => {
   const h = await startPromptActivitySession();
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -22,24 +23,9 @@ test("raw messages use a working native composer and wait for each matching subm
 
     const sends = ["one", "two", "three"].map((message) => h.session.sendMessage(message));
     for (const send of sends) void send.catch(() => undefined);
-    await vi.advanceTimersByTimeAsync(200);
-    expect(h.pty.writes).toEqual([paste("one"), "\r"]);
-    await sends[0];
-
-    await h.submit("unrelated", "older");
-    await vi.advanceTimersByTimeAsync(200);
-    expect(h.pty.writes).toEqual([paste("one"), "\r"]);
-
-    await h.submit("one", "same-native-turn");
-    await vi.advanceTimersByTimeAsync(200);
-    expect(h.pty.writes).toEqual([paste("one"), "\r", paste("two"), "\r"]);
-    await sends[1];
-    await h.submit("two", "same-native-turn");
-    await vi.advanceTimersByTimeAsync(200);
-    await sends[2];
-    await h.submit("three", "same-native-turn");
-
+    await vi.advanceTimersByTimeAsync(600);
     expect(h.pty.writes).toEqual([paste("one"), "\r", paste("two"), "\r", paste("three"), "\r"]);
+    await Promise.all(sends);
     expect(h.session.status).toBe("running");
   } finally {
     vi.useRealTimers();
@@ -47,7 +33,7 @@ test("raw messages use a working native composer and wait for each matching subm
   }
 });
 
-test("raw messages preserve a native approval hold, then advance without a Stop", async () => {
+test("C-API-19 raw messages preserve approval and advance after it clears without a Stop", async () => {
   const h = await startPromptActivitySession();
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -62,12 +48,9 @@ test("raw messages preserve a native approval hold, then advance without a Stop"
     expect(h.pty.writes).toEqual([]);
 
     h.pty.emitData(workingComposer("claude"));
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(500);
     expect(h.session.status).toBe("running");
-    expect(h.pty.writes).toEqual([paste("one"), "\r"]);
     await first;
-    await h.submit("one", "next");
-    await vi.advanceTimersByTimeAsync(200);
     expect(h.pty.writes).toEqual([paste("one"), "\r", paste("two"), "\r"]);
     await second;
   } finally {
@@ -76,32 +59,27 @@ test("raw messages preserve a native approval hold, then advance without a Stop"
   }
 });
 
-test("a raw send resolves after Enter while the queue waits for its confirmation deadline", async () => {
+test("C-API-73 a late identical hook leaves both overlapping raw receipts unconfirmed", async () => {
   const h = await startPromptActivitySession();
+  const receipts: ElwoodDeliveryEvent[] = [];
+  h.session.on("delivery", (event) => receipts.push(event));
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-    const first = h.session.sendMessage("one");
-    const second = h.session.sendMessage("two");
+    const first = h.session.sendMessage("repeat", { sendId: "one" });
+    const second = h.session.sendMessage("repeat", { sendId: "two" });
     void first.catch(() => undefined);
     void second.catch(() => undefined);
-    await vi.advanceTimersByTimeAsync(200);
-    await first;
-    expect(h.pty.writes).toEqual([paste("one"), "\r"]);
-
-    await h.hook({
-      hook_event_name: "UserPromptSubmit",
-      prompt: "one",
-      prompt_id: "subagent",
-      agent_id: "aux",
-    });
-    await h.session.sendKeys("one\r");
-    await h.submit("one", "typed");
-    await h.hook({ hook_event_name: "Stop", prompt_id: "unrelated" });
-    await vi.advanceTimersByTimeAsync(14_800);
-    expect(h.pty.writes).toEqual([paste("one"), "\r", "one\r"]);
     await vi.advanceTimersByTimeAsync(350);
-    expect(h.pty.writes).toEqual([paste("one"), "\r", "one\r", paste("two"), "\r"]);
-    await second;
+    await Promise.all([first, second]);
+    expect(h.pty.writes).toEqual([paste("repeat"), "\r", paste("repeat"), "\r"]);
+
+    await h.submit("repeat", "indistinguishable");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(receipts).toMatchObject([
+      { sendId: "one", outcome: "unconfirmed" },
+      { sendId: "two", outcome: "unconfirmed" },
+    ]);
+    expect(h.pty.writes).toHaveLength(4);
   } finally {
     vi.useRealTimers();
     await h.session.kill();

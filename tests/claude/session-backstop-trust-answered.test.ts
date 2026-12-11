@@ -185,9 +185,8 @@ test("C-API-76 a prompt sent while Claude's answered trust question holds input 
   setConfiguredComposerHiddenForTests(false);
   await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   await vi.advanceTimersByTimeAsync(1_000);
-  // The prompt bypasses the readiness queue and starts a turn (§5.3). The message
-  // queued earlier goes out on that turn's Stop, which this fake never sends.
-  expect(writes().slice(trustAnswerWriteCount)).toEqual([paste(second), "\r"]);
+  // The explicit prompt acquired the slot before the startup gate opened.
+  expect(writes().slice(trustAnswerWriteCount)).toEqual([paste(second), "\r", paste(held), "\r"]);
 });
 
 test("C-API-76 C-TRUST-01 a recognized dialog in place of Claude's answered trust question holds input, and is no unrecognized screen", async () => {

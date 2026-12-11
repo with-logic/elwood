@@ -1,5 +1,6 @@
 /** Working dialog clearance keeps physical queued input suspended (C-ATTN-02). */
 import { afterEach, expect, test } from "vitest";
+import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
@@ -29,7 +30,7 @@ test.each([
         cwd,
         turn_id: "first",
         prompt: "first turn",
-      });
+      } satisfies CodexHookEventFor<"UserPromptSubmit">);
       expect(
         session.statusDecisions().filter((event) => event.evidence === "caller_submitted"),
       ).toHaveLength(1);

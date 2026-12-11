@@ -10,6 +10,7 @@ import {
   type ControlOperationTraits,
   type ControlQueueError,
   controlOperationTraits,
+  type ExclusiveControlKind,
   overtakesReadiness,
 } from "./traits.ts";
 import type {
@@ -22,7 +23,6 @@ import type {
   ControlSubmitter,
   MessageWriteGuard,
   QueuedOperation,
-  WatchRawMessage,
 } from "./types.ts";
 
 export type {
@@ -49,7 +49,6 @@ export class ControlQueue extends ControlQueueState {
   private readonly onCallerInputSubmitted: (() => void) | undefined;
   private readonly aroundOperation: AdmissionWrapper | undefined;
   captureMessageWriteGuard?: () => MessageWriteGuard;
-  watchRawMessage?: WatchRawMessage;
 
   constructor(
     submit: ControlSubmitter,
@@ -94,7 +93,7 @@ export class ControlQueue extends ControlQueueState {
   }
 
   runExclusive(
-    kind: ControlOperationKind,
+    kind: ExclusiveControlKind,
     run: AbortableQueueTask,
     cancel?: Cancel,
   ): Promise<void> {
@@ -147,8 +146,9 @@ export class ControlQueue extends ControlQueueState {
               () => this.beginSubmission(operation, traits),
               this.onCallerInputSubmitted,
               this.onTurnStarted,
-              () => this.captureMessageWriteGuard?.(),
-              this.watchRawMessage,
+              operation.kind === "message" || operation.kind === "raw_message"
+                ? this.captureMessageWriteGuard?.()
+                : undefined,
             );
       };
       const work = () => withInputTarget(this.waitForInputTarget, traits, workSignal, submit);

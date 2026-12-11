@@ -13,25 +13,23 @@ export type ControlQueueError = () => Error;
  * input retains the queue and composer until fresh positive native empty-input evidence.
  */
 export type ControlSubmitMode = "pasted_input" | "guidance" | "awaited_input" | "command";
-export type ControlOperationKind =
-  | "message"
-  | "raw_message"
-  | "guidance"
-  | "prompt"
-  | "compact"
-  | "list_models"
-  | "set_model"
-  | "login";
+export type TextSubmissionKind = "message" | "raw_message" | "guidance" | "prompt";
+export type ExclusiveControlKind = "compact" | "list_models" | "set_model" | "login";
+export type ControlOperationKind = TextSubmissionKind | ExclusiveControlKind;
 
 /**
  * When an operation may leave the readiness queue's holding lane.
  * - `"ready"`: only once the session is ready (ergonomic input, loops, persona, compact).
- * - `"after_startup"`: once ready has occurred, even while a turn runs (raw messages).
+ * - `"after_initial_readiness"`: once ready has occurred, even while a turn runs (raw messages).
  * - `"always"`: immediately, even before readiness (prompts, picker commands).
  * - `"running_after_ready"`: once ready, OR — after the session has been ready
  *   at least once — during a live turn the caller is intervening in (guidance).
  */
-export type ReadinessPolicy = "ready" | "always" | "running_after_ready" | "after_startup";
+export type ReadinessPolicy =
+  | "ready"
+  | "always"
+  | "running_after_ready"
+  | "after_initial_readiness";
 
 /**
  * Whether an operation with this readiness policy may dispatch while the session
@@ -47,7 +45,7 @@ function dispatchesWhileNotReady(
   switch (policy) {
     case "always":
       return true;
-    case "after_startup":
+    case "after_initial_readiness":
       return everReady;
     case "running_after_ready":
       return mayBypass;
@@ -99,7 +97,7 @@ export const controlOperationTraits: Readonly<
   raw_message: {
     reportsCallerSubmission: true,
     consumesReadiness: true,
-    readiness: "after_startup",
+    readiness: "after_initial_readiness",
     submitMode: "pasted_input",
   },
   guidance: {
