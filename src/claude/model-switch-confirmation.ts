@@ -46,7 +46,7 @@ function actionBlock(region: readonly string[]): readonly string[] {
   return current.length > 0 ? current : block;
 }
 const cacheLead = "Your next response will be slower and use more tokens";
-const cacheTail = "means the full history gets re-read on your next message.";
+const cacheReread = "means the full history gets re-read";
 const hookLead = "A PreModelSwitch hook asked you to confirm";
 
 /** Returns a dialog only when its title and complete Yes/No action set render. */
@@ -161,6 +161,6 @@ function hasCacheWarning(dialog: SwitchDialogRegion): boolean {
     !normalized.includes(hookLead) &&
     normalized.includes(cacheLead) &&
     normalized.includes(`This conversation is cached for the current ${dialog.subject}.`) &&
-    normalized.includes(cacheTail)
+    normalized.includes(cacheReread)
   );
 }

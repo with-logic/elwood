@@ -1010,6 +1010,11 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   can otherwise splice that stale text into a live hook dialog or mistake it for
   the returned composer. C-API-24, C-ATTN-04. Verified from the installed 2.1.258
   native binary and field-captured model/effort dialogs.
+- **Claude 2.1.341 shortened the model-switch warning.** After a completed turn it ends
+  "means the full history gets re-read." The model switch still requires confirmation.
+  In the same release, changing only Sonnet 5.5 effort from low to medium in the picker
+  after a turn applied immediately with the session-only key. Claude reported the new
+  effort in its command result. Both behaviors were observed with Code Mode off and on.
 
 ## Startup screens that show an API key (2026-11-26)
 
@@ -5004,8 +5009,8 @@ for its background command, so the self-started turn without `UserPromptSubmit` 
 choices, the third "Yes, and switch to auto mode", with Code Mode off and on. An AskUserQuestion
 prompt fires the same two hooks, but Elwood reported `ready` and raised no question while it
 showed. After a turn, `/model` shows the "Switch model?" cache warning, whose copy now ends "…means
-the full history gets re-read." without "on your next message"; Elwood's `setModel` does not
-recognize it as the cache warning and times out. Enter accepts it, and the next turn's
+the full history gets re-read." In 0.9.3, `setModel` timed out waiting for the older ending
+"on your next message." Enter accepts it, and the next turn's
 `assistant` records name the new model. The transcript records the command as
 `system/local_command` with `commandRun`.
 

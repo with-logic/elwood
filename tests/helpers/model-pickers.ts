@@ -28,6 +28,18 @@ export const claudeModelCacheConfirmationOnNo = [
   "❯ No, go back",
 ].join("\n");
 
+// Live dialog rows from Claude 2.1.341 after one completed turn.
+export const claudeModelCacheConfirmation341 = [
+  "  Switch model?",
+  "  Your next response will be slower and use more tokens",
+  "",
+  "  This conversation is cached for the current model. Switching to Sonnet 5.5 means the full",
+  "  history gets re-read.",
+  "",
+  "  ❯ 1. Yes, switch to Sonnet 5.5",
+  "    2. No, go back",
+].join("\n");
+
 export const claudeModelCacheConfirmationOnYes = claudeModelCacheConfirmationOnNo
   .replace("  Yes, switch to Haiku", "❯ Yes, switch to Haiku")
   .replace("❯ No, go back", "  No, go back");
