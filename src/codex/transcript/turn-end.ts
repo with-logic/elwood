@@ -6,6 +6,7 @@
 
 import { isRecord } from "../../core/predicates.ts";
 import { payloadOf } from "./payload.ts";
+import { rootTurnId } from "./root-turn-start.ts";
 
 const turnEndPayloadTypes: ReadonlySet<string> = new Set([
   "task_complete",
@@ -21,7 +22,7 @@ export function isTurnEndPayload(payload: Readonly<Record<string, unknown>>): bo
 }
 
 /** Each accepted boundary must explicitly start or end a native turn. */
-export const rolloutBoundaryPhase = {
+const rolloutBoundaryPhase = {
   task_started: "start",
   task_complete: "end",
   turn_aborted: "end",
@@ -45,10 +46,6 @@ export function codexRolloutBoundary(item: unknown): CodexRolloutBoundary | unde
   if (!payload) return undefined;
   const type = payload["type"];
   if (!isBoundaryType(type)) return undefined;
-  const turnId = payload["turn_id"];
-  if (typeof turnId !== "string" || !turnId.trim()) return undefined;
-  if (payload["root_turn_id"] !== undefined && payload["root_turn_id"] !== turnId) return undefined;
-  const attribution = payload["turn_attribution"];
-  if (isRecord(attribution) && attribution["parent_turn_id"] != null) return undefined;
-  return { type, turnId };
+  const turnId = rootTurnId(payload);
+  return turnId === undefined ? undefined : { type, turnId };
 }

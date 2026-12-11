@@ -96,6 +96,13 @@ record is the turn's boundary instead of `Stop` (§5.8).
 
 ### 7A.4 Non-Hook Transcript Activity
 
+For a fresh root session, the transcript reader can recover private startup
+turn state from up to 1 MiB of the verified rollout. It distinguishes a missing
+file from an incomplete or unverified prefix. Only committed root boundaries
+supply a turn ID. Completing a line that straddles attachment can supply private
+startup evidence without replaying that line as a public event. A saved resume
+keeps its existing pre-launch offset.
+
 Current Codex hooks do not cover every TUI-visible activity. Reasoning/status
 updates and non-shell/non-MCP tools such as web search can appear in Codex's TUI
 and transcript without triggering `PreToolUse` or `PostToolUse`.
