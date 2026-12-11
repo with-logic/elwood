@@ -18,6 +18,7 @@ export type StartupScreenEvidence = {
   /** Whether the latest frame is completed; a synchronized repaint can span PTY writes. */
   readonly completed: () => boolean;
   readonly report: (text: string) => void;
+  readonly onTargetUnknown?: (held: boolean) => void;
 };
 
 export type UnrecognizedStartupWatch = {
@@ -77,21 +78,25 @@ export function createUnrecognizedStartupWatch(
     },
     end: () => {
       ended = true;
+      evidence.onTargetUnknown?.(false);
       current = false;
       blocking = false;
       pending = false;
     },
     classify: (facts, automationInputBlocking, frame) => {
       // Before the deadline and after readiness `current` and `blocking` are already false.
-      if (!deadline || ended) return false;
+      if (ended || !(deadline || evidence.onTargetUnknown)) return false;
       pending = frame.text.trim() === "" || !evidence.completed();
       const recognizedEvidence =
         !pending && hasRecognizedStartupEvidence(facts, automationInputBlocking, frame);
-      current = !(
+      const unrecognized = !(
         pending ||
         recognizedEvidence ||
         evidence.nativeStartupScreen(frame.text, frame.cols)
       );
+      if (!pending) evidence.onTargetUnknown?.(unrecognized);
+      if (!deadline) return false;
+      current = unrecognized;
       blocking = current || (blocking && !recognizedEvidence);
       // A recognized frame ends the run, so the next unrecognized one is reported again.
       const endsRun = !(pending || current);

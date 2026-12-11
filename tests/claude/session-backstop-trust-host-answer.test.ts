@@ -14,7 +14,6 @@ import { setTrustClearanceHiddenForTests } from "../../src/core/trust/clearance-
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
-import { startupScreenReports } from "../helpers/backstop-session.ts";
 import { claudeWorkspaceTrustScreen } from "../helpers/claude-workspace-trust-screen.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
 import { tempDir } from "./helpers.ts";
@@ -72,20 +71,20 @@ async function hostAnswersWith(choice: "Yes" | "No") {
   return { ...launched, sent, answerWriteCount, sinceCall };
 }
 
-test("C-API-76 C-TRUST-01 Claude's trust question the host accepted with answerDialog stops holding a backstop after it", async () => {
-  const { sent, writes, statuses, activities, answerWriteCount, sinceCall } =
+test("C-API-76 C-TRUST-01 Claude's trust question the host accepted with answerDialog waits for a verified composer", async () => {
+  const { sent, draw, writes, statuses, answerWriteCount, sinceCall } =
     await hostAnswersWith("Yes");
   await sinceCall(backstopMs - 1);
   expect(writes().slice(answerWriteCount)).toEqual([]);
   await sinceCall(backstopMs + releaseSettleMs);
-  expect(writes().slice(answerWriteCount)).toEqual([paste(held)]);
-  // The Enter follows once the paste has settled.
+  expect(writes().slice(answerWriteCount)).toEqual([]);
+  setTrustClearanceHiddenForTests(false);
+  setConfiguredComposerHiddenForTests(false);
+  await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   await vi.advanceTimersByTimeAsync(enterWithinMs);
   await sent;
   expect(writes().slice(answerWriteCount)).toEqual([paste(held), "\r"]);
   expect(statuses).toContain("ready");
-  // The call re-armed the release, so the question still held when the backstop fell.
-  expect(startupScreenReports(activities)).toEqual([]);
 });
 
 test("C-API-76 C-TRUST-01 Claude's trust question the host declined with answerDialog keeps holding input", async () => {

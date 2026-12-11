@@ -10,7 +10,7 @@ import {
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { codexFooterCaptures170 } from "../fixtures/codex-footer-captures/0.170.ts";
 import type { CapturedFooter } from "../fixtures/codex-footer-captures/types.ts";
-import { codexTty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { type FakePty, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
@@ -86,8 +86,11 @@ test.each(
 
 test.each(
   wrapped,
-)("C-CODEX-26 C-ATTN-11 C-API-76 a footer captured narrower, drawn in a terminal four times as wide, holds the prompt until the backstop: $cols columns, $shape", async (capture) => {
-  const { pty, warnings, statuses, reports, sent } = await startAt(capture.cols * 4, capture);
+)("C-CODEX-26 C-ATTN-11 C-API-76 a footer captured narrower, drawn in a terminal four times as wide, holds the prompt past the backstop: $cols columns, $shape", async (capture) => {
+  const { pty, warnings, statuses, reports, sent, settle } = await startAt(
+    capture.cols * 4,
+    capture,
+  );
   // Past the deadline, a composer Elwood cannot verify is a startup screen it does not recognize.
   expect(statuses).toEqual(["blocked"]);
   const deadline = [
@@ -96,8 +99,11 @@ test.each(
   ];
   expect(reports).toEqual(deadline);
   expect(pty.writes).toEqual([]);
-  // From the backstop, the screen holds nothing Elwood recognizes, so it takes the prompt.
   await vi.advanceTimersByTimeAsync(50_000);
+  expect(pty.writes).toEqual([]);
+  expect(statuses).toEqual(["blocked"]);
+  pty.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
+  await settle(1_000);
   await sent;
   expect(statuses).toEqual(["blocked", "ready", "running"]);
   expect(reports).toEqual([...deadline, "unrecognized_startup initial_ready_backstop"]);

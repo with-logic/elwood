@@ -1,10 +1,9 @@
-/** Replays the release, dropped-write and rejected-turn proofs for each CLI (PRD §5.3, §12). */
+/** Replays held startup input and rejected turns for both CLIs (PRD §5.3, §12). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Each adapter calls the shared release proof inside a Vitest test.
 import { expect, test, vi } from "vitest";
 import { failureStages } from "../../scripts/canary/stages.ts";
 import type { ElwoodAgentKind, ElwoodSessionStatus, ElwoodWarningEvent } from "../../src/index.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
-import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { withLiveSmoke } from "../e2e/canary/live-smoke.ts";
 import type { E2eSession } from "../e2e/session-events.ts";
 import { eventSource } from "../e2e/session-events.ts";
@@ -47,9 +46,8 @@ type Open = (
 }>;
 
 export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
-  async function release(text: string, mode: "plain" | "drop" | "reject") {
+  async function release(text: string, mode: "plain" | "reject") {
     setConfiguredComposerHiddenForTests(true);
-    setBackstopInputDroppedForTests(mode === "drop");
     const turns = recordedHooks();
     const h = await open(turns.hooks, mode === "reject");
     const { session, pty } = h;
@@ -86,6 +84,10 @@ export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
       },
     ]);
     await vi.advanceTimersByTimeAsync(1_000);
+    expect(pty.writes).toEqual([]);
+    setConfiguredComposerHiddenForTests(false);
+    await h.paintComposer();
+    await vi.advanceTimersByTimeAsync(1_000);
     await sent;
     return {
       ...h,
@@ -94,7 +96,7 @@ export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
     };
   }
 
-  test(`C-E2E-42 ${agent} submits held input once at the backstop and answers two turns`, async () => {
+  test(`C-E2E-42 ${agent} submits held input after composer recognition and answers two turns`, async () => {
     const h = await release(firstMessage, "plain");
     expect(h.pty.writes).toEqual(pasted(firstMessage));
     await replayTurnHooks(agent, h.session, h.pty, firstMessage, 1);
@@ -111,24 +113,10 @@ export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
     expect(h.unconfirmed()).toEqual([]);
   });
 
-  test(`C-E2E-45 ${agent} reports lost backstop input once without including it`, async () => {
-    const h = await release("Reply exactly: LOST. Do not use tools.", "drop");
-    await vi.advanceTimersByTimeAsync(28_999);
-    expect(h.unconfirmed()).toEqual([]);
-    await vi.advanceTimersByTimeAsync(20_001);
-    expect(h.unconfirmed()).toHaveLength(1);
-    const message = h.unconfirmed()[0]?.message;
-    expect(message).toContain(`${agent === "claude" ? "Claude" : "Codex"}'s UserPromptSubmit`);
-    expect(message).toContain("30 seconds");
-    expect(message).not.toContain("LOST");
-    expect(h.pty.writes).toEqual([]);
-    expect(h.prompts).toEqual([]);
-  });
-
   test.each([
     true,
     false,
-  ])(`C-E2E-46 ${agent} confirms only a matching rejected prompt echo (matches %s)`, async (matches) => {
+  ])(`C-E2E-46 ${agent} requires a matching rejected prompt echo (matches %s)`, async (matches) => {
     const submitted = agent === "claude" ? claudeRejectedPaste : paddedPrompt;
     const h = await release(submitted, "reject");
     expect(h.pty.writes).toEqual(pasted(submitted));
@@ -151,6 +139,6 @@ export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
     else await expect(checked).rejects.toMatchObject({ reason: failureStages[59] });
     expect(h.prompts).toEqual([echo]);
     expect(h.stops).toEqual([]);
-    expect(h.unconfirmed()).toHaveLength(matches ? 0 : 1);
+    expect(h.unconfirmed()).toEqual([]);
   });
 }

@@ -15,13 +15,14 @@ import {
   lateGate,
   listed,
   ownWait,
+  readyScreen,
   screen,
   unarmedRelease,
 } from "./backstop-release-harness.ts";
 
 test.each(holds)("C-API-76 after the release %s holds input again", (_, facts, auto, frame) => {
   const gate = fallen();
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   expect(gate.holdsInput()).toBe(false);
   gate.judge(facts, auto, frame);
   expect(gate.holdsInput()).toBe(true);
@@ -31,7 +32,7 @@ test.each(holds)("C-API-76 after the release %s holds input again", (_, facts, a
 
 test("C-API-76 after the release a listed screen blocks through held frames to one without", () => {
   const gate = fallen();
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   expect(gate.judge(idle, false, listed)).toBe(false);
   expect(gate.blocked()).toBe(true);
   expect(gate.judge(idle, false, ownWait)).toBe(false);
@@ -43,7 +44,7 @@ test("C-API-76 after the release a listed screen blocks through held frames to o
 
 test("C-API-76 after the release a blocking frame, not a quiet hold, gets the release again", () => {
   const gate = fallen();
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   gate.judge(idle, false, { text: "", cols: 80 });
   expect(gate.judge(idle, false, screen)).toBe(false);
   gate.judge(dialog, false, screen);
@@ -54,7 +55,7 @@ test("C-API-76 after the release a blocking frame, not a quiet hold, gets the re
 test("C-API-76 after the release a late gate's screen holds until the late gate passes", () => {
   const onRejudge = vi.fn();
   const gate = fallen(20_000, onRejudge);
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   gate.judge(idle, false, lateGate);
   expect(gate.holdsInput()).toBe(true);
   vi.advanceTimersByTime(40_000);
@@ -69,7 +70,7 @@ test.each([
   ["the configured composer", idle, { text: "the configured composer" }, true],
 ])("C-API-76 %s, the input target, ends the release's ownership of every hold", (_, facts, frame, takes) => {
   const gate = fallen();
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   gate.judge(idle, false, listed);
   expect(gate.judge(facts, false, frame)).toBe(takes);
   expect([gate.blocked(), gate.holdsInput()]).toEqual([false, false]);
@@ -83,7 +84,7 @@ test("C-API-76 the release drops its copy of the staged input once it judges no 
   const gate = unarmedRelease(20_000, undefined, undefined, forget);
   vi.advanceTimersByTime(20_000);
   gate.arm();
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   expect(forget).not.toHaveBeenCalled();
   gate.judge(idle, false, { text: "the configured composer", cols: 80 });
   expect(forget).toHaveBeenCalledOnce();
@@ -97,7 +98,7 @@ test("C-API-76 the release reads the staged input's echo only on a frame with a 
   const gate = unarmedRelease(20_000, undefined, undefined, undefined, withoutStagedEcho);
   vi.advanceTimersByTime(20_000);
   gate.arm();
-  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
   expect(withoutStagedEcho).not.toHaveBeenCalled();
   // Its own echo quoting a listed phrase does not hold the Enter.
   expect(gate.judge(idle, false, { text: "› listed draft", cols: 80 })).toBe(false);
@@ -114,7 +115,7 @@ test.each([
   if (release) {
     vi.advanceTimersByTime(20_000);
     gate.arm();
-    expect(gate.judge(idle, false, screen)).toBe(true);
+    expect(gate.judge(idle, false, readyScreen)).toBe(true);
   }
   // The release judges the frames after its own readiness, so it still reads the handoff.
   gate.readied();
@@ -133,12 +134,12 @@ function observe(gate: ReturnType<typeof createReadinessGate>, text: string) {
   gate.observeReadinessFrame(idleFacts, false, text, 80);
 }
 
-test("C-API-76 after the release the configured composer is read once per frame", async () => {
+test("C-API-76 each post-backstop frame checks the current composer for readiness and release", async () => {
   // The terminal renders on real timers; the gate's own run on fake ones.
   vi.useRealTimers();
   const terminal = await handedOffTerminal();
   vi.useFakeTimers();
-  const configured = vi.fn((_frame: string, _cols?: number) => false);
+  const configured = vi.fn((frame: string, _cols?: number) => frame === readyScreen.text);
   const gate = createReadinessGate(() => {}, false, {
     ...noStartupScreens,
     configured,
@@ -149,12 +150,12 @@ test("C-API-76 after the release the configured composer is read once per frame"
   observe(gate, "a screen no rule recognizes");
   gate.ready.armDeadline();
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(gate.releaseAtBackstop(idleFacts, false, { text: "a screen", cols: 80 })).toBe(true);
+  expect(gate.releaseAtBackstop(idleFacts, false, readyScreen)).toBe(true);
   configured.mockClear();
   observe(gate, "the first frame after the release");
-  expect(configured).toHaveBeenCalledOnce();
-  observe(gate, "the second frame after the release");
   expect(configured).toHaveBeenCalledTimes(2);
+  observe(gate, "the second frame after the release");
+  expect(configured).toHaveBeenCalledTimes(4);
   gate.ready.cancel();
   vi.useRealTimers();
   terminal.dispose();

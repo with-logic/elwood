@@ -84,7 +84,7 @@ test("C-E2E-09 C-TRUST-01 autotrust clears the native gate for a named Claude se
   expect(session.status).toBe("ready");
 });
 
-test("C-E2E-52 C-API-76 Claude releases the first turn at the backstop after trust, and the next turn after Stop", async () => {
+test("C-E2E-52 C-API-76 Claude waits for a composer after trust and releases the next turn after Stop", async () => {
   const { session, draw, paint, statuses, warnings, writes, activities } =
     await startWithUnrecognizedComposer();
   const sent = session.sendMessage(held);
@@ -112,10 +112,18 @@ test("C-E2E-52 C-API-76 Claude releases the first turn at the backstop after tru
   await vi.advanceTimersByTimeAsync(1);
   expect(writesAtBackstop).toEqual(trustWrites);
   await vi.advanceTimersByTimeAsync(500);
+  expect(writes()).toEqual(trustWrites);
+  setTrustClearanceHiddenForTests(false);
+  setConfiguredComposerHiddenForTests(false);
+  await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([...trustWrites, paste(held), "\r"]);
   await sent;
   expect(statuses).toContain("ready");
-  expect(startupScreenReports(activities)).toEqual(["initial_ready_backstop"]);
+  expect(startupScreenReports(activities)).toEqual([
+    "initial_ready_backstop",
+    "initial_ready_deadline",
+  ]);
 
   // This survey contains two completed prompts with distinct native prompt IDs.
   const recording = new URL(
@@ -165,13 +173,18 @@ test("C-E2E-52 C-API-76 Claude releases the first turn at the backstop after tru
   expect(warnings.some((w) => w.code === "backstop_input_unconfirmed")).toBe(false);
 });
 
-test("C-API-76 a prompt sent while Claude's answered trust question holds input waits for the release", async () => {
+test("C-API-76 a prompt sent while Claude's answered trust question holds input waits for verified composer clearance", async () => {
   const { draw, session, writes, trustAnswerWriteCount } = await answered();
   await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   session.sendPrompt(second).catch(() => {});
   await vi.advanceTimersByTimeAsync(backstopMs - 1_000);
   expect(writes().slice(trustAnswerWriteCount)).toEqual([]);
   await vi.advanceTimersByTimeAsync(5_000);
+  expect(writes().slice(trustAnswerWriteCount)).toEqual([]);
+  setTrustClearanceHiddenForTests(false);
+  setConfiguredComposerHiddenForTests(false);
+  await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
   // The prompt bypasses the readiness queue and starts a turn (§5.3). The message
   // queued earlier goes out on that turn's Stop, which this fake never sends.
   expect(writes().slice(trustAnswerWriteCount)).toEqual([paste(second), "\r"]);

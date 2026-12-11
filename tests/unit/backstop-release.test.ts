@@ -11,6 +11,7 @@ import {
   lateGate,
   ownWait,
   type Row,
+  readyScreen,
   screen,
   unarmedRelease,
 } from "./backstop-release-harness.ts";
@@ -27,10 +28,10 @@ test.each<Row>([
 ])("C-API-76 %s holds the release", (_, facts, automation, frame) => {
   const gate = fallen();
   expect(gate.judge(facts, automation, frame)).toBe(false);
-  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
 });
 
-test("C-API-76 a late gate's screen takes it once the late gate passes after the CLI's first frame", () => {
+test("C-API-76 a late gate still needs composer evidence after its delay", () => {
   const onRejudge = vi.fn();
   const gate = unarmedRelease(20_000, onRejudge);
   // The backstop's timer fired at 20 seconds and a render deferred its judge by 25 more; the
@@ -41,7 +42,8 @@ test("C-API-76 a late gate's screen takes it once the late gate passes after the
   expect(gate.judge(idle, false, lateGate)).toBe(false);
   vi.advanceTimersByTime(1);
   expect(onRejudge).toHaveBeenCalledOnce();
-  expect(gate.judge(idle, false, lateGate)).toBe(true);
+  expect(gate.judge(idle, false, lateGate)).toBe(false);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
 });
 
 test("C-API-76 C-PTY-10 the late gate counts from the CLI's first frame after the handoff", () => {
@@ -60,7 +62,8 @@ test("C-API-76 C-PTY-10 the late gate counts from the CLI's first frame after th
   expect(onRejudge).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
   expect(onRejudge).toHaveBeenCalledOnce();
-  expect(gate.judge(idle, false, lateGate)).toBe(true);
+  expect(gate.judge(idle, false, lateGate)).toBe(false);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
 });
 
 test("C-API-76 a late gate that passes before the backstop's judge arms waits for it", () => {
@@ -70,7 +73,8 @@ test("C-API-76 a late gate that passes before the backstop's judge arms waits fo
   vi.advanceTimersByTime(60_000);
   expect(onRejudge).not.toHaveBeenCalled();
   gate.arm();
-  expect(gate.judge(idle, false, lateGate)).toBe(true);
+  expect(gate.judge(idle, false, lateGate)).toBe(false);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
 });
 
 test("C-PTY-10 no frame before the launch shell's handoff takes it", () => {
@@ -79,7 +83,7 @@ test("C-PTY-10 no frame before the launch shell's handoff takes it", () => {
   expect(gate.judge(idle, false, screen)).toBe(false);
   expect(gate.released()).toBe(false);
   paintedAfterHandoff = true;
-  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
 });
 
 test("C-API-76 a readiness without the release ends it: no frame or caller key re-arms it", () => {
@@ -97,7 +101,7 @@ test("C-API-76 a readiness without the release ends it: no frame or caller key r
 test("C-API-76 the readiness the release brought keeps its late gate for the frames after it", () => {
   const onRejudge = vi.fn();
   const gate = fallen(20_000, onRejudge);
-  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
   gate.readied();
   gate.judge(idle, false, lateGate);
   expect(gate.holdsInput()).toBe(true);
@@ -107,15 +111,15 @@ test("C-API-76 the readiness the release brought keeps its late gate for the fra
   expect(gate.holdsInput()).toBe(false);
 });
 
-test("C-API-76 a backstop at or past the late gate lets a late gate's screen take it at once", () => {
-  expect(fallen(60_000).judge(idle, false, lateGate)).toBe(true);
+test("C-API-76 a boot composer remains held when the backstop is at the late gate", () => {
+  expect(fallen(60_000).judge(idle, false, lateGate)).toBe(false);
 });
 
 test("C-API-76 the release falls once, and caller input after it re-arms nothing", () => {
   const onRejudge = vi.fn();
   const gate = fallen(60_000, onRejudge);
   expect(gate.judge(idle, false, ownWait)).toBe(false);
-  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
   expect(gate.released()).toBe(true);
   expect(gate.judge(idle, false, screen)).toBe(false);
   gate.callerInput();
@@ -135,7 +139,7 @@ test("C-API-76 raw caller input before the backstop defers it to a backstop afte
   expect(gate.judge(idle, false, screen)).toBe(false);
   vi.advanceTimersByTime(1);
   expect(onRejudge).toHaveBeenCalledOnce();
-  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
 });
 
 test("C-API-76 raw caller input after the backstop re-arms it a backstop after the last key", () => {
@@ -152,7 +156,7 @@ test("C-API-76 raw caller input after the backstop re-arms it a backstop after t
   expect(gate.judge(idle, false, screen)).toBe(false);
   vi.advanceTimersByTime(1);
   expect(onRejudge).toHaveBeenCalledOnce();
-  expect(gate.judge(idle, false, screen)).toBe(true);
+  expect(gate.judge(idle, false, readyScreen)).toBe(true);
 });
 
 test("C-API-76 cancel stops the late gate and re-arm timers", () => {
@@ -167,10 +171,12 @@ test("C-API-76 cancel stops the late gate and re-arm timers", () => {
 test("C-API-76 only the decisions the release brings name it", () => {
   const gate = fallen();
   expect(gate.statusCause("initial_ready")).toBeUndefined();
-  gate.judge(idle, false, screen);
-  expect(gate.statusCause("initial_ready")).toBe("the readiness backstop released held input");
+  gate.judge(idle, false, readyScreen);
+  expect(gate.statusCause("initial_ready")).toBe(
+    "a verified composer appeared after the readiness backstop",
+  );
   expect(gate.statusCause("blocking_prompt_cleared")).toBe(
-    "the readiness backstop released held input",
+    "a verified composer appeared after the readiness backstop",
   );
   expect(gate.statusCause("rendered_turn_started")).toBeUndefined();
 });

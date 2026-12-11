@@ -14,7 +14,7 @@ import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { createReadinessGate } from "../../src/runtime/session/readiness.ts";
 import { prompt, stop, watched } from "./backstop-input-harness.ts";
-import { fallen, idle, screen, unarmedRelease } from "./backstop-release-harness.ts";
+import { fallen, idle, readyScreen, screen, unarmedRelease } from "./backstop-release-harness.ts";
 
 afterEach(() => {
   resetRuntimeSeamsForTests();
@@ -23,7 +23,7 @@ afterEach(() => {
 test("C-API-77 the release owns the screen from its release until the CLI shows work", () => {
   const gate = fallen();
   expect(gate.ownsFrame()).toBe(false);
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   expect(gate.ownsFrame()).toBe(true);
   gate.judge({ ...idle, working_visible: true }, false, screen);
   expect(gate.ownsFrame()).toBe(false);
@@ -31,7 +31,7 @@ test("C-API-77 the release owns the screen from its release until the CLI shows 
 
 test("C-API-77 the release owns no screen after its configured composer, or a readiness it did not bring", () => {
   const gate = fallen();
-  gate.judge(idle, false, screen);
+  gate.judge(idle, false, readyScreen);
   gate.judge(idle, false, { text: "a configured composer", cols: 80 });
   expect(gate.ownsFrame()).toBe(false);
   const readied = unarmedRelease();
