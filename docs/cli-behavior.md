@@ -159,8 +159,8 @@ shrinks to a bare `⚠ 3`, a form 0.172 never drew. Elwood reads the streaming h
 as footer chrome, so the composer still reads as empty input for paste recovery, and as a
 working token (`codex-working-hint`), so the composer is not idle even when no title is
 available. Only as the last row Codex draws is the hint a working token: a reply that
-quotes it sits above the composer. `tests/e2e/codex-ruled-composer.e2e.ts` (C-E2E-41)
-launches the installed 0.174.0 release in a 70-column color terminal. With
+quotes it sits above the composer. `tests/codex/session-footer-replay.test.ts` (C-E2E-41)
+replays the ruled composer captured on 0.174.0 in a 70-column color terminal. With
 `TERM=dumb` and `NO_COLOR=1` in the host environment, the same release answered
 the prompt but left the row beneath the composer blank. In the ruled layout,
 before the fix it timed out with the session `blocked` and the message held, and after it
@@ -208,8 +208,8 @@ Codex drew the same rows, and its status row was left with no directory to prove
 (C-CODEX-28): the session still had not reached `ready` 40 seconds after launch. A
 directory Codex carried to the row beneath, cut by the width, now proves such a row. Both
 captures are in `tests/fixtures/codex-footer-captures/0.175.ts`;
-`tests/e2e/codex-separator-wrap-footer.e2e.ts` starts each name and reaches `ready` in about
-12 seconds, where the GPT name timed out at 40 seconds before the fix. C-CODEX-26,
+`tests/codex/session-footer-replay.test.ts` checks that each footer releases readiness before
+the backstop. The original native runs took about 12 seconds, where the GPT name timed out at 40 seconds before the fix. C-CODEX-26,
 C-CODEX-28, C-E2E-48.
 
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**

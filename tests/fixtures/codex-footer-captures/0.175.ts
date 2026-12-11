@@ -40,3 +40,15 @@ export const codexSeparatorWrapFooters175: readonly CapturedFooter[] = [
     ],
   },
 ];
+
+/** Codex 0.175.0 on macOS, 2026-12-11. A real 189-column session launched with
+ * --model elwood-footer-model, reached ready without a turn and continued to show
+ * this unwrapped footer. Only the project directory was replaced. The cursor is
+ * relative to the start of the captured region. */
+export const codexCustomModelFooter175 = {
+  version: "0.175.0",
+  cols: 189,
+  cursorRow: 0,
+  cursorX: 2,
+  rows: ["› Ask Codex to do anything", " ", "  elwood-footer-model default · /project"],
+} as const;

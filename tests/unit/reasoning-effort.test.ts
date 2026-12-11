@@ -1,7 +1,7 @@
 /**
  * Unit coverage for the per-adapter reasoning-effort enums and the before-spawn
- * validator (PRD §5.1/§5.5, C-CLAUDE-20/C-CODEX-21). Real-CLI acceptance of the
- * forwarded flag/override is proven in tests/e2e/reasoning-effort.e2e.ts.
+ * validator (PRD §5.1/§5.5, C-CLAUDE-20/C-CODEX-21). The Claude and Codex
+ * session-reasoning-effort replays cover launch arguments and native turn signals.
  */
 
 import { describe, expect, test } from "vitest";
