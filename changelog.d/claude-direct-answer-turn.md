@@ -1,0 +1,1 @@
+- Claude keeps queued input with the turn that a caller answered directly, even if a separate permission dialog closes before the turn ends.

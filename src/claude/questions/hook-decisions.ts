@@ -119,7 +119,8 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
       const targets = this.pending.settle(call);
       runEach(
         () => {
-          if (targets) this.adapter.hooks.settleHook(targets, result);
+          if (targets)
+            this.adapter.hooks.settleHook(targets, result, record(hook)["agent_id"] === undefined);
         },
         () => this.refreshRecovery(),
       );

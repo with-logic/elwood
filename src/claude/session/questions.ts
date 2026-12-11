@@ -6,6 +6,7 @@ import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts"
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import { onCallerInput } from "../../runtime/session/session-input.ts";
+import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { liveClaudeIdleComposer } from "../composer/idle.ts";
 import type { ClaudeHookEvent } from "../hooks/index.ts";
 import {
@@ -99,8 +100,25 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         this.submitEvidence("rendered_turn_ended", false, "Idle composer after question expiry"),
       );
   }
+  override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
+    if (this.questionAdapter?.hooks.directAnswer.holdsInput) {
+      if (kind === "blocking_prompt_cleared")
+        return super.submitEvidence(kind, true, "Directly answered Claude turn continues");
+      if (kind === "rendered_turn_ended" && this.status === "running")
+        this.questionAdapter.hooks.directAnswer.clear();
+      else if (kind === "hook_turn_ended" || kind === "rendered_turn_ended")
+        return this.statusEngine.submit(kind, {
+          holdReason: "Awaiting the directly answered Claude turn’s ending",
+        });
+    }
+    return super.submitEvidence(kind, workingVisible, cause);
+  }
   protected override isInputBlocked(): boolean {
-    return this.questionRecovery?.holdsInput === true || super.isInputBlocked();
+    return (
+      this.questionAdapter?.hooks.directAnswer.holdsInput ||
+      this.questionRecovery?.holdsInput === true ||
+      super.isInputBlocked()
+    );
   }
   noteQuestionPromptSubmit(
     promptId: string | undefined,
@@ -110,9 +128,22 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   }
   captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {
     if (event["agent_id"] !== undefined) return undefined;
-    if (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure")
-      return this.questionHookGate.captureTurnEnd(promptId);
-    return undefined;
+    if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure")
+      return undefined;
+    const ending = this.questionHookGate.captureTurnEnd(promptId);
+    const release = this.questionAdapter.hooks.directAnswer.captureEnd(ending);
+    return {
+      ...ending,
+      finish: () => {
+        const releasedOwnerIsCurrent = release();
+        try {
+          ending.finish();
+        } finally {
+          if (event.hook_event_name === "StopFailure" && releasedOwnerIsCurrent?.())
+            this.submitEvidence("hook_turn_ended", false, "Directly answered Claude turn failed");
+        }
+      },
+    };
   }
   /** Delivers a warning once the code that found it has returned, so no listener reenters it. */
   protected emitWarningLater(warning: ElwoodWarningEvent): void {

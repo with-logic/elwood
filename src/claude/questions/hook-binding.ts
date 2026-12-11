@@ -3,7 +3,6 @@
 import { record } from "../../core/activity/meta.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { claudeIdentifier } from "../hooks/identifier.ts";
-import type { ClaudeHookResult } from "../hooks/index.ts";
 import {
   boundedQuestionPromptId,
   type QuestionPromptId,
@@ -159,18 +158,5 @@ function canBindCandidate(candidate: Candidate, promptId: QuestionPromptId): boo
     !closingFromStop.has(candidate) &&
     candidate.isSubmissionGenerationCurrent?.() !== false &&
     questionPromptIdsCompatible(candidate.promptId, promptId)
-  );
-}
-
-export function callerOwnsQuestion(result: ClaudeHookResult, candidate: Candidate): boolean {
-  const decision = record(result);
-  const update = record(decision["updatedInput"]);
-  const rewritten = update["questions"];
-  return (
-    decision["permissionDecision"] === "deny" ||
-    decision["behavior"] === "deny" ||
-    Object.keys(record(update["answers"])).length > 0 ||
-    (rewritten !== undefined &&
-      !(isQuestions(rewritten) && matchesNativeQuestions(rewritten, candidate.questions)))
   );
 }

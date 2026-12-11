@@ -49,6 +49,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     if (event.kind !== "hook") return false;
     if (event.hookEventName === "SessionEnd") {
       const changed = this.blocksInput() || this.registry.hasPending();
+      this.hooks.directAnswer.clear();
       this.hooks.reset();
       this.notifications.capture(() => this.registry.clear("unavailable"));
       return changed;

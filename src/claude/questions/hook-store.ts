@@ -8,7 +8,8 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeIdentifier } from "../hooks/identifier.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
 import { type Candidate, createCandidate } from "./candidate.ts";
-import { bindQuestionHook, callerOwnsQuestion, type QuestionHookBinding } from "./hook-binding.ts";
+import { DirectAnswerTurn } from "./direct-answer-turn.ts";
+import { bindQuestionHook, type QuestionHookBinding } from "./hook-binding.ts";
 import { QuestionHookBudget, questionHookBytes } from "./hook-budget.ts";
 import { ClaudeQuestionPanels } from "./panels.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
@@ -17,6 +18,8 @@ import {
   QuestionTurnHistory,
   type QuestionTurnSource,
 } from "./turn-end.ts";
+
+type HookTargets = readonly WeakRef<Candidate>[];
 
 function sameHookOwner(left: QuestionHookOwner, right: QuestionHookOwner): boolean {
   return (
@@ -30,6 +33,7 @@ export class ClaudeQuestionHooks {
   readonly candidates = new Map<string, Candidate>();
   readonly toolIndex = new ClaudeQuestionToolIndex(this.candidates);
   readonly turns: QuestionTurnHistory;
+  readonly directAnswer = new DirectAnswerTurn();
   readonly panels: ClaudeQuestionPanels;
   private readonly budget = new QuestionHookBudget();
   private overflowEpoch: { readonly owner: QuestionHookOwner | undefined } | undefined;
@@ -172,13 +176,16 @@ export class ClaudeQuestionHooks {
       return binding;
     });
   }
-  settleHook(targets: readonly WeakRef<Candidate>[], result: ClaudeHookResult): void {
+  settleHook(targets: HookTargets, result: ClaudeHookResult, mainHook = false): void {
     this.notifications.run(() => {
       for (const target of targets) {
         const candidate = target.deref();
         if (!candidate || this.candidates.get(candidate.nativeKey) !== candidate) continue;
         candidate.pendingHooks--;
-        if (targets.length === 1 && callerOwnsQuestion(result, candidate)) {
+        if (
+          targets.length === 1 &&
+          this.directAnswer.callerOwnsQuestion(candidate, result, mainHook)
+        ) {
           candidate.publishable = false;
           const request = this.registry.find(candidate.nativeKey);
           if (request)
