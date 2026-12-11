@@ -48,7 +48,7 @@ export async function runCanaryCase(
           assert.ok(scenario, "unknown Claude survey scenario");
           return surveyClaude(
             version,
-            { ...scenario, run: withLiveSmoke(scenario, mark) },
+            { ...scenario, run: withLiveSmoke(item.agent, scenario, mark) },
             item.mode,
           );
         }
@@ -56,7 +56,11 @@ export async function runCanaryCase(
           const scenario = codexScenarios.find(({ name }) => name === item.scenario);
           assert.ok(scenario, "unknown Codex survey scenario");
           const survey = scenario.name === "startup-trust" ? surveyNativeCodexStartup : surveyCodex;
-          return survey(version, { ...scenario, run: withLiveSmoke(scenario, mark) }, binary);
+          return survey(
+            version,
+            { ...scenario, run: withLiveSmoke(item.agent, scenario, mark) },
+            binary,
+          );
         }
         default:
           throw new Error(`Unsupported canary adapter: ${item satisfies never}`);

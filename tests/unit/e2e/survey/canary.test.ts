@@ -88,7 +88,11 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
           throw new Error("no CLI needed");
         },
       };
-      const run = withLiveSmoke({ name, run: () => Promise.resolve() }, () => {});
+      const run = withLiveSmoke(
+        name === "permission" ? "claude" : "codex",
+        { name, run: () => Promise.resolve() },
+        () => {},
+      );
       await expect(run(context)).resolves.toBeUndefined();
       writeFileSync(join(cwd, "survey.txt"), "hello");
       await expect(run(context)).rejects.toThrow("cancelled write");

@@ -36,6 +36,7 @@ export const failureStages = {
   55: "decision smoke: missing dialog/raised",
   56: "decision smoke: missing step/answer trust",
   57: "decision smoke: missing dialog/closed",
+  59: "decision smoke: rejected prompt echo unconfirmed",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

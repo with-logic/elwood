@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { isRecord } from "../../../src/core/predicates.ts";
 import { bogusCodexModel } from "../bogus-models.ts";
 import type { CodexScenario, CodexScenarioContext } from "./codex-survey.ts";
+import { paddedPrompt } from "./rejected-prompt.ts";
 import {
   answerTrust,
   escapeKey,
@@ -107,7 +108,7 @@ export const codexScenarios: readonly CodexScenario[] = [
   {
     name: "rejected-turn",
     start: { model: bogusCodexModel },
-    run: (context) => codexTurn(context, "Reply with exactly OK.", 60_000),
+    run: (context) => codexTurn(context, paddedPrompt, 60_000),
   },
   {
     name: "model-and-effort",
