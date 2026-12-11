@@ -56,6 +56,24 @@ export function prepareUntrustedCodex(project: { readonly cwd: string }): void {
   execFileSync("git", ["init", "-q"], { cwd: project.cwd });
 }
 
+function requireResumeSettings(
+  context: CodexScenarioContext,
+  offset: number,
+  effort: "medium" | "high",
+): void {
+  if (!context.canary) return;
+  const row = context.recording
+    .raw()
+    .slice(offset)
+    .findLast((entry) => entry.source === "log" && entry.name === "turn_context");
+  const payload = isRecord(row?.detail) ? row.detail["payload"] : undefined;
+  if (!isRecord(payload) || payload["model"] !== resumeModel || payload["effort"] !== effort)
+    throw new Error("Codex did not confirm the thread model and requested effort.");
+}
+
+// The private home defaults to gpt-6-luna, so falling back to it on resume is observable.
+const resumeModel = "gpt-6-astra";
+
 export const codexScenarios: readonly CodexScenario[] = [
   {
     name: "plain-turn",
@@ -145,13 +163,17 @@ export const codexScenarios: readonly CodexScenario[] = [
   },
   {
     name: "resume",
+    start: { model: resumeModel, reasoningEffort: "medium" },
     run: async (context) => {
       await codexTurn(context, "Reply with exactly OK and nothing else.");
-      await context.resume();
+      requireResumeSettings(context, 0, "medium");
+      await context.resume("high");
       // Give the restored screen time to replay before another prompt can account for a turn.
       await context.session.waitForStatus((status) => status === "ready", 60_000);
       await settle(2_000);
+      const offset = context.recording.raw().length;
       await codexTurn(context, "Reply with exactly AGAIN and nothing else.");
+      requireResumeSettings(context, offset, "high");
     },
   },
   {

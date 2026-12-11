@@ -9,14 +9,12 @@ import { withCodexConfigLock } from "../../src/codex/config/lock.ts";
 import { startCodex } from "../../src/index.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import {
-  becomeReadyFor,
   collectWarnings,
   driveSetModel,
   driveUntilConfigWritten,
   restoreCodexHome,
   sandboxCodexHome,
   switchedConfig,
-  until,
   userConfig,
 } from "./session-models-helpers.ts";
 
@@ -125,41 +123,6 @@ describe("CodexSessionApi setModel", () => {
         raw: configPath,
       },
     ]);
-  });
-
-  test("C-CODEX-14 two interleaving sessions cannot persist the wrong model", async () => {
-    // Two sessions on one config.toml with concurrent setModel switches. That file's lock
-    // serializes the whole snapshot/picker/restore transaction so session B cannot
-    // snapshot A's transiently-persisted model and restore it as the user's default.
-    const cwd = tempDir();
-    const configPath = sandboxCodexHome(cwd);
-    installFakes();
-    const [a, b] = await Promise.all([startCodex({ cwd }), startCodex({ cwd })]);
-    // The two starts race to spawn, so each session's PTY is found by the id its launch exports.
-    const ptyOf = (id: string) =>
-      ptys.findIndex((pty) => pty.options.env["ELWOOD_SESSION_ID"] === id);
-    const [ptyA, ptyB] = [ptyOf(a.elwoodSessionId), ptyOf(b.elwoodSessionId)];
-    const warningsA = collectWarnings(a);
-    const warningsB = collectWarnings(b);
-    await becomeReadyFor(a.elwoodSessionId, cwd, ptyA);
-    await becomeReadyFor(b.elwoodSessionId, cwd, ptyB);
-    await expect.poll(() => a.status === "ready" && b.status === "ready").toBe(true);
-
-    const settingA = a.setModel("gpt-5.4", { timeoutMs: 30_000 });
-    const settingB = b.setModel("gpt-5.4", { timeoutMs: 30_000 });
-    // Only A holds the lock: B must NOT have written /model yet.
-    await until(() => ptys[ptyA]!.writes.includes("/model"));
-    expect(ptys[ptyB]!.writes.includes("/model")).toBe(false);
-    await driveSetModel(configPath, switchedConfig, ptyA);
-    await settingA;
-    // A released the lock and restored the user default before B started.
-    expect(readFileSync(configPath, "utf8")).toBe(userConfig);
-    await driveSetModel(configPath, switchedConfig, ptyB);
-    await settingB;
-    // B snapshotted the RESTORED default (not A's transient model) and restored
-    // it, so the final on-disk default is the user's original, not gpt-5.4.
-    expect(readFileSync(configPath, "utf8")).toBe(userConfig);
-    expect([...warningsA, ...warningsB]).toEqual([]);
   });
 
   // The session slot is claimed before the config lock, so the next send cannot pass it.

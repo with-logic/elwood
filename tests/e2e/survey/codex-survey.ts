@@ -7,6 +7,7 @@
 
 import {
   type CodexSessionApi,
+  type ResumeCodexOptions,
   resumeCodex,
   type StartCodexOptions,
   startCodex,
@@ -30,8 +31,9 @@ export type CodexScenarioContext = {
   readonly recording: SignalRecording;
   readonly project: E2eProject;
   readonly sandbox: CodexSandbox;
+  readonly canary: boolean;
   /** Stops the session, keeping its record, and resumes it; both are recorded. */
-  resume(): Promise<CodexSessionApi>;
+  resume(effort?: ResumeCodexOptions["reasoningEffort"]): Promise<CodexSessionApi>;
 };
 
 export type CodexScenario = {
@@ -79,7 +81,7 @@ export async function surveyCodex(
     saveBlockedScreens(session, target);
     return session;
   };
-  const resume = async (from: CodexSessionApi) => {
+  const resume = async (from: CodexSessionApi, effort?: ResumeCodexOptions["reasoningEffort"]) => {
     recording.step("stop");
     await from.stop();
     sessions.splice(sessions.indexOf(from), 1);
@@ -93,6 +95,7 @@ export async function surveyCodex(
           stateDir: project.stateDir,
           initialSize: surveySize,
           autotrust: true,
+          ...(effort === undefined ? {} : { reasoningEffort: effort }),
           ...(mode === undefined ? {} : { sandbox: mode }),
           ...(approvalPolicy === undefined ? {} : { approvalPolicy }),
         }),
@@ -131,7 +134,8 @@ export async function surveyCodex(
           recording,
           project,
           sandbox,
-          resume: () => resume(current ?? first),
+          canary: canary !== undefined,
+          resume: (effort) => resume(current ?? first, effort),
         });
       },
     );
