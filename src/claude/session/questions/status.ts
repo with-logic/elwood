@@ -78,13 +78,11 @@ export class ClaudeQuestionStatus {
       } else if (block?.requestId === event.request.id && event.reason === "cancelled") {
         queueMicrotask(() => {
           block.cancelled = true;
-          this.releaseCancelled(block, "question");
+          this.releaseCancelled(block);
         });
       }
     });
-    const offRender = subscribeRender(session.terminal, () =>
-      this.releaseCancelled(this.block, "frame"),
-    );
+    const offRender = subscribeRender(session.terminal, () => this.releaseCancelled(this.block));
     session.closing.signal.addEventListener("abort", offRender, { once: true });
   }
 
@@ -135,22 +133,19 @@ export class ClaudeQuestionStatus {
     return next;
   }
 
-  private releaseCancelled(block: QuestionBlock | undefined, source: "frame" | "question"): void {
+  private releaseCancelled(block: QuestionBlock | undefined): void {
     if (!block?.cancelled || this.block !== block || this.independentBlockActive) return;
     const next = this.cancelledStatus(block);
     if (!next) return;
     this.block = undefined;
-    this.publish("blocking_prompt_cleared", next === "running", source);
+    this.publish("blocking_prompt_cleared", next === "running", "question");
   }
 
   private cancelledStatus(block: QuestionBlock): "ready" | "running" | undefined {
-    if (
-      !block.cancelled ||
-      this.session.closing.signal.aborted ||
-      block.owner.isSubmissionGenerationCurrent?.() !== true ||
-      block.paintSinceInput() === undefined
-    )
-      return undefined;
+    if (!block.cancelled || this.session.closing.signal.aborted) return undefined;
+    const ownsCurrentGeneration = block.owner.isSubmissionGenerationCurrent?.() === true;
+    const hasFreshNativePaint = block.paintSinceInput() !== undefined;
+    if (!(ownsCurrentGeneration && hasFreshNativePaint)) return undefined;
     const { terminal } = this.session;
     const frame = readQuestionFrame(terminal);
     if (!frame || questionFrameHoldsInput(frame)) return undefined;

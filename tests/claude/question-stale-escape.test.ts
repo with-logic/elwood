@@ -2,8 +2,9 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
 import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
-import type { ClaudeHookHandlers } from "../../src/index.ts";
+import type { ClaudeHookHandlers, ElwoodSessionStatus } from "../../src/index.ts";
 import { compactFrame, compactQuestions } from "../unit/questions/compact-fixture.ts";
 import { frame } from "../unit/questions/helpers.ts";
 import { composer } from "../unit/questions/lifecycle-helpers.ts";
@@ -61,13 +62,15 @@ test("C-QUESTION-03 a settled idle repaint before the Escape result also restore
   const h = await openQuestion();
   await h.session.sendKeys("\x1b");
   await h.show(composer());
+  if (!(h.session instanceof ClaudeSessionImpl)) throw new Error("Missing live Claude session");
+  h.session.submitEvidence("blocking_prompt_cleared");
   expect(h.session.status).toBe("blocked");
   await pollEscape(h);
   expect(h.session.status).toBe("ready");
 });
 
 test("C-QUESTION-03 a delayed Escape result preserves the already-working successor turn", async () => {
-  // The round-four replay from #744, with the accepted successor now reporting running.
+  // Once the successor is running, the predecessor's cancellation must leave its status alone.
   const h = await openQuestion();
   expect(await h.session.listQuestions()).toHaveLength(1);
   expect(h.session.status).toBe("blocked");
@@ -83,7 +86,7 @@ test("C-QUESTION-03 a delayed Escape result preserves the already-working succes
   expect(h.session.status).toBe("running");
   expect(await h.session.listQuestions()).toHaveLength(1);
 
-  const statuses: string[] = [];
+  const statuses: ElwoodSessionStatus[] = [];
   h.session.on("status", ({ status }) => statuses.push(status));
   await pollEscape(h);
   expect(await h.session.listQuestions()).toEqual([]);
@@ -106,8 +109,11 @@ test("C-QUESTION-03 a working repaint after Escape restores running for the curr
   const h = await openQuestion();
   await h.session.sendKeys("\x1b");
   await pollEscape(h);
+  const statuses: ElwoodSessionStatus[] = [];
+  h.session.on("status", ({ status }) => statuses.push(status));
   await h.show(frame("❯ \n  ⏵⏵ bypass permissions · esc to interrupt · ← for agents"));
   expect(h.session.status).toBe("running");
+  expect(statuses).toEqual(["running"]);
 });
 
 test("C-QUESTION-03 Escape cannot clear an independent permission prompt", async () => {
@@ -143,3 +149,26 @@ test("C-QUESTION-03 Escape for a predecessor leaves status alone during a newer 
   }
   expect(h.session.status).toBe("running");
 });
+
+test.each([
+  { first: "result", events: [pollEscape, showIdle] },
+  { first: "repaint", events: [showIdle, pollEscape] },
+])("C-QUESTION-03 Escape status listener failures use the question diagnostic with $first first", async ({
+  events,
+}) => {
+  const h = await openQuestion();
+  const warnings: Array<{ code: string; phase?: string }> = [];
+  h.session.on("warning", (warning) => warnings.push(warning));
+  h.session.on("status", ({ status }) =>
+    status === "ready" ? Promise.reject(new Error("test observer")) : undefined,
+  );
+  await h.session.sendKeys("\x1b");
+  for (const event of events) await event(h);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(h.session.status).toBe("ready");
+  expect(warnings).toMatchObject([{ code: "question_observer_failed", phase: "status" }]);
+});
+
+function showIdle(h: Replay): Promise<void> {
+  return h.show(composer());
+}
