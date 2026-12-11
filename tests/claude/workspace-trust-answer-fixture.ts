@@ -14,7 +14,7 @@ const sessions: ClaudeSession[] = [];
 const capture = (name: string) => capturedFrame(`claude-2.1.310/${name}`).trimEnd();
 export const composer = claudeTty(claudeComposer);
 export const bypass = capture("bypass-permissions-100");
-export const selectYes = "\x1b[H\x1b[B";
+export { selectYes } from "../helpers/claude-workspace-trust-screen.ts";
 
 afterEach(async () => {
   vi.useRealTimers();

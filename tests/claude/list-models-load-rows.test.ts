@@ -4,7 +4,9 @@
  * why and the remedy, writes nothing, and tears the probe down.
  */
 import { afterEach, expect, test, vi } from "vitest";
-import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
+import * as probeTrust from "../../src/claude/probe-trust.ts";
+import { GateDeadline, gateBudgetMs } from "../../src/core/trust/deadline.ts";
+import { ElwoodError } from "../../src/index.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
   atLaunchPath,
@@ -12,13 +14,11 @@ import {
   claudeSettingsEnvPrompt,
 } from "../helpers/claude-workspace-trust-screen.ts";
 import { resetFakes } from "./helpers.ts";
-import { probeEnd, probeShown, refused } from "./probe-trust-helpers.ts";
-
-// Taken before any test fakes the clock, to bound a wait in real time.
-const realSetTimeout = globalThis.setTimeout;
+import { probeEnd, probeShown, refused, reopenedDialogs } from "./probe-trust-helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   resetFakes();
 });
 
@@ -31,13 +31,41 @@ test.each([
     capturedFrame("claude-2.1.332/trust/workspace-mcp-120"),
     "workspace_mcp_servers",
     /^Claude's workspace trust prompt says this folder declares MCP servers/,
+    "Trusting this folder loads .mcp.json here or above (MCP servers).",
   ],
   [
     "a load row naming settings files alone",
     capturedFrame("claude-2.1.332/trust/workspace-settings-120"),
     "workspace_settings",
     /^Claude's workspace trust prompt says this folder has project settings, which can enable plugins that run commands/,
+    "Trusting this folder loads .claude/settings.json.",
   ],
+  [
+    "a pre-approved tool permission",
+    capturedFrame("claude-2.1.332/trust/workspace-permissions-one-120"),
+    "workspace_settings",
+    /^Claude's workspace trust prompt says this folder has project settings/,
+    "⚠ This folder pre-approves 1 tool permission in .claude/settings.json: Bash(ls:*)",
+  ],
+] as const)("C-E2E-29 C-CLAUDE-29 the probe refuses %s and a later session lists its disclosure", async (_, frame, category, reason, text) => {
+  const shown = await probeShown("2.1.332", (cwd) => atLaunchPath(frame, cwd));
+  const end = await probeEnd(shown);
+  expect(end).toEqual(refused(reason, category));
+  expect(end.error).toBeInstanceOf(ElwoodError);
+  expect(end.error).toMatchObject({ message: expect.stringMatching(remedy) });
+  const { dialogs, writes } = await reopenedDialogs(shown);
+  expect(writes).toEqual([]);
+  expect(dialogs).toMatchObject([
+    {
+      label: "workspace_trust",
+      targetPath: shown.cwd,
+      disclosesHooks: false,
+      text: expect.stringContaining(text),
+    },
+  ]);
+});
+
+test.each([
   [
     "a load row naming settings that run commands and MCP servers",
     capturedFrame("claude-2.1.332/trust/workspace-hooks-mcp-120"),
@@ -68,25 +96,41 @@ test.each([
   expect(end.error).toMatchObject({ message: expect.stringMatching(remedy) });
 });
 
-test("C-CLAUDE-29 the probe refuses a workspace prompt it cannot verify once its budget runs out", async () => {
-  // Faked once the probe has spawned, so its five-second trust budget passes at once. After that
-  // the faked clock keeps pace with real time, so the probe's teardown runs as it would.
-  const beforeShow = () =>
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-  const shown = await probeShown("2.1.332", (cwd) => atLaunchPath(claudeSettingsEnvPrompt, cwd), {
-    beforeShow,
-  });
+test.each([
+  ["an environment variable", claudeSettingsEnvPrompt],
+  [
+    "an additional directory after a permission rule",
+    capturedFrame("claude-2.1.332/trust/workspace-permissions-dirs-120"),
+  ],
+])("C-E2E-29 C-CLAUDE-29 the probe refuses the unverified warning for %s when its budget runs out", async (_, frame) => {
+  const observe = vi.fn();
+  const policy = probeTrust.probeTrustPolicy;
+  vi.spyOn(probeTrust, "probeTrustPolicy").mockImplementation((options) =>
+    policy({
+      ...options,
+      onRefused(reason) {
+        observe(reason);
+        // The refusal ends the timing assertion. Teardown can now use its normal timers.
+        vi.useRealTimers();
+        options.onRefused(reason);
+      },
+    }),
+  );
+  const startGate = vi.spyOn(GateDeadline.prototype, "start");
+  const beforeShow = () => vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const shown = await probeShown("2.1.332", (cwd) => atLaunchPath(frame, cwd), { beforeShow });
   const ending = probeEnd(shown);
-  for (let elapsed = 0; elapsed <= gateBudgetMs; elapsed += gateBudgetMs / 10) {
-    await vi.advanceTimersByTimeAsync(gateBudgetMs / 10);
-  }
-  // A probe that did not refuse is still in its 60 s readiness wait, so bound the teardown in
-  // real time, well inside the test's own timeout.
-  const outlasted = new Promise<"outlasted">((resolve) => {
-    realSetTimeout(() => resolve("outlasted"), 5_000).unref();
-  });
-  const end = await Promise.race([ending, outlasted]);
-  if (end === "outlasted") expect.fail("the probe refused once its trust budget ran out");
+  await vi.waitFor(() => expect(startGate).toHaveBeenCalledTimes(1));
+  expect(startGate.mock.calls[0]![0]).toBe(gateBudgetMs);
+  const [gate] = startGate.mock.contexts;
+  if (!(gate instanceof GateDeadline)) throw new Error("Missing workspace trust deadline");
+  const remaining = gate.deadlineAtMs - Date.now();
+  await vi.advanceTimersByTimeAsync(remaining - 1);
+  expect(observe).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(observe).toHaveBeenCalledExactlyOnceWith("workspace_unverified");
+  const end = await ending;
+  expect(end.error).toBeInstanceOf(ElwoodError);
   expect(end).toEqual(
     refused(/^Elwood cannot verify Claude's workspace trust prompt/, "workspace_unverified"),
   );

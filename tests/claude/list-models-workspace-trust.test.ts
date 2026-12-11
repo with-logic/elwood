@@ -10,7 +10,11 @@ import { afterEach, expect, test } from "vitest";
 import { claudeHooksDisclosureVersion } from "../../src/claude/preflight.ts";
 import { ElwoodError } from "../../src/index.ts";
 import type { CommandRunner } from "../../src/runtime/seams.ts";
-import { claudeWorkspaceTrustScreen } from "../helpers/claude-workspace-trust-screen.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
+import {
+  atLaunchPath,
+  claudeWorkspaceTrustScreen,
+} from "../helpers/claude-workspace-trust-screen.ts";
 import { until } from "../helpers/model-pickers.ts";
 import { resetFakes } from "./helpers.ts";
 import {
@@ -18,20 +22,15 @@ import {
   probeEnd,
   probeShown as probeShownScreen,
   refused,
+  reopenedDialogs,
   reporting,
 } from "./probe-trust-helpers.ts";
 
 afterEach(resetFakes);
 
-/** Starts the probe on a fake Claude and shows it the plain or hooks workspace prompt. */
-const probeShown = (
-  version: string | CommandRunner,
-  prompt: "plain" | "hooks",
-  autoupdate = false,
-) =>
-  probeShownScreen(version, (cwd) => claudeWorkspaceTrustScreen(cwd, "no", prompt), {
-    autoupdate,
-  });
+/** Starts the probe on a fake Claude that shows a plain workspace prompt. */
+const plainPrompt = (version: string | CommandRunner, autoupdate = false) =>
+  probeShownScreen(version, claudeWorkspaceTrustScreen, { autoupdate });
 
 /** The probe's first write, then whether it ended in the hooks refusal once the PTY exits. */
 async function answered({ listing, pty }: ProbeShown) {
@@ -54,9 +53,24 @@ test("C-CLAUDE-26 Claude 2.1.329 is the first version the probe trusts to disclo
   expect(claudeHooksDisclosureVersion).toBe("2.1.329");
 });
 
-test("C-CLAUDE-26 the probe refuses a prompt that discloses hooks", async () => {
-  const end = await probeEnd(await probeShown("2.1.329", "hooks"));
-  expect(end).toEqual(refused(/says this folder has hooks/));
+test.each([
+  ["settings.json", "2.1.329", "claude-2.1.332/trust/workspace-hooks-120", true],
+  ["settings.local.json", "2.1.332", "claude-2.1.332/trust/workspace-hooks-local-120", true],
+  ["older Claude's plain prompt", "2.1.310", "claude-2.1.310/folder-trust-no", false],
+] as const)("C-E2E-28 C-CLAUDE-26 the probe refuses %s and a later session lists the same folder", async (_, version, fixture, disclosesHooks) => {
+  const shown = await probeShownScreen(version, (cwd) => atLaunchPath(capturedFrame(fixture), cwd));
+  const end = await probeEnd(shown);
+  expect(end.error).toBeInstanceOf(ElwoodError);
+  expect(end).toEqual(
+    refused(
+      disclosesHooks ? /says this folder has hooks/ : /cannot say whether this folder has hooks/,
+    ),
+  );
+  const { dialogs, writes } = await reopenedDialogs(shown);
+  expect(writes).toEqual([]);
+  expect(dialogs).toMatchObject([
+    { label: "workspace_trust", targetPath: shown.cwd, disclosesHooks },
+  ]);
 });
 
 test.each([
@@ -64,14 +78,14 @@ test.each([
   ["the last that cannot disclose hooks", "2.1.328"],
   ["unparseable", "Claude Code (dev build)"],
 ])("C-CLAUDE-26 the probe refuses a plain prompt from a Claude whose version is %s", async (_, version) => {
-  const end = await probeEnd(await probeShown(version, "plain"));
+  const end = await probeEnd(await plainPrompt(version));
   expect(end).toEqual(
     refused(/shows a workspace trust prompt that cannot say whether this folder has hooks/),
   );
 });
 
 test("C-CLAUDE-26 the probe answers a plain prompt from a Claude that discloses hooks", async () => {
-  expect(await answered(await probeShown("2.1.329", "plain"))).toEqual(answeredOutcome);
+  expect(await answered(await plainPrompt("2.1.329"))).toEqual(answeredOutcome);
 });
 
 test("C-CLAUDE-26 the probe judges a plain prompt by the version Claude updated to", async () => {
@@ -80,7 +94,7 @@ test("C-CLAUDE-26 the probe judges a plain prompt by the version Claude updated 
     if (args.join(" ").includes("claude update")) updated = true;
     return reporting(updated ? "2.1.329" : "2.1.328")(_command, args, {});
   };
-  const shown = await probeShown(updating, "plain", true);
+  const shown = await plainPrompt(updating, true);
   expect(updated).toBe(true);
   expect(await answered(shown)).toEqual(answeredOutcome);
 });

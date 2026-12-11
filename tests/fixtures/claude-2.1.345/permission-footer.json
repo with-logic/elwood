@@ -1,0 +1,37 @@
+{
+  "picker": {
+    "text": " ▝▝   ▝▝   /tmp/elwood-project\n\n▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔\n  Select model\n  Your pick is the default for new sessions. For other models, use --model.\n    ↑ 3 more\n  ❯ 4.  Sonnet 5.5 ✔           Most efficient for simpler tasks\n    ↓ 2 more\n\n  ◐ Medium effort (default) ←/→ to adjust\n\n  Use /fast to turn on fast mode (Opus 5.5).",
+    "title": "✳ Claude Code",
+    "cursorX": 2,
+    "cursorY": 6,
+    "visible": false
+  },
+  "closed12": {
+    "text": " ▐▛███▛█   Claude Code v2.1.345\n▝▜██████▀  Sonnet 5.5 · Claude Ultra\n ▝▝   ▝▝   /tmp/elwood-project\n\n\n❯ /model\n  ⎿  Kept model as Sonnet 5.5\n                                                 Plugins changed. Run /reload-plugins to activate.\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents",
+    "title": "✳ Claude Code",
+    "cursorX": 2,
+    "cursorY": 9,
+    "visible": true
+  },
+  "10": {
+    "text": " ▝▝   ▝▝   /tmp/elwood-project\n\n\n❯ /model\n  ⎿  Kept model as Sonnet 5.5\n                                                 Plugins changed. Run /reload-plugins to activate.\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents",
+    "title": "✳ Claude Code",
+    "cursorX": 2,
+    "cursorY": 7,
+    "visible": true
+  },
+  "9": {
+    "text": " ▝▝   ▝▝   /tmp/elwood-project\n\n\n❯ /model\n  ⎿  Kept model as Sonnet 5.5\n                                                 Plugins changed. Run /reload-plugins to activate.\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "title": "✳ Claude Code",
+    "cursorX": 2,
+    "cursorY": 7,
+    "visible": true
+  },
+  "8": {
+    "text": "\n\n❯ /model\n  ⎿  Kept model as Sonnet 5.5\n                                                 Plugins changed. Run /reload-plugins to activate.\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "title": "✳ Claude Code",
+    "cursorX": 2,
+    "cursorY": 6,
+    "visible": true
+  }
+}

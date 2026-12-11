@@ -1,6 +1,6 @@
 /**
  * Runs one installed CLI binary for proofs that need that exact version, whatever the user's
- * `PATH` resolves to (PRD §12, C-E2E-28, C-E2E-41). The binary stays the user's own install;
+ * `PATH` resolves to (PRD §12, C-E2E-41, C-E2E-57). The binary stays the user's own install;
  * a private directory holds the only link to it, and both Elwood's probes and the session's
  * login shell put that directory first on `PATH`, after the user's profile has run, so they
  * resolve the same binary (C-PTY-08).

@@ -6,6 +6,9 @@
  */
 import { capturedFrame } from "./captured-frames.ts";
 
+/** Home then Down selects the affirmative choice on the native workspace prompt. */
+export const selectYes = "\x1b[H\x1b[B";
+
 export const claudeHooksWarning =
   "⚠ This folder configures hooks that can run commands without asking, declared in .claude/settings.json";
 export const claudeHooksSettingsLoad =
@@ -94,6 +97,13 @@ export const claudePermissionsCaptures = (
 export const claudeMcpServerPrompt = capturedFrame("claude-2.1.332/trust/mcp-server-120");
 /** The same prompt at 100 columns, its body wrapped at another word. */
 export const claudeMcpServerPromptNarrow = capturedFrame("claude-2.1.332/trust/mcp-server-100");
+
+/** Moves the MCP server prompt's caret to "Use this MCP server". */
+export function selectUseThisServer(screen: string): string {
+  return screen
+    .replace("    Use this MCP server\n", "  ❯ Use this MCP server\n")
+    .replace("  ❯ Continue without", "    Continue without");
+}
 
 /** A captured frame replayed at `cwd`, the test's launch path. */
 export function atLaunchPath(screen: string, cwd: string): string {

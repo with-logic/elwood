@@ -5,20 +5,25 @@
  */
 import { expect, test, vi } from "vitest";
 import { tty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
+  atLaunchPath,
   claudeWorkspaceTrustScreen,
   claudeHooksSettingsLoad as load,
+  selectClaudeWorkspaceTrustYes,
   claudeHooksWarning as warning,
 } from "../helpers/claude-workspace-trust-screen.ts";
-import { ready } from "./login-helpers.ts";
 import { composer, selectYes, setupClaudeAnswer } from "./workspace-trust-answer-fixture.ts";
 
 const folded = `Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first. Claude Code'll be able to read, edit, and execute files here. ${warning} ${load} Security guide`;
 
-test("C-CLAUDE-26 Claude lists the hooks prompt as declaring hooks and answers it", async () => {
+test.each([
+  ["settings.json", "workspace-hooks-100"],
+  ["settings.local.json", "workspace-hooks-local-100"],
+])("C-E2E-28 C-CLAUDE-26 Claude lists the hooks in %s before a manual answer reaches ready", async (file, fixture) => {
   const { cwd, session, pty, render, request, settle } = await setupClaudeAnswer();
-  const menu = (selected: "yes" | "no") => tty(claudeWorkspaceTrustScreen(cwd, selected, "hooks"));
-  await render(menu("no"));
+  const menu = atLaunchPath(capturedFrame(`claude-2.1.332/trust/${fixture}`), cwd);
+  await render(tty(menu));
   const opened = await request();
   expect(opened).toEqual({
     id: expect.any(String),
@@ -29,21 +34,23 @@ test("C-CLAUDE-26 Claude lists the hooks prompt as declaring hooks and answers i
     targetPath: cwd,
     targetScope: "folder",
     disclosesHooks: true,
-    text: folded,
+    text: folded.replaceAll("settings.json", file),
     choices: [
       { id: expect.any(String), label: "No, exit" },
       { id: expect.any(String), label: "Yes, I trust this folder" },
     ],
   });
-  await ready(cwd, session);
+  expect(pty.writes).toEqual([]);
+  expect(session.status).toBe("blocked");
   await settle();
   const done = session.answerDialog(opened.id, opened.choices[1]!.id);
   void done.catch(() => undefined);
   await vi.waitFor(() => expect(pty.writes).toEqual([selectYes]));
-  await render(menu("yes"));
+  await render(tty(selectClaudeWorkspaceTrustYes(menu)));
   await vi.waitFor(() => expect(pty.writes).toEqual([selectYes, `${selectYes}\r`]));
   await render(composer);
   await done;
+  expect(session.status).toBe("ready");
   expect(await session.listDialogs()).toEqual([]);
 });
 

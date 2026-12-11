@@ -36,11 +36,20 @@ test("fixture", { skip: existsSync(mark("skip")) }, async (t) => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
+  if (id === "claude/startup-trust/off" && existsSync(mark("hold-workspace-open"))) {
+    // Bound the negative path too: without force-exit, the worker exits only after this fires.
+    const handle = setInterval(() => {
+      writeFileSync(mark("handle-expired"), "");
+      clearInterval(handle);
+    }, 5_000);
+    t.diagnostic("decision smoke: Claude workspace cleanup");
+    throw new Error("private output marker");
+  }
   console.log("private output marker");
   if (existsSync(mark("fail"))) {
     const stage = {
       "claude/one/on": "decision smoke: missing hook/Stop",
-      "claude/two/off": "survey: missing session-log record",
+      "claude/startup-trust/off": "survey: missing session-log record",
       "codex/two": "private output marker",
     }[id];
     if (stage) {

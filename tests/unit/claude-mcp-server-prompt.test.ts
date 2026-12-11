@@ -17,18 +17,12 @@ import { autotrustAnswer, autotrustView, failedClosed } from "../helpers/claude-
 import {
   claudeMcpServerPrompt,
   claudeMcpServerPromptNarrow,
+  selectUseThisServer,
 } from "../helpers/claude-workspace-trust-screen.ts";
 
 const body =
   "MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP\n  documentation.";
 const footer = "Enter to confirm · Esc to reject";
-
-/** Moves the MCP server prompt's caret to "Use this MCP server". */
-function selectUseThisServer(screen: string): string {
-  return screen
-    .replace("    Use this MCP server\n", "  ❯ Use this MCP server\n")
-    .replace("  ❯ Continue without", "    Continue without");
-}
 
 test.each([
   ["at 120 columns", claudeMcpServerPrompt],

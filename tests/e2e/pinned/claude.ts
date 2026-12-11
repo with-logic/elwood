@@ -1,16 +1,16 @@
 /**
  * Runs an older Claude the user already has installed, for proofs that need a version before
- * the one on `PATH` (PRD §12, C-E2E-28). The version stays the user's own native install under
+ * the one on `PATH` (PRD §12, C-E2E-57). The version stays the user's own native install under
  * `~/.local/share/claude/versions`; a private directory holds the only `claude` link to it, and
  * both the version probe and the session's login shell put that directory first on `PATH`,
  * after the user's profile has run, so they resolve the same binary (C-PTY-08). Claude's own
  * updater is off for these launches, so an older Claude never replaces the user's install.
  */
 
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { compareVersions, parseVersion } from "../../../src/core/versions.ts";
+import { parseVersion } from "../../../src/core/versions.ts";
 import { runProbe } from "../../../src/runtime/probe/index.ts";
 import { probeShellCommand, userShell } from "../../../src/runtime/shell.ts";
 import { userConfigDir } from "../claude-home.ts";
@@ -32,16 +32,6 @@ export async function installedClaudeVersion(skip: string | undefined): Promise<
 /** Whether native Claude `version` is installed, so `pinInstalledClaude` can run it. */
 export function claudeInstalled(version: string): boolean {
   return existsSync(join(versionsDir, version));
-}
-
-/** The newest installed native Claude at or above `floor` and below `before`, if there is one. */
-export function installedClaudeBefore(before: string, floor: string): string | undefined {
-  if (!existsSync(versionsDir)) return undefined;
-  return readdirSync(versionsDir)
-    .filter((name) => parseVersion(name) === name)
-    .filter((name) => compareVersions(name, floor) >= 0 && compareVersions(name, before) < 0)
-    .sort(compareVersions)
-    .at(-1);
 }
 
 /**
