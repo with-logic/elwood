@@ -1,6 +1,7 @@
 /** Reentrant successor questions survive earlier hook outcomes and deferred Stop (PRD §5.10). */
 
 import { expect, test, vi } from "vitest";
+import { claudeDialogInputGraceMs } from "../../../src/claude/dialog-input-grace.ts";
 import { fixture } from "./helpers.ts";
 import { ownershipHarness, transcriptResult } from "./hook-transcript-helpers.ts";
 import { nativeHook, singleQuestionToolInput } from "./lifecycle-helpers.ts";
@@ -73,7 +74,7 @@ test("C-QUESTION-03 a deferred Stop blocks the next answer key while the old pan
   try {
     allow(nativeHook("PreToolUse", { prompt_id: "turn", tool_input: singleQuestionToolInput }));
     gate.render(initial);
-    vi.advanceTimersByTime(1_500);
+    vi.advanceTimersByTime(claudeDialogInputGraceMs);
     const [request] = requests.list();
     const ending = gate.captureTurnEnd("turn");
     const { io, writes } = scriptedQuestionIo(initial, []);

@@ -98,3 +98,27 @@ test.each([
   expect(requests.list()).toEqual([original]);
   expect(requests.get(original!.id)).toBe(original);
 });
+
+test.each([
+  ["PreToolUse", "PermissionRequest", undefined, "/same-transcript"],
+  ["PermissionRequest", "PreToolUse", undefined, "/same-transcript"],
+  ["PreToolUse", "PermissionRequest", "identified", "/different-transcript"],
+  ["PermissionRequest", "PreToolUse", "identified", "/different-transcript"],
+] as const)("C-QUESTION-01 retains both %s and %s owners across an ambiguous completion, first tool ID=%s", (first, second, firstId, secondPath) => {
+  const adapter = new ClaudeQuestionAdapter(registry());
+  const gate = new TestClaudeQuestionHookGate(adapter);
+  const shared = { prompt_id: "turn", tool_use_id: undefined };
+  for (const hook of [
+    nativeHook(first, { ...shared, transcript_path: "/same-transcript", tool_use_id: firstId }),
+    nativeHook(second, { ...shared, transcript_path: secondPath }),
+  ]) {
+    gate.observe(hook);
+    gate.resolveHookResult(hook.raw, undefined);
+  }
+  const owners = [...adapter.hooks.candidates.values()];
+  expect(owners).toHaveLength(2);
+  expect(gate.blocksInput()).toBe(true);
+  expect(gate.observe(nativeHook("PostToolUseFailure", shared))).toBe(false);
+  expect([...adapter.hooks.candidates.values()]).toEqual(owners);
+  expect(gate.blocksInput()).toBe(true);
+});

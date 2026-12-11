@@ -1,0 +1,1 @@
+- Withdraw a published Claude question immediately when a hook leaves several possible owners for its picker. Answering the old request returns `question_not_found` without sending terminal input.

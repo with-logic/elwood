@@ -1,5 +1,6 @@
 /** A Claude picker can receive answer keys only after a native paint for its current owner. */
 import { afterEach, expect, test, vi } from "vitest";
+import { claudeDialogInputGraceMs } from "../../src/claude/dialog-input-grace.ts";
 import type { ElwoodQuestionRequest } from "../../src/core/questions/types.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
@@ -18,7 +19,7 @@ async function acceptFirstOption(
   const question = request.questions[0]!;
   const offsetMs = Math.ceil(performance.now());
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-  vi.advanceTimersByTime(offsetMs + 1_500);
+  vi.advanceTimersByTime(offsetMs + claudeDialogInputGraceMs);
   const answer = h.session.answerQuestions(request.id, [
     { questionId: question.id, optionIds: [question.options[0]!.id] },
   ]);
@@ -72,7 +73,7 @@ test("C-QUESTION-03 an already published request cannot send Enter after its riv
 
   const offsetMs = Math.ceil(performance.now());
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
-  vi.advanceTimersByTime(offsetMs + 1_500);
+  vi.advanceTimersByTime(offsetMs + claudeDialogInputGraceMs);
   const attempt = h.session.answerQuestions(request!.id, [
     { questionId: question.id, optionIds: [question.options[0]!.id] },
   ]);
@@ -92,7 +93,12 @@ test("C-QUESTION-03 a settled permission mirror keeps its already published pick
   expect(await acceptFirstOption(h, request!, "original")).toEqual(["\r"]);
 });
 
-test("C-QUESTION-03 settling a permission mirror can restore a survivor from its fresh native paint", async () => {
+async function resolveSurvivingMirror(
+  paint: (
+    h: Awaited<ReturnType<typeof questionSession>>,
+    picker: ReturnType<typeof fixture>,
+  ) => Promise<void>,
+) {
   const entered = Promise.withResolvers<void>();
   const decision = Promise.withResolvers<{ behavior: "allow" }>();
   const h = await questionSession(singleQuestionToolInput, {
@@ -107,22 +113,42 @@ test("C-QUESTION-03 settling a permission mirror can restore a survivor from its
   await h.hook("PreToolUse", { tool_use_id: "survivor" });
   await h.show(picker);
   const [original] = await h.session.listQuestions();
-  expect(original).toBeDefined();
   const mirror = h.hook("PermissionRequest", { tool_use_id: "survivor" });
   try {
     await entered.promise;
     await h.hook("PreToolUse", { tool_use_id: "rival" });
     await h.show(picker);
-    expect(await h.session.listQuestions()).toEqual([]);
     await h.hook("PostToolUseFailure", { tool_use_id: "rival", error: "Cancelled" });
-    await h.show(picker);
-    expect(await h.session.listQuestions()).toEqual([]);
+    await paint(h, picker);
   } finally {
     decision.resolve({ behavior: "allow" });
     await mirror;
   }
+  return { h, picker, original };
+}
+
+test("C-QUESTION-03 settling a permission mirror can restore a survivor from its fresh native paint", async () => {
+  const { h, original } = await resolveSurvivingMirror(async (h, picker) => {
+    expect(await h.session.listQuestions()).toEqual([]);
+    await h.show(picker);
+    expect(await h.session.listQuestions()).toEqual([]);
+  });
+  expect(original).toBeDefined();
   const [restored] = await h.session.listQuestions();
   expect(restored).toBeDefined();
   expect(restored!.id).not.toBe(original!.id);
+  expect(await acceptFirstOption(h, restored!, "survivor")).toEqual(["\r"]);
+});
+
+test("C-QUESTION-03 settling a permission mirror after cursor-only output leaves its survivor unavailable", async () => {
+  const { h, picker } = await resolveSurvivingMirror(async (h) => {
+    h.pty.emitData("\x1b[?25h");
+    await h.session.terminal.settled();
+  });
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect(h.pty.writes).toEqual([]);
+  await h.show(picker);
+  const [restored] = await h.session.listQuestions();
+  expect(restored).toBeDefined();
   expect(await acceptFirstOption(h, restored!, "survivor")).toEqual(["\r"]);
 });

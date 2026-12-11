@@ -7,12 +7,14 @@ import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/quest
 import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
+import { panelRivalsAtAdmission } from "./admission.ts";
 import {
   type Candidate,
   candidatePanel,
   composerClosesCandidate,
   isLiveEmptyComposer,
 } from "./candidate.ts";
+import type { QuestionHookBinding } from "./hook-binding.ts";
 import { questionFrameHoldsInput } from "./screen.ts";
 import { closingFromStop } from "./stop-closure.ts";
 
@@ -45,7 +47,8 @@ export class ClaudeQuestionPanels {
       if (this.frame !== frame) return; // A close observer rendered a newer frame.
       if (candidates.get(candidate.nativeKey) !== candidate) continue;
       if (this.ambiguous(candidate)) {
-        this.retireAmbiguous(candidate, registry, notifications);
+        const request = registry.find(candidate.nativeKey);
+        this.retireAmbiguous(candidate, request, registry, notifications);
         continue;
       }
       if (
@@ -64,12 +67,27 @@ export class ClaudeQuestionPanels {
       }
     }
   }
-  private retireAmbiguous(
-    candidate: Candidate,
+  /** Withdraw published rivals after hook binding, using owners already matched to this paint. */
+  retirePublishedRivals(
+    binding: QuestionHookBinding,
     registry: QuestionRegistry,
     notifications: QuestionNotificationErrors,
   ): void {
-    const request = registry.find(candidate.nativeKey);
+    // Close observers can replace a native call, so capture the original public identities first.
+    const rivals = panelRivalsAtAdmission(binding, this.owners).map((candidate) => ({
+      candidate,
+      request: registry.find(candidate.nativeKey),
+    }));
+    for (const { candidate, request } of rivals)
+      this.retireAmbiguous(candidate, request, registry, notifications);
+  }
+
+  private retireAmbiguous(
+    candidate: Candidate,
+    request: ElwoodQuestionRequest | undefined,
+    registry: QuestionRegistry,
+    notifications: QuestionNotificationErrors,
+  ): void {
     if (!(request && registry.get(request.id))) return;
     if (candidate.expectedAnswers === undefined) this.retiredForAmbiguity.add(request);
     notifications.capture(() => registry.retireUnconfirmed(request.id));

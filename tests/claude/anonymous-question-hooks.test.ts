@@ -36,6 +36,9 @@ test.each([
   await hook(second, { ...secondIds, transcript_path: "/different-transcript-B" });
   await show(picker);
   expect(await session.listQuestions()).toEqual([]);
+  await hook("PostToolUseFailure", { tool_use_id: "native", error: "Identified call ended" });
+  await show(picker);
+  expect(await session.listQuestions()).toHaveLength(1);
 });
 
 test.each([

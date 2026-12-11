@@ -1,5 +1,6 @@
 /** Each physical Claude answer key needs one live owner for the visible panel (C-QUESTION-03). */
 import { afterEach, expect, test, vi } from "vitest";
+import { claudeDialogInputGraceMs } from "../../../src/claude/dialog-input-grace.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import * as questionScreen from "../../../src/claude/questions/screen.ts";
 import { groupedAnswerFrames } from "./grouped-frame-helpers.ts";
@@ -21,7 +22,7 @@ function setup(grouped = false) {
   gate.resolveHookResult(original.raw, undefined);
   const initial = fixture(grouped ? "questions" : "freeform-questions");
   gate.render(initial);
-  vi.advanceTimersByTime(1_500);
+  vi.advanceTimersByTime(claudeDialogInputGraceMs);
   const [request] = requests.list();
   const rival = nativeHook("PreToolUse", {
     tool_use_id: "other",

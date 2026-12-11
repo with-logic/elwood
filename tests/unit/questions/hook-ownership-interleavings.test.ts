@@ -79,19 +79,19 @@ test("two anonymous permission calls with identical input do not acquire each ot
   expect(gate.observe(nativeHook("PostToolUse", { tool_use_id: undefined }))).toBe(false);
 });
 
+const sameTurn = { prompt_id: "one-turn", transcript_path: "/same-transcript" };
+const identified = { ...sameTurn, tool_use_id: "identified" };
+const anonymous = { ...sameTurn, tool_use_id: undefined };
 test.each([
-  ["PreToolUse", "PermissionRequest", true],
-  ["PreToolUse", "PermissionRequest", false],
-  ["PermissionRequest", "PreToolUse", true],
-  ["PermissionRequest", "PreToolUse", false],
-] as const)("an ID-less decision for two matching %s calls withholds both until %s settles, identified first=%s", (opening, complement, identifiedFirst) => {
+  ["PreToolUse", "PermissionRequest", identified, anonymous, { behavior: "deny" }],
+  ["PreToolUse", "PermissionRequest", anonymous, identified, { behavior: "deny" }],
+  ["PermissionRequest", "PreToolUse", identified, anonymous, { permissionDecision: "deny" }],
+  ["PermissionRequest", "PreToolUse", anonymous, identified, { permissionDecision: "deny" }],
+] as const)("an ID-less decision for two matching %s calls withholds both until %s settles, first=%j", (opening, complement, first, second, denial) => {
   const { adapter, gate, requests, allow } = setup();
-  const shared = { prompt_id: "one-turn", transcript_path: "/same-transcript" };
-  const identified = { ...shared, tool_use_id: "identified" };
-  const anonymous = { ...shared, tool_use_id: undefined };
-  allow(nativeHook(opening, identifiedFirst ? identified : anonymous));
-  const endOfFirst = gate.captureTurnEnd(shared.prompt_id);
-  allow(nativeHook(opening, identifiedFirst ? anonymous : identified));
+  allow(nativeHook(opening, first));
+  const endOfFirst = gate.captureTurnEnd(sameTurn.prompt_id);
+  allow(nativeHook(opening, second));
   const possibleOwners = [...adapter.hooks.candidates.values()];
   const ambiguous = nativeHook(complement, anonymous);
   gate.observe(ambiguous);
@@ -100,10 +100,7 @@ test.each([
   gate.render(fixture("questions"));
   expect(requests.list()).toEqual([]);
   endOfFirst.finish();
-  gate.resolveHookResult(
-    ambiguous.raw,
-    complement === "PermissionRequest" ? { behavior: "deny" } : { permissionDecision: "deny" },
-  );
+  gate.resolveHookResult(ambiguous.raw, denial);
   gate.render(fixture("questions"));
   expect(requests.list()).toHaveLength(1);
   expect(requests.keyFor(requests.list()[0]!.id)).toBe(possibleOwners[1]!.nativeKey);
