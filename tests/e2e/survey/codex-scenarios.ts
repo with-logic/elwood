@@ -36,7 +36,10 @@ const codexTurn = (context: CodexScenarioContext, prompt: string, ms?: number) =
   turn(context, turnEnd, prompt, ms);
 
 /** What the Codex home's `config.toml` says about trust for this project, without paths. */
-function trustState(home: string, cwd: string): Record<string, string | number | boolean> {
+export function codexTrustState(
+  home: string,
+  cwd: string,
+): Record<string, string | number | boolean> {
   const path = join(home, "config.toml");
   const text = existsSync(path) ? readFileSync(path, "utf8") : "";
   const projects = [...text.matchAll(/^\[projects\."([^"]+)"\]\s*\ntrust_level\s*=\s*"(\w+)"/gm)];
@@ -49,6 +52,11 @@ function turnContextModel(record: unknown): unknown {
   if (!isRecord(record) || record["type"] !== "turn_context") return undefined;
   const payload = record["payload"];
   return isRecord(payload) ? payload["model"] : undefined;
+}
+
+/** Codex asks for Folder access on an untrusted Git workspace. */
+export function prepareUntrustedCodex(project: { readonly cwd: string }): void {
+  execFileSync("git", ["init", "-q"], { cwd: project.cwd });
 }
 
 export const codexScenarios: readonly CodexScenario[] = [
@@ -152,15 +160,13 @@ export const codexScenarios: readonly CodexScenario[] = [
   {
     name: "startup-trust",
     start: { autotrust: false },
-    prepare: (project) => {
-      execFileSync("git", ["init", "-q"], { cwd: project.cwd });
-    },
+    prepare: prepareUntrustedCodex,
     run: async (context) => {
       const { recording, project, sandbox } = context;
-      recording.step("trust state before", trustState(sandbox.home, project.cwd));
+      recording.step("trust state before", codexTrustState(sandbox.home, project.cwd));
       await answerTrust(context);
       await settle(3_000);
-      recording.step("trust state after", trustState(sandbox.home, project.cwd));
+      recording.step("trust state after", codexTrustState(sandbox.home, project.cwd));
       // Codex's hooks start with the first prompt, so one turn shows what follows a trust answer.
       await codexTurn(context, "Reply with exactly OK and nothing else.");
     },

@@ -27,20 +27,26 @@ test("C-API-28 a trust gate painted after the readiness deadline still precedes 
   sessions.push(session);
   const statuses: string[] = [];
   session.on("status", ({ status }) => statuses.push(status));
+  const backstop = vi.fn();
+  session.on("warning", (warning) => {
+    if (warning.code === "initial_ready_backstop") backstop(warning);
+  });
   const queued = session.sendMessage("hello");
   vi.useFakeTimers();
   ptys[0]!.emitData(codexTty(boot));
   // Under load Codex 0.164 painted its directory-trust gate more than ten seconds
   // after its first frame; the deadline expires on its boot composer.
-  await vi.advanceTimersByTimeAsync(10_500);
+  await vi.advanceTimersByTimeAsync(12_000);
   expect(statuses).toEqual([]);
   expect(ptys[0]!.writes).toEqual([]);
   ptys[0]!.emitData(`\u001b[2J\u001b[H${tty(folderAccess(cwd))}`);
   await vi.advanceTimersByTimeAsync(20);
   expect(ptys[0]!.writes).toEqual(["1\r"]);
+  expect(statuses).toEqual([]);
   ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
   await vi.advanceTimersByTimeAsync(500);
   await queued;
   expect(statuses[0]).toBe("ready");
+  expect(backstop).not.toHaveBeenCalled();
   expect(ptys[0]!.writes).toEqual(["1\r", paste, "\r"]);
 });

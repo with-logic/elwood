@@ -138,6 +138,8 @@ export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
         },
       },
       () => {},
+    () => false,
+    () => Promise.reject(new Error("rejected turn cannot have an idle composer")),
     );
     const checked = verify({ session: h.session, project: { cwd: h.session.cwd } });
     if (matches) await checked;

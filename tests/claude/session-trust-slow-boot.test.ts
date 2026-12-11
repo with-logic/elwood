@@ -9,6 +9,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { type ClaudeSessionApi, type ElwoodSessionStatus, startClaude } from "../../src/index.ts";
+import { isTerminalProtocolReply } from "../e2e/terminal-protocol-reply.ts";
+import { folderTrustScreenVisible } from "../e2e/trust-screens.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 type Chunk = { readonly atMs: number; readonly data: string };
@@ -47,13 +49,17 @@ const dialogChunkIndex = chunkIndexOf("trust");
 const composerChunkIndex = chunkIndexOf("❯\u00a0");
 if (capture[composerChunkIndex]!.atMs - capture[dialogChunkIndex]!.atMs <= 5_000)
   throw new Error("the capture's composer must paint more than five seconds after its dialog");
-let session: ClaudeSessionApi | undefined;
+const sessions: ClaudeSessionApi[] = [];
+async function open(autotrust = false) {
+  const session = await startClaude({ cwd: tempDir(), autotrust });
+  sessions.push(session);
+  return session;
+}
 
 afterEach(async () => {
   vi.useRealTimers();
   // A failed assertion must not leak the session or its bridge into later tests.
-  await session?.teardown();
-  session = undefined;
+  await Promise.all(sessions.splice(0).map((session) => session.teardown()));
   resetFakes();
 });
 
@@ -75,8 +81,7 @@ async function replay(beforeComposer: () => void, slowerBy = 0, from = capture):
 
 test("C-ATTN-03 a real 2.1.310 boot that outlasts the trust budget after the answer never blocks", async () => {
   installFakes();
-  const live = await startClaude({ cwd: tempDir(), autotrust: true });
-  session = live;
+  const live = await open(true);
   const statuses: ElwoodSessionStatus[] = [];
   const attention: string[] = [];
   live.on("status", (event) => statuses.push(event.status));
@@ -97,25 +102,69 @@ test("C-ATTN-03 a real 2.1.310 boot that outlasts the trust budget after the ans
   expect(attention).toEqual([]);
 });
 
-test("C-CLAUDE-10 the same real 2.1.310 launch reports its answer once, when the composer verifies it", async () => {
+test("C-E2E-09 C-CLAUDE-10 concurrent launches select the recorded affirmative and report only on their own composer", async () => {
   installFakes();
-  const live = await startClaude({ cwd: tempDir(), autotrust: true });
-  session = live;
-  const answered: string[] = [];
-  live.on("activity", (event) => {
-    if (event.kind === "startup_prompt") answered.push(`${event.label}: ${event.text}`);
+  const launches = await Promise.all([open(true), open(true)]);
+  const observed = launches.map((live) => {
+    const pty = ptys.find((candidate) => candidate.options.cwd === live.cwd);
+    if (!pty) throw new Error("No fake PTY for this launch folder");
+    const statuses: ElwoodSessionStatus[] = [];
+    const reports: string[] = [];
+    const attention: string[] = [];
+    live.on("status", ({ status }) => statuses.push(status));
+    live.on("activity", (event) => {
+      if (event.kind === "startup_prompt") reports.push(`${event.label}: ${event.text}`);
+      if (event.kind === "attention") attention.push(event.label);
+    });
+    return { pty, statuses, reports, attention, live };
   });
-  // The blank and banner-only frames after the erase are not clearance (C-TRUST-01).
-  await replay(() => expect(answered).toEqual([]));
-  expect(answered).toEqual([
-    "workspace_trust: Detected claude workspace_trust prompt; sent home+down+enter.",
-  ]);
+  vi.useFakeTimers();
+  let elapsed = 0;
+  const confirm = "\u001b[H\u001b[B\r";
+  for (const chunk of capture.slice(0, composerChunkIndex)) {
+    await vi.advanceTimersByTimeAsync(chunk.atMs - elapsed);
+    elapsed = chunk.atMs;
+    for (const { pty } of observed) pty.emitData(chunk.data);
+  }
+  const composerAt = capture[composerChunkIndex]!.atMs;
+  await vi.advanceTimersByTimeAsync(composerAt - elapsed);
+  for (const { pty, live, reports } of observed) {
+    // Claude resets its caret to No between the navigation and the absolute confirmation.
+    expect(pty.writes).toContain(confirm);
+    expect(live.status).not.toBe("ready");
+    expect(reports).toEqual([]);
+  }
+  // Stagger the two recorded composer tails so a report leaking across sessions is visible.
+  for (const [index, { pty, live }] of observed.entries()) {
+    let last = composerAt;
+    for (const chunk of capture.slice(composerChunkIndex)) {
+      await vi.advanceTimersByTimeAsync(chunk.atMs - last);
+      pty.emitData(chunk.data);
+      last = chunk.atMs;
+    }
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(live.status).toBe("ready");
+    if (index === 0) {
+      expect(observed[1]!.live.status).not.toBe("ready");
+      expect(observed[1]!.reports).toEqual([]);
+    }
+  }
+  for (const { pty, live, reports, statuses, attention } of observed) {
+    expect(folderTrustScreenVisible(live.terminal.snapshot().text)).toBe(false);
+    const keys = pty.writes.filter((key) => !isTerminalProtocolReply(key));
+    expect(keys.filter((key) => key !== "\u001b[H\u001b[B" && key !== confirm)).toEqual([]);
+    expect(statuses).not.toContain("blocked");
+    expect(statuses).not.toContain("exited");
+    expect(attention.filter((label) => label !== "workspace_trust")).toEqual([]);
+    expect(reports).toEqual([
+      "workspace_trust: Detected claude workspace_trust prompt; sent home+down+enter.",
+    ]);
+  }
 });
 
 test("C-ATTN-11 the boot alone, slowed until only its banner shows at the readiness deadline, never blocks", async () => {
   installFakes();
-  const live = await startClaude({ cwd: tempDir() });
-  session = live;
+  const live = await open();
   const statuses: ElwoodSessionStatus[] = [];
   const reports: string[] = [];
   live.on("status", (event) => statuses.push(event.status));

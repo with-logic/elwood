@@ -33,7 +33,7 @@ const claudeTurn = (context: ClaudeScenarioContext, prompt: string, ms?: number)
   turn(context, turnEnd, prompt, ms);
 
 /** Trust and sign-in state in the private config dir, without paths or account details. */
-function trustState(cwd: string): Record<string, string | number | boolean> {
+export function claudeTrustState(cwd: string): Record<string, string | number | boolean> {
   const dir = process.env["CLAUDE_CONFIG_DIR"] ?? "";
   const path = join(dir, ".claude.json");
   const config = existsSync(path) ? parseGlobalConfig(readFileSync(path, "utf8"), path) : {};
@@ -174,10 +174,10 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
     // Default permissions: with bypass, Claude asks to accept it after the trust answer too.
     start: { autotrust: false, permissionMode: "default" },
     run: async (c) => {
-      c.recording.step("trust state before", trustState(c.project.cwd));
+      c.recording.step("trust state before", claudeTrustState(c.project.cwd));
       await answerTrust(c);
       await settle(3_000);
-      c.recording.step("trust state after", trustState(c.project.cwd));
+      c.recording.step("trust state after", claudeTrustState(c.project.cwd));
       // Hooks and any prompt the mode adds mid-turn show only once a turn runs.
       await claudeTurn(c, "Reply with exactly OK and nothing else.");
     },

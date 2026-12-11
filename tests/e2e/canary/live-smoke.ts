@@ -17,6 +17,8 @@ export function withLiveSmoke<
     run(context: C): Promise<void>;
   },
   mark: (stage: RunningStage) => void,
+  workspaceTrusted: (context: C) => boolean,
+  checkComposer: (context: C) => Promise<void>,
 ) {
   return async (context: C) => {
     if (scenario.name === "rejected-turn") {
@@ -56,6 +58,13 @@ export function withLiveSmoke<
       return;
     }
     await scenario.run(context);
+    if (scenario.name === "plain-turn") {
+      mark("decision smoke: workspace trust not persisted");
+      assert.ok(workspaceTrusted(context), "autotrust did not persist for the scratch workspace");
+      await checkComposer(context);
+      mark("survey");
+      return;
+    }
     if (scenario.name === "permission" || scenario.name === "approval") {
       mark("decision smoke: cancelled write check");
       const file = join(context.project.cwd, "survey.txt");

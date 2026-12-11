@@ -38,6 +38,8 @@ test.each([
       },
     },
     () => {},
+    () => false,
+    () => Promise.reject(new Error("rejected turn cannot have an idle composer")),
   );
   await expect(run({ session, project: { cwd: session.cwd } })).rejects.toMatchObject({
     reason: failureStages[code],

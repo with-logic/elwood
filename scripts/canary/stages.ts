@@ -49,6 +49,9 @@ export const failureStages = {
   68: "decision smoke: rejected turn missing model_unavailable failure",
   69: "decision smoke: rejected turn unexpectedly fired Stop",
   70: "decision smoke: phantom turn on Codex resume",
+  76: "decision smoke: Claude bypass footer",
+  77: "decision smoke: compact Codex composer",
+  78: "decision smoke: Folder access Back did not open the command center",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

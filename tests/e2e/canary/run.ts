@@ -5,14 +5,20 @@ import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/s
 import { notZsh } from "../exporting-zdotdir.ts";
 import { pinClaudeBinary } from "../pinned/claude.ts";
 import { pinCodexBinary } from "../pinned/codex.ts";
-import { claudeScenarios } from "../survey/claude-scenarios.ts";
+import { claudeScenarios, claudeTrustState } from "../survey/claude-scenarios.ts";
 import { surveyClaude } from "../survey/claude-survey.ts";
-import { codexScenarios } from "../survey/codex-scenarios.ts";
+import {
+  codexScenarios,
+  codexTrustState,
+  prepareUntrustedCodex,
+} from "../survey/codex-scenarios.ts";
 import { surveyCodex } from "../survey/codex-survey.ts";
 import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withConfiguredStartup } from "./codex-startup.ts";
+import { checkFolderBack } from "./folder-back.ts";
+import { checkIdleComposer } from "./idle-composer.ts";
 import { withLiveSmoke } from "./live-smoke.ts";
 import { surveyNativeCodexStartup } from "./native-codex-startup.ts";
 import { verifyDecisions, verifyDefaultTurn } from "./smoke.ts";
@@ -50,7 +56,16 @@ export async function runCanaryCase(
           assert.ok(scenario, "unknown Claude survey scenario");
           return surveyClaude(
             version,
-            { ...scenario, run: withLiveSmoke(item.agent, scenario, mark) },
+            {
+              ...scenario,
+              run: withLiveSmoke(
+                item.agent,
+                scenario,
+                mark,
+                ({ project }) => claudeTrustState(project.cwd)["trustAccepted"] === true,
+                ({ session }) => checkIdleComposer(item.agent, session, mark),
+              ),
+            },
             item.mode,
           );
         }
@@ -59,7 +74,22 @@ export async function runCanaryCase(
           assert.ok(scenario, "unknown Codex survey scenario");
           const run = (setup: typeof scenario) => {
             const survey = setup.name === "startup-trust" ? surveyNativeCodexStartup : surveyCodex;
-            return survey(version, { ...setup, run: withLiveSmoke("codex", setup, mark) }, binary);
+            return survey(
+              version,
+              {
+                ...setup,
+                ...(setup.name === "plain-turn" && { prepare: prepareUntrustedCodex }),
+                run: withLiveSmoke(
+                  "codex",
+                  setup,
+                  mark,
+                  ({ project, sandbox }) =>
+                    codexTrustState(sandbox.home, project.cwd)["trustLevel"] === "trusted",
+                  ({ session }) => checkIdleComposer(item.agent, session, mark),
+                ),
+              },
+              { binary, ...(setup.name === "startup-trust" && { beforeRecording: checkFolderBack }) },
+            );
           };
           return configuredStartup ? withConfiguredStartup(scenario, mark, run) : run(scenario);
         }

@@ -47,11 +47,14 @@ export type CodexScenario = {
 export async function surveyCodex(
   version: string,
   scenario: CodexScenario,
-  canaryBinary?: string,
+  canary?: {
+    readonly binary: string;
+    readonly beforeRecording?: (session: CodexSessionApi) => Promise<void>;
+  },
 ): Promise<readonly SurveyEntry[]> {
   const project = makeProject("codex");
   const target: SurveyTarget = { agent: "codex", version, fileStem: scenario.name };
-  const config = smallModelCodexConfig + (canaryBinary ? codexCanaryPermissions : "");
+  const config = smallModelCodexConfig + (canary ? codexCanaryPermissions : "");
   const sandbox = sandboxedCodexHome(project, config);
   const launches = codexLaunches();
   const sessions: CodexSessionApi[] = [];
@@ -65,7 +68,7 @@ export async function surveyCodex(
     autotrust: true,
     ...scenario.start,
     // The legacy --sandbox option overrides named permissions, including on resume.
-    ...(canaryBinary ? {} : { sandbox: "read-only" as const }),
+    ...(canary ? {} : { sandbox: "read-only" as const }),
     initialSize: surveySize,
   };
   let current: CodexSessionApi | undefined;
@@ -104,12 +107,21 @@ export async function surveyCodex(
       () => current,
       async () => {
         scenario.prepare?.(project, sandbox);
-        if (canaryBinary)
+        if (canary)
           verifyCodexCanaryPermissions({
-            binary: canaryBinary,
+            binary: canary.binary,
             cwd: project.cwd,
             cliHome: sandbox.home,
           });
+        // The canary declines once before recording the ordinary positive trust
+        // scenario in the same workspace. Track the probe for cleanup on failure.
+        if (canary?.beforeRecording) {
+          const probe = await launches.track(startCodex(options));
+          sessions.push(probe);
+          await canary.beforeRecording(probe);
+          await probe.teardown();
+          sessions.pop();
+        }
         recording.step("start");
         const first = track(await launches.track(startCodex(options)));
         await scenario.run({

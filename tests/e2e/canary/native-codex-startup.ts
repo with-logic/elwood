@@ -39,7 +39,7 @@ function hasProbeDiagnostics(text: string): boolean {
 export async function surveyNativeCodexStartup(
   version: string,
   scenario: CodexScenario,
-  binary: string,
+  canary: NonNullable<Parameters<typeof surveyCodex>[2]>,
 ) {
   let challenged = false;
   const mcp = createServer((request, response) => {
@@ -117,7 +117,7 @@ startup_timeout_sec = 2
           }
         },
       },
-      binary,
+      canary,
     );
   } finally {
     setPtyFactoryForTests(pinned);

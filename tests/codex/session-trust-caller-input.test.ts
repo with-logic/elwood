@@ -7,8 +7,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
-import { folderAccessFor } from "./launch-trust-frames.ts";
+import { folderAccess175, folderAccessFor, physicalPath } from "./launch-trust-frames.ts";
 
 const sessions: CodexSessionApi[] = [];
 afterEach(async () => {
@@ -26,9 +27,13 @@ const hooks = screen("../fixtures/codex-0.154.0/hooks.txt");
 const update = screen("../fixtures/codex-0.155.1/update-100x30.txt");
 const composer = `\u001b[2J\u001b[H${codexTty(codexComposer)}`;
 
-async function start() {
+async function start(cols = 100) {
   installFakes({ supportsHookTrustBypass: false });
-  const session = await startCodex({ cwd: tempDir(), autotrust: true });
+  const session = await startCodex({
+    cwd: tempDir(),
+    autotrust: true,
+    initialSize: { cols, rows: 30 },
+  });
   sessions.push(session);
   vi.useFakeTimers();
   return session;
@@ -53,6 +58,27 @@ test("C-TRUST-01 caller keys during a trust answer stop its retries and leave th
   ptys[0]!.emitData(folderAccess(session.cwd));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(ptys[0]!.writes).toEqual(["1\r", "hello"]);
+});
+
+test("C-TRUST-01 a draft typed while Folder access is stale stays unsubmitted in the composer", async () => {
+  const session = await start(70);
+  const pty = ptys[0]!;
+  // The real CLI took the trust answer and switched to its composer. Elwood
+  // still sees the gate for four seconds, including when the caller types.
+  pty.emitData(`\u001b[2J\u001b[H${tty(folderAccess175(70, physicalPath(session.cwd)))}`);
+  await vi.advanceTimersByTimeAsync(20);
+  expect(pty.writes).toEqual(["1\r"]);
+  const draft = "Reply with just: ok";
+  expect(session.terminal.snapshot().text).toContain("Folder access");
+  await session.sendKeys(draft);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(pty.writes).toEqual(["1\r", draft]);
+  const typed = capturedFrame("codex-0.174.0/composer/typed-70").trimEnd();
+  pty.emitData(`\u001b[2J\u001b[H${codexTty(typed)}`);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(session.terminal.snapshot().text).toMatch(/^› Reply with just: ok\s*$/m);
+  // After the first acceptance there was no Enter to submit the caller's text.
+  expect(pty.writes).toEqual(["1\r", draft]);
 });
 
 test("C-TRUST-01 caller keys own only the gate on screen; the next gate is answered", async () => {
