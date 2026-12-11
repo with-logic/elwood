@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import { pasteNudgeDelayMs, pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import type { ElwoodWarningEvent } from "../../src/core/types.ts";
+import { emptyComposer, imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
@@ -30,6 +31,7 @@ test("C-TURN-01 the Claude session keeps a staged ordinary message while a nativ
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
     expect(h.pty.writes).toEqual([paste]);
     successor = false;
+    h.pty.emitData(imageComposer("claude", "after successor", false, ""));
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
     await sending;
     expect(h.pty.writes).toEqual([paste, "\r"]);
@@ -82,6 +84,39 @@ test.each([
     expect(JSON.stringify(failures)).not.toContain(prompt);
     expect(JSON.stringify(failures)).not.toContain("private recovery details");
     expect(h.pty.writes).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+    await h.session.kill();
+  }
+});
+
+test.each([
+  { label: "no native paint after the paste", before: undefined, after: undefined },
+  { label: "only a fresh empty composer", before: undefined, after: emptyComposer("claude") },
+  {
+    label: "a repaint of pre-existing text",
+    before: imageComposer("claude", "after successor", false, ""),
+    after: imageComposer("claude", "after successor", false, ""),
+  },
+])("C-API-56 a held Enter rejects with $label", async ({ before, after }) => {
+  const h = await startPromptActivitySession();
+  const queue: unknown = Reflect.get(h.session, "controlQueue");
+  if (!(queue instanceof ControlQueue)) throw new Error("Missing Claude control queue");
+  let held = true;
+  queue.captureMessageWriteGuard = () => (phase) => phase !== "enter" || !held;
+  try {
+    if (before) {
+      h.pty.emitData(before);
+      await h.session.terminal.settled();
+    }
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const sending = h.session.sendMessage("after successor").catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
+    if (after) h.pty.emitData(after);
+    held = false;
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(h.pty.writes).toEqual(["\x1b[200~after successor\x1b[201~"]);
+    expect(await sending).toMatchObject({ code: "wait_timeout" });
   } finally {
     vi.useRealTimers();
     await h.session.kill();

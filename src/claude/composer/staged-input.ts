@@ -2,12 +2,15 @@
  * Claude staged text and image chips count only inside the live idle composer (PRD §5.3).
  * A staged draft in that composer is also attention clearance (C-ATTN-02, C-ATTN-09).
  */
+import type { StagedEnterEvidence } from "../../core/input/paste-guard.ts";
 import {
   readCandidateComposerFrame,
   readStagedComposer,
   readStagedComposerFrame,
 } from "../../core/input/staged-composer.ts";
+import { readScreenFacts } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
+import { captureNativePaintGeneration, settledPtySnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeScreenFactTable } from "../screen-table.ts";
 import {
@@ -47,9 +50,56 @@ export function claudeStagedComposerClearance(readTerminal: () => ElwoodTerminal
   };
 }
 
+/** A compressed paste can only be identified from its first native paint before a dialog. */
+function captureStagedEnter(terminal: ElwoodTerminal, payload: string): StagedEnterEvidence {
+  const nativePaint = captureNativePaintGeneration(terminal);
+  const beganEmpty =
+    settledPtySnapshot(terminal) !== undefined && claudeEmptyInputFrame(terminal) !== undefined;
+  const priorDraft = readStagedComposer(
+    terminal,
+    matchesEmptyInputWithStagedFooter,
+    claudeScreenFactTable,
+    "❯ ",
+  );
+  const lineBreaks = payload.split("\n").length - 1;
+  let pill: string | undefined;
+  return {
+    dialog() {
+      const frame = settledPtySnapshot(terminal);
+      if (!frame) return undefined;
+      const { facts } = readScreenFacts(claudeScreenFactTable, {
+        text: frame.text,
+        title: terminal.title,
+      });
+      if (!facts.blocking_prompt_visible) return undefined;
+      const option = frame.lines[frame.cursorY];
+      const inOptions = option !== undefined && /^\s+(?:❯\s*)?\d+\.\s+\S/u.test(option);
+      const hasDismissalHint = frame.lines
+        .slice(frame.cursorY + 1, frame.cursorY + 7)
+        .some((row) => /\bEsc to cancel\b/.test(row));
+      return inOptions && hasDismissalHint ? "escape" : "blocking";
+    },
+    readDraft(canIdentifyPill) {
+      const frame = settledPtySnapshot(terminal);
+      if (!frame || nativePaint?.() === undefined) return "unknown";
+      const current = readCandidateComposerFrame(terminal, claudeScreenFactTable);
+      const draft = readStagedComposerFrame(current, matchesEmptyInputWithStagedFooter, "❯ ");
+      if (draft === undefined) return claudeEmptyInputFrame(terminal) ? "changed" : "unknown";
+      if (draft === priorDraft) return "changed";
+      const content = draft.slice(2);
+      const match = /^\[Pasted text #[1-9]\d* \+(\d+) lines?\]$/u.exec(content);
+      if (!match) return content === payload ? "same" : "changed";
+      if (canIdentifyPill && pill === undefined && beganEmpty && match[1] === String(lineBreaks))
+        pill = content;
+      return content === pill ? "same" : "changed";
+    },
+  };
+}
+
 export function createClaudeRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: () => () => claudeInputStaged(terminal),
+    captureStagedEnter: (payload: string) => captureStagedEnter(terminal, payload),
     emptyFrame: () => claudeEmptyInputFrame(terminal),
     workingEmptyFrame: () => claudeWorkingEmptyInputFrame(terminal),
   };

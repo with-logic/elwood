@@ -14,13 +14,14 @@ import { cachedLiveSnapshot, captureRenderProgress } from "../../terminal/cursor
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
 type AutomatedWork = () => Promise<void>;
+type CallerInputListener = (input: string | Uint8Array) => void;
 const automationScopes = new WeakMap<
   ElwoodTerminal["xterm"],
   (work: AutomatedWork) => Promise<void>
 >();
 
 /** Keyed by the session's xterm, which every terminal view of that session shares. */
-const callerInputListeners = new WeakMap<object, Set<() => void>>();
+const callerInputListeners = new WeakMap<object, Set<CallerInputListener>>();
 /** Each session's composer owner, keyed the same way. */
 const composerOwners = new WeakMap<object, ComposerCleanup>();
 
@@ -42,7 +43,7 @@ export function stagedInputText(terminal: { readonly xterm: object }): string | 
  */
 export function onCallerInput(
   terminal: { readonly xterm: object },
-  listener: () => void,
+  listener: CallerInputListener,
 ): () => void {
   const listeners = callerInputListeners.get(terminal.xterm);
   listeners?.add(listener);
@@ -93,14 +94,14 @@ export class SessionInputOwnership {
 
   constructor(inner: ElwoodTerminal) {
     let origin: "automation" | "caller" | undefined;
-    const listeners = new Set<() => void>();
+    const listeners = new Set<CallerInputListener>();
     callerInputListeners.set(inner.xterm, listeners);
     // Runs before the caller's keys are written: picker operations and the startup
     // answers registered through onCallerInput stop, so none of their writes follow them.
-    const revoke = () => {
+    const revoke = (data: string | Uint8Array) => {
       this.current.abort(callerInputIntervention());
       this.current = new AbortController();
-      for (const listener of listeners) listener();
+      for (const listener of listeners) listener(data);
     };
     // onData also carries parser-generated protocol replies; only input invocations
     // represent caller keys. Native startup queries must not revoke draft ownership.
@@ -111,7 +112,7 @@ export class SessionInputOwnership {
       const writing = origin;
       origin = undefined;
       try {
-        if (writing === undefined) revoke();
+        if (writing === undefined) revoke(data);
         // Suppress xterm's scroll to live when automation runs with scrollback selected.
         const buffer = inner.xterm.buffer.active;
         const preserveSelectedViewport =
@@ -135,7 +136,7 @@ export class SessionInputOwnership {
     const send = (input: string | Uint8Array) => automate(() => inner.sendInput(input));
     this.automated = view(inner, send, () => cachedLiveSnapshot(inner));
     this.caller = view(inner, (input) => {
-      revoke();
+      revoke(input);
       return writeAs("caller", () => inner.sendInput(input));
     });
   }

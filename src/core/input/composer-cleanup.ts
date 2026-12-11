@@ -27,6 +27,10 @@ export function stageComposer(terminal: InputTerminal, text = ""): AbortSignal |
 export function submittedComposer(terminal: InputTerminal): void {
   owners.get(terminal)?.submitted();
 }
+/** A lost paste must never clear the newly observed composer. */
+export function abandonComposer(terminal: InputTerminal): void {
+  owners.get(terminal)?.abandon();
+}
 /**
  * Mark awaited input's physical Enter; its draft stays owned until consumption is verified.
  * `consumed` lets later cleanup release that draft without clear keys once it holds.
@@ -78,13 +82,7 @@ export class ComposerCleanup {
     this.onCleared = onCleared;
     this.baseline = rawInputSignal();
     owners.set(terminal, this);
-    closing.addEventListener(
-      "abort",
-      () => {
-        this.draft = undefined;
-      },
-      { once: true },
-    );
+    closing.addEventListener("abort", () => this.abandon(), { once: true });
   }
 
   /** Staged input a dialog can hold until its Enter or abandonment (C-ATTN-09); "" for an image. */
@@ -100,15 +98,18 @@ export class ComposerCleanup {
     return this.stagedGeneration;
   }
   submitted(): void {
-    this.staged = undefined;
     // Only an uninterrupted submission establishes a fresh composer after raw edits.
     if (this.stagedGeneration === this.rawInputSignal()) this.baseline = this.stagedGeneration;
-    this.stagedGeneration = undefined;
-    this.draft = undefined;
+    this.abandon();
   }
   entered(consumed?: ConsumedProof): void {
     this.staged = undefined;
     if (this.draft && consumed) this.draft.consumed = consumed;
+  }
+  abandon(): void {
+    this.staged = undefined;
+    this.stagedGeneration = undefined;
+    this.draft = undefined;
   }
   defer(): void {
     this.staged = undefined;

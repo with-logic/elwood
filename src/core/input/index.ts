@@ -10,11 +10,11 @@ import {
   type InputTerminal,
   submissionError,
   throwIfInputAborted,
-  waitForInput,
   writeWhenSafe,
 } from "./abort.ts";
 import { writeCommand } from "./command.ts";
 import {
+  abandonComposer,
   enteredComposer,
   requestComposerCleanup,
   stageComposer,
@@ -25,6 +25,7 @@ import { bindPasteDispatch } from "./paste-dispatch.ts";
 import type { BeforePasteEnter, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { preparePasteNudges } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
+import { writeStagedEnter } from "./staged-enter.ts";
 
 export type { PasteGuard, RecoveryComposer } from "./paste-guard.ts";
 export { sanitizePasteText } from "./sanitize.ts";
@@ -48,12 +49,7 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
  * follows after a settle delay; bounded re-Enters require staged content.
  * An authenticated UserPromptSubmit hook permanently revokes recovery, including when textless.
  *
- * Blocking dialogs hold the paste and all Enter attempts until they clear (C-API-37).
- * Sanitize the input to keep embedded control bytes from escaping the paste (§5.3).
- * Ordinary sends release composer ownership on Enter while recovery runs in the
- * background. Awaited input retains ownership until a fresh empty frame. Raw input
- * revokes recovery and cleanup over the replacement draft; raw input that lands
- * before awaited input's Enter rejects that input without the Enter.
+ * A held ordinary Enter needs positive native proof of its paste (C-API-56).
  */
 async function writePastedPrompt(
   terminal: InputTerminal,
@@ -70,7 +66,7 @@ async function writePastedPrompt(
   const prepared: PreparedPaste = {};
   const awaitInputConsumption = mode === "awaited_input";
   const trackRawInput = awaitInputConsumption || messageWriteGuard !== undefined;
-  const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
+  const { payload, nudges, nudgeSignal, writeFirstEnter, heldPaste } = await writeWhenSafe(
     terminal,
     guard,
     signal,
@@ -104,30 +100,32 @@ async function writePastedPrompt(
           : recovery?.revoked,
         writeEnter,
       );
-      await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
-      return { payload, nudges, nudgeSignal, writeFirstEnter };
+      const heldPaste = mode === "pasted_input" ? guard?.captureHeldPaste?.(payload) : undefined;
+      try {
+        await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
+      } catch (error) {
+        heldPaste?.dispose();
+        throw error;
+      }
+      return { payload, nudges, nudgeSignal, writeFirstEnter, heldPaste };
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),
   );
   try {
-    await waitForInput(settleDelayMs, signal);
-    // Hold the submitting Enter while a blocking dialog is on screen: firing it
-    // would confirm the dialog's highlighted option instead of submitting the
-    // staged paste (C-API-37 dialog safety). The paste stays staged behind the
-    // dialog until it clears. Raw edits take over awaited input and guarded messages,
-    // cancelling Enter even while the guard holds the staged paste (C-API-56).
-    const entering = trackRawInput ? nudgeSignal : signal;
-    await writeWhenSafe(
+    await writeStagedEnter(
       terminal,
       guard,
-      entering,
+      trackRawInput ? nudgeSignal : signal,
+      signal,
+      heldPaste,
+      messageWriteGuard,
+      settleDelayMs,
       () => {
         nudges?.beforeEnter();
         guard?.beforeEnter?.();
         beforeEnter?.(payload, prepared);
         return writeFirstEnter();
       },
-      messageWriteGuard && (() => messageWriteGuard("enter")),
     );
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);
@@ -141,8 +139,12 @@ async function writePastedPrompt(
     if (awaitInputConsumption) submittedComposer(terminal);
     else nudges?.start();
   } catch (error) {
-    if (trackRawInput || signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);
+    if (heldPaste?.signal.aborted) abandonComposer(terminal);
+    else if (trackRawInput || signal?.aborted)
+      await requestComposerCleanup(terminal, guard?.blocked);
     throw trackRawInput ? submissionError(error) : error;
+  } finally {
+    heldPaste?.dispose();
   }
 }
 

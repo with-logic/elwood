@@ -2,6 +2,7 @@
 import type { PasteGuard, RecoveryComposer } from "../../core/input/index.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { captureHeldPaste } from "./held-paste.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 export class PasteSubmissionTracker {
@@ -23,6 +24,12 @@ export class PasteSubmissionTracker {
   ): PasteGuard {
     return {
       beforeEnter,
+      captureHeldPaste: (payload) => {
+        const evidence = composer().captureStagedEnter?.(payload);
+        return (
+          evidence && captureHeldPaste(terminal, evidence, this.captureRevocationGuard().revoked)
+        );
+      },
       subscribeRender: (listener) => subscribeRender(terminal, listener),
       captureRecovery: () => this.captureRevocationGuard(),
       captureRenderProgress: () => captureRenderProgress(terminal, "pty"),

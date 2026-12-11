@@ -28,8 +28,22 @@ export type PasteConfirmation = {
 };
 
 /** Native adapters prepare one staged-input predicate for each recovery sequence. */
+/** Native evidence for one ordinary paste, captured before the write. */
+export type StagedEnterEvidence = {
+  readonly dialog: () => "escape" | "blocking" | undefined;
+  readonly readDraft: (canIdentifyPill: boolean) => "same" | "changed" | "unknown";
+};
+
+export type HeldPaste = {
+  readonly signal: AbortSignal;
+  hold(): void;
+  verify(): boolean;
+  dispose(): void;
+};
+
 export type RecoveryComposer = {
   readonly prepareStaged: (payload: string) => () => boolean;
+  readonly captureStagedEnter?: (payload: string) => StagedEnterEvidence;
   readonly emptyFrame: EmptyComposerObserver;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it; read by association only. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
@@ -37,6 +51,7 @@ export type RecoveryComposer = {
 
 /** Adapter view of "the paste is still staged in the composer". */
 export type PasteGuard = {
+  readonly captureHeldPaste?: (payload: string) => HeldPaste | undefined;
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */

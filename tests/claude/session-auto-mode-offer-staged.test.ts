@@ -13,11 +13,17 @@ import type { FakePty } from "../helpers/fake-pty.ts";
 
 afterEach(resetAdapters);
 
-const closed = nativeFrameOutput(
-  readNativeInputFrame(
-    new URL("../fixtures/claude-2.1.332/offer-closed-staged.json", import.meta.url),
-  ),
+const staged = readNativeInputFrame(
+  new URL("../fixtures/claude-2.1.332/offer-closed-staged.json", import.meta.url),
 );
+const closed = nativeFrameOutput(staged);
+const idle = nativeFrameOutput({
+  ...staged,
+  cursorX: 2,
+  text: staged.text
+    .replace("[Pasted text #1 +3 lines]", "")
+    .replace("paste again to expand", "⏸ manual mode on"),
+});
 const prompt = "Check: line one.\nLine two.\nLine three.\nReply with exactly OK.";
 const paste = `\u001b[200~${prompt}\u001b[201~`;
 const esc = "\u001b";
@@ -37,6 +43,8 @@ async function withOfferOn(trigger: string, dialog = offerOnScreen) {
   const live = await facade.start();
   const pty: FakePty = helper.ptys[0]!;
   await nativeHooks("claude", live, cwd, pty).ready();
+  pty.emitData(idle);
+  await live.terminal.settled();
   const write = pty.write.bind(pty);
   const firstWriteAtMs = new Map<string, number>();
   let paintedAtMs: number | undefined;
@@ -45,8 +53,14 @@ async function withOfferOn(trigger: string, dialog = offerOnScreen) {
     if (typeof data === "string" && !firstWriteAtMs.has(data))
       firstWriteAtMs.set(data, performance.now());
     if (data !== trigger) return;
-    paintedAtMs = performance.now();
-    pty.emitData(dialog);
+    const show = () => {
+      paintedAtMs = performance.now();
+      pty.emitData(dialog);
+    };
+    if (trigger === paste) {
+      pty.emitData(closed);
+      setTimeout(show, 25);
+    } else show();
   };
   return { facade, live, pty, firstWriteAtMs, painted: () => paintedAtMs };
 }

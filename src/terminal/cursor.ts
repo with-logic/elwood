@@ -21,6 +21,14 @@ export function settledLiveSnapshot(terminal: ElwoodTerminal): TerminalSnapshot 
   return renderIsSettled(terminal) ? cachedLiveSnapshot(terminal) : undefined;
 }
 
+/** A settled viewport with native paint since the last host mutation. */
+export function settledPtySnapshot(terminal: ElwoodTerminal): TerminalSnapshot | undefined {
+  const evidence = renderCursorOf(terminal.xterm)?.nativeEvidence;
+  return evidence?.paintGenerationAfter(-1) === undefined
+    ? undefined
+    : settledLiveSnapshot(terminal);
+}
+
 /** A native dialog needs an unmodified live viewport. */
 export function settledNativeSnapshot(terminal: ElwoodTerminal): TerminalSnapshot | undefined {
   if (!nativeRenderEvidenceIntact(terminal)) return undefined;
