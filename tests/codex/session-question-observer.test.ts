@@ -9,14 +9,14 @@ import {
   startCodex,
 } from "../../src/index.ts";
 import { captured, records } from "../unit/codex-questions/helpers.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 test("Codex diagnoses a throwing question consumer once and continues both queued requests", async () => {
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd, initialSize: { cols: 140, rows: 45 } });
   const privateCause = "PRIVATE_CODEX_QUESTION_OBSERVER_CAUSE";
   const questions: ElwoodQuestionEvent[] = [];

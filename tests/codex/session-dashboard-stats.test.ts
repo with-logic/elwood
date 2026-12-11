@@ -3,7 +3,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { CodexSession, startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -11,7 +11,7 @@ test("C-STATS-01/04 raw listeners cannot change normalized usage or snapshots", 
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "rollout.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const facade = new CodexSession({ cwd });
   const session = await facade.start();
   const order: string[] = [];
@@ -95,7 +95,7 @@ test("C-STATS-04 Codex quota clamps future timestamps, replaces ties, and expire
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "rollout.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd });
   const received = Date.UTC(2026, 10, 20);
   const reset = received + 60_000;

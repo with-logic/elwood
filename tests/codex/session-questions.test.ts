@@ -6,7 +6,7 @@ import { type CodexTranscriptEvent, resumeCodex, startCodex } from "../../src/in
 import { viewTerminalHistory } from "../helpers/live-buffer-fixture.ts";
 import { captured, records } from "../unit/codex-questions/helpers.ts";
 import { snapshot } from "../unit/codex-questions/snapshot-fixtures.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 const clear = (text: string) => {
@@ -27,7 +27,7 @@ test("C-QUESTION-01 C-QUESTION-02 answers queued questions while showing history
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd, initialSize: { cols: 140, rows: 45 } });
   try {
     await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
@@ -126,9 +126,11 @@ test("C-QUESTION-01 previous transcript questions never reopen in a new live run
   const path = join(cwd, "transcript.jsonl");
   writeFileSync(
     path,
-    records("async-records.json")
-      .map((record) => `${JSON.stringify(record)}\n`)
-      .join(""),
+    rolloutHeader() +
+      records("async-records.json")
+        .map((record) => `${JSON.stringify(record)}\n`)
+        .join(""),
+    { mode: 0o600 },
   );
   const session = await startCodex({ cwd });
   try {
@@ -149,7 +151,7 @@ test("C-QUESTION-02 the same durable session ID cannot authorize an old live req
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const first = await startCodex({ cwd });
   try {
     await becomeReady(first.elwoodSessionId, cwd, { transcript_path: path });

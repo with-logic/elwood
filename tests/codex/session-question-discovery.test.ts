@@ -5,14 +5,14 @@ import { afterEach, expect, test } from "vitest";
 import { type ElwoodQuestionEvent, type ElwoodWarningEvent, startCodex } from "../../src/index.ts";
 import { captured, records } from "../unit/codex-questions/helpers.ts";
 import { snapshot } from "../unit/codex-questions/snapshot-fixtures.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 async function setup() {
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   return { cwd, path, session: await startCodex({ cwd, initialSize: { cols: 140, rows: 45 } }) };
 }
 
