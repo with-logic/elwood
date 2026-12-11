@@ -2572,6 +2572,12 @@ a paste remained outside the envelope. Claude escaped look-alike tags, converted
 CRLF and CR to LF and tabs to four spaces, and reused a body's final LF as the
 closing tag separator. A literal backslash can match a native escape.
 
+Claude 2.1.345, with Code Mode off and on, displayed two different native pill
+IDs when the same multiline text was pasted twice with a clear between them.
+The line count stayed the same. Elwood uses the pill ID from the original native
+echo when verifying the draft before a held Enter.
+[Draft reader](../src/claude/composer/paste-draft.ts) · [C-API-56](../prd/14-conformance.md).
+
 When Elwood matches a low-level API submission to its authenticated submit hook,
 the activity displays the exact API text, preserves the native prompt in
 `nativePrompt`, and reports API paste provenance. Without that association,

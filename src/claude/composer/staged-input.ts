@@ -16,7 +16,8 @@ import {
   claudeWorkingEmptyInputFrame,
 } from "./empty-input.ts";
 import { claudeTokenCount } from "./footer.ts";
-import { claudeModalEscapeCleanup } from "./modal-escape.ts";
+import { createClaudeModalEscapeClearanceCapture } from "./modal-escape.ts";
+import { captureClaudePasteDraft } from "./paste-draft.ts";
 
 // Captured Claude 2.1.281 staged-only hints; these do not establish empty input.
 const stagedFooter = new RegExp(
@@ -58,7 +59,17 @@ export function createClaudeRecoveryComposer(terminal: ElwoodTerminal) {
         matchesEmptyInputWithStagedFooter,
         "❯ ",
       ) !== undefined,
-    captureModalEscape: claudeModalEscapeCleanup(terminal),
+    captureModalEscape: createClaudeModalEscapeClearanceCapture(terminal),
+    captureDraft: (payload: string) =>
+      captureClaudePasteDraft(terminal, payload, (frame) => {
+        if (frame.cursorX < 2) return undefined;
+        const cursorRow = frame.cursorY;
+        return readStagedComposerFrame(
+          { frame, cursorRow, cursorLine: frame.lines[cursorRow]! },
+          matchesEmptyInputWithStagedFooter,
+          "❯ ",
+        )?.slice(2);
+      }),
     workingEmptyFrame: () => claudeWorkingEmptyInputFrame(terminal),
   };
 }

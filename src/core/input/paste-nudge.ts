@@ -1,5 +1,7 @@
 /** Shared native observation/retry engine with background or awaited ownership (PRD §5.3). */
+
 import { runContained } from "../contained.ts";
+import { elwoodError } from "../errors.ts";
 import {
   captureWriteBlock,
   type InputTerminal,
@@ -8,8 +10,9 @@ import {
   writeUnsafe,
 } from "./abort.ts";
 import type { EmptyComposerObserver } from "./clear-ack.ts";
+import { enteredComposer, submittedComposer } from "./composer-owner.ts";
 import { pasteNudgeAttempts, pasteObservationLimit } from "./constants.ts";
-import type { PasteGuard } from "./index.ts";
+import type { PasteDraftLease, PasteGuard } from "./paste-guard.ts";
 import { RenderWakeup } from "./render-wakeup.ts";
 
 type Observation =
@@ -51,8 +54,8 @@ export function preparePasteNudges(
   signal: AbortSignal | undefined,
   delayMs: number,
   priorEmptyFrame: ReturnType<EmptyComposerObserver>,
-  revoked?: () => boolean,
-  writeEnter = () => terminal.sendInput("\r"),
+  revoked: (() => boolean) | undefined,
+  writeEnter: () => void | Promise<void>,
 ) {
   if (!guard) return undefined;
   const staged =
@@ -97,14 +100,17 @@ export function preparePasteNudges(
     if (!(fresh && staged())) return guard.emptyFrame ? "pending" : "legacy_done";
     return sameResize() ? retry(awaitInputConsumption, writeBlocked) : "pending";
   };
-  const schedule = () => {
+  const schedule = (onSettled?: () => void) => {
     const timer = setTimeout(() => {
       // This is background recovery after the caller's Enter has already settled.
-      void nudge().catch(() => runContained(() => guard.onRecoveryFailure?.()));
+      void nudge(onSettled).catch(() => {
+        onSettled?.();
+        runContained(() => guard.onRecoveryFailure?.());
+      });
     }, delayMs);
     timer.unref?.();
   };
-  const nudge = async () => {
+  const nudge = async (onSettled?: () => void) => {
     const result = await observe(false);
     observations += 1;
     if (
@@ -112,7 +118,8 @@ export function preparePasteNudges(
       attempts < pasteNudgeAttempts &&
       observations < pasteObservationLimit
     )
-      schedule();
+      schedule(onSettled);
+    else onSettled?.();
   };
   const awaitEmptyInput = async (): Promise<boolean> => {
     const wakeup = new RenderWakeup(guard.subscribeRender);
@@ -139,4 +146,28 @@ async function tryRecoveryEnter(writeEnter: () => void | Promise<void>): Promise
   } catch {
     // Recovery is best-effort after the initial Enter has dispatched.
   }
+}
+
+/** The ergonomic lane retains the composer until the CLI has consumed the draft. */
+export async function settlePastedPrompt(
+  terminal: InputTerminal,
+  awaitInputConsumption: boolean,
+  nudges: ReturnType<typeof preparePasteNudges>,
+  signal: AbortSignal | undefined,
+  lease: PasteDraftLease | undefined,
+  onSubmitted?: () => void,
+): Promise<void> {
+  if (!awaitInputConsumption) {
+    submittedComposer(terminal);
+    onSubmitted?.();
+    nudges?.start(lease?.dispose);
+    return;
+  }
+  enteredComposer(terminal, nudges?.enteredInputConsumed);
+  onSubmitted?.();
+  if (!(await nudges?.awaitEmptyInput()))
+    throw elwoodError("wait_timeout", "Turn input remained staged after submission attempts.");
+  throwIfInputAborted(signal);
+  submittedComposer(terminal);
+  lease?.dispose();
 }

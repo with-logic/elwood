@@ -10,6 +10,7 @@ import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-inpu
 import { offerOnScreen, permissionScreen } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
+import { idle as nativeIdle } from "./session-held-paste-fixture.ts";
 
 afterEach(resetAdapters);
 
@@ -36,7 +37,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * written. `painted()` is when the dialog painted, and `firstWriteAtMs` when each payload first
  * went out.
  */
-async function withOfferOn(trigger: string, dialog = offerOnScreen) {
+async function withOfferOn(trigger: string, dialog = offerOnScreen, witnessDraft = false) {
   const { helper, cwd, facade } = createFacadeFixture("claude", {
     initialSize: { cols: 140, rows: 40 },
   });
@@ -45,6 +46,10 @@ async function withOfferOn(trigger: string, dialog = offerOnScreen) {
   pty.emitData(empty);
   await live.terminal.settled();
   await nativeHooks("claude", live, cwd, pty).ready();
+  if (witnessDraft) {
+    pty.emitData(nativeIdle);
+    await live.terminal.settled();
+  }
   const write = pty.write.bind(pty);
   const firstWriteAtMs = new Map<string, number>();
   let paintedAtMs: number | undefined;
@@ -54,13 +59,20 @@ async function withOfferOn(trigger: string, dialog = offerOnScreen) {
       firstWriteAtMs.set(data, performance.now());
     if (data !== trigger) return;
     paintedAtMs = performance.now();
-    pty.emitData(dialog);
+    if (witnessDraft) {
+      pty.emitData(closed);
+      void live.terminal.settled().then(() => pty.emitData(dialog));
+    } else pty.emitData(dialog);
   };
   return { facade, live, pty, firstWriteAtMs, painted: () => paintedAtMs };
 }
 
 test("C-ATTN-09 C-CLAUDE-27 an Enter held behind the offer submits the paste it closed over", async () => {
-  const { facade, live, pty, firstWriteAtMs, painted } = await withOfferOn(paste);
+  const { facade, live, pty, firstWriteAtMs, painted } = await withOfferOn(
+    paste,
+    offerOnScreen,
+    true,
+  );
   try {
     await expect.poll(() => live.status).toBe("ready");
     const declined: unknown[] = [];
@@ -96,7 +108,7 @@ test("C-ATTN-09 C-CLAUDE-27 an Enter held behind the offer submits the paste it 
 });
 
 test("C-ATTN-09 an Enter held behind another Claude dialog submits the paste it closed over", async () => {
-  const { facade, live, pty } = await withOfferOn(paste, permissionScreen);
+  const { facade, live, pty } = await withOfferOn(paste, permissionScreen, true);
   try {
     await expect.poll(() => live.status).toBe("ready");
     const sending = live.sendMessage(prompt);
@@ -135,7 +147,10 @@ test.each([
     if (frame !== undefined) pty.emitData(frame);
     expect(await sending).toMatchObject({
       code: "wait_timeout",
-      message: "Raw input replaced the staged turn input.",
+      message:
+        key === esc
+          ? "Could not verify the original staged paste before Enter."
+          : "Raw input replaced the staged turn input.",
     });
     await wait(heldMs);
     await live.terminal.settled();

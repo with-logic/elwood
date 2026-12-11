@@ -42,7 +42,7 @@ test("C-CLAUDE-31 a raw edit delivered during recovery checking cancels Enter", 
 test("C-API-56 a dialog delivered during recovery checking withholds Enter", async () => {
   vi.useFakeTimers();
   const terminal = { sendInput: vi.fn() };
-  const forwardFirstEnter = vi.fn<NonNullable<PasteGuard["forwardFirstEnter"]>>((forward) =>
+  const forwardPasteEnter = vi.fn<NonNullable<PasteGuard["forwardPasteEnter"]>>((forward) =>
     forward(),
   );
   let dialogOpen = false;
@@ -54,7 +54,7 @@ test("C-API-56 a dialog delivered during recovery checking withholds Enter", asy
     terminal,
     "held",
     "pasted_input",
-    { prepareStaged: () => () => true, blocked: () => dialogOpen, forwardFirstEnter },
+    { prepareStaged: () => () => true, blocked: () => dialogOpen, forwardPasteEnter },
     undefined,
     undefined,
     undefined,
@@ -73,7 +73,10 @@ test("C-API-56 a dialog delivered during recovery checking withholds Enter", asy
   dialogOpen = false;
   await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs);
   expect(terminal.sendInput.mock.calls).toEqual([[paste], ["\r"], ["\r"]]);
-  expect(forwardFirstEnter).toHaveBeenCalledOnce();
+  expect(forwardPasteEnter.mock.calls.map(([, enter]) => enter.phase)).toEqual([
+    "first",
+    "recovery",
+  ]);
 });
 
 test("C-CLAUDE-31 a failing background recovery predicate cannot reject an unowned promise", async () => {

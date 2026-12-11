@@ -23,7 +23,16 @@ test("C-API-31 completed output immediately releases awaited input and removes i
   };
   await terminal.writeOutput("before");
   const prior = guard.emptyFrame();
-  const nudges = preparePasteNudges(terminal, guard, "", cancel.signal, 60_000, prior);
+  const nudges = preparePasteNudges(
+    terminal,
+    guard,
+    "",
+    cancel.signal,
+    60_000,
+    prior,
+    undefined,
+    () => terminal.sendInput("\r"),
+  );
   nudges?.beforeEnter();
   const accepted = nudges?.awaitEmptyInput();
   try {

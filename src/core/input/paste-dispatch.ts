@@ -1,22 +1,33 @@
 /** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
 import type { InputTerminal } from "./abort.ts";
-import type { PasteDispatch, PasteGuard } from "./paste-guard.ts";
+import type { PasteDispatch, PasteDraftLease, PasteEnterPhase, PasteGuard } from "./paste-guard.ts";
 
 export function bindPasteDispatch(
   terminal: InputTerminal,
   observe: PasteDispatch | undefined,
-  forwardFirstEnter: PasteGuard["forwardFirstEnter"],
+  forwardPasteEnter: PasteGuard["forwardPasteEnter"],
   guidance: boolean,
+  verify?: PasteDraftLease["verify"],
 ) {
-  const sendEnter = () => terminal.sendInput("\r");
   const write = (data: string, dispatch = () => terminal.sendInput(data)) =>
     observe ? observe(data, dispatch) : dispatch();
+  const enter = (phase: PasteEnterPhase, prepare?: () => void) => {
+    // Codex's observer can read the prepared prompt digest before it forwards Enter.
+    // A Claude draft refusal must precede marking the native attempt.
+    if (!verify) prepare?.();
+    const dispatch = () => {
+      if (verify) prepare?.();
+      return terminal.sendInput("\r");
+    };
+    return write("\r", () =>
+      forwardPasteEnter
+        ? forwardPasteEnter(dispatch, { phase, guidance, ...(verify && { verify }) })
+        : dispatch(),
+    );
+  };
   return {
     write,
-    /** A retry of the same paste consumes no first-Enter authority. */
-    writeRecoveryEnter: () => write("\r", sendEnter),
-    /** Dispatch the submitting Enter through the session’s identity boundary. */
-    writeFirstEnter: () =>
-      write("\r", forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance) : sendEnter),
+    writeRecoveryEnter: () => enter("recovery"),
+    writeFirstEnter: (prepare: () => void) => enter("first", prepare),
   };
 }

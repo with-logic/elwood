@@ -14,7 +14,11 @@ import {
   type EmptyComposerObserver,
   prepareComposerClear,
 } from "./clear-ack.ts";
-import { type ConsumedProof, composerOwners } from "./composer-owner.ts";
+import {
+  type ConsumedProof,
+  composerOwners,
+  type ComposerDraft as Draft,
+} from "./composer-owner.ts";
 import { unsafeWriteRetryMs } from "./constants.ts";
 
 export {
@@ -23,13 +27,6 @@ export {
   stageComposer,
   submittedComposer,
 } from "./composer-owner.ts";
-
-type Draft = {
-  rawInputSignal: AbortSignal;
-  pending: boolean;
-  consumed?: ConsumedProof;
-  emptyAfterEscape?: ConsumedProof;
-};
 
 export class ComposerCleanup {
   private draft: Draft | undefined;
@@ -83,28 +80,28 @@ export class ComposerCleanup {
   }
 
   /** A cancelled paste can still be in the native composer after a dialog closes. */
-  get hasStagedInput(): boolean {
+  get hasOwnedStagedInput(): boolean {
     const draft = this.draft;
     return (
       this.staged !== undefined ||
-      (draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted)
+      (draft?.emptyAfterHold !== undefined && !draft.rawInputSignal.aborted)
     );
   }
 
+  retainUnverifiedDraft(cleared: () => boolean): void {
+    if (this.draft) this.draft.emptyAfterHold ??= cleared;
+  }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
     const draft = this.draft;
-    if (
-      this.staged === undefined ||
-      !draft ||
-      draft.rawInputSignal.aborted ||
-      draft.emptyAfterEscape
-    )
-      return;
-    const emptyAfterEscape = this.captureModalEscape?.(input);
-    if (!emptyAfterEscape) return;
+    if (!draft) return;
+    const canRetainModalEscapeCleanup =
+      this.staged !== undefined && !draft.rawInputSignal.aborted && !draft.emptyAfterHold;
+    if (!canRetainModalEscapeCleanup) return;
+    const emptyAfterHold = this.captureModalEscape?.(input);
+    if (!emptyAfterHold) return;
     // Only the cleanup reservation survives. The staged Enter still sees raw revocation.
     draft.rawInputSignal = next;
-    draft.emptyAfterEscape = emptyAfterEscape;
+    draft.emptyAfterHold = emptyAfterHold;
   }
 
   stage(text: string): AbortSignal {
@@ -184,8 +181,8 @@ export class ComposerCleanup {
   private async releaseOrClear(preparationSignal = this.closing): Promise<void> {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;
-    if (draft.emptyAfterEscape) {
-      if (!draft.emptyAfterEscape())
+    if (draft.emptyAfterHold) {
+      if (!draft.emptyAfterHold())
         throw elwoodError("wait_timeout", "Cancelled draft still needs an empty composer.");
       this.baseline = draft.rawInputSignal;
     } else if (!draft.consumed?.()) {

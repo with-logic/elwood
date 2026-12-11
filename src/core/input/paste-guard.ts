@@ -14,6 +14,30 @@ export type PreparedPaste = {
 };
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 
+export type PasteEnterPhase = "first" | "recovery";
+export type PasteEnter = {
+  readonly phase: PasteEnterPhase;
+  readonly guidance: boolean;
+  readonly verify?: (phase: PasteEnterPhase) => void;
+};
+
+export type NativeDraftReader = {
+  readonly observe: (bindPill: boolean) => {
+    readonly blocked: boolean;
+    readonly draft: "same" | "changed" | "empty" | "unknown";
+  };
+  readonly captureDismissal: (input: string | Uint8Array) => (() => boolean) | undefined;
+};
+
+export type PasteDraftLease = {
+  readonly signal: AbortSignal;
+  readonly verify: (phase: PasteEnterPhase) => void;
+  readonly hold: () => void;
+  readonly dispose: () => void;
+  readonly supersede: () => void;
+  readonly cleared: () => boolean;
+};
+
 export type RecoveryCheck = { readonly revoked: () => boolean };
 
 /** Adapter confirmation for a submitted paste and its recovery Enter. */
@@ -34,6 +58,7 @@ export type RecoveryComposer = {
   /** Current native geometry of a staged composer, including during work. */
   readonly stagedFrame: () => boolean;
   readonly captureModalEscape?: CaptureModalEscape;
+  readonly captureDraft?: (payload: string) => NativeDraftReader;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
 };
@@ -44,11 +69,12 @@ export type PasteGuard = {
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */
   readonly beforeEnter?: () => void;
-  /** Observe the submitting Enter only when the adapter forwards it to the terminal. */
-  readonly forwardFirstEnter?: (
+  /** Route each paste Enter through one session ledger, including recovery and guidance. */
+  readonly forwardPasteEnter?: (
     forward: () => void | Promise<void>,
-    guidance: boolean,
+    enter: PasteEnter,
   ) => void | Promise<void>;
+  readonly captureDraft?: (payload: string) => PasteDraftLease | undefined;
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
   /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */

@@ -64,6 +64,8 @@ test("C-PTY-09 a resize invalidates the proof for a recovery Enter", async () =>
     undefined,
     delayMs,
     undefined,
+    undefined,
+    () => terminal.sendInput("\r"),
   );
   recovery?.start();
   await vi.advanceTimersByTimeAsync(delayMs);

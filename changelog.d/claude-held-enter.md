@@ -1,0 +1,1 @@
+- Verify that Claude still shows the original draft before submitting a held paste. Raw composer edits revoke a pending Enter, and verified modal Escape preserves it only after the original draft repaints.

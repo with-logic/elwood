@@ -3,7 +3,11 @@ import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
-import type { BeforePasteEnter, PasteConfirmation } from "../../core/input/paste-guard.ts";
+import type {
+  BeforePasteEnter,
+  PasteConfirmation,
+  PasteDraftLease,
+} from "../../core/input/paste-guard.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { registerNativeIdle } from "../../core/simple/native-idle.ts";
@@ -17,6 +21,7 @@ import { bindLiveInputTarget } from "./live-input-target.ts";
 import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
+import { capturePasteDraftLease } from "./paste-draft-lease.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
@@ -117,14 +122,25 @@ export function bindSessionControl(
       options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
   };
   let startedDuringTurn = false;
+  let latestDraft: PasteDraftLease | undefined;
   const pasteGuard = watchSessionPastes(
     {
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure,
-      forwardFirstEnter: (forward, guidance) =>
-        guidance && startedDuringTurn && session.status === "running"
-          ? forward()
-          : session.submissionLedger.forwardEnter(forward),
+      captureDraft: (payload) => {
+        const draft = options.composer().captureDraft?.(payload);
+        if (!draft) return undefined;
+        latestDraft?.supersede();
+        latestDraft = capturePasteDraftLease(input.caller, draft, options.blocked, closing);
+        return latestDraft;
+      },
+      forwardPasteEnter: (forward, enter) =>
+        session.submissionLedger.forwardEnter(forward, {
+          newIdentity:
+            enter.phase === "first" &&
+            !(enter.guidance && startedDuringTurn && session.status === "running"),
+          verify: () => enter.verify?.(enter.phase),
+        }),
     },
     () => session.inputConfirmation,
   );

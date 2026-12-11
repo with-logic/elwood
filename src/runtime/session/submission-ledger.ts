@@ -4,6 +4,7 @@
  * within a running turn keep the original identity. */
 export type SubmissionIdentity = Readonly<{ generation: number }>;
 type EnterWrite = () => void | Promise<void>;
+type EnterAuthority = { readonly newIdentity: boolean; readonly verify?: () => void };
 
 export class SubmissionLedger {
   private nextGeneration = 0;
@@ -23,7 +24,15 @@ export class SubmissionLedger {
   }
 
   /** The physical queue serializes writes. A failed Enter retires only its reservation. */
-  readonly forwardEnter = async (dispatch: EnterWrite): Promise<void> => {
+  readonly forwardEnter = async (
+    dispatch: EnterWrite,
+    authority?: EnterAuthority,
+  ): Promise<void> => {
+    authority?.verify?.();
+    if (authority && !authority.newIdentity) {
+      await dispatch();
+      return;
+    }
     const identity = Object.freeze({ generation: ++this.nextGeneration });
     this.forwarding = identity;
     try {

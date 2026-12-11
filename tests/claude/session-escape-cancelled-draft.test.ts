@@ -1,6 +1,6 @@
 /** A native dialog can consume Escape while caller activity cancels a staged idle loop (C-API-56). */
 import { afterEach, expect, test, vi } from "vitest";
-import { claudeModalEscapeCleanup } from "../../src/claude/composer/modal-escape.ts";
+import { createClaudeModalEscapeClearanceCapture } from "../../src/claude/composer/modal-escape.ts";
 import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
@@ -45,7 +45,7 @@ async function startCoveredLoop(dialog = permissionScreen) {
   await vi.advanceTimersByTimeAsync(due - Date.now() + 25);
   pty.emitData(dialog);
   await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
-  return { facade, live, pty };
+  return { facade, live, pty, loop };
 }
 
 test.each([
@@ -55,7 +55,7 @@ test.each([
   keys,
   dialog,
 }) => {
-  const { facade, live, pty } = await startCoveredLoop(dialog);
+  const { facade, live, pty, loop } = await startCoveredLoop(dialog);
   try {
     expect(live.status).toBe("blocked");
     expect(pty.writes).toEqual([paste(loopText)]);
@@ -70,6 +70,18 @@ test.each([
     expect(result).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ code: "wait_timeout" }),
     );
+
+    await live.cancelLoop(loop.id);
+    const hostPaint = live.terminal.writeOutput(idle);
+    await vi.advanceTimersByTimeAsync(25);
+    await hostPaint;
+    const hostOnlyResult = vi.fn();
+    void live.sendPrompt("successor").then(hostOnlyResult, hostOnlyResult);
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 200);
+    expect(hostOnlyResult).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: "wait_timeout" }),
+    );
+    expect(pty.writes).toEqual([paste(loopText), esc]);
 
     pty.emitData(idle);
     await vi.advanceTimersByTimeAsync(100);
@@ -106,7 +118,7 @@ test("C-API-56 a second raw key revokes the reservation before a later send", as
 test("C-API-56 a pending native repaint cannot authorize Escape as a dismissal", async () => {
   const { facade, live, pty } = await startCoveredLoop();
   try {
-    const capture = claudeModalEscapeCleanup(live.terminal);
+    const capture = createClaudeModalEscapeClearanceCapture(live.terminal);
     expect(capture("x")).toBeUndefined();
     expect(capture(esc)).toBeTypeOf("function");
     pty.emitData(nativeFrameOutput(staged));

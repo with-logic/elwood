@@ -3,7 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import { pasteNudgeDelayMs, pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import type { ElwoodWarningEvent } from "../../src/core/types.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { resetFakes } from "./helpers.ts";
+import { staged } from "./session-held-paste-fixture.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
 afterEach(() => {
@@ -29,6 +31,13 @@ test("C-TURN-01 the Claude session keeps a staged ordinary message while a nativ
     void sending.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
     expect(h.pty.writes).toEqual([paste]);
+    h.pty.emitData(
+      nativeFrameOutput({
+        ...staged,
+        cursorX: 17,
+        text: staged.text.replace("[Pasted text #1 +3 lines]", "after successor"),
+      }),
+    );
     successor = false;
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
     await sending;

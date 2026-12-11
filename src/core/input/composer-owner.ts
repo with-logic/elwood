@@ -2,6 +2,14 @@
 import { clearStagedComposer, type InputTerminal, resizeWriteGuard, writeUnsafe } from "./abort.ts";
 import type { ComposerCleanup } from "./composer-cleanup.ts";
 
+export type ComposerDraft = {
+  rawInputSignal: AbortSignal;
+  pending: boolean;
+  consumed?: ConsumedProof;
+  /** Native clearance of a draft whose ownership cannot authorize a clear. */
+  emptyAfterHold?: () => boolean;
+};
+
 export const composerOwners = new WeakMap<InputTerminal, ComposerCleanup>();
 /** The awaited writer's acceptance check, read when cleanup runs: fresh empty input after Enter. */
 export type ConsumedProof = () => boolean;
@@ -20,6 +28,10 @@ export function submittedComposer(terminal: InputTerminal): void {
  */
 export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProof): void {
   composerOwners.get(terminal)?.entered(consumed);
+}
+
+export function retainUnverifiedDraft(terminal: InputTerminal, cleared: () => boolean): void {
+  composerOwners.get(terminal)?.retainUnverifiedDraft(cleared);
 }
 
 /** Session cleanup waits for finalizers. Direct callers can only attempt a best-effort clear. */
