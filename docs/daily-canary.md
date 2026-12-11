@@ -37,11 +37,13 @@ must also deliver `PreCompact`.
 
 The Claude resume case starts in Auto Mode with the setup offer due. It checks that Escape
 snoozes the offer in Claude's private configuration, that Enter submits the draft that was
-visible under the offer, and that the snooze survives the resumed turn.
+visible under the offer, and that the snooze survives the resumed turn. The draft includes
+a unique value that the assistant must recall after resume.
 
 The Claude startup-trust case checks that the session name appears in the composer after trust clears.
-The resume cases ask each adapter to remember a unique value. After the session restarts, the
-assistant must return that value without seeing it in the second prompt. The Codex tool-call case
+The Codex resume case also asks for a value supplied before the restart. Both resume cases
+compare Elwood’s version warning with the pinned CLI version. The initial launch uses that
+version as its threshold and stays quiet. Resume uses a lower threshold and must emit one warning. The Codex tool-call case
 reads a unique value from a file in its private workspace and checks the tool events and reply.
 
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
