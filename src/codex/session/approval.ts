@@ -13,7 +13,7 @@ import { isTurnEndPayload } from "../transcript/turn-end.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 
 const maxInvocationFieldCodeUnits = 256;
-
+// Tool names disambiguate reused IDs across tools. Bound both native strings before retaining them.
 function invocationKey(toolName: string, toolUseId: unknown): string | undefined {
   if (typeof toolUseId !== "string" || !toolUseId) return;
   if (
@@ -61,7 +61,6 @@ type ApprovalAttention = Pick<
   PermissionAttention,
   "begin" | "complete" | "end" | "holdsInput" | "tracksTurnEnd" | "acceptsEndingAt"
 >;
-
 type HookFinalizer = (result: CodexHookResult) => boolean | undefined;
 
 export class CodexApprovals {
@@ -129,8 +128,11 @@ export class CodexApprovals {
     if (!isRecord(row) || row["type"] !== "event_msg" || typeof row["timestamp"] !== "string")
       return;
     const at = Date.parse(row["timestamp"]);
+    if (!Number.isFinite(at)) return;
     const payload = payloadOf(row);
-    if (!(Number.isFinite(at) && payload) || rootTurnId(payload) !== turn.turnId) return;
+    if (!payload) return;
+    const ownsRootTurn = rootTurnId(payload) === turn.turnId;
+    if (!ownsRootTurn) return;
     const threadId = payload["thread_id"];
     if (threadId !== undefined && threadId !== turn.nativeSessionId) return;
     if (isTurnEndPayload(payload)) {

@@ -1,6 +1,7 @@
 /** Codex rollout permission receipts must belong to the current root turn (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
 import { CodexApprovals } from "../../src/codex/session/approval.ts";
+import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 
 const path = "/owned/rollout.jsonl";
 const base = { cwd: "/project", session_id: "native", turn_id: "turn", transcript_path: path };
@@ -17,15 +18,17 @@ const ending = { type: "turn_aborted", turn_id: "turn" };
 const timestamp = "2026-12-11T12:00:03.000Z";
 const row = (payload: unknown) => ({ type: "event_msg", timestamp, payload });
 
-function harness() {
+function harness(tracksTurnEnd = true) {
   const attention = {
-    begin: vi.fn(() => vi.fn()),
-    complete: vi.fn(),
-    end: vi.fn(),
+    begin: vi.fn<PermissionAttention["begin"]>(() =>
+      vi.fn<ReturnType<PermissionAttention["begin"]>>(),
+    ),
+    complete: vi.fn<PermissionAttention["complete"]>(),
+    end: vi.fn<PermissionAttention["end"]>(),
     holdsInput: true,
-    tracksTurnEnd: true,
-    acceptsEndingAt: vi.fn(() => true),
-  };
+    tracksTurnEnd,
+    acceptsEndingAt: vi.fn<PermissionAttention["acceptsEndingAt"]>(() => true),
+  } satisfies ConstructorParameters<typeof CodexApprovals>[0];
   let nativeSessionId = "native";
   const approvals = new CodexApprovals(attention, () => nativeSessionId);
   return {

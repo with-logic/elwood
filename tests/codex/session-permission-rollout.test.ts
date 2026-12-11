@@ -44,9 +44,33 @@ test("C-ATTN-02 only a current matching command record clears its own request", 
     r.append(approvalCompletion);
     await scan();
     expect(h.session.status).toBe("running");
+    const before = h.pty.writes.length;
+    const queued = h.session.sendPrompt("after verified tool completion");
+    void queued.catch(() => {});
+    await vi.advanceTimersByTimeAsync(500);
+    await queued;
+    expect(h.pty.writes.slice(before)).toEqual([
+      "\u001b[200~after verified tool completion\u001b[201~",
+      "\r",
+    ]);
+  } finally {
+    vi.useRealTimers();
+    await h.session.teardown();
+  }
+});
+
+test("C-ATTN-02 a matching completion and aborted turn can clear in one scan", async () => {
+  const r = rollout();
+  const h = await permissionHookReplay(undefined, { transcript_path: r.path });
+  try {
+    await h.dispatch(h.request);
+    expect(h.session.status).toBe("blocked");
+    const statuses: string[] = [];
+    h.session.on("status", ({ status }) => statuses.push(status));
+    r.append(approvalCompletion);
     r.append(approvalAbort);
     await scan();
-    expect(h.session.status).toBe("ready");
+    expect(statuses).toEqual(["running", "ready"]);
   } finally {
     vi.useRealTimers();
     await h.session.teardown();

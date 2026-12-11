@@ -1,1 +1,1 @@
-- Codex can clear a pending tool permission from its matching verified rollout record, including after a manual interruption.
+- Codex can release the automated-input hold for a pending tool permission from its matching verified rollout record, including after a manual interruption.
