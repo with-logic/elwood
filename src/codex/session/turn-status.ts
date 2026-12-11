@@ -12,7 +12,7 @@ const fallbackDelayMs = 750;
 const turnDialogs = new Set(["codex-approval-dialog", "codex-native-question"]);
 
 export abstract class CodexTurnSession extends AgentSessionBase {
-  abstract readonly inputConfirmation: { turnStarted(): void; turnEnded(): void };
+  abstract readonly inputConfirmation: { turnStarted(source?: "rollout"): void; turnEnded(): void };
   abstract readonly scanTranscript: () => void;
   private activeTurn: string | undefined;
   private endedTurn: string | undefined;
@@ -72,7 +72,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
       this.cancelFallback();
       this.activeTurn = turnId;
       this.rolloutStarted = true;
-      this.inputConfirmation.turnStarted();
+      this.inputConfirmation.turnStarted("rollout");
       this.submitEvidence("rollout_turn_started", false, type);
       return;
     }
