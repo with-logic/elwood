@@ -1,3 +1,4 @@
+/** Claude hook routing and readiness during Stop decisions (PRD §6, C-HOOK-02/03, C-API-02). */
 import { afterEach, describe, expect, test } from "vitest";
 import { startClaude } from "../../src/claude/session/index.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
