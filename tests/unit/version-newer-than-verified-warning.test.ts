@@ -3,6 +3,7 @@
  * C-LIFE-15): after the gate's own warning, when the version the gate read is newer than the
  * CLI's newest verified version; absent at or below it and for an unparseable version.
  */
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, test } from "vitest";
 import { buildUpdateWarning } from "../../src/core/warnings/update.ts";
 import {
@@ -16,6 +17,12 @@ import { newerThanVerified } from "../helpers/newer-than-verified.ts";
 
 describe("C-LIFE-15 launchWarnings", () => {
   afterEach(resetNewestVerifiedVersionsForTests);
+
+  test("the published compatibility thresholds match the launch check", () => {
+    const lifecycle = readFileSync(new URL("../../prd/09-lifecycle.md", import.meta.url), "utf8");
+    expect(lifecycle).toContain(`Claude Code \`${newestVerifiedVersions.claude}\``);
+    expect(lifecycle).toContain(`Codex CLI \`${newestVerifiedVersions.codex}\``);
+  });
 
   test("adds the warning only for a version newer than the newest verified one", () => {
     const failed = buildUpdateWarning("codex", "0.124.0", new Error("offline"));

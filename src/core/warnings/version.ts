@@ -68,21 +68,15 @@ export type LaunchWarning =
   | Omit<AgentVersionNewerThanVerifiedWarning, "elwoodSessionId">;
 
 /**
- * The newest release of each CLI on which Elwood's full real-CLI end-to-end suite passed
- * (§9.2). Raise one only after a full suite pass on that release, every file, one at a time.
+ * Raise a CLI's verified version after its smoke set and complete signal survey pass on
+ * that version (§9.2, §12). Record the passing run here, including both Code Modes for Claude.
  *
- * Suite record, 2026-12-10, macOS: Claude Code 2.1.341 and Codex CLI 0.175.0, all 127 files in
- * `tests/e2e/`, each run on its own. The first run covered 126 files: 113 passed and 13 failed.
- * Each failure was fixed and its file then passed, as did the 127th file. The Claude files ran
- * with Claude's experimental Code Mode on, as the machine's shell set it, except
- * `guidance-queued-turn-claude`, which turns it off. Two limits come with it:
- * - Known gap on Claude 2.1.341: with Code Mode on (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`, often
- *   set in a shell startup file), Claude starts a turn by itself when a background command ends,
- *   and Elwood does not see that turn start. The session stays `ready` while the turn runs
- *   (docs/cli-behavior.md).
- * - The opt-in proofs pinned to older releases skip on these versions, so those runs did not verify grouped and
- *   checkbox questions, task origin or the usage-limit notice. A later focused test verified
- *   Claude’s compact single-choice picker on 2.1.341 and 2.1.345.
+ * Baseline (2026-12-10, macOS): Claude Code 2.1.341 and Codex CLI 0.175.0 were established
+ * under the previous extended-suite rule (#632). These releases predate the canary.
+ * Claude ran with Code Mode on except for the queued-guidance proof. Self-started turns
+ * remained a known gap. Older pinned proofs skipped grouped and checkbox questions, task
+ * origin and the quota notice. #638 subsequently verified Claude's compact single-choice
+ * picker on 2.1.341 and 2.1.345.
  */
 export const newestVerifiedVersions = {
   claude: "2.1.341",

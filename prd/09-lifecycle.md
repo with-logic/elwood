@@ -67,11 +67,14 @@ supported Claude Code version is `2.1.144`.
 Elwood MUST check the installed Codex CLI version during `startCodex`. The
 minimum supported Codex CLI version is `0.124.0`.
 
-Elwood also records, for each CLI, the newest version it was verified on: the
-newest release on which Elwood's full real-CLI end-to-end suite passed, Claude
-Code `2.1.341` and Codex CLI `0.175.0`. Raising either version requires a full
-suite pass on that release, every file, one at a time; a file that fails on it
-keeps the version where it was until the failure is fixed. When the version a
+The newest verified versions are Claude Code `2.1.341` and Codex CLI `0.175.0`.
+To raise either version, run that CLI's complete signal survey and decision
+smoke set (§12) on the candidate release. For Claude Code, both Code Mode off
+and Code Mode on must pass. Record the candidate version and successful run
+beside the version constant. A skipped or failed case leaves the previous
+version in effect.
+
+When the version a
 start or resume reads, after any update step, is newer than that, the launch
 goes on as usual and the session emits one `agent_version_newer_than_verified`
 warning, with `source: "lifecycle"`, the installed version as
