@@ -142,9 +142,7 @@ test("C-QUESTION-03 an oversized hook ID is discarded and only native completion
   const adapter = new ClaudeQuestionAdapter(requests);
   const oversized = "x".repeat(1_025);
   const hook = nativeHook("PreToolUse", { prompt_id: oversized });
-  adapter.observe(hook, (candidate) => {
-    expect(candidate.promptId).toBeNull();
-  });
+  expect(adapter.beginHook(hook.raw).created?.promptId).toBeNull();
   adapter.render(fixture("questions"));
   const held = requests.list();
   expect(held).toHaveLength(1);
@@ -161,11 +159,8 @@ test.each([
   ["x".repeat(1_025), "y".repeat(1_025)],
 ])("C-QUESTION-03 an over-limit ID cannot associate a permission mirror by its question text", (first, second) => {
   const adapter = new ClaudeQuestionAdapter(registry());
-  adapter.observe(nativeHook("PreToolUse", { tool_use_id: "first", prompt_id: first }));
-  const owners: string[] = [];
-  adapter.observe(
-    nativeHook("PermissionRequest", { tool_use_id: "second", prompt_id: second }),
-    (candidate) => owners.push(candidate.nativeKey),
-  );
-  expect(owners).toEqual(["second"]);
+  adapter.observe(nativeHook("PreToolUse", { tool_use_id: undefined, prompt_id: first }));
+  const mirror = nativeHook("PermissionRequest", { tool_use_id: "second", prompt_id: second });
+  const { targets } = adapter.beginHook(mirror.raw);
+  expect(targets.map((candidate) => candidate.nativeKey)).toEqual(["second"]);
 });

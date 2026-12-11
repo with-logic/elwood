@@ -1,14 +1,17 @@
 /** Correlated Claude hook decisions and verified-idle question recovery (PRD §5.10). */
 import { runContained } from "../../core/contained.ts";
 import type { FrameFactReader } from "../../core/screen-facts.ts";
-import type { ClaudeEventMap } from "../../core/types.ts";
+import type { ClaudeEventMap, ElwoodWarningEvent } from "../../core/types.ts";
 import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import { onCallerInput } from "../../runtime/session/session-input.ts";
 import { liveClaudeIdleComposer } from "../composer/idle.ts";
-import type { ClaudeHookEvent, ClaudeHookResult } from "../hooks/index.ts";
-import { ClaudeQuestionHookGate } from "../questions/hook-decisions.ts";
+import type { ClaudeHookEvent } from "../hooks/index.ts";
+import {
+  ClaudeQuestionHookGate,
+  type QuestionHookSettlement,
+} from "../questions/hook-decisions.ts";
 import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
 import { ClaudeQuestionAdapter } from "../questions/index.ts";
 
@@ -49,10 +52,24 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       { once: true },
     );
     this.configureQuestions((registry) => {
-      this.questionAdapter = new ClaudeQuestionAdapter(registry, {
-        activePromptId: () => this.promptSubmissions?.activeNativeTurnId,
-        captureSubmissionGeneration: () => this.stopCompletion.captureSubmissionGeneration(),
-      });
+      this.questionAdapter = new ClaudeQuestionAdapter(
+        registry,
+        {
+          activePromptId: () => this.promptSubmissions?.activeNativeTurnId,
+          captureSubmissionGeneration: () => this.stopCompletion.captureSubmissionGeneration(),
+        },
+        () =>
+          this.emitWarningLater({
+            elwoodSessionId: this.elwoodSessionId,
+            agent: "claude",
+            source: "lifecycle",
+            code: "question_automation_disabled",
+            severity: "warning",
+            message:
+              "Claude question metadata exceeded its budget. Use the terminal until the question closes.",
+            raw: "",
+          }),
+      );
       this.questionHookGate = new ClaudeQuestionHookGate(this.questionAdapter, recovery);
       return this.questionHookGate;
     });
@@ -96,7 +113,15 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       return this.questionHookGate.captureTurnEnd(promptId);
     return undefined;
   }
-  resolveQuestionHook(event: ClaudeHookEvent, result: ClaudeHookResult): void {
-    this.questionHookGate.resolveHookResult(event, result);
+  /** Delivers a warning once the code that found it has returned, so no listener reenters it. */
+  protected emitWarningLater(warning: ElwoodWarningEvent): void {
+    queueMicrotask(() => runContained(() => this.emitWarnings([warning])));
+  }
+  withQuestionHook<T>(
+    event: ClaudeHookEvent,
+    register: (settle: QuestionHookSettlement) => void,
+    publish: () => T,
+  ): T {
+    return this.questionHookGate.withInvocation(event, register, publish);
   }
 }

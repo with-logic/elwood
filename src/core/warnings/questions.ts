@@ -3,7 +3,7 @@ import type { ElwoodAgentKind } from "../activity/index.ts";
 
 export type QuestionAutomationDisabledWarning = {
   readonly elwoodSessionId: string;
-  readonly agent: "codex";
+  readonly agent: ElwoodAgentKind;
   readonly source: "lifecycle";
   readonly code: "question_automation_disabled";
   readonly severity: "warning";

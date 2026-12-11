@@ -11,13 +11,19 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
     event.hook_event_name === "Stop"
       ? session?.stopCompletion.captureSubmissionGeneration()
       : undefined;
+  let committed = false;
+  // A failure is terminal immediately. Stop can still be vetoed by the caller.
+  if (event.hook_event_name === "StopFailure") questionTurnEnd?.startClosing();
   return {
     questionTurnEnd,
+    startClosing() {
+      committed = submissionGenerationUnchanged?.() !== false;
+      if (committed) questionTurnEnd?.startClosing();
+    },
     finishStop(arm: () => void, observation: HookObservation) {
-      if (submissionGenerationUnchanged?.() !== false) {
-        arm();
-        observation.run("activity", () => questionTurnEnd?.finish());
-      }
+      if (submissionGenerationUnchanged?.() !== false) arm();
+      // A newer submission during the scan keeps its readiness and its own questions.
+      if (committed) observation.run("activity", () => questionTurnEnd?.finish());
       // A close listener can submit new input before the Stop changes readiness.
       const superseded =
         submissionGenerationUnchanged?.() === false || questionTurnEnd?.isCurrent() === false;

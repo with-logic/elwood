@@ -1,10 +1,10 @@
 /** Permission mirrors withdraw automation while preserving native correlation (PRD §6). */
 import { expect, test } from "vitest";
-import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import type { ElwoodQuestionEvent } from "../../../src/core/questions/types.ts";
 import { definitions, fixture, frame, registry } from "./helpers.ts";
-import { nativeHook } from "./lifecycle-helpers.ts";
+import { TestClaudeQuestionHookGate } from "./hook-bridge-helpers.ts";
+import { nativeHook, nativeQuestions } from "./lifecycle-helpers.ts";
 
 const decisions = [
   { behavior: "allow", updatedInput: { answers: { Color: "Amber" } } },
@@ -12,12 +12,12 @@ const decisions = [
 ] as const;
 test.each(
   [false, true].flatMap((exposed) => decisions.map((result) => ({ exposed, result }))),
-)("different-ID matching PermissionRequest withdraws exposed=$exposed with $result.behavior", ({
+)("C-QUESTION-03 matching ID-less PermissionRequest withdraws exposed=$exposed with $result.behavior", ({
   exposed,
   result,
 }) => {
   const requests = registry();
-  const gate = new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
+  const gate = new TestClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
   const events: ElwoodQuestionEvent[] = [];
   requests.onEvent((event) => events.push(event));
   const pre = nativeHook();
@@ -30,12 +30,11 @@ test.each(
     expect(requests.keyFor(original!.id)).toBe("native");
     expect(original!.questions).toMatchObject(definitions);
   }
-  const permission = nativeHook("PermissionRequest", { tool_use_id: "permission-mirror" });
+  const permission = nativeHook("PermissionRequest", { tool_use_id: undefined });
   gate.observe(permission);
   gate.resolveHookResult(permission.raw, result);
   gate.render(fixture("questions"));
   expect(requests.list()).toEqual([]);
-  expect(requests.find("permission-mirror")).toBeUndefined();
   if (original) {
     expect(requests.get(original.id)).toBeUndefined();
     expect(requests.find("native")).toBe(original);
@@ -51,7 +50,7 @@ test.each(
       : [],
   );
   const eventCount = events.length;
-  expect(gate.observe(nativeHook("PostToolUse", { tool_use_id: "permission-mirror" }))).toBe(false);
+  expect(gate.observe(nativeHook("PostToolUse", { tool_use_id: "unrelated" }))).toBe(false);
   gate.render(frame("Waiting for native hook."));
   expect(gate.blocksInput()).toBe(true);
   expect(requests.hasPending()).toBe(exposed);
@@ -63,4 +62,39 @@ test.each(
   expect(requests.hasPending()).toBe(false);
   expect(requests.find("native")).toBeUndefined();
   expect(events).toHaveLength(eventCount);
+});
+
+test.each([
+  {
+    difference: "question metadata",
+    prompt_id: "turn-A",
+    questions: nativeQuestions.map((question) => ({
+      ...question,
+      header: `${question.header} changed`,
+    })),
+  },
+  { difference: "prompt identity", prompt_id: "turn-B", questions: nativeQuestions },
+])("C-QUESTION-03 an ID-less permission denial with different $difference leaves the original picker answerable", ({
+  prompt_id,
+  questions,
+}) => {
+  const requests = registry();
+  const gate = new TestClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
+  const pre = nativeHook("PreToolUse", { prompt_id: "turn-A" });
+  gate.observe(pre);
+  gate.resolveHookResult(pre.raw, undefined);
+  gate.render(fixture("questions"));
+  const [original] = requests.list();
+  expect(original?.questions).toMatchObject(definitions);
+
+  const other = { tool_use_id: undefined, prompt_id, tool_input: { questions } };
+  const permission = nativeHook("PermissionRequest", other);
+  gate.observe(permission);
+  gate.resolveHookResult(permission.raw, { behavior: "deny" });
+  expect(requests.list()).toEqual([original]);
+
+  gate.observe(nativeHook("PostToolUseFailure", other));
+  gate.render(fixture("questions"));
+  expect(requests.list()).toEqual([original]);
+  expect(requests.get(original!.id)).toBe(original);
 });

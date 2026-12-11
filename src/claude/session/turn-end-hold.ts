@@ -6,10 +6,8 @@
  * indicator and no dialog, for a bounded time. Input the limit releases from a busy or
  * unrecognized screen is reported with a warning. Implements PRD §5.3 and C-ATTN-10.
  */
-import { runContained } from "../../core/contained.ts";
 import { readScreenFacts } from "../../core/screen-facts.ts";
 import { deadlineClock } from "../../core/timers.ts";
-import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { turnEndHoldExpiredWarning } from "../../core/warnings/turn-end-hold.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
@@ -130,10 +128,6 @@ export abstract class ClaudeTurnEndSession extends ClaudeQuestionsSession {
    */
   private reportExpiredHold(): void {
     this.emitWarningLater(turnEndHoldExpiredWarning(this.elwoodSessionId));
-  }
-  /** Delivers a warning once the code that found it has returned, so no listener reenters it. */
-  protected emitWarningLater(warning: ElwoodWarningEvent): void {
-    queueMicrotask(() => runContained(() => this.emitWarnings([warning])));
   }
   /** The hold reads every frame while input waits, even behind a dialog, so it knows why. */
   protected override queuedInputBlocked(): boolean {

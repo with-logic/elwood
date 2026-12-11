@@ -1,7 +1,8 @@
 /** Native frames and physical submit generations for C-QUESTION-03. */
-import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
+
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { fixture, frame, registry } from "./helpers.ts";
+import { TestClaudeQuestionHookGate } from "./hook-bridge-helpers.ts";
 import { nativeHook, nativeQuestions } from "./lifecycle-helpers.ts";
 
 export function questionTurnHarness() {
@@ -15,7 +16,7 @@ export function questionTurnHarness() {
       return () => submission === captured;
     },
   });
-  const gate = new ClaudeQuestionHookGate(adapter);
+  const gate = new TestClaudeQuestionHookGate(adapter);
   const ask = (toolUseId: string, promptId?: string) => {
     const questions = nativeQuestions.map((question) => ({
       ...question,

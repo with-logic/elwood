@@ -1,17 +1,21 @@
 /** Select the native question generations a Claude turn-ending signal can retire (PRD §5.10). */
-import { runEach } from "../../core/contained.ts";
 import {
   boundedQuestionPromptId,
+  claudePromptId,
   type QuestionPromptId,
   questionPromptIdsCompatible,
 } from "../hooks/prompt-id.ts";
 import type { Candidate } from "./candidate.ts";
+import { captureQuestionTurn } from "./turn-capture.ts";
 
 export type QuestionTurnSource = {
   activePromptId(): string | undefined;
   captureSubmissionGeneration(): () => boolean;
 };
-type CapturedQuestionTurn = { hasCandidates: boolean; finish(): void; isCurrent(): boolean };
+export type QuestionHookOwner = {
+  readonly promptId: QuestionPromptId;
+  readonly isSubmissionGenerationCurrent: (() => boolean) | undefined;
+};
 // Keep earlier owners so a late ending cannot claim a reused ID after eviction.
 const maxPromptIds = 1_024;
 type Generation = () => boolean;
@@ -77,6 +81,13 @@ export class QuestionTurnHistory {
     this.observe(candidate.promptId, candidate.isSubmissionGenerationCurrent, "question");
   }
 
+  captureHookOwner(rawPromptId: unknown): QuestionHookOwner {
+    const promptId = boundedQuestionPromptId(claudePromptId(rawPromptId) ?? this.activePromptId());
+    const generation = this.captureSubmissionGeneration();
+    this.observe(promptId, generation, "question");
+    return { promptId, isSubmissionGenerationCurrent: generation };
+  }
+
   /** A main submit can come from raw input without a queue-managed Enter. Only verified guidance
    * can share the previous prompt owner across a new physical submission. */
   notePromptSubmit(
@@ -123,37 +134,33 @@ export class QuestionTurnHistory {
     live: ReadonlyMap<string, Candidate>,
     promptId: string | undefined,
     close: (candidate: Candidate) => void,
-  ): CapturedQuestionTurn {
+  ) {
     const authenticated = this.authenticatedPrompt;
+    const identifiedOwner = this.captureIdentifiedOwner(promptId);
+    const anonymousEndingOwned = promptId === undefined && this.canOwnAnonymousEnding();
     const endsAuthenticatedPrompt =
-      promptId === undefined
-        ? this.canOwnAnonymousEnding()
-        : promptId === authenticated?.id && this.canOwnIdentifiedEnding(promptId);
-    const candidates = [...live.values()];
-    const held = candidatesForTurnEnd(candidates, promptId, this.activePromptId(), this);
-    const capturedOwners = new Set(held);
-    return {
-      hasCandidates: candidates.length > 0,
-      isCurrent: () =>
-        [...live.values()].every((candidate) => capturedOwners.has(candidate)) &&
-        (candidates.length === 0 ||
-          (held.length > 0 &&
-            held.every((candidate) =>
-              questionBelongsToCurrentTurn(candidate, this.activePromptId()),
-            ))),
-      finish: () => {
-        if (endsAuthenticatedPrompt && this.authenticatedPrompt === authenticated) {
+      anonymousEndingOwned || (identifiedOwner !== undefined && promptId === authenticated?.id);
+    return captureQuestionTurn(live, {
+      promptId,
+      activePromptId: () => this.activePromptId(),
+      identifiedOwner,
+      anonymousEndingOwned,
+      beforeClose: () => {
+        if (endsAuthenticatedPrompt && this.authenticatedPrompt === authenticated)
           this.authenticatedPrompt = undefined;
-        }
-        // A later hook may repeat this ending even when neither turn supplied a prompt ID.
+        // A later hook can repeat this ending without a prompt ID.
         this.anonymousEndingAmbiguous = true;
-        runEach(
-          ...held.map((candidate) => () => {
-            if (live.get(candidate.nativeKey) === candidate) close(candidate);
-          }),
-        );
       },
-    };
+      close,
+    });
+  }
+
+  private captureIdentifiedOwner(promptId: string | undefined) {
+    if (promptId === undefined || !this.canOwnIdentifiedEnding(promptId)) return undefined;
+    const generation = this.promptGenerations.get(promptId);
+    return (owner: QuestionHookOwner) =>
+      owner.promptId === promptId &&
+      (!this.source || owner.isSubmissionGenerationCurrent === generation);
   }
 
   canOwnIdentifiedEnding(promptId: string): boolean {
@@ -167,34 +174,4 @@ export class QuestionTurnHistory {
       this.anonymousEndingAnchor?.isSubmissionGenerationCurrent?.() !== false
     );
   }
-}
-
-function questionBelongsToCurrentTurn(candidate: Candidate, activePromptId: string | undefined) {
-  return (
-    candidate.isSubmissionGenerationCurrent?.() !== false &&
-    (activePromptId === undefined || activePromptId === candidate.promptId)
-  );
-}
-
-/** An asynchronous ID-less ending cannot distinguish overlapping turns. */
-function candidatesForTurnEnd(
-  candidates: readonly Candidate[],
-  promptId: string | undefined,
-  activePromptId: string | undefined,
-  history: QuestionTurnHistory,
-): readonly Candidate[] {
-  if (promptId !== undefined) {
-    if (!history.canOwnIdentifiedEnding(promptId)) return [];
-    return candidates.filter((candidate) => candidate.promptId === promptId);
-  }
-  const current = candidates.filter((candidate) =>
-    questionBelongsToCurrentTurn(candidate, activePromptId),
-  );
-  if (current.length !== candidates.length) return [];
-  if (!history.canOwnAnonymousEnding()) return [];
-  if (current.length <= 1) return current;
-  const owner = current[0]!.promptId;
-  return owner !== undefined && current.every((candidate) => candidate.promptId === owner)
-    ? current
-    : [];
 }

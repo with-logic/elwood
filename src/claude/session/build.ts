@@ -93,7 +93,8 @@ export async function buildClaudeSession(
       getSession: () => session,
       getTurnWatcher: () => observers.turn,
       observeHookTranscript: (event) => observeTranscript(wired.watcher, event),
-      onHookOutcome: (event, result) => session?.resolveQuestionHook(event, result),
+      withQuestionHook: (event, register, publish) =>
+        session ? session.withQuestionHook(event, register, publish) : publish(),
     }),
     buildClaudeHookErrorHandler(record, emitter, () => session),
   );
@@ -129,8 +130,7 @@ export async function buildClaudeSession(
   const loginExpiring = new LoginExpiringWatcher();
   const terminal = attachPtyTerminal(startupSize, pty, (data, renderedTerminal, freshPaint) => {
     dialogs.discovery.recordConfirmation(); // A ready listener can clear the native frame.
-    // No data: a resize's repaint wait ended, so the frame is read again (C-PTY-09).
-    if (data !== undefined) terminalReplay.push(data);
+    if (data !== undefined) terminalReplay.push(data); // A resize rereads the frame (C-PTY-09).
     const snapshot = readiness.observeStartupFrame(renderedTerminal);
     latestRenderedText = snapshot.text;
     const read = () => latestRenderedText;
