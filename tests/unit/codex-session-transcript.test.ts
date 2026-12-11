@@ -75,7 +75,13 @@ describe("createCodexTranscriptWatcher (§5.4/§5.7)", () => {
     watcher.observe(path, "native");
     appendFileSync(path, `${record}\n`);
     watcher.scan();
-    expect(kinds).toEqual(["transcript:reasoning", "activity:reasoning"]);
+    // The session header arrived after attachment and is still public when the native ID is bound.
+    expect(kinds).toEqual([
+      "transcript:other",
+      "activity:other",
+      "transcript:reasoning",
+      "activity:reasoning",
+    ]);
   });
 
   test("§5.4 routes a drop notice straight to an available sink as a content-free warning", () => {
