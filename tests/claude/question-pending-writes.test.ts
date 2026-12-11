@@ -94,14 +94,23 @@ test("C-QUESTION-03 identical ID-less pre-tool invocations cannot share answer k
   const [request] = await h.session.listQuestions();
   const question = request!.questions[0]!;
   await h.hook("PreToolUse");
-  expect(await h.session.listQuestions()).toEqual([]);
-  await expect(
-    h.session.answerQuestions(request!.id, [
-      { questionId: question.id, optionIds: [question.options[0]!.id] },
-    ]),
-  ).rejects.toMatchObject({ code: "question_not_found" });
+  const offsetMs = Math.ceil(performance.now());
+  vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
+  vi.advanceTimersByTime(offsetMs + 1_500);
+  const answering = h.session.answerQuestions(
+    request!.id,
+    [{ questionId: question.id, optionIds: [question.options[0]!.id] }],
+    { timeoutMs: 7_000 },
+  );
+  const failure = answering.catch((error: unknown) => error);
+  await vi.advanceTimersByTimeAsync(7_000);
   expect(h.pty.writes).toEqual([]);
+  expect(await failure).toMatchObject({
+    code: "question_answer_failed",
+    details: { category: "adapter", state: "untouched" },
+  });
 
+  vi.useRealTimers();
   await h.show(picker);
   expect(await h.session.listQuestions()).toEqual([]);
   await h.hook("PostToolUseFailure", { error: "Ambiguous completion" });

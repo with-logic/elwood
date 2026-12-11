@@ -115,7 +115,8 @@ function matchingCalls(
 ) {
   const { toolUseId, promptId } = identity;
   const exact: Candidate[] = [];
-  const mirrors: Candidate[] = [];
+  const possibleOwners: Candidate[] = [];
+  let hasMirror = false;
   const sameToolUseId: Candidate[] = [];
   for (const candidate of candidates) {
     if (!canBindCandidate(candidate, promptId)) continue;
@@ -125,25 +126,29 @@ function matchingCalls(
       if (matchesNativeQuestions(questions, candidate.questions)) exact.push(candidate);
       continue;
     }
-    if (
-      canReuseHookCandidate(candidate, identity, observation) &&
-      matchesNativeQuestions(questions, candidate.questions)
-    )
-      mirrors.push(candidate);
+    const match = classifyHookCandidate(candidate, identity, observation);
+    if (match && matchesNativeQuestions(questions, candidate.questions)) {
+      possibleOwners.push(candidate);
+      if (match === "mirror") hasMirror = true;
+    }
   }
-  return { exact, mirrors, sameToolUseId };
+  // An anonymous pair alone opens a separate call. A possible owner alongside a mirror
+  // makes that mirror ambiguous: both reserve the outcome, and neither can apply it.
+  return { exact, mirrors: hasMirror ? possibleOwners : [], sameToolUseId };
 }
 
-function canReuseHookCandidate(
+function classifyHookCandidate(
   candidate: Candidate,
   { toolUseId, transcriptPath }: HookIdentity,
   { isPermissionRequest, metadataOnly }: HookObservation,
-): boolean {
+): "mirror" | "possible" | undefined {
   if (candidate.transcriptPath && transcriptPath && candidate.transcriptPath !== transcriptPath)
-    return false;
-  // Identical anonymous metadata can replay, but separate live callbacks need separate owners.
-  if (!(candidate.toolUseId || toolUseId)) return metadataOnly;
-  return isPermissionRequest ? !candidate.sawPermissionRequest : !candidate.sawPreToolUse;
+    return undefined;
+  const hasToolId = Boolean(candidate.toolUseId || toolUseId);
+  if (!hasToolId && metadataOnly) return "mirror";
+  if (isPermissionRequest ? candidate.sawPermissionRequest : candidate.sawPreToolUse)
+    return undefined;
+  return hasToolId ? "mirror" : "possible";
 }
 
 function canBindCandidate(candidate: Candidate, promptId: QuestionPromptId): boolean {

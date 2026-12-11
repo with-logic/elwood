@@ -8,7 +8,6 @@ import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
 import {
-  anonymousPanelCompetitors,
   type Candidate,
   candidatePanel,
   composerClosesCandidate,
@@ -46,12 +45,7 @@ export class ClaudeQuestionPanels {
       if (this.frame !== frame) return; // A close observer rendered a newer frame.
       if (candidates.get(candidate.nativeKey) !== candidate) continue;
       if (this.ambiguous(candidate)) {
-        this.retireAmbiguous(
-          candidate,
-          registry.find(candidate.nativeKey),
-          registry,
-          notifications,
-        );
+        this.retireAmbiguous(candidate, registry, notifications);
         continue;
       }
       if (
@@ -70,30 +64,12 @@ export class ClaudeQuestionPanels {
       }
     }
   }
-  retireAnonymousRivals(
-    created: Candidate,
-    candidates: ReadonlyMap<string, Candidate>,
-    registry: QuestionRegistry,
-    notifications: QuestionNotificationErrors,
-  ): void {
-    const frame = this.terminal && readQuestionFrame(this.terminal);
-    if (!frame) return;
-    // Capture request IDs before close observers can replace a rival under its native key.
-    const rivals = anonymousPanelCompetitors(frame, created, candidates.values()).map(
-      (candidate) => ({
-        candidate,
-        request: registry.find(candidate.nativeKey),
-      }),
-    );
-    for (const { candidate, request } of rivals)
-      this.retireAmbiguous(candidate, request, registry, notifications);
-  }
   private retireAmbiguous(
     candidate: Candidate,
-    request: ElwoodQuestionRequest | undefined,
     registry: QuestionRegistry,
     notifications: QuestionNotificationErrors,
   ): void {
+    const request = registry.find(candidate.nativeKey);
     if (!(request && registry.get(request.id))) return;
     if (candidate.expectedAnswers === undefined) this.retiredForAmbiguity.add(request);
     notifications.capture(() => registry.retireUnconfirmed(request.id));

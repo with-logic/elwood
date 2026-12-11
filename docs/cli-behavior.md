@@ -5091,4 +5091,5 @@ On Claude Code 2.1.345, an `AskUserQuestion` call sent a `PreToolUse` hook
 with a tool-use ID, exposed the compact picker, then sent a `PermissionRequest`
 without that ID. Both hooks had the same prompt ID, transcript path and question
 definitions. Picker visibility between those hooks is therefore compatible with
-one native call.
+one native call. See [hook binding](../src/claude/questions/hook-binding.ts) and
+[C-QUESTION-01](../prd/14-conformance.md#native-questions).

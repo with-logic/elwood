@@ -1,1 +1,1 @@
-- Claude and Codex sessions report a content-free `frame_observer_failed` warning if question discovery throws while observing a rendered frame. Terminal output continues.
+- Claude and Codex report failed question notifications as `question_observer_failed` and other question adapter render failures as `frame_observer_failed`. Both warnings omit terminal content, and terminal output continues.
