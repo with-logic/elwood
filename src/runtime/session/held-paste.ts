@@ -13,30 +13,28 @@ function escapeOnly(input: string | Uint8Array): boolean {
 export function captureHeldPaste(
   terminal: ElwoodTerminal,
   evidence: StagedEnterEvidence,
-  nativeSubmitOccurred: () => boolean,
+  inputBlocked: () => boolean,
 ): HeldPaste {
   const abort = new AbortController();
   let held = false;
-  let dialogObserved = false;
+  let rawTakeover = false;
   let deadline: number | undefined;
-  let clearedAfterEscape: (() => boolean) | undefined;
+  let nativePaintAfterEscape: (() => boolean) | undefined;
   const fail = (reason: string) => abort.abort(elwoodError("wait_timeout", reason));
   const offRaw = onCallerInput(terminal, (input) => {
-    if (escapeOnly(input) && !clearedAfterEscape && evidence.dialog() === "escape") {
+    if (escapeOnly(input) && !nativePaintAfterEscape && evidence.dialog() === "escape") {
       held = true;
-      dialogObserved = true;
       const nativePaint = captureNativePaintGeneration(terminal);
-      clearedAfterEscape = () => nativePaint?.() !== undefined;
+      nativePaintAfterEscape = () => nativePaint?.() !== undefined;
       return;
     }
+    rawTakeover = true;
     fail("Caller input replaced the staged paste before Enter.");
   });
+  const observeDraft = () => evidence.observeDraft(!held);
   const offRender = subscribeRender(terminal, () => {
-    if (evidence.dialog() !== undefined) {
-      held = true;
-      dialogObserved = true;
-    }
-    evidence.readDraft(!dialogObserved);
+    if (inputBlocked() || evidence.dialog() !== undefined) held = true;
+    observeDraft();
   });
   return {
     signal: abort.signal,
@@ -45,14 +43,15 @@ export function captureHeldPaste(
     },
     verify: () => {
       if (!held) return true;
-      const draft = evidence.readDraft(!dialogObserved);
-      const superseded = nativeSubmitOccurred();
-      if (!superseded && clearedAfterEscape?.() !== false && draft === "same") return true;
+      const draft = observeDraft();
+      const escapeConfirmed = nativePaintAfterEscape === undefined || nativePaintAfterEscape();
+      if (escapeConfirmed && draft === "same") return true;
       deadline ??= performance.now() + observeBudgetMs;
-      if (superseded || draft === "changed" || performance.now() >= deadline)
+      if (draft === "changed" || draft === "empty" || performance.now() >= deadline)
         fail("Could not verify the original staged paste before Enter.");
       return false;
     },
+    cleanupEvidence: () => (rawTakeover ? undefined : observeDraft),
     dispose: () => {
       offRaw();
       offRender();

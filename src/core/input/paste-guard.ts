@@ -27,20 +27,26 @@ export type PasteConfirmation = {
   readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
 };
 
-/** Native adapters prepare one staged-input predicate for each recovery sequence. */
 /** Native evidence for one ordinary paste, captured before the write. */
+export type StagedDraftState = "same" | "empty" | "changed" | "unknown";
 export type StagedEnterEvidence = {
   readonly dialog: () => "escape" | "blocking" | undefined;
-  readonly readDraft: (canIdentifyPill: boolean) => "same" | "changed" | "unknown";
+  /** May bind the native pill when the composer has remained uncovered. */
+  readonly observeDraft: (canIdentifyPill: boolean) => StagedDraftState;
 };
 
+/** One pending paste. Dispose after the physical write settles or is abandoned. */
 export type HeldPaste = {
   readonly signal: AbortSignal;
   hold(): void;
+  /** True permits Enter. False keeps it held, unless the signal rejected it. */
   verify(): boolean;
+  /** Absent after raw takeover. Otherwise cleanup still needs its own draft proof. */
+  cleanupEvidence(): (() => StagedDraftState) | undefined;
   dispose(): void;
 };
 
+/** Native adapters prepare one staged-input predicate for each recovery sequence. */
 export type RecoveryComposer = {
   readonly prepareStaged: (payload: string) => () => boolean;
   readonly captureStagedEnter?: (payload: string) => StagedEnterEvidence;

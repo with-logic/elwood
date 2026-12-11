@@ -3748,6 +3748,13 @@ the highlighted option glyph. The captures used private configuration and
 authentication copies with synthetic prompts; see
 `tests/fixtures/claude-2.1.305/questions/`.
 
+### Claude 2.1.345 staged paste pills (2026-12-11)
+
+In both Code Modes, Claude rendered a four-line paste as `[Pasted text #1 +3 lines]`.
+After clearing the composer without submitting, repeating the same paste produced
+`[Pasted text #2 +3 lines]`. The pill number identifies that native paste
+instance. The line count alone cannot identify the draft.
+
 ### Claude 2.1.345 Escape dismissal (2026-12-11)
 
 With Code Mode off, pressing Escape removed the question picker and restored

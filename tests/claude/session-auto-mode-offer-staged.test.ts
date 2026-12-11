@@ -59,7 +59,7 @@ async function withOfferOn(trigger: string, dialog = offerOnScreen) {
     };
     if (trigger === paste) {
       pty.emitData(closed);
-      setTimeout(show, 25);
+      void live.terminal.settled().then(show);
     } else show();
   };
   return { facade, live, pty, firstWriteAtMs, painted: () => paintedAtMs };

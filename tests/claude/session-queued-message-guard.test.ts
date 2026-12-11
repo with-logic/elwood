@@ -91,12 +91,12 @@ test.each([
 });
 
 test.each([
-  { label: "no native paint after the paste", before: undefined, after: undefined },
-  { label: "only a fresh empty composer", before: undefined, after: emptyComposer("claude") },
+  { label: "no native paint after the paste", before: [], after: [] },
+  { label: "only a fresh empty composer", before: [], after: [emptyComposer("claude")] },
   {
     label: "a repaint of pre-existing text",
-    before: imageComposer("claude", "after successor", false, ""),
-    after: imageComposer("claude", "after successor", false, ""),
+    before: [imageComposer("claude", "after successor", false, "")],
+    after: [imageComposer("claude", "after successor", false, "")],
   },
 ])("C-API-56 a held Enter rejects with $label", async ({ before, after }) => {
   const h = await startPromptActivitySession();
@@ -105,18 +105,53 @@ test.each([
   let held = true;
   queue.captureMessageWriteGuard = () => (phase) => phase !== "enter" || !held;
   try {
-    if (before) {
-      h.pty.emitData(before);
+    for (const frame of before) {
+      h.pty.emitData(frame);
       await h.session.terminal.settled();
     }
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const sending = h.session.sendMessage("after successor").catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
-    if (after) h.pty.emitData(after);
+    for (const frame of after) h.pty.emitData(frame);
     held = false;
     await vi.advanceTimersByTimeAsync(1_200);
     expect(h.pty.writes).toEqual(["\x1b[200~after successor\x1b[201~"]);
     expect(await sending).toMatchObject({ code: "wait_timeout" });
+  } finally {
+    vi.useRealTimers();
+    await h.session.kill();
+  }
+});
+
+test("C-API-56 a held paste with unknown ownership keeps later writers away until native empty input", async () => {
+  const h = await startPromptActivitySession();
+  const queue: unknown = Reflect.get(h.session, "controlQueue");
+  if (!(queue instanceof ControlQueue)) throw new Error("Missing Claude control queue");
+  let held = true;
+  queue.captureMessageWriteGuard = () => (phase) => phase !== "enter" || !held;
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const originalPaste = "\x1b[200~unknown held draft\x1b[201~";
+    const sending = h.session.sendMessage("unknown held draft").catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
+    held = false;
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(await sending).toMatchObject({ code: "wait_timeout" });
+
+    const successor = h.session.sendPrompt("next").catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await successor).toMatchObject({
+      code: "wait_timeout",
+      message: expect.stringContaining("cleanup"),
+    });
+    expect(h.pty.writes).toEqual([originalPaste]);
+
+    h.pty.emitData(emptyComposer("claude"));
+    await vi.advanceTimersByTimeAsync(25);
+    const retry = h.session.sendPrompt("next");
+    await vi.advanceTimersByTimeAsync(400);
+    await retry;
+    expect(h.pty.writes).toEqual([originalPaste, "\x1b[200~next\x1b[201~", "\r"]);
   } finally {
     vi.useRealTimers();
     await h.session.kill();

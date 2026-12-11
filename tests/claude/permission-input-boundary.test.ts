@@ -129,3 +129,28 @@ test("C-ATTN-02 a permission hold acquired after paste still withholds its Enter
     await session.teardown();
   }
 });
+
+test("C-ATTN-02 a pill first painted during a policy hold cannot become the draft identity", async () => {
+  const { session, pty, attention, draw } = await setup();
+  try {
+    const prompt = "line one\nline two\nline three\nline four";
+    const paste = `\x1b[200~${prompt}\x1b[201~`;
+    const write = pty.write.bind(pty);
+    vi.spyOn(pty, "write").mockImplementation((value) => {
+      write(value);
+      if (value === paste) attention.begin("after-paste", { preTool: true });
+    });
+    const queued = session.sendPrompt(prompt).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pty.writes).toEqual([paste]);
+
+    await draw(imageComposer("claude", "[Pasted text #2 +3 lines]", false, ""));
+    attention.complete("after-paste", "hook", Date.now());
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(await queued).toMatchObject({ code: "wait_timeout" });
+    expect(pty.writes).toEqual([paste]);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});

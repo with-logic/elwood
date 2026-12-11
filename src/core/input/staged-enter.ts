@@ -6,8 +6,7 @@ import type { HeldPaste, PasteGuard } from "./paste-guard.ts";
 export async function writeStagedEnter(
   terminal: InputTerminal,
   guard: PasteGuard | undefined,
-  rawAwareSignal: AbortSignal | undefined,
-  queueSignal: AbortSignal | undefined,
+  signals: { readonly rawAware: AbortSignal | undefined; readonly queue: AbortSignal | undefined },
   held: HeldPaste | undefined,
   messageGuard: MessageWriteGuard | undefined,
   settleDelayMs: number,
@@ -15,10 +14,10 @@ export async function writeStagedEnter(
 ): Promise<void> {
   const allowed = messageGuard && (() => messageGuard("enter"));
   if (!held) {
-    await waitForInput(settleDelayMs, queueSignal);
-    return writeWhenSafe(terminal, guard, rawAwareSignal, write, allowed);
+    await waitForInput(settleDelayMs, signals.queue);
+    return writeWhenSafe(terminal, guard, signals.rawAware, write, allowed);
   }
-  const signal = queueSignal ? AbortSignal.any([held.signal, queueSignal]) : held.signal;
+  const signal = signals.queue ? AbortSignal.any([held.signal, signals.queue]) : held.signal;
   await waitForInput(settleDelayMs, signal);
   return writeWhenSafe(
     terminal,

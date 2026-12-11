@@ -14,8 +14,8 @@ import {
 } from "./abort.ts";
 import { writeCommand } from "./command.ts";
 import {
-  abandonComposer,
   enteredComposer,
+  rejectHeldComposer,
   requestComposerCleanup,
   stageComposer,
   submittedComposer,
@@ -115,8 +115,7 @@ async function writePastedPrompt(
     await writeStagedEnter(
       terminal,
       guard,
-      trackRawInput ? nudgeSignal : signal,
-      signal,
+      { rawAware: trackRawInput ? nudgeSignal : signal, queue: signal },
       heldPaste,
       messageWriteGuard,
       settleDelayMs,
@@ -139,7 +138,7 @@ async function writePastedPrompt(
     if (awaitInputConsumption) submittedComposer(terminal);
     else nudges?.start();
   } catch (error) {
-    if (heldPaste?.signal.aborted) abandonComposer(terminal);
+    if (heldPaste?.signal.aborted) rejectHeldComposer(terminal, heldPaste.cleanupEvidence());
     else if (trackRawInput || signal?.aborted)
       await requestComposerCleanup(terminal, guard?.blocked);
     throw trackRawInput ? submissionError(error) : error;

@@ -43,7 +43,7 @@ async function coveredPaste(showDraft = true, dialog = permissionScreen) {
     if (data !== paste) return;
     if (showDraft) {
       pty.emitData(nativeFrameOutput(staged));
-      setTimeout(() => pty.emitData(dialog), 25);
+      void live.terminal.settled().then(() => pty.emitData(dialog));
     } else pty.emitData(dialog);
   });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -160,14 +160,14 @@ test("C-API-56 a modal without verified Escape focus does not preserve its held 
   }
 });
 
-test("C-API-56 a newer native submission retires the staged Enter", async () => {
+test("C-API-56 a late hook for an earlier prompt leaves the original staged paste", async () => {
   const h = await coveredPaste();
   try {
-    await h.hooks.submit("successor-turn", "successor");
+    await h.hooks.submit("previous-turn", "a previous prompt");
     h.pty.emitData(nativeFrameOutput(staged));
     await vi.advanceTimersByTimeAsync(1_100);
-    expect(h.pty.writes).toEqual([paste]);
-    expect(await h.sending).toMatchObject({ code: "wait_timeout" });
+    expect(h.pty.writes).toEqual([paste, "\r"]);
+    expect(await h.sending).toBeUndefined();
   } finally {
     vi.useRealTimers();
     await h.facade.teardown();

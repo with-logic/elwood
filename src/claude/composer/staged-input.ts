@@ -61,7 +61,9 @@ function captureStagedEnter(terminal: ElwoodTerminal, payload: string): StagedEn
     claudeScreenFactTable,
     "❯ ",
   );
-  const lineBreaks = payload.split("\n").length - 1;
+  let lineBreaks = 0;
+  for (let index = 0; index < payload.length; index += 1)
+    if (payload[index] === "\n") lineBreaks += 1;
   let pill: string | undefined;
   return {
     dialog() {
@@ -79,12 +81,12 @@ function captureStagedEnter(terminal: ElwoodTerminal, payload: string): StagedEn
         .some((row) => /\bEsc to cancel\b/.test(row));
       return inOptions && hasDismissalHint ? "escape" : "blocking";
     },
-    readDraft(canIdentifyPill) {
+    observeDraft(canIdentifyPill) {
       const frame = settledPtySnapshot(terminal);
       if (!frame || nativePaint?.() === undefined) return "unknown";
       const current = readCandidateComposerFrame(terminal, claudeScreenFactTable);
       const draft = readStagedComposerFrame(current, matchesEmptyInputWithStagedFooter, "❯ ");
-      if (draft === undefined) return claudeEmptyInputFrame(terminal) ? "changed" : "unknown";
+      if (draft === undefined) return claudeEmptyInputFrame(terminal) ? "empty" : "unknown";
       if (draft === priorDraft) return "changed";
       const content = draft.slice(2);
       const match = /^\[Pasted text #[1-9]\d* \+(\d+) lines?\]$/u.exec(content);

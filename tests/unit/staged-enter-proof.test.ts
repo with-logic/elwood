@@ -13,14 +13,14 @@ test("C-API-56 uses the held draft signal when there is no outer queue", async (
     signal: draft.signal,
     hold: vi.fn(),
     verify: vi.fn(() => true),
+    cleanupEvidence: () => undefined,
     dispose: vi.fn(),
   };
   const write = () => terminal.sendInput("\r");
   const sending = writeStagedEnter(
     terminal,
     undefined,
-    undefined,
-    undefined,
+    { queue: undefined, rawAware: undefined },
     held,
     undefined,
     150,
@@ -42,6 +42,7 @@ test.each([
     signal: new AbortController().signal,
     hold: vi.fn(),
     verify: vi.fn(() => true),
+    cleanupEvidence: () => undefined,
     dispose: vi.fn(),
   };
   await expect(

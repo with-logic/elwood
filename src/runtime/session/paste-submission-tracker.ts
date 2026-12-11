@@ -26,9 +26,7 @@ export class PasteSubmissionTracker {
       beforeEnter,
       captureHeldPaste: (payload) => {
         const evidence = composer().captureStagedEnter?.(payload);
-        return (
-          evidence && captureHeldPaste(terminal, evidence, this.captureRevocationGuard().revoked)
-        );
+        return evidence && captureHeldPaste(terminal, evidence, blocked);
       },
       subscribeRender: (listener) => subscribeRender(terminal, listener),
       captureRecovery: () => this.captureRevocationGuard(),
