@@ -7,6 +7,7 @@ export function bindPasteDispatch(
   observe: PasteDispatch | undefined,
   forwardFirstEnter: PasteGuard["forwardFirstEnter"],
   guidance: boolean,
+  payload: string,
 ) {
   const sendEnter = () => terminal.sendInput("\r");
   const write = (data: string, dispatch = () => terminal.sendInput(data)) =>
@@ -17,6 +18,9 @@ export function bindPasteDispatch(
     writeRecoveryEnter: () => write("\r", sendEnter),
     /** Dispatch the submitting Enter through the session’s identity boundary. */
     writeFirstEnter: () =>
-      write("\r", forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance) : sendEnter),
+      write(
+        "\r",
+        forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance, payload) : sendEnter,
+      ),
   };
 }

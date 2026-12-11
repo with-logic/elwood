@@ -184,3 +184,17 @@ export function observeTranscript(
     if (hook === "SubagentStop" && key === "agent_transcript_path") watcher.retire(path);
   }
 }
+
+/** Connect committed roots before publishing their activity to the host. */
+export function watchClaudeTurnTranscript(
+  id: string,
+  emitter: TranscriptActivityEmitter,
+  sink: () => WarningSink | undefined,
+  session: () =>
+    | Pick<import("./instance.ts").ClaudeSessionImpl, "observeClaudeTurnRecord">
+    | undefined,
+): WiredTranscriptWatcher {
+  return createTranscriptWatcher(id, emitter, sink, undefined, (item, turnId) =>
+    session()?.observeClaudeTurnRecord(item, turnId),
+  );
+}

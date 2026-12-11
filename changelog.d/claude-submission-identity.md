@@ -1,0 +1,1 @@
+- Bind Claude turn starts and ending hooks to their submission so a delayed Stop or failure cannot settle a successor with the same prompt ID.

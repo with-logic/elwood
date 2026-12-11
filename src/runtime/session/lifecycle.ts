@@ -79,7 +79,7 @@ export abstract class SessionLifecycle {
       readEmpty: () => this.emptyComposerFrame(),
       turnStarted: (origin) => {
         this.loops.turnStarted(origin);
-        this.submitEvidence("caller_submitted");
+        if (agent !== "claude" || origin.kind === "loop") this.submitEvidence("caller_submitted");
       },
     });
     this.controlQueue = controls.controlQueue;

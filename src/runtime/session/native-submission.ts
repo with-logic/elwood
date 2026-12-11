@@ -22,6 +22,7 @@ import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
+import type { SubmissionIdentity } from "./submission-ledger.ts";
 
 export function bindNativeInput(
   session: SessionLifecycle,
@@ -87,7 +88,10 @@ export function bindNativeInput(
 }
 /** Create the queue and its input observers before installing any session listeners. */
 export function bindSessionControl(
-  session: SessionLifecycle & { readonly inputConfirmation?: PasteConfirmation },
+  session: SessionLifecycle & {
+    readonly inputConfirmation?: PasteConfirmation;
+    notePhysicalEnter?(identity: SubmissionIdentity, payload: string): void;
+  },
   input: SessionInputOwnership,
   events: SessionStatusEmitter,
   options: {
@@ -121,10 +125,13 @@ export function bindSessionControl(
     {
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure,
-      forwardFirstEnter: (forward, guidance) =>
+      forwardFirstEnter: (forward, guidance, payload) =>
         guidance && startedDuringTurn && session.status === "running"
           ? forward()
-          : session.submissionLedger.forwardEnter(forward),
+          : session.submissionLedger.forwardEnter(() => {
+              session.notePhysicalEnter?.(session.submissionLedger.pendingEnter!, payload);
+              return forward();
+            }),
     },
     () => session.inputConfirmation,
   );

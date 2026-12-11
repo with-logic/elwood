@@ -36,7 +36,7 @@ import {
   writeRuntimeFiles,
 } from "./runtime.ts";
 import { createClaudeStartupWarningGate } from "./startup-warnings.ts";
-import { createTranscriptWatcher, observeTranscript } from "./transcript.ts";
+import { observeTranscript, watchClaudeTurnTranscript } from "./transcript.ts";
 export async function buildClaudeSession(
   input: BuildClaudeSessionInput,
 ): Promise<ClaudeSessionImpl> {
@@ -50,14 +50,14 @@ export async function buildClaudeSession(
   const emitter = new TypedEmitter<ClaudeEventMap>();
   registerInitialHooks(emitter, options.hooks);
   let session: ClaudeSessionImpl | undefined;
+  const getSession = () => session;
   const warnGate = createClaudeStartupWarningGate(
-    () => session,
+    getSession,
     () => promptResponder.closing,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const wired = createTranscriptWatcher(elwoodSessionId, emitter, () => warnGate);
-  const autotrust = options.autotrust ?? false;
-  const observers = buildClaudeObservers(elwoodSessionId, autotrust, emitter);
+  const wired = watchClaudeTurnTranscript(elwoodSessionId, emitter, () => warnGate, getSession);
+  const observers = buildClaudeObservers(elwoodSessionId, options.autotrust ?? false, emitter);
   const idleComposerClearance = liveClaudeIdleComposer(() => terminal);
   const dialogs: ClaudeWorkspaceTrustEvents = new ClaudeWorkspaceTrustEvents(emitter, {
     elwoodSessionId,
@@ -66,7 +66,7 @@ export async function buildClaudeSession(
     humanOwnedPrompt: () => promptResponder.humanOwnedPrompt,
     clearance: idleComposerClearance,
     isLive: () => session?.closing.signal.aborted === false,
-    manualTrust: !autotrust,
+    manualTrust: !options.autotrust,
   });
   const gateWiring = { warnings: warnGate, events: emitter, configured: idleComposerClearance };
   const readiness = createClaudeReadinessGate(
@@ -89,13 +89,13 @@ export async function buildClaudeSession(
       transcriptWatcher: wired.watcher,
       ready: readiness.ready,
       sessionStarted: readiness.sessionStarted,
-      getSession: () => session,
+      getSession,
       getTurnWatcher: () => observers.turn,
       observeHookTranscript: (event) => observeTranscript(wired.watcher, event),
       withQuestionHook: (event, register, publish) =>
         session ? session.withQuestionHook(event, register, publish) : publish(),
     }),
-    buildClaudeHookErrorHandler(record, emitter, () => session),
+    buildClaudeHookErrorHandler(record, emitter, getSession),
   );
   const requestedSize = options.initialSize ?? defaultTerminalSize;
   const startupSize = claudeStartupSize(requestedSize);
@@ -112,13 +112,13 @@ export async function buildClaudeSession(
   terminalReplay.captureStartupAttention(emitter);
   const frameObserver = createSessionFrameObserver(
     { ...observers, warnings: warnGate },
-    () => session,
+    getSession,
     () => promptResponder,
     readiness,
     liveClaudeAttentionClearance(idleComposerClearance, () => terminal, stagedInputPending),
   );
   const promptResponder = new ClaudeStartupPromptResponder(
-    autotrust,
+    options.autotrust ?? false,
     () => dialogs.reconcileAfter(frameObserver.refresh),
     idleComposerClearance,
     dialogs.onWorkspaceTrustTakeover,

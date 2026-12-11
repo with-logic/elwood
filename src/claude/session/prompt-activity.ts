@@ -5,7 +5,7 @@ import {
   claudeHarnessUserActivity,
 } from "../../core/activity/prompt-presentation.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
-import { outsideStopInput, withStopInput } from "../../core/stop-input.ts";
+import { outsideStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
@@ -15,12 +15,17 @@ import type { ClaudeSessionImpl } from "./instance.ts";
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(
-  session: Pick<ClaudeSessionImpl, "promptSubmissions" | "noteQuestionPromptSubmit"> | undefined,
+  session:
+    | Pick<
+        ClaudeSessionImpl,
+        "promptSubmissions" | "noteQuestionPromptSubmit" | "observeClaudeSubmit"
+      >
+    | undefined,
   event: ClaudeHookEventFor<"UserPromptSubmit">,
   displayed: ReturnType<typeof activityFromClaudeHook>,
   visible: boolean,
   queuedOriginTurnId: string | undefined,
-): ElwoodActivityEvent {
+) {
   const body = displayed.kind === "user_message" ? displayed.text : undefined;
   const turnId = displayed.turnId ?? "";
   const ledger = session?.promptSubmissions;
@@ -31,12 +36,13 @@ export function associateClaudePrompt(
     displayedNativeText: body,
     replayed: !visible,
   });
+  const guidance = prompt !== undefined && guidanceTurnAtEnter === turnId;
   if (event["agent_id"] === undefined) {
     // The ledger has just verified whether this submit is guidance on the running turn.
     // Capture its owner before transcript scans or public hook listeners can reenter.
     session?.noteQuestionPromptSubmit(
       claudePromptId(event["prompt_id"]),
-      prompt !== undefined && guidanceTurnAtEnter === turnId ? "same_turn_guidance" : "main",
+      guidance ? "same_turn_guidance" : "main",
     );
   }
   // An idle paint can end the active turn before Claude re-screens queued guidance.
@@ -46,46 +52,32 @@ export function associateClaudePrompt(
     (ledger.activeNativeTurnId ?? ledger.pendingGuidanceTurnId) === queuedOriginTurnId
   )
     ledger.transferGuidanceTurn(queuedOriginTurnId, turnId);
-  return prompt ? claudeApiUserActivity(displayed.elwoodSessionId, event, prompt) : displayed;
+  return {
+    output: prompt ? claudeApiUserActivity(displayed.elwoodSessionId, event, prompt) : displayed,
+    start: session?.observeClaudeSubmit(event, body !== undefined && !visible, guidance),
+  };
 }
 
 /** Claude may reuse an ending ID while its authenticated Stop callbacks are still running. */
 export function claudePromptStopBoundary(ledger: PromptSubmissions | undefined) {
   if (ledger === undefined) return undefined;
-  const stoppingTurns = new Set<{ readonly turnId: string | undefined }>();
+  const stoppingTurns = new Set<{
+    readonly turnId: string | undefined;
+    readonly ownsPromptStop: () => boolean;
+  }>();
   ledger.bindGuidanceTurnEligibility((turnId) => {
     for (const stop of stoppingTurns) {
-      if (stop.turnId === turnId) return false;
+      if (stop.turnId === turnId && stop.ownsPromptStop()) return false;
     }
     return true;
   });
-  return (turnId: string | undefined): (() => void) => {
-    const stopping = { turnId: turnId ?? ledger.activeNativeTurnId };
+  return (turnId: string | undefined, ownsPromptStop: () => boolean): (() => void) => {
+    const stopping = { turnId: turnId ?? ledger.activeNativeTurnId, ownsPromptStop };
     stoppingTurns.add(stopping);
     return () => {
       stoppingTurns.delete(stopping);
     };
   };
-}
-
-/** Keep writes during an authenticated Stop from using its ending turn as guidance evidence. */
-export async function withClaudeStopBoundary<T>(
-  event: ClaudeHookEvent,
-  session: {
-    readonly elwoodSessionId: string;
-    readonly suspendGuidanceTurn?: ((turnId: string | undefined) => () => void) | undefined;
-  },
-  dispatch: () => Promise<T>,
-): Promise<T> {
-  const resume =
-    event.hook_event_name === "Stop"
-      ? session.suspendGuidanceTurn?.(claudePromptId(event["prompt_id"]))
-      : undefined;
-  try {
-    return await withStopInput({ hookName: event.hook_event_name, session }, dispatch);
-  } finally {
-    resume?.();
-  }
 }
 
 type UnassociatedPrompt = Extract<ElwoodActivityEvent, { readonly kind: "user_message" }> & {

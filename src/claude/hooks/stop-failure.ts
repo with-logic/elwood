@@ -61,6 +61,9 @@ type ClaudeBoundaryHook = TurnBoundaryHook & {
   readonly error_details?: unknown;
 };
 
+/** Public raw hooks remain observable when they cannot own the ergonomic turn. */
+export const unownedClaudeEndings = new WeakSet<object>();
+
 /**
  * Claude fires `StopFailure` INSTEAD of `Stop` when it rejects a turn (an unknown model, an API
  * error). It is a boundary that carries no completeness text plus the rejection; `Stop` and every
@@ -70,6 +73,7 @@ type ClaudeBoundaryHook = TurnBoundaryHook & {
  * submission belongs to an earlier turn whose hook arrived late (C-API-59).
  */
 export const claudeBoundarySignal: BoundarySignalReader = (event: ClaudeBoundaryHook) => {
+  if (unownedClaudeEndings.has(event)) return undefined;
   if (event.hook_event_name !== "StopFailure") return defaultBoundarySignal(event);
   const { message, agentError } = stopFailureDiagnostic(event);
   const rejected = claudePromptId(event.prompt_id);

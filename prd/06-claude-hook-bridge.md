@@ -279,7 +279,14 @@ Claude hook response support also includes:
 
 The `Stop` hook is the canonical signal that a Claude turn completed and the
 session is ready for the next prompt. If a `Stop` handler blocks stopping and
-returns feedback to Claude, Elwood must not mark the session ready.
+returns feedback to Claude, Elwood must not mark the session ready. Claude can
+reuse a `prompt_id` across submissions. A `Stop` or `StopFailure` may affect
+the current turn only when the hook can be attributed to that submission.
+Elwood checks the captured owner again after caller handlers and transcript
+delivery. If an ending could still belong to a predecessor, it preserves the
+current turn until independently verified evidence resolves it. An authenticated
+submit or a committed, forward-only main transcript root can establish a turn
+before it paints.
 
 An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at

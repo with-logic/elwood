@@ -39,6 +39,7 @@ export class ClaudeGuidanceLedger {
   private held = false;
   private disposed = false;
   private screening = 0;
+  private screeningOwner = {};
   /** Allowed guidance that neither a tool boundary nor a queued turn has delivered yet. */
   private undelivered = false;
   /** Allowed guidance starts the held `Stop`'s queued turn; later allows wait behind it. */
@@ -61,6 +62,15 @@ export class ClaudeGuidanceLedger {
     this.unheardWriteTimesMs.push(this.clock.now());
   }
 
+  get hasHeldStop(): boolean {
+    return this.held;
+  }
+
+  beginRoot(promptId: string | undefined): void {
+    this.reset();
+    this.runningTurnPromptId = promptId;
+  }
+
   /** Records a `UserPromptSubmit`; returns the answer callback when it carries guidance. */
   heard(promptId: string | undefined): GuidanceAnswer | undefined {
     this.unheardWriteTimesMs.shift();
@@ -73,7 +83,9 @@ export class ClaudeGuidanceLedger {
       return undefined;
     }
     this.screening += 1;
+    const owner = this.screeningOwner;
     return (blocked) => {
+      if (owner !== this.screeningOwner) return;
       this.screening -= 1;
       if (blocked) return this.settle("blocked");
       if (this.held && !this.queuedTurnAllowed) this.queuedTurnAllowed = true;
@@ -156,6 +168,8 @@ export class ClaudeGuidanceLedger {
    * while a user `Stop` hook still runs, and that send starts a new turn.
    */
   private reset(): void {
+    this.screening = 0;
+    this.screeningOwner = {};
     this.runningTurnPromptId = undefined;
     this.clearTimers();
     this.held = false;

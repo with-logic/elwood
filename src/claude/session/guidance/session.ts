@@ -9,11 +9,13 @@
  */
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
+import { onCallerInput } from "../../../runtime/session/session-input.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
-import type { ClaudeHookEvent } from "../../hooks/index.ts";
+import type { ClaudeHookEvent, ClaudeHookEventFor } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
 import { claudePromptStopBoundary } from "../prompt-activity.ts";
+import { ClaudeSubmissionOwners } from "../submission-owners.ts";
 import { ClaudeTurnEndSession } from "../turn-end-hold.ts";
 import {
   type ClaudeGuidanceLedger,
@@ -44,6 +46,43 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
+  private readonly owners = new ClaudeSubmissionOwners(this.submissionLedger);
+  private heldOwner: (() => boolean) | undefined;
+
+  protected watchClaudeRawInput(): void {
+    const off = onCallerInput(this.terminal, (input) => this.owners.noteRawKey(input));
+    this.closing.signal.addEventListener("abort", off, { once: true });
+  }
+
+  readonly notePhysicalEnter: ClaudeSubmissionOwners["notePhysicalEnter"] = (identity, payload) =>
+    this.owners.notePhysicalEnter(identity, payload);
+
+  observeClaudeSubmit(
+    event: ClaudeHookEventFor<"UserPromptSubmit">,
+    replayed: boolean,
+    guidance: boolean,
+  ) {
+    const id = claudePromptId(event["prompt_id"]);
+    const confirm = this.owners.screenHook(event, replayed, guidance);
+    return (blocked: boolean) => {
+      const start = confirm?.(blocked);
+      if (!start || this.closing.signal.aborted || !this.submissionLedger.owns(start)) return;
+      this.guidance.beginRoot(id);
+      if (this.status === "ready") this.submitEvidence("hook_turn_started");
+    };
+  }
+
+  observeClaudeTurnRecord(item: unknown, id: string | undefined): void {
+    if (!this.everReady || this.closing.signal.aborted) return;
+    if (!this.owners.transcript(item, id)) return;
+    this.guidance.beginRoot(id);
+    if (this.status === "ready") this.submitEvidence("transcript_turn_started");
+  }
+
+  captureClaudeEnd(promptId: string | undefined, failure: boolean) {
+    const continuation = !failure && this.guidance.hasHeldStop && this.heldOwner?.() === true;
+    return this.owners.captureEnd(promptId, continuation);
+  }
   readonly suspendGuidanceTurn = claudePromptStopBoundary(this.promptSubmissions);
 
   /**
@@ -57,6 +96,7 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
 
   /** Records a hook as it arrives; a queued `UserPromptSubmit` returns its handler's answer. */
   recordGuidanceHook(event: ClaudeHookEvent): GuidanceAnswer | undefined {
+    if (event["agent_id"] !== undefined) return undefined;
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit") return undefined;
     return this.guidance.heard(claudePromptId(event["prompt_id"]));
@@ -67,8 +107,10 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     this.guidance.written();
   }
 
-  /** An unblocked `Stop`. One that a newer submission superseded only updates the ledger. */
-  submitStop(promptId: string | undefined, superseded: boolean): void {
+  /** An unblocked Stop must still own the native turn before it can affect guidance. */
+  submitStop(promptId: string | undefined, superseded: boolean, ownsTurn: () => boolean): void {
+    if (!ownsTurn()) return;
+    this.heldOwner = ownsTurn;
     const hold = this.guidance.holdStop(promptId);
     if (superseded) return;
     if (hold === undefined) this.submitEvidence("hook_turn_ended");
@@ -80,7 +122,10 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
-    const hold = kind === "rendered_turn_ended" ? this.guidance.holdRenderedEnd() : undefined;
+    const hold =
+      kind === "rendered_turn_ended" && this.heldOwner?.() === true
+        ? this.guidance.holdRenderedEnd()
+        : undefined;
     if (hold !== undefined)
       return this.statusEngine.submit(kind, { holdReason: holdReasons[hold] });
     return super.submitEvidence(kind, workingVisible, cause);
@@ -88,6 +133,7 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
 
   /** Runs from the ledger's timers and hook answers, so a throwing observer stays contained. */
   private releaseHeldStop(cause: GuidanceRelease): void {
+    if (this.heldOwner?.() !== true) return;
     if (cause === "hung") this.emitWarningLater(queuedTurnUnconfirmedWarning(this.elwoodSessionId));
     runContained(() => void this.submitEvidence("hook_turn_ended", false, releaseReasons[cause]));
   }

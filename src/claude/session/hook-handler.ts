@@ -23,9 +23,8 @@ import {
   afterCommittedQuestionResults,
   associateClaudePrompt,
   publishClaudeHookActivity,
-  withClaudeStopBoundary,
 } from "./prompt-activity.ts";
-import { captureQuestionBoundary } from "./question-boundary.ts";
+import { type captureQuestionBoundary, withClaudeQuestionBoundary } from "./question-boundary.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
@@ -52,8 +51,8 @@ export function buildClaudeHookHandler(
   const bashPermissionCalls = new BashPermissionCalls("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
-    return await withClaudeStopBoundary(event, deps.getSession() ?? record, () =>
-      observeAndRequest(event),
+    return await withClaudeQuestionBoundary(event, deps.getSession(), record, (boundary) =>
+      observeAndRequest(event, boundary),
     );
   };
   function publish(
@@ -98,9 +97,9 @@ export function buildClaudeHookHandler(
     // Publish a blank native submit first because recording its ID can immediately recover text.
     const recoverAfterHook = submit && !hasText;
     if (!recoverAfterHook) note();
-    const output = submit
+    const { output, start } = submit
       ? associateClaudePrompt(deps.getSession(), event, projected, show, queuedOriginTurnId)
-      : projected;
+      : { output: projected, start: undefined };
     // Transcript scans can notify the host synchronously. Associate before it can take input.
     if (!recoverAfterHook) observe();
     observation.run("hook", () => emitter.emit("hook", event));
@@ -115,20 +114,21 @@ export function buildClaudeHookHandler(
       note();
       observe();
     }
-    return deferred;
+    return { deferred, start };
   }
-  async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureQuestionBoundary(event, deps.getSession());
+  async function observeAndRequest(
+    event: ClaudeHookEvent,
+    boundary: ReturnType<typeof captureQuestionBoundary>,
+  ): Promise<BridgeProcessResult> {
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
-    const finishDeferred = publish(event, observation, question.publish);
+    const { deferred, start } = publish(event, observation, question.publish);
     if (event.hook_event_name === "StopFailure") {
       observation.run("activity", () =>
         emitter.emit("activity", claudeTurnFailureActivity(record.elwoodSessionId, event)),
       );
-      observation.run("activity", () => boundary.questionTurnEnd?.finish());
+      observation.run("activity", boundary.finishFailure);
     }
-    // Only the dispatcher, which fails open rather than throw, runs before the answer is recorded.
     const answerGuidance = deps.getSession()?.recordGuidanceHook(event);
     const outcome = await requestHook(
       {
@@ -144,6 +144,7 @@ export function buildClaudeHookHandler(
       record.elwoodSessionId,
     );
     const blocked = isBlock(outcome.result);
+    observation.run("lifecycle", () => start?.(blocked));
     observation.run("lifecycle", () => answerGuidance?.(blocked));
     const completingStop =
       event.hook_event_name === "Stop" && event["agent_id"] === undefined && !blocked;
@@ -187,7 +188,7 @@ export function buildClaudeHookHandler(
       observation.report();
       finishStop();
     }
-    finishDeferred?.(blocked);
+    deferred?.(blocked);
     observation.report();
     return serialized;
   }

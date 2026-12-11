@@ -48,6 +48,7 @@ export type PasteGuard = {
   readonly forwardFirstEnter?: (
     forward: () => void | Promise<void>,
     guidance: boolean,
+    payload: string,
   ) => void | Promise<void>;
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
