@@ -6,8 +6,14 @@ import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
 import { isQuestions } from "../../src/claude/validate/tool-values.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import type { ElwoodQuestionEvent } from "../../src/index.ts";
-import { fixture } from "../unit/questions/helpers.ts";
-import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
+import { claudeTty } from "../fixtures/trust-composer.ts";
+import { text as compactQuestion } from "../unit/questions/compact-fixture.ts";
+import { fixture, frame } from "../unit/questions/helpers.ts";
+import {
+  composer,
+  nativeQuestions,
+  singleQuestionToolInput,
+} from "../unit/questions/lifecycle-helpers.ts";
 import { tempDir } from "./helpers.ts";
 import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
 
@@ -32,9 +38,76 @@ const result = readFileSync(
   new URL("../fixtures/claude-2.1.345/questions/escape-result.jsonl", import.meta.url),
   "utf8",
 );
+const compactQuestions = nativeQuestions.slice(0, 1);
+async function paintCompactQuestion(h: Awaited<ReturnType<typeof questionSession>>) {
+  h.pty.emitData(`\x1b[H\x1b[2J${compactQuestion.replaceAll("\n", "\r\n")}\x1b[5;3H`);
+  await h.session.terminal.settled();
+}
+
 afterEach(async () => {
   vi.restoreAllMocks();
   await disposeQuestionSessions();
+});
+
+test("C-QUESTION-03 compact questions block twice in one turn and Escape clears without Stop", async () => {
+  const observe = vi.spyOn(ClaudeTranscriptWatcher.prototype, "observe");
+  const h = await questionSession({ questions: compactQuestions });
+  const transcript = join(tempDir(), "transcript.jsonl");
+  writeFileSync(transcript, "");
+  const identity = { prompt_id: "prompt-1", transcript_path: transcript };
+  const showQuestion = async (tool_use_id: string) => {
+    await h.hook("PreToolUse", { ...identity, tool_use_id });
+    await h.hook("PermissionRequest", { ...identity, tool_use_id });
+    await paintCompactQuestion(h);
+    const [request] = await h.session.listQuestions();
+    expect(request?.delivery).toBe("blocking");
+    expect(h.session.status).toBe("blocked");
+    return request;
+  };
+  const first = await showQuestion("first");
+  await h.hook("PostToolUse", {
+    ...identity,
+    tool_use_id: "first",
+    tool_response: {},
+    tool_input: { questions: compactQuestions, answers: { "Which test color?": "Amber" } },
+  });
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect(h.session.status).toBe("running");
+  await h.show({ ...frame("Working · esc to interrupt"), cursorRow: 0 });
+  const second = await showQuestion("question-1");
+  expect(second?.id).not.toBe(first?.id);
+  appendFileSync(transcript, result);
+  const watcher = observe.mock.contexts[0];
+  if (!(watcher instanceof ClaudeTranscriptWatcher)) throw new Error("Missing watcher");
+  await watcher.pollOnceForTests();
+  expect(h.session.status).toBe("ready");
+  expect(await h.session.listQuestions()).toEqual([]);
+});
+
+test.each([
+  "Stop",
+  "rendered interrupt",
+  "independent permission",
+] as const)("C-QUESTION-03 compact question status follows %s", async (ending) => {
+  const h = await questionSession({ questions: compactQuestions }, undefined, "question");
+  const owner = { prompt_id: "prompt-1" };
+  await h.hook("PermissionRequest", owner);
+  await paintCompactQuestion(h);
+  expect(h.session.status).toBe("blocked");
+  if (ending === "rendered interrupt") {
+    await h.show({ ...frame("⎿ Interrupted"), cursorRow: 0 });
+  } else {
+    if (ending === "independent permission")
+      await h.show(frame("Do you want to run this?\n❯ 1. Yes\n  2. No\nEsc to cancel"));
+    await h.hook("Stop", { ...owner, stop_hook_active: false });
+    expect(await h.session.listQuestions()).toEqual([]);
+    if (ending === "independent permission") {
+      expect(h.session.status).toBe("blocked");
+      h.pty.emitData(`\x1b[H\x1b[2J${claudeTty(composer().text)}`);
+      await h.session.terminal.settled();
+    }
+  }
+  expect(h.session.status).toBe("ready");
 });
 
 test.each([
