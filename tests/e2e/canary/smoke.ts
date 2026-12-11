@@ -19,12 +19,66 @@ const ready = "status/ready";
 const pressEscape = "step/press Escape";
 
 function completedTurn(agent: CanaryCase["agent"], entries: readonly SurveyEntry[]): void {
-  requireSequence(entries, ready, send, "status/running", "hook/Stop", ready);
+  requireSequence(entries, ready, send, "status/running", ready);
+  requireSequence(entries, send, "status/running", "hook/Stop");
   requireSequence(entries, send, "hook/UserPromptSubmit", "activity/assistant_message");
   if (agent === "codex") {
     requireSequence(entries, send, "log/event_msg/task_started", "log/event_msg/task_complete");
   } else {
     requireSequence(entries, send, "log/assistant");
+  }
+}
+
+/** Only a live blocking request present at the native answer can close in response to it. */
+function requireBlockingQuestion(
+  entries: readonly SurveyEntry[],
+  item: CanaryCase,
+  answer: string,
+) {
+  const open = new Set<string>();
+  let answered = false;
+  const prompt = entries.findIndex((e) => e.source === "step" && e.name === "send prompt");
+  if (prompt < 0) throw new Error("Missing canary question prompt");
+  for (const e of entries.slice(prompt + 1)) {
+    if (`${e.source}/${e.name}` === answer) answered = true;
+    if (e.source !== "question" || !isRecord(e.detail)) continue;
+    const request = e.detail["request"];
+    if (!isRecord(request) || request["agent"] !== item.agent || request["delivery"] !== "blocking")
+      continue;
+    const id = request["id"];
+    if (typeof id !== "string" || !id) continue;
+    if (e.name === "raised" && !answered) open.add(id);
+    if (e.name === "closed" && open.delete(id) && answered) return;
+  }
+  throw new Error(
+    "Missing matching blocking question/raised and question/closed across the native answer",
+  );
+}
+
+/** The model scenario requests low effort on Claude and switches Codex from medium to low. */
+function requireModelEffort(entries: readonly SurveyEntry[], agent: CanaryCase["agent"]): void {
+  const switched = entries.findIndex(
+    (e) => e.source === "step" && e.name === "type /model with an argument",
+  );
+  // The public picker smoke runs after the two model-backed turns. Its own log
+  // records must not stand in for evidence from the survey's switched turn.
+  const recorded = entries.findIndex((e) => e.source === "step" && e.name === "models used");
+  const hasEffort = (span: readonly SurveyEntry[], level: string) =>
+    span.some((e) => {
+      if (e.source !== "log" || !isRecord(e.detail)) return false;
+      if (agent === "claude") return e.name === "assistant" && e.detail["effort"] === level;
+      const payload = e.detail["payload"];
+      return e.name === "turn_context" && isRecord(payload) && payload["effort"] === level;
+    });
+  if (
+    switched < 0 ||
+    !hasEffort(entries.slice(0, switched), agent === "claude" ? "low" : "medium") ||
+    recorded <= switched ||
+    !hasEffort(entries.slice(switched + 1, recorded), "low")
+  ) {
+    throw new Error(
+      "The session log did not confirm the requested effort before and after the model switch",
+    );
   }
 }
 
@@ -51,7 +105,7 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
     case "ask-user-question":
     case "interrupted-question": {
       const answer = item.agent === "claude" ? "step/answer by keys" : pressEscape;
-      requireSequence(entries, send, "question/raised", answer, "question/closed");
+      requireBlockingQuestion(entries, item, answer);
       requireSequence(entries, send, "status/blocked", answer, ready);
       break;
     }
@@ -73,6 +127,7 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
       break;
     }
     case "model-and-effort": {
+      requireModelEffort(entries, item.agent);
       const result = entries.find((e) => e.source === "step" && e.name === "models used");
       if (!isRecord(result?.detail) || result.detail["count"] !== 2) {
         throw new Error("The session log did not confirm two distinct models");

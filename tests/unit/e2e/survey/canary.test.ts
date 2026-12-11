@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, test } from "vitest";
+import { isRecord } from "../../../../src/core/predicates.ts";
 import { type CanaryCase, canaryCases } from "../../../e2e/canary/cases.ts";
 import { verifyDecisions } from "../../../e2e/canary/smoke.ts";
 import { claudeScenarios } from "../../../e2e/survey/claude-scenarios.ts";
@@ -33,6 +34,71 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
     // and Enter were seen, but the host never received the public question.
     if (item.scenario === "ask-user-question") expect(check).toThrow("question/raised");
     else expect(check).not.toThrow();
+  });
+
+  const turnCases = canaryCases.filter(({ scenario }) =>
+    ["plain-turn", "resume"].includes(scenario),
+  );
+  test.each(turnCases)("$id accepts ready before the successful Stop callback", (item) => {
+    const entries = fixture(item);
+    for (let i = 0; i < entries.length; i++) {
+      const stop = entries[i];
+      if (stop?.source !== "hook" || stop.name !== "Stop") continue;
+      const ready = entries.findIndex(
+        (e, j) => j > i && e.source === "status" && e.name === "ready",
+      );
+      if (ready < 0) throw new Error("fixture lacks a ready after Stop");
+      entries.splice(i, 1);
+      entries.splice(ready, 0, { ...stop, atMs: entries[ready - 1]?.atMs ?? stop.atMs });
+      i = ready;
+    }
+    expect(() => verifyDecisions(item, entries)).not.toThrow();
+  });
+
+  test.each([
+    "other request",
+    "queued",
+    "missing identity",
+    "closed early",
+  ])("Codex rejects %s as proof that the blocking question closed", (mutation) => {
+    const item = {
+      id: "codex/interrupted-question",
+      scenario: "interrupted-question",
+      agent: "codex",
+    } as const;
+    const entries = fixture(item);
+    const close = entries.findIndex((e) => e.source === "question" && e.name === "closed");
+    const event = entries[close];
+    if (!(event && isRecord(event.detail) && isRecord(event.detail["request"])))
+      throw new Error("missing fixture question");
+    if (mutation === "closed early") {
+      const answer = entries.findIndex((e) => e.source === "step" && e.name === "press Escape");
+      entries.splice(answer, 0, { ...event, atMs: entries[answer]?.atMs ?? 0 });
+    } else {
+      const request = { ...event.detail["request"] };
+      if (mutation === "other request") request["id"] = "id#999";
+      if (mutation === "queued") request["delivery"] = "queued";
+      if (mutation === "missing identity") delete request["id"];
+      entries[close] = { ...event, detail: { ...event.detail, request } };
+    }
+    expect(() => verifyDecisions(item, entries)).toThrow();
+  });
+
+  test.each(
+    canaryCases.filter(({ scenario }) => scenario === "model-and-effort"),
+  )("$id rejects an unchanged or incorrect native effort after the model switch", (item) => {
+    let switched = false;
+    const entries = fixture(item).map((e) => {
+      if (e.source === "step" && e.name === "type /model with an argument") switched = true;
+      if (!switched || e.source !== "log" || !isRecord(e.detail)) return e;
+      if (e.name === "assistant") return { ...e, detail: { ...e.detail, effort: "high" } };
+      if (e.name !== "turn_context" || !isRecord(e.detail["payload"])) return e;
+      return {
+        ...e,
+        detail: { ...e.detail, payload: { ...e.detail["payload"], effort: "medium" } },
+      };
+    });
+    expect(() => verifyDecisions(item, entries)).toThrow();
   });
 
   test.each([
