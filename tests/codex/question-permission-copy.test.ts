@@ -36,13 +36,16 @@ test("C-QUESTION-04 changed Codex option copy cannot authorize an answer", async
       questionId: question.id,
       optionIds: [question.options[0]!.id],
     })),
-    { timeoutMs: 1_000 },
+    { timeoutMs: 5_000 },
   );
   const rejected = vi.fn();
   void answering.catch(rejected);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(rejected).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ code: "question_answer_failed" }),
+    expect.objectContaining({
+      code: "question_answer_failed",
+      details: { category: "adapter", state: "untouched" },
+    }),
   );
   expect(session.status).toBe("blocked");
   expect(writes()).toEqual([]);
