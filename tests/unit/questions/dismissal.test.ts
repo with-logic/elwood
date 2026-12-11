@@ -40,3 +40,22 @@ test("repeated fallback closure under the same identity cannot restore transcrip
     }),
   ).toBe(false);
 });
+
+test("the 1,024th retired call retains exact 1,024-code-unit tool and prompt IDs", () => {
+  const adapter = new ClaudeQuestionAdapter(registry());
+  const ask = (tool_use_id: string, prompt_id: string) =>
+    adapter.observe(nativeHook("PreToolUse", { tool_use_id, prompt_id }));
+  const complete = (tool_use_id: string, prompt_id: string) =>
+    adapter.observe(nativeHook("PostToolUse", { tool_use_id, prompt_id }));
+  for (let n = 0; n < 1023; n++) {
+    ask(String(n), "old");
+    expect(complete(String(n), "old")).toBe(true);
+  }
+  const id = "🟡".repeat(512);
+  const old = "🟢".repeat(512);
+  ask(id, old);
+  expect(complete(id, old)).toBe(true);
+  ask(id, "next");
+  expect(complete(id, old)).toBe(false);
+  expect(complete(id, "next")).toBe(true);
+});

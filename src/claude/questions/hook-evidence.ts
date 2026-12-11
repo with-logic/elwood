@@ -52,6 +52,7 @@ export function completedQuestion(
     : toolIndex.find(match.toolUseId, promptId, questions);
 }
 
+/** Return the owner of a failed transcript result when its tool ID, turn and known path agree. The caller closes it. */
 export function dismissedQuestion(index: ClaudeQuestionToolIndex, event: ElwoodActivityEvent) {
   if (event.source !== "transcript" || event.kind !== "tool_result" || !event.toolUseId)
     return undefined;

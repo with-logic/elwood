@@ -5,10 +5,11 @@ import {
   claudeHarnessUserActivity,
 } from "../../core/activity/prompt-presentation.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
-import { withStopInput } from "../../core/stop-input.ts";
+import { outsideStopInput, withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
+import { deferredStopClosures } from "../questions/stop-closure.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { FinishTaskPromptHook } from "../transcript/task-prompt-origins.ts";
 
@@ -122,13 +123,30 @@ export function publishClaudeHookActivity(
 }
 
 /** A successful Stop's generic closure follows any committed native question result. */
-export function flushBeforeStopResult(
-  event: ClaudeHookEvent,
-  blocked: boolean,
+export function publishClaudeStopResult(
+  result: ElwoodActivityEvent,
   watcher: Pick<ClaudeTranscriptWatcher, "scan">,
   observation: HookObservation,
-): boolean {
-  if (event.hook_event_name !== "Stop" || blocked) return false;
-  observation.run("transcript", () => watcher.scan());
-  return true;
+  publish: () => void,
+): void {
+  observation.run("transcript", () =>
+    watcher.scan((pass) => {
+      deferredStopClosures.set(result, (close) => {
+        function resume() {
+          let more = false;
+          observation.run("transcript", () => {
+            more = pass();
+          });
+          if (more) setImmediate(resume);
+          else observation.run("activity", close);
+        }
+        outsideStopInput(() => setImmediate(resume));
+      });
+    }),
+  );
+  try {
+    publish();
+  } finally {
+    deferredStopClosures.delete(result);
+  }
 }

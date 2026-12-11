@@ -27,8 +27,8 @@ import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
 import {
   associateClaudePrompt,
-  flushBeforeStopResult,
   publishClaudeHookActivity,
+  publishClaudeStopResult,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
 
@@ -150,7 +150,7 @@ export function buildClaudeHookHandler(
     );
     const blocked = isBlock(outcome.result);
     observation.run("lifecycle", () => answerGuidance?.(blocked));
-    const completingStop = flushBeforeStopResult(event, blocked, transcriptWatcher, observation);
+    const completingStop = event.hook_event_name === "Stop" && !blocked;
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
     // Claude can emit SessionStart before a conversation transcript exists.
     // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
@@ -158,19 +158,19 @@ export function buildClaudeHookHandler(
       observation.run("lifecycle", () =>
         deps.getSession()?.rememberClaudeSessionId(event.session_id),
       );
-    observation.run("activity", () =>
-      emitter.emit(
-        "activity",
-        activity.activityFromHookResult(
-          "claude",
-          record.elwoodSessionId,
-          event.hook_event_name,
-          outcome.result,
-          outcome.failedOpen,
-          subagentObservation(event, blocked, deps.getSession()?.closing.signal),
-        ),
-      ),
-    );
+    observation.run("activity", () => {
+      const result = activity.activityFromHookResult(
+        "claude",
+        record.elwoodSessionId,
+        event.hook_event_name,
+        outcome.result,
+        outcome.failedOpen,
+        subagentObservation(event, blocked, deps.getSession()?.closing.signal),
+      );
+      const publish = () => emitter.emit("activity", result);
+      if (completingStop) publishClaudeStopResult(result, transcriptWatcher, observation, publish);
+      else publish();
+    });
     observation.run("activity", () => deps.onHookOutcome?.(event, outcome.result));
     if (event.hook_event_name === "InstructionsLoaded")
       observation.run("lifecycle", () => ready.mark());

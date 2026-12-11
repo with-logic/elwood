@@ -36,6 +36,18 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
     this.taskProofIdentity = registration && fileIdentity(registration);
   }
 
+  /** Keep a Stop scan within the bytes already on disk. Other passes may advance this cursor. */
+  captureStopRead() {
+    const end = this.liveSize() ?? 0;
+    let rewindFrom = this.offset > end ? this.offset : undefined;
+    return () => {
+      // Only apply a captured truncation if another reader hasn't already handled it.
+      const size = this.offset === rewindFrom ? end : Math.max(this.offset, end);
+      rewindFrom = undefined;
+      return this.readChunk(size);
+    };
+  }
+
   get canVerifyTaskPrompt(): boolean {
     return !this.taskProofLost && this.taskProofIdentity !== undefined;
   }

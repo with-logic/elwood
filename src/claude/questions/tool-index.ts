@@ -3,23 +3,18 @@ import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { Candidate } from "./candidate.ts";
-import { matchesNativeQuestions } from "./correlation.ts";
+import { matchesNativeQuestions, questionIdentity } from "./correlation.ts";
 
 const maxRetiredCalls = 1_024;
 const maxIdCodeUnits = 1_024;
 type PriorCall = { readonly promptId: string | undefined; readonly definitionDigest: string };
 
+// Four hex digits select one of 65,536 single-bit history markers.
+const bucketHexDigits = 4;
+const markerBytes = 16 ** bucketHexDigits / 8;
+
 function definitionDigest(candidate: Candidate): string {
-  return digestPrompt(
-    JSON.stringify(
-      candidate.questions.map((q) => [
-        q.prompt,
-        q.header,
-        q.selection,
-        q.options.map((o) => [o.label, o.description]),
-      ]),
-    ),
-  );
+  return digestPrompt(questionIdentity(candidate.questions));
 }
 
 export class ClaudeQuestionToolIndex {
@@ -34,11 +29,11 @@ export class ClaudeQuestionToolIndex {
   }
 
   private bucket(toolId: string): number {
-    return Number.parseInt(digestPrompt(toolId).slice(0, 4), 16);
+    return Number.parseInt(digestPrompt(toolId).slice(0, bucketHexDigits), 16);
   }
   private omit(toolId: string): void {
     const bit = this.bucket(toolId);
-    this.omitted ??= new Uint8Array(8192);
+    this.omitted ??= new Uint8Array(markerBytes);
     this.omitted[bit >>> 3]! |= 1 << (bit & 7);
   }
 
@@ -66,11 +61,11 @@ export class ClaudeQuestionToolIndex {
   /** Only an exact completion hook can distinguish owners by their question definitions. */
   find(
     toolUseId: string,
-    prompt: unknown,
+    nativePromptId: unknown,
     questions?: AskUserQuestionInput["questions"],
   ): Candidate | undefined {
     const match = this.calls.get(toolUseId);
-    const turn = claudePromptId(prompt);
+    const turn = claudePromptId(nativePromptId);
     if (match?.toolUseId !== toolUseId || !claudePromptIdsCompatible(turn, match.promptId))
       return undefined;
     if (this.omitted) {

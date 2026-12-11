@@ -3728,6 +3728,16 @@ the highlighted option glyph. The captures used private configuration and
 authentication copies with synthetic prompts; see
 `tests/fixtures/claude-2.1.305/questions/`.
 
+### Claude 2.1.345 Escape dismissal (2026-12-11)
+
+With Code Mode off, pressing Escape removed the question picker and restored
+the composer. Claude then appended a user transcript record containing a
+`tool_result` with the original `tool_use_id` and `is_error: true`. No
+`PostToolUseFailure`, `PermissionDenied` or `Stop` hook preceded the repaint.
+The public request closed once as `cancelled` when Elwood observed that result.
+[Sanitized transcript row](../tests/fixtures/claude-2.1.345/questions/escape-result.jsonl)
+and [fixture replay](../tests/claude/question-recorded-closure.test.ts).
+
 ### Claude 2.1.310 question chip and named-session border (2026-10-24)
 
 Claude Code 2.1.310 renders a single question's header chip as ` ☐ Test pick `:

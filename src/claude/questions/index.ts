@@ -29,6 +29,7 @@ import { matchesOpeningHook, observeOpeningMirror } from "./correlation.ts";
 import { completedQuestion, dismissedQuestion, isUnblockedStopResult } from "./hook-evidence.ts";
 import { waitForClaudeQuestionInput } from "./input-grace.ts";
 import { questionFrameHoldsInput } from "./screen.ts";
+import { deferCandidateClosures } from "./stop-closure.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
 
 export class ClaudeQuestionAdapter implements QuestionAdapter {
@@ -53,9 +54,11 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     }
     if (isUnblockedStopResult(event)) {
       const changed = Boolean(this.candidates.size || this.held || this.registry.hasPending());
+      this.held = false;
+      const close = (candidate: Candidate) => this.close(candidate, "unavailable");
+      if (deferCandidateClosures(event, this.candidates, this.notifications, close)) return changed;
       for (const candidate of this.candidates.values()) this.toolIndex.retire(candidate);
       this.candidates.clear();
-      this.held = false;
       this.notifications.capture(() => this.registry.clear("unavailable"));
       return changed;
     }
@@ -77,7 +80,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     }
     if (hookEventName !== "PreToolUse" && hookEventName !== "PermissionRequest") return false;
     const toolUseId = hook["tool_use_id"];
-    if (observeOpeningMirror(this.candidates.values(), questions, hook)) return false;
+    if (observeOpeningMirror(this.candidates, questions, hook)) return false;
     const nativeKey = typeof toolUseId === "string" ? toolUseId : JSON.stringify(questions);
     return this.replaceCandidate(nativeKey, questions, hook);
   }
