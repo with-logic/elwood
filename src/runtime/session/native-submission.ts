@@ -152,6 +152,7 @@ export function bindSessionControl(
     native.readEmpty,
     prompts?.cleared,
     target.blocked,
+    (keys) => options.composer().captureModalEscape?.(keys),
   );
   const controlQueue = new ControlQueue(
     native.submit,

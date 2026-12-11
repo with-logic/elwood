@@ -1,5 +1,5 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
-import type { EmptyComposerObserver } from "./clear-ack.ts";
+import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
 export type PasteDispatch = (
@@ -33,6 +33,7 @@ export type RecoveryComposer = {
   readonly emptyFrame: EmptyComposerObserver;
   /** Current native geometry of a staged composer, including during work. */
   readonly stagedFrame: () => boolean;
+  readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
 };
