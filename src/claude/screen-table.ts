@@ -29,8 +29,8 @@ const claudeWorkingTitle = /^[⠀-⣿◐◑]\s/;
 /** A composer fenced by rules; a named session labels the top rule (`claudeNamedLabel`). */
 const fence = String.raw`(?:^|\n)[─━]{3,}(?:${claudeNamedLabel})?\s*\n${claudeComposerText}\s*\n[─━]{3,}`;
 const fencedComposer = new RegExp(fence);
-/** The fence with Claude's footer as the very next row, where transcript text cannot sit. */
-const footedComposer = new RegExp(String.raw`(?=${fence}[ \t]*\n([^\n]*))`, "g");
+/** Capture the row directly below the fence; its text must still match Claude’s footer. */
+const composerFooterCandidate = new RegExp(String.raw`(?=${fence}[ \t]*\n([^\n]*))`, "g");
 
 /**
  * Claude's trust-clearance grammar, owned HERE beside the rest of Claude's verified
@@ -42,7 +42,7 @@ const footedComposer = new RegExp(String.raw`(?=${fence}[ \t]*\n([^\n]*))`, "g")
 export const claudeTrustClearance: TrustClearance = nativeComposerClearance(
   claudeComposerRow,
   (frame) =>
-    frame.matchAll(footedComposer).some((match) => claudeComposerFooter(match[1]!)) ||
+    frame.matchAll(composerFooterCandidate).some((match) => claudeComposerFooter(match[1]!)) ||
     (/Claude Code v[\d.]+/.test(frame) && fencedComposer.test(frame)),
 );
 

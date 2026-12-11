@@ -49,23 +49,40 @@ export function activeRegion(text: string): string {
  * identity/footer; only complete grants blocked status and acknowledgement authority.
  */
 export function classifyClaudeLoginSuccess(text: string): "absent" | "pending" | "complete" {
-  const region = activeRegion(text)
+  // Keep blank rows inside the acknowledgement: a gap breaks a wrapped label. The
+  // command, rule, title and account anchor at most six consecutive footer words/rows.
+  const region = text
+    .trimEnd()
     .split("\n")
     .map((row) => row.trim())
     .join("\n");
-  const modal = /(?:^|\n)❯ \/login\n[─━]{3,}\nLogin\nLogged in as([^\n]*)(?:\n([^\n]*))?$/.exec(
-    region,
-  );
+  const modal =
+    /(?:^|\n)❯ \/login\n+[─━]{3,}\n+Login\n+Logged in as([^\n]*)(?:\n+([^\n]+(?:\n[^\n]+){0,5}))?$/.exec(
+      region,
+    );
   if (!modal) return "absent";
-  return /^ \S.*$/.test(modal[1]!) &&
-    /^login successful\. press enter to continue(?:…|\.\.\.)?$/.test(
-      normalizedScreenText(modal[2] ?? ""),
-    )
-    ? "complete"
-    : "pending";
+  const footer = modal[2] ?? "";
+  const label = normalizedScreenText(footer).replace(/(?:…|\.\.\.)$/, "");
+  const acknowledgement = "login successful. press enter to continue";
+  if (label === acknowledgement && /^ \S.*$/.test(modal[1]!)) return "complete";
+  // Extra rows can also be a new prompt after a dismissed success modal.
+  if (footer.includes("\n") && !`${acknowledgement}...`.startsWith(label)) return "absent";
+  return "pending";
 }
 
 /** Complete native modal required by both input blocking and guarded acknowledgement. */
 export function isClaudeLoginSuccessDialog(text: string): boolean {
   return classifyClaudeLoginSuccess(text) === "complete";
+}
+
+/** A fresh full modal or ordinary success banner lets the driver wait for readiness. */
+export function freshLoginSuccess(baseline: string): (text: string) => boolean {
+  const wasPresent =
+    loginSucceeded.test(activeRegion(baseline)) ||
+    classifyClaudeLoginSuccess(baseline) !== "absent";
+  return (text) => {
+    if (wasPresent) return false;
+    const modal = classifyClaudeLoginSuccess(text);
+    return modal === "complete" || (modal === "absent" && loginSucceeded.test(activeRegion(text)));
+  };
 }

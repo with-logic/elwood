@@ -15,8 +15,8 @@ import type { LoginIo } from "./driver.ts";
 import {
   activeRegion,
   authUrlVisible,
-  classifyClaudeLoginSuccess,
   extractAuthUrl,
+  freshLoginSuccess,
   loginFailed,
   loginSucceeded,
   methodPickerVisible,
@@ -78,7 +78,7 @@ export async function awaitLoginOutcome(
   signal: AbortSignal,
 ): Promise<void> {
   const terminal = io.terminal;
-  const succeeded = freshInRegion(loginSucceeded, baseline);
+  const succeeded = freshLoginSuccess(baseline);
   const failed = freshInRegion(loginFailed, baseline);
   const codePrompt = freshInRegion(pasteCodePrompt, baseline);
   let authorizing = false;
@@ -90,7 +90,7 @@ export async function awaitLoginOutcome(
       authorizing = true;
       reportUrl(options, url);
     }
-    if (succeeded(text) && classifyClaudeLoginSuccess(text) !== "pending") return;
+    if (succeeded(text)) return;
     if (failed(text)) throw elwoodError("login_failed", "Claude /login reported a failure.");
     if (authorizing && !codeSent && codePrompt(text)) {
       codeSent = true;
