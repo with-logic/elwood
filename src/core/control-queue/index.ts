@@ -20,6 +20,7 @@ import type {
   ControlSendOptions,
   ControlSubmissionOrigin,
   ControlSubmitter,
+  MessageWriteGuard,
   QueuedOperation,
 } from "./types.ts";
 
@@ -47,6 +48,8 @@ export class ControlQueue extends ControlQueueState {
   private readonly guidanceMayBypass: () => boolean;
   private readonly onCallerInputSubmitted: (() => void) | undefined;
   private readonly aroundOperation: AdmissionWrapper | undefined;
+  /** Adapters can supply native ownership for each ordinary message. */
+  captureMessageWriteGuard?: () => MessageWriteGuard;
 
   constructor(
     submit: ControlSubmitter,
@@ -145,6 +148,7 @@ export class ControlQueue extends ControlQueueState {
               () => this.beginSubmission(operation, traits),
               this.onCallerInputSubmitted,
               this.onTurnStarted,
+              operation.kind === "message" ? this.captureMessageWriteGuard?.() : undefined,
             );
       };
       dispatched = around ? around(work, this.prepareSignal(workSignal), operation.origin) : work();

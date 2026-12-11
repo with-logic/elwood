@@ -74,6 +74,7 @@ export async function writeWhenSafe<T>(
   guard: { readonly blocked?: () => boolean } | undefined,
   signal: AbortSignal | undefined,
   dispatch: () => T | Promise<T>,
+  allowed?: () => boolean,
 ): Promise<T> {
   for (;;) {
     const sameResize = resizeWriteGuard(terminal);
@@ -83,6 +84,15 @@ export async function writeWhenSafe<T>(
       while (!signal?.aborted && (await writeUnsafe(terminal, guard, signal)))
         await delayUnref(unsafeWriteRetryMs);
     throwIfInputAborted(signal);
+    if (allowed && sameResize()) {
+      const permitted = allowed();
+      // An ownership check can publish native evidence to synchronous listeners.
+      throwIfInputAborted(signal);
+      if (!permitted || guard?.blocked?.() === true) {
+        await waitForInput(unsafeWriteRetryMs, signal);
+        continue;
+      }
+    }
     if (sameResize()) return dispatch();
   }
 }

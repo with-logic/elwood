@@ -4,7 +4,7 @@
  */
 
 import type { ControlSubmitMode } from "../control-queue/index.ts";
-import type { ControlSubmitter } from "../control-queue/types.ts";
+import type { ControlSubmitter, MessageWriteGuard } from "../control-queue/types.ts";
 import { elwoodError } from "../errors.ts";
 import {
   type InputTerminal,
@@ -13,6 +13,7 @@ import {
   waitForInput,
   writeWhenSafe,
 } from "./abort.ts";
+import { writeCommand } from "./command.ts";
 import {
   enteredComposer,
   requestComposerCleanup,
@@ -63,9 +64,11 @@ async function writePastedPrompt(
   nudgeDelayMs = pasteNudgeDelayMs,
   onSubmitted?: () => void,
   beforeEnter?: BeforePasteEnter,
+  messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
   const prepared: PreparedPaste = {};
   const awaitInputConsumption = mode === "awaited_input";
+  const trackRawInput = awaitInputConsumption || messageWriteGuard !== undefined;
   const { payload, nudges, nudgeSignal, writeEnter } = await writeWhenSafe(
     terminal,
     guard,
@@ -94,27 +97,36 @@ async function writePastedPrompt(
         nudgeSignal,
         nudgeDelayMs,
         priorEmptyFrame,
-        recovery?.revoked,
+        messageWriteGuard
+          ? () => recovery?.revoked() === true || !messageWriteGuard("recovery")
+          : recovery?.revoked,
         writeEnter,
       );
       await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
       return { payload, nudges, nudgeSignal, writeEnter };
     },
+    messageWriteGuard && (() => messageWriteGuard("paste")),
   );
   try {
     await waitForInput(settleDelayMs, signal);
     // Hold the submitting Enter while a blocking dialog is on screen: firing it
     // would confirm the dialog's highlighted option instead of submitting the
     // staged paste (C-API-37 dialog safety). The paste stays staged behind the
-    // dialog and submits once it clears. Raw input takes over awaited input, even with
-    // the dialog still open: it ends the hold and rejects before the Enter (C-API-56).
-    const entering = awaitInputConsumption ? nudgeSignal : signal;
-    await writeWhenSafe(terminal, guard, entering, () => {
-      nudges?.beforeEnter();
-      guard?.beforeEnter?.();
-      beforeEnter?.(payload, prepared);
-      return writeEnter();
-    });
+    // dialog until it clears. Raw edits take over awaited input and guarded messages,
+    // cancelling Enter even while the guard holds the staged paste (C-API-56).
+    const entering = trackRawInput ? nudgeSignal : signal;
+    await writeWhenSafe(
+      terminal,
+      guard,
+      entering,
+      () => {
+        nudges?.beforeEnter();
+        guard?.beforeEnter?.();
+        beforeEnter?.(payload, prepared);
+        return writeEnter();
+      },
+      messageWriteGuard && (() => messageWriteGuard("enter")),
+    );
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);
     onSubmitted?.();
@@ -127,9 +139,8 @@ async function writePastedPrompt(
     if (awaitInputConsumption) submittedComposer(terminal);
     else nudges?.start();
   } catch (error) {
-    if (awaitInputConsumption || signal?.aborted)
-      await requestComposerCleanup(terminal, guard?.blocked);
-    throw awaitInputConsumption ? submissionError(error) : error;
+    if (trackRawInput || signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);
+    throw trackRawInput ? submissionError(error) : error;
   }
 }
 
@@ -142,6 +153,7 @@ export async function writeQueuedInput(
   enterDelayMs = commandEnterDelayMs,
   onSubmitted?: () => void,
   beforeEnter?: BeforePasteEnter,
+  messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
   const pasted = (mode: Exclude<ControlSubmitMode, "command">) => () =>
     writePastedPrompt(
@@ -154,6 +166,7 @@ export async function writeQueuedInput(
       undefined,
       onSubmitted,
       beforeEnter,
+      messageWriteGuard,
     );
   const submitters: Readonly<Record<ControlSubmitMode, () => Promise<void>>> = {
     // Resolve only after the input's submitting Enter has dispatched, so the next
@@ -161,32 +174,14 @@ export async function writeQueuedInput(
     pasted_input: pasted("pasted_input"),
     guidance: pasted("guidance"),
     awaited_input: pasted("awaited_input"),
-    // Slash-command popups (Codex) swallow an Enter that arrives in the same PTY
-    // chunk as the command text, so Enter follows as a separate keystroke. The
-    // returned promise resolves only after that Enter is dispatched, so a queued
-    // command's Enter always lands before the next operation writes.
-    command: async () => {
-      await writeWhenSafe(terminal, guard, signal, () => {
-        guard?.beforeCommand?.();
-        stageComposer(terminal, input);
-        return terminal.sendInput(input);
-      });
-      try {
-        await waitForInput(enterDelayMs, signal);
-        await writeWhenSafe(terminal, guard, signal, () => terminal.sendInput("\r"));
-        submittedComposer(terminal);
-      } catch (error) {
-        if (signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);
-        throw error;
-      }
-    },
+    command: () => writeCommand(terminal, input, enterDelayMs, guard, signal),
   };
   await submitters[mode]();
 }
 
 /** Bind the session terminal while preserving physical-submission evidence (C-ATTN-02). */
 export function queuedInputSubmitter(terminal: InputTerminal, guard: PasteGuard): ControlSubmitter {
-  return (input, mode, signal, onSubmitted, beforeEnter) =>
+  return (input, mode, signal, onSubmitted, beforeEnter, messageWriteGuard) =>
     writeQueuedInput(
       terminal,
       input,
@@ -196,5 +191,6 @@ export function queuedInputSubmitter(terminal: InputTerminal, guard: PasteGuard)
       commandEnterDelayMs,
       onSubmitted,
       beforeEnter,
+      messageWriteGuard,
     );
 }

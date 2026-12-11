@@ -2,7 +2,12 @@
 import { runContained } from "../contained.ts";
 import { toError } from "../errors.ts";
 import type { ControlOperationTraits, ControlSubmitMode } from "./traits.ts";
-import type { ControlSubmissionOrigin, ControlSubmitter, QueuedOperation } from "./types.ts";
+import type {
+  ControlSubmissionOrigin,
+  ControlSubmitter,
+  MessageWriteGuard,
+  QueuedOperation,
+} from "./types.ts";
 
 export function submissionMode(
   operation: QueuedOperation,
@@ -52,6 +57,7 @@ export async function submitControl(
   beginSubmission: () => void,
   onCallerInputSubmitted: (() => void) | undefined,
   onTurnStarted: (origin: ControlSubmissionOrigin) => void,
+  messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
   if (operation.attach) {
     await operation.attach(signal);
@@ -65,5 +71,6 @@ export async function submitControl(
     signal,
     onSubmitted,
     operation.beforeEnter,
+    ...(messageWriteGuard ? [messageWriteGuard] : []),
   );
 }
