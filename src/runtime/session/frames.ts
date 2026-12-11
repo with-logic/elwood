@@ -19,7 +19,7 @@ import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import { repaintGeneration, repaintPending, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ReadinessGate } from "../readiness/gate.ts";
-import { createAttentionClearance } from "./attention-clearance.ts";
+import { createAttentionClearance, settledFrameRules } from "./attention-clearance.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import type { StartupAutomationState } from "./startup-lifetime.ts";
 import { observeStartupScreen } from "./startup-screen.ts";
@@ -57,6 +57,8 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     lastRepaint = repaint;
   };
   let ruleIds: readonly string[] = [];
+  const classifyRules = observers.agent === "codex" ? settledFrameRules : undefined;
+  let classifiedRules: ReturnType<typeof settledFrameRules>;
   const unknownGateRule = unknownGateRuleId(observers.agent);
   let reportedUnknownDialog = false;
   const enteredUnknownDialog = (
@@ -122,6 +124,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       reading.facts.blocking_prompt_visible ||
       (active.inputBlocking && !reading.facts.working_visible && !reading.facts.composer_visible);
     const currentRuleIds = blockingRuleIds(reading);
+    classifiedRules = classifyRules?.(active.terminal, current, reading.facts, currentRuleIds);
     if (currentRuleIds.length > 0 || !active.inputBlocking) ruleIds = currentRuleIds;
     const warnUnknownDialog = enteredUnknownDialog(active, current, rendered);
     if (automationReleased && active.status === "blocked") pendingAutomationClearance = true;
@@ -177,7 +180,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     refresh();
   });
   return {
-    blockingRuleIds: (): readonly string[] => ruleIds,
+    blockingRuleIds: () => classifiedRules?.(),
     refresh,
     /** Frame processing outside `refresh`, such as update discovery after a skip, reports here. */
     reportFailure,
@@ -185,11 +188,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       frame = current;
       refresh();
     },
-    /**
-     * Blocking evidence is ignored while `starting`, yet that frame already spent the
-     * attention edge. Once live, block on a still-visible gate AND announce it, so a
-     * startup gate never yields `blocked` without its human-decision activity (C-ATTN-03).
-     */
+    /** Replay a startup attention edge once live to announce any still-visible gate (C-ATTN-03). */
     blockOnceLive: (active: FrameSession) => {
       if (active.inputBlocking && active.submitEvidence("blocking_prompt_shown").to === "blocked")
         observers.emitActivity(

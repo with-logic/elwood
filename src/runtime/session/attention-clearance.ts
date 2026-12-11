@@ -3,8 +3,23 @@
  * the readiness backstop releases held input onto ends the episode, and reads as the composer
  * that input goes to (C-API-76).
  */
-import type { ScreenFactReading } from "../../core/screen-facts.ts";
+import type { RenderedFrame, ScreenFactReading, ScreenFacts } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
+import { settledLiveSnapshot } from "../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+
+/** A matched rollout end may clear a dialog only while this classified viewport stays current. */
+export function settledFrameRules(
+  terminal: ElwoodTerminal,
+  frame: RenderedFrame,
+  facts: ScreenFacts,
+  ruleIds: readonly string[],
+): (() => readonly string[] | undefined) | undefined {
+  if (!(ruleIds.length > 0 || facts.composer_visible || facts.working_visible)) return;
+  const classified = settledLiveSnapshot(terminal);
+  if (classified?.text !== frame.text || terminal.title !== frame.title) return;
+  return () => (settledLiveSnapshot(terminal) === classified ? ruleIds : undefined);
+}
 
 /** The frame's holds outside its facts. */
 export type AttentionClearanceHolds = {

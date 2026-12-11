@@ -9,7 +9,7 @@ import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
 
 export type CodexTurnObservers = {
   readonly deliver: (work: () => void) => void;
-  readonly blockingRuleIds: () => readonly string[];
+  readonly blockingRuleIds: () => readonly string[] | undefined;
 };
 
 export abstract class CodexTurnSession extends CodexPromptSession {
@@ -59,14 +59,17 @@ export abstract class CodexTurnSession extends CodexPromptSession {
   settleRolloutEnd(caughtUp: () => boolean): void {
     if (!this.pendingEnd || this.closing.signal.aborted || !caughtUp()) return;
     const { type, renderedTurnId } = this.pendingEnd;
-    this.pendingEnd = undefined;
     const clearsTurnDialog = this.status === "blocked";
     if (clearsTurnDialog) {
-      // Retain trust, update, and any unknown or mixed human gate.
-      if (this.inputBlocking && !matchesOnlyCodexTurnDialogs(this.turnObservers.blockingRuleIds()))
+      const rules = this.turnObservers.blockingRuleIds();
+      if (rules === undefined) return; // A later caught-up poll can retry on a settled frame.
+      if (this.inputBlocking && !matchesOnlyCodexTurnDialogs(rules)) {
+        this.pendingEnd = undefined; // This end cannot clear a separate human gate.
         return;
+      }
       this.inputBlocking = false;
     }
+    this.pendingEnd = undefined;
     confirmDeferredRender(this, renderedTurnId, () =>
       this.statusEngine.submit("rollout_turn_ended", {
         cause: type,
