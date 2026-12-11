@@ -1,0 +1,4 @@
+{"hook_event_name":"SessionStart","source":"startup","model":"claude-haiku-5-5","session_id":"id-1","cwd":"<cwd>","transcript_path":"<transcript_path>"}
+{"hook_event_name":"InstructionsLoaded","session_id":"id-1","cwd":"<cwd>","transcript_path":"<transcript_path>","file_path":"<file_path>","memory_type":"Project","load_reason":"session_start"}
+{"hook_event_name":"UserPromptSubmit","permission_mode":"bypassPermissions","session_id":"id-1","prompt_id":"id-2","cwd":"<cwd>","transcript_path":"<transcript_path>","prompt":"<native prefix>\n<persona>\n<native suffix>"}
+{"hook_event_name":"Stop","permission_mode":"bypassPermissions","model":"claude-haiku-5-5","stop_hook_active":false,"session_id":"id-1","prompt_id":"id-2","cwd":"<cwd>","transcript_path":"<transcript_path>","last_assistant_message":"<text:17>"}
