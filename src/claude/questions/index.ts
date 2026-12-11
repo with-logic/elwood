@@ -1,5 +1,4 @@
 /** Correlate Claude hooks with native questionnaire ownership (PRD §5.10, §6.1; C-QUESTION-03). */
-import { randomUUID } from "node:crypto";
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import { record } from "../../core/activity/meta.ts";
 import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/questions/adapter.ts";
@@ -8,12 +7,10 @@ import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionCloseReason } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
-import { claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
-import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import { claudeCloseReason } from "./acceptance.ts";
 import { answerCandidate } from "./answer-candidate.ts";
-import { type Candidate, createCandidate } from "./candidate.ts";
+import { availableCandidateKey, type Candidate, createCandidate } from "./candidate.ts";
 import { bindQuestionHook, type QuestionHookBinding, settleQuestionHook } from "./hook-binding.ts";
 import {
   completedQuestion,
@@ -82,32 +79,40 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       return true;
     }
     if (hookEventName !== "PreToolUse" && hookEventName !== "PermissionRequest") return false;
-    return this.bind(hook).created;
+    return this.beginHook(hook).created;
   }
-  private bind(raw: unknown): QuestionHookBinding {
-    return bindQuestionHook(this.candidates, raw, this.activePrompt?.(), (key, questions, prompt) =>
-      this.replaceCandidate(key, questions, prompt),
-    );
-  }
-  private replaceCandidate(
-    key: string,
-    questions: AskUserQuestionInput["questions"],
-    promptId: string | undefined,
-  ): Candidate | undefined {
-    const occupant = this.candidates.get(key);
-    const nativeKey =
-      occupant && !claudePromptIdsCompatible(occupant.promptId, promptId) ? randomUUID() : key;
-    const existing = this.candidates.get(nativeKey);
-    // Metadata mirrors cannot release an uncertain native answer reservation.
-    if (existing && (existing.expectedAnswers !== undefined || this.registry.isRetired(nativeKey)))
-      return undefined;
-    const previous = this.registry.find(nativeKey);
-    const last = this.panels.lastNativeQuestions;
-    const candidate = createCandidate(nativeKey, questions, last, promptId);
-    this.candidates.set(nativeKey, candidate);
-    if (previous)
-      this.notifications.capture(() => this.registry.closeForElwood(previous.id, "unavailable"));
-    return candidate;
+  beginHook(raw: unknown, register?: (binding: QuestionHookBinding) => void): QuestionHookBinding {
+    return this.notifications.run(() => {
+      let previous: ElwoodQuestionRequest | undefined;
+      const binding = bindQuestionHook(
+        this.candidates,
+        raw,
+        this.activePrompt?.(),
+        (key, questions, promptId) => {
+          const occupant = this.candidates.get(key);
+          const nativeKey = availableCandidateKey(key, promptId, occupant, this.registry);
+          if (nativeKey === undefined) return undefined;
+          previous = this.registry.find(nativeKey);
+          const candidate = createCandidate(
+            nativeKey,
+            questions,
+            this.panels.lastNativeQuestions,
+            promptId,
+          );
+          this.candidates.set(nativeKey, candidate);
+          return candidate;
+        },
+      );
+      // Close observers can render immediately or throw. Latch the new hook first.
+      if (register) {
+        for (const candidate of binding.targets) candidate.pendingHooks++;
+        register(binding);
+      }
+      const replaced = previous;
+      if (replaced)
+        this.notifications.capture(() => this.registry.closeForElwood(replaced.id, "unavailable"));
+      return binding;
+    });
   }
   /** Capture identity before the Stop handler awaits the caller. An ensuing tool call may reuse its metadata. */
   captureStop(
@@ -130,11 +135,6 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
         this.close(candidate, "expired");
       }
     });
-  }
-  beginHook(raw: unknown): QuestionHookBinding {
-    const binding = this.notifications.run(() => this.bind(raw));
-    for (const candidate of binding.targets) candidate.pendingHooks++;
-    return binding;
   }
   settleHook(binding: QuestionHookBinding, result: ClaudeHookResult): void {
     this.notifications.run(() => {

@@ -41,6 +41,30 @@ test("matching caller decisions publish before paint and only native closure rel
   ]);
 });
 
+test("a replacement hook retains caller authority through a reentrant throwing close observer", () => {
+  const { gate, requests } = setup();
+  const original = nativeHook("PermissionRequest", { tool_input: singleQuestionToolInput });
+  const replacement = nativeHook("PreToolUse");
+  const panel = fixture("questions");
+  gate.observe(original);
+  gate.resolveHookResult(original.raw, undefined);
+  expect(requests.list()).toHaveLength(1);
+
+  const duringClose = vi.fn();
+  requests.onEvent((event) => {
+    if (event.phase !== "closed") return;
+    gate.render(panel);
+    duringClose(requests.list());
+    throw new Error("close observer failed");
+  });
+
+  expect(() => gate.observe(replacement)).toThrow("A question lifecycle observer failed.");
+  expect(duringClose).toHaveBeenCalledExactlyOnceWith([]);
+  gate.resolveHookResult(replacement.raw, { permissionDecision: "deny" });
+  gate.render(panel);
+  expect(requests.list()).toEqual([]);
+});
+
 test("an ambiguous or malformed permission cannot publish hook-only authority", () => {
   const { gate, requests } = setup();
   for (const hook of [

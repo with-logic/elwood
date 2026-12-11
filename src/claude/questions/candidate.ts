@@ -1,9 +1,11 @@
 /** Preserve independent Claude native question identities and matching evidence (PRD §5.10). */
+import { randomUUID } from "node:crypto";
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
+import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudeComposerInputColumn } from "../composer/cursor.ts";
 import { claudeEmptyInputRows } from "../composer/empty-input.ts";
-import { claudePromptId } from "../hooks/prompt-id.ts";
+import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { ClaudeExpectedAnswers } from "./acceptance.ts";
 import { matchesNativeQuestions } from "./correlation.ts";
@@ -32,6 +34,17 @@ export type Candidate = {
   inputReadyAtMs: number | undefined;
   readonly requiresExactQuestionMatch: boolean;
 };
+/** Reusing native metadata must preserve separate turns and uncertain answer reservations. */
+export function availableCandidateKey(
+  key: string,
+  promptId: string | undefined,
+  occupant: Candidate | undefined,
+  registry: QuestionRegistry,
+): string | undefined {
+  if (!occupant) return key;
+  if (!claudePromptIdsCompatible(occupant.promptId, promptId)) return randomUUID();
+  return occupant.expectedAnswers !== undefined || registry.isRetired(key) ? undefined : key;
+}
 export function createCandidate(
   nativeKey: string,
   questions: AskUserQuestionInput["questions"],
