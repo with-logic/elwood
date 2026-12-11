@@ -71,6 +71,7 @@ test("the npm lookup runs before the build and the tag push", () => {
     "actions/setup-node@v6",
     "Verify package version matches the release tag",
     "Look up this version on npm",
+    "Verify the release commit contains its assembled changelog",
     "Require CI coverage for the release commit",
     "Install dependencies",
     "Build the verified release commit",
@@ -83,6 +84,7 @@ test("the npm lookup runs before the build and the tag push", () => {
 });
 
 for (const name of [
+  "Verify the release commit contains its assembled changelog",
   "Install dependencies",
   "Verify the packed tarball carries a runnable CLI",
   "Publish to npm",

@@ -25,7 +25,7 @@ Always flag:
 - Files over 200 lines, default exports, or missing top-of-file docstrings.
 - `any` without a strong justification.
 - User-visible errors without stable names or documented behavior.
-- Missing `CHANGELOG.md` entries for consumer-facing changes.
+- Missing `changelog.d/` fragments for consumer-facing changes.
 - Security issues: command injection, path traversal, unsafe filesystem
   access, secret leakage, or a prompt answered that should have blocked.
 
@@ -69,8 +69,9 @@ require another review.
 - Read `AGENTS.md`, `prd/README.md`, and affected contract sections. Observable
   commands, defaults, flags, events, errors, schemas, persistence, limits, and
   security guarantees require matching PRD changes and implementation/tests.
-- Consumer-facing behavior needs a changelog entry under Unreleased. Internal
-  refactors and dependency-only changes need not become product announcements.
+- Consumer-facing behavior needs a single-bullet Markdown fragment in
+  `changelog.d/`. Skip internal refactors, dependency-only updates with no
+  consumer impact, and test-only changes.
 - Verify changes through the public API, CLI, and both adapters where applicable;
   a library fix that bypasses CLI translation can leave the delivered feature broken.
 - Website-only behavior belongs to the site's own design/docs, not an invented
@@ -156,8 +157,8 @@ violation as a production blocker on its own; CI remains its independent gate.
   failures a caller must handle. Avoid adding docblocks that repeat the name.
 - Check literal-to-unit arithmetic and give an input/output example where timing,
   byte accounting, terminal coordinates, or comparison logic is not obvious.
-- Check the PR description, public docs, examples, and changelog against actual
-  behavior. A change to defaults is not an internal refactor.
+- Check the PR description, public docs, examples, and changelog fragment
+  against actual behavior. A change to defaults is not an internal refactor.
 - Keep consumer docs about consumer behavior. Do not require consumers to know
   hook implementation details unless those details affect their choices.
 

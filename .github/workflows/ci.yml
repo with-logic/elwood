@@ -72,12 +72,21 @@ jobs:
         os: *platforms
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version-file: .node-version
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Verify changelog on release PRs
+        if: github.event_name == 'pull_request'
+        run: |
+          base_version=$(git show HEAD^1:package.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
+          if [[ "$base_version" != "$(node -p 'require("./package.json").version')" ]]; then
+            node scripts/release-changelog.mjs --check
+          fi
       - name: Typecheck, lint and line cap
         run: npm run typecheck && npm run lint && npm run check:lines
       - name: Workflow tests

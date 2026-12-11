@@ -4,8 +4,8 @@ All notable **consumer-facing** changes to Elwood are recorded here: new or
 changed public API, session/lifecycle behavior, activity/event shapes, and bug
 fixes a host application would notice. Internal refactors, test-only changes,
 and doc tweaks are omitted. The format follows
-[Keep a Changelog](https://keepachangelog.com). Changes accumulate under
-**Unreleased** and move into a versioned section for each release.
+[Keep a Changelog](https://keepachangelog.com). Consumer-facing PRs add notes
+in `changelog.d/`. Each release collects those notes in a dated version section.
 
 Observable behavior is specified in `prd/`; the conformance criteria that
 back each entry are listed in `prd/14-conformance.md`.
