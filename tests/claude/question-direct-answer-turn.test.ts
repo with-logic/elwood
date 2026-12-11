@@ -1,5 +1,6 @@
 /** A permission dialog cannot release queued input owned by a directly answered turn (PRD §5.10). */
 import { afterEach, expect, test, vi } from "vitest";
+import { claudeWorking } from "../fixtures/owned-turn/composer.ts";
 import { delivery, heldMessage } from "./question-recovery-fixture.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
 import { questionTurnSession } from "./question-turn-helpers.ts";
@@ -12,7 +13,7 @@ afterEach(async () => {
 type Replay = Awaited<ReturnType<typeof questionTurnSession>>;
 
 async function renderTurnEnd(h: Replay): Promise<void> {
-  h.pty.emitData("\x1b[2J\x1b[H❯ \r\n  ⏵⏵ bypass permissions · esc to interrupt · ← for agents");
+  h.pty.emitData(claudeWorking);
   await vi.advanceTimersByTimeAsync(100);
   await h.session.terminal.settled();
   const endFrame = h.idle();
@@ -91,4 +92,22 @@ test.each([
   await sent;
   expect(order).toEqual([...events, ...delivery]);
   expect(h.pty.writes).toEqual(delivery);
+});
+
+test("C-QUESTION-03 a direct subagent answer leaves the parent queue writable before child Stop", async () => {
+  const answers = { "Which test note?": "Brief (short)" };
+  const answer = vi.fn(() => ({ behavior: "allow" as const, updatedInput: { answers } }));
+  const h = await questionTurnSession({ PermissionRequest: { AskUserQuestion: answer } });
+  await h.idle();
+  await h.session.waitForStatus((status) => status === "ready");
+  const owner = { agent_id: "child", prompt_id: "child-turn", tool_use_id: "child-ask" };
+  await h.hook("PermissionRequest", owner);
+  expect(answer).toHaveBeenCalledOnce();
+  await h.hook("PostToolUse", { ...owner, tool_response: { answers } });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const sent = h.session.sendMessage(heldMessage);
+  void sent.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.pty.writes).toEqual(delivery);
+  await sent;
 });
