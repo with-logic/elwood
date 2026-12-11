@@ -64,11 +64,19 @@ function fixture() {
     wired.finishSafely();
     vi.useRealTimers();
   });
-  emitter.on("codex:transcript", () => order.push("raw"));
-  emitter.on("activity", ({ kind }) => order.push(kind));
+  const rawItems: unknown[] = [];
+  const activities: CodexEventMap["activity"][] = [];
+  emitter.on("codex:transcript", ({ item }) => {
+    order.push("raw");
+    rawItems.push(item);
+  });
+  emitter.on("activity", (event) => {
+    order.push(event.kind);
+    activities.push(event);
+  });
   const append = (...items: unknown[]) =>
     appendFileSync(path, `${items.map((r) => JSON.stringify(r)).join("\n")}\n`);
-  return { ...wired, emitter, session, append, warnings, order };
+  return { ...wired, emitter, session, append, warnings, order, rawItems, activities };
 }
 
 test.each([
@@ -80,7 +88,7 @@ test.each([
   ],
   ["reject", () => Promise.reject(privateError)],
 ] as const)("C-CODEX-20 turn listeners that %s keep their own diagnostic and leave rollout delivery live", async (_mode, fail) => {
-  const { watcher, emitter, session, append, order, warnings } = fixture();
+  const { watcher, emitter, session, append, order, warnings, rawItems, activities } = fixture();
   emitter.on("codex:transcript", () => {
     throw new Error("private raw listener");
   });
@@ -93,6 +101,13 @@ test.each([
   append(started, failed);
   watcher.scan();
   expect(commit.mock.calls).toEqual([[started], [failed]]);
+  expect(rawItems).toEqual([started, failed]);
+  if (!isRecord(failed["payload"])) throw new Error("Missing failed task payload");
+  expect(activities).toMatchObject([
+    { kind: "other", raw: started },
+    { kind: "other", raw: failed },
+    { kind: "turn_failure", turnId: failed["payload"]["turn_id"] },
+  ]);
   expect(order).toEqual(["raw", "other", "raw", "other", "turn_failure"]);
   await vi.advanceTimersByTimeAsync(0);
   expect(warnings.map(({ code }) => code).sort()).toEqual([

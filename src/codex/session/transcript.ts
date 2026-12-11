@@ -103,7 +103,7 @@ export function createCodexTranscriptWatcher(
   }
   const clipboardCopies = new CodexClipboardCopies();
   let finished = false;
-  const lifecycle = createTranscriptObservation(
+  const turnObservation = createTranscriptObservation(
     emitter,
     duringDelivery,
     () => finished,
@@ -115,9 +115,9 @@ export function createCodexTranscriptWatcher(
     if (!session) return;
     const rootTurnId = rootTurnStartId(item);
     if (rootTurnId !== undefined)
-      lifecycle.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
-    lifecycle.deliver(() => session.turnCommit.observe(item));
-    lifecycle.deliver(() => confirmCodexRejection(session, item));
+      turnObservation.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
+    turnObservation.deliver(() => session.turnCommit.observe(item));
+    turnObservation.deliver(() => confirmCodexRejection(session, item));
   }
   const usageLimits = new CodexUsageLimitObserver();
   const watcher = new CodexTranscriptWatcher(
@@ -162,7 +162,7 @@ export function createCodexTranscriptWatcher(
         route(codexPollStoppedWarning(elwoodSessionId, error, "final_flush"));
       } catch {} // a diagnostic-listener bug must not block lifecycle completion
     } finally {
-      lifecycle.flushPendingWarning();
+      turnObservation.flushPendingWarning();
       finished = true;
       // Remove the image copies named by the last records before finishing the exit (C-API-46).
       clipboardCopies.removeAll((failure) => {
