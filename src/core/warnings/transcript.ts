@@ -23,6 +23,16 @@ export type ClaudePromptListenerErrorWarning = {
   readonly raw: string;
 };
 
+export type ClaudeTranscriptTurnObserverErrorWarning = {
+  readonly elwoodSessionId: string;
+  readonly agent: "claude";
+  readonly source: "terminal";
+  readonly code: "claude_transcript_turn_observer_error";
+  readonly severity: "warning";
+  readonly message: string;
+  readonly raw: string;
+};
+
 /** Affirmative usage-cap rejection from a committed Claude transcript record. */
 export type ClaudeUsageLimitWarning = {
   readonly elwoodSessionId: string;

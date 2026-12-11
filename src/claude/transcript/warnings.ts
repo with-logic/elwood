@@ -13,7 +13,10 @@ import {
 } from "../../core/transcript/warnings.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { boundedErrorToken, isPollErrorReason } from "../../core/warnings/reasons.ts";
-import type { ClaudePromptListenerErrorWarning } from "../../core/warnings/transcript.ts";
+import type {
+  ClaudePromptListenerErrorWarning,
+  ClaudeTranscriptTurnObserverErrorWarning,
+} from "../../core/warnings/transcript.ts";
 import type { TranscriptDropNotice, TranscriptReadErrorNotice } from "./drops.ts";
 
 export function promptListenerWarning(elwoodSessionId: string): ClaudePromptListenerErrorWarning {
@@ -26,6 +29,20 @@ export function promptListenerWarning(elwoodSessionId: string): ClaudePromptList
     message: "Claude prompt activity listener failed; remaining transcript delivery continues.",
     channel: "activity",
     raw: "claude_prompt_listener_error channel=activity",
+  };
+}
+
+export function transcriptTurnObserverWarning(
+  elwoodSessionId: string,
+): ClaudeTranscriptTurnObserverErrorWarning {
+  return {
+    elwoodSessionId,
+    agent: "claude",
+    source: "terminal",
+    code: "claude_transcript_turn_observer_error",
+    severity: "warning",
+    message: "Claude transcript turn observation failed; transcript delivery continues.",
+    raw: "claude_transcript_turn_observer_error",
   };
 }
 

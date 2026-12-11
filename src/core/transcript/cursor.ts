@@ -175,6 +175,10 @@ export class BoundedTranscriptCursor {
     return { lines, startedOversizedDrop: startedNew };
   }
 
+  protected get hasPendingLine(): boolean {
+    return this.pending.length > 0;
+  }
+
   /** The final buffered partial line (flushed once at teardown), then cleared. */
   drainPending(): string {
     const rest = this.pending;

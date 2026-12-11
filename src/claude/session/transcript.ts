@@ -18,7 +18,9 @@ import {
   promptListenerWarning,
   readErrorWarning,
   transcriptFailureWarning,
+  transcriptTurnObserverWarning,
 } from "../transcript/warnings.ts";
+import { createTranscriptObservation } from "./transcript-observation.ts";
 
 /** The session surface the watcher emits warnings through (live-only). */
 export type WarningSink = TranscriptWarningSink;
@@ -45,15 +47,8 @@ export type WiredTranscriptWatcher = {
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
 
-/**
- * Builds a transcript watcher that emits committed items and bounded diagnostics
- * (drops, contained fs errors, and a poll-error stop). Diagnostics are routed
- * through the session's warning sink so they are emitted through the
- * `warning`/`activity` contract (live-only, never persisted). The sink is resolved
- * lazily because the session object is constructed after the watcher (PRD §5.7). A
- * diagnostic observed BEFORE the sink exists is BUFFERED and flushed through
- * `emitWarnings` once it does — never silently dropped.
- */
+/** Deliver committed transcript activity and bounded diagnostics. The warning sink is
+ * wired after startup, so earlier warnings are buffered until it is available (PRD §5.7). */
 export function createTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TranscriptActivityEmitter,
@@ -61,6 +56,11 @@ export function createTranscriptWatcher(
   // Poll-cadence override forwarded to the watcher's existing test seam; production
   // omits it and the watcher uses its default cadence. Internal only (not a PRD flag).
   pollIntervalMs?: number,
+  onLiveRecord?: (
+    item: unknown,
+    turnId: string | undefined,
+    deliver: (work: () => unknown) => void,
+  ) => unknown,
 ): WiredTranscriptWatcher {
   // The shared router buffers diagnostics observed BEFORE the sink exists (the watcher
   // is built first) and delivers each exactly once with clear-before-delivery + throw
@@ -68,10 +68,10 @@ export function createTranscriptWatcher(
   // omitted the router simply buffers with no sink to flush to.
   const warnings = createTranscriptWarningRouter(() => sink?.());
   let deliveryDepth = 0;
-  function duringDelivery(work: () => void): void {
+  function duringDelivery<T>(work: () => T): T {
     deliveryDepth += 1;
     try {
-      work();
+      return work();
     } finally {
       deliveryDepth -= 1;
     }
@@ -80,39 +80,27 @@ export function createTranscriptWatcher(
     duringDelivery(() => warnings.route(warning));
   const flushPendingWarnings = () => duringDelivery(warnings.flushPendingWarnings);
   let deliveryFinished = false;
-  let listenerFailure: "none" | "pending" | "reported" = "none";
-  function flushListenerFailure(): void {
-    if (listenerFailure !== "pending") return;
-    listenerFailure = "reported";
-    route(promptListenerWarning(elwoodSessionId));
-  }
-  function reportListenerFailure(): void {
-    if (deliveryFinished || listenerFailure !== "none") return;
-    listenerFailure = "pending";
-    queueMicrotask(flushListenerFailure);
-  }
-  function duringPromptDelivery(deliver: () => void): void {
-    try {
-      // An active hook observation keeps precedence over standalone polling containment.
-      emitter.observeRejections(
-        reportListenerFailure,
-        () => duringDelivery(deliver),
-        () => !deliveryFinished,
-      );
-    } catch {
-      reportListenerFailure();
-    }
-  }
+  const isFinished = () => deliveryFinished;
+  const promptActivity = createTranscriptObservation(emitter, duringDelivery, isFinished, () =>
+    route(promptListenerWarning(elwoodSessionId)),
+  );
+  const turnObservation = createTranscriptObservation(emitter, duringDelivery, isFinished, () =>
+    route(transcriptTurnObserverWarning(elwoodSessionId)),
+  );
   const watcher = new ClaudeTranscriptWatcher(
     elwoodSessionId,
     (event) => {
       const projected = activity.activityFromClaudeTranscript(event);
       const deliver = () => emitter.emit("activity", projected);
-      if (event.summary.kind === "user_message") duringPromptDelivery(deliver);
+      if (event.summary.kind === "user_message") promptActivity.deliver(deliver);
       else duringDelivery(deliver);
     },
     {
-      taskPromptDelivery: (deliver) => outsideStopInput(() => duringPromptDelivery(deliver)),
+      ...(onLiveRecord && {
+        onLiveRecord: (item, turnId) =>
+          turnObservation.deliver(() => onLiveRecord(item, turnId, turnObservation.deliver)),
+      }),
+      taskPromptDelivery: (deliver) => outsideStopInput(() => promptActivity.deliver(deliver)),
       onUsageLimit: route,
       onDrop: (notice) => route(dropWarning(notice)),
       onReadError: (notice) => route(readErrorWarning(notice)),
@@ -142,7 +130,8 @@ export function createTranscriptWatcher(
       } catch {} // a diagnostic-listener bug must not block lifecycle completion
     } finally {
       try {
-        flushListenerFailure();
+        turnObservation.flush();
+        promptActivity.flush();
       } finally {
         deliveryFinished = true;
         afterFlush();

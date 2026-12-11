@@ -29,6 +29,7 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   private taskProofIdentity: string | undefined;
   private taskProofLost = false;
   private verifiedRead = false;
+  private verifiedPartial = false;
   constructor(path: string) {
     const registration = statIfPresent(path);
     super(path, { size: registration?.size });
@@ -54,6 +55,21 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
 
   get lastReadHasTaskProof(): boolean {
     return this.verifiedRead;
+  }
+
+  /** Keep proof with the buffered record when its delimiter arrives in a later read. */
+  takeObservedLines(text: string) {
+    const startsWithUnverifiedBytes = this.hasPendingLine && !this.verifiedPartial;
+    const batch = this.takeLines(text);
+    this.verifiedPartial =
+      this.verifiedRead &&
+      !this.lastReadWasReplay &&
+      (!startsWithUnverifiedBytes || batch.lines.length > 0);
+    return { ...batch, startsWithUnverifiedBytes };
+  }
+
+  get pendingRecordVerified(): boolean {
+    return this.verifiedPartial && this.verifiedRead;
   }
 
   protected override readRange(start: number, length: number) {
