@@ -25,6 +25,7 @@ import { createInputLoopWatch } from "../readiness/input-loop.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 import { signInScreenUnlessHidden } from "../readiness/sign-in-screen-seam.ts";
 import { createReadinessGate } from "./readiness.ts";
+import { startupExitLine } from "./startup-exit-line.ts";
 
 type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
@@ -66,6 +67,7 @@ export function createStartupReadinessGate(
   observeStartupFrame(terminal: ElwoodTerminal): TerminalSnapshot;
   rereadFrame(): void;
   sessionStarted(): void;
+  startupExitLine(): string | undefined;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
   // Latched in `settle`, which every reported text passes first: a later frame, such as a resize
@@ -84,7 +86,6 @@ export function createStartupReadinessGate(
   let terminal: ElwoodTerminal | undefined;
   let completedText: string | undefined;
   let previousCodexWidth: number | undefined;
-  // The deadline can classify a frame long after it rendered.
   const frameCompleted = () =>
     watching &&
     terminal !== undefined &&
@@ -131,8 +132,7 @@ export function createStartupReadinessGate(
       onTargetUnknown: (held) => targetTimeout.observe(held),
       watchInputTarget: targetTimeout.watch,
       configured: configuredComposer,
-      // Codex may have drawn a footer that only reached the host after the resize.
-      // Its previous width is evidence for this diagnostic only.
+      // Output can reach the model at the previous width during a resize.
       nativeStartupScreen: (frame, cols) =>
         nativeStartupScreen(frame, cols) ||
         (previousCodexWidth !== undefined && nativeStartupScreen(frame, previousCodexWidth)),
@@ -178,6 +178,7 @@ export function createStartupReadinessGate(
     },
     rereadFrame,
     sessionStarted: loop.sessionStarted,
+    startupExitLine: () => startupExitLine(terminal, (text) => signInShown || signInScreen(text)),
     observeReadinessFrame(facts, automation, frame, cols) {
       gate.observeReadinessFrame(facts, automation, frame, cols);
       if (!facts.composer_visible || facts.working_visible || gate.holdsReadiness()) return;
@@ -192,7 +193,6 @@ export function createStartupReadinessGate(
       },
     },
     observeStartupFrame(rendered) {
-      // A synchronized repaint can span PTY writes. Keep the previous settled text.
       loop.observe(rendered);
       return settle(rendered) ?? cachedLiveSnapshot(rendered);
     },

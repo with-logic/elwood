@@ -25,7 +25,7 @@ describe("C-ERR-08 an unconfirmed reap on a failed Codex start", () => {
     setPtyFactoryForTests(exitingDuringStartup(ptys));
     const failure = await rejection(startCodex({ cwd: tempDir() }));
     expect(failure.code).toBe("codex_start_failed");
-    expect(failure.message).toBe("codex exited during startup.");
+    expect(failure.message).toBe(`Codex exited with code ${startupExit.exitCode} before ready.`);
     expect(failure.details).toEqual({
       ...startupExit,
       cleanupErrorCode: "EPERM",

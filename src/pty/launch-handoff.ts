@@ -34,7 +34,7 @@ export type LaunchHandoff = {
   /** The salt of the records' digests: 32 lowercase hexadecimal digits. */
   readonly salt: string;
   /** The launch's last step: write the records and the marker, then run `command`, the CLI's shell words. */
-  readonly exec: (command: string) => string;
+  readonly exec: (command: string, setup?: string) => string;
 };
 
 /**
@@ -57,7 +57,7 @@ export function createLaunchHandoff(
     marker: `\u001b]${handoffOsc};${nonce}\u0007`,
     credentialHead: `\u001b]${credentialRecordOsc};${nonce};`,
     salt,
-    exec: (command) => `${cleanShellExec(script, "elwood-launch")} ${command}`,
+    exec: (command, setup = "") => `${cleanShellExec(setup + script, "elwood-launch")} ${command}`,
   };
 }
 

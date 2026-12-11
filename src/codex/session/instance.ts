@@ -33,6 +33,7 @@ import { observeCodexInitialReady } from "./initial-ready.ts";
 import { sessionModelPicker } from "./model-picker.ts";
 import { CodexPromptSession } from "./prompt-session.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
+import { codexStartupExit } from "./startup-exit.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
@@ -135,7 +136,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     );
   }
   waitForStatus(match: (status: ElwoodSessionStatus) => boolean, timeoutMs?: number) {
-    return sessionWaitForStatus(this, match, timeoutMs);
+    return sessionWaitForStatus(this, match, timeoutMs, () => codexStartupExit(this));
   }
   waitForActivity(match: (event: ElwoodActivityEvent) => boolean, timeoutMs?: number) {
     return sessionWaitForActivity(this, match, timeoutMs);

@@ -10,6 +10,7 @@ import { afterEach, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
 import { setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { setProcessTreeOpsForTests } from "../../src/runtime/shutdown/reap-tree.ts";
+import { queueLaunchCredentialRecords } from "../helpers/launch-handoff.ts";
 import { exitingDuringStartup, rejection, startupExit } from "../helpers/startup-exit.ts";
 import { installFakes, ptys, reapedGroups, resetFakes, tempDir } from "./helpers.ts";
 
@@ -40,4 +41,30 @@ test("C-LIFE-10 a failed Codex exit-path reap is retried by cleanup's shared rea
   expect(failure.details).toEqual(startupExit);
   expect(ptys[0]!.killSignals).toEqual([]);
   expect(attempts).toEqual([ptys[0]!.pid, ptys[0]!.pid]);
+});
+
+test("an exit before readiness reports the native code and a credential-masked error line", async () => {
+  installFakes();
+  const session = await startCodex({ cwd: tempDir() });
+  const pty = ptys[0]!;
+  queueLaunchCredentialRecords(pty, ["fixture-private-value"]);
+  try {
+    const waiting = session.waitForStatus((status) => status === "ready");
+    void waiting.catch(() => {});
+    pty.emitData(
+      "Error: could not start the app-server thread\r\nfs sandbox helper: fixture-private-value Operation not permitted",
+    );
+    await session.terminal.settled();
+    pty.emitExit({ exitCode: 1 });
+    const message =
+      "Codex exited with code 1 before ready: fs sandbox helper: [REDACTED] Operation not permitted";
+    await expect(waiting).rejects.toMatchObject({
+      code: "session_not_running",
+      message,
+      details: { exitCode: 1 },
+    });
+    await expect(session.waitForStatus((status) => status === "ready")).rejects.toThrow(message);
+  } finally {
+    await session.teardown();
+  }
 });

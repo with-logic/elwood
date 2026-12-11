@@ -6,6 +6,8 @@
  * (`queueLaunchCredentialRecords`).
  */
 import { createHash } from "node:crypto";
+import { canonicalCodexHandoff } from "../../src/codex/executable.ts";
+import { shellQuote } from "../../src/core/shell.ts";
 import {
   createLaunchHandoff,
   type LaunchMarking,
@@ -17,8 +19,12 @@ const nonce = "0".repeat(32);
 const salt = "1".repeat(32);
 
 /** A launch's handoff step, anywhere in a command, up to the CLI's words. */
+const step = createLaunchHandoff({ nonce, salt });
+const codexStep = step.exec("", canonicalCodexHandoff);
+const codexSetup = shellQuote(canonicalCodexHandoff).slice(1, -1);
 export const handoffStep = new RegExp(
-  RegExp.escape(createLaunchHandoff({ nonce, salt }).exec(""))
+  RegExp.escape(codexStep)
+    .replace(RegExp.escape(codexSetup), `(?:${RegExp.escape(codexSetup)})?`)
     .replace(nonce, "([0-9a-f]{32})")
     .replaceAll(nonce, "\\1")
     .replace(salt, "[0-9a-f]{32}"),

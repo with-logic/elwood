@@ -52,6 +52,11 @@ between checks may be missed. After the final check, later CLI workspace-path
 resolution, including Codex's `--cd`, can observe a subsequent replacement.
 Workspace and executable selection are not atomically bound.
 
+The Codex launch resolves the executable selected by the login shell's PATH to
+its canonical filesystem path before handoff. This applies to a PTY start,
+resume, and the foreground CLI. Codex can re-execute its own filesystem helper
+under macOS sandboxing without depending on the login shell's symlink path.
+
 This interactive login form (`-l -i` for zsh) applies to both the **agent PTY**
 and one-shot, non-PTY preflight probes (`--version`, `update`, `--help`). The
 same shell startup files MUST resolve the CLI for every lifecycle operation so

@@ -4,6 +4,7 @@
  */
 
 import { isClaudeReauthRequiredText } from "../../claude/login/expiry-screen.ts";
+import { codexPreReadyExitMessage } from "../../codex/session/startup-exit.ts";
 import { delay } from "../../core/delay.ts";
 import {
   type DirectoryGuardObservation,
@@ -51,6 +52,7 @@ export async function assertStartupUsable(input: {
   readonly sawStopMarker?: (() => boolean) | undefined;
   readonly directoryGuard?: DirectoryGuardObservation | undefined;
   readonly waitMs?: number;
+  readonly startupErrorLine?: (() => string | undefined) | undefined;
 }): Promise<void> {
   await delay(input.waitMs ?? startupWaitMs);
   const exit = readStartupValue(input.exit);
@@ -65,7 +67,9 @@ export async function assertStartupUsable(input: {
     const guard = stopped ? `: ${homeGuardStoppedReason}` : "";
     const message = directoryStopped
       ? `${input.adapter} did not start: ${directoryGuardStoppedReason}.`
-      : `${input.adapter} exited during startup${guard}.`;
+      : input.adapter === "codex" && !stopped
+        ? codexPreReadyExitMessage(exit.exitCode, input.startupErrorLine?.())
+        : `${input.adapter} exited during startup${guard}.`;
     throw elwoodError(`${input.adapter}_start_failed`, message, {
       exitCode: exit.exitCode,
       signal: exit.signal,

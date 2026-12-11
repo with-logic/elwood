@@ -12,6 +12,7 @@ import type { ElwoodSessionStatus, Unsubscribe } from "./types.ts";
 
 export type StatusWaitIo = {
   readonly current: () => ElwoodSessionStatus;
+  readonly exitError?: (() => Error | undefined) | undefined;
   readonly onStatus: (handler: (status: ElwoodSessionStatus) => void) => Unsubscribe;
 };
 
@@ -38,10 +39,12 @@ export function sessionWaitForStatus(
   session: WaitableSession,
   match: (status: ElwoodSessionStatus) => boolean,
   timeoutMs?: number,
+  exitError?: () => Error | undefined,
 ): Promise<ElwoodSessionStatus> {
   return waitForStatus(
     {
       current: () => session.status,
+      exitError,
       onStatus: (handler) => session.on("status", (event) => handler(event.status)),
     },
     match,
@@ -81,7 +84,8 @@ export function waitForStatus(
   if (currentMatched) return Promise.resolve(current);
   // Already terminal and unmatched: reject now rather than waiting out the
   // timeout for an event that can never arrive.
-  if (terminalWaitStatuses.has(current)) return Promise.reject(terminated(current));
+  if (terminalWaitStatuses.has(current))
+    return Promise.reject(io.exitError?.() ?? terminated(current));
   return new Promise((resolve, reject) => {
     const done = settler(reject, "status", timeoutMs);
     const off = io.onStatus((status) => {
@@ -94,7 +98,7 @@ export function waitForStatus(
       if (matched) return done.finish(() => resolve(status), off, timer);
       // A terminal status the caller was not waiting for ends the wait.
       if (terminalWaitStatuses.has(status))
-        done.finish(() => reject(terminated(status)), off, timer);
+        done.finish(() => reject(io.exitError?.() ?? terminated(status)), off, timer);
     });
     const timer = done.arm(off);
   });

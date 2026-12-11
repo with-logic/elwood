@@ -5,9 +5,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CliLifecycle } from "../../src/cli/lifecycle/index.ts";
 import { cleanupAction } from "../../src/cli/lifecycle/outcome.ts";
+import { executeRun } from "../../src/cli/run/index.ts";
+import { AsyncOutputSink } from "../../src/cli/stream.ts";
+import { finishCodexExit } from "../../src/codex/session/startup-exit.ts";
 import { elwoodError } from "../../src/core/errors.ts";
 import { effectiveRequest as request } from "./main-fakes.ts";
-import { FakeCliSession, FakeClock, FakeSignals } from "./run-fakes.ts";
+import { FakeCliSession, FakeClock, FakeSignals, MemoryWriter } from "./run-fakes.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -157,4 +160,35 @@ describe("CliLifecycle", () => {
     clock.fire();
     expect(alreadyFailed.failure?.code).toBe("runtime_error");
   });
+});
+
+test.each([
+  [
+    "before ready",
+    "Codex exited with code 1 before ready: fs sandbox helper: Operation not permitted",
+  ],
+  ["after ready", "Agent exited before completing the turn."],
+  ["before launch resolves", "Agent exited before completing the turn."],
+])("C-CLI-09 Codex exit diagnosis %s", async (phase, message) => {
+  const session = new FakeCliSession();
+  const live = Object.assign(session.underlying, {
+    everReady: phase === "after ready",
+    submitExit: () => {},
+  });
+  session.setupWork = async (current) => {
+    if (phase !== "before launch resolves") await current.start();
+    finishCodexExit(
+      live,
+      { exitCode: 1 },
+      () => "fs sandbox helper: Operation not permitted",
+      current.emitter,
+    );
+  };
+  const stderr = new MemoryWriter();
+  const io = {
+    stdout: new AsyncOutputSink(new MemoryWriter()),
+    stderr: new AsyncOutputSink(stderr),
+  };
+  expect(await executeRun(request(), session, io, { signals: new FakeSignals() })).toBe(1);
+  expect(stderr.value).toBe(`elwood: ${message}\n`);
 });
