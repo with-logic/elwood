@@ -21,8 +21,10 @@ function scriptAfter(marker) {
 test("C-E2E-57 only trusted scheduled runs execute the same sharded local command", () => {
   assert.match(workflow, /on:\n {2}schedule:\n {4}- cron: '[^']+'\n\n/u);
   assert.doesNotMatch(workflow, /pull_request|workflow_dispatch/u);
-  assert.match(workflow, /npm run canary -- --agent "\$AGENT" --shard "\$SHARD\/4"/u);
+  assert.match(workflow, /npm run canary -- --agent "\$AGENT" --shard "\$SHARD"/u);
   assert.match(workflow, /fail-fast: false/u);
+  assert.match(workflow, /always\(\) && needs\.prepare\.outputs\.enabled != 'false'/u);
+  assert.match(workflow, /if: steps\.configured\.outputs\.send == 'true'/u);
   assert.match(workflow, /needs\.prepare\.outputs\.enabled == 'true'/u);
   assert.match(
     workflow,

@@ -83,7 +83,7 @@ export async function runCanaryCase(
       }
       const scenario = codexScenarios.find(({ name }) => name === item.scenario);
       assert.ok(scenario, "unknown Codex survey scenario");
-      return surveyCodex(version, { ...scenario, run: withLiveSmoke(scenario, mark) });
+      return surveyCodex(version, { ...scenario, run: withLiveSmoke(scenario, mark) }, binary);
     };
     mark("survey");
     const entries = await record();

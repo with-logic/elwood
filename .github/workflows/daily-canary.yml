@@ -45,7 +45,7 @@ jobs:
             echo "$agent $version"
           }
           status=0
-          resolve claude curl --fail --silent --show-error --location --max-time 30 https://downloads.claude.ai/claude-code-releases/latest || status=1
+          resolve claude curl --fail --silent --show-error --location --max-time 30 --max-filesize 128 https://downloads.claude.ai/claude-code-releases/latest || status=1
           resolve codex npm view @openai/codex@latest version --registry=https://registry.npmjs.org || status=1
           exit "$status"
 
@@ -58,7 +58,7 @@ jobs:
       fail-fast: false
       matrix:
         agent: [claude, codex]
-        shard: [1, 2, 3, 4]
+        shard: ['1/4', '2/4', '3/4', '4/4']
     steps:
       - uses: actions/checkout@v6
         with:
@@ -88,7 +88,7 @@ jobs:
           ELWOOD_CANARY_CLAUDE_VERSION: ${{ needs.prepare.outputs.claude }}
           ELWOOD_CANARY_CODEX_VERSION: ${{ needs.prepare.outputs.codex }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ matrix.agent == 'claude' && secrets.ELWOOD_CANARY_CLAUDE_TOKEN || '' }}
-        run: npm run canary -- --agent "$AGENT" --shard "$SHARD/4"
+        run: npm run canary -- --agent "$AGENT" --shard "$SHARD"
       - name: Remove the Codex login
         if: always() && matrix.agent == 'codex'
         run: |
@@ -100,12 +100,22 @@ jobs:
   alert:
     needs: [prepare, verify]
     if: >-
-      always() && needs.prepare.outputs.enabled == 'true' &&
+      always() && needs.prepare.outputs.enabled != 'false' &&
       (needs.prepare.result != 'success' || needs.verify.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      - name: Check notification configuration
+        id: configured
+        env:
+          CONFIGURED: ${{ secrets.ELWOOD_CANARY_CLAUDE_TOKEN != '' && secrets.ELWOOD_CANARY_CODEX_AUTH_JSON != '' && secrets.ELWOOD_CANARY_SLACK_WEBHOOK != '' }}
+        run: |
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::notice::Daily CLI canary notification skipped because required credentials are missing."
+          fi
+          echo "send=$CONFIGURED" >> "$GITHUB_OUTPUT"
       - name: Notify eng-alerts
+        if: steps.configured.outputs.send == 'true'
         env:
           WEBHOOK: ${{ secrets.ELWOOD_CANARY_SLACK_WEBHOOK }}
           CLAUDE: ${{ needs.prepare.outputs.claude || 'version unavailable' }}
@@ -113,4 +123,4 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           jq -nc --arg text "Elwood daily canary failed for Claude Code $CLAUDE and Codex $CODEX. $RUN_URL" '{text: $text}' |
-            curl --fail --silent --output /dev/null --max-time 20 -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"
+            curl --fail --silent --show-error --output /dev/null --max-time 20 -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"

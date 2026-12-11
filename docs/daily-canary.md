@@ -2,7 +2,7 @@
 
 From a checkout with dependencies installed, run `npm run canary`. It selects Claude Code's
 native `latest` release and the `latest` npm release of `@openai/codex`, installs temporary
-copies, and reports their versions. Run on a machine with zsh as the login shell and credentials
+copies, and reports their versions. Run on macOS with zsh as the login shell and credentials
 for the CLIs you select. The cases start real sessions and consume model quota.
 
 To verify a particular candidate, set its exact version and select its CLI. For example:
@@ -22,7 +22,9 @@ for example `npm run canary -- --case codex/plain-turn`. A single case or shard 
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
 and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon
 state and Claude transcripts, and a fresh project and Elwood state directory. Each session has
-its own hook socket. Workers can share an installed binary and read the source login concurrently.
+its own hook socket. Codex tool commands can read the scratch workspace and required system files.
+Their named permissions profile excludes CLI homes and Elwood state. Each worker checks a
+readable workspace file and an unreadable private marker before its first prompt. Workers can share an installed binary and read the source login concurrently.
 
 ## Scheduled runs
 

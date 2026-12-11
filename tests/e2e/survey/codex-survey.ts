@@ -11,6 +11,10 @@ import {
   type StartCodexOptions,
   startCodex,
 } from "../../../src/index.ts";
+import {
+  codexCanaryPermissions,
+  verifyCodexCanaryPermissions,
+} from "../canary/codex-permissions.ts";
 import { smallModelCodexConfig } from "../codex-small-model-config.ts";
 import { codexLaunches, runCodexTest } from "../codex-test-end.ts";
 import type { CodexSandbox, E2eProject } from "../helpers.ts";
@@ -43,10 +47,12 @@ export type CodexScenario = {
 export async function surveyCodex(
   version: string,
   scenario: CodexScenario,
+  canaryBinary?: string,
 ): Promise<readonly SurveyEntry[]> {
   const project = makeProject("codex");
   const target: SurveyTarget = { agent: "codex", version, fileStem: scenario.name };
-  const sandbox = sandboxedCodexHome(project, smallModelCodexConfig);
+  const config = smallModelCodexConfig + (canaryBinary ? codexCanaryPermissions : "");
+  const sandbox = sandboxedCodexHome(project, config);
   const launches = codexLaunches();
   const sessions: CodexSessionApi[] = [];
   const recording = new SignalRecording(redactor(project, [[sandbox.home, "<codex-home>"]]), [
@@ -55,10 +61,11 @@ export async function surveyCodex(
   const options: StartCodexOptions = {
     cwd: project.cwd,
     stateDir: project.stateDir,
-    sandbox: "read-only",
     approvalPolicy: "never",
     autotrust: true,
     ...scenario.start,
+    // The legacy --sandbox option overrides named permissions, including on resume.
+    ...(canaryBinary ? {} : { sandbox: "read-only" as const }),
     initialSize: surveySize,
   };
   let current: CodexSessionApi | undefined;
@@ -97,6 +104,7 @@ export async function surveyCodex(
       () => current,
       async () => {
         scenario.prepare?.(project);
+        if (canaryBinary) verifyCodexCanaryPermissions(canaryBinary, project.cwd, sandbox.home);
         recording.step("start");
         const first = track(await launches.track(startCodex(options)));
         await scenario.run({
