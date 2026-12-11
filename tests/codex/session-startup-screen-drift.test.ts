@@ -1,0 +1,81 @@
+/** Codex readiness under changed composer, boot, effort and sign-in text (PRD §5.3, §5.4). */
+import { expect, test, vi } from "vitest";
+import { codexTty, tty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
+import { startupPasteModes } from "../helpers/startup-paste-mode.ts";
+import { backstopMs, paste, start } from "./backstop-harness.ts";
+import { effortLow, initialSize } from "./effort-footer.ts";
+
+const capture = (name: string) => capturedFrame(name).trimEnd();
+const modes = startupPasteModes("codex-0.175.0/signals/plain-turn");
+const idle = capture("codex-0.174.0/composer/idle-70");
+const message = "reply after startup";
+
+test.each([
+  {
+    group: "configured composer",
+    frame: idle.replace("? for shortcuts", "Help with keyboard shortcuts"),
+    size: { cols: 70, rows: 30 },
+  },
+  {
+    // Use the first painted header before the rest of the recorded boot frame.
+    group: "boot banner",
+    frame: capture("codex-0.164.0/boot/boot-composer")
+      .split("\n", 3)
+      .join("\n")
+      .replace(">_ OpenAI Codex", ">_ Codex Terminal"),
+    size: { cols: 189, rows: 48 },
+  },
+  {
+    group: "requested effort",
+    frame: effortLow.trimEnd().replace("Luna low", "Luna light"),
+    size: initialSize,
+    reasoningEffort: "low",
+  },
+] as const)("C-API-28 C-API-76 C-ATTN-15 a changed $group reaches a visible deadline and bounded release", async (item) => {
+  const h = await start({
+    initialSize: item.size,
+    ...("reasoningEffort" in item && { reasoningEffort: item.reasoningEffort }),
+  });
+  const queued = h.session.sendMessage(message);
+  void queued.catch(() => undefined);
+  await h.paint(modes + codexTty(item.frame));
+
+  await vi.advanceTimersByTimeAsync(backstopMs - 100);
+  expect(h.session.status).toBe("blocked");
+  expect(h.writes()).toEqual([]);
+  expect(h.warnings).toContainEqual(
+    expect.objectContaining({ code: "screen_unrecognized", check: "startup_composer" }),
+  );
+
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([paste(message), "\r"]);
+  expect(h.warnings.map(({ code }) => code)).toContain("initial_ready_backstop");
+  await queued;
+});
+
+test("C-ATTN-06 C-ATTN-14 a wrapped Codex sign-in heading remains private and refuses queued input", async () => {
+  const h = await start({ initialSize: { cols: 70, rows: 40 } });
+  const queued = h.session.sendMessage(message);
+  void queued.catch(() => undefined);
+  const signIn = capture("codex-0.175.0/startup/sign-in-40")
+    .replace("Welcome to Codex, OpenAI's", "Welcome to Codex,\n OpenAI's")
+    .replace("Sign in with ChatGPT", "Sign in with\n ChatGPT");
+  await h.paint(modes + tty(signIn));
+
+  await vi.advanceTimersByTimeAsync(backstopMs + 100);
+  expect(h.session.status).toBe("blocked");
+  expect(h.writes()).toEqual([]);
+  expect(h.warnings.map(({ code }) => code)).toContain("initial_ready_backstop");
+  expect(h.activities).toContainEqual(
+    expect.objectContaining({
+      kind: "unrecognized_startup",
+      text: "[REDACTED: start showed a sign-in screen]",
+    }),
+  );
+
+  await h.paint(codexTty(idle));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([paste(message), "\r"]);
+  await queued;
+});
