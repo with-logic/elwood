@@ -179,10 +179,10 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;
     const { sendId, receipt, follow } = this.openDelivery(options);
-    const beforeEnter = this.shouldCaptureApiPrompt(options)
-      ? (ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt }) ??
-        attempt)
-      : attempt;
+    const attribution = this.shouldCaptureApiPrompt(options)
+      ? ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt })
+      : undefined;
+    const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
     const control = { ...submissionControlOptions(options), ...(beforeEnter && { beforeEnter }) };
     const driver = (paths: readonly string[], signal: AbortSignal) => {
       ledger?.revoke();

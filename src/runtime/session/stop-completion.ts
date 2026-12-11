@@ -1,4 +1,6 @@
 /** Scope delayed Stop completion to its queue-backed caller submission (PRD §5.3, C-HOOK-11/15). */
+import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
+import { captureLiveStopInput } from "../../core/stop-input.ts";
 import type { ElwoodSessionStatus } from "../../core/types.ts";
 
 type SubmissionSession = {
@@ -27,6 +29,20 @@ export class StopCompletion {
     if (this.session.status === "ready") this.session.submitEvidence("caller_submitted");
     else this.session.noteMidTurnSubmission?.();
   };
+
+  /** Recheck the originating Stop and physical generation at the first Enter. */
+  captureCallerEnter(
+    session: { readonly elwoodSessionId: string },
+    beforeEnter: BeforePasteEnter | undefined,
+  ): BeforePasteEnter | undefined {
+    const ownsStop = captureLiveStopInput(session);
+    if (!ownsStop) return beforeEnter;
+    const isCurrent = this.captureSubmissionGeneration();
+    return (payload, prepared) => {
+      beforeEnter?.(payload, prepared);
+      if (prepared && isCurrent() && ownsStop()) prepared.enteredFromOwningStop = true;
+    };
+  }
 
   /** Capture before Enter; failed writes never commit this reset or generation. */
   readonly prepareRenderedReset = (): void => {
