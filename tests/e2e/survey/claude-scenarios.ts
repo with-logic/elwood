@@ -8,8 +8,8 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../../../src/core/predicates.ts";
+import { bogusClaudeModel } from "../bogus-models.ts";
 import { parseGlobalConfig } from "../claude-global-config.ts";
-import { bogusClaudeModel } from "../helpers.ts";
 import type { ClaudeScenario, ClaudeScenarioContext } from "./claude-survey.ts";
 import {
   answerTrust,

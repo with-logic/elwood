@@ -29,6 +29,7 @@ export {
   skipTurns,
   turnsEnabled,
 } from "./availability.ts";
+export { bogusClaudeModel, bogusCodexModel } from "./bogus-models.ts";
 export { invokeHookBridge, parseJsonOutput } from "./bridge-helpers.ts";
 export {
   type CodexSandbox,
@@ -38,15 +39,9 @@ export {
   sandboxedCodexHome,
   seedCodexHome,
 } from "./scratch.ts";
+export type { E2eSession, HookEvent } from "./session-events.ts";
 export { e2eTimeoutMs } from "./timeout.ts";
 export { waitFor } from "./wait-for.ts";
-
-/** A model Codex does not serve: it refuses a turn on it before any quota is used. */
-export const bogusCodexModel = "gpt-elwood-nonexistent-model";
-/** A model name real Claude refuses before any model quota is consumed. */
-export const bogusClaudeModel = "elwood-bogus-model";
-
-export type { E2eSession, HookEvent } from "./session-events.ts";
 
 // The suite emulates an agent launched from the user's own terminal. When the
 // suite itself runs nested inside a Claude Code session, claude >= 2.1.201
