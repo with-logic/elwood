@@ -1,0 +1,99 @@
+/** Repaint recorded Claude questions and approvals with changed display copy (PRD §5.3/5.10). */
+import { assert, expect, test, vi } from "vitest";
+import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
+import { claudeTty } from "../fixtures/trust-composer.ts";
+import { text as compactPicker } from "../unit/questions/compact-fixture.ts";
+import { fixture } from "../unit/questions/helpers.ts";
+import {
+  composer,
+  nativeQuestions,
+  singleQuestionToolInput,
+} from "../unit/questions/lifecycle-helpers.ts";
+import { paste, start } from "./backstop-harness.ts";
+import { ptys } from "./helpers.ts";
+import { ready } from "./login-helpers.ts";
+
+const permission = (name: string) =>
+  readNativeInputFrame(
+    new URL(`../fixtures/claude-2.1.310/permission-declined/${name}.json`, import.meta.url),
+  );
+
+test.each([
+  {
+    name: "tabbed option",
+    picker: fixture("freeform-questions").text,
+    input: singleQuestionToolInput,
+    from: "  2. Detailed (long)",
+    to: "  2. Expanded (long)",
+  },
+  {
+    name: "compact option",
+    // The compact capture leaves the hardware cursor on the first option.
+    picker: `${compactPicker}\x1b[5;3H`,
+    input: { questions: nativeQuestions.slice(0, 1) },
+    from: "    2. Blue",
+    to: "    2. Indigo",
+  },
+])("C-QUESTION-03 changed $name copy cannot authorize an answer", async ({
+  picker,
+  input,
+  from,
+  to,
+}) => {
+  const h = await start({ initialSize: { cols: 140, rows: 45 } });
+  const { session } = h;
+  await ready(session.cwd, session);
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "PermissionRequest",
+    session_id: "claude-1",
+    cwd: session.cwd,
+    tool_name: "AskUserQuestion",
+    tool_input: input,
+    tool_use_id: "native",
+  });
+  await h.paint(picker);
+  const [request] = await session.listQuestions();
+  assert.isDefined(request);
+  const drift = picker.replace(from, to);
+  expect(drift).not.toBe(picker);
+  await h.paint(drift);
+  const queued = session.sendMessage("after question");
+  void queued.catch(() => undefined);
+  const question = request.questions[0]!;
+  const answering = session.answerQuestions(
+    request.id,
+    [{ questionId: question.id, optionIds: [question.options[1]!.id] }],
+    { timeoutMs: 1_000 },
+  );
+  const rejected = vi.fn();
+  void answering.catch(rejected);
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(rejected).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ code: "question_answer_failed" }),
+  );
+  expect(h.writes()).toEqual([]);
+  await h.draw(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([paste("after question"), "\r"]);
+  await queued;
+});
+
+test("C-ATTN-02 changed Claude approval heading keeps the recognized dialog held until native clearance", async () => {
+  const dialog = permission("dialog");
+  const { session, draw, writes } = await start({ initialSize: dialog });
+  await ready(session.cwd, session);
+  await draw(nativeFrameOutput(dialog));
+  expect(session.status).toBe("blocked");
+  const queued = session.sendMessage("after approval");
+  void queued.catch(() => undefined);
+  const drift = dialog.text.replace("Do you want to proceed?", "Approve this action?");
+  expect(drift).not.toBe(dialog.text);
+  await draw(nativeFrameOutput({ ...dialog, text: drift }));
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(session.status).toBe("blocked");
+  expect(writes()).toEqual([]);
+  await draw(nativeFrameOutput(permission("declined")));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes()).toEqual([paste("after approval"), "\r"]);
+  await queued;
+});
