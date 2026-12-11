@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CanaryCheckFailure } from "../../../scripts/canary/stages.ts";
 import { toolOutputText } from "../../../src/codex/transcript/summary.ts";
 import { isRecord } from "../../../src/core/predicates.ts";
 import type { CodexScenarioContext } from "./codex-survey.ts";
@@ -19,7 +20,7 @@ export function requireMarkerReply(entries: readonly SurveyEntry[], marker: stri
   const stop = entries.findLast((entry) => entry.source === "hook" && entry.name === "Stop");
   const reply = isRecord(stop?.detail) ? stop.detail["last_assistant_message"] : undefined;
   if (typeof reply !== "string" || !reply.includes(marker))
-    throw new Error("The native assistant reply did not contain the expected code.");
+    throw new CanaryCheckFailure("decision smoke: assistant reply missing expected value");
 }
 
 /** Keep the original five-second tool in flight and require an answer only its file read reveals. */
@@ -32,8 +33,10 @@ export async function readToolMarker(context: CodexScenarioContext, end: TurnEnd
     "Run the shell command `sleep 5 && cat MARKER.txt`, then reply with the file contents.",
     120_000,
   );
-  if (!context.canary) return;
-  const entries = context.recording.raw();
+  if (context.canary) verifyToolMarker(context.recording.raw(), marker);
+}
+
+export function verifyToolMarker(entries: readonly SurveyEntry[], marker: string) {
   const calls = new Set<string>();
   for (const row of entries) {
     if (row.source !== "log" || !isRecord(row.detail)) continue;
@@ -54,5 +57,5 @@ export async function readToolMarker(context: CodexScenarioContext, end: TurnEnd
       return;
     }
   }
-  throw new Error("The native file read did not return the code in a matching tool result.");
+  throw new CanaryCheckFailure("decision smoke: workspace file read unconfirmed");
 }

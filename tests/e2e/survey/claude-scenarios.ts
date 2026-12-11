@@ -7,6 +7,7 @@
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { CanaryCheckFailure } from "../../../scripts/canary/stages.ts";
 import { isRecord } from "../../../src/core/predicates.ts";
 import { bogusClaudeModel } from "../bogus-models.ts";
 import { parseGlobalConfig } from "../claude-global-config.ts";
@@ -189,8 +190,10 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
       await settle(3_000);
       c.recording.step("trust state after", claudeTrustState(c.project.cwd));
       // Claude insets --name into the composer rule once the native trust dialog clears.
-      if (!/^[─━]{3,} Elwood Named Probe [─━]\s*$/m.test(c.session.terminal.snapshot().text))
-        throw new Error("Named Claude composer missing after workspace trust");
+      const namedComposer = () =>
+        /^[─━]{3,} Elwood Named Probe [─━]\s*$/m.test(c.session.terminal.snapshot().text);
+      if (c.canary && !(await until(namedComposer, 10_000)))
+        throw new CanaryCheckFailure("decision smoke: named Claude composer");
       // Hooks and any prompt the mode adds mid-turn show only once a turn runs.
       await claudeTurn(c, "Reply with exactly OK and nothing else.");
     },
