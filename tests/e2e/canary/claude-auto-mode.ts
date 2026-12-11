@@ -114,7 +114,10 @@ export function withAutoModeResume(
           async resume() {
             const resumed = await context.resume();
             offResume = resumed.on("activity", (event) => {
-              if (event.kind === "attention" && event.label === claudeAutoModeOfferRuleId)
+              if (
+                (event.kind === "attention" && event.label === claudeAutoModeOfferRuleId) ||
+                (event.kind === "startup_prompt" && event.label === "auto_mode_setup")
+              )
                 offersAfterResume++;
             });
             return resumed;
@@ -125,6 +128,7 @@ export function withAutoModeResume(
           dismissals !== 1 ||
           draftSubmits !== 1 ||
           offersAfterResume ||
+          isClaudeAutoModeOffer(context.session.terminal.snapshot().text) ||
           accepted
         )
           throw new CanaryCheckFailure("decision smoke: Claude Auto Mode snooze lost");
