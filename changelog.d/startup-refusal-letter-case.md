@@ -1,0 +1,1 @@
+- Claude and Codex keep queued input off startup setup and sign-in screens when the CLI changes their capitalization. Startup reports still suppress sign-in screen text.
