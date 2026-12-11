@@ -58,6 +58,10 @@ async function replayTurn(session: ClaudeSessionApi) {
 test("C-E2E-30 raw Enter answers the two Claude onboarding screens before the queued message is submitted once and answered", async () => {
   const { session, paint, draw, activities, reports, statuses, warnings, writes, sent, settled } =
     await firstFrame();
+  const submissions: string[] = [];
+  session.on("hook", (hook) => {
+    if (hook.hook_event_name === "UserPromptSubmit") submissions.push(hook.prompt);
+  });
   await vi.advanceTimersByTimeAsync(10_000);
   expect(session.status).toBe("blocked");
   expect(reports()).toEqual([
@@ -90,11 +94,9 @@ test("C-E2E-30 raw Enter answers the two Claude onboarding screens before the qu
   expect(writes()).toEqual(["\r", "\r", paste(prompt), "\r"]);
   await sent;
   expect(statuses).toContain("ready");
-  const submissions: string[] = [];
-  session.on("hook", (hook) => {
-    if (hook.hook_event_name === "UserPromptSubmit") submissions.push(hook.prompt);
-  });
   await replayTurn(session);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(writes()).toEqual(["\r", "\r", paste(prompt), "\r"]);
   expect(submissions).toEqual([prompt]);
   expect(activities.filter((event) => event.kind === "user_message")).toMatchObject([
     { text: prompt },
