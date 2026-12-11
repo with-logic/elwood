@@ -1,4 +1,4 @@
-/** Replay only the adapter events consumed by the compiled CLI, in survey order. */
+/** Replay only the adapter events consumed by the compiled CLI, in survey order (PRD §12A.2–3, C-CLI-05/11). */
 import { readFileSync } from "node:fs";
 import { confirmNativeBoundary } from "../../../dist/core/simple/native-boundary.js";
 import { registerNativeIdle } from "../../../dist/core/simple/native-idle.js";

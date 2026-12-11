@@ -1,4 +1,4 @@
-/** Invoke the installed-style entrypoint with a test preload at the adapter boundary. */
+/** Invoke the installed-style entrypoint with a test preload at the adapter boundary (PRD §12A). */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
