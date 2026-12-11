@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
+import { isNonnegativeSafeInteger, isRecord } from "../../src/core/predicates.ts";
+import { allStatusList } from "../../src/core/status-categories.ts";
 import { startCodex } from "../../src/index.ts";
 import { codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -9,13 +11,24 @@ import { installFakes, ptys, resetFakes, settleMs, tempDir } from "./helpers.ts"
 
 afterEach(resetFakes);
 
-type ResizeFrame = { rows: number; text: string; status: string };
-const capture = JSON.parse(
-  readFileSync(
-    new URL("../fixtures/codex-0.155.1/update-resize-100x1.json", import.meta.url),
-    "utf8",
-  ),
-) as { frames: ResizeFrame[] };
+function resizeFrames() {
+  const capture: unknown = JSON.parse(
+    readFileSync(
+      new URL("../fixtures/codex-0.155.1/update-resize-100x1.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  if (!(isRecord(capture) && Array.isArray(capture["frames"])))
+    throw new Error("Missing resize frames");
+  return capture["frames"].map((frame: unknown) => {
+    if (!isRecord(frame)) throw new Error("Invalid resize frame");
+    const { rows, text } = frame;
+    const status = allStatusList.find((value) => value === frame["status"]);
+    if (!isNonnegativeSafeInteger(rows) || rows === 0 || typeof text !== "string" || !status)
+      throw new Error("Invalid resize dimensions, text or session status");
+    return { rows, text, status };
+  });
+}
 
 async function openUpdater() {
   installFakes({ version: "0.155.1" });
@@ -51,7 +64,9 @@ test("C-CODEX-12 the 6→2→1→3→6 native updater holds a caller through eve
     },
   );
   try {
-    for (const { rows, text, status } of capture.frames) {
+    const frames = resizeFrames();
+    expect(frames.map(({ rows }) => rows)).toEqual([6, 2, 1, 3, 6]);
+    for (const { rows, text, status } of frames) {
       await paint(rows, tty(text));
       expect(session.status).toBe(status);
       expect(attention).toContain("codex-update-prompt");

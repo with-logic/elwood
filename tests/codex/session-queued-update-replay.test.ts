@@ -65,7 +65,7 @@ async function answeredTurn(session: CodexSessionApi, pty: FakePty, prompt: stri
   await vi.advanceTimersByTimeAsync(1_000);
 }
 
-async function resumableSession(options: StartCodexOptions) {
+async function seedResumableSessionId(options: StartCodexOptions) {
   const first = await startCodex({ ...options, hooks: {} });
   const pty = ptys.at(-1)!;
   const started: string[] = [];
@@ -120,7 +120,7 @@ describe.each(cases)("$id Codex $version $launch", ({
         ? await startCodex({ ...opts, hooks: turns.hooks })
         : await resumeCodex({
             ...opts,
-            elwoodSessionId: await resumableSession(opts),
+            elwoodSessionId: await seedResumableSessionId(opts),
             hooks: turns.hooks,
           });
     const pty = ptys.at(-1)!;

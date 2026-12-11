@@ -8,12 +8,13 @@ const offer = readFileSync(
   "utf8",
 );
 
-test("allows only the plain Skip digit from the full native updater", () => {
+test("C-CODEX-12 allows only the plain Skip digit from the full native updater", () => {
   expect(offerSkipDigit(offer)).toBe("2");
   expect(offerSkipDigit(offer.replace(/^.*enter continue.*$/m, ""))).toBeUndefined();
   expect(offerSkipDigit(offer.replace(/^.*Skip until next version.*$/m, ""))).toBeUndefined();
   expect(offerSkipDigit(offer.replace(/^.*Update available.*$/m, ""))).toBeUndefined();
   expect(offerSkipDigit(offer.replace("1. Update now", "2. Update now"))).toBeUndefined();
   expect(offerSkipDigit(offer.replace("3. Skip until", "1. Skip until"))).toBeUndefined();
+  expect(updateOfferVisible(offer.replace(/^.*Update available.*$/m, ""))).toBe(true);
   expect(updateOfferVisible(offer.replace(/^.*enter continue.*$/m, ""))).toBe(true);
 });

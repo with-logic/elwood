@@ -1,4 +1,5 @@
 /** Guard a real pinned Codex update offer in the canary (PRD §12, C-CODEX-12). */
+import { isRecord } from "../../../src/core/predicates.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../../src/runtime/seams.ts";
 import { writeCodexUpdateCheck } from "../codex-update-check.ts";
 import { isTerminalProtocolReply } from "../terminal-protocol-reply.ts";
@@ -9,11 +10,19 @@ import {
   updateOfferVisible,
 } from "./screen.ts";
 
+// Deliberately far ahead so the seeded version stays newer than the installed CLI.
 const offeredVersion = "99.0.0";
+
+export type UpdateWriteFailure = "EBADF" | "EIO" | "EPIPE" | "other";
+
+function safeWriteFailure(error: unknown): UpdateWriteFailure {
+  const code = isRecord(error) ? error["code"] : undefined;
+  return code === "EBADF" || code === "EIO" || code === "EPIPE" ? code : "other";
+}
 
 export type CodexUpdateOffer = {
   readonly refusals: number;
-  readonly writeErrors: number;
+  readonly writeFailure: UpdateWriteFailure | undefined;
   readonly skips: number;
   allowComposerWrites(): void;
   dispose(): void;
@@ -25,7 +34,7 @@ export function codexUpdateOffer(home: string): CodexUpdateOffer {
   const factory = currentPtyFactory();
   const mirrors: ReturnType<typeof screenMirror>[] = [];
   let refusals = 0;
-  let writeErrors = 0;
+  let writeFailure: UpdateWriteFailure | undefined;
   let skips = 0;
   let callerInputAllowed = false;
   setPtyFactoryForTests((options) => {
@@ -64,8 +73,9 @@ export function codexUpdateOffer(home: string): CodexUpdateOffer {
           try {
             pty.write(data);
             if (skip) skips++;
-          } catch {
-            if (!exited) writeErrors++;
+          } catch (error) {
+            // An exited CLI cannot accept input. The separate exit event covers that case.
+            if (!exited) writeFailure ??= safeWriteFailure(error);
           }
         });
       },
@@ -75,8 +85,8 @@ export function codexUpdateOffer(home: string): CodexUpdateOffer {
     get refusals() {
       return refusals;
     },
-    get writeErrors() {
-      return writeErrors;
+    get writeFailure() {
+      return writeFailure;
     },
     get skips() {
       return skips;

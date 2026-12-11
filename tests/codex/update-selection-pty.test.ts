@@ -74,7 +74,10 @@ for (const scenario of [
       const guarded = guardedCodexAutomationWrite(terminal, send, read);
       const result = responder.handle(read(), send, read, guarded);
       expect(result.outcomes[0]?.outcome.kind).toBe("attempted");
-      await until(() => acknowledgement !== "", "child acknowledged a physical key");
+      await Promise.all([
+        ...result.outcomes.map((outcome) => outcome.settled),
+        until(() => acknowledgement !== "", "child acknowledged a physical key"),
+      ]);
       await rendered;
       expect(Buffer.from(acknowledgement, "hex").toString()).toBe(scenario.key);
     } finally {

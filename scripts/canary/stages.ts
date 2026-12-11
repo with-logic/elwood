@@ -66,6 +66,15 @@ export const failureStages = {
   85: "decision smoke: Claude workspace cleanup",
   86: "decision smoke: Claude short-pane picker clearance",
   90: "decision smoke: native Codex update offer",
+  91: "decision smoke: Codex update input refused",
+  92: "decision smoke: Codex update PTY write failed (EBADF)",
+  93: "decision smoke: Codex update PTY write failed (EIO)",
+  94: "decision smoke: Codex update PTY write failed (EPIPE)",
+  95: "decision smoke: Codex update PTY write failed",
+  96: "decision smoke: Codex update Skip absent",
+  97: "decision smoke: Codex update dismissal persisted",
+  98: "decision smoke: Codex not ready after update Skip",
+  99: "decision smoke: Codex update dismissal unreadable",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

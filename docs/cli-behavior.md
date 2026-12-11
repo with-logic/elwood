@@ -4590,8 +4590,10 @@ key reproduced a slow host: Codex had already drawn its boot composer, six more 
 went into it, and the session's queued message followed them. Elwood now retypes
 only on a frame of the offer drawn after its last key. A dropped key leaves that
 frame unchanged, so it is not retyped; the 500 ms wait covers the drop measured
-above. The e2e keep a 2 s variant of each proof (C-E2E-26, C-E2E-27), and their input
-guard checks each write against the CLI's own screen.
+above. The default suite advances a fake clock by 2 s before replaying the next
+Codex frame on start and resume (C-E2E-26, C-E2E-27). The daily idle-escape canary
+checks application writes against a separate rendering of the live CLI screen using
+the CLI’s ordinary output timing.
 
 ## Screen buffers and scrollback (Claude 2.1.332, Codex 0.171.0 and 0.172.0, 2026-11-25)
 
