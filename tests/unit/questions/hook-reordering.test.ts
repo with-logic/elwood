@@ -57,12 +57,14 @@ test("late closing hooks and failed transcript results cannot retire a reused to
 });
 
 test("a shared tool ID requires the right turn even when both requests are still open", () => {
-  const { requests, hook } = setup();
+  const { requests, hook, gate } = setup();
   hook("PermissionRequest", "same", "first");
   hook("PermissionRequest", "same", "second");
   const [first, second] = requests.list();
   expect(first).toBeDefined();
   expect(second).toBeDefined();
+  expect(gate.observe(nativeHook("PostToolUse", { tool_use_id: "same" }))).toBe(false);
+  expect(requests.list()).toEqual([first, second]);
   hook("PostToolUse", "same", "second");
   expect(requests.list()).toEqual([first]);
   hook("PostToolUse", undefined, "second");

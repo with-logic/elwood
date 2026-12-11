@@ -12,15 +12,13 @@ import { claudeCloseReason } from "./acceptance.ts";
 import { answerCandidate } from "./answer-candidate.ts";
 import { availableCandidateKey, type Candidate, createCandidate } from "./candidate.ts";
 import { bindQuestionHook, type QuestionHookBinding, settleQuestionHook } from "./hook-binding.ts";
-import {
-  completedQuestion,
-  isFailedTranscriptToolResult,
-  questionForResult,
-} from "./hook-evidence.ts";
+import { completedQuestion, isFailedTranscriptToolResult } from "./hook-evidence.ts";
 import { ClaudeQuestionPanels } from "./panels.ts";
+import { ClaudeQuestionToolIndex } from "./tool-index.ts";
 export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly notifications = new QuestionNotificationErrors();
   private readonly candidates = new Map<string, Candidate>();
+  private readonly toolIndex = new ClaudeQuestionToolIndex();
   private readonly panels = new ClaudeQuestionPanels();
   private readonly activePrompt: (() => string | undefined) | undefined;
   private readonly registry: QuestionRegistry;
@@ -35,17 +33,16 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     if (event.source !== "hook") {
       if (event.source !== "transcript" || event.kind !== "tool_result" || !event.toolUseId)
         return false;
-      const candidate = questionForResult(this.candidates, event.toolUseId, event.turnId);
+      const candidate = this.toolIndex.find(event.toolUseId, event.turnId);
       if (!(candidate && isFailedTranscriptToolResult(event))) return false;
       onCancelled?.();
       this.close(candidate, "cancelled");
       return true;
     }
     if (event.kind === "hook" && event.hookEventName === "SessionEnd") {
-      const changed = Boolean(
-        this.candidates.size || this.panels.held || this.registry.hasPending(),
-      );
+      const changed = this.blocksInput() || this.registry.hasPending();
       this.candidates.clear();
+      this.toolIndex.clear();
       this.panels.held = false;
       this.notifications.capture(() => this.registry.clear("unavailable"));
       return changed;
@@ -71,7 +68,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       hookEventName === "PostToolUseFailure" ||
       hookEventName === "PermissionDenied"
     ) {
-      const candidate = completedQuestion(this.candidates, hook, questions);
+      const candidate = completedQuestion(this.candidates, hook, questions, this.toolIndex);
       if (!candidate) return false;
       const reason = claudeCloseReason(hookEventName, hook, candidate.expectedAnswers);
       if (reason === "cancelled") onCancelled?.();
@@ -92,6 +89,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
           const occupant = this.candidates.get(key);
           const nativeKey = availableCandidateKey(key, promptId, occupant, this.registry);
           if (nativeKey === undefined) return undefined;
+          if (occupant?.nativeKey === nativeKey) this.toolIndex.remove(occupant);
           previous = this.registry.find(nativeKey);
           const candidate = createCandidate(
             nativeKey,
@@ -103,6 +101,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
           return candidate;
         },
       );
+      for (const candidate of binding.targets) this.toolIndex.record(candidate);
       // Close observers can render immediately or throw. Latch the new hook first.
       if (register) {
         for (const candidate of binding.targets) candidate.pendingHooks++;
@@ -153,6 +152,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
   }
   private close(candidate: Candidate, reason: QuestionCloseReason | "expired"): void {
     const request = this.registry.find(candidate.nativeKey);
+    this.toolIndex.remove(candidate);
     this.candidates.delete(candidate.nativeKey);
     if (request)
       this.notifications.capture(() =>

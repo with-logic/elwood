@@ -6,6 +6,7 @@ import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { Candidate } from "./candidate.ts";
 import { matchesNativeQuestions } from "./correlation.ts";
+import type { ClaudeQuestionToolIndex } from "./tool-index.ts";
 
 /** Dismissing Claude's picker can write only a failed tool result to its transcript. */
 export function isFailedTranscriptToolResult(event: ElwoodActivityEvent): boolean {
@@ -21,26 +22,15 @@ export function isFailedTranscriptToolResult(event: ElwoodActivityEvent): boolea
   });
 }
 
-/** Match the canonical tool ID, using permission identity only before PreToolUse supplies one. */
-export function questionForResult(
-  candidates: ReadonlyMap<string, Candidate>,
-  id: string,
-  prompt: unknown,
-): Candidate | undefined {
-  const matches = [...candidates.values()].filter(
-    (c) => (c.preId ?? c.permissionId) === id && claudePromptIdsCompatible(prompt, c.promptId),
-  );
-  return matches.length === 1 ? matches[0] : undefined;
-}
-
 export function completedQuestion(
   candidates: ReadonlyMap<string, Candidate>,
   hook: Readonly<Record<string, unknown>>,
   questions: AskUserQuestionInput["questions"],
+  toolIndex: ClaudeQuestionToolIndex,
 ): Candidate | undefined {
   const id = claudePromptId(hook["tool_use_id"]);
   const prompt = hook["prompt_id"];
-  if (id !== undefined) return questionForResult(candidates, id, prompt);
+  if (id !== undefined) return toolIndex.find(id, prompt);
   const matches = [...candidates.values()].filter(
     (candidate) =>
       claudePromptIdsCompatible(prompt, candidate.promptId) &&
