@@ -43,10 +43,9 @@ export async function buildClaudeSession(
   const { record, stateDir, runtime, options, resumed, preflightWarnings } = input;
   const { elwoodSessionId } = record;
   secureMkdir(runtime.sessionDir);
-  const publish = runtime.stateOwnership.publishFile;
-  writeSessionRecord(record, runtime.sessionDir, publish);
-  const files = { readFile: runtime.stateOwnership.readFile, writeFile: publish };
-  const loopDefinitions = resumed ? loadLoops(stateDir, elwoodSessionId, files) : [];
+  const { publishFile: writeFile, readFile } = runtime.stateOwnership;
+  writeSessionRecord(record, runtime.sessionDir, writeFile);
+  const loops = resumed ? loadLoops(stateDir, elwoodSessionId, { readFile, writeFile }) : [];
   writeRuntimeFiles(runtime, options);
   const emitter = new TypedEmitter<ClaudeEventMap>();
   registerInitialHooks(emitter, options.hooks);
@@ -158,10 +157,11 @@ export async function buildClaudeSession(
     emitter,
     terminalReplay,
     requestedSize,
-    loopDefinitions,
+    loops,
     dialogs,
     observers.readFacts,
   );
+  session.setQuestionFrameFailureReporter(frameObserver.reportFailure);
   const active = bindTurnSubmission(session, observers);
   dialogs.discovery.bind(terminal, active.closing.signal);
   bindStartupLifetime(active, promptResponder, readiness);

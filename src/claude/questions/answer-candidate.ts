@@ -9,22 +9,30 @@ import { driveClaudeQuestions } from "./answer.ts";
 import { bindClaudeQuestionAnswers } from "./bind-answers.ts";
 import type { Candidate } from "./candidate.ts";
 import { waitForClaudeQuestionInput } from "./input-grace.ts";
+import type { ClaudeQuestionPanels } from "./panels.ts";
+import { closingFromStop } from "./stop-closure.ts";
 
-/** Wait for input readiness, recheck request and candidate identity, and take ownership
- * of the expected answers on the first guarded terminal write (PRD §5.10). */
+/** Each answer key requires the original live request, resolved caller decisions and a uniquely owned panel. */
 export async function answerCandidate(
   candidates: ReadonlyMap<string, Candidate>,
   registry: QuestionRegistry,
+  panels: ClaudeQuestionPanels,
   request: ElwoodQuestionRequest,
   answers: readonly ValidatedQuestionAnswer[],
   io: QuestionIo,
 ): Promise<void> {
-  const nativeKey = registry.keyFor(request.id);
-  const candidate = nativeKey === undefined ? undefined : candidates.get(nativeKey);
-  if (candidate?.inputReadyAtMs === undefined) throw questionAnswerFailed();
+  const key = registry.keyFor(request.id);
+  const candidate = key === undefined ? undefined : candidates.get(key);
+  if (!candidate) throw questionAnswerFailed();
+  const ownsInput = () =>
+    candidate.pendingHooks === 0 &&
+    candidate.publishable &&
+    !closingFromStop.has(candidate) &&
+    candidates.get(candidate.nativeKey) === candidate &&
+    registry.get(request.id) === request;
+  if (candidate.inputReadyAtMs === undefined) throw questionAnswerFailed();
   await waitForClaudeQuestionInput(candidate.inputReadyAtMs, io.signal);
-  if (candidates.get(candidate.nativeKey) !== candidate || registry.get(request.id) !== request)
-    throw questionAnswerFailed();
+  if (!ownsInput()) throw questionAnswerFailed();
   const bound = bindClaudeQuestionAnswers(request, answers);
   const expected = claudeExpectedAnswers(bound);
   // Elwood owns the questionnaire from its first guarded write.
@@ -33,6 +41,12 @@ export async function answerCandidate(
   };
   return driveClaudeQuestions(request, bound, {
     ...io,
-    write: (input, matches, _, effect) => io.write(input, matches, own, effect),
+    write: (input, matches, _, effect) =>
+      io.write(
+        input,
+        (frame) => ownsInput() && matches(frame) && panels.owns(frame, candidate, candidates.size),
+        own,
+        effect,
+      ),
   });
 }

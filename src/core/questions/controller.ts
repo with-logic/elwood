@@ -20,6 +20,7 @@ export class SessionQuestions {
   readonly registry: QuestionRegistry;
   private adapter: QuestionAdapter | undefined;
   private readonly transaction: QuestionTransaction;
+  private reportFrameFailure: (() => void) | undefined;
   private readonly closing: AbortSignal;
   constructor(
     agent: ElwoodAgentKind,
@@ -41,7 +42,7 @@ export class SessionQuestions {
           this.adapter?.render(frame);
         } catch (error) {
           if (error instanceof QuestionObserverFailure) notifications.reportFailure();
-          /* Observers cannot turn a completed native render into render failure. */
+          else this.reportFrameFailure?.();
         }
       }
     };
@@ -77,6 +78,9 @@ export class SessionQuestions {
   }
   configure(factory: (registry: QuestionRegistry) => QuestionAdapter): void {
     if (!this.closing.aborted) this.adapter = factory(this.registry);
+  }
+  setFrameFailureReporter(report: () => void): void {
+    this.reportFrameFailure = report;
   }
   blocksInput(): boolean {
     return (

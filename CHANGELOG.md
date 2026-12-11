@@ -22,6 +22,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - `setModel` checks Claude's local command result and Codex's applied thread settings to confirm a live switch. Headless resumes pass the requested model and effort at launch (PRD §5.3, §12A.2, C-API-24, C-CLI-06).
 
+- Claude question answers stop before the next key if a caller decision is pending for that request or another question could own the visible picker (PRD §5.10, C-QUESTION-03).
+
 - Claude and Codex can release the first queued message as soon as their input loop is active and startup output settles. Trust, sign-in, update and Codex effort waits still hold input.
 
 - Claude and Codex recognize composer, status and dialog labels across changes in capitalization and spacing. Claude’s post-turn model switch also accepts a reworded ending to its cache warning while leaving hook confirmations to the caller (PRD §5.3).
