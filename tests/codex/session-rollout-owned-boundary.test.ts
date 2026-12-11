@@ -1,7 +1,11 @@
 /** A classified Escape still settles its accepted ergonomic turn when rollout arbitration delays ready (§5.8). */
 import { expect, test, vi } from "vitest";
 import { codexTurnIdentity } from "../../src/codex/accepted-turn.ts";
+import { confirmDeferredRender } from "../../src/codex/session/turn-fallback.ts";
+import { registerNativeIdle } from "../../src/core/simple/native-idle.ts";
 import { runTurn } from "../../src/core/simple/turn.ts";
+import { TurnIdentity } from "../../src/core/simple/turn-identity.ts";
+import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { ptys } from "./helpers.ts";
@@ -68,6 +72,9 @@ test("C-CODEX-30 a deferred render from an older turn leaves the accepted stream
     turn_id: owned.start.payload.turn_id,
     prompt: "owned",
   });
+  const statuses: string[] = [];
+  session.on("status", ({ status }) => statuses.push(status));
+  const queued = session.sendMessage("queued after owned");
   const finishRenderedTurn = async (records: typeof owned) => {
     append(records.start);
     await poll();
@@ -75,13 +82,65 @@ test("C-CODEX-30 a deferred render from an older turn leaves the accepted stream
     await paint(tty(capturedFrame("codex-0.174.0/composer/interrupted-70")));
     append(records.end);
     await poll();
-    expect(session.status).toBe("ready");
     await paint(codexTty(codexComposer));
     await vi.advanceTimersByTimeAsync(200);
   };
   // The submit hook arrived before the next rollout poll read the previous turn.
   await finishRenderedTurn(older);
+  expect(statuses).not.toContain("ready");
+  expect(session.status).toBe("running");
+  expect(ptys[0]!.writes.join("")).not.toContain("queued after owned");
   expect(settled).not.toHaveBeenCalled();
   await finishRenderedTurn(owned);
+  await queued;
+  expect(ptys[0]!.writes.join("")).toContain("queued after owned");
   expect(settled).toHaveBeenCalledOnce();
+});
+
+test("C-CODEX-30 earlier Stop and dialog clearance cannot release a newer submit hook", async () => {
+  const { session, append, attach, poll, paint, stopHook } = await launch();
+  const older = boundaries("startup-trust");
+  const newer = boundaries("plain-turn");
+  await attach();
+  append(older.start);
+  await poll();
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-1",
+    cwd: session.cwd,
+    turn_id: newer.start.payload.turn_id,
+    prompt: "newer",
+  });
+  const statuses: string[] = [];
+  session.on("status", ({ status }) => statuses.push(status));
+  await paint(codexCommandApprovalRender);
+  await paint(codexTty(codexComposer));
+  expect(statuses).toEqual(["blocked"]);
+  append(older.end, older.end);
+  await poll();
+  await stopHook(older.start.payload.turn_id);
+  expect(statuses).toEqual(["blocked"]);
+  // A matching end can arrive even when its start was outside the live cursor.
+  append(newer.end);
+  await poll();
+  expect(statuses).toEqual(["blocked", "ready"]);
+});
+
+test("C-API-48 a deferred frame releases only its matching accepted turn", () => {
+  const session = { status: "ready" as const };
+  registerNativeIdle(session, {
+    capture: () => ({ isIdle: () => true, isReady: () => true }),
+    subscribe: () => () => {},
+  });
+  const identity = new TurnIdentity(session, codexTurnIdentity);
+  identity.beforeEnter("current");
+  const hook = { hook_event_name: "UserPromptSubmit", turn_id: "accepted", prompt: "current" };
+  identity.observe(hook);
+  const idle = vi.fn();
+  const off = identity.observeBoundary(vi.fn(), idle);
+  confirmDeferredRender(session, "older", () => {});
+  expect(idle).not.toHaveBeenCalled();
+  confirmDeferredRender(session, "accepted", () => {});
+  expect(idle).toHaveBeenCalledOnce();
+  off();
 });
