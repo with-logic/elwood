@@ -2,6 +2,8 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: The worker calls these assertions inside its Node test.
 import assert from "node:assert/strict";
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
+import { claudeHooksDisclosureVersion } from "../../../src/claude/preflight.ts";
+import { compareVersions } from "../../../src/core/versions.ts";
 import { notZsh } from "../exporting-zdotdir.ts";
 import { pinClaudeBinary } from "../pinned/claude.ts";
 import { pinCodexBinary } from "../pinned/codex.ts";
@@ -16,6 +18,7 @@ import { surveyCodex } from "../survey/codex-survey.ts";
 import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
 import { verifyClaudeModelAndCompaction } from "./claude-model.ts";
+import { verifyClaudeWorkspaceTrust } from "./claude-workspace.ts";
 import { verifyCodexHighTrustStartup } from "./codex-high-trust.ts";
 import { verifyCodexModelAndCompaction } from "./codex-model.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
@@ -121,6 +124,13 @@ export async function runCanaryCase(
     mark("decision smoke");
     if (configuredStartup) verifyDefaultTurn(entries);
     verifyDecisions(item, entries);
+    if (
+      item.id === "claude/startup-trust/off" &&
+      compareVersions(version, claudeHooksDisclosureVersion) >= 0
+    ) {
+      mark("decision smoke: Claude project code and MCP consent");
+      await verifyClaudeWorkspaceTrust();
+    }
   } catch (error) {
     if (error instanceof CanaryCheckFailure) report(error.reason);
     else if (stage) report(stage);

@@ -2,11 +2,11 @@
  * Drives `listClaudeModels` on a fake Claude to a trust prompt and reports how the probe ended,
  * for the probe's trust policy tests (PRD §5.3, C-CLAUDE-26, C-CLAUDE-29).
  */
-import { readdirSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
 import type { ProbeRefusalCategory } from "../../src/claude/list-models.ts";
-import { listClaudeModels } from "../../src/index.ts";
+import { listClaudeModels, startClaude } from "../../src/index.ts";
 import { type CommandRunner, setCommandRunnerForTests } from "../../src/runtime/seams.ts";
 import {
   resetAutoupdateForTests,
@@ -29,7 +29,7 @@ export async function probeShown(
   screen: (cwd: string) => string,
   { autoupdate = false, beforeShow }: ProbeStart = {},
 ) {
-  const cwd = tempDir();
+  const cwd = realpathSync(tempDir());
   const stateDir = join(cwd, "state");
   installFakes();
   if (autoupdate) {
@@ -42,8 +42,9 @@ export async function probeShown(
   await until(() => ptys.length === 1);
   const pty = ptys[0]!;
   beforeShow?.();
-  pty.emitData(asScreen(screen(cwd)));
-  return { listing, pty, stateDir };
+  const frame = asScreen(screen(cwd));
+  pty.emitData(frame);
+  return { listing, pty, stateDir, cwd, frame };
 }
 
 export type ProbeShown = Awaited<ReturnType<typeof probeShown>>;
@@ -60,6 +61,19 @@ export async function probeEnd({ listing, pty, stateDir }: ProbeShown) {
     reaped: reapedGroups.includes(pty.pid),
     state: readdirSync(stateDir),
   };
+}
+
+/** Replay the still-untrusted folder's next launch with the same cwd and state directory. */
+export async function reopenedDialogs({ cwd, stateDir, frame }: ProbeShown) {
+  const session = await startClaude({ cwd, stateDir, autotrust: false });
+  try {
+    const pty = ptys.at(-1)!;
+    pty.emitData(frame);
+    await session.terminal.settled();
+    return { dialogs: await session.listDialogs(), writes: pty.writes.slice() };
+  } finally {
+    await session.teardown();
+  }
 }
 
 /** Rejected with `category` and `reason`, nothing answered, and nothing left behind. */

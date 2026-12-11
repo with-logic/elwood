@@ -1260,9 +1260,9 @@ rows. Hooks in `.claude/settings.local.json` drew the same on 2.1.325, 2.1.326,
 2.1.329 and 2.1.330. A plain prompt from a Claude before 2.1.329 is therefore no
 evidence that nothing runs, which is why the model probe refuses every workspace
 prompt from such a Claude (§5.3). Accepting runs the project's hooks: a `SessionStart`
-hook ran as the trusted session started. C-E2E-28 runs the real prompt for each settings file under
-`autotrust` and through `answerDialog()`, checks that `listClaudeModels` refuses it,
-and checks that the probe refuses the plain prompt of an installed 2.1.325 (§5.3). Claude does not wait for a project `SessionStart`
+hook ran as the trusted session started. C-E2E-28 replays the recorded prompts for each settings file through
+`autotrust`, `answerDialog()` and the model probe, including the older plain prompt.
+The native trust canary checks when the hook actually runs (§5.3). Claude does not wait for a project `SessionStart`
 hook before it shows the composer: with a hook that slept 20 s, `answerDialog()`
 resolved and the session reached `ready` about 2.3 s after the answer, and the hook
 finished at about 22 s. A slow hook therefore cannot push an answer that trusted the
@@ -1323,7 +1323,7 @@ and enables a plugin from it draws `Trusting this folder loads
 folder ran the plugin's `SessionStart` hook as the session started, with no plugin
 prompt or other dialog (2.1.332, 2026-11-26). So the row cannot tell an inert
 settings file from one that runs code, which is why the model probe refuses any
-load row (§5.3). C-E2E-29 checks both on the real CLI.
+load row (§5.3). C-E2E-29 replays the probe refusal and checks plugin execution in the native trust canary.
 
 **Trusting an `.mcp.json` folder opens Claude's MCP server prompt.** After the
 workspace answer, Claude 2.1.332 shows `New MCP server found in this project:
@@ -3699,12 +3699,12 @@ composer frames captured on 2.1.310, or in the 2.1.278 to 2.1.305 fixtures, has 
 between the bottom rule and the footer. Overflow rows and the login-renewal notice
 only ever follow the footer.
 Sanitized 100x8 bannerless frames for every mode are in
-`tests/fixtures/claude-2.1.310/mode-footers/`. `tests/e2e/permission-footer-claude.e2e.ts`
-checks a real bypass-permissions session. Claude 2.1.332 keeps its startup
+`tests/fixtures/claude-2.1.310/mode-footers/`. The permission-footer replay checks a
+bypass-permissions composer after the native picker closes. Claude 2.1.332 keeps its startup
 banner when resized to eight rows and drops the permission footer. At 12 rows,
 the first `/model` result can fit beside the welcome banner and permission footer.
 Shrinking to ten rows after that command reveals the bannerless footed composer.
-The earlier `❯ /model` echo remains visible, so the e2e checks the last composer
+The earlier `❯ /model` echo remains visible, so the replay checks the last composer
 and its live input cursor.
 At nine and eight rows after the picker closes, 2.1.332 can retain the echo and
 both composer rules while omitting the banner and permission footer. The

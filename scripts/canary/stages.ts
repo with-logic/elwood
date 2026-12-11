@@ -57,6 +57,7 @@ export const failureStages = {
   76: "decision smoke: Claude bypass footer",
   77: "decision smoke: compact Codex composer",
   78: "decision smoke: Folder access Back did not open the command center",
+  79: "decision smoke: Claude project code and MCP consent",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

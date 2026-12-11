@@ -42,6 +42,12 @@ its own hook socket. Codex tool commands can read the scratch workspace and requ
 Their named permissions profile excludes CLI homes and Elwood state. Each worker checks a
 readable workspace file and an unreadable private marker before its first prompt. Workers can share an installed binary and read the source login concurrently.
 
+On Claude 2.1.329 and later, `claude/startup-trust/off` also checks project code
+and MCP consent. A model probe must leave the workspace hook, plugin hook and MCP
+server dormant. All three markers must still be absent while a regular session
+waits for workspace trust. Trusting the same project must start all three and persist MCP
+consent for the named server alone.
+
 ## Scheduled runs
 
 GitHub Actions runs the canary daily at 08:17 UTC on the default branch. It resolves both versions
