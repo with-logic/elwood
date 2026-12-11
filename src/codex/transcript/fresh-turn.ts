@@ -13,7 +13,7 @@ export type CodexStartupTurn =
 
 /** `kind` describes the prefix read and any remaining tail. `turn` describes its private
  * readiness evidence. A settled read with no complete header still holds startup. */
-export type CodexStartupPrefix =
+export type CodexStartupPrefix = { readonly rootStarts?: ReadonlySet<string> } & (
   | { readonly kind: "settled"; readonly turn: CodexStartupTurn }
   | {
       readonly kind: "pending";
@@ -24,7 +24,8 @@ export type CodexStartupPrefix =
       readonly kind: "dropped";
       readonly turn: { readonly state: "hold" };
       readonly drop: "unparseable" | "unread_backlog";
-    };
+    }
+);
 
 /** Keep duplicate starts, replace the open root on a different start, and close only the matching root. */
 export function applyBoundary(
@@ -59,13 +60,17 @@ export function readCodexStartupPrefix(
   if (!committed) return { kind: "settled", turn: hold };
   if (!matchesCodexPrefixHeader(bytes, nativeSessionId))
     return { kind: "dropped", turn: hold, drop: "unparseable" };
+  const rootStarts = new Set<string>();
   let turn: CodexStartupTurn = { state: "clear" };
   const records = bytes.toString("utf8", bytes.indexOf(10) + 1, committed);
   for (const line of records.split("\n")) {
     if (!line.trim()) continue;
     try {
       const boundary = codexRolloutBoundary(JSON.parse(line));
-      if (boundary) turn = applyBoundary(turn, boundary);
+      if (boundary) {
+        if (boundary.phase === "start") rootStarts.add(boundary.turnId);
+        turn = applyBoundary(turn, boundary);
+      }
     } catch {
       return { kind: "dropped", turn: hold, drop: "unparseable" };
     }
@@ -73,10 +78,11 @@ export function readCodexStartupPrefix(
   if (committed < prefixSizeBytes)
     return {
       kind: "pending",
+      rootStarts,
       turn: turn.state === "open" ? turn : hold,
       tail: new CodexStartupTail(committed, bytes.subarray(committed)),
     };
-  return { kind: "settled", turn };
+  return { kind: "settled", turn, rootStarts };
 }
 
 /** One incomplete startup line can later become a private status boundary. The public

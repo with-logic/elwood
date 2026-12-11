@@ -1,0 +1,1 @@
+- Codex holds queued messages when its first session hook arrives during a turn already submitted in the terminal.

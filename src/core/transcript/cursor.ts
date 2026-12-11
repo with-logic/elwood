@@ -175,6 +175,9 @@ export class BoundedTranscriptCursor {
     return { lines, startedOversizedDrop: startedNew };
   }
 
+  protected get betweenRecords(): boolean {
+    return !(this.discarding || this.hasPendingLine);
+  }
   protected get hasPendingLine(): boolean {
     return this.pending.length > 0;
   }

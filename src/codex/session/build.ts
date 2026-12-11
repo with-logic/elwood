@@ -156,6 +156,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     loops,
     modelConfig,
     dialogs,
+    () => callerInput.received,
   );
   session.setQuestionRenderObserverFailureReporter(frameObserver.reportFailure);
   bindCodexQuotaStats(session, emitter);

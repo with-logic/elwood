@@ -188,11 +188,11 @@ export abstract class SessionLifecycle {
     this.closing.abort();
     return this.cleanupLatch.attempt();
   }
-  protected advanceInitialReady(): void {
+  protected advanceInitialReady(kind: "initial_ready" | "rollout_turn_ended" = "initial_ready") {
     advanceInitialReady({
       agent: this.record.adapter,
       elwoodSessionId: this.elwoodSessionId,
-      submitInitialReady: () => this.submitEvidence("initial_ready"),
+      submitInitialReady: () => this.submitEvidence(kind),
       markReady: () => this.controlQueue.markReady(),
       emitWarnings: (warnings) => this.emitWarnings(warnings),
     });

@@ -81,6 +81,17 @@ these shapes on the wire.
 
 ### 7A.3 Readiness
 
+On a fresh launch, the first `SessionStart` can arrive after the user has
+already submitted a prompt through the terminal. Before this hook releases
+queued input, Elwood checks the verified root session's committed rollout
+prefix for an open turn. A matching end or independent turn-completion signal
+allows readiness. An empty or incomplete file holds the hook's readiness until
+usable evidence arrives. A fresh idle composer can release an incomplete prefix
+if no caller input reached the terminal. A missing file or a verified idle prefix uses ordinary
+startup readiness. Workspace trust and other input gates still apply. This
+startup check reads at most 1 MiB and does not emit historical transcript events
+(C-CODEX-30).
+
 For Codex, `Stop` is the canonical signal that a turn completed. If a `Stop`
 handler returns a continuation/blocking decision, Elwood must not mark the
 session ready. Before an unblocked Codex `Stop` marks the session ready, Elwood

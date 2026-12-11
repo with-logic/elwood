@@ -54,6 +54,10 @@ export class StopCompletion {
     this.prepareReset = prepare;
   }
 
+  get submissionGeneration(): number {
+    return this.generation;
+  }
+
   /** Capture before Stop observers: a callback can physically submit newer input. */
   captureSubmissionGeneration(): () => boolean {
     const generation = this.generation;

@@ -1,10 +1,4 @@
-/**
- * Registers and dispatches Codex hook handlers on a session emitter.
- * Implements PRD §5.7, §7A.2 (tool-keyed `PreToolUse` handlers; the `unknown`
- * handler receives only `mcp__*` / `unknown:*` tools), and §7A.3 (an unblocked
- * `Stop` reads the committed turn with a bounded per-pass scan before readiness).
- */
-
+/** Dispatch Codex hooks and read committed turn data before Stop readiness (§5.7, §7A.2–3). */
 import * as activity from "../../core/activity/index.ts";
 import type { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
@@ -163,7 +157,10 @@ async function observeAndRequest(
     // Diagnostic callbacks may submit input; report before comparing physical generations.
     observation.report();
     // Guidance may steer the current turn; every physical submission supersedes this Stop.
-    if (submissionGenerationUnchanged?.() ?? true)
+    if (
+      (submissionGenerationUnchanged?.() ?? true) &&
+      (session?.acceptsStartupStop(event.session_id, event.turn_id) ?? true)
+    )
       observation.run("lifecycle", () => {
         if (session)
           confirmNativeBoundary(session, {

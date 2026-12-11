@@ -50,7 +50,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.nativeSessionId = nativeSessionId;
     this.resumed = resumed;
   }
-
   initializeStartup(
     fd: number,
     prefixSizeBytes: number,
@@ -113,7 +112,6 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       throw error;
     }
   }
-
   protected override liveSize(): number | undefined {
     if (this.retired) return undefined;
     try {
@@ -142,8 +140,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
         !this.firstRead || start === 0 || readTranscriptBytes(fd, start - 1, 1)[0] === 10;
       const range = readRange(this.path, start, length, (path, from, bytes) => {
         const data = readBytes(path, from, bytes, undefined, fd);
-        // End a pre-promotion chunk at the first complete line on or after that boundary.
-        // A partial UTF-8 character or JSON record can finish in a later poll.
+        // End pre-promotion reads at the first complete record after the boundary.
         if (publicPrefix > 0 && publicPrefix <= data.length) {
           const newline = data.indexOf(10, publicPrefix - 1);
           if (newline !== -1) return data.subarray(0, newline + 1);
@@ -175,6 +172,9 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     const malformed = boundary === "unparseable";
     if (boundary && !malformed) this.onStartupBoundary?.(boundary);
     return { first, following, malformed };
+  }
+  atStartupEnd(): boolean {
+    return !this.retired && this.betweenRecords && this.remainingBytes() === 0;
   }
   override remainingBytes(): number {
     const size = this.readOrRetire(() => this.liveSize());

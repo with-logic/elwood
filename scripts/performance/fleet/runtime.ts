@@ -47,7 +47,12 @@ export async function createFleet(count: number) {
       const cwd = join(root, String(index));
       mkdirSync(cwd);
       const path = join(cwd, "transcript.jsonl");
-      writeFileSync(path, "");
+      const isCodex = index % 2 !== 0;
+      const nativeSessionId = `fleet-${index}`;
+      const prefix = isCodex
+        ? `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n`
+        : "";
+      writeFileSync(path, prefix);
       const options = {
         cwd,
         stateDir: join(root, "state"),
@@ -55,14 +60,14 @@ export async function createFleet(count: number) {
         autoupdate: false,
         initialSize: { cols: 120, rows: 40 },
       };
-      const session = index % 2 === 0 ? await startClaude(options) : await startCodex(options);
+      const session = isCodex ? await startCodex(options) : await startClaude(options);
       sessions.push(session);
       const pty = ptys.get(cwd)!;
       const reply = await pty.dispatchHook(
         session.elwoodSessionId,
         {
-          hook_event_name: index % 2 === 0 ? "InstructionsLoaded" : "SessionStart",
-          session_id: `fleet-${index}`,
+          hook_event_name: isCodex ? "SessionStart" : "InstructionsLoaded",
+          session_id: nativeSessionId,
           cwd,
           transcript_path: path,
           model: "synthetic-no-model",

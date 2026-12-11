@@ -7,6 +7,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 export type CallerInput = {
   /** Reports terminal input as caller input. Host output only updates the display. */
   readonly terminal: ElwoodTerminal;
+  readonly received: boolean;
   /** Startup automation's writer: the only input that does not end startup. */
   readonly automation: (input: string) => Promise<void>;
 };
@@ -24,9 +25,14 @@ export function reportCallerInput(
   // A resumed session replays a transcript that already holds caller and model text,
   // possibly without any conversation marker left in the frames this process sees.
   if (priorInput) onInput();
+  let received = priorInput;
+  const report = () => {
+    received = true;
+    onInput();
+  };
   let automating = false;
   inner.xterm.onData(() => {
-    if (!automating) onInput();
+    if (!automating) report();
   });
   const terminal: ElwoodTerminal = {
     get xterm() {
@@ -40,7 +46,7 @@ export function reportCallerInput(
     },
     writeOutput: (data) => inner.writeOutput(data),
     sendInput: (input) => {
-      onInput();
+      report();
       return inner.sendInput(input);
     },
     resize: (size) => inner.resize(size),
@@ -59,5 +65,11 @@ export function reportCallerInput(
       automating = false;
     }
   };
-  return { terminal, automation };
+  return {
+    terminal,
+    automation,
+    get received() {
+      return received;
+    },
+  };
 }

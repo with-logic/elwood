@@ -40,8 +40,9 @@ async function launch(headerSessionId = "codex-1") {
   const { session } = harness;
   assert(session instanceof CodexSessionImpl);
   const file = join(session.cwd, "rollout.jsonl");
-  writeFileSync(file, rolloutHeader(headerSessionId), { mode: 0o600 });
   await becomeReady(session.elwoodSessionId, session.cwd, { transcript_path: file });
+  writeFileSync(file, rolloutHeader(headerSessionId), { mode: 0o600 });
+  session.scanTranscript(); // Consume the header before counting subsequent turn records.
   const appendStart = (payload = started) =>
     appendFileSync(file, `${JSON.stringify({ type: "event_msg", payload })}\n`);
   const hook = (prompt: string, submittedTurnId = turnId) =>
@@ -115,12 +116,8 @@ test.each([
   { method: "sendPrompt", expectedEnters: 1, activeTurnId: "older-turn", header: "codex-1" },
   { method: "sendGuidance", expectedEnters: 2, activeTurnId: turnId, header: "codex-1" },
   { method: "sendPrompt", expectedEnters: 2, activeTurnId: "older-turn", header: "foreign" },
-] as const)("C-API-31 C-API-37 $method writes $expectedEnters Enter(s) before the delayed submit echo", async ({
-  method,
-  expectedEnters,
-  activeTurnId,
-  header,
-}) => {
+] as const)("C-API-31 C-API-37 $method sends $expectedEnters Enters before the echo", async (row) => {
+  const { method, expectedEnters, activeTurnId, header } = row;
   const { session, paint, writes, hook, appendStart } = await launch(header);
   await hook("older", activeTurnId);
   const sent = session[method]("draft");
@@ -138,16 +135,20 @@ test.each([
 test.each([
   { header: "codex-1", warningsExpected: 0 },
   { header: "foreign", warningsExpected: 1 },
-])("C-API-31 a rollout start with header $header leaves $warningsExpected unconfirmed warning(s) without a hook", async ({
-  header,
-  warningsExpected,
-}) => {
+])("C-API-31 post-ready rollout with $header header leaves $warningsExpected warnings", async (row) => {
+  const { header, warningsExpected } = row;
   const { session, appendStart, warnings } = await launch(header);
+  expect(session.status).toBe("ready");
+  const observed = vi.fn();
+  session.on("codex:transcript", observed);
   const sent = session.sendPrompt("first");
   await vi.advanceTimersByTimeAsync(150);
   await sent;
   appendStart();
   await vi.advanceTimersByTimeAsync(5_000);
+  expect(observed).toHaveBeenCalledWith(
+    expect.objectContaining({ item: { type: "event_msg", payload: started } }),
+  );
   expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(
     warningsExpected,
   );

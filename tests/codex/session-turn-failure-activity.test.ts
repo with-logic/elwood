@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { CodexSession, type ElwoodActivityEvent, startCodex } from "../../src/index.ts";
 import { codexIdle } from "../fixtures/owned-turn/composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -15,7 +15,7 @@ test.each([
   installFakes();
   const cwd = tempDir();
   const transcriptPath = join(cwd, "rollout.jsonl");
-  writeFileSync(transcriptPath, "");
+  writeFileSync(transcriptPath, rolloutHeader(), { mode: 0o600 });
   const events = surface === "lazy" ? new CodexSession({ cwd }) : await startCodex({ cwd });
   const order: string[] = [];
   const failures: ElwoodActivityEvent[] = [];

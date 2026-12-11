@@ -1,6 +1,5 @@
 /** Live Codex session API (PRD §5.7, §7A, §8, and §9). */
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
-import type { HookObservation } from "../../core/hook-observation.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
 import { sessionWaitForActivity, sessionWaitForStatus } from "../../core/session-wait.ts";
 import { deliverFrameWarnings } from "../../core/startup/frame.ts";
@@ -27,16 +26,15 @@ import type { CodexHookBridge } from "./bridge.ts";
 import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
 import type { CodexSessionDialogs } from "./dialogs.ts";
-import { observeCodexInitialReady } from "./initial-ready.ts";
+import { CodexInitialReadiness } from "./initial-ready.ts";
 import { sessionModelPicker } from "./model-picker.ts";
-import { CodexPromptSession } from "./prompt-session.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
 const cliExitWaitMs = 5_000;
-export class CodexSessionImpl extends CodexPromptSession implements CodexSessionApi {
+export class CodexSessionImpl extends CodexInitialReadiness implements CodexSessionApi {
   protected override promptNormalizer() {
     return normalizeCodexPastedPayload;
   }
@@ -45,15 +43,14 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   }
   protected readonly picker: ModelPickerSpec;
   private readonly bridge: CodexHookBridge;
-  private readonly emitter: TypedEmitter<CodexEventMap>;
-  private readonly transcriptWatcher: CodexTranscriptWatcher | undefined;
+  protected readonly emitter: TypedEmitter<CodexEventMap>;
+  protected readonly transcriptWatcher: CodexTranscriptWatcher | undefined;
   readonly rolloutLocator: ReturnType<typeof bindCodexRolloutLocator>;
-  private onInitialReady: (() => void) | undefined;
-  private hookReadyObservation: HookObservation | undefined;
   private readonly cliExit = new PtyExitLatch(this.pty);
   private readonly modelConfig: CodexModelConfig;
   private readonly rootNativeSessionId = () => this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
+  protected readonly unusedStartupComposer: () => boolean;
   readonly turnCommit: CodexTurnCommit;
   constructor(
     record: SessionRecord,
@@ -68,6 +65,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     loopDefinitions: readonly PersistedLoopDefinition[],
     modelConfig: CodexModelConfig,
     dialogs: CodexSessionDialogs,
+    callerInputReceived: () => boolean,
   ) {
     super(
       "codex",
@@ -95,6 +93,8 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.modelConfig = modelConfig;
     this.picker = sessionModelPicker(terminal, modelConfig, runtime, this.rootNativeSessionId);
     this.dialogs = dialogs;
+    this.unusedStartupComposer = () =>
+      !callerInputReceived() && this.emptyComposerFrame() !== undefined;
   }
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>) {
     const added = this.emitter.listen(event, handler);
@@ -124,14 +124,6 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.emitter.off(event, handler);
     if (event === "dialog") this.dialogs.listenerRemoved(handler as CodexEventHandler<"dialog">);
   }
-  completeInitialReady(): void {
-    observeCodexInitialReady(
-      this.emitter,
-      this.elwoodSessionId,
-      () => this.advanceInitialReady(),
-      this.hookReadyObservation,
-    );
-  }
   waitForStatus(match: (status: ElwoodSessionStatus) => boolean, timeoutMs?: number) {
     return sessionWaitForStatus(this, match, timeoutMs);
   }
@@ -156,25 +148,22 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     if (this.record.codex.resumeId !== nativeSessionId) return;
     deliverFrameWarnings(this, this.rolloutLocator.observe(nativeSessionId, path));
   }
-  setInitialReadyHook(fire: () => void): void {
-    this.onInitialReady = fire;
-  }
-  markInitialReadyFromHook(observation: HookObservation): void {
-    const previous = this.hookReadyObservation;
-    this.hookReadyObservation = observation;
-    try {
-      this.onInitialReady?.();
-    } finally {
-      this.hookReadyObservation = previous;
-    }
-  }
   readonly acceptsRolloutSession = (nativeSessionId: string) =>
     !this.rootNativeSessionId() || this.rootNativeSessionId() === nativeSessionId;
   observeTranscript({ session_id, hook_event_name, transcript_path }: CodexHookEvent): void {
     if (!(transcript_path && this.acceptsRolloutSession(session_id))) return;
     const expectedNativeSessionId =
       this.rootNativeSessionId() ?? (hook_event_name === "SessionStart" ? session_id : undefined);
-    this.transcriptWatcher?.observe(transcript_path, expectedNativeSessionId);
+    const fresh =
+      !this.everReady && hook_event_name === "SessionStart" && !this.rootNativeSessionId();
+    const prefix = this.transcriptWatcher?.observe(
+      transcript_path,
+      expectedNativeSessionId,
+      fresh,
+      this.observeStartupBoundary,
+      this.settleStartupScan,
+    );
+    this.observeStartupPrefix(prefix);
   }
   override stop(): Promise<void> {
     this.closing.abort();

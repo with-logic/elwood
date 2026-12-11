@@ -3,7 +3,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -15,7 +15,7 @@ test.each([
   installFakes();
   const cwd = tempDir();
   const transcript = join(cwd, "codex.jsonl");
-  writeFileSync(transcript, "");
+  writeFileSync(transcript, rolloutHeader(), { mode: 0o600 });
   const session = await startCodex({ cwd });
   const warnings: string[] = [];
   const summaries: string[] = [];

@@ -1,9 +1,4 @@
-/**
- * Deliver Codex rollout records and isolate session, transcript and activity observers.
- * Warnings observed before the session exists are buffered until flushPendingWarnings.
- * Implements PRD §5.4/§5.7, C-CODEX-20 and C-LIFE-10.
- */
-
+/** Deliver bounded startup and live rollout records with isolated observers (§5.4, §7A.4). */
 import * as activity from "../../core/activity/index.ts";
 import * as observation from "../../core/activity/session-observation.ts";
 import { createTranscriptObservation } from "../../core/transcript/observation.ts";
@@ -23,7 +18,7 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
-import { rootTurnStartId } from "../transcript/root-turn-start.ts";
+import { codexRolloutBoundary } from "../transcript/turn-end.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 import type { CodexEventMap } from "./types.ts";
@@ -55,7 +50,10 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () => Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> | undefined,
+  getSession?: () =>
+    | (Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> &
+        Partial<Pick<CodexSessionImpl, "observeStartupBoundary">>)
+    | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -113,9 +111,12 @@ export function createCodexTranscriptWatcher(
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
-    const rootTurnId = rootTurnStartId(item);
-    if (rootTurnId !== undefined)
-      turnObservation.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
+    const boundary = codexRolloutBoundary(item);
+    if (boundary?.phase === "start")
+      turnObservation.deliver(() =>
+        session.inputConfirmation.observeVerifiedRootStart(boundary.turnId),
+      );
+    if (boundary) turnObservation.deliver(() => session.observeStartupBoundary?.(boundary));
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
   }
