@@ -15,7 +15,12 @@ export async function verifyClaudeModelPicker(
   mark: (stage: RunningStage) => void,
 ): Promise<void> {
   const saved = savedClaudeModel();
-  await verifyModelPicker(session, mark, switchAfterTurn);
+  mark("decision smoke: picker readiness");
+  await session.waitForStatus((status) => status === "ready", 30_000);
+  const beforeList = selection(await openClaudePicker(session));
+  await session.sendKeys("\u001b");
+  await waitForComposer(session);
+  await verifyModelPicker(session, mark, (session, id) => switchAfterTurn(session, id, beforeList));
   assert.deepEqual(
     savedClaudeModel(),
     saved,
@@ -24,20 +29,42 @@ export async function verifyClaudeModelPicker(
   await verifyCompaction(session, "claude", mark);
 }
 
+/** Read Claude's checked model row and the effort displayed at the initial cursor. */
+function selection(picker: string) {
+  const current = picker
+    .split("\n")
+    .find((row) => row.includes("✔"))
+    ?.trim();
+  const effort = /^\s*[○◐●◉◈] .*effort.*$/im.exec(picker)?.[0].trim();
+  assert.ok(current && effort, "Claude picker showed its current model and effort");
+  return { current, effort };
+}
+
+function waitForComposer(session: ClaudeSessionApi) {
+  return waitFor(
+    () => claudeLastComposerClearance(session.terminal.snapshot().text),
+    "idle Claude composer",
+  );
+}
+
 /** Apply session-only effort on Sonnet, then wait for the native switch warning. */
-async function switchAfterTurn(session: ClaudeSessionApi, id: string): Promise<void> {
+async function switchAfterTurn(
+  session: ClaudeSessionApi,
+  id: string,
+  beforeList: ReturnType<typeof selection>,
+): Promise<void> {
   const screen = () => session.terminal.snapshot().text;
-  const waitForComposer = () =>
-    waitFor(() => claudeLastComposerClearance(screen()), "idle Claude composer");
-  await waitForComposer();
-  assert.match(await openClaudePicker(session), /Low effort.*to adjust/i);
+  await waitForComposer(session);
+  const afterList = selection(await openClaudePicker(session));
+  assert.deepEqual(afterList, beforeList, "listing preserves the native current model and effort");
+  assert.match(afterList.effort, /Low effort.*to adjust/i);
   await session.sendKeys("\u001b[C");
   await waitFor(() => /Medium effort.*to adjust/i.test(screen()), "medium effort selected");
   await session.sendKeys("s");
-  await waitForComposer();
+  await waitForComposer(session);
   assert.match(await openClaudePicker(session), /Medium effort.*to adjust/i);
   await session.sendKeys("\u001b");
-  await waitForComposer();
+  await waitForComposer(session);
 
   let sawWarning = false;
   const observer = session.terminal.xterm.onWriteParsed(() => {
