@@ -1,25 +1,35 @@
 /** Check which native side effects certify a Claude workspace trust decision (C-E2E-28, C-E2E-29). */
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
-import { ElwoodError } from "../../../../src/index.ts";
+import type { RunningStage } from "../../../../scripts/canary/stages.ts";
+import {
+  type ClaudeSessionApi,
+  ElwoodError,
+  type listClaudeModels,
+  type startClaude,
+} from "../../../../src/index.ts";
 import { verifyClaudeWorkspaceTrust } from "../../../e2e/canary/claude-workspace.ts";
+import type { cleanup, makeProject } from "../../../e2e/helpers.ts";
+import { tempDir } from "../../../helpers/tmp.ts";
 
-const native = vi.hoisted(() => ({
-  makeProject: vi.fn(),
-  listClaudeModels: vi.fn(),
-  startClaude: vi.fn(),
-  cleanup: vi.fn(),
+type WorkspaceSession = Pick<ClaudeSessionApi, "listDialogs" | "waitForStatus">;
+type StartWorkspaceSession = (...args: Parameters<typeof startClaude>) => Promise<WorkspaceSession>;
+
+const canaryMocks = vi.hoisted(() => ({
+  makeProject: vi.fn<typeof makeProject>(),
+  listClaudeModels: vi.fn<typeof listClaudeModels>(),
+  startClaude: vi.fn<StartWorkspaceSession>(),
+  cleanup: vi.fn<typeof cleanup>(),
 }));
 vi.mock("../../../../src/index.ts", async (original) => ({
   ...(await original<typeof import("../../../../src/index.ts")>()),
-  listClaudeModels: native.listClaudeModels,
-  startClaude: native.startClaude,
+  listClaudeModels: canaryMocks.listClaudeModels,
+  startClaude: canaryMocks.startClaude,
 }));
 vi.mock("../../../e2e/helpers.ts", () => ({
-  makeProject: native.makeProject,
-  cleanup: native.cleanup,
+  makeProject: canaryMocks.makeProject,
+  cleanup: canaryMocks.cleanup,
   waitFor: async (check: () => unknown, label: string) => {
     const value = await check();
     if (!value) throw new Error(label);
@@ -28,24 +38,52 @@ vi.mock("../../../e2e/helpers.ts", () => ({
 }));
 
 test.each([
-  ["scoped approval", undefined, 2],
-  ["probe teardown failed", "refused", 0],
-  ["probe ran code", "the refused probe ran project code", 0],
-  ["workspace already trusted", "listed workspace trust request", 1],
-  ["listed wrong workspace", "listed trust target", 1],
-  ["code before approval", "project code ran before workspace approval", 1],
-  ["manual stop failed", "stop was not confirmed", 1],
-  ["wrong target and failed stop", "scenario and its session's stop failed", 1],
-  ["plugin never ran", "workspace hook, plugin and MCP server", 2],
-  ["missing auto workspace answer", "both trust answers", 2],
-  ["all future servers enabled", "consent extended to future MCP servers", 2],
-] as const)("workspace trust canary checks %s", async (condition, failure, starts) => {
+  ["scoped approval", undefined, 2, "Claude per-server MCP consent"],
+  ["probe teardown failed", "refused", 0, "Claude workspace cleanup"],
+  ["probe ran code", "the refused probe ran project code", 0, "Claude workspace probe refusal"],
+  [
+    "workspace already trusted",
+    "listed workspace trust request",
+    1,
+    "Claude pending workspace trust",
+  ],
+  ["listed wrong workspace", "listed trust target", 1, "Claude pending workspace trust"],
+  [
+    "code before approval",
+    "project code ran before workspace approval",
+    1,
+    "Claude pending workspace trust",
+  ],
+  ["manual stop failed", "stop was not confirmed", 1, "Claude workspace cleanup"],
+  [
+    "wrong target and failed stop",
+    "scenario and its session's stop failed",
+    1,
+    "Claude workspace cleanup",
+  ],
+  [
+    "plugin never ran",
+    "workspace hook, plugin and MCP server",
+    2,
+    "Claude trusted project markers",
+  ],
+  [
+    "all future servers enabled",
+    "consent extended to future MCP servers",
+    2,
+    "Claude per-server MCP consent",
+  ],
+] as const)("C-E2E-28 C-E2E-29 workspace trust canary checks %s", async (condition, failure, starts, lastStage) => {
   vi.clearAllMocks();
-  const cwd = mkdtempSync(join(homedir(), "project-"));
+  const cwd = tempDir("elwood-canary-workspace-");
   const originalZdotdir = process.env["ZDOTDIR"];
   const launchZdotdirs: (string | undefined)[] = [];
-  native.makeProject.mockReturnValue({ cwd, stateDir: join(cwd, ".state") });
-  native.listClaudeModels.mockImplementation(() => {
+  canaryMocks.makeProject.mockReturnValue({
+    cwd,
+    stateDir: join(cwd, ".state"),
+    sessionDir: (id) => join(cwd, ".state", id),
+  });
+  canaryMocks.listClaudeModels.mockImplementation(() => {
     launchZdotdirs.push(process.env["ZDOTDIR"]);
     if (condition === "probe ran code") writeFileSync(join(cwd, "plugin-hook-ran"), "");
     const refusal = new ElwoodError("claude_start_failed", "refused", {
@@ -54,31 +92,32 @@ test.each([
     if (condition === "probe teardown failed") refusal.cause = "probe_teardown_failed:EPERM";
     return Promise.reject(refusal);
   });
-  native.startClaude.mockImplementation(({ autotrust }: { autotrust: boolean }) => {
+  canaryMocks.startClaude.mockImplementation(({ autotrust }) => {
     launchZdotdirs.push(process.env["ZDOTDIR"]);
-    if (!autotrust)
-      return {
-        listDialogs: () => {
-          if (condition === "code before approval") writeFileSync(join(cwd, "plugin-hook-ran"), "");
-          if (condition === "workspace already trusted") return [];
-          const wrongTarget =
-            condition === "listed wrong workspace" || condition === "wrong target and failed stop";
-          return [
-            {
-              label: "workspace_trust",
-              targetPath: wrongTarget ? "/" : realpathSync(cwd),
-              disclosesHooks: true,
-            },
-          ];
-        },
-      };
-    return {
-      on: (_: string, emit: (event: { kind: string; label: string }) => void) => {
-        if (condition !== "missing auto workspace answer")
-          emit({ kind: "startup_prompt", label: "workspace_trust" });
-        emit({ kind: "startup_prompt", label: "mcp_trust" });
+    return Promise.resolve<WorkspaceSession>({
+      listDialogs: () => {
+        if (autotrust) throw new Error("Unexpected manual check in trusted session");
+        if (condition === "code before approval") writeFileSync(join(cwd, "plugin-hook-ran"), "");
+        if (condition === "workspace already trusted") return Promise.resolve([]);
+        const wrongTarget =
+          condition === "listed wrong workspace" || condition === "wrong target and failed stop";
+        return Promise.resolve([
+          {
+            id: "workspace-trust",
+            agent: "claude",
+            kind: "trust",
+            elwoodSessionId: "session",
+            label: "workspace_trust",
+            targetScope: "folder",
+            targetPath: wrongTarget ? "/" : realpathSync(cwd),
+            text: "Trust this folder?",
+            choices: [{ id: "yes", label: "Yes, I trust this folder" }],
+            disclosesHooks: true,
+          },
+        ] as const);
       },
-      waitForStatus: () => {
+      waitForStatus: (matches) => {
+        if (!(autotrust && matches("ready"))) throw new Error("Unexpected readiness check");
         for (const marker of ["workspace-hook-ran", "mcp-server-started"])
           writeFileSync(join(cwd, marker), "");
         if (condition !== "plugin never ran") writeFileSync(join(cwd, "plugin-hook-ran"), "");
@@ -89,13 +128,15 @@ test.each([
             ...(condition === "all future servers enabled" && { enableAllProjectMcpServers: true }),
           }),
         );
+        return Promise.resolve("ready");
       },
-    };
+    });
   });
-  native.cleanup.mockResolvedValue(
+  canaryMocks.cleanup.mockResolvedValue(
     condition !== "manual stop failed" && condition !== "wrong target and failed stop",
   );
-  const result = verifyClaudeWorkspaceTrust();
+  const mark = vi.fn<(stage: RunningStage) => void>();
+  const result = verifyClaudeWorkspaceTrust(mark);
   if (condition === "wrong target and failed stop") {
     await expect(result).rejects.toMatchObject({
       errors: [
@@ -110,10 +151,11 @@ test.each([
     });
   } else if (failure) await expect(result).rejects.toThrow(failure);
   else await expect(result).resolves.toBeUndefined();
-  expect(native.startClaude.mock.calls.map(([options]) => options.autotrust)).toEqual(
+  expect(mark).toHaveBeenLastCalledWith(`decision smoke: ${lastStage}`);
+  expect(canaryMocks.startClaude.mock.calls.map(([options]) => options.autotrust)).toEqual(
     [false, true].slice(0, starts),
   );
-  expect(native.cleanup).toHaveBeenCalledTimes(starts);
+  expect(canaryMocks.cleanup).toHaveBeenCalledTimes(starts);
   const pinned = join(cwd, "zdotdir");
   expect(launchZdotdirs).toEqual(new Array<string>(starts + 1).fill(pinned));
   expect(readFileSync(join(pinned, ".zlogin"), "utf8").trimEnd()).toMatch(

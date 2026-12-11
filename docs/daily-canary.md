@@ -46,7 +46,9 @@ On Claude 2.1.329 and later, `claude/startup-trust/off` also checks project code
 and MCP consent. A model probe must leave the workspace hook, plugin hook and MCP
 server dormant. All three markers must still be absent while a regular session
 waits for workspace trust. Trusting the same project must start all three and persist MCP
-consent for the named server alone.
+consent for the named server alone. In both Code Modes, the Claude model-and-effort
+case closes the picker with Escape, checks composer clearance at 10, 9 and 8 rows,
+then reopens the picker to confirm the selected model.
 
 ## Scheduled runs
 

@@ -128,8 +128,7 @@ export async function runCanaryCase(
       item.id === "claude/startup-trust/off" &&
       compareVersions(version, claudeHooksDisclosureVersion) >= 0
     ) {
-      mark("decision smoke: Claude project code and MCP consent");
-      await verifyClaudeWorkspaceTrust();
+      await verifyClaudeWorkspaceTrust(mark);
     }
   } catch (error) {
     if (error instanceof CanaryCheckFailure) report(error.reason);

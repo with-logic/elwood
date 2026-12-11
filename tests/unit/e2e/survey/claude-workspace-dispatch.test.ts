@@ -1,0 +1,73 @@
+/** Check the canary worker dispatches the native workspace proof on its supported case (C-E2E-28, C-E2E-29). */
+import { readFileSync } from "node:fs";
+import { expect, test, vi } from "vitest";
+import { canaryCases } from "../../../e2e/canary/cases.ts";
+import type { verifyClaudeWorkspaceTrust } from "../../../e2e/canary/claude-workspace.ts";
+import { runCanaryCase } from "../../../e2e/canary/run.ts";
+import type { surveyClaude } from "../../../e2e/survey/claude-survey.ts";
+import { isSurveyEntry } from "../../../e2e/survey/entry.ts";
+
+const dispatchMocks = vi.hoisted(() => ({
+  verifyWorkspace: vi.fn<typeof verifyClaudeWorkspaceTrust>(),
+  surveyClaude: vi.fn<typeof surveyClaude>(),
+}));
+vi.mock("../../../e2e/canary/claude-workspace.ts", () => ({
+  verifyClaudeWorkspaceTrust: dispatchMocks.verifyWorkspace,
+}));
+vi.mock("../../../e2e/survey/claude-survey.ts", () => ({
+  surveyClaude: dispatchMocks.surveyClaude,
+}));
+vi.mock("../../../e2e/exporting-zdotdir.ts", () => ({ notZsh: false }));
+vi.mock("../../../e2e/pinned/claude.ts", () => ({ pinClaudeBinary: () => () => {} }));
+// Guard native import boundaries: neither CLI's private home should load in an offline worker.
+vi.mock("../../../e2e/claude-home.ts", () => {
+  throw new Error("Offline dispatch loaded Claude home");
+});
+vi.mock("../../../e2e/codex-home.ts", () => {
+  throw new Error("Offline dispatch loaded Codex home");
+});
+vi.mock("../../../e2e/pinned/codex.ts", () => ({ pinCodexBinary: vi.fn() }));
+vi.mock("../../../e2e/canary/codex-sign-in.ts", () => ({ verifySignedOutCodexKeyPage: vi.fn() }));
+vi.mock("../../../e2e/canary/native-codex-startup.ts", () => ({
+  surveyNativeCodexStartup: vi.fn(),
+}));
+vi.mock("../../../e2e/survey/codex-survey.ts", () => ({ surveyCodex: vi.fn() }));
+
+test.each([
+  ["startup-trust", "off", "2.1.329", 1],
+  ["startup-trust", "off", "2.1.328", 0],
+  ["startup-trust", "on", "2.1.345", 0],
+  ["plain-turn", "off", "2.1.345", 0],
+] as const)("C-E2E-28 C-E2E-29 dispatches workspace proof for %s, mode %s, Claude %s", async (scenario, mode, version, calls) => {
+  vi.clearAllMocks();
+  const item = canaryCases.find((candidate) => candidate.id === `claude/${scenario}/${mode}`);
+  if (!item) throw new Error("Canary case missing");
+  const capture = new URL(
+    `../../../fixtures/claude-2.1.341/signals/${scenario}.code-mode-${mode}.jsonl`,
+    import.meta.url,
+  );
+  const entries = readFileSync(capture, "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => {
+      const entry: unknown = JSON.parse(line);
+      if (!isSurveyEntry(entry)) throw new Error("Invalid survey entry");
+      return entry;
+    });
+  dispatchMocks.surveyClaude.mockResolvedValue(entries);
+  const stopFailure = new Error("unconfirmed native stop");
+  dispatchMocks.verifyWorkspace.mockImplementation((mark) => {
+    mark("decision smoke: Claude workspace cleanup");
+    return Promise.reject(stopFailure);
+  });
+  const report = vi.fn<Parameters<typeof runCanaryCase>[3]>();
+  const result = runCanaryCase(item, "/offline/claude", version, report);
+  if (calls) {
+    await expect(result).rejects.toBe(stopFailure);
+    expect(report.mock.calls).toEqual([["decision smoke: Claude workspace cleanup"]]);
+  } else {
+    await expect(result).resolves.toBeUndefined();
+    expect(report).not.toHaveBeenCalled();
+  }
+  expect(dispatchMocks.verifyWorkspace).toHaveBeenCalledTimes(calls);
+});

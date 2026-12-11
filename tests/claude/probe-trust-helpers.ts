@@ -66,14 +66,12 @@ export async function probeEnd({ listing, pty, stateDir }: ProbeShown) {
 /** Replay the still-untrusted folder's next launch with the same cwd and state directory. */
 export async function reopenedDialogs({ cwd, stateDir, frame }: ProbeShown) {
   const session = await startClaude({ cwd, stateDir, autotrust: false });
-  try {
-    const pty = ptys.at(-1)!;
-    pty.emitData(frame);
-    await session.terminal.settled();
-    return { dialogs: await session.listDialogs(), writes: pty.writes.slice() };
-  } finally {
-    await session.teardown();
-  }
+  await using cleanup = new AsyncDisposableStack();
+  cleanup.defer(() => session.teardown());
+  const pty = ptys.at(-1)!;
+  pty.emitData(frame);
+  await session.terminal.settled();
+  return { dialogs: await session.listDialogs(), writes: pty.writes.slice() };
 }
 
 /** Rejected with `category` and `reason`, nothing answered, and nothing left behind. */

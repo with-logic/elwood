@@ -57,7 +57,14 @@ export const failureStages = {
   76: "decision smoke: Claude bypass footer",
   77: "decision smoke: compact Codex composer",
   78: "decision smoke: Folder access Back did not open the command center",
-  79: "decision smoke: Claude project code and MCP consent",
+  79: "decision smoke: Claude workspace fixture",
+  80: "decision smoke: Claude workspace probe refusal",
+  81: "decision smoke: Claude pending workspace trust",
+  82: "decision smoke: Claude trusted workspace readiness",
+  83: "decision smoke: Claude trusted project markers",
+  84: "decision smoke: Claude per-server MCP consent",
+  85: "decision smoke: Claude workspace cleanup",
+  86: "decision smoke: Claude short-pane picker clearance",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

@@ -60,17 +60,19 @@ test("C-TRUST-01 C-API-55 C-API-56 a bannerless bypass-permissions composer rele
   expect(claudeModelPicker.isClear(footer)).toBe(true);
   expect(pickerClear(footer)).toBe(true);
 
-  for (const rows of [9, 8] as const) {
+  const expectFooterless = async (rows: 9 | 8) => {
     await resize(rows);
     await draw(nativeFrameOutput(captures[rows]));
     const clipped = screen();
-    expect(clipped).not.toMatch(banner);
-    expect(clipped).not.toMatch(bypassFooter);
-    expect(clipped.split("\n").at(-1)).toBe("─".repeat(100));
-    expect(idle(clipped)).toBe(true);
-    expect(pickerClear(clipped)).toBe(true);
-    expect(claudeEmptyInputFrame(session.terminal)).toBeDefined();
-  }
+    expect(clipped, `${rows}-row pane`).not.toMatch(banner);
+    expect(clipped, `${rows}-row pane`).not.toMatch(bypassFooter);
+    expect(clipped.split("\n").at(-1), `${rows}-row lower rule`).toBe("─".repeat(100));
+    expect(idle(clipped), `${rows}-row idle composer`).toBe(true);
+    expect(pickerClear(clipped), `${rows}-row picker clearance`).toBe(true);
+    expect(claudeEmptyInputFrame(session.terminal), `${rows}-row empty input`).toBeDefined();
+  };
+  await expectFooterless(9);
+  await expectFooterless(8);
 
   await resize(12);
   await draw(nativeFrameOutput(captures.closed12));

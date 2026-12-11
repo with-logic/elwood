@@ -51,7 +51,7 @@ async function answerWorkspace(fixture: string) {
   await paint(selectClaudeWorkspaceTrustYes(workspace));
   await vi.advanceTimersByTimeAsync(100);
   expect(writes()).toEqual(workspaceWrites);
-  const composer = async () => {
+  const paintComposerAndReachReady = async () => {
     await draw(`\x1b[2J\x1b[H${claudeTty(claudeComposer)}`);
     const hook = {
       ...startup,
@@ -62,7 +62,7 @@ async function answerWorkspace(fixture: string) {
     await vi.advanceTimersByTimeAsync(500);
     expect(session.status).toBe("ready");
   };
-  return { composer, paint, writes, answers, statuses };
+  return { paintComposerAndReachReady, paint, writes, answers, statuses };
 }
 
 test.each([
@@ -71,14 +71,15 @@ test.each([
   ["C-E2E-29", "plugin settings", "workspace-settings-120"],
   ["C-E2E-29", "one pre-approved tool permission", "workspace-permissions-one-120"],
 ])("%s autotrust answers %s once and reaches the composer", async (_, _name, fixture) => {
-  const { composer, writes, answers } = await answerWorkspace(fixture);
-  await composer();
+  const { paintComposerAndReachReady, writes, answers } = await answerWorkspace(fixture);
+  await paintComposerAndReachReady();
   expect(answers()).toEqual(["workspace_trust"]);
   expect(writes()).toEqual(workspaceWrites);
 });
 
 test("C-E2E-29 autotrust answers the workspace then approves the single MCP server before ready", async () => {
-  const { composer, paint, writes, answers, statuses } = await answerWorkspace("workspace-mcp-120");
+  const { paintComposerAndReachReady, paint, writes, answers, statuses } =
+    await answerWorkspace("workspace-mcp-120");
   const home = "\x1b[H";
   await paint(claudeMcpServerPrompt.trimEnd());
   await vi.advanceTimersByTimeAsync(100);
@@ -89,7 +90,7 @@ test("C-E2E-29 autotrust answers the workspace then approves the single MCP serv
   const bothWrites = [...workspaceWrites, home, `${home}\r`];
   expect(writes()).toEqual(bothWrites);
   expect(statuses).not.toContain("ready");
-  await composer();
+  await paintComposerAndReachReady();
   expect(answers()).toEqual(["workspace_trust", "mcp_trust"]);
   expect(writes()).toEqual(bothWrites);
 });

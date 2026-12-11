@@ -50,6 +50,9 @@ function worker({ id, agent }, { version, binary }, empty) {
     process.execPath,
     [
       "--no-warnings",
+      // After the trust check reports a failed stop, its live PTY must not hold the
+      // worker open. The supervisor sweeps the failed batch's private processes.
+      ...(id === "claude/startup-trust/off" ? ["--test-force-exit"] : []),
       `--test-timeout=${WORKER_TEST_TIMEOUT_MS}`,
       "--test-reporter=./scripts/canary/result.mjs",
       "--test",
