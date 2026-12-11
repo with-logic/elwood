@@ -4601,6 +4601,9 @@ the CLI’s ordinary output timing.
 `readScreen()` (C-SCREEN-01/02) reads the headless emulator, so what it can return
 depends on the buffer each CLI draws on. `tests/e2e/read-screen.e2e.ts` asks each
 real CLI for 80 numbered rows on a 100x30 terminal and reads the screen afterwards.
+The public-session replay in `tests/unit/read-screen-replay.test.ts` uses these
+scenarios captured from Claude Code 2.1.345 and Codex 0.175.0. Its fixtures keep
+numbered rows, composer positions, buffer state and the shutdown resume hint.
 
 - **Both CLIs use the alternate screen by default.** Claude ran in a private config
   dir with no `settings.json` and no `tui` key, and Codex with stock TUI config.
