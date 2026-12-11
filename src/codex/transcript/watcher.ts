@@ -8,8 +8,10 @@
  * one removed after it existed is a read race that warns (§5.7, C-CODEX-23).
  */
 
+import { runContained } from "../../core/contained.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
+import { observedSize } from "../../core/transcript/cursor-io.ts";
 import {
   type ChunkBudget,
   type DrainContext,
@@ -19,7 +21,9 @@ import {
 import { DropReporter, ReadErrorReporter } from "../../core/transcript/drops.ts";
 import { recoverFromPollError } from "../../core/transcript/poll-recovery.ts";
 import { CodexLineEmitter, type CodexTranscriptDelivery } from "./emit.ts";
+import { readFreshCodexTurn } from "./fresh-turn.ts";
 import { CodexTranscriptFsGuard } from "./fs-guard.ts";
+import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
 import type { CodexTranscriptNotices } from "./watcher-config.ts";
 
 export type {
@@ -48,15 +52,27 @@ export class CodexTranscriptWatcher {
   // Drain-slice clock; undefined in production. See watcher-config.ts.
   private readonly now: (() => number) | undefined;
 
+  private readonly onBoundary: ((boundary: CodexRolloutBoundary) => void) | undefined;
+
   constructor(
     elwoodSessionId: string,
     emit: CodexTranscriptDelivery,
     notices: CodexTranscriptNotices = {},
+    onBoundary?: (boundary: CodexRolloutBoundary) => void,
   ) {
+    this.onBoundary = onBoundary;
     this.drops = new DropReporter(elwoodSessionId, notices.onDrop);
     const readErrors = new ReadErrorReporter(elwoodSessionId, notices.onReadError);
     this.guard = new CodexTranscriptFsGuard(readErrors);
-    this.lines = new CodexLineEmitter(elwoodSessionId, emit, this.drops);
+    this.lines = new CodexLineEmitter(
+      elwoodSessionId,
+      (event, replay) => {
+        const boundary = !replay && this.onBoundary ? codexRolloutBoundary(event.item) : undefined;
+        emit(event, replay);
+        this.observeBoundary(boundary);
+      },
+      this.drops,
+    );
     this.onPollError = notices.onPollError;
     this.scanIntervalMs = notices.scanIntervalMs;
     this.now = notices.now;
@@ -76,13 +92,30 @@ export class CodexTranscriptWatcher {
   // Begin watching `path`, baselining at its CURRENT end so history is NOT replayed.
   // A matching pending resume keeps its pre-PTY cursor until launch commit. This
   // also does nothing if already watching this path or finished. A switch drops the old path.
-  observe(path: string): void {
+  observe(path: string, freshNativeSessionId?: string): void {
     if (this.finished || this.cursor?.path === path || this.pendingResume?.path === path) return;
     this.pendingResume = undefined;
     this.stop();
-    const cursor = this.guard.read(path, () => new BoundedTranscriptCursor(path));
-    if (cursor) this.watch(cursor);
-    else this.cursor = undefined;
+    const initial = this.guard.read(path, () => {
+      const size = observedSize(path);
+      const fresh =
+        size !== undefined && freshNativeSessionId
+          ? readFreshCodexTurn(path, size, freshNativeSessionId)
+          : undefined;
+      return {
+        cursor: new BoundedTranscriptCursor(path, { size: fresh?.committed ?? size }),
+        boundary: fresh?.open,
+      };
+    });
+    if (initial) {
+      this.watch(initial.cursor);
+      this.observeBoundary(initial.boundary);
+    } else this.cursor = undefined;
+  }
+
+  private observeBoundary(boundary: CodexRolloutBoundary | undefined): void {
+    const observe = this.onBoundary;
+    if (boundary && observe) runContained(() => observe(boundary));
   }
 
   private watch(cursor: BoundedTranscriptCursor): void {

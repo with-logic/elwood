@@ -16,12 +16,13 @@ import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts"
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import { type CodexModelConfig, enrichCodexModels } from "../config/default-model.ts";
-import type { CodexHookEventFor } from "../hooks/index.ts";
+import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
 import { attachCodexImages } from "../images/attach.ts";
 import { codexModelPicker } from "../model-picker.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
 import { liveCodexClearance } from "../screen/live-clearance.ts";
 import { createCodexRecoveryComposer } from "../screen/staged-input.ts";
+import { observeCodexHookTranscript } from "../transcript/hook.ts";
 import type { CodexTranscriptWatcher } from "../transcript/index.ts";
 import { confirmCodexRejection } from "../transcript/rejection.ts";
 import type { CodexHookBridge } from "./bridge.ts";
@@ -147,7 +148,6 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
       () => this.queuedInputBlocked(),
       () => this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
     );
-  /** Match the native ID before buffering or writing its locator. Write failures only warn. */
   captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">): void {
     const { session_id: nativeSessionId, transcript_path: path } = event;
     if (!this.record.codex.resumeId)
@@ -168,8 +168,8 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
       this.hookReadyObservation = previous;
     }
   }
-  observeTranscript(path?: string | null): void {
-    if (path) this.transcriptWatcher?.observe(path);
+  observeTranscript(event: CodexHookEvent): void {
+    observeCodexHookTranscript(this.transcriptWatcher, event, this.record.codex.resumeId);
   }
   override stop(): Promise<void> {
     this.closing.abort();

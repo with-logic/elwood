@@ -89,7 +89,7 @@ class CodexResumeCursor extends BoundedTranscriptCursor {
   }
 }
 
-function withOwnedRollout<T>(path: string, use: (fd: number, stat: BigIntStats) => T): T {
+export function withOwnedRollout<T>(path: string, use: (fd: number, stat: BigIntStats) => T): T {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd, { bigint: true });

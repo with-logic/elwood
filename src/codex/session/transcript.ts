@@ -25,6 +25,7 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
+import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
@@ -59,6 +60,7 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
+  onBoundary?: (boundary: CodexRolloutBoundary) => void,
 ): WiredCodexTranscriptWatcher {
   // The shared router buffers diagnostics observed BEFORE the sink exists (the watcher
   // is built first) and delivers each exactly once with clear-before-delivery + throw
@@ -128,6 +130,7 @@ export function createCodexTranscriptWatcher(
       onReadError: (notice) => route(codexReadErrorWarning(notice)),
       onPollError: (error) => route(codexPollStoppedWarning(elwoodSessionId, error)),
     },
+    (boundary) => duringDelivery(() => onBoundary?.(boundary)),
   );
   // C-LIFE-10: drive the FINAL flush behind an error boundary, then run `afterFlush`
   // (terminal:exit emission, status, reap) in a `finally` so an internal drain
