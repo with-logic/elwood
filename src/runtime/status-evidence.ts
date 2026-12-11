@@ -17,34 +17,26 @@ export type StatusEvidenceKind = ElwoodStatusEvidence;
 
 export type StatusDecision = ElwoodStatusDecision;
 
-const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>> = {
-  startup_usable: "running",
-  initial_ready: "ready",
-  hook_turn_ended: "ready",
-  rollout_turn_started: "running",
-  rollout_turn_ended: "ready",
-  rendered_turn_started: "running",
-  rendered_turn_ended: "ready",
-  caller_submitted: "running",
-  blocking_prompt_shown: "blocked",
-  blocking_prompt_cleared: "ready",
-  terminal_exited: "exited",
-  stop_completed: "stopped",
-  kill_completed: "killed",
-  teardown_completed: "torn_down",
-};
-
-/** Turn and dialog evidence applies to interactive sessions after startup. */
-const requiresLiveSession = new Set<StatusEvidenceKind>([
-  "hook_turn_ended",
-  "rollout_turn_started",
-  "rollout_turn_ended",
-  "rendered_turn_started",
-  "rendered_turn_ended",
-  "caller_submitted",
-  "blocking_prompt_shown",
-  "blocking_prompt_cleared",
-]);
+/** Target status and whether startup must already have finished. */
+const evidenceRules = {
+  startup_usable: { target: "running", requiresLiveSession: false },
+  initial_ready: { target: "ready", requiresLiveSession: false },
+  hook_turn_ended: { target: "ready", requiresLiveSession: true },
+  rollout_turn_started: { target: "running", requiresLiveSession: true },
+  rollout_turn_ended: { target: "ready", requiresLiveSession: true },
+  rendered_turn_started: { target: "running", requiresLiveSession: true },
+  rendered_turn_ended: { target: "ready", requiresLiveSession: true },
+  caller_submitted: { target: "running", requiresLiveSession: true },
+  blocking_prompt_shown: { target: "blocked", requiresLiveSession: true },
+  blocking_prompt_cleared: { target: "ready", requiresLiveSession: true },
+  terminal_exited: { target: "exited", requiresLiveSession: false },
+  stop_completed: { target: "stopped", requiresLiveSession: false },
+  kill_completed: { target: "killed", requiresLiveSession: false },
+  teardown_completed: { target: "torn_down", requiresLiveSession: false },
+} satisfies Record<
+  StatusEvidenceKind,
+  { target: ElwoodSessionStatus; requiresLiveSession: boolean }
+>;
 
 export type StatusEvidenceContext = {
   readonly inputBlocked?: boolean;
@@ -63,14 +55,14 @@ export function decideStatus(
   const target =
     evidence === "blocking_prompt_cleared" && workingVisible
       ? "running"
-      : evidenceTargets[evidence];
+      : evidenceRules[evidence].target;
   const ignored = (reason: string): StatusDecision => ({ evidence, from, to: undefined, reason });
   if (inputBlocked && target === "ready")
     return ignored("ignored: a trust gate or closing session holds input");
   if (holdReason !== undefined) return ignored(`ignored: ${holdReason}`);
   // Turn/blocking evidence describes in-session activity; before the session
   // is live (`starting`) it must not fabricate `ready`/`running`/`blocked`.
-  if (requiresLiveSession.has(evidence) && !liveStatuses.has(from)) {
+  if (evidenceRules[evidence].requiresLiveSession && !liveStatuses.has(from)) {
     return ignored(`ignored: ${evidence} before the session is live (${from})`);
   }
   // Startup readiness must not regress a session that a hook already advanced:

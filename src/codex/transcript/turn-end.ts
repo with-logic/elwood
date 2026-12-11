@@ -1,5 +1,5 @@
 /**
- * Recognizes the committed Codex transcript records that end a turn.
+ * Recognizes committed start, completion and abort records for rollout-driven status.
  * Implements PRD §7A.3 for the native question lifecycle (§5.10) and for the shutdown
  * wait on a turn's commit (§5.7, C-LIFE-13), so both read one list.
  */
@@ -20,18 +20,20 @@ export function isTurnEndPayload(payload: Readonly<Record<string, unknown>>): bo
   return typeof type === "string" && turnEndPayloadTypes.has(type);
 }
 
+const boundaryTypes = ["task_started", "task_complete", "turn_aborted"] as const;
+
 /** A native turn boundary detached from the mutable public transcript event (§7A.3). */
 export type CodexRolloutBoundary = {
-  readonly type: "task_started" | "task_complete" | "turn_aborted";
+  readonly type: (typeof boundaryTypes)[number];
   readonly turnId: string;
 };
 
 export function codexRolloutBoundary(item: unknown): CodexRolloutBoundary | undefined {
   if (!isRecord(item) || item["type"] !== "event_msg") return undefined;
   const payload = payloadOf(item);
-  const type = payload?.["type"];
-  if (!payload || (type !== "task_started" && type !== "task_complete" && type !== "turn_aborted"))
-    return undefined;
+  if (!payload) return undefined;
+  const type = boundaryTypes.find((name) => name === payload["type"]);
+  if (!type) return undefined;
   const turnId = payload["turn_id"];
   if (typeof turnId !== "string" || !turnId.trim()) return undefined;
   if (payload["root_turn_id"] !== undefined && payload["root_turn_id"] !== turnId) return undefined;

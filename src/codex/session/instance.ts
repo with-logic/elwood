@@ -115,7 +115,6 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
   readonly answerDialog: CodexSessionApi["answerDialog"] = (requestId, choiceId, options) =>
     this.dialogs.answerDialog(requestId, choiceId, options);
   override setModel(id: string, options?: { readonly timeoutMs?: number }): Promise<void> {
-    // Reserve the queue slot first so later sends use the new model.
     const session = {
       elwoodSessionId: this.elwoodSessionId,
       resolveConfigPath: this.modelConfig.resolveConfigPath,
@@ -126,7 +125,8 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
   }
   private waitForCliExit(): Promise<unknown> | undefined {
     if (!this.closing.signal.aborted) return undefined;
-    return this.cliExit.within(5_000, { unref: true }); // never holds the host open
+    const cliExitWaitMs = 5_000;
+    return this.cliExit.within(cliExitWaitMs, { unref: true }); // never holds the host open
   }
   off<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>): void {
     this.emitter.off(event, handler);

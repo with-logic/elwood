@@ -60,6 +60,7 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
+  /** Live root boundaries and the open turn recovered at fresh startup. Resume history is excluded. */
   onBoundary?: (boundary: CodexRolloutBoundary) => void,
 ): WiredCodexTranscriptWatcher {
   // The shared router buffers diagnostics observed BEFORE the sink exists (the watcher

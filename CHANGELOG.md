@@ -14,7 +14,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Claude and Codex can release the first queued message as soon as their input loop is active and startup output settles. Trust, sign-in, update and Codex effort waits still hold input.
 
-- Codex uses its rollout to detect turn start, completion and interruption, including Escape during a question or approval. A prompt that receives no start confirmation within five seconds raises `input_not_delivered` (C-CODEX-30).
+- Codex uses its rollout to detect turn start, completion and interruption, including Escape during a question or approval. A prompt that receives no start confirmation within five seconds raises `input_not_delivered`. A failed turn-status listener raises `codex_turn_observer_failed` and queue handling continues (C-CODEX-30).
 
 - Hosts can list and answer Claude Code’s compact single-choice picker, including its alternative-text editor (PRD §5.10, C-QUESTION-03).
 
