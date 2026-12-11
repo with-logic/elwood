@@ -171,7 +171,7 @@ C-API-28, C-TRUST-01, C-TURN-01, C-CODEX-27, C-CODEX-29, C-E2E-41.
 0.174.0 also asks its terminal for an ANSI mode's report (`CSI 8 $ p`, without the DEC `?`),
 which Elwood's headless terminal answers with `CSI 8 ; 0 $ y`. The real-CLI e2e input
 guards counted that reply as input written to the sign-in screen, until they accepted
-ANSI mode reports beside the DEC ones (`tests/e2e/terminal-protocol-reply.ts`, C-E2E-31).
+ANSI mode reports beside the DEC ones (`tests/e2e/terminal-protocol-reply.ts`, C-E2E-49).
 
 0.174.0's Folder access gate ends in `enter continue · esc back · ⌃c quit`, where 0.173.0
 draws `enter continue · esc back`; header, explanation and options are unchanged. Both
@@ -294,7 +294,7 @@ host learned of a screen like that text-style picker only at the 60-second backs
 the session still `running`. From the 10-second deadline the session is now `blocked`
 with `<agent>-unrecognized-startup` attention and an `initial_ready_deadline` report of
 the screen (§5.4, C-ATTN-11). Two real screens do this, each reported 10 s after the
-first frame (C-E2E-30, C-E2E-31):
+first frame. C-E2E-30 and C-E2E-31 replay the captured screens.
 
 - Claude 2.1.332's first launch, with a config dir that has not finished onboarding
   (no `hasCompletedOnboarding`, `lastOnboardingVersion` or `theme` in `.claude.json`),
@@ -306,8 +306,7 @@ first frame (C-E2E-30, C-E2E-31):
   it edits the user's own terminal configuration, outside any config dir. In
   Alacritty, detected through `ALACRITTY_*` variables, it appended a Shift+Enter
   binding to `~/.config/alacritty/alacritty.toml` and left a
-  `alacritty.toml.<hash>.bak` beside it. Esc skips it ("Esc to skip"), and the e2e
-  unsets those variables too.
+  `alacritty.toml.<hash>.bak` beside it. Esc skips it ("Esc to skip").
 - Codex 0.171.0, on a `CODEX_HOME` with no `auth.json`, draws `Welcome to Codex,
   OpenAI's command-line coding agent` over an animated logo that repaints about four
   times a second, with `> 1. Sign in with ChatGPT`, `2. Sign in with Device Code`,
@@ -315,7 +314,7 @@ first frame (C-E2E-30, C-E2E-31):
   not the composer's `›`. The animation means a run of frames, which reports once.
   `3` leads to an API-key page that shows `OPENAI_API_KEY` in full (see "Startup
   screens that show an API key" below). That page's screen carries the key, so
-  C-E2E-31 stays on the first page and never prints the screen. Reports of any page
+  the C-E2E-31 replay uses only first-page captures. Reports of any page
   of the sign-in flow carry `[REDACTED: start showed a sign-in screen]` instead of the screen (§5.4).
 - Codex 0.174.0's `3. Sign in another way` opens a submenu (`Use an OpenAI API key`,
   `Use Amazon Bedrock`, `Use Google Cloud Vertex AI`, `Use a custom provider or

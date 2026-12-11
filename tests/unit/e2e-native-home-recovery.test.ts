@@ -96,12 +96,12 @@ test("C-E2E-40 reclaim actual project and private launch roots after worker deat
   const code = `
     import { writeSync } from "node:fs";
     import { makeProject, sandboxedCodexHome } from ${JSON.stringify(scratch)};
-    import { firstLaunch } from ${JSON.stringify(firstLaunch)};
+    import { firstLaunchConfigDir } from ${JSON.stringify(firstLaunch)};
     const codex = makeProject("codex");
     const claude = makeProject("claude");
     const codexHome = sandboxedCodexHome(codex, "");
-    const claudeHome = firstLaunch();
-    for (const root of [codex.cwd, claude.cwd, codexHome.home, claudeHome.env.CLAUDE_CONFIG_DIR]) {
+    const claudeHome = firstLaunchConfigDir();
+    for (const root of [codex.cwd, claude.cwd, codexHome.home, claudeHome]) {
       writeSync(1, root + "\\n");
     }
     process.kill(process.pid, "SIGKILL");

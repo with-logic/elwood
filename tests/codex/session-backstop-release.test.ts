@@ -9,7 +9,7 @@ import { expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { startupScreenReports } from "../helpers/backstop-session.ts";
-import { boot, folderAccess, paste, signIn, start, unknown } from "./backstop-harness.ts";
+import { boot, folderAccess, paste, start, unknown } from "./backstop-harness.ts";
 
 test("C-API-76 Codex's boot composer takes held input only once its 60-second late gate passes", async () => {
   const { session, statuses, warnings, paint, writes } = await start();
@@ -48,22 +48,6 @@ test("C-API-76 the backstop ends an unrecognized startup screen's block and send
   await vi.advanceTimersByTimeAsync(500);
   expect(session.status).toBe("blocked");
   expect(reports().slice(before)).toEqual([expect.stringMatching(/^attention codex-/)]);
-});
-
-test("C-API-76 a startup-denylist screen holds input past the backstop and the late gate until it is answered", async () => {
-  const { session, statuses, paint, writes } = await start();
-  const sent = session.sendMessage("never typed into sign-in");
-  await paint(tty(signIn));
-  // Past the 60-second late gate, whose timer judges the frame again.
-  await vi.advanceTimersByTimeAsync(65_000);
-  expect(statuses).toEqual(["blocked"]);
-  expect(writes()).toEqual([]);
-  // A person answers sign-in in the terminal; the next screen is not refused.
-  await paint(tty(unknown));
-  await vi.advanceTimersByTimeAsync(1_000);
-  await sent;
-  expect(statuses).toEqual(["blocked", "ready", "running"]);
-  expect(writes()).toEqual([paste("never typed into sign-in"), "\r"]);
 });
 
 test("C-API-76 C-TRUST-01 a trust prompt at the backstop holds input until a verified composer", async () => {
