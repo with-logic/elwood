@@ -32,6 +32,21 @@ test("C-API-31 oversized native IDs cannot be retained or claim a queued start",
   const starts = new UnmatchedSubmitStarts();
   const oversized = "🦉".repeat(65);
   starts.remember(oversized);
+  for (let i = 0; i < 64; i++) {
+    const id = `observed-${i}`;
+    starts.remember(id);
+    expect(starts.excludesStart(id)).toBe(true);
+  }
   expect(starts.excludesStart(oversized)).toBe(true);
   expect(starts.excludesStart("queued")).toBe(false);
+});
+
+test("C-API-31 starts observed before their echoes cannot exhaust unread-start capacity", () => {
+  const starts = new UnmatchedSubmitStarts();
+  for (let i = 0; i < 65; i++) {
+    const id = `start-${i}`;
+    expect(starts.excludesStart(id)).toBe(false);
+    starts.remember(id);
+  }
+  expect(starts.excludesStart("later")).toBe(false);
 });
