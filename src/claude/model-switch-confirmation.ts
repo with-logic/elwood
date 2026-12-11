@@ -12,6 +12,7 @@ type SwitchOption = {
 
 type SwitchDialogRegion = {
   readonly subject: "model" | "effort level";
+  readonly hookRequested: boolean;
   readonly text: string;
 };
 
@@ -48,7 +49,12 @@ function actionBlock(region: readonly string[]): readonly string[] {
   }
   return current.length > 0 ? current : block;
 }
-const hookMarker = /\bpremodelswitch\b/;
+// Ownership covers every candidate switch title in view: a hook may put title-like
+// text in its reason. Only the bottom-most region may supply affirmative evidence.
+function switchHookInView(lines: readonly string[]): boolean {
+  const firstTitle = lines.findIndex((line) => switchSubject(line) !== undefined);
+  return lines.slice(firstTitle).some((line) => /\bpremodelswitch\b/i.test(line));
+}
 
 /** Returns a dialog only when its title and complete Yes/No action set render. */
 export function parseClaudeSwitchConfirmation(text: string): ClaudeSwitchConfirmation | undefined {
@@ -95,7 +101,7 @@ export function isClaudeSwitchShell(text: string): boolean {
   if (below.some(foreign)) return false;
   // A hook's confirmation wears the same shell, but once its reason has painted the dialog
   // is identifiable and belongs to the human: never hold it as a stage of our own switch.
-  if (hookMarker.test(normalizedScreenText(below.join(" ")))) return false;
+  if (switchHookInView(lines)) return false;
   // And the shell must actually be a SHELL: its own copy has begun to paint. A bare title
   // with nothing under it is a transcript fragment merely quoting the question.
   return below.some((line) => line.trim() !== "" && !pickerRow.test(line));
@@ -153,7 +159,11 @@ function switchDialogRegion(text: string): SwitchDialogRegion | undefined {
   if (region.slice(lastOption + 1).some((line) => line.trim() !== "" && !footer.test(line))) {
     return undefined;
   }
-  return { subject: latest.subject, text: region.join("\n") };
+  return {
+    subject: latest.subject,
+    text: region.join("\n"),
+    hookRequested: switchHookInView(lines),
+  };
 }
 
 function switchOptions(text: string): readonly SwitchOption[] {
@@ -167,7 +177,7 @@ function switchOptions(text: string): readonly SwitchOption[] {
 }
 
 function cacheWarningMismatch(dialog: SwitchDialogRegion) {
-  if (hookMarker.test(normalizedScreenText(dialog.text))) return "hook_requested";
+  if (dialog.hookRequested) return "hook_requested";
   // The options may contain a model name (including punctuation). They cannot
   // complete a half-painted sentence or supply any of the warning's own copy.
   const lines = dialog.text.split("\n");

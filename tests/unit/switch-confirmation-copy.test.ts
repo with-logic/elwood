@@ -23,6 +23,11 @@ const hook = claudeHookSwitchConfirmationWithCacheReason.replace(
 test.each([
   ["complete native warning", changedCopy, undefined],
   ["hook reason quoting the warning", hook, "hook_requested"],
+  [
+    "hook reason with a title row",
+    hook.replace("Your next", "Switch   model?\nYour next"),
+    "hook_requested",
+  ],
   ["missing cost warning", changedCopy.replace("SLOWER", "DIFFERENT"), "cache_cost"],
   [
     "wrong cache subject",
