@@ -2,14 +2,22 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { isRecord } from "../../../../src/core/predicates.ts";
 import { type CanaryCase, canaryCases } from "../../../e2e/canary/cases.ts";
-import { withLiveSmoke } from "../../../e2e/canary/run.ts";
+import { withLiveSmoke } from "../../../e2e/canary/live-smoke.ts";
 import { verifyDecisions } from "../../../e2e/canary/smoke.ts";
 import { claudeScenarios } from "../../../e2e/survey/claude-scenarios.ts";
 import { codexScenarios } from "../../../e2e/survey/codex-scenarios.ts";
 import { isSurveyEntry, type SurveyEntry } from "../../../e2e/survey/entry.ts";
+
+// A fixture run must fail before any accidental CLI-home import reads a developer's login.
+vi.mock("../../../e2e/claude-home.ts", () => {
+  throw new Error("Offline canary checks imported the live Claude home");
+});
+vi.mock("../../../e2e/codex-home.ts", () => {
+  throw new Error("Offline canary checks imported the live Codex home");
+});
 
 function fixture(item: CanaryCase): SurveyEntry[] {
   const dir = item.agent === "claude" ? "claude-2.1.341" : "codex-0.175.0";
