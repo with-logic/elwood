@@ -39,10 +39,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if ((ended && this.status !== "blocked") || (cleared && !workingVisible)) {
       if (renderedEnd) confirmation.confirmStopRender();
       confirmation.turnEnded();
-      if (confirmation.awaitsSuccessor)
-        return this.statusEngine.submit(kind, {
-          holdReason: "awaiting the newer Codex prompt's turn",
-        });
+      if (confirmation.awaitsSuccessor) {
+        const reason = "awaiting the newer Codex prompt's turn";
+        // The dialog is gone. Keep the queue suspended in running so the successor can end.
+        if (cleared) return super.submitEvidence(kind, true, reason);
+        return this.statusEngine.submit(kind, { holdReason: reason });
+      }
     }
     return super.submitEvidence(kind, workingVisible, cause);
   }

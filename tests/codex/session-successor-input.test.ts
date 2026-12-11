@@ -135,3 +135,30 @@ test("a foreign submit echo cannot confirm Enter and a working dialog clearance 
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
 });
+
+test("clearing a dialog while a successor waits lets that successor's end release the queue", async () => {
+  const { session, paint, writes, hook } = await launch();
+  await paint(working);
+  const sent = session.sendPrompt("successor");
+  const held = session.sendMessage("held");
+  void held.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(150);
+  await sent;
+  session.submitEvidence("blocking_prompt_shown");
+  expect(session.status).toBe("blocked");
+  session.submitEvidence("blocking_prompt_cleared", false);
+  expect(session.status).toBe("running");
+  expect(writes()).toEqual([paste("successor"), "\r"]);
+  await hook("successor");
+  expect(session.inputConfirmation.awaitsSuccessor).toBe(false);
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "Stop",
+    session_id: "codex-1",
+    turn_id: turnId,
+    cwd: session.cwd,
+    stop_hook_active: false,
+  });
+  await vi.advanceTimersByTimeAsync(150);
+  expect(writes()).toEqual([paste("successor"), "\r", paste("held"), "\r"]);
+  await held;
+});

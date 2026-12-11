@@ -75,6 +75,7 @@ test("a physical Enter has its own deadline across duplicate hook, render and ro
   monitor.observeVerifiedStart("old");
   await paste()("\r", write);
   monitor.observeVerifiedStart("new");
+  monitor.observeSubmit("new", "default");
   monitor.observeWorking();
   monitor.turnEnded();
   monitor.turnEnded();
@@ -166,4 +167,18 @@ test("a repeated submit hook cannot acknowledge an additional Enter", async () =
   expect(monitor.awaitsSuccessor).toBe(true);
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledOnce();
+});
+
+test("a working frame followed by a submit echo confirms the delivered successor among two Enters", async () => {
+  const { monitor, paste, write, emitWarnings } = setup();
+  monitor.observeSubmit("A", "first");
+  await paste(false, "missed")("\r", write);
+  await paste(false, "delivered")("\r", write);
+  monitor.turnEnded();
+  monitor.observeWorking();
+  monitor.observeSubmit("C", "delivered");
+  expect(monitor.awaitsSuccessor).toBe(false);
+  monitor.turnEnded();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(emitWarnings).toHaveBeenCalledTimes(1);
 });

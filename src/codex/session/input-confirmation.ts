@@ -17,7 +17,7 @@ type Session = SessionWarningSink & {
 type Submission = {
   readonly requiresNewStart: boolean;
   readonly enteredFromLiveStop: boolean;
-  readonly duringUnidentifiedTurn: boolean;
+  readonly priorTurnId: string | undefined;
   readonly digest: string;
   timer?: NodeJS.Timeout;
 };
@@ -57,7 +57,7 @@ export class CodexInputConfirmation {
   }
 
   observeWorking(): void {
-    if (!this.active) this.confirmOldest();
+    if (!this.active) this.confirmUnambiguous();
     this.active = true;
   }
 
@@ -67,7 +67,7 @@ export class CodexInputConfirmation {
     this.verifiedStarts++;
     if (!this.active || this.nativeTurnId !== undefined) {
       this.distinctStarts++;
-      this.confirmOldest();
+      this.confirmUnambiguous();
     }
     // After a screen-only start, this ID could still belong to the rendered turn.
     // Its submit echo can identify which physical Enter Codex accepted.
@@ -77,15 +77,13 @@ export class CodexInputConfirmation {
 
   observeSubmit(turnId: string, prompt: string): void {
     if (turnId === this.lastEndedId || turnId === this.lastSubmitId) return;
-    const distinct =
-      !this.active || (this.nativeTurnId !== undefined && this.nativeTurnId !== turnId);
     if (this.pending.size || this.successor) {
       const digest = acceptanceSignalForSession(this.session).submittedDigest({
         hook_event_name: "UserPromptSubmit",
         prompt,
       });
       const matches = (entry: Submission) =>
-        (distinct || entry.duringUnidentifiedTurn) && entry.digest === digest;
+        entry.priorTurnId !== turnId && entry.digest === digest;
       const match = this.pending.values().find(matches);
       if (match) this.confirm(match);
       else if (this.successor && matches(this.successor)) this.confirm(this.successor);
@@ -97,7 +95,7 @@ export class CodexInputConfirmation {
   turnEnded(): void {
     // An end with no observed start can confirm one preceding Enter. An end
     // for a known turn never confirms a physical Enter that targets its successor.
-    if (!this.active) this.confirmOldest(true);
+    if (!this.active) this.confirmUnambiguous(true);
     this.lastEndedId = this.nativeTurnId ?? this.lastEndedId;
     this.active = false;
     this.nativeTurnId = undefined;
@@ -108,7 +106,9 @@ export class CodexInputConfirmation {
     if (this.successor?.enteredFromLiveStop) this.confirm(this.successor);
   }
 
-  private confirmOldest(unpairedEnd = false): void {
+  private confirmUnambiguous(unpairedEnd = false): void {
+    // Only the native echo distinguishes overlapping physical submissions.
+    if (this.pending.size > 1) return;
     const entry = this.pending.values().next().value ?? this.successor;
     if (entry && !(unpairedEnd && entry.requiresNewStart)) this.confirm(entry);
   }
@@ -153,7 +153,7 @@ export class CodexInputConfirmation {
     if ((guidance && this.active) || this.session.closing.signal.aborted) return dispatch();
     const entry: Submission = {
       requiresNewStart: this.active || this.awaitsSuccessor,
-      duringUnidentifiedTurn: this.active && this.nativeTurnId === undefined,
+      priorTurnId: this.nativeTurnId,
       enteredFromLiveStop: this.session.stopCompletion.enteredFromLiveStop,
       digest: acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
