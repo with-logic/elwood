@@ -1,5 +1,6 @@
 /** Native question identity must survive independent hook delivery and turn replay (PRD §5.10). */
 import { expect, test } from "vitest";
+import type { ClaudeHookEventName } from "../../../src/claude/hooks/index.ts";
 import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { registry } from "./helpers.ts";
@@ -8,8 +9,8 @@ import { nativeHook } from "./lifecycle-helpers.ts";
 function setup() {
   const requests = registry();
   const gate = new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
-  const hook = (name: string, id: string | undefined, promptId: string) => {
-    const event = nativeHook(name, { tool_use_id: id, prompt_id: promptId });
+  const hook = (name: ClaudeHookEventName, toolUseId: string | undefined, promptId: string) => {
+    const event = nativeHook(name, { tool_use_id: toolUseId, prompt_id: promptId });
     gate.observe(event);
     gate.resolveHookResult(event.raw, undefined);
   };
@@ -71,4 +72,28 @@ test("a shared tool ID requires the right turn even when both requests are still
   expect(requests.list()).toEqual([first]);
   hook("PostToolUse", undefined, "first");
   expect(requests.list()).toEqual([]);
+});
+
+test.each([
+  ["PermissionRequest", undefined, { behavior: "deny" }],
+  ["PreToolUse", "mirror", { permissionDecision: "deny" }],
+] as const)("an ambiguous %s outcome cannot withdraw independently confirmed requests", (name, toolUseId, denial) => {
+  const { requests, hook, gate } = setup();
+  hook("PermissionRequest", "first", "turn");
+  hook("PermissionRequest", "second", "turn");
+  const [first, second] = requests.list();
+  expect(first).toBeDefined();
+  expect(second).toBeDefined();
+
+  const ambiguous = nativeHook(name, { tool_use_id: toolUseId, prompt_id: "turn" });
+  gate.observe(ambiguous);
+  gate.resolveHookResult(ambiguous.raw, denial);
+  expect(requests.list()).toEqual([first, second]);
+  expect(gate.hasHookHold).toBe(true);
+
+  hook("PostToolUse", "first", "turn");
+  expect(requests.list()).toEqual([second]);
+  hook("PostToolUse", "second", "turn");
+  expect(requests.list()).toEqual([]);
+  expect(gate.blocksInput()).toBe(false);
 });

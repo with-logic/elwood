@@ -6,18 +6,21 @@ export class ClaudeQuestionToolIndex {
   private readonly calls = new Map<string, Set<Candidate>>();
 
   record(candidate: Candidate): void {
-    const toolUseId = candidate.preId ?? candidate.permissionId;
+    const toolUseId = candidate.preToolUseId ?? candidate.permissionRequestToolUseId;
     if (toolUseId === undefined) return;
     // PreToolUse can arrive after a differently identified provisional permission.
-    if (candidate.permissionId !== undefined && candidate.permissionId !== toolUseId)
-      this.removeFrom(candidate.permissionId, candidate);
+    if (
+      candidate.permissionRequestToolUseId !== undefined &&
+      candidate.permissionRequestToolUseId !== toolUseId
+    )
+      this.removeFrom(candidate.permissionRequestToolUseId, candidate);
     const group = this.calls.get(toolUseId) ?? new Set<Candidate>();
     group.add(candidate);
     this.calls.set(toolUseId, group);
   }
 
   remove(candidate: Candidate): void {
-    const toolUseId = candidate.preId ?? candidate.permissionId;
+    const toolUseId = candidate.preToolUseId ?? candidate.permissionRequestToolUseId;
     if (toolUseId !== undefined) this.removeFrom(toolUseId, candidate);
   }
 

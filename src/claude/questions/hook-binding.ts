@@ -6,10 +6,14 @@ import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import type { Candidate } from "./candidate.ts";
 import { matchesNativeQuestions } from "./correlation.ts";
+import { claudeToolUseId } from "./hook-evidence.ts";
 
 export type QuestionHookBinding = {
+  /** Possible matches are suspended while the caller decides. */
   readonly targets: readonly Candidate[];
-  readonly permission: boolean;
+  /** Only a uniquely bound candidate owns the caller's decision. */
+  readonly candidate: Candidate | undefined;
+  readonly isPermissionRequest: boolean;
   readonly created: boolean;
 };
 
@@ -17,51 +21,61 @@ export type QuestionHookBinding = {
 export function bindQuestionHook(
   candidates: ReadonlyMap<string, Candidate>,
   raw: unknown,
-  activePrompt: string | undefined,
+  activePromptId: string | undefined,
   create: (
     key: string,
     questions: AskUserQuestionInput["questions"],
-    prompt: string | undefined,
+    promptId: string | undefined,
   ) => Candidate | undefined,
 ): QuestionHookBinding {
   const hook = record(raw);
-  const permission = hook["hook_event_name"] === "PermissionRequest";
+  const isPermissionRequest = hook["hook_event_name"] === "PermissionRequest";
   const questions = record(hook["tool_input"])["questions"];
   if (!(isQuestions(questions) && questions.length))
-    return { targets: [], permission, created: false };
-  const id = claudePromptId(hook["tool_use_id"]);
-  const prompt = claudePromptId(hook["prompt_id"]) ?? activePrompt;
+    return { targets: [], candidate: undefined, isPermissionRequest, created: false };
+  const toolUseId = claudeToolUseId(hook["tool_use_id"]);
+  const promptId = claudePromptId(hook["prompt_id"]) ?? activePromptId;
   const compatible = [...candidates.values()].filter(
     (candidate) =>
-      claudePromptIdsCompatible(prompt, candidate.promptId) &&
+      claudePromptIdsCompatible(promptId, candidate.promptId) &&
       matchesNativeQuestions(questions, candidate.questions),
   );
   const exact =
-    id === undefined ? [] : compatible.filter((c) => c.preId === id || c.permissionId === id);
+    toolUseId === undefined
+      ? []
+      : compatible.filter(
+          (candidate) =>
+            candidate.preToolUseId === toolUseId ||
+            candidate.permissionRequestToolUseId === toolUseId,
+        );
   const targets = exact.length
     ? exact
-    : compatible.filter((c) => id === undefined || (permission ? !c.sawPermission : !c.sawPre));
+    : compatible.filter(
+        (candidate) =>
+          toolUseId === undefined ||
+          (isPermissionRequest ? !candidate.sawPermissionRequest : !candidate.sawPreToolUse),
+      );
   let created = false;
   if (!targets.length) {
-    const key = id ?? JSON.stringify(questions);
-    const candidate = create(key, questions, prompt);
+    const key = toolUseId ?? JSON.stringify(questions);
+    const candidate = create(key, questions, promptId);
     if (candidate) {
       targets.push(candidate);
       created = true;
     }
   }
-  if (targets.length === 1) {
-    const candidate = targets[0]!;
-    candidate.promptId ??= prompt;
-    if (permission) {
-      candidate.sawPermission = true;
-      candidate.permissionId ??= id;
+  const candidate = targets.length === 1 ? targets[0] : undefined;
+  if (candidate) {
+    candidate.promptId ??= promptId;
+    if (isPermissionRequest) {
+      candidate.sawPermissionRequest = true;
+      candidate.permissionRequestToolUseId ??= toolUseId;
     } else {
-      candidate.sawPre = true;
-      candidate.preId ??= id;
+      candidate.sawPreToolUse = true;
+      candidate.preToolUseId ??= toolUseId;
     }
   }
-  return { targets, permission, created };
+  return { targets, candidate, isPermissionRequest, created };
 }
 
 /** A caller may answer, deny, or replace the question definitions before the CLI draws them. */
@@ -78,6 +92,7 @@ function callerOwnsQuestion(result: ClaudeHookResult, candidate: Candidate): boo
   );
 }
 
+/** Release temporary holds and apply caller authority only to the original, uniquely bound call. */
 export function settleQuestionHook(
   candidates: ReadonlyMap<string, Candidate>,
   binding: QuestionHookBinding,
@@ -88,11 +103,12 @@ export function settleQuestionHook(
   for (const candidate of binding.targets) {
     if (candidates.get(candidate.nativeKey) !== candidate) continue;
     candidate.pendingHooks--;
-    if (callerOwnsQuestion(result, candidate)) {
-      candidate.publishable = false;
-      withdraw(candidate);
-    } else if (binding.permission && binding.targets.length === 1)
-      candidate.confirmedByPermission = true;
+    if (candidate === binding.candidate) {
+      if (callerOwnsQuestion(result, candidate)) {
+        candidate.publishable = false;
+        withdraw(candidate);
+      } else if (binding.isPermissionRequest) candidate.confirmedByPermission = true;
+    }
     if (candidate.publishable && candidate.confirmedByPermission && candidate.pendingHooks === 0)
       publish(candidate);
   }

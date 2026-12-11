@@ -117,9 +117,7 @@ test.each([
   expect(gate.blocksInput()).toBe(true);
   gate.observe(hook("first", "first", "PostToolUse"));
   gate.render(paint("first"));
-  expect(requests.list().map((request) => requests.keyFor(request.id))).toEqual(
-    denyMirror ? [] : ["second"],
-  );
+  expect(requests.list().map((request) => requests.keyFor(request.id))).toEqual(["second"]);
   expect(gate.blocksInput()).toBe(true);
   gate.observe(hook("second", "first", "PostToolUse"));
   gate.render(composer());

@@ -101,7 +101,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
           return candidate;
         },
       );
-      for (const candidate of binding.targets) this.toolIndex.record(candidate);
+      if (binding.candidate) this.toolIndex.record(binding.candidate);
       // Close observers can render immediately or throw. Latch the new hook first.
       if (register) {
         for (const candidate of binding.targets) candidate.pendingHooks++;
