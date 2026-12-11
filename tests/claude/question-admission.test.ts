@@ -66,6 +66,15 @@ test.each([
   await h.expectWithdrawn();
 });
 
+test.each([
+  ["PreToolUse", { tool_use_id: "known" }, "PermissionRequest", {}],
+  ["PermissionRequest", {}, "PreToolUse", { tool_use_id: "known" }],
+] as const)("C-QUESTION-03 a %s and its mixed-ID complementary phase on another transcript withdraw the old ID", async (first, firstIds, second, secondIds) => {
+  const h = await published(first, { ...firstIds, transcript_path: "/first" });
+  await h.hook(second, { ...secondIds, transcript_path: "/second" });
+  await h.expectWithdrawn();
+});
+
 test("C-QUESTION-03 an ID-less permission with two already known owners withdraws their exposed picker", async () => {
   const h = await published("PreToolUse", { tool_use_id: "first" });
   await h.hook("PreToolUse", { tool_use_id: "second" });

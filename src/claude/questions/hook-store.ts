@@ -5,6 +5,7 @@ import type { QuestionNotificationErrors } from "../../core/questions/notificati
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/questions/types.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { claudeIdentifier } from "../hooks/identifier.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
 import { type Candidate, createCandidate } from "./candidate.ts";
 import { bindQuestionHook, callerOwnsQuestion, type QuestionHookBinding } from "./hook-binding.ts";
@@ -166,7 +167,8 @@ export class ClaudeQuestionHooks {
       const replaced = previous;
       if (replaced)
         this.notifications.capture(() => this.registry.closeForElwood(replaced.id, "unavailable"));
-      this.panels.retirePublishedRivals(binding, this.registry, this.notifications);
+      if (binding.created || !claudeIdentifier(record(raw)["tool_use_id"]))
+        this.panels.retirePublishedRivals(binding, this.registry, this.notifications);
       return binding;
     });
   }

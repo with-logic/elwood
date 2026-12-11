@@ -95,9 +95,10 @@ test("ID-less permission mirrors reach the pending byte ceiling before the entry
   expect(mirrorCountAtByteLimit + 1).toBeLessThan(questionHookEntryLimit);
   for (let i = 0; i < mirrorCountAtByteLimit; i++)
     h.gate.observe(nativeHook("PermissionRequest", { tool_use_id: undefined }));
-  expect(h.requests.list()).toEqual([original]);
-  h.gate.observe(nativeHook("PermissionRequest", { tool_use_id: undefined }));
   expect(h.requests.list()).toEqual([]);
+  expect(h.requests.find("visible")).toBe(original);
+  h.gate.observe(nativeHook("PermissionRequest", { tool_use_id: undefined }));
+  expect(h.requests.find("visible")).toBeUndefined();
   expect(recover(h)).toEqual(expectedRecovery);
 });
 

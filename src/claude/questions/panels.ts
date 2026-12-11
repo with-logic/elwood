@@ -7,7 +7,7 @@ import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/quest
 import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
-import { publishedRivalCandidates } from "./admission.ts";
+import { panelRivalsAtAdmission } from "./admission.ts";
 import {
   type Candidate,
   candidatePanel,
@@ -74,7 +74,7 @@ export class ClaudeQuestionPanels {
     notifications: QuestionNotificationErrors,
   ): void {
     // Close observers can replace a native call, so capture the original public identities first.
-    const rivals = publishedRivalCandidates(binding, this.owners).map((candidate) => ({
+    const rivals = panelRivalsAtAdmission(binding, this.owners).map((candidate) => ({
       candidate,
       request: registry.find(candidate.nativeKey),
     }));

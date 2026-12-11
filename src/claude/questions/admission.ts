@@ -3,7 +3,7 @@ import { questionPromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { Candidate } from "./candidate.ts";
 import type { QuestionHookBinding } from "./hook-binding.ts";
 
-export function publishedRivalCandidates(
+export function panelRivalsAtAdmission(
   { created, targets }: QuestionHookBinding,
   panelOwners: ReadonlySet<Candidate>,
 ): readonly Candidate[] {
