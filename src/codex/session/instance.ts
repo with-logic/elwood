@@ -114,14 +114,13 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     const session = {
       elwoodSessionId: this.elwoodSessionId,
       resolveConfigPath: this.modelConfig.resolveConfigPath,
-      waitForCliExit: () => this.waitForCliExit(),
+      waitForCliExit: () =>
+        this.closing.signal.aborted
+          ? this.cliExit.within(cliExitWaitMs, { unref: true })
+          : undefined,
       emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => this.emitWarnings(warnings),
     };
     return super.setModel(id, options, (flow, signal) => switchCodexModel(session, flow, signal));
-  }
-  private waitForCliExit(): Promise<unknown> | undefined {
-    if (!this.closing.signal.aborted) return undefined;
-    return this.cliExit.within(cliExitWaitMs, { unref: true }); // never holds the host open
   }
   off<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>): void {
     this.emitter.off(event, handler);
