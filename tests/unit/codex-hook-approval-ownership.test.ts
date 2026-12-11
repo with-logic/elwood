@@ -16,6 +16,8 @@ function assertableHooks() {
   const settle = vi.fn<(requiresHuman: boolean) => void>();
   const attention = {
     holdsInput: false,
+    tracksTurnEnd: false,
+    acceptsEndingAt: vi.fn(() => false),
     begin: vi.fn(() => settle),
     complete: vi.fn(),
     end: vi.fn(),

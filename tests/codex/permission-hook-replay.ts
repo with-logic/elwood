@@ -20,9 +20,9 @@ export async function permissionHookReplay(
   const pty = ptys.at(-1)!;
   vi.useFakeTimers();
   const { transcript_path: _path, ...request } = approvalRequest;
-  function dispatch(detail: Record<string, unknown>) {
+  function dispatch(detail: Record<string, unknown>, fields = pathFields) {
     const { transcript_path: _recordedPath, ...hook } = detail;
-    return pty.dispatchHook(session.elwoodSessionId, { ...hook, ...pathFields, cwd });
+    return pty.dispatchHook(session.elwoodSessionId, { ...hook, ...fields, cwd });
   }
   try {
     beforeHooks?.(session);

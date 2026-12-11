@@ -36,7 +36,7 @@ import { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
-const cliExitWaitMs = 5_000;
+const cliExitMs = 5_000;
 export class CodexSessionImpl extends CodexPromptSession implements CodexSessionApi {
   approvals?: CodexApprovals;
   protected override promptNormalizer() {
@@ -117,9 +117,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
       elwoodSessionId: this.elwoodSessionId,
       resolveConfigPath: this.modelConfig.resolveConfigPath,
       waitForCliExit: () =>
-        this.closing.signal.aborted
-          ? this.cliExit.within(cliExitWaitMs, { unref: true })
-          : undefined,
+        this.closing.signal.aborted ? this.cliExit.within(cliExitMs, { unref: true }) : undefined,
       emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => this.emitWarnings(warnings),
     };
     return super.setModel(id, options, (flow, signal) => switchCodexModel(session, flow, signal));

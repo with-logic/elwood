@@ -109,7 +109,8 @@ export class PermissionAttention {
     source: "hook" | "transcript",
     evidenceTimeMs: number,
   ): void {
-    if (!invocationKey) return;
+    if (!invocationKey || (source === "transcript" && !this.isSubmissionGenerationCurrent?.()))
+      return;
     // A reused key is ambiguous, and a transcript record can predate the current request.
     const bucket = this.requestsByInvocation.get(invocationKey);
     if (bucket?.size !== 1) return;
@@ -170,7 +171,6 @@ export class PermissionAttention {
     const facts = { ...emptyScreen.facts, working_visible: !idle, composer_visible: idle };
     observeAttention(this.observers, { facts, matched: [] }, this.session, source);
   }
-
   observeScreen(reading: ScreenFactReading, idleComposer: () => boolean): ScreenFactReading {
     const { facts } = reading;
     if (facts.blocking_prompt_visible || facts.composer_visible || facts.working_visible)
