@@ -4,6 +4,7 @@ import { record } from "../../core/activity/meta.ts";
 import type { QuestionNotificationErrors } from "../../core/questions/notification-errors.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/questions/types.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
 import { type Candidate, createCandidate } from "./candidate.ts";
 import { bindQuestionHook, callerOwnsQuestion, type QuestionHookBinding } from "./hook-binding.ts";
@@ -28,7 +29,7 @@ export class ClaudeQuestionHooks {
   readonly candidates = new Map<string, Candidate>();
   readonly toolIndex = new ClaudeQuestionToolIndex(this.candidates);
   readonly turns: QuestionTurnHistory;
-  readonly panels = new ClaudeQuestionPanels();
+  readonly panels: ClaudeQuestionPanels;
   private readonly budget = new QuestionHookBudget();
   private overflowEpoch: { readonly owner: QuestionHookOwner | undefined } | undefined;
   private readonly registry: QuestionRegistry;
@@ -39,7 +40,9 @@ export class ClaudeQuestionHooks {
     notifications: QuestionNotificationErrors,
     onOverflow?: () => void,
     turnSource?: QuestionTurnSource,
+    terminal?: ElwoodTerminal,
   ) {
+    this.panels = new ClaudeQuestionPanels(terminal);
     this.turns = new QuestionTurnHistory(turnSource);
     this.onOverflow = onOverflow;
     this.registry = registry;
@@ -172,6 +175,8 @@ export class ClaudeQuestionHooks {
         const candidate = target.deref();
         if (!candidate || this.candidates.get(candidate.nativeKey) !== candidate) continue;
         candidate.pendingHooks--;
+        // Claude can send a matching permission mirror after painting the published picker.
+        if (!this.registry.find(candidate.nativeKey)) this.panels.requireNextPaint(candidate);
         if (targets.length !== 1 || !callerOwnsQuestion(result, candidate)) continue;
         candidate.publishable = false;
         const request = this.registry.find(candidate.nativeKey);

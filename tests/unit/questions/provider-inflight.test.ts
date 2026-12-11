@@ -33,11 +33,10 @@ test("Claude final Enter retains its original request across changed metadata un
   requests.onEvent((event) => events.push(event));
   const adapter = new ClaudeQuestionAdapter(requests);
   adapter.observe(hook());
-  adapter.render(fixture("freeform-questions"));
+  const picker = fixture("freeform-questions");
+  adapter.render(picker);
   const original = requests.list()[0]!;
-  const scripted = scriptedQuestionIo(fixture("freeform-questions"), [
-    fixture("freeform-answered"),
-  ]);
+  const scripted = scriptedQuestionIo(picker, [fixture("freeform-answered")]);
   await adapter.answer(original, [{ optionIndexes: [0] }], scripted.io);
   expect(scripted.writes).toEqual(["\r"]);
   expect(adapter.observe(hook(true))).toBe(false);

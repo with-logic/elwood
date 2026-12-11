@@ -42,9 +42,6 @@ export abstract class QuestionSessionBase extends SessionStatsReader {
   protected configureQuestions(factory: (registry: QuestionRegistry) => QuestionAdapter): void {
     this.questions.configure(factory);
   }
-  setQuestionFrameFailureReporter(report: () => void): void {
-    this.questions.setFrameFailureReporter(report);
-  }
   protected revokeQuestionAnswer(): void {
     this.questions.revoke();
   }

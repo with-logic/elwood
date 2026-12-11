@@ -21,8 +21,8 @@ export async function answerCandidate(
   answers: readonly ValidatedQuestionAnswer[],
   io: QuestionIo,
 ): Promise<void> {
-  const key = registry.keyFor(request.id);
-  const candidate = key === undefined ? undefined : candidates.get(key);
+  const nativeKey = registry.keyFor(request.id);
+  const candidate = nativeKey === undefined ? undefined : candidates.get(nativeKey);
   if (!candidate) throw questionAnswerFailed();
   const ownsInput = () =>
     candidate.pendingHooks === 0 &&
@@ -44,7 +44,7 @@ export async function answerCandidate(
     write: (input, matches, _, effect) =>
       io.write(
         input,
-        (frame) => ownsInput() && matches(frame) && panels.owns(frame, candidate, candidates.size),
+        (frame) => ownsInput() && matches(frame) && panels.owns(frame, candidate),
         own,
         effect,
       ),

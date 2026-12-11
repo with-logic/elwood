@@ -31,16 +31,19 @@ function setup(grouped = false) {
 }
 
 test.each([
-  false,
-  true,
-])("C-QUESTION-03 an unresolved rival arriving at dispatch prevents Enter, staged=%s", async (staged) => {
+  { option: 0, previousWrites: [] },
+  { option: 1, previousWrites: ["\x1b[B"] },
+])("C-QUESTION-03 a rival arriving at dispatch prevents Enter for option $option", async ({
+  option,
+  previousWrites,
+}) => {
   const { gate, request, initial, rival } = setup();
   const moved = frame(
     initial.text.replace("❯ 1.", "  1.").replace("  2. Detailed", "❯ 2. Detailed"),
   );
-  const { io, writes } = scriptedQuestionIo(initial, [moved]);
+  const { io, writes } = scriptedQuestionIo(initial, [moved], (frame) => gate.render(frame));
   await expect(
-    gate.answer(request, [{ optionIndexes: [staged ? 1 : 0] }], {
+    gate.answer(request, [{ optionIndexes: [option] }], {
       ...io,
       write: (input, matches, onDispatch, effect) => {
         if (input === "\r") gate.observe(rival);
@@ -48,10 +51,10 @@ test.each([
       },
     }),
   ).rejects.toThrow("Native write was not authorized");
-  expect(writes).toEqual(staged ? ["\x1b[B"] : []);
+  expect(writes).toEqual(previousWrites);
 });
 
-test("a pending hook with unrelated question text permits an unambiguous answer", async () => {
+test("C-QUESTION-03 a pending hook with unrelated question text permits an unambiguous answer", async () => {
   const { gate, request, initial } = setup();
   gate.observe(nativeHook("PreToolUse", { tool_use_id: "other" }));
   const { io, writes } = scriptedQuestionIo(initial, []);
@@ -62,13 +65,12 @@ test("a pending hook with unrelated question text permits an unambiguous answer"
 test("C-QUESTION-03 multiple candidates can own the final review before its submitting Enter", async () => {
   const { gate, request, initial, rival } = setup(true);
   const frames = groupedAnswerFrames();
-  const { io, submits } = scriptedQuestionIo(initial, frames);
+  const { io, submits } = scriptedQuestionIo(initial, frames, (frame) => gate.render(frame));
   await expect(
     gate.answer(request, [{ optionIndexes: [1] }, { optionIndexes: [0, 1] }], {
       ...io,
       write: (input, matches, onDispatch, effect) => {
         if (effect === "submits") {
-          gate.render(frames.at(-1)!);
           gate.observe(rival);
         }
         return io.write(input, matches, onDispatch, effect);
@@ -92,34 +94,37 @@ test("idle frames skip candidate parsing and pending rivals count on the next pi
   }
 });
 
-test.each([
-  false,
-  true,
-])("C-QUESTION-03 disambiguation reissues only an unwritten request, staged=%s", async (staged) => {
-  const { gate, requests, request, initial, rival } = setup();
-  if (staged) {
-    const { io } = scriptedQuestionIo(initial, []);
-    await expect(gate.answer(request, [{ optionIndexes: [1] }], io)).rejects.toThrow(
-      "Unexpected native wait stage",
-    );
-  }
+function disambiguate({ gate, requests, initial, rival }: ReturnType<typeof setup>) {
   gate.observe(rival);
   gate.render(initial);
-  expect(requests.list()).toEqual([]);
+  const whileAmbiguous = requests.list();
   gate.observe(
     nativeHook("PostToolUseFailure", { tool_use_id: "other", tool_input: singleQuestionToolInput }),
   );
   gate.resolveHookResult(rival.raw, undefined);
   gate.render(initial);
-  const [restored] = requests.list();
-  if (staged) {
-    expect(restored).toBeUndefined();
-    expect(requests.find("native")).toBe(request);
-  } else {
-    expect(restored?.questions[0]?.prompt).toBe(request.questions[0]?.prompt);
-    expect(restored?.id).not.toBe(request.id);
-  }
-  expect(requests.get(request.id)).toBeUndefined();
+  return whileAmbiguous;
+}
+
+test("C-QUESTION-03 disambiguation reissues an untouched request with a fresh ID", () => {
+  const h = setup();
+  expect(disambiguate(h)).toEqual([]);
+  const [restored] = h.requests.list();
+  expect(restored?.questions[0]?.prompt).toBe(h.request.questions[0]?.prompt);
+  expect(restored?.id).not.toBe(h.request.id);
+  expect(h.requests.get(h.request.id)).toBeUndefined();
+});
+
+test("C-QUESTION-03 disambiguation preserves a staged reservation", async () => {
+  const h = setup();
+  const { io } = scriptedQuestionIo(h.initial, []);
+  await expect(h.gate.answer(h.request, [{ optionIndexes: [1] }], io)).rejects.toThrow(
+    "Unexpected native wait stage",
+  );
+  expect(disambiguate(h)).toEqual([]);
+  expect(h.requests.list()).toEqual([]);
+  expect(h.requests.find("native")).toBe(h.request);
+  expect(h.requests.get(h.request.id)).toBeUndefined();
 });
 
 test("C-QUESTION-03 a close observer can disambiguate a panel before the outer render finishes", () => {
@@ -145,7 +150,9 @@ test("C-QUESTION-03 a close observer can disambiguate a panel before the outer r
 
 test("C-QUESTION-03 conflicting metadata under a reserved tool ID blocks the remaining keys", async () => {
   const { gate, initial, request } = setup(true);
-  const { io, writes } = scriptedQuestionIo(initial, groupedAnswerFrames());
+  const { io, writes } = scriptedQuestionIo(initial, groupedAnswerFrames(), (frame) =>
+    gate.render(frame),
+  );
   const { raw } = nativeHook();
   const replacement = nativeHook("PreToolUse", {
     tool_input: {
@@ -171,11 +178,10 @@ test("C-QUESTION-03 conflicting metadata under a reserved tool ID blocks the rem
 
 test("C-QUESTION-03 dispatch inspects only the answered layout after unrelated hooks arrive", async () => {
   const { gate, request, initial } = setup();
-  for (let i = 0; i < 20; i++) {
-    const hook = nativeHook("PreToolUse", { tool_use_id: `other-${i}` });
-    gate.observe(hook);
-    gate.observe(hook); // A repeated delivery cannot double-count an unresolved outcome.
-  }
+  const other = nativeHook("PreToolUse", { tool_use_id: "other" });
+  gate.observe(other);
+  gate.observe(other); // Duplicate delivery cannot add another unresolved outcome.
+  gate.observe(nativeHook("PreToolUse", { tool_use_id: "third" }));
   const parse = vi.spyOn(questionScreen, "parseClaudeQuestionScreen");
   try {
     const { io, writes } = scriptedQuestionIo(initial, []);

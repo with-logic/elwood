@@ -6,6 +6,7 @@ import { QuestionNotificationErrors } from "../../core/questions/notification-er
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionCloseReason } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import { claudeCloseReason } from "./acceptance.ts";
 import { answerCandidate } from "./answer-candidate.ts";
@@ -20,9 +21,20 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly notifications = new QuestionNotificationErrors();
   readonly hooks: ClaudeQuestionHooks;
   private readonly registry: QuestionRegistry;
-  constructor(registry: QuestionRegistry, source?: QuestionTurnSource, onOverflow?: () => void) {
+  constructor(
+    registry: QuestionRegistry,
+    source?: QuestionTurnSource,
+    onOverflow?: () => void,
+    terminal?: ElwoodTerminal,
+  ) {
     this.registry = registry;
-    this.hooks = new ClaudeQuestionHooks(registry, this.notifications, onOverflow, source);
+    this.hooks = new ClaudeQuestionHooks(
+      registry,
+      this.notifications,
+      onOverflow,
+      source,
+      terminal,
+    );
   }
   observe(event: ElwoodActivityEvent): boolean {
     return this.notifications.run(() => this.observeHook(event));

@@ -55,7 +55,7 @@ function answeredAdapter() {
     initial = fixture("freeform-questions"),
     refuseWrites = false,
   ) => {
-    const scripted = scriptedQuestionIo(initial, successors);
+    const scripted = scriptedQuestionIo(initial, successors, (frame) => adapter.render(frame));
     // A refused write rejects without dispatching, as when its frame guard never matches.
     const refusing: QuestionIo = {
       ...scripted.io,

@@ -3,6 +3,8 @@ import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionNotificationErrors } from "../../core/questions/notification-errors.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/questions/types.ts";
+import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
 import {
   type Candidate,
@@ -18,10 +20,16 @@ export class ClaudeQuestionPanels {
   private frame: QuestionFrame | undefined;
   private readonly owners = new Set<Candidate>();
 
+  private readonly paintSinceOwnershipChange = new WeakMap<Candidate, () => number | undefined>();
+  private readonly terminal: ElwoodTerminal | undefined;
+  constructor(terminal?: ElwoodTerminal) {
+    this.terminal = terminal;
+  }
   private readonly retiredForAmbiguity = new WeakSet<ElwoodQuestionRequest>();
   held = false;
   lastNativeQuestions: readonly QuestionDefinition[] | undefined;
 
+  /** Reconcile the completed frame, publishing or closing requests. Their observers can render again. */
   render(
     frame: QuestionFrame,
     candidates: ReadonlyMap<string, Candidate>,
@@ -39,7 +47,12 @@ export class ClaudeQuestionPanels {
         this.retireAmbiguous(candidate, registry, notifications);
         continue;
       }
-      if (candidate.pendingHooks > 0 || closingFromStop.has(candidate)) continue;
+      if (
+        candidate.pendingHooks ||
+        closingFromStop.has(candidate) ||
+        !this.hasFreshPaint(candidate)
+      )
+        continue;
       if (matchesNativePanel) candidate.seenChrome = true;
       if (screen?.kind === "question") {
         this.lastNativeQuestions = candidate.questions;
@@ -90,6 +103,7 @@ export class ClaudeQuestionPanels {
   }
   /** A hook can replace the owner between a paint and a key, without another render. */
   add(candidate: Candidate): void {
+    this.requireNextPaint(candidate);
     const paint = this.frame;
     if (this.held && paint) {
       this.frame = undefined;
@@ -98,7 +112,18 @@ export class ClaudeQuestionPanels {
     }
   }
   remove(candidate: Candidate): void {
-    this.owners.delete(candidate);
+    if (this.owners.delete(candidate) && this.owners.size === 1) {
+      for (const remaining of this.owners) this.requireNextPaint(remaining);
+    }
+  }
+  /** Capture PTY receipt at the ownership change, including output still queued for rendering. */
+  requireNextPaint(candidate: Candidate): void {
+    if (this.terminal)
+      this.paintSinceOwnershipChange.set(candidate, captureNativePaintGeneration(this.terminal));
+  }
+  private hasFreshPaint(candidate: Candidate): boolean {
+    const paint = this.paintSinceOwnershipChange.get(candidate);
+    return !paint || paint() !== undefined;
   }
   clear(): void {
     this.held = false;
@@ -108,18 +133,16 @@ export class ClaudeQuestionPanels {
   private ambiguous(candidate: Candidate): boolean {
     return this.owners.size > 1 && this.owners.has(candidate);
   }
-  /** The driver's own layout predicate has matched. With rivals, also require the indexed paint. */
-  owns(frame: QuestionFrame, candidate: Candidate, candidateCount: number): boolean {
-    if (candidateCount === 1) return true;
+  /** Every key needs the unique owner of the same completed paint the driver just matched. */
+  owns(frame: QuestionFrame, candidate: Candidate): boolean {
+    const uniqueOwner = this.owners.size === 1 && this.owners.has(candidate);
     const paint = this.frame;
-    return (
-      this.owners.size === 1 &&
-      this.owners.has(candidate) &&
+    const samePaint =
       paint?.lines === frame.lines &&
       paint.cursorRow === frame.cursorRow &&
       paint.cursorX === frame.cursorX &&
       paint.cursorLineBefore === frame.cursorLineBefore &&
-      paint.cursorCellDimmed === frame.cursorCellDimmed
-    );
+      paint.cursorCellDimmed === frame.cursorCellDimmed;
+    return uniqueOwner && samePaint && this.hasFreshPaint(candidate);
   }
 }
