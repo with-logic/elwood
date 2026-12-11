@@ -30,6 +30,9 @@ The plain-turn cases verify that the CLI saved trust for the fresh workspace.
 After the turn, Claude must show its bypass-permissions footer and Codex must
 show its idle composer after resizing to 100 columns and six rows.
 
+The `model-and-effort` cases reopen the picker after a session model switch. They check the current
+model and the private home's saved defaults. Claude also changes effort after a turn in both Code Mode settings.
+
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
 and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon
 state and Claude transcripts, and a fresh project and Elwood state directory. Each session has
