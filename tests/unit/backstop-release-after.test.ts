@@ -72,6 +72,10 @@ test.each([
   gate.judge(idle, false, screen);
   gate.judge(idle, false, listed);
   expect(gate.judge(facts, false, frame)).toBe(takes);
+  expect(gate.statusCause("blocking_prompt_cleared")).toBe(
+    takes ? "the readiness backstop released held input" : undefined,
+  );
+  expect(gate.statusCause("blocking_prompt_cleared")).toBeUndefined();
   expect([gate.blocked(), gate.holdsInput()]).toEqual([false, false]);
   expect(gate.judge(idle, false, listed)).toBe(false);
   expect([gate.blocked(), gate.holdsInput()]).toEqual([false, false]);
