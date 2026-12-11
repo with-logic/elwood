@@ -2,7 +2,7 @@
 
 import type { BridgeProcessResult } from "../../bridge/types.ts";
 import * as activity from "../../core/activity/index.ts";
-import { PermissionCall } from "../../core/activity/permission-call.ts";
+import { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { type HookObservation, hookObservationBoundary } from "../../core/hook-observation.ts";
 import { subagentObservation } from "../../core/stats/subagents.ts";
@@ -50,7 +50,7 @@ export function buildClaudeHookHandler(
   deps: ClaudeHookHandlerDeps,
 ): (input: unknown) => Promise<BridgeProcessResult> {
   const { record, options, emitter, transcriptWatcher, ready } = deps;
-  const permissionCall = new PermissionCall("claude");
+  const bashPermissionCalls = new BashPermissionCalls("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
     return await withClaudeStopBoundary(event, deps.getSession() ?? record, () =>
@@ -61,7 +61,7 @@ export function buildClaudeHookHandler(
     const native = activity.activityFromClaudeHook(
       record.elwoodSessionId,
       event,
-      permissionCall.observe(event),
+      bashPermissionCalls.observe(event),
     );
     const observe = () => observation.run("transcript", () => deps.observeHookTranscript(event));
     const submit = event.hook_event_name === "UserPromptSubmit";

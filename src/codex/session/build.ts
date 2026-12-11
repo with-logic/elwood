@@ -1,7 +1,7 @@
 /** Builds a live CodexSessionApi from a record + runtime. Implements PRD §5.5, §5.6, §5.7, §7A, §8, §9. */
 import { startHookBridge } from "../../bridge/start.ts";
 import { activityFromTerminalExit as terminalExitActivity } from "../../core/activity/index.ts";
-import { PermissionCall } from "../../core/activity/permission-call.ts";
+import { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { defaultTerminalSize } from "../../core/defaults.ts";
 import { emitSettledStartupOutcomes as emitSettledStartup } from "../../core/startup/write.ts";
 import { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
@@ -57,12 +57,12 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   );
   const wired = transcript.createCodexTranscriptWatcher(elwoodSessionId, emitter, () => warnGate);
   const { watcher: transcriptWatcher, flushPendingWarnings, finishSafely } = wired;
-  const permissions = new PermissionCall("codex");
+  const bashPermissionCalls = new BashPermissionCalls("codex");
   const bridge = currentCodexHookBridgeFactory()(
     runtime.socketPath,
     runtime.bridgeToken,
     record.elwoodSessionId,
-    async (hook) => dispatchHook(hook, emitter, options, record, session, permissions),
+    async (hook) => dispatchHook(hook, emitter, options, record, session, bashPermissionCalls),
     buildCodexHookErrorHandler(record, emitter, () => session),
   );
   await startHookBridge(bridge, runtime.socketPath);

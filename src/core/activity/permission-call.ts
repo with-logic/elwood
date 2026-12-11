@@ -5,71 +5,95 @@ import { isRecord } from "../predicates.ts";
 import type { ElwoodAgentKind } from "./index.ts";
 
 type Input = Readonly<Record<string, unknown>>;
-type Call = { id: string; input: Input };
+type Turn = { nativeSessionId: string; transcriptPath: string; turnId: string };
 
-export class PermissionCall {
-  private turn: { session: string; path: string; id: string } | undefined;
-  // undefined = no outstanding Bash call; null = ambiguous until the next turn.
-  private pending: Call | null | undefined;
+export class BashPermissionCalls {
+  private turn: Turn | undefined;
+  // An unidentified invocation or a reused live ID cannot be retired by a completion hook.
+  // Discard all candidates on overflow rather than retaining inputs or inferring a false match.
+  private readonly calls = new Map<string, Input>();
+  private uncertain = false;
 
   private readonly agent: ElwoodAgentKind;
   constructor(agent: ElwoodAgentKind) {
     this.agent = agent;
   }
 
+  /** One instance per bridge. Feed validated hooks in arrival order, before callers run.
+   * Only an ID-less Bash PermissionRequest can return its sole matching live call's ID. */
   observe(event: ClaudeHookEvent | CodexHookEvent): string | undefined {
-    const { hook_event_name: name, session_id: session, transcript_path: path } = event;
+    const {
+      hook_event_name: name,
+      session_id: nativeSessionId,
+      transcript_path: transcriptPath,
+    } = event;
     if ("agent_id" in event) return;
-    const id =
+    const turnId =
       this.agent === "claude"
         ? "prompt_id" in event && event["prompt_id"]
         : "turn_id" in event && event.turn_id;
+    const matchesCurrentTurn =
+      this.turn !== undefined &&
+      this.turn.turnId === turnId &&
+      this.turn.nativeSessionId === nativeSessionId &&
+      this.turn.transcriptPath === transcriptPath;
     if (name === "UserPromptSubmit") {
-      // Same-turn guidance may arrive while Bash is still waiting for a decision.
-      if (this.turn?.id === id && this.turn?.session === session && this.turn?.path === path)
-        return;
-      this.turn =
-        typeof id === "string" && id && session && path ? { session, path, id } : undefined;
-      this.pending = undefined;
+      if (!matchesCurrentTurn)
+        this.reset(
+          typeof turnId === "string" && turnId && nativeSessionId && transcriptPath
+            ? { turnId, nativeSessionId, transcriptPath }
+            : undefined,
+        );
       return;
     }
-    if (
-      !this.turn ||
-      this.turn.id !== id ||
-      this.turn.session !== session ||
-      this.turn.path !== path
-    )
-      return;
+    if (!matchesCurrentTurn) return;
     if (name === "Stop" || name === "StopFailure") {
-      this.turn = undefined;
-      this.pending = undefined;
+      this.reset(undefined);
       return;
     }
     return this.observeTool(event);
   }
 
+  private reset(turn: Turn | undefined) {
+    this.turn = turn;
+    this.calls.clear();
+    this.uncertain = false;
+  }
+
   private observeTool(event: ClaudeHookEvent | CodexHookEvent) {
     const name = event.hook_event_name;
     if (!("tool_name" in event) || event.tool_name !== "Bash") return;
-    const toolId = event.tool_use_id;
+    if (this.uncertain) return;
+    const toolUseId = event.tool_use_id;
     if (name === "PreToolUse") {
-      this.pending =
-        this.pending === undefined &&
-        typeof toolId === "string" &&
-        toolId &&
+      if (
+        typeof toolUseId === "string" &&
+        toolUseId &&
+        !this.calls.has(toolUseId) &&
+        this.calls.size < 32 &&
         isRecord(event.tool_input)
-          ? { id: toolId, input: event.tool_input }
-          : null;
+      )
+        this.calls.set(toolUseId, event.tool_input);
+      else {
+        this.calls.clear();
+        this.uncertain = true;
+      }
       return;
     }
-    const call = this.pending;
-    if (!call) return;
     if (name === "PostToolUse" || name === "PostToolUseFailure" || name === "PermissionDenied") {
-      if (call.id === toolId) this.pending = undefined;
+      if (typeof toolUseId === "string") this.calls.delete(toolUseId);
       return;
     }
-    if (name !== "PermissionRequest" || toolId !== undefined || !isRecord(event.tool_input)) return;
-    if (sameBashInput(call.input, event.tool_input, this.agent)) return call.id;
+    if (
+      name !== "PermissionRequest" ||
+      toolUseId !== undefined ||
+      this.calls.size !== 1 ||
+      !isRecord(event.tool_input)
+    )
+      return;
+    for (const [candidateId, input] of this.calls) {
+      if (sameBashInput(input, event.tool_input, this.agent)) return candidateId;
+    }
     return;
   }
 }
@@ -77,7 +101,6 @@ export class PermissionCall {
 // Bash inputs in the observed CLIs are flat JSON. Unknown nested data stays uncorrelated.
 // Codex alone adds its escalation justification as a description on the request.
 function sameBashInput(pre: Input, request: Input, agent: ElwoodAgentKind): boolean {
-  if (typeof pre["command"] !== "string" || !Object.hasOwn(request, "command")) return false;
   const keys = Object.keys(pre);
   const addedDescription =
     agent === "codex" &&

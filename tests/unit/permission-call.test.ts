@@ -3,7 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import type { ClaudeHookEvent } from "../../src/claude/hooks/index.ts";
-import { PermissionCall } from "../../src/core/activity/permission-call.ts";
+import { isClaudeHookInput } from "../../src/claude/validate/input.ts";
+import { BashPermissionCalls } from "../../src/core/activity/permission-call.ts";
+import { isRecord } from "../../src/core/predicates.ts";
 import { type ElwoodAgentSession, startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
@@ -18,13 +20,17 @@ test.each([
   ["claude", "claude-2.1.341/signals/permission.code-mode-on.jsonl"],
   ["codex", "codex-0.175.0/signals/approval.jsonl"],
 ] as const)("C-API-12 %s correlates captured Bash approval %s on the live session API", async (agent, fixture) => {
-  const hooks: { source: string; name: string; detail: Record<string, unknown> }[] = readFileSync(
-    new URL(`../fixtures/${fixture}`, import.meta.url),
-    "utf8",
-  )
+  const hooks = readFileSync(new URL(`../fixtures/${fixture}`, import.meta.url), "utf8")
     .trimEnd()
     .split("\n")
-    .map((s) => JSON.parse(s));
+    .flatMap((line) => {
+      const row: unknown = JSON.parse(line);
+      if (!isRecord(row) || row["source"] !== "hook") return [];
+      const name = row["name"];
+      const detail = row["detail"];
+      if (typeof name !== "string" || !isRecord(detail)) throw new Error("Invalid captured hook");
+      return [{ name, detail }];
+    });
   const helper = agent === "claude" ? claude : codex;
   helper.installFakes();
   const cwd = helper.tempDir();
@@ -40,8 +46,7 @@ test.each([
         seen.push({ id: event.toolUseId, raw: event.raw });
     });
     let toolId: unknown;
-    for (const { source, name, detail } of hooks) {
-      if (source !== "hook") continue;
+    for (const { name, detail } of hooks) {
       const hook = { ...detail, cwd, transcript_path: path };
       expect((await helper.ptys[0]!.dispatchHook(session.elwoodSessionId, hook)).exitCode).toBe(0);
       if (name === "PreToolUse" && detail["tool_name"] === "Bash") toolId = detail["tool_use_id"];
@@ -59,68 +64,113 @@ test.each([
 });
 
 const base = { cwd: "/tmp", session_id: "session", transcript_path: "/native", prompt_id: "turn" };
-const submit = { ...base, hook_event_name: "UserPromptSubmit", prompt: "run" } as const;
+const submit = {
+  ...base,
+  hook_event_name: "UserPromptSubmit",
+  prompt: "run",
+} as const satisfies ClaudeHookEvent;
 const pre = {
   ...base,
   hook_event_name: "PreToolUse",
   tool_name: "Bash",
   tool_use_id: "a",
   tool_input: { command: "pwd" },
-} as const;
+} as const satisfies ClaudeHookEvent;
 const request = {
   ...base,
   hook_event_name: "PermissionRequest",
   tool_name: "Bash",
   tool_input: { command: "pwd" },
-} as const;
+} as const satisfies ClaudeHookEvent;
 function started() {
-  const call = new PermissionCall("claude");
+  const call = new BashPermissionCalls("claude");
   call.observe(submit);
   call.observe(pre);
   return call;
 }
 
-test("only a matching main-session Bash request can inherit an ID", () => {
-  const call = started();
-  for (const delta of [
-    { session_id: "other" },
-    { prompt_id: "other" },
-    { transcript_path: "/copy" },
-    { agent_id: "child" },
-    { tool_name: "AskUserQuestion" },
-    { tool_use_id: "explicit" },
-    { tool_input: { command: "ls" } },
-    { tool_input: { command: "pwd", description: "new" } },
-  ])
-    expect(call.observe({ ...request, ...delta } as ClaudeHookEvent)).toBeUndefined();
+const post = {
+  ...pre,
+  hook_event_name: "PostToolUse",
+  tool_response: "",
+} as const satisfies ClaudeHookEvent;
+
+test.each([
+  { ...request, session_id: "other" },
+  { ...request, prompt_id: "other" },
+  { ...request, transcript_path: "/copy" },
+  { ...request, agent_id: "child" },
+  { ...request, tool_name: "AskUserQuestion", tool_input: { questions: [] } },
+  { ...request, tool_use_id: "explicit" },
+  { ...request, tool_input: { command: "ls" } },
+  { ...request, tool_input: { command: "pwd", description: "new" } },
+] as const satisfies readonly ClaudeHookEvent[])("separate main-session Bash ownership from %j", (event) => {
+  expect(started().observe(event)).toBeUndefined();
+});
+
+test("the validated bridge rejects a missing command and leaves nested Bash input uncorrelated", () => {
+  expect(isClaudeHookInput({ ...request, tool_input: {} })).toBe(false);
+  const input = { command: "pwd", extension: { nested: true } };
+  const call = new BashPermissionCalls("claude");
+  const before = { ...pre, tool_input: input };
+  const approval = { ...request, tool_input: input };
+  expect(isClaudeHookInput(before)).toBe(true);
+  expect(isClaudeHookInput(approval)).toBe(true);
   call.observe(submit);
-  expect(call.observe(request)).toBe("a");
-  call.observe({ ...base, hook_event_name: "Stop", stop_hook_active: false });
-  expect(call.observe(request)).toBeUndefined();
+  call.observe(before);
+  expect(call.observe(approval)).toBeUndefined();
 });
 
-test("completed, overlapping and unidentifiable calls cannot own a later approval", () => {
-  const post = { ...pre, hook_event_name: "PostToolUse", tool_response: "" } as const;
-  const call = started();
-  call.observe({ ...post, tool_use_id: "other" });
-  expect(call.observe(request)).toBe("a");
-  call.observe(post);
-  expect(call.observe(request)).toBeUndefined();
-  call.observe(pre);
-  call.observe({ ...pre, tool_use_id: "overlap" });
-  call.observe(post);
-  expect(call.observe(request)).toBeUndefined();
-  call.observe({ ...submit, prompt_id: "next" });
-  call.observe({ ...pre, prompt_id: "next", tool_use_id: undefined } as unknown as ClaudeHookEvent);
-  call.observe({ ...pre, prompt_id: "next" });
-  expect(call.observe({ ...request, prompt_id: "next" })).toBeUndefined();
+test.each([
+  post,
+  { ...pre, hook_event_name: "PostToolUseFailure", error: "declined" },
+  { ...pre, hook_event_name: "PermissionDenied", reason: "denied" },
+] as const satisfies readonly ClaudeHookEvent[])("$hook_event_name removes only its own Bash call", (ending) => {
+  const calls = started();
+  calls.observe({ ...ending, tool_use_id: "foreign" });
+  expect(calls.observe(request)).toBe("a");
+  calls.observe({ ...pre, tool_use_id: "b" });
+  expect(calls.observe(request)).toBeUndefined();
+  calls.observe(ending);
+  expect(calls.observe(request)).toBe("b");
+  calls.observe({ ...post, tool_use_id: "b" });
+  expect(calls.observe(request)).toBeUndefined();
+  calls.observe({ ...pre, tool_use_id: "c" });
+  expect(calls.observe(request)).toBe("c");
 });
 
-test("partial native evidence leaves the request uncorrelated", () => {
-  const call = started();
-  expect(
-    call.observe({ ...request, tool_input: {} } as unknown as ClaudeHookEvent),
-  ).toBeUndefined();
-  call.observe({ ...submit, prompt_id: null });
-  expect(call.observe(request)).toBeUndefined();
+test("same-turn guidance preserves a pending call and a new turn resets it", () => {
+  const calls = started();
+  calls.observe(submit);
+  expect(calls.observe(request)).toBe("a");
+  calls.observe({ ...submit, prompt_id: "next" });
+  expect(calls.observe({ ...request, prompt_id: "next" })).toBeUndefined();
+  calls.observe({ ...pre, prompt_id: "next" });
+  calls.observe({ ...base, prompt_id: "next", hook_event_name: "Stop", stop_hook_active: false });
+  expect(calls.observe({ ...request, prompt_id: "next" })).toBeUndefined();
+  calls.observe({ ...submit, prompt_id: null });
+  expect(calls.observe(request)).toBeUndefined();
+});
+
+test.each([
+  "unknown",
+  "duplicate",
+  "overflow",
+] as const)("%s ownership remains ambiguous for this turn", (reason) => {
+  const calls = started();
+  if (reason === "unknown") {
+    const { tool_use_id: _id, ...unknown } = pre;
+    calls.observe(unknown);
+  } else if (reason === "duplicate") calls.observe(pre);
+  else for (let i = 0; i < 32; i++) calls.observe({ ...pre, tool_use_id: String(i) });
+  calls.observe(post);
+  calls.observe({ ...pre, tool_use_id: "new" });
+  expect(calls.observe(request)).toBeUndefined();
+});
+
+test("an unidentified completion cannot remove the pending Bash call", () => {
+  const calls = started();
+  const { tool_use_id: _id, ...unidentified } = post;
+  calls.observe(unidentified);
+  expect(calls.observe(request)).toBe("a");
 });

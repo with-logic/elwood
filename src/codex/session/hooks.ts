@@ -6,7 +6,7 @@
  */
 
 import * as activity from "../../core/activity/index.ts";
-import type { PermissionCall } from "../../core/activity/permission-call.ts";
+import type { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { hookObservationBoundary } from "../../core/hook-observation.ts";
@@ -72,11 +72,12 @@ export async function dispatchHook(
   options: StartCodexOptions,
   record: SessionRecord,
   session?: CodexSessionImpl,
-  permissions?: PermissionCall,
+  bashPermissionCalls?: BashPermissionCalls,
 ) {
   const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
+  const permissionToolUseId = bashPermissionCalls?.observe(event);
   return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
-    observeAndRequest(event, emitter, options, record, session, permissions?.observe(event)),
+    observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
   );
 }
 
