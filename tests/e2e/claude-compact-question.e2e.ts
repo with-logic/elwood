@@ -1,12 +1,22 @@
 /** Public answers on Claude's compact single-choice picker (PRD §5.10, C-QUESTION-03). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { compareVersions } from "../../src/core/versions.ts";
 import { type ClaudeSessionApi, type ElwoodQuestionRequest, startClaude } from "../../src/index.ts";
 import { notZsh, useExportingZdotdir } from "./exporting-zdotdir.ts";
 import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
 
+import { installedClaudeVersion } from "./pinned/claude.ts";
+
+const unavailable = skipIf(skipReason("claude"), skipTurns, notZsh);
+const version = await installedClaudeVersion(unavailable || undefined);
+
 test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the compact picker", {
-  skip: skipIf(skipReason("claude"), skipTurns, notZsh),
+  skip: skipIf(
+    unavailable,
+    (!version || compareVersions(version, "2.1.341") < 0) &&
+      "requires the compact picker verified on Claude 2.1.341+",
+  ),
   timeout: 300_000,
 }, async (t) => {
   for (const mode of ["0", "1"]) {
@@ -19,6 +29,11 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
       `export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=${mode}`,
     );
     let session: ClaudeSessionApi | undefined;
+    let stopping: Promise<boolean> | undefined;
+    const stop = () => (stopping ??= cleanup(session));
+    const onAbort = () => {
+      void stop();
+    };
     let stopped = false;
     try {
       session = await startClaude({
@@ -30,6 +45,8 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
         env,
       });
       const active = session;
+      t.signal.addEventListener("abort", onAbort, { once: true });
+      t.signal.throwIfAborted();
       const raised: ElwoodQuestionRequest[] = [];
       const accepted: unknown[] = [];
       active.on("question", (event) => {
@@ -41,6 +58,7 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
       });
       for (const [index, answer] of ["Blue", "\n[ ] Violet\n"].entries()) {
         await active.waitForStatus((status) => status === "ready", 60_000);
+        t.signal.throwIfAborted();
         await active.sendMessage(
           'Call AskUserQuestion once with exactly one single-choice question "Which color?" and options Amber and Blue. After I answer, reply with only my answer.',
         );
@@ -55,11 +73,15 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
         const blue = question.options.find((option) => option.label === "Blue");
         assert.ok(blue);
         const value = index === 0 ? { optionIds: [blue.id] } : { text: answer };
-        await active.answerQuestions(request.id, [{ questionId: question.id, ...value }]);
+        t.signal.throwIfAborted();
+        await active.answerQuestions(request.id, [{ questionId: question.id, ...value }], {
+          signal: t.signal,
+        });
         assert.deepEqual(accepted[index], { [question.prompt]: answer });
       }
     } finally {
-      stopped = await cleanup(session).finally(restore);
+      t.signal.removeEventListener("abort", onAbort);
+      stopped = await stop().finally(restore);
       if (!stopped) {
         t.after(() => assert.fail("Claude shutdown was unconfirmed"));
       }

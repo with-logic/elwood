@@ -58,8 +58,10 @@ async function answerOne(
   const { question, questionIndex, answer, otherCursorIndex, targetCursorIndex } = bound;
   const navigation = questionNavigation(request, questionIndex, io, hasSubmitTab);
   // Validation requires text for a `none` question, so only `single` can lack it.
-  const answerTextIsAbsentOrDrawn =
-    answer.text === undefined ? () => true : claudeDrawnTextMatcher(answer.text);
+  const matchesDrawn = answer.text === undefined ? undefined : claudeDrawnTextMatcher(answer.text);
+  const textAcknowledged = (screen: ReturnType<typeof navigation.read>) =>
+    matchesDrawn === undefined ||
+    (screen.otherPlaceholderEvidence !== "compact" && matchesDrawn(screen.other));
   if (usesCheckboxes[question.selection]) {
     if (navigation.read().checked[otherCursorIndex]) throw questionAnswerFailed();
     // Claude lists labels in the order they were checked. Only the answer's first box can already
@@ -80,19 +82,15 @@ async function answerOne(
     const { text } = answer;
     // A user can park the caret at the start of literal placeholder text. Only entry into
     // compact Other proves Claude has restored the caret to the end of any existing draft.
-    if (navigation.read().otherPlaceholder === "compact") throw questionAnswerFailed();
+    if (navigation.read().otherPlaceholderEvidence === "compact") throw questionAnswerFailed();
     await navigation.move(otherCursorIndex);
     await io.write(`${bracketedPasteStart}${text}${bracketedPasteEnd}`, (frame) => {
       const screen = navigation.at(frame);
-      return screen?.cursor === otherCursorIndex && screen.otherPlaceholder !== undefined;
+      return screen?.cursor === otherCursorIndex && screen.otherPlaceholderEvidence !== undefined;
     });
     await io.wait((frame) => {
       const pasted = navigation.at(frame);
-      return (
-        pasted?.cursor === otherCursorIndex &&
-        pasted.otherPlaceholder !== "compact" &&
-        answerTextIsAbsentOrDrawn(pasted.other)
-      );
+      return pasted?.cursor === otherCursorIndex && textAcknowledged(pasted);
     });
   }
   await navigation.move(targetCursorIndex);
@@ -102,14 +100,12 @@ async function answerOne(
       const current = navigation.at(frame);
       if (current?.cursor !== targetCursorIndex) return false;
       const matchesBySelection = {
-        single: () =>
-          !(answer.text !== undefined && current.otherPlaceholder === "compact") &&
-          answerTextIsAbsentOrDrawn(current.other),
+        single: () => textAcknowledged(current),
         multiple: () =>
           current.checked.every(
             (checked, index) => checked === answer.optionIndexes.includes(index),
           ),
-        none: () => answerTextIsAbsentOrDrawn(current.other),
+        none: () => textAcknowledged(current),
       } satisfies Readonly<Record<ElwoodQuestion["selection"], () => boolean>>;
       return matchesBySelection[question.selection]();
     },

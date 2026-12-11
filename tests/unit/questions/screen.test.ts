@@ -1,7 +1,7 @@
 /** Real captured Claude questionnaire grammar and conservative rejection (PRD §4). */
 import { describe, expect, test } from "vitest";
 import {
-  claudeQuestionCandidate,
+  hasTabbedClaudeQuestionChrome,
   parseClaudeQuestionScreen,
 } from "../../../src/claude/questions/screen.ts";
 import { definitions, fixture, frame, nativeSnapshot, registry } from "./helpers.ts";
@@ -67,10 +67,12 @@ describe("native frames", () => {
   });
   test("holds native partial questions but excludes ordinary composer quotations", () => {
     expect(
-      claudeQuestionCandidate(captured.text.slice(0, captured.text.indexOf("Which test color?\n"))),
+      hasTabbedClaudeQuestionChrome(
+        captured.text.slice(0, captured.text.indexOf("Which test color?\n")),
+      ),
     ).toBe(true);
-    expect(claudeQuestionCandidate(`${captured.text}\n❯ `)).toBe(false);
-    expect(claudeQuestionCandidate("☐ Color\n❯ 1. Amber")).toBe(false);
+    expect(hasTabbedClaudeQuestionChrome(`${captured.text}\n❯ `)).toBe(false);
+    expect(hasTabbedClaudeQuestionChrome("☐ Color\n❯ 1. Amber")).toBe(false);
     expect(
       parseClaudeQuestionScreen({ ...captured, cursorRow: 0 }, request.questions),
     ).toBeUndefined();

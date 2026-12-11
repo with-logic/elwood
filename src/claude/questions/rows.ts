@@ -3,6 +3,9 @@ import type { QuestionDefinition } from "../../core/questions/types.ts";
 
 export const claudeQuestionRow =
   /^(?<marker>❯| ) (?<number>\d+)\. (?:\[(?<checkbox>[ ✔])\] )?(?<label>.*)$/;
+// Compact choices have no checkbox chrome. Everything after the numbered prefix is literal.
+export const compactRow = /^(?<marker>❯| ) (?<number>\d+)\.(?: |$)(?<label>.*)$/;
+const rowPatterns = { compact: compactRow, tabbed: claudeQuestionRow };
 export const OTHER_CONTINUATION_INDENT_COLUMNS = 5;
 export const normalizeClaudeQuestionText = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -42,8 +45,9 @@ export function parseClaudeQuestionRows(
   question: QuestionDefinition,
   questionRows: readonly string[],
   grouped: boolean,
-  pattern = claudeQuestionRow,
+  layout: keyof typeof rowPatterns = "tabbed",
 ): ClaudeQuestionRows | undefined {
+  const pattern = rowPatterns[layout];
   const parsed = questionRows
     .map((line, index) => ({ index, match: pattern.exec(line) }))
     .filter((item) => item.match);

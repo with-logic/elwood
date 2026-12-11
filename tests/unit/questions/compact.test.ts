@@ -4,7 +4,6 @@ import { answerClaudeQuestions } from "../../../src/claude/questions/answer.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { parseClaudeQuestionScreen } from "../../../src/claude/questions/screen.ts";
 import { definitions, frame, registry } from "./helpers.ts";
-
 import { scriptedQuestionIo } from "./scripted-io-helpers.ts";
 
 // Dialog block from Claude 2.1.341 with the test's hook metadata, including the native indent.
@@ -57,7 +56,6 @@ test("C-QUESTION-03 refuses mismatched, incomplete and superseded compact frames
   expect(read(`${text}❯ `)).toBeUndefined();
   expect(read(text.replace(/ {2}❯ 1\.[\s\S]*?(?= {2}↑)/, ""))).toBeUndefined();
 });
-
 const editor = text
   .replace("  ❯ 1.", "    1.")
   .replace("    3.", "  ❯ 3.")
@@ -75,14 +73,17 @@ function readEditor(screen: string, cursorRow: number, cursorLineBefore?: string
   );
 }
 test("C-QUESTION-03 reads a placeholder-shaped frame and literal text with its caret at the end", () => {
-  expect(readEditor(editor, 8, prefix)).toMatchObject({ cursor: 2, otherPlaceholder: "compact" });
+  expect(readEditor(editor, 8, prefix)).toMatchObject({
+    cursor: 2,
+    otherPlaceholderEvidence: "compact",
+  });
   expect(readEditor(editor, 8, `${prefix}Type something else`)).toMatchObject({
-    otherPlaceholder: undefined,
+    otherPlaceholderEvidence: undefined,
   });
   const typed = editor.replace("Type something else", "Violet");
   expect(readEditor(typed, 8, `${prefix}Violet`)).toMatchObject({
     other: "Violet",
-    otherPlaceholder: undefined,
+    otherPlaceholderEvidence: undefined,
   });
   expect(readEditor(typed, 8, prefix)).toBeUndefined();
   expect(readEditor(editor, 8)).toBeUndefined();
@@ -134,12 +135,12 @@ test("C-QUESTION-03 reads heading-like question copy only as the prompt", () => 
 test("C-QUESTION-03 recognizes the wrapped Other footer and preserves its final empty editor row", () => {
   const wrapped = editor.replace("in Nvim · esc to cancel", "in Nvim ·\n  esc to cancel");
   expect(readEditor(editor.replace("↑/↓ to navigate · ", ""), 8, prefix)).toMatchObject({
-    otherPlaceholder: "compact",
+    otherPlaceholderEvidence: "compact",
   });
-  expect(readEditor(wrapped, 8, prefix)).toMatchObject({ otherPlaceholder: "compact" });
+  expect(readEditor(wrapped, 8, prefix)).toMatchObject({ otherPlaceholderEvidence: "compact" });
   const multiline = wrapped.replace("Type something else", "Violet\n       ");
   expect(readEditor(multiline, 9, "       ")).toMatchObject({
-    otherPlaceholder: undefined,
+    otherPlaceholderEvidence: undefined,
     other: "Violet\n",
   });
 });
@@ -167,11 +168,12 @@ test("C-QUESTION-03 typing the literal placeholder requires a fresh editor and a
     "\x1b[200~Type something else\x1b[201~",
     "\r",
   ]);
-  for (const preexisting of [empty, literal]) {
-    const h = scriptedQuestionIo(preexisting, []);
-    await expect(send(h)).rejects.toThrow();
-    expect(h.writes).toEqual([]);
-  }
+  const ambiguous = scriptedQuestionIo(empty, []);
+  await expect(send(ambiguous)).rejects.toMatchObject({ code: "question_answer_failed" });
+  expect(ambiguous.writes).toEqual([]);
+  const filled = scriptedQuestionIo(literal, []);
+  await expect(send(filled)).rejects.toThrow("Native write was not authorized");
+  expect(filled.writes).toEqual([]);
   const unacknowledged = scriptedQuestionIo(initial, [blue, empty, empty]);
   await expect(send(unacknowledged)).rejects.toThrow("Unexpected native wait stage");
   expect(unacknowledged.writes).toEqual(entered.writes.slice(0, -1));
@@ -188,11 +190,11 @@ test("C-QUESTION-03 reads editor text beginning with a blank row or a literal ch
   const leading = editor.replace("  ❯ 3. Type something else", "  ❯ 3.\n       Violet");
   expect(readEditor(leading, 9, "       Violet")).toMatchObject({
     other: "\nViolet",
-    otherPlaceholder: undefined,
+    otherPlaceholderEvidence: undefined,
   });
   const box = editor.replace("Type something else", "[ ] Done");
   expect(readEditor(box, 8, `${prefix}[ ] Done`)).toMatchObject({
     other: "[ ] Done",
-    otherPlaceholder: undefined,
+    otherPlaceholderEvidence: undefined,
   });
 });

@@ -20,7 +20,7 @@ import {
 import { claudeComposerFooterRow } from "./composer/footer.ts";
 import { isClaudeLoginSuccessDialog } from "./login/screens.ts";
 import { isClaudeSwitchConfirmation } from "./model-switch-confirmation.ts";
-import { claudeQuestionCandidate } from "./questions/screen.ts";
+import { hasTabbedClaudeQuestionChrome } from "./questions/screen.ts";
 
 // Claude's working title: a braille spinner, or the half circles 2.1.310 alternates between
 // (`◐`, `◑`); the idle title is `✳`. Reading `◑` as idle reported `ready` mid-turn (C-TURN-05).
@@ -112,7 +112,7 @@ export const claudeScreenFactTable: ScreenFactTable = {
     {
       id: "claude-question-dialog",
       fact: "blocking_prompt_visible",
-      match: claudeQuestionCandidate,
+      match: hasTabbedClaudeQuestionChrome,
     },
     {
       id: claudeAutoModeOfferRuleId,

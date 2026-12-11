@@ -1,7 +1,7 @@
 /** Question body copy cannot release the native dialog hold (PRD §5.3, C-ATTN-05). */
 import { expect, test } from "vitest";
 import {
-  claudeQuestionCandidate,
+  hasTabbedClaudeQuestionChrome,
   parseClaudeQuestionScreen,
 } from "../../../src/claude/questions/screen.ts";
 import { claudeScreenFactTable } from "../../../src/claude/screen-table.ts";
@@ -32,7 +32,7 @@ test.each([
     kind: "question",
     questionIndex: 0,
   });
-  expect(claudeQuestionCandidate(`${text}\n❯ `)).toBe(false);
+  expect(hasTabbedClaudeQuestionChrome(`${text}\n❯ `)).toBe(false);
 });
 
 test.each([
@@ -40,7 +40,7 @@ test.each([
   "───\n❯ \n───\n⏸ manual mode on · ? for shortcuts",
 ])("C-ATTN-05 an outside composer excludes a completed quoted panel: %s", (composer) => {
   const text = `${captured.text}\n${composer}`;
-  expect(claudeQuestionCandidate(text)).toBe(false);
+  expect(hasTabbedClaudeQuestionChrome(text)).toBe(false);
   expect(
     readScreenFacts(claudeScreenFactTable, { text, title: "" }).facts.blocking_prompt_visible,
   ).toBe(false);
@@ -49,7 +49,7 @@ test.each([
 test("C-ATTN-05 partial prompt copy cannot impersonate a completed panel and composer", () => {
   const start = captured.text.slice(0, captured.text.indexOf("Which test color?\n"));
   const text = `${start}❯ quoted input\n───\n${footer}\n❯ `;
-  expect(claudeQuestionCandidate(text)).toBe(true);
+  expect(hasTabbedClaudeQuestionChrome(text)).toBe(true);
   expect(
     readScreenFacts(claudeScreenFactTable, { text, title: "" }).facts.blocking_prompt_visible,
   ).toBe(true);
@@ -57,8 +57,8 @@ test("C-ATTN-05 partial prompt copy cannot impersonate a completed panel and com
 
 test("C-ATTN-05 a native review stays held until a composer appears after its actions", () => {
   const text = fixture("review").text;
-  expect(claudeQuestionCandidate(text)).toBe(true);
-  expect(claudeQuestionCandidate(`${text}\n❯ `)).toBe(false);
+  expect(hasTabbedClaudeQuestionChrome(text)).toBe(true);
+  expect(hasTabbedClaudeQuestionChrome(`${text}\n❯ `)).toBe(false);
   expect(parseClaudeQuestionScreen(fixture("review"), definitions)?.kind).toBe("review");
 });
 
@@ -68,13 +68,13 @@ test("C-ATTN-05 a fenced header quoted inside question copy cannot release the d
   expect(
     readScreenFacts(claudeScreenFactTable, { text, title: "" }).facts.blocking_prompt_visible,
   ).toBe(true);
-  expect(claudeQuestionCandidate(`${text}\n❯ `)).toBe(false);
+  expect(hasTabbedClaudeQuestionChrome(`${text}\n❯ `)).toBe(false);
 });
 
 test("C-ATTN-05 completed-only tab markers still identify a native questionnaire", () => {
   const text = captured.text.replaceAll("☐", "☒");
   expect(text.includes("☐")).toBe(false);
-  expect(claudeQuestionCandidate(text)).toBe(true);
+  expect(hasTabbedClaudeQuestionChrome(text)).toBe(true);
   expect(parseClaudeQuestionScreen(frame(text), definitions)).toMatchObject({ kind: "question" });
   expect(
     readScreenFacts(claudeScreenFactTable, { text, title: "" }).facts.blocking_prompt_visible,
@@ -83,7 +83,7 @@ test("C-ATTN-05 completed-only tab markers still identify a native questionnaire
 
 test("C-ATTN-05 ordinary markerless composer frames remain nonblocking", () => {
   const text = "Claude Code v2.1.305\n───\n❯ \n───\n⏸ manual mode on · ? for shortcuts";
-  expect(claudeQuestionCandidate(text)).toBe(false);
+  expect(hasTabbedClaudeQuestionChrome(text)).toBe(false);
   expect(
     readScreenFacts(claudeScreenFactTable, { text, title: "" }).facts.blocking_prompt_visible,
   ).toBe(false);

@@ -4,13 +4,12 @@ import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { questionFooterStart } from "./footer.ts";
 import {
   type ClaudeQuestionRows,
+  compactRow,
   normalizeClaudeQuestionText,
   parseClaudeQuestionRows,
 } from "./rows.ts";
 import type { ClaudeQuestionScreen } from "./screen.ts";
 
-// Compact choices have no checkbox chrome. Everything after the numbered prefix is literal.
-const compactRow = /^(?<marker>❯| ) (?<number>\d+)\.(?: |$)(?<label>.*)$/;
 const choiceFooter = /^↑\/↓ to navigate · enter to select · esc to cancel *$/i;
 const editorFooter =
   /^(?:↑\/↓ to navigate · )?enter to submit · ctrl\+g to edit in [^·]+ · esc to cancel *$/i;
@@ -24,7 +23,9 @@ export function compactQuestionStart(frame: QuestionFrame): number {
       /^ {2}Ask · \S/.test(line) && index > 0 && /^[─━]{3,}$/.test(lines[index - 1]!),
   );
   if (start < 0) return -1;
-  const selected = lines.findLastIndex((line) => /^ {2}❯ \d+\.(?: |$)/.test(line));
+  const selected = lines.findLastIndex(
+    (line) => line.startsWith("  ❯ ") && compactRow.test(line.slice(2)),
+  );
   if (selected <= start || cursorRow < selected || cursorRow >= lines.length) return -1;
   if (cursorRow === selected) return cursorX >= 2 ? start : -1;
   // A multiline draft retains its seven-column editor indent. A later composer is elsewhere.
@@ -71,7 +72,7 @@ export function compactClaudeQuestion(
   const choices = content.slice(first).map((line) => line.trimEnd());
   // A trailing LF leaves an empty row under the live editor cursor. Only discard rows below it.
   while (choices.at(-1) === "" && firstRow + choices.length - 1 > frame.cursorRow) choices.pop();
-  const parsed = parseClaudeQuestionRows(question, choices, false, compactRow);
+  const parsed = parseClaudeQuestionRows(question, choices, false, "compact");
   if (!parsed) return undefined;
   return readCompactCursor(frame, panel.editing, question, choices, parsed, firstRow);
 }
@@ -114,6 +115,6 @@ function readCompactCursor(
     questionIndex: 0,
     hasSubmitTab: false,
     ...parsed,
-    otherPlaceholder: showsPlaceholderAtStart ? "compact" : undefined,
+    otherPlaceholderEvidence: showsPlaceholderAtStart ? "compact" : undefined,
   };
 }
