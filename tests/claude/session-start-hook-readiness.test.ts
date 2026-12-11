@@ -28,7 +28,6 @@ async function launch(source: "startup" | "resume") {
     session = await resumeClaude({ cwd, elwoodSessionId: session.elwoodSessionId });
   }
   sessions.push(session);
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   vi.useFakeTimers();
   const pty = ptys.at(-1)!;
   const hook = (source: string) =>

@@ -40,6 +40,17 @@ working-dialog clearance. Verified from the installed CLI's argument error on
 
 ## Readiness
 
+The 0.175.0 Codex and 2.1.341 Claude startup recordings include a native
+bracketed-paste enable before the first prompt. Claude can turn paste off and
+back on during startup, and both CLIs enable it on a trust screen. Claude
+also sent `SessionStart` with source `startup` or `resume` in both Code Mode
+settings. In the cold-start recordings Codex's first rollout record and
+Claude's first conversation prompt follow submission. On resume, the old
+log is already present before the new CLI accepts input. C-API-28 therefore
+uses the live process's signals, a quiet interval and the current screen's
+startup holds. A loaded machine delayed Codex's first paste enable for up
+to 12.1 seconds after launch in these recordings.
+
 **Codex 0.159.2 adds a warning counter to its shortcuts footer.** A bounded
 invalid-model cold-start probe on 2026-10-01 captured `? for shortcuts` followed
 on the same row by `⚠ 3 warnings · f2 to view`, below the model footer and empty

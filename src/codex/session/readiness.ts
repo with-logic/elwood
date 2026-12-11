@@ -6,11 +6,6 @@
  * that is later. An effort Elwood does not recognize holds no wait. It is reported once, as is
  * missing evidence at the backstop (`readinessBackstopMs` after the first frame, 60 seconds
  * by default), as a content-free warning (PRD §5.3, §5.7, C-API-28, C-API-75).
- * Its header drawn alone, its boot composer, its resume placeholder and its footer before it
- * shows the requested effort are startup screens Codex draws before that composer, not
- * unrecognized ones (§5.4, C-ATTN-11). A backstop that falls on that footer warns without an
- * `unrecognized_startup` report, and its release waits it out, as it does Codex's other
- * startup screens and its startup denylist (C-API-76, C-ATTN-14).
  */
 import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
@@ -28,6 +23,7 @@ import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexResumeLoading } from "../screen/resume.ts";
 import {
+  codexDialogVisible,
   codexUnconfiguredComposerLateGate,
   codexUnconfiguredComposerVisible,
 } from "../update/repaint.ts";
@@ -164,6 +160,9 @@ export function createCodexReadinessGate(
       session: { agent: "codex", elwoodSessionId },
       backstopMs: launch.options.readinessBackstopMs,
       configured: check.configured,
+      inputLoopHold: (frame, cols) =>
+        codexDialogVisible(frame) ||
+        (codexFooterShowsEffort(requested.effort()) && !check.configured(frame, cols)),
       // A footer still waiting for the requested effort is Codex's own, not unrecognized.
       nativeStartupScreen: (frame, cols) =>
         isCodexBootFrame(frame) ||

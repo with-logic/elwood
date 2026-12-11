@@ -2,25 +2,11 @@
  * Shared hook-backed readiness evidence checks and the initial-readiness backstop.
  * Implements PRD §5.3/§9.4, C-API-19, C-API-28, C-API-76, and the deadline of C-ATTN-11.
  *
- * On a COLD start both adapters gate the first queued message on a pre-input
- * readiness hook — Claude's `InstructionsLoaded`, Codex's `SessionStart` — the CLI's
- * authoritative "initialized and accepting input" signal, fired via `mark`. The
- * rendered composer is NOT a readiness signal on cold start: it paints as a boot
- * placeholder before input is accepted, so releasing the first queued message on it
- * would swallow the message. On RESUME the conversation already exists, so
- * `markReadyOnResumeInputTarget` releases readiness on the first input target, a
- * CONFIGURED composer or the backstop release's frame, instead of the deadline, subject to `createReadinessGate`'s composite hold:
- * human/automation gates, their working or partial clearance frames, and PTY output
- * that has not rendered yet. A composer
- * marker alone is not that evidence: a resumed CLI paints a loading placeholder with
- * the marker, and a startup dialog can select a row with it (Codex 0.171.0's update
- * offer draws `› 1. Update now`). The hooks differ on resume:
- * Codex does NOT re-fire `SessionStart` (so the composer is the fast signal), while
- * Claude's `InstructionsLoaded` DOES re-fire — so a resumed Claude is a hook/composer
- * race, whichever arrives first (readiness is idempotent). A deadline provides
- * fallback readiness, subject to configured-composer evidence when supplied. Its
- * backstop reports missing evidence; from then on the session's gate releases held input on
- * the first frame without a hold, never a startup-denylist screen (C-API-76).
+ * A pre-input hook or a quiet input-loop signal marks either launch through this gate.
+ * Without either, a cold start waits for the configured-composer deadline. On resume
+ * the first configured composer can mark readiness too. The gate defers marks while
+ * a dialog, automation, or unrendered output holds input. At the backstop it reports
+ * missing evidence and judges later frames for release under C-API-76.
  */
 
 import { runContained } from "../../core/contained.ts";
