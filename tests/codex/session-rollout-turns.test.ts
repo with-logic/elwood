@@ -1,5 +1,6 @@
 /** Replay Codex's captured turn boundaries through a live session and fake PTY (§7A.3, C-CODEX-30). */
 import { expect, test, vi } from "vitest";
+import { isRecord } from "../../src/core/predicates.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -112,4 +113,24 @@ test("C-CODEX-30 a message queued by the start record's listener waits for the e
   await vi.advanceTimersByTimeAsync(600);
   await queued;
   expect(ptys[0]!.writes).toEqual(["\x1b[200~from the start listener\x1b[201~", "\r"]);
+});
+
+test("C-CODEX-30 a rejected turn releases input after raw and failure delivery, even if a listener edits the record", async () => {
+  const { session, attach, append, poll } = await launch();
+  const { start, end } = boundaries("rejected-turn");
+  await attach();
+  append(start);
+  await poll();
+  const order: string[] = [];
+  session.on("status", ({ status }) => order.push(status));
+  session.on("codex:transcript", ({ item }) => {
+    order.push(`raw:${session.status}`);
+    if (isRecord(item) && isRecord(item["payload"])) item["payload"]["turn_id"] = "other";
+  });
+  session.on("activity", ({ kind }) => {
+    if (kind === "turn_failure") order.push(`failure:${session.status}`);
+  });
+  append(end);
+  await poll();
+  expect(order).toEqual(["raw:running", "failure:running", "ready"]);
 });

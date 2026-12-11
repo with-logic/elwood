@@ -3,7 +3,7 @@
  * shutdown signals it. Implements PRD §5.7 (shutting down after a Codex turn) and C-LIFE-13.
  *
  * Codex runs the `Stop` hook before it records the turn's completion in its transcript,
- * and Elwood reports `ready` from that hook. Codex 0.164.0 signaled after the hook returns
+ * and that hook can supply fallback readiness. Codex 0.164.0 signaled after the hook returns
  * but before that record is written exits without it, and the resumed conversation then
  * ends in "Conversation interrupted" (docs/cli-behavior.md, "Resume lifecycle"). The wait
  * also ends when the CLI exits or after `turnCommitWaitMs`; shutdown then proceeds, and a

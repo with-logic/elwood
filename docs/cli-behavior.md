@@ -457,8 +457,8 @@ misattributed to a CLI regression.)
   readiness, including when the frame that releases readiness is that first quiet
   composer. Captures: `tests/fixtures/codex-0.164.0/resume/`. C-TURN-03.
 - **Codex records a turn's completion only after its `Stop` hook returns
-  (2026-10-25).** Elwood reports `ready` from that hook, so a host that stops the
-  session at that `ready` signals Codex 0.164.0 before it writes the turn's
+  (2026-10-25).** In this probe Elwood reported `ready` from that hook, so a host that stopped the
+  session at that `ready` signaled Codex 0.164.0 before it wrote the turn's
   `task_complete`, and Codex exits without it. Stopping in the `ready` listener lost
   the record in 3 of 3 probe runs and in 2 of 2 runs of
   `tests/e2e/codex-stop-commit.e2e.ts` on `main`. Stopping 66 ms later lost it too;
@@ -4991,7 +4991,7 @@ gains a braille spinner 20–70 ms after Enter and loses it at every turn end; j
 resume, the boot spinner can still be in the title when the prompt goes in. In the survey,
 Elwood attached to the rollout after the initial start records. Its first `codex:transcript`
 event carried ordinal 11 or 12. After attachment, Elwood can observe fresh root
-`task_started` records in a verified rollout and use them to confirm prompt delivery.
+`task_started` records in a verified rollout and use them to confirm prompt delivery. Once the session has reached first readiness, a fresh verified root start also suspends queued input. Its matching completion or abort can release input without a Stop or a repaint.
 
 **A submit that starts no turn.** Text and `\r` written together can arrive as a paste, so the
 `\r` becomes a newline in the composer instead of a submit. When the survey sent `/model …\r` that
