@@ -6,14 +6,17 @@ import type { CodexHookEventFor } from "../hooks/index.ts";
 import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
 import { CodexPromptSession } from "./prompt-session.ts";
 
+// Give Codex three regular polls to commit a Stop before using fallback evidence.
 const fallbackGraceMs = 750;
+// Retry exceptional failures at the reader's normal cadence.
 const fallbackRetryMs = 250;
+// Remember delayed hook IDs without retaining the conversation's full turn history.
 const recentTurnLimit = 64;
 
 type LiveTurn = {
   readonly id: string;
-  readonly recordedStart: boolean;
-  readonly ownsSubmission: () => boolean;
+  readonly hasVerifiedRootStart: boolean;
+  ownsSubmission: () => boolean;
 };
 
 type LiveEnd = Extract<CodexRolloutBoundary, { phase: "end" }>;
@@ -21,7 +24,7 @@ type LiveEnd = Extract<CodexRolloutBoundary, { phase: "end" }>;
 type Fallback = {
   readonly kind: "hook_turn_ended" | "rendered_turn_ended";
   readonly cause: string | undefined;
-  checking: boolean;
+  readyToSettle: boolean;
   timer?: ReturnType<typeof setTimeout>;
 };
 
@@ -31,7 +34,7 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
   private readonly retiredTurnIds: string[] = [];
   private pendingEnd: LiveEnd | undefined;
   private fallback: Fallback | undefined;
-  private sawRecordedStart = false;
+  private hasSeenVerifiedRootStart = false;
 
   private replaceTurn(turn?: LiveTurn): void {
     const previous = this.turn;
@@ -53,11 +56,17 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
     if (this.everReady && this.turn?.id !== event.turn_id) {
       this.replaceTurn({
         id: event.turn_id,
-        recordedStart: false,
+        hasVerifiedRootStart: false,
         ownsSubmission: this.stopCompletion.captureSubmissionGeneration(),
       });
     }
     this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
+  }
+
+  confirmGuidanceOwner(event: CodexHookEventFor<"UserPromptSubmit">): void {
+    const turn = this.turn;
+    if (turn?.id === event.turn_id && this.acceptsRolloutSession(event.session_id))
+      turn.ownsSubmission = this.stopCompletion.captureSubmissionGeneration();
   }
 
   override observeVerifiedRootStart(turnId: string): void {
@@ -68,16 +77,16 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
     const current = this.turn;
     if (this.closing.signal.aborted || this.retiredTurnIds.includes(turnId)) return;
     // A submit hook for B can arrive before the reader delivers A's start.
-    const waitingForStart = current && !current.recordedStart && !this.pendingEnd;
+    const waitingForStart = current && !current.hasVerifiedRootStart && !this.pendingEnd;
     if (waitingForStart && current.id !== turnId && current.ownsSubmission()) {
       this.inputConfirmation.observeVerifiedRootStart(turnId);
       return;
     }
-    if (current?.id === turnId && current.recordedStart) return;
-    this.sawRecordedStart = true;
+    if (current?.id === turnId && current.hasVerifiedRootStart) return;
+    this.hasSeenVerifiedRootStart = true;
     this.replaceTurn({
       id: turnId,
-      recordedStart: true,
+      hasVerifiedRootStart: true,
       ownsSubmission: this.stopCompletion.captureSubmissionGeneration(),
     });
     super.observeVerifiedRootStart(turnId);
@@ -93,16 +102,14 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
     const turn = this.turn;
     if (!turn?.ownsSubmission() || this.queuedInputBlocked()) return;
     const end = this.pendingEnd;
-    const completion = end
-      ? { kind: "rollout_turn_ended" as const, cause: end.type }
-      : this.fallback?.checking
-        ? this.fallback
-        : undefined;
-    if (!(completion && caughtUp())) return;
+    let completionEvidence: { kind: StatusEvidenceKind; cause: string | undefined } | undefined;
+    if (end) completionEvidence = { kind: "rollout_turn_ended", cause: end.type };
+    else if (this.fallback?.readyToSettle) completionEvidence = this.fallback;
+    if (!(completionEvidence && caughtUp())) return;
     const publishRendered = this.fallback?.kind === "rendered_turn_ended";
     this.replaceTurn();
     try {
-      super.submitEvidence(completion.kind, false, completion.cause);
+      super.submitEvidence(completionEvidence.kind, false, completionEvidence.cause);
     } finally {
       // The original frame was consumed while the turn still held running.
       if (publishRendered && this.status === "ready" && turn.ownsSubmission())
@@ -111,7 +118,7 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
   }
 
   acceptsLiveStop(event: CodexHookEventFor<"Stop">): boolean {
-    if (!this.sawRecordedStart) return true;
+    if (!this.hasSeenVerifiedRootStart) return true;
     if (
       !this.acceptsRolloutSession(event.session_id) ||
       this.retiredTurnIds.includes(event.turn_id)
@@ -128,20 +135,19 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
     if (!this.everReady) return super.submitEvidence(kind, workingVisible, cause);
     if (kind === "rollout_turn_ended" && this.pendingEnd)
       return this.holdEnding(kind, "the rollout scan has not settled");
-    if (
+    const cancelsPendingFallback =
       kind === "caller_submitted" ||
       kind === "rendered_turn_started" ||
       kind === "blocking_prompt_shown" ||
-      (kind === "blocking_prompt_cleared" && workingVisible)
-    )
-      this.cancelFallback();
+      (kind === "blocking_prompt_cleared" && workingVisible);
+    if (cancelsPendingFallback) this.cancelFallback();
     if (kind !== "rendered_turn_ended" && kind !== "hook_turn_ended")
       return super.submitEvidence(kind, workingVisible, cause);
 
     if (this.pendingEnd) return this.holdEnding(kind, "the rollout scan has not settled");
-    if (this.turn?.recordedStart && !this.closing.signal.aborted) {
+    if (this.turn?.hasVerifiedRootStart && !this.closing.signal.aborted) {
       if (!this.fallback) {
-        const fallback: Fallback = { kind, cause, checking: false };
+        const fallback: Fallback = { kind, cause, readyToSettle: false };
         this.fallback = fallback;
         this.scheduleFallback(fallback, fallbackGraceMs);
       }
@@ -170,13 +176,11 @@ export abstract class CodexLiveTurnSession extends CodexPromptSession {
           this.cancelFallback();
           return;
         }
-        fallback.checking = true;
+        fallback.readyToSettle = true;
         try {
           this.scanTranscript();
         } catch {
-          // A transient scan failure supplies no ending evidence. Keep the current owner.
-        } finally {
-          fallback.checking = false;
+          // Regular polls can settle first. If none do, retry the failed on-demand scan.
           if (this.fallback === fallback) this.scheduleFallback(fallback, fallbackRetryMs);
         }
       }, delay),

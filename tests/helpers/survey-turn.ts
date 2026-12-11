@@ -12,11 +12,13 @@ export function surveyTurn(fixture: string) {
       if (!isSurveyEntry(row)) throw new Error(`Invalid survey entry in ${fixture}`);
       return row;
     });
-  return (source: "log" | "hook", name: string, index = 0) => {
+  return (source: "log" | "hook", name: string | readonly string[], index = 0) => {
+    const names = typeof name === "string" ? [name] : name;
     const detail = entries
-      .filter((row) => row.source === source && row.name === name)
+      .filter((row) => row.source === source && names.includes(row.name))
       .at(index)?.detail;
-    if (!isRecord(detail)) throw new Error(`Missing ${source}/${name}[${index}] in ${fixture}`);
+    if (!isRecord(detail))
+      throw new Error(`Missing ${source}/${names.join("|")}[${index}] in ${fixture}`);
     return detail;
   };
 }

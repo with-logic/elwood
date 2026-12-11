@@ -1,1 +1,1 @@
-- Codex now reports live turns from verified rollout records and keeps queued messages held when the same scan sees a successor turn.
+- Codex keeps queued messages held when a successor turn starts before the previous turn settles.

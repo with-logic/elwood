@@ -1,11 +1,8 @@
 /** Recorded Codex turn boundaries and virtual-clock session harness (PRD §7A.3, C-CODEX-30). */
-import assert from "node:assert/strict";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, vi } from "vitest";
-import { isRecord } from "../../src/core/predicates.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
-import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 const sessions: CodexSessionApi[] = [];
@@ -17,52 +14,6 @@ afterEach(async () => {
     resetFakes();
   }
 });
-
-type RecordedScenario =
-  | "approval"
-  | "esc-interrupt"
-  | "interrupted-question"
-  | "plain-turn"
-  | "rejected-turn"
-  | "startup-trust";
-
-export function boundaries(scenario: RecordedScenario) {
-  const file = new URL(`../fixtures/codex-0.175.0/signals/${scenario}.jsonl`, import.meta.url);
-  const records = readFileSync(file, "utf8")
-    .trimEnd()
-    .split("\n")
-    .map((line) => {
-      const row: unknown = JSON.parse(line);
-      assert(isSurveyEntry(row), `Invalid signal in ${scenario}`);
-      return row;
-    });
-  const boundary = (names: readonly string[]) => {
-    const row = records.find((row) => row.source === "log" && names.includes(row.name));
-    assert(row, `Missing ${names.join("/")} in ${scenario}`);
-    const detail = row.detail;
-    assert(
-      isRecord(detail) && detail["type"] === "event_msg" && typeof detail["timestamp"] === "string",
-      `Invalid ${row.name} in ${scenario}`,
-    );
-    const payload = detail["payload"];
-    assert(
-      isRecord(payload) &&
-        typeof payload["turn_id"] === "string" &&
-        typeof payload["type"] === "string" &&
-        `event_msg/${payload["type"]}` === row.name,
-      `Invalid ${row.name} payload in ${scenario}`,
-    );
-    return {
-      type: detail["type"],
-      payload: { ...payload, type: payload["type"], turn_id: payload["turn_id"] },
-      timestamp: detail["timestamp"],
-    };
-  };
-  return {
-    start: boundary(["event_msg/task_started"]),
-    end: boundary(["event_msg/task_complete", "event_msg/turn_aborted"]),
-  };
-}
 
 export async function launch() {
   installFakes({ version: "0.175.0" });

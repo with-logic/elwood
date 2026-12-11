@@ -8,8 +8,8 @@ import { TurnIdentity } from "../../src/core/simple/turn-identity.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { ptys } from "./helpers.ts";
-import { recordedSuccessor } from "./rollout-successor.ts";
-import { boundaries, launch } from "./rollout-turns-harness.ts";
+import { boundaries, recordedSuccessor } from "./rollout-successor-fixture.ts";
+import { launch } from "./rollout-turns-harness.ts";
 
 const a = boundaries("plain-turn");
 const b = recordedSuccessor();
@@ -70,6 +70,10 @@ test("C-CODEX-30 a rendered ending and Stop cannot bypass a native end with an u
   h.append(a.start);
   await h.poll();
   await h.paint(workFrame);
+  const statuses: string[] = [];
+  h.session.on("status", ({ status }) => statuses.push(status));
+  const queued = h.session.sendMessage("after complete successor");
+  void queued.catch(() => {});
   h.append(a.end);
   const partial = JSON.stringify(b.start);
   appendFileSync(h.path, partial);
@@ -85,9 +89,14 @@ test("C-CODEX-30 a rendered ending and Stop cannot bypass a native end with an u
     }),
   );
   appendFileSync(h.path, "\n");
-  h.append(b.end);
   await h.poll();
-  expect(h.session.status).toBe("ready");
+  expect(statuses).not.toContain("ready");
+  expect(ptys[0]!.writes).toEqual([]);
+  h.append(b.end);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(statuses).toContain("ready");
+  expect(ptys[0]!.writes).toEqual(["\x1b[200~after complete successor\x1b[201~", "\r"]);
+  await queued;
 });
 
 test("C-CODEX-30 terminal exit cancels the pending fallback without reading again", async () => {
@@ -102,6 +111,29 @@ test("C-CODEX-30 terminal exit cancels the pending fallback without reading agai
   await vi.advanceTimersByTimeAsync(850);
   expect(scan).not.toHaveBeenCalled();
   expect(h.session.status).toBe("exited");
+});
+
+test("C-CODEX-30 a fallback scan that finds a successor before throwing stays canceled", async () => {
+  const h = await launch();
+  await h.attach();
+  h.append(a.start);
+  await h.poll();
+  await h.stopHook(a.start.payload.turn_id);
+  expect(h.session).toBeInstanceOf(CodexSessionImpl);
+  const live = h.session as CodexSessionImpl;
+  const originalScan = live.scanTranscript;
+  const scan = vi.spyOn(live, "scanTranscript").mockImplementationOnce(() => {
+    originalScan();
+    throw new Error("scan interrupted after delivering the successor");
+  });
+  await vi.advanceTimersByTimeAsync(725);
+  h.append(b.start);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(scan).toHaveBeenCalledOnce();
+  expect(h.session.status).toBe("running");
+  h.append(b.end);
+  await h.poll();
+  expect(h.session.status).toBe("ready");
 });
 
 test("C-CODEX-30 the retired turn IDs are bounded during a sustained live session", async () => {

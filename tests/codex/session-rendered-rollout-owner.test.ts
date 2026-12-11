@@ -1,31 +1,18 @@
 /** Associate rendered completion with a verified Codex root (PRD §7A.3, C-TURN-04). */
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
-import { isRecord } from "../../src/core/predicates.ts";
 import { ptyOutputPending } from "../../src/terminal/cursor.ts";
-import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
+import { boundaries, recordedSuccessor } from "./rollout-successor-fixture.ts";
 
 const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
 const idle = tty(capturedFrame("codex-0.174.0/composer/idle-70"));
 const interrupted = tty(capturedFrame("codex-0.174.0/composer/interrupted-70"));
-
-function recordedStart(name: "plain-turn" | "esc-interrupt") {
-  const url = new URL(`../fixtures/codex-0.175.0/signals/${name}.jsonl`, import.meta.url);
-  for (const line of readFileSync(url, "utf8").trimEnd().split("\n")) {
-    const row: unknown = JSON.parse(line);
-    if (isSurveyEntry(row) && row.source === "log" && row.name === "event_msg/task_started") {
-      if (!(isRecord(row.detail) && isRecord(row.detail["payload"]))) break;
-      return row.detail;
-    }
-  }
-  throw new Error(`No root start for ${name}`);
-}
 
 async function launch() {
   const h = await start({ initialSize: { cols: 70, rows: 40 } }, { version: "0.175.0" });
@@ -36,30 +23,8 @@ async function launch() {
   return { ...h, append };
 }
 
-const predecessor = recordedStart("plain-turn");
-const startOfSuccessor = recordedStart("esc-interrupt");
-
-function recordedSuccessor() {
-  const payload = startOfSuccessor["payload"];
-  if (!(isRecord(payload) && isRecord(payload["turn_attribution"])))
-    throw new Error("Missing attribution");
-  const successorId = "successor";
-  return {
-    ...startOfSuccessor,
-    payload: {
-      ...payload,
-      turn_id: successorId,
-      root_turn_id: successorId,
-      turn_attribution: {
-        ...payload["turn_attribution"],
-        turn_id: successorId,
-        root_turn_id: successorId,
-      },
-    },
-  };
-}
-
-const successor = recordedSuccessor();
+const predecessor = boundaries("plain-turn").start;
+const successor = recordedSuccessor("successor").start;
 
 test.each([
   ["idle", idle],

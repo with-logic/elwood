@@ -1,11 +1,12 @@
 /** Live status settles only after a verified scan delivers its turn records (C-CODEX-30). */
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
+import { CodexTranscriptWatcher } from "../../src/codex/transcript/index.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { ptys } from "./helpers.ts";
-import { recordedSuccessor } from "./rollout-successor.ts";
-import { boundaries, launch } from "./rollout-turns-harness.ts";
+import { boundaries, recordedSuccessor } from "./rollout-successor-fixture.ts";
+import { launch } from "./rollout-turns-harness.ts";
 
 test("C-CODEX-30 A's end cannot release input when the same scan sees B's start", async () => {
   const h = await launch();
@@ -48,6 +49,10 @@ test("C-CODEX-30 a thrown fallback scan retries for the same live turn", async (
   await vi.advanceTimersByTimeAsync(150);
   await h.stopHook(start.payload.turn_id);
   expect(h.session).toBeInstanceOf(CodexSessionImpl);
+  const periodicPoll = vi
+    .spyOn(CodexTranscriptWatcher.prototype, "poll")
+    .mockImplementation(() => {});
+  onTestFinished(() => periodicPoll.mockRestore());
   const scan = vi
     .spyOn(h.session as CodexSessionImpl, "scanTranscript")
     .mockImplementationOnce(() => {
@@ -108,4 +113,62 @@ test("C-CODEX-30 a hook-only turn does not claim the next verified start", async
   h.append(recordedSuccessor().start);
   await h.poll();
   expect(h.session.status).toBe("running");
+});
+
+async function steeredTurn() {
+  const h = await launch();
+  const { start, end } = boundaries("plain-turn");
+  await h.attach();
+  await h.paint(codexTty(codexComposer));
+  h.append(start);
+  await h.poll();
+  const submit = (prompt: string, nativeSessionId = "codex-1") =>
+    ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: nativeSessionId,
+      turn_id: start.payload.turn_id,
+      cwd: h.cwd,
+      prompt,
+    });
+  await submit("original prompt");
+  const guidance = h.session.sendGuidance("check one more file", { sendId: "same-turn-guidance" });
+  await vi.advanceTimersByTimeAsync(500);
+  await guidance;
+  return { ...h, submit, end };
+}
+
+test("C-API-70 matching guidance under the same verified turn ID preserves rollout completion", async () => {
+  const h = await steeredTurn();
+  const receipts: string[] = [];
+  h.session.on("activity", (activity) => {
+    if (activity.kind === "user_message" && activity.agent === "codex" && activity.sendId)
+      receipts.push(activity.sendId);
+  });
+  await h.submit("check one more file");
+  expect(receipts).toEqual(["same-turn-guidance"]);
+
+  const queued = h.session.sendMessage("after the steered turn");
+  void queued.catch(() => {});
+  h.append(h.end);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(h.session.statusDecisions()).toContainEqual(
+    expect.objectContaining({ evidence: "rollout_turn_ended", from: "running", to: "ready" }),
+  );
+  expect(ptys[0]!.writes).toEqual([
+    "\x1b[200~check one more file\x1b[201~",
+    "\r",
+    "\x1b[200~after the steered turn\x1b[201~",
+    "\r",
+  ]);
+  await queued;
+});
+
+test("C-API-70 a foreign same-ID echo cannot restore rollout completion authority", async () => {
+  const h = await steeredTurn();
+  await h.submit("check one more file", "foreign");
+  void h.session.sendMessage("held for a confirmed turn").catch(() => {});
+  h.append(h.end);
+  await vi.advanceTimersByTimeAsync(600);
+  expect(h.session.status).toBe("running");
+  expect(ptys[0]!.writes).toEqual(["\x1b[200~check one more file\x1b[201~", "\r"]);
 });
