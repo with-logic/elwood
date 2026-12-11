@@ -6,7 +6,7 @@ import {
   pasteSettleDelayMs,
   queuedInputSubmitter,
 } from "../../src/core/input/index.ts";
-import type { PasteDispatch } from "../../src/core/input/paste-guard.ts";
+import type { PasteConfirmation } from "../../src/core/input/paste-guard.ts";
 import { watched } from "./backstop-input-harness.ts";
 
 beforeEach(() => vi.useFakeTimers());
@@ -19,10 +19,10 @@ test.each([
   let started = false;
   const recoveryCheck = { revoked: () => false };
   const confirmation = {
-    captureRecovery: vi.fn((check: typeof recoveryCheck, guide: boolean) => ({
+    captureRecovery: vi.fn<PasteConfirmation["captureRecovery"]>((check, guide) => ({
       revoked: () => check.revoked() || (!guide && started),
     })),
-    observePaste: vi.fn((forward: PasteDispatch) => forward),
+    observePaste: vi.fn<PasteConfirmation["observePaste"]>((forward) => forward),
   };
   const { guard } = watched(
     { staged: () => true, captureRecovery: () => recoveryCheck },
@@ -57,8 +57,8 @@ test.each([
 
 test("C-API-77 the startup backstop keeps its own confirmation deadline", async () => {
   const confirmation = {
-    captureRecovery: vi.fn(),
-    observePaste: vi.fn((forward: PasteDispatch) => forward),
+    captureRecovery: vi.fn<PasteConfirmation["captureRecovery"]>((check) => check),
+    observePaste: vi.fn<PasteConfirmation["observePaste"]>((forward) => forward),
   };
   const { send, emitWarnings } = watched({}, true, confirmation);
   await send();

@@ -1,6 +1,10 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
 import { runContained } from "../../core/contained.ts";
-import type { PasteDispatch } from "../../core/input/paste-guard.ts";
+import type {
+  PasteConfirmation,
+  PasteDispatch,
+  RecoveryCheck,
+} from "../../core/input/paste-guard.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
@@ -22,7 +26,7 @@ type Submission = {
   timer?: NodeJS.Timeout;
 };
 
-export class CodexInputConfirmation {
+export class CodexInputConfirmation implements PasteConfirmation {
   private readonly session: Session;
   private readonly pending = new Set<Submission>();
   private turnActive = false;
@@ -124,10 +128,7 @@ export class CodexInputConfirmation {
   }
 
   /** A new native turn revokes retries for a paste that was meant to start it. */
-  captureRecovery(
-    recoveryCheck: { revoked(): boolean },
-    guidance: boolean,
-  ): { revoked(): boolean } {
+  captureRecovery(recoveryCheck: RecoveryCheck, guidance: boolean): RecoveryCheck {
     // The first native ID during a screen-only turn may just corroborate that turn.
     // Guidance can still need its Enter. An ordinary prompt is intended to start a new turn.
     const generation =

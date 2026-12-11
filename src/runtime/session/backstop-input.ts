@@ -7,7 +7,7 @@
  */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
-import type { PasteDispatch, PasteGuard, RecoveryCheck } from "../../core/input/paste-guard.ts";
+import type { PasteConfirmation, PasteDispatch, PasteGuard } from "../../core/input/paste-guard.ts";
 import {
   acceptanceSignalForSession,
   isNativePromptSubmit,
@@ -28,10 +28,7 @@ import type { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 export type BackstopInputSession = {
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
-  readonly inputConfirmation?: {
-    observePaste(forward: PasteDispatch, payload: string, guidance: boolean): PasteDispatch;
-    captureRecovery(recoveryCheck: RecoveryCheck, guidance: boolean): RecoveryCheck;
-  };
+  readonly inputConfirmation?: PasteConfirmation;
 };
 
 /** The session's hook stream, which is all the watch reads of its events. */

@@ -9,6 +9,16 @@ export type PasteDispatch = (
 
 export type RecoveryCheck = { readonly revoked: () => boolean };
 
+/** Adapter confirmation for a submitted paste and its recovery Enter. */
+export type PasteConfirmation = {
+  readonly observePaste: (
+    forward: PasteDispatch,
+    payload: string,
+    guidance: boolean,
+  ) => PasteDispatch;
+  readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
+};
+
 /** Native adapters prepare one staged-input predicate for each recovery sequence. */
 export type RecoveryComposer = {
   readonly prepareStaged: (payload: string) => () => boolean;
