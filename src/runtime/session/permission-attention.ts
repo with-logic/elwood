@@ -41,7 +41,7 @@ export class PermissionAttention {
   private readonly permissionTurn = new TurnStateWatcher();
   private latestPublishedRequestAtMs: number | undefined;
   private nativePaint!: () => number | undefined;
-  private isSubmissionGenerationCurrent: (() => boolean) | undefined;
+  private isCallerWriteFenceCurrent: (() => boolean) | undefined;
 
   constructor(session: Session, observers: RenderedObservers, label: string) {
     this.session = session;
@@ -60,7 +60,7 @@ export class PermissionAttention {
     const bucket = this.requestsByInvocation.get(invocationKey) ?? new Set<Request>();
     bucket.add(request);
     this.requestsByInvocation.set(invocationKey, bucket);
-    this.isSubmissionGenerationCurrent = this.session.stopCompletion.captureCallerWriteFence();
+    this.isCallerWriteFenceCurrent = this.session.stopCompletion.captureCallerWriteFence();
     this.permissionTurn.arm();
     this.nativePaint = captureNativePaintGeneration(this.session.terminal);
     this.permissionTurn.submitted(
@@ -109,8 +109,7 @@ export class PermissionAttention {
     source: "hook" | "transcript",
     evidenceTimeMs: number,
   ): void {
-    if (!invocationKey || (source === "transcript" && !this.isSubmissionGenerationCurrent?.()))
-      return;
+    if (!invocationKey || (source === "transcript" && !this.isCallerWriteFenceCurrent?.())) return;
     // A reused key is ambiguous, and a transcript record can predate the current request.
     const bucket = this.requestsByInvocation.get(invocationKey);
     if (bucket?.size !== 1) return;
@@ -126,7 +125,7 @@ export class PermissionAttention {
   acceptsEndingAt(evidenceTimeMs: number): boolean {
     if (
       !(
-        this.isSubmissionGenerationCurrent?.() &&
+        this.isCallerWriteFenceCurrent?.() &&
         evidenceTimeMs >= (this.latestPublishedRequestAtMs ?? Number.NEGATIVE_INFINITY)
       )
     )
@@ -187,11 +186,7 @@ export class PermissionAttention {
             composer_visible:
               !this.unpublishedPreToolRequestCount && facts.composer_visible && idleComposer(),
           });
-    if (
-      !facts.blocking_prompt_visible &&
-      edge === "ended" &&
-      this.isSubmissionGenerationCurrent?.()
-    ) {
+    if (!facts.blocking_prompt_visible && edge === "ended" && this.isCallerWriteFenceCurrent?.()) {
       this.reset();
       return reading;
     }

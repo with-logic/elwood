@@ -4,6 +4,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { submissionAttempt } from "../../src/core/simple/submission-context.ts";
 import { runTurn } from "../../src/core/simple/turn.ts";
 import { TurnAcceptance } from "../../src/core/simple/turn-acceptance.ts";
 import { activity, collect, drive, runTurnFake } from "./simple-turn-fakes.ts";
@@ -150,4 +151,28 @@ describe("C-API-48 positive turn acceptance", () => {
     expect(replay).toHaveBeenCalledTimes(2);
     expect(fail).toHaveBeenCalledWith(expect.objectContaining({ code: "wait_timeout" }));
   });
+});
+
+test("C-API-48 a late native echo cannot authorize the earlier generic ready", async () => {
+  vi.useFakeTimers();
+  const session = drive((s) => {
+    submissionAttempt(s)?.beforeEnter("go", {});
+    s.emit("status", { status: "running" });
+    s.emit("status", { status: "ready" });
+  });
+  const turn = runTurnFake(session, {
+    fallbackQuietMs: 20,
+    readNativeTurn: { prepareAcceptance: () => () => "native-turn" },
+  });
+  let settled = false;
+  void turn.completion.then(() => {
+    settled = true;
+  });
+  await vi.advanceTimersByTimeAsync(1);
+  session.emit("hook", { hook_event_name: "UserPromptSubmit", prompt: "go" });
+  await vi.advanceTimersByTimeAsync(30);
+  expect(settled).toBe(false);
+  expect(session.submissions).toBe(1);
+  session.emit("status", { status: "exited" });
+  await turn.completion;
 });

@@ -14,8 +14,8 @@ import { CodexLineEmitter, type CodexTranscriptDelivery } from "./emit.ts";
 import type { CodexStartupPrefix, CodexStartupTurn } from "./fresh-turn.ts";
 import { CodexTranscriptFsGuard } from "./fs-guard.ts";
 import { openCodexRolloutCursor } from "./open-rollout.ts";
+import type { CodexRolloutBoundary } from "./rollout-boundary.ts";
 import type { CodexRolloutCursor } from "./rollout-cursor.ts";
-import type { CodexRolloutBoundary } from "./turn-end.ts";
 import type { CodexTranscriptWatcherOptions } from "./watcher-config.ts";
 
 export type {

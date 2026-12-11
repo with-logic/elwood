@@ -49,7 +49,8 @@ function fixture() {
     },
   };
   const session = {
-    observeVerifiedRootStart: (_turnId: string) => {},
+    observeVerifiedBoundary: (): (() => void) | undefined => undefined,
+    settleVerifiedRollout: () => {},
     turnCommit: new CodexTurnCommit(() => {}, { within: () => Promise.resolve(false) }, sink),
   };
   const wired = createCodexTranscriptWatcher(
@@ -93,7 +94,10 @@ test.each([
   });
   emitter.on("status", fail);
   const status = () => emitter.emit("status", { elwoodSessionId: "elwood", status: "running" });
-  vi.spyOn(session, "observeVerifiedRootStart").mockImplementation(status);
+  vi.spyOn(session, "observeVerifiedBoundary").mockImplementation(() => {
+    status();
+    return undefined;
+  });
   const commit = vi.spyOn(session.turnCommit, "observe");
   const off = onNativeBoundary(session, status);
   onTestFinished(off);
@@ -145,4 +149,12 @@ test("C-LIFE-10 a directly returned observer promise rejecting after exit stays 
   await vi.advanceTimersByTimeAsync(0);
   expect(order).toEqual(["raw", "other", "turn_failure", "exit"]);
   expect(warnings).toEqual([]);
+});
+
+test("C-CODEX-20 legacy finalizers still run after public record delivery", () => {
+  const { watcher, session, append, order } = fixture();
+  vi.spyOn(session, "observeVerifiedBoundary").mockReturnValue(() => order.push("finalize"));
+  append(failed);
+  watcher.scan();
+  expect(order).toEqual(["raw", "other", "turn_failure", "finalize"]);
 });

@@ -1,8 +1,4 @@
-/**
- * Deliver Codex rollout records and isolate session, transcript and activity observers.
- * PRD §5.4/§5.7, C-CODEX-20 and C-LIFE-10.
- */
-
+/** Deliver Codex rollout records and isolate observers (PRD §5.4, C-CODEX-20). */
 import * as activity from "../../core/activity/index.ts";
 import * as observation from "../../core/activity/session-observation.ts";
 import { createTranscriptObservation } from "../../core/transcript/observation.ts";
@@ -22,7 +18,7 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
-import { rootTurnStartId } from "../transcript/root-turn-start.ts";
+import { codexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 import type { CodexTranscriptEvent } from "../transcript/types.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
@@ -41,19 +37,20 @@ type WiredCodexTranscriptWatcher = {
     nativeSessionId: string | undefined,
     includeModel: boolean,
   ) => string | undefined;
-  /** Include deferred startup-warning fan-out in the exit-order barrier. */
   readonly duringDelivery: (work: () => void) => void;
   readonly flushPendingWarnings: () => void;
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
 
-/** Routes transcript diagnostics and buffers them until the session warning sink exists. */
 export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
   getSession?: () =>
-    | Pick<CodexSessionImpl, "turnCommit" | "observeVerifiedRootStart" | "approvals">
+    | Pick<
+        CodexSessionImpl,
+        "turnCommit" | "approvals" | "observeVerifiedBoundary" | "settleVerifiedRollout"
+      >
     | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
@@ -88,8 +85,6 @@ export function createCodexTranscriptWatcher(
       }),
     );
   };
-  const reportFailureRejection = () => reportListenerError("activity");
-  // Separate public error boundaries preserve paired delivery and later polls.
   function deliver<K extends "codex:transcript" | "activity">(channel: K, event: CodexEventMap[K]) {
     try {
       emitter.emit(channel, event);
@@ -111,14 +106,15 @@ export function createCodexTranscriptWatcher(
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
-    const rootTurnId = rootTurnStartId(item);
-    if (rootTurnId !== undefined)
-      turnObservation.deliver(() => session.observeVerifiedRootStart(rootTurnId));
+    const boundary = codexRolloutBoundary(item);
+    if (boundary?.phase === "start")
+      turnObservation.deliver(() => session.observeVerifiedBoundary(boundary));
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
     let finalize: (() => void) | undefined;
     turnObservation.deliver(() => {
       finalize = session.approvals?.record(path, item);
+      if (boundary?.phase === "end") finalize = session.observeVerifiedBoundary(boundary, finalize);
     });
     return finalize;
   }
@@ -141,16 +137,20 @@ export function createCodexTranscriptWatcher(
         deliver("activity", projected);
         if (quotaWarning) route(quotaWarning);
         if (failure)
-          emitter.observeRejections(reportFailureRejection, () => deliver("activity", failure));
+          emitter.observeRejections(
+            () => reportListenerError("activity"),
+            () => deliver("activity", failure),
+          );
         if (finalize) turnObservation.deliver(finalize);
       }),
     {
       onDrop: (notice) => route(codexDropWarning(notice)),
       onReadError: (notice) => route(codexReadErrorWarning(notice)),
       onPollError: (error) => route(codexPollStoppedWarning(elwoodSessionId, error)),
+      onScan: (caughtUp) =>
+        turnObservation.deliver(() => getSession?.()?.settleVerifiedRollout(caughtUp)),
     },
   );
-  // C-LIFE-10: drain final records and report pending lifecycle warnings before terminal:exit.
   const finishSafely = (afterFlush: () => void = () => undefined) => {
     if (deliveryDepth > 0) {
       // Defer reentrant shutdown until the current scan delivers its records.

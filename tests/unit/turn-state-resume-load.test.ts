@@ -135,3 +135,12 @@ describe("C-TURN-03 resume settling through a CLI-announced load", () => {
     expect(watcher.observe(at(replayed, spinner))).toBeUndefined();
   });
 });
+
+test("C-TURN-04 a repeated verified root keeps its working evidence after resume", () => {
+  const watcher = new TurnStateWatcher();
+  watcher.arm(true);
+  watcher.verifiedRootStarted("root", () => true);
+  expect(watcher.observe(at(replayed, spinner), true)).toBe("started");
+  watcher.verifiedRootStarted("root", () => false);
+  expect(watcher.observe(at(replayed))).toBe("ended");
+});

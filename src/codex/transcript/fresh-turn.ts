@@ -2,8 +2,8 @@
 import { hash } from "node:crypto";
 import { readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
 import { staleTranscript } from "../../core/transcript/owned-cursor.ts";
+import { type CodexRolloutBoundary, codexRolloutBoundary } from "./rollout-boundary.ts";
 import { classifyCodexPrefixHeader } from "./rollout-header.ts";
-import { type CodexRolloutBoundary, codexRolloutBoundary } from "./turn-end.ts";
 
 export type CodexStartupTurn =
   | { readonly state: "clear" }

@@ -1,13 +1,12 @@
 /**
  * Builders for the Codex session's lifecycle warnings: the config.toml restore
- * outcomes after a model switch (PRD §5.3, C-CODEX-14), the clipboard-restore
- * failure after an image attach and a pasted image's copy left after exit (§5.3, C-API-46),
- * optional rollout locator failures (§8.2, C-STATE-15), and a
- * shutdown that signaled Codex before it recorded the ended turn (§5.7, C-LIFE-13).
+ * outcomes (C-CODEX-14), image clipboard or cleanup failures (C-API-46),
+ * rollout locator failures (C-STATE-15), and incomplete shutdown commits (C-LIFE-13).
  * Every warning is live-only (§5.7) and content-free. The `raw` field carries
  * only a path, a fixed token, or a bounded errno code.
  */
 
+import { runContained } from "../../core/contained.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import type {
   ImageCopyErrorCode,
@@ -18,6 +17,7 @@ import type {
   CodexRolloutLocatorUnavailableWarning,
   CodexRolloutLocatorWriteFailedWarning,
 } from "../../core/warnings/lifecycle.ts";
+import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import type { TranscriptTurnObserverErrorWarning } from "../../core/warnings/transcript.ts";
 import { restoreFailureRaw } from "../config/restore.ts";
 import { CLIPBOARD_RESTORE_FAILED_MESSAGE } from "../images/clipboard.ts";
@@ -178,4 +178,23 @@ export function codexTranscriptTurnObserverWarning(
     message: "A Codex rollout turn observer failed. Transcript delivery continues.",
     raw: "codex_transcript_turn_observer_error",
   };
+}
+
+export function emitPromptStartUnconfirmed(
+  session: SessionWarningSink & { readonly elwoodSessionId: string },
+  confirmationMs: number,
+): void {
+  runContained(() =>
+    session.emitWarnings([
+      {
+        elwoodSessionId: session.elwoodSessionId,
+        agent: "codex",
+        source: "lifecycle",
+        code: "prompt_start_unconfirmed",
+        raw: "prompt_start_unconfirmed",
+        severity: "warning",
+        message: `Elwood could not confirm whether Codex accepted the prompt within ${confirmationMs / 1_000} seconds of Enter. Check the composer before sending the prompt again.`,
+      },
+    ]),
+  );
 }

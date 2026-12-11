@@ -8,8 +8,8 @@ import type { CodexHookEvent, CodexHookResult } from "../hooks/index.ts";
 import { isNativeQuestionTool } from "../questions/records.ts";
 import { codexApprovalRuleId } from "../screen-table.ts";
 import { payloadOf } from "../transcript/payload.ts";
-import { rootTurnId } from "../transcript/root-turn-start.ts";
-import { isTurnEndPayload } from "../transcript/turn-end.ts";
+import { isTurnEndPayload } from "../transcript/rollout-boundary.ts";
+import { rootTurnId } from "../transcript/root-turn-id.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 
 const maxInvocationFieldCodeUnits = 256;

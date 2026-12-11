@@ -6,7 +6,7 @@
 
 import { isRecord } from "../../core/predicates.ts";
 import { payloadOf } from "./payload.ts";
-import { rootTurnId } from "./root-turn-start.ts";
+import { rootTurnId } from "./root-turn-id.ts";
 
 // Codex 0.175 records task_complete and turn_aborted. The question and shutdown readers
 // also recognize turn_complete and turn_failed as compatibility spellings.
