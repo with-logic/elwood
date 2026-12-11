@@ -8,7 +8,11 @@ import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backs
 import { withLiveSmoke } from "../e2e/canary/live-smoke.ts";
 import type { E2eSession } from "../e2e/session-events.ts";
 import { eventSource } from "../e2e/session-events.ts";
-import { expectedPromptEcho, paddedPrompt } from "../e2e/survey/rejected-prompt.ts";
+import {
+  claudeRejectedPaste,
+  expectedPromptEcho,
+  paddedPrompt,
+} from "../e2e/survey/rejected-prompt.ts";
 import { replayTurnHooks } from "./backstop-turn-replay.ts";
 import type { FakePty } from "./fake-pty.ts";
 
@@ -125,8 +129,9 @@ export function backstopReleaseTests(agent: ElwoodAgentKind, open: Open) {
     true,
     false,
   ])(`C-E2E-46 ${agent} confirms only a matching rejected prompt echo (matches %s)`, async (matches) => {
-    const h = await release(paddedPrompt, "reject");
-    expect(h.pty.writes).toEqual(pasted(paddedPrompt));
+    const submitted = agent === "claude" ? claudeRejectedPaste : paddedPrompt;
+    const h = await release(submitted, "reject");
+    expect(h.pty.writes).toEqual(pasted(submitted));
     const echo = matches ? expectedPromptEcho[agent] : "unrelated prompt";
     const verify = withLiveSmoke(
       agent,

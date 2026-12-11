@@ -1,5 +1,5 @@
 /** The native trust checks added to daily canary workers (C-E2E-47, C-E2E-51, C-E2E-57). */
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import type { ElwoodTrustDialogRequest } from "../../../../src/index.ts";
@@ -44,7 +44,7 @@ test.each([
   "startup-trust",
   "plain-turn",
   "resume",
-] as const)("the %s canary worker adds only its native trust probe", async (scenario) => {
+] as const)("the %s canary worker selects its native trust probe", async (scenario) => {
   vi.mocked(verifySignedOutCodexKeyPage).mockClear();
   vi.mocked(verifyCodexHighTrustStartup).mockClear();
   const stop = new Error("captured survey options");
@@ -63,7 +63,25 @@ test.each([
   expect(verifyCodexHighTrustStartup).toHaveBeenCalledTimes(scenario === "startup-trust" ? 1 : 0);
   const [, wrapped, canary] = run.mock.lastCall!;
   expect(canary?.beforeRecording).toBe(scenario === "startup-trust" ? checkFolderBack : undefined);
-  expect(wrapped.prepare).toBe(scenario === "resume" ? undefined : prepareUntrustedCodex);
+  if (scenario === "plain-turn") {
+    const cwd = tempDir();
+    const home = tempDir();
+    const project = {
+      cwd,
+      stateDir: join(cwd, ".state"),
+      sessionDir: (id: string) => join(cwd, ".state", "sessions", id),
+    };
+    const configPath = join(home, "config.toml");
+    const config = 'model = "gpt-6-luna"\n';
+    writeFileSync(configPath, config);
+    wrapped.prepare?.(project, { project, home, configPath, dispose() {}, restoreHome() {} });
+    expect(existsSync(join(cwd, ".git"))).toBe(true);
+    expect(readFileSync(configPath, "utf8")).toMatch(
+      /^model = "gpt-6-luna"[\s\S]+\[\[hooks\.SessionStart\]\][\s\S]+elwood-user-hook-fired/,
+    );
+  } else {
+    expect(wrapped.prepare).toBe(scenario === "resume" ? undefined : prepareUntrustedCodex);
+  }
   // Even after the canary runs, the record-only plain turn keeps its original folder.
   expect(codexScenarios.find((item) => item.name === "plain-turn")?.prepare).toBeUndefined();
 });

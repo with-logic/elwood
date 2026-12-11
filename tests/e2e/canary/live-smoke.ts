@@ -4,14 +4,43 @@ import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
+import type { ElwoodAgentKind } from "../../../src/core/activity/index.ts";
 import { type E2eSession, eventSource } from "../session-events.ts";
-import { expectedPromptEcho } from "../survey/rejected-prompt.ts";
+import { matchesRejectedPromptEcho } from "../survey/rejected-prompt.ts";
+import { until } from "../survey/waits.ts";
+
+const titleSpinner: Record<ElwoodAgentKind, RegExp> = {
+  claude: /^[⠀-⣿◐◑]\s/u,
+  codex: /^[⠀-⣿]\s/u,
+};
+
+/** Preserve one real OSC probe in the existing tool-call case (C-TURN-05). */
+async function checkWorkingTitle(
+  agent: ElwoodAgentKind,
+  session: E2eSession,
+  toolCall: () => Promise<void>,
+) {
+  const spinner = titleSpinner[agent];
+  await session.waitForStatus((status) => status === "ready", 60_000);
+  let sawWorking = false;
+  const off = eventSource(session).on("terminal:data", () => {
+    if (session.status === "running" && spinner.test(session.terminal.title)) sawWorking = true;
+  });
+  try {
+    await toolCall();
+    if (!sawWorking) throw new CanaryCheckFailure("decision smoke: no working OSC window title");
+    if (!(await until(() => !spinner.test(session.terminal.title), 15_000)))
+      throw new CanaryCheckFailure("decision smoke: OSC window title still shows work at idle");
+  } finally {
+    off();
+  }
+}
 
 /** Check outcomes that need the survey session or its scratch project before cleanup (§12). */
 export function withLiveSmoke<
   C extends { readonly session: E2eSession; readonly project: { readonly cwd: string } },
 >(
-  agent: keyof typeof expectedPromptEcho,
+  agent: "claude" | "codex",
   scenario: {
     readonly name: string;
     run(context: C): Promise<void>;
@@ -25,6 +54,8 @@ export function withLiveSmoke<
   ) => verifyModelPicker(context.session, mark),
 ) {
   return async (context: C) => {
+    if (scenario.name === "tool-call")
+      return checkWorkingTitle(agent, context.session, () => scenario.run(context));
     if (scenario.name === "rejected-turn") {
       let submits = 0;
       let matched = false;
@@ -34,7 +65,11 @@ export function withLiveSmoke<
       const offHook = source.on("hook", (event) => {
         if (event.hook_event_name === "UserPromptSubmit") {
           submits++;
-          matched = event.prompt === expectedPromptEcho[agent];
+          matched = matchesRejectedPromptEcho({
+            agent,
+            prompt: event.prompt,
+            nativeSessionId: event.session_id,
+          });
         }
         if (event.hook_event_name === "Stop") stopped = true;
       });

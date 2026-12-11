@@ -35,6 +35,8 @@ export type ClaudeScenario = {
   readonly name: string;
   /** Start options; the survey owns the folder, state dir, terminal size and Code Mode. */
   readonly start?: Partial<Omit<StartClaudeOptions, "cwd" | "stateDir" | "initialSize" | "env">>;
+  /** Prepares the scratch project before launching the native CLI. */
+  readonly prepare?: (project: E2eProject) => void;
   run(context: ClaudeScenarioContext): Promise<void>;
 };
 
@@ -107,6 +109,7 @@ export async function surveyClaude(
         target,
         () => current,
         async () => {
+          scenario.prepare?.(project);
           recording.step("start", { codeMode: mode === "on" });
           const first = track(await startClaude(options));
           await scenario.run({

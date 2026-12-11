@@ -11,7 +11,7 @@ import { isRecord } from "../../../src/core/predicates.ts";
 import { bogusClaudeModel } from "../bogus-models.ts";
 import { parseGlobalConfig } from "../claude-global-config.ts";
 import type { ClaudeScenario, ClaudeScenarioContext } from "./claude-survey.ts";
-import { paddedPrompt } from "./rejected-prompt.ts";
+import { claudeRejectedPaste } from "./rejected-prompt.ts";
 import {
   answerTrust,
   escapeToTurnEnd,
@@ -125,7 +125,7 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
   {
     name: "rejected-turn",
     start: { model: bogusClaudeModel },
-    run: (c) => claudeTurn(c, paddedPrompt, 60_000),
+    run: (c) => claudeTurn(c, claudeRejectedPaste, 60_000),
   },
   {
     // A turn that ends while its background command still runs: whether Claude starts a turn

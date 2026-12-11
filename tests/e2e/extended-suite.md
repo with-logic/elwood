@@ -13,7 +13,7 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | `unrecognized-startup-claude`, `unrecognized-startup-codex` | Replay a fresh login/onboarding frame and the next paint, using the Claude 2.1.339 startup fixtures and a captured Codex sign-in frame. Assert the session stays held until the expected screen. |
 | `attention`, `attention-working`, `delivery-receipt`, `guidance-interrupt-claude`, `guidance-queued-turn-claude`, `guidance-send-id`, `guidance`, `send-during-stop-hooks-claude`, `stop-status-send-claude`, `stop-status-send-codex` | Capture hook, status, draft and delivery order for the affected send. Reproduce delayed hook completion with a controlled promise and assert which message gets the receipt. |
 | `codex-commentary`, `exec-command-codex`, `transcript-claude`, `transcript-drop-codex`, `transcript-not-created-claude`, `transcript-removed-codex`, `claude-task-origin` | Feed representative transcript/rollout records and hooks to the reader. For file races, append, truncate or remove a temporary file. Use synthetic text when exact content matters because the survey scrubs it. |
-| `osc-title`, `working-title-claude`, `read-screen` | Replay captured OSC title bytes, alternate-buffer entry and terminal text at the recorded pane size. Preserve the final live viewport when adding a missing capture. |
+| `working-title-claude`, `read-screen` | Replay captured OSC title bytes, alternate-buffer entry and terminal text at the recorded pane size. Preserve the final live viewport when adding a missing capture. |
 | `turn-failure-codex-provider`, `usage-limit-claude` | Capture the native failure hook, quota fields or failed rollout for each loopback response. Replay synthetic payloads through the parser and count warnings per turn. Retain the live provider test until every response category has a trace. |
 
 ## Redundant for daily verification
@@ -36,8 +36,8 @@ Captured Codex update offers run in the default suite (C-CODEX-12, C-E2E-26/27/3
 | --- | --- |
 | `agent-flows`, `simple-ergonomic`, `codex-native-response`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send and stream behavior, real hook delivery, recovery and persisted conversation continuation. |
 | `cli`, `cli-commands`, `cli-detect`, `cli-session-id`, `runtime-edge-flows`, `long-state` | Exercise compiled command output, paths, persisted state and PTY process behavior from outside the library. |
-| `claude-hook-bridge`, `codex-hook-bridge`, `fidelity`, `resume-posture`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
+| `claude-hook-bridge`, `codex-hook-bridge`, `resume-posture`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
 | `codex-login-shell-home`, `codex-login-shell-home-cwd`, `codex-login-shell-home-symlink` | Depend on real shell startup ordering or directory resolution. |
 | `codex-stop-commit` | Check config persistence and restoration, concurrent writers or committed data immediately after a stop. |
-| `composer-cleanup`, `images`, `long-persona`, `paste-recovery`, `pasted-content-claude` | Validate how a real composer consumes image, paste, draft and Enter writes. |
+| `composer-cleanup`, `images`, `long-persona`, `paste-recovery` | Validate how a real composer consumes image, paste, draft and Enter writes. |
 | `claude-fullscreen-canary`, `claude-home-guard`, `claude-home-isolation`, `codex-home-isolation`, `codex-snapshot-reap`, `scratch-marker-cleanup`, `scratch-processes`, `scratch-sweep`, `teardown-reap` | Check actual processes, writable homes, renderer selection, or cleanup after failure. A recording cannot establish that a process exited. |

@@ -24,6 +24,7 @@ import { verifyCodexModelAndCompaction } from "./codex-model.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withConfiguredStartup } from "./codex-startup.ts";
 import { withNativeUpdateOffer } from "./codex-update.ts";
+import { withClaudeFidelity, withCodexFidelity } from "./config-fidelity.ts";
 import { checkFolderBack } from "./folder-back.ts";
 import { checkIdleComposer } from "./idle-composer.ts";
 import { withLiveSmoke } from "./live-smoke.ts";
@@ -68,19 +69,20 @@ export async function runCanaryCase(
         case "claude": {
           const scenario = claudeScenarios.find(({ name }) => name === item.scenario);
           assert.ok(scenario, "unknown Claude survey scenario");
+          const setup = {
+            ...scenario,
+            run: withLiveSmoke(
+              item.agent,
+              scenario,
+              mark,
+              ({ project }) => claudeTrustState(project.cwd).trustAccepted,
+              ({ session }) => checkIdleComposer(item.agent, session, mark),
+              verifyClaudeModelAndCompaction,
+            ),
+          };
           return surveyClaude(
             version,
-            {
-              ...scenario,
-              run: withLiveSmoke(
-                item.agent,
-                scenario,
-                mark,
-                ({ project }) => claudeTrustState(project.cwd).trustAccepted,
-                ({ session }) => checkIdleComposer(item.agent, session, mark),
-                verifyClaudeModelAndCompaction,
-              ),
-            },
+            setup.name === "plain-turn" ? withClaudeFidelity(setup, mark) : setup,
             item.mode,
           );
         }
@@ -93,7 +95,6 @@ export async function runCanaryCase(
               version,
               {
                 ...setup,
-                ...(setup.name === "plain-turn" && { prepare: prepareUntrustedCodex }),
                 run: withLiveSmoke(
                   "codex",
                   setup,
@@ -111,7 +112,13 @@ export async function runCanaryCase(
             );
           };
           if (item.id === "codex/idle-escape") return withNativeUpdateOffer(scenario, mark, run);
-          return configuredStartup ? withConfiguredStartup(scenario, mark, run) : run(scenario);
+          return configuredStartup
+            ? withConfiguredStartup(
+                withCodexFidelity({ ...scenario, prepare: prepareUntrustedCodex }, mark),
+                mark,
+                run,
+              )
+            : run(scenario);
         }
         default:
           throw new Error(`Unsupported canary adapter: ${item satisfies never}`);

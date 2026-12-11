@@ -1,7 +1,7 @@
 /** Real adapter attachment ownership through awaited replay acceptance (C-API-44/56). */
-
 import { existsSync } from "node:fs";
 import { setTimeout as realDelay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
 import { QueuedImageBudget, shareImageBudget } from "../../src/core/images/queued-budget.ts";
 import { cancellableSubmission } from "../../src/core/input/submission-cancel.ts";
@@ -44,7 +44,8 @@ async function realDeadline<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-for (const agent of ["claude", "codex"] as const) {
+const agents = ["claude", "codex"] as const;
+for (const agent of agents) {
   test.each([
     "",
     "  \t ",
@@ -150,3 +151,50 @@ for (const agent of ["claude", "codex"] as const) {
     }
   });
 }
+
+test.each(
+  agents,
+)("C-API-44 C-API-56 %s clears a cancelled image and text draft before the first Enter", async (agent) => {
+  const { helper, cwd } = prepareAdapter(agent);
+  const session = await (agent === "claude" ? startClaude : startCodex)({ cwd });
+  const pty = helper.ptys[0]!;
+  const abort = new AbortController();
+  const marker = "cancelled image draft";
+  const bracketed = (text: string) => `\u001b[200~${text}\u001b[201~`;
+  const clear = "\u0015\u000b";
+  const chip = "[Image #1]";
+  const paint = (draft: string) =>
+    pty.emitData(imageComposer(agent, draft, true, "\u001b]0;Ready\u0007"));
+  const write = pty.write.bind(pty);
+  const path = fileURLToPath(new URL("../fixtures/sample.png", import.meta.url));
+  const attach = agent === "claude" ? bracketed(path) : "\u0016";
+  let beforeClear: string | undefined;
+  vi.spyOn(pty, "write").mockImplementation((value) => {
+    write(value);
+    if (value === attach) paint(chip);
+    else if (value === bracketed(marker)) {
+      paint(`${chip} ${marker}`);
+      abort.abort(new Error("cancel staged draft"));
+    } else if (value === clear) {
+      beforeClear = session.terminal.snapshot().text;
+      paint("");
+    }
+  });
+  try {
+    await nativeHooks(agent, session, cwd, pty).ready();
+    await session.waitForStatus((status) => status === "ready", 5_000);
+    vi.useFakeTimers();
+    const options = cancellableSubmission({ images: [{ path }] }, abort.signal);
+    const rejected = expect(session.sendMessage(marker, options)).rejects.toThrow(
+      "cancel staged draft",
+    );
+    await vi.waitFor(() => rejected, { timeout: 5_000 });
+    expect(pty.writes).toEqual([attach, bracketed(marker), clear]);
+    expect(beforeClear).toContain(`${chip} ${marker}`);
+    expect(session.terminal.snapshot().text).not.toMatch(/Image #1|cancelled image draft/);
+    if (agent === "codex") expect(clipboard.restored).toEqual(["previous clipboard"]);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
