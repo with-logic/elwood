@@ -10,10 +10,11 @@ vi.mock("node:fs", async (original) => {
   return { ...fs, readSync: vi.fn(fs.readSync) };
 });
 
+const item = { type: "event_msg", payload: { type: "task_started", turn_id: "new" } };
 test.each([
-  { code: "EIO", continues: true },
-  { code: "ESTALE", continues: false },
-])("C-CODEX-30 classifies a $code startup read failure", ({ code, continues }) => {
+  { code: "EIO", deliveries: [[expect.objectContaining({ item }), false, true]] },
+  { code: "ESTALE", deliveries: [] },
+])("C-CODEX-30 classifies a $code startup read failure", ({ code, deliveries }) => {
   const path = join(tempDirForUnit(), "rollout.jsonl");
   writeFileSync(path, '{"type":"session_meta","payload":{"id":"native"}}\n', { mode: 0o600 });
   const deliver = vi.fn();
@@ -26,7 +27,6 @@ test.each([
     throw Object.assign(new Error("private read error"), { code });
   });
   expect(watcher.observe(path, "native", true, split)).toEqual({ state: "hold" });
-  const item = { type: "event_msg", payload: { type: "task_started", turn_id: "new" } };
   appendFileSync(path, `${JSON.stringify(item)}\n`);
   watcher.scan();
 
@@ -34,7 +34,5 @@ test.each([
     [{ elwoodSessionId: "local", path, lastErrorCode: code }],
   ]);
   expect(split).not.toHaveBeenCalled();
-  if (continues)
-    expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ item }), false, true);
-  else expect(deliver).not.toHaveBeenCalled();
+  expect(deliver.mock.calls).toEqual(deliveries);
 });

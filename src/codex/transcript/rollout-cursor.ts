@@ -52,24 +52,24 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.resumed = resumed;
   }
 
-  initializeStartup(fd: number, size: number, id: string): CodexStartupPrefix {
-    this.startupPrefix = readCodexStartupPrefix(fd, size, id);
-    this.startupTail = this.startupPrefix.tail;
+  initializeStartup(fd: number, size: number, nativeSessionId: string): CodexStartupPrefix {
+    this.startupPrefix = readCodexStartupPrefix(fd, size, nativeSessionId);
+    this.startupTail = this.startupPrefix.kind === "pending" ? this.startupPrefix.tail : undefined;
     return this.startupPrefix;
   }
 
   /** Preserve the provisional public cursor while checking its pinned file for a fresh root hook. */
-  promotedStartup(id: string): CodexStartupPrefix | undefined {
+  promotedStartup(nativeSessionId: string): CodexStartupPrefix | undefined {
     if (this.resumed) return undefined;
-    if (this.retired || this.rewound || this.nativeSessionId !== id)
-      return { turn: { state: "hold" } };
+    if (this.retired || this.rewound || this.nativeSessionId !== nativeSessionId)
+      return { kind: "settled", turn: { state: "hold" } };
     try {
       return this.readOrRetire(() =>
         withOwnedTranscript(this.path, (fd, stat) => {
           this.checkFile(stat);
-          if (this.rewound) return { turn: { state: "hold" } };
+          if (this.rewound) return { kind: "settled", turn: { state: "hold" } };
           this.verifiedFrom = this.sawSize(Number(stat.size));
-          return this.initializeStartup(fd, this.verifiedFrom, id);
+          return this.initializeStartup(fd, this.verifiedFrom, nativeSessionId);
         }),
       );
     } catch (error) {
@@ -183,7 +183,8 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   }
 
   private checkFile(stat: BigIntStats): void {
-    if (this.startupTail && stat.size < this.startupTail.eof) this.startupTail = undefined;
+    if (this.startupTail && stat.size < this.startupTail.attachmentEofOffsetBytes)
+      this.startupTail = undefined;
     this.identity ??= stat;
     requireTranscriptIdentity(stat, this.identity);
     // A saved locator authorizes only appends beyond the pre-launch EOF. Rewinding would replay history.

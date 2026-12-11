@@ -8,24 +8,14 @@ import { isRecord } from "../../core/predicates.ts";
 import { payloadOf } from "./payload.ts";
 import { rootTurnId } from "./root-turn-start.ts";
 
-const turnEndPayloadTypes: ReadonlySet<string> = new Set([
-  "task_complete",
-  "turn_complete",
-  "turn_aborted",
-  "turn_failed",
-]);
-
-/** Whether a rollout item's `payload` records that a turn ended. */
-export function isTurnEndPayload(payload: Readonly<Record<string, unknown>>): boolean {
-  const type = payload["type"];
-  return typeof type === "string" && turnEndPayloadTypes.has(type);
-}
-
-/** Each accepted boundary must explicitly start or end a native turn. */
+// Codex 0.175 records task_complete and turn_aborted. The question and shutdown readers
+// also recognize turn_complete and turn_failed as compatibility spellings.
 const rolloutBoundaryPhase = {
   task_started: "start",
   task_complete: "end",
+  turn_complete: "end",
   turn_aborted: "end",
+  turn_failed: "end",
 } as const satisfies Record<string, "start" | "end">;
 
 type BoundaryType = keyof typeof rolloutBoundaryPhase;
@@ -34,9 +24,16 @@ function isBoundaryType(type: unknown): type is BoundaryType {
   return typeof type === "string" && Object.hasOwn(rolloutBoundaryPhase, type);
 }
 
-/** A native turn boundary detached from the mutable public transcript event (§7A.3). */
+/** Whether a rollout item's payload records that a turn ended. */
+export function isTurnEndPayload(payload: Readonly<Record<string, unknown>>): boolean {
+  const type = payload["type"];
+  return isBoundaryType(type) && rolloutBoundaryPhase[type] === "end";
+}
+
+/** A native turn boundary detached from the mutable public transcript event (§7A.4). */
 export type CodexRolloutBoundary = {
   readonly type: BoundaryType;
+  readonly phase: (typeof rolloutBoundaryPhase)[BoundaryType];
   readonly turnId: string;
 };
 
@@ -47,5 +44,5 @@ export function codexRolloutBoundary(item: unknown): CodexRolloutBoundary | unde
   const type = payload["type"];
   if (!isBoundaryType(type)) return undefined;
   const turnId = rootTurnId(payload);
-  return turnId === undefined ? undefined : { type, turnId };
+  return turnId === undefined ? undefined : { type, phase: rolloutBoundaryPhase[type], turnId };
 }

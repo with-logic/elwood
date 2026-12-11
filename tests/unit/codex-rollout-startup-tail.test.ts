@@ -1,4 +1,4 @@
-/** A split startup row supplies only status, once committed to the same verified file (§7A.3). */
+/** A split startup row supplies only status, once committed to the same verified file (§7A.4). */
 import { appendFileSync, closeSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -57,5 +57,10 @@ test("C-CODEX-30 provisional startup on a newly shortened descriptor cannot auth
   writeFileSync(path, header + start);
   expect(watcher.observe(path, "root", true)).toEqual({ state: "hold" });
   watcher.scan();
-  expect(deliver.mock.calls.every(([, replay, verified]) => replay && !verified)).toBe(true);
+  expect(
+    deliver.mock.calls.map(([event, replay, verified]) => [event.item, replay, verified]),
+  ).toEqual([
+    [JSON.parse(header), true, false],
+    [JSON.parse(start), true, false],
+  ]);
 });
