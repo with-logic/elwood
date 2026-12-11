@@ -1,12 +1,13 @@
 /** Recognize the footer of a cursor-proven native input surface (C-API-37, C-API-76). */
-import { classifyCodexFooter, codexFooterText, codexInputFooterHint } from "./footer.ts";
-import { codexWorkingTitle } from "./working.ts";
+import { classifyCodexFooter, codexFooterText, codexInputFooterHint } from "../footer.ts";
+import { codexWorkingTitle } from "../working.ts";
 
 const titleItem = /^ {2}· (\S.*)$/;
 const directory = /^(?:[~/]|[A-Z]:[\\/])/;
 const informationalRow = /^ {2}\p{L}.*[^?]$/u;
 const keyPrompt = /^ {2}(?:press|enter|return|select|choose|confirm|cancel|tab|esc)\b/i;
 
+/** `core` supplies the composer geometry. `extended` asks the session to report unfamiliar rows. */
 export function liveInputFooter(
   rows: readonly string[],
   cols: number,

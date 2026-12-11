@@ -3,7 +3,12 @@ import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
 import type { RecoveryComposer } from "../../core/input/paste-guard.ts";
 import type { ScreenFactReading } from "../../core/screen-facts.ts";
-import { settledLiveSnapshot, settledPtySnapshot, subscribeRender } from "../../terminal/cursor.ts";
+import {
+  captureNativePaintGeneration,
+  settledLiveSnapshot,
+  settledPtySnapshot,
+  subscribeRender,
+} from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 
@@ -62,26 +67,32 @@ export function bindLiveInputTarget({
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
   let classified: TerminalSnapshot | undefined;
-  let recognized = false;
-  const isInputTargetRecognized = (frame: TerminalSnapshot | undefined) => {
-    if (!frame) return false;
+  let empty = false;
+  let staged = false;
+  let paintAfterWorkingEnter: (() => number | undefined) | undefined;
+  const classifyTarget = (frame: TerminalSnapshot | undefined) => {
     if (classified !== frame) {
       classified = frame;
       const native = composer();
-      recognized = Boolean(
-        native.emptyFrame() ?? native.workingEmptyFrame?.() ?? native.stagedFrame(),
-      );
+      empty = frame !== undefined && Boolean(native.emptyFrame() ?? native.workingEmptyFrame?.());
+      staged = frame !== undefined && !empty && native.stagedFrame();
     }
-    return recognized;
   };
-  const update = () => {
+  const update = (beforePaste = false) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
-    const recognized = isInputTargetRecognized(frame);
+    classifyTarget(frame);
+    if (!held && empty && paintAfterWorkingEnter?.() !== undefined)
+      paintAfterWorkingEnter = undefined;
+    const recognized = empty || staged;
+    const precedingDraft = paintAfterWorkingEnter !== undefined;
     const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
-    timeout.observe(hasReachedReadiness() && !recognized && !knownDialog && !hasOwnedHold());
-    return held || !recognized;
+    timeout.observe(
+      hasReachedReadiness() && (!recognized || precedingDraft) && !knownDialog && !hasOwnedHold(),
+    );
+    return held || !recognized || (beforePaste && precedingDraft);
   };
+  const blockedForPaste = () => update(true);
   // Frame observers run after render listeners. Check after they publish modal ownership.
   const off = subscribeRender(terminal, () => {
     if (timeout.hasPendingInput())
@@ -97,11 +108,18 @@ export function bindLiveInputTarget({
   return {
     // Recheck the current target and update the timeout at the physical key boundary.
     blocked: update,
+    blockedForPaste,
+    // Preserve the predecessor's draft until a native paint verifies fresh empty input.
+    async forwardWorkingEnter(write: () => void | Promise<void>): Promise<void> {
+      const nativePaint = captureNativePaintGeneration(terminal);
+      await write();
+      paintAfterWorkingEnter = nativePaint;
+    },
     watch,
     wait: (signal: AbortSignal) => {
       throwIfInputAborted(signal);
-      return update()
-        ? writeWhenSafe(terminal, { blocked: update }, signal, () => undefined)
+      return blockedForPaste()
+        ? writeWhenSafe(terminal, { blocked: blockedForPaste }, signal, () => undefined)
         : undefined;
     },
   };

@@ -15,8 +15,8 @@ import {
   hasNativeDialogEvidence,
 } from "./clearance.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
-import { liveInputFooter } from "./live-input-footer.ts";
-import { withoutLiveInputHistory } from "./live-input-history.ts";
+import { liveInputFooter } from "./live-input/footer.ts";
+import { withoutLiveInputHistory } from "./live-input/history.ts";
 
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
   return prepareCodexStaged(terminal, payload)();

@@ -1,11 +1,18 @@
 /** Live target proof treats a width-wrapped prompt before native work as history (C-API-76). */
 import { expect, test } from "vitest";
-import { withoutLiveInputHistory } from "../../../src/codex/screen/live-input-history.ts";
+import { withoutLiveInputHistory } from "../../../src/codex/screen/live-input/history.ts";
 
 const prompt = "› Use the shell to run the probe";
 const continuation = "  before replying";
 const working = "◦ Working (2s • esc to interrupt)";
 const width = prompt.length + 1;
+
+test("the next word must exceed the native width", () => {
+  const rows = [prompt, continuation, working];
+  const exactWidth = prompt.length + 1 + "before".length;
+  expect(withoutLiveInputHistory(rows, exactWidth)).toBe(rows);
+  expect(withoutLiveInputHistory(rows, exactWidth - 1)).toEqual(["", "", working]);
+});
 
 test.each([
   working,

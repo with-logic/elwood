@@ -66,6 +66,8 @@ export type PasteGuard = {
     prepared?: PreparedPaste,
   ) => PasteDispatch | undefined;
   readonly beforeCommand?: () => void;
+  /** A successor paste may need stronger proof than Enter or recovery. */
+  readonly blockedForPaste?: () => boolean;
   /**
    * True when the current input target is unsafe, including a blocking dialog
    * or an unrecognized composer. Recheck at the paste and Enter boundaries.

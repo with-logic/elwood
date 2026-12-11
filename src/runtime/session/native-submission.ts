@@ -121,10 +121,11 @@ export function bindSessionControl(
     {
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure,
-      forwardFirstEnter: (forward, guidance) =>
-        guidance && startedDuringTurn && session.status === "running"
-          ? forward()
-          : session.submissionLedger.forwardEnter(forward),
+      forwardFirstEnter: (forward, guidance) => {
+        if (!(guidance && startedDuringTurn && session.status === "running"))
+          return session.submissionLedger.forwardEnter(forward);
+        return options.agent === "codex" ? target.forwardWorkingEnter(forward) : forward();
+      },
     },
     () => session.inputConfirmation,
   );
@@ -141,7 +142,11 @@ export function bindSessionControl(
         screenUnrecognizedWarning(session.elwoodSessionId, options.agent, "input_target"),
       ]),
   });
-  const guarded = { ...pasteGuard, blocked: target.blocked };
+  const guarded = {
+    ...pasteGuard,
+    blocked: target.blocked,
+    blockedForPaste: target.blockedForPaste,
+  };
   const write = queuedInputSubmitter(input.automated, guarded);
   const command = queuedInputSubmitter(input.automated, pasteGuard);
   const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);

@@ -28,20 +28,35 @@ const diagnostics = {
   },
 } as const satisfies { [Check in ScreenCheck]: { check: Check; message: string } };
 
+type SharedCheck = Exclude<ScreenCheck, "composer_footer">;
+type ScreenWarningTarget =
+  | [agent: ElwoodAgentKind, check: SharedCheck]
+  | [agent: "codex", check: "composer_footer"];
+
+export type ScreenUnrecognizedWarning = Readonly<{
+  elwoodSessionId: string;
+  source: "terminal";
+  severity: "warning";
+  code: "screen_unrecognized";
+  raw: "screen_unrecognized";
+}> &
+  (
+    | ({ readonly agent: ElwoodAgentKind } & (typeof diagnostics)[SharedCheck])
+    | ({ readonly agent: "codex" } & (typeof diagnostics)["composer_footer"])
+  );
+
 export function screenUnrecognizedWarning(
   elwoodSessionId: string,
-  agent: ElwoodAgentKind,
-  check: ScreenCheck,
-) {
-  return Object.freeze({
+  ...[agent, check]: ScreenWarningTarget
+): ScreenUnrecognizedWarning {
+  const fields = {
     elwoodSessionId,
-    agent,
     source: "terminal",
     severity: "warning",
     code: "screen_unrecognized",
     raw: "screen_unrecognized",
-    ...diagnostics[check],
-  } as const);
+  } as const;
+  return check === "composer_footer"
+    ? Object.freeze({ ...fields, agent, ...diagnostics.composer_footer })
+    : Object.freeze({ ...fields, agent, ...diagnostics[check] });
 }
-
-export type ScreenUnrecognizedWarning = ReturnType<typeof screenUnrecognizedWarning>;

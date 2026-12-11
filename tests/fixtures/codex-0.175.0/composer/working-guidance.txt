@@ -1,0 +1,10 @@
+› Use the shell tool right now to run exactly sleep 18; printf "PROBE_SHELL_DONE\n". Wait for it to
+  finish, then reply exactly ANCHOR_DONE. Do not use any other tool.
+
+◦ Working (2s • esc to interrupt)
+
+› Ask Codex to do anything
+
+  GPT-6-Luna low · /project
+  · Run shell probe
+  ← for agents · ? for shortcuts

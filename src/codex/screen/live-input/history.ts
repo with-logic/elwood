@@ -1,7 +1,7 @@
 /** Disambiguate width-wrapped prompt history on Codex's live input surface (C-API-76). */
-import { hasNativeDialogEvidence } from "./clearance.ts";
-import { displayColumns } from "./display-columns.ts";
-import { codexWorkingScreen } from "./working.ts";
+import { hasNativeDialogEvidence } from "../clearance.ts";
+import { displayColumns } from "../display-columns.ts";
+import { codexWorkingScreen } from "../working.ts";
 
 const wrappedText = /^ {2}\S/;
 const toolRow = /^ {4}▸ (?:Running|Ran) \S/;

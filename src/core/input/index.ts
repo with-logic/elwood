@@ -72,7 +72,7 @@ async function writePastedPrompt(
   const trackRawInput = awaitInputConsumption || messageWriteGuard !== undefined;
   const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
-    guard,
+    guard?.blockedForPaste ? { blocked: guard.blockedForPaste } : guard,
     signal,
     async () => {
       // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
