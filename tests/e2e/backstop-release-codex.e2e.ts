@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
+import { setInputLoopSignalsEnabledForTests } from "../../src/runtime/readiness/input-loop-seam.ts";
 import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { setBackstopInputDroppedForTests } from "../../src/runtime/session/backstop-input-seam.ts";
 import { proveEchoConfirms, proveLostBackstopInput } from "./backstop-input.ts";
@@ -47,6 +48,7 @@ async function withUnrecognizedComposer(t: TestContext, prove: Proof, variation:
   if (binary === undefined) throw new Error(`Codex ${version} is not installed.`);
   t.after(pinCodexBinary(binary));
   // Codex fires SessionStart lazily, on the first turn, so only the backstop can mark readiness.
+  setInputLoopSignalsEnabledForTests(false);
   setConfiguredComposerHiddenForTests(true);
   setBackstopInputDroppedForTests(variation.dropReleasedInput === true);
   const project = makeProject("codex");

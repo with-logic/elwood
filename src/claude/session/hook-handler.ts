@@ -3,7 +3,7 @@
  * to the bridge factory. Implements PRD §5.2, §5.3, §5.4, §6, and §8:
  * normalize each hook, emit its `hook`/`activity` events, run the caller's hook
  * with a bounded timeout, and drive readiness/turn state — initial readiness on
- * `InstructionsLoaded` (C-API-28), turn-end on an unblocked `Stop` (C-CLAUDE-15).
+ * `InstructionsLoaded` or a launch/resume `SessionStart` (C-API-28), turn-end on an unblocked `Stop` (C-CLAUDE-15).
  */
 
 import type { BridgeProcessResult } from "../../bridge/types.ts";
@@ -42,6 +42,7 @@ export type ClaudeHookHandlerDeps = {
     "scan" | "observeUserPromptHook" | "deferTaskPrompt"
   >;
   readonly ready: InitialReady;
+  readonly sessionStarted: () => void;
   readonly getSession: () => ClaudeSessionImpl | undefined;
   readonly getTurnWatcher: () => TurnStateWatcher;
   readonly observeHookTranscript: (event: ClaudeHookEvent) => void;
@@ -171,6 +172,11 @@ export function buildClaudeHookHandler(
     observation.run("activity", () => deps.onHookOutcome?.(event, outcome.result));
     if (event.hook_event_name === "InstructionsLoaded")
       observation.run("lifecycle", () => ready.mark());
+    if (
+      event.hook_event_name === "SessionStart" &&
+      (event.source === "startup" || event.source === "resume")
+    )
+      observation.run("lifecycle", deps.sessionStarted);
     if (event.hook_event_name === "Stop" && !blocked) {
       observation.run("transcript", () => transcriptWatcher.scan());
       // Diagnostic callbacks may submit input; report before comparing physical generations.

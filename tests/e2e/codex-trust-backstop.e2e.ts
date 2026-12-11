@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTrustClearanceHiddenForTests } from "../../src/core/trust/clearance-seam.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
+import { setInputLoopSignalsEnabledForTests } from "../../src/runtime/readiness/input-loop-seam.ts";
 import {
   lateSubmitSlackMs,
   noWarningAfterHookMs,
@@ -38,7 +39,8 @@ test("C-E2E-50 real Codex under autotrust gets held input at the backstop after 
     2 * turnMs +
     noWarningAfterHookMs,
 }, async (t) => {
-  // Both seams are reset by the launch's teardown.
+  // The launch resets the seams at teardown.
+  setInputLoopSignalsEnabledForTests(false);
   setConfiguredComposerHiddenForTests(true);
   setTrustClearanceHiddenForTests(true);
   const { turns, hooks } = recordTurns();
