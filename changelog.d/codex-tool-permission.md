@@ -1,0 +1,1 @@
+- Codex now reports tool approvals from its permission hook before the menu paints and resumes on the matching native completion.

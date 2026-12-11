@@ -24,6 +24,7 @@ import {
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { rootTurnStartId } from "../transcript/root-turn-start.ts";
+import type { CodexTranscriptEvent } from "../transcript/types.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 import type { CodexEventMap } from "./types.ts";
@@ -34,7 +35,6 @@ import {
   imageCopyRemovalFailedWarning,
 } from "./warnings.ts";
 
-/** A watcher plus the hook to flush any diagnostics buffered before the sink existed. */
 type WiredCodexTranscriptWatcher = {
   readonly watcher: CodexTranscriptWatcher;
   readonly seedResume: (
@@ -42,11 +42,8 @@ type WiredCodexTranscriptWatcher = {
     nativeSessionId: string | undefined,
     includeModel: boolean,
   ) => string | undefined;
-  /** Include deferred startup-warning fan-out in the exit-order barrier. */
   readonly duringDelivery: (work: () => void) => void;
   readonly flushPendingWarnings: () => void;
-  /** Drive `watcher.finish()` behind an error boundary, then run `afterFlush` in a
-   * `finally` so an internal final-flush error never skips terminal:exit (C-LIFE-10). */
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
 
@@ -55,7 +52,9 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () => Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> | undefined,
+  getSession?: () =>
+    | Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation" | "approvals">
+    | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -74,8 +73,7 @@ export function createCodexTranscriptWatcher(
   const reportListenerError = (channel: "codex:transcript" | "activity") => {
     if (reported.has(channel)) return;
     reported.add(channel);
-    // Run warning callbacks after the current scan/flush. A callback may stop
-    // the session synchronously, so it must not interrupt paired record delivery.
+    // Defer warning callbacks so reentrant shutdown cannot interrupt paired delivery.
     queueMicrotask(() =>
       route({
         elwoodSessionId,
@@ -90,8 +88,7 @@ export function createCodexTranscriptWatcher(
     );
   };
   const reportFailureRejection = () => reportListenerError("activity");
-  // TypedEmitter fans out to all listeners before rethrowing. Contain each channel
-  // separately so one consumer cannot suppress the projection or stop later polls.
+  // Separate failure boundaries preserve paired delivery and later polls.
   function deliver<K extends "codex:transcript" | "activity">(channel: K, event: CodexEventMap[K]) {
     try {
       emitter.emit(channel, event);
@@ -109,7 +106,7 @@ export function createCodexTranscriptWatcher(
     () => finished,
     () => route(codexTranscriptTurnObserverWarning(elwoodSessionId)),
   );
-  function observeLive(item: unknown): void {
+  function observeLive({ path, item }: CodexTranscriptEvent) {
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
@@ -118,6 +115,13 @@ export function createCodexTranscriptWatcher(
       turnObservation.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
+    let ending: (() => void) | undefined;
+    turnObservation.deliver(() =>
+      session.approvals?.record(path, item, (finish) => {
+        ending = finish;
+      }),
+    );
+    return ending;
   }
   const usageLimits = new CodexUsageLimitObserver();
   const watcher = new CodexTranscriptWatcher(
@@ -125,7 +129,7 @@ export function createCodexTranscriptWatcher(
     (event, isReplay, matchesNativeSession) =>
       duringDelivery(() => {
         const authorizesSessionActions = matchesNativeSession && !isReplay;
-        if (authorizesSessionActions) observeLive(event.item);
+        const ending = authorizesSessionActions ? observeLive(event) : undefined;
         const projected = activity.activityFromCodexTranscript(event);
         const failure = codexTurnFailureActivity(event);
         observation.setSessionActivityInput(projected, authorizesSessionActions);
@@ -137,9 +141,9 @@ export function createCodexTranscriptWatcher(
         deliver("codex:transcript", event);
         deliver("activity", projected);
         if (quotaWarning) route(quotaWarning);
-        if (failure) {
+        if (failure)
           emitter.observeRejections(reportFailureRejection, () => deliver("activity", failure));
-        }
+        if (ending) turnObservation.deliver(ending);
       }),
     {
       onDrop: (notice) => route(codexDropWarning(notice)),
@@ -150,8 +154,7 @@ export function createCodexTranscriptWatcher(
   // C-LIFE-10: drain final records and report pending lifecycle warnings before terminal:exit.
   const finishSafely = (afterFlush: () => void = () => undefined) => {
     if (deliveryDepth > 0) {
-      // A listener can synchronously stop the PTY. Let the bounded scan deliver
-      // every record it already read before finalizing the watcher and session.
+      // Defer reentrant shutdown until the current scan has delivered its records.
       queueMicrotask(() => finishSafely(afterFlush));
       return;
     }
@@ -166,7 +169,6 @@ export function createCodexTranscriptWatcher(
       finished = true;
       // Remove the image copies named by the last records before finishing the exit (C-API-46).
       clipboardCopies.removeAll((failure) => {
-        // `route` contains a throwing listener, so the exit always finishes.
         if (failure !== undefined) route(imageCopyRemovalFailedWarning(elwoodSessionId, failure));
         afterFlush();
       });

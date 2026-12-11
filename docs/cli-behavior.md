@@ -5002,7 +5002,11 @@ times no `task_started` or hook followed, and Elwood stayed `running` for the 90
 survey waited. An Escape on an idle composer by itself is harmless: the next prompt ran normally.
 
 **Blocked.** An approval prompt fires `PreToolUse` then `PermissionRequest`, 20 ms before
-Elwood's screen rule. A blocking question fires `PreToolUse` for `request_user_input` and the
+Elwood's screen rule. When the operator pressed Escape, the verified rollout
+appended an `item_completed` record with a `CommandExecution` item. Its ID matched
+the Bash invocation, its status was `declined`, and `turn_aborted` followed it.
+See [the recorded approval](../tests/fixtures/codex-0.175.0/signals/approval.jsonl).
+A blocking question fires `PreToolUse` for `request_user_input` and the
 rollout's `function_call`. While either waits, the title reads `[ ! ] Action Required | …`,
 alternating with `[ . ]` each second, and returns to the spinner once answered or cancelled.
 
