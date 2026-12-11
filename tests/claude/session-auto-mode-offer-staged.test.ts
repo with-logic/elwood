@@ -7,7 +7,7 @@
  */
 import { afterEach, expect, test } from "vitest";
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
-import { offerOnScreen, permissionScreen } from "../fixtures/offer-frames.ts";
+import { idleScreen, offerOnScreen, permissionScreen } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
 
@@ -36,6 +36,8 @@ async function withOfferOn(trigger: string, dialog = offerOnScreen) {
   });
   const live = await facade.start();
   const pty: FakePty = helper.ptys[0]!;
+  pty.emitData(idleScreen);
+  await live.terminal.settled();
   await nativeHooks("claude", live, cwd, pty).ready();
   const write = pty.write.bind(pty);
   const firstWriteAtMs = new Map<string, number>();

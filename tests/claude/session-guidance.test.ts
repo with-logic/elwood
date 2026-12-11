@@ -36,6 +36,8 @@ describe("ClaudeSessionApi guidance", () => {
     const session = await startClaude({ cwd });
     const startup = session.sendGuidance("startup-safe");
     expect(ptys[0]!.writes).toEqual([]);
+    ptys[0]!.emitData(claudeTty(claudeComposer));
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     await startup;
     expect(ptys[0]!.writes).toEqual(["\u001b[200~startup-safe\u001b[201~", "\r"]);
@@ -124,6 +126,8 @@ describe("ClaudeSessionApi guidance", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd });
+    ptys[0]!.emitData(claudeTty(claudeComposer));
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     ptys[0]!.failOnWrite = "\r";
     await expect(session[method]("submission-fails")).rejects.toThrow("terminal disposed");

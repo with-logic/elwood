@@ -1,8 +1,4 @@
-/**
- * Session-owned frame and trust-deadline observation, an unrecognized startup screen's block
- * and its backstop release, from which an answered trust prompt no frame has drawn since holds
- * nothing (PRD §5.3/§5.4, C-TRUST-01, C-API-72, C-ATTN-11, C-PTY-09, C-API-76).
- */
+/** Session-owned frame and startup hold observation (PRD §5.3/§5.4). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { activityFromAttention, blockingRuleIds } from "../../core/attention.ts";
 import { runEach } from "../../core/contained.ts";
@@ -20,6 +16,7 @@ import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import { repaintGeneration, repaintPending, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ReadinessGate } from "../readiness/gate.ts";
 import { createAttentionClearance } from "./attention-clearance.ts";
+import { observeInputTarget } from "./input-target-hold.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import type { StartupAutomationState } from "./startup-lifetime.ts";
 import { observeStartupScreen } from "./startup-screen.ts";
@@ -93,7 +90,6 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     observeResize(active.terminal);
     if (repaintPending(active.terminal)) return;
     const live = trust();
-    // From the backstop, an answered trust prompt no frame has drawn since holds nothing.
     const state = readiness.releaseArmed() ? live.fromBackstop : live;
     const rendered = readRenderedFrame(
       observers,
@@ -121,15 +117,19 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     active.inputBlocking =
       reading.facts.blocking_prompt_visible ||
       (active.inputBlocking && !reading.facts.working_visible && !reading.facts.composer_visible);
+    observeInputTarget(
+      active.terminal,
+      isIdleComposer(current.text),
+      rendered.facts.blocking_prompt_visible,
+      rendered.facts.working_visible,
+      state.inputBlocking,
+    );
     const currentRuleIds = blockingRuleIds(reading);
     if (currentRuleIds.length > 0 || !active.inputBlocking) ruleIds = currentRuleIds;
     const warnUnknownDialog = enteredUnknownDialog(active, current, rendered);
     if (automationReleased && active.status === "blocked") pendingAutomationClearance = true;
     // Settle automation against this frame before evidence/readiness releases input.
     live.observeClearance?.(current.text);
-    // Publish this frame's hold before evidence listeners can submit readiness.
-    // From the backstop, an answered trust hold gone with a recognized dialog left in its
-    // place still holds as that dialog. Only the backstop's fall reads it.
     readiness.observeAnsweredTrustHoldGone(
       live.inputBlocking && !live.fromBackstop.inputBlocking
         ? () => !readRenderedFrame(observers, current).facts.blocking_prompt_visible
@@ -144,8 +144,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     readiness.ready.armDeadline();
     runEach(
       () => observeRenderedReading(observers, reading, active),
-      // Automation can consume the human clear edge. Retain its replay until a
-      // positive frame shows either resumed work or an idle composer.
+      // Replay a clearance edge consumed by automation.
       () => replayAutomationClearance(active, reading.facts),
       () => {
         if (warnUnknownDialog)

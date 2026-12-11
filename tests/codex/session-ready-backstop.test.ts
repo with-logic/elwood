@@ -23,7 +23,7 @@ async function settleFrame(session: CodexSessionApi): Promise<void> {
 test.each([
   "sendMessage",
   "sendPrompt",
-] as const)("C-API-28 C-API-76 C-API-77 Codex backstop warns once and sends %s held on its boot composer", async (method) => {
+] as const)("C-API-28 C-API-76 Codex backstop warns and holds %s until the configured composer", async (method) => {
   const { session, warnings, statuses, activities } = await start();
   ptys[0]!.emitData(codexTty(boot.replace("loading", `loading ${sentinel}`)));
   await settleFrame(session);
@@ -35,10 +35,9 @@ test.each([
   expect(ptys[0]!.writes).toEqual([]);
   expect(activities.some((event) => event.kind === "unrecognized_startup")).toBe(false);
   await vi.advanceTimersByTimeAsync(200); // the backstop runs from the first rendered frame
-  await vi.advanceTimersByTimeAsync(1_000); // the Enter follows the paste on a timer
-  await sent;
-  expect(statuses).toEqual(["ready", "running"]);
-  expect(ptys[0]!.writes).toEqual(["\u001b[200~message behind unknown startup\u001b[201~", "\r"]);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(statuses).toEqual([]);
+  expect(ptys[0]!.writes).toEqual([]);
   expect(warnings).toEqual([
     {
       elwoodSessionId: session.elwoodSessionId,
@@ -47,7 +46,7 @@ test.each([
       code: "initial_ready_backstop",
       severity: "warning",
       message:
-        "No configured Codex composer was recognized within 60 seconds of the first frame. From now on, held input goes to the first screen without a hold once visible text has followed the launch's handoff marker; a launch without the marker keeps this release off, though a configured composer or readiness hook still makes the session ready. It never goes to a startup-denylist screen. Raw input (sendKeys, terminal.sendInput or xterm.input) or an answerDialog call before the release moves it to one full backstop after the last of them.",
+        "No configured Codex composer was recognized within 60 seconds of the first frame. Held input waits for a recognized composer. Raw keys remain available.",
       raw: "initial_ready_backstop",
     },
   ]);
@@ -64,12 +63,12 @@ test.each([
       text: expect.stringContaining(sentinel),
     },
   ]);
-  await vi.advanceTimersByTimeAsync(60_000);
-  // The backstop warned once. No hook confirmed the message it sent, which warns too (C-API-77).
-  expect(warnings.map(({ code }) => code)).toEqual([
-    "initial_ready_backstop",
-    "backstop_input_unconfirmed",
-  ]);
+  ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
+  await settleFrame(session);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(statuses).toEqual(["ready", "running"]);
+  expect(warnings.map(({ code }) => code)).toEqual(["initial_ready_backstop"]);
   expect(unrecognized()).toHaveLength(1);
   expect(ptys[0]!.writes).toEqual(["\u001b[200~message behind unknown startup\u001b[201~", "\r"]);
 });

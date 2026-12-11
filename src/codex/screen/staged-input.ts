@@ -47,5 +47,20 @@ export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
+    stagedFrame: () => {
+      const current = readCandidateComposerFrame(terminal, codexScreenFactTable);
+      const caret = current?.frame.lines
+        .slice(0, current.cursorRow + 1)
+        .findLast((row) => /^[›»] /.test(row))
+        ?.charAt(0);
+      return (
+        caret !== undefined &&
+        readStagedComposerFrame(
+          current,
+          codexEmptyInputMatcherFor(terminal),
+          `${caret} Ask Codex to do anything`,
+        ) !== undefined
+      );
+    },
   };
 }

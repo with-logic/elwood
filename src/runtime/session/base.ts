@@ -27,6 +27,7 @@ import { readTerminalScreen } from "../../terminal/screen.ts";
 import { CommandSurface } from "./commands.ts";
 import { DeliverySessionBase } from "./delivery.ts";
 import { type AttachTask, enqueueSubmission, type SubmitKind } from "./image-attach.ts";
+import { nativeInputTargetShown } from "./input-target-hold.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -62,7 +63,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       terminalReplay,
       loopDefinitions,
     );
-    // Resolve the picker lazily because subclass fields initialize after super().
     this.commands = new CommandSurface({
       terminal: ownership.automated,
       warnUnrecognizedPicker: () =>
@@ -88,7 +88,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
           "command",
           {
             ...this.pasteGuard,
-            blocked: () => isCallerInputIntervention(signal.reason) || this.queuedInputBlocked(),
+            blocked: () => isCallerInputIntervention(signal.reason) || this.composerWriteBlocked(),
           },
           signal,
         ),
@@ -100,9 +100,12 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return super.isInputBlocked() || this.commands.blocksInput();
   }
 
-  /** Ordinary queued text and attachments cannot drive a model dialog that they did not open. */
   protected queuedInputBlocked(): boolean {
     return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
+  }
+
+  protected composerWriteBlocked(): boolean {
+    return !nativeInputTargetShown(this.terminal) || this.queuedInputBlocked();
   }
 
   sendPrompt(prompt: string, options?: SendOptions): Promise<void> {
@@ -140,7 +143,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   ): Promise<void> {
     return this.inSession(() => this.commands.setModel(id, options, around));
   }
-  /** No status guard: after exit it reads the emulator, then the final screen (C-SCREEN-03). */
   readScreen(options?: ReadScreenOptions): Promise<ElwoodScreen> {
     return readTerminalScreen(this.terminal, options);
   }
@@ -162,7 +164,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return this.picker.isClear(text);
   }
   protected abstract attachImages(paths: readonly string[], signal: AbortSignal): Promise<void>;
-  /** Re-apply a resize that was held during startup (a best-effort restore). */
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
@@ -190,9 +191,8 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     };
     const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
     const budget = sessionImageBudget(this);
-    // Byte images reach the disk only once the attach could write (C-API-28/44).
     const writable = (signal: AbortSignal) =>
-      waitUntilAttachSafe(this.automatedTerminal, () => this.queuedInputBlocked(), signal);
+      waitUntilAttachSafe(this.automatedTerminal, () => this.composerWriteBlocked(), signal);
     return follow(
       this.inSession(() => enqueueSubmission(options?.images, driver, send, budget, writable)),
     );

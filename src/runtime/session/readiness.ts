@@ -75,6 +75,7 @@ export function createReadinessGate(
     hold.observe(facts, automation, frame, cols, watch?.blocking() === true);
   // Claude verifies an idle composer. Codex can verify its configured composer
   // during background work such as an MCP server retry.
+  let inputTargetSeen = false;
   let evidence: InputTargetEvidence | undefined;
   let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
   let release: BackstopRelease | undefined;
@@ -94,17 +95,17 @@ export function createReadinessGate(
       },
     );
     release = backstopRelease;
-    // The input target: the configured composer, or from the release a frame with no hold.
+    // The backstop cannot substitute for the configured composer.
     const inputTargetShown = () => {
       const latest = hold.latest();
-      return (
+      const shown =
         !render.rendering() &&
         latest !== undefined &&
         !latest.facts.blocking_prompt_visible &&
-        (backstopRelease.released()
-          ? !backstopRelease.holdsInput()
-          : latest.facts.composer_visible && adapter.configured(latest.frame, latest.cols))
-      );
+        latest.facts.composer_visible &&
+        adapter.configured(latest.frame, latest.cols);
+      inputTargetSeen ||= shown;
+      return shown;
     };
     const deferred = createDeferredBackstop(render, () => {
       // During an open synchronized update no composer is shown, so it reports.
@@ -148,11 +149,6 @@ export function createReadinessGate(
     () => hold.held() || render.rendering(),
     evidence,
   );
-  let inputTargetSeen = false;
-  const sawInputTarget = () => {
-    if (!inputTargetSeen) inputTargetSeen = inputTarget();
-    return inputTargetSeen;
-  };
   return {
     ready: {
       ...ready,
@@ -165,9 +161,11 @@ export function createReadinessGate(
     bindTerminal: render.bind,
     holdsReadiness: () => hold.held() || backstopHold?.() === true,
     holdsWrites: (everReady) =>
-      (!everReady && (hold.blocking() || !sawInputTarget())) || release?.holdsInput() === true,
+      (!everReady && hold.blocking()) ||
+      ((!everReady || adapter !== undefined) && !(inputTargetSeen || inputTarget())) ||
+      release?.holdsInput() === true,
     statusCause: (kind) => release?.statusCause(kind),
-    releaseOwnsFrame: () => release?.ownsFrame() === true,
+    releaseOwnsFrame: () => release?.ownsFrame() === true && !inputTarget(),
     observeFrameHold,
     observeAnsweredTrustHoldGone: hold.observeAnsweredTrustHoldGone,
     callerInput: () => release?.callerInput(),

@@ -4,6 +4,7 @@ import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/in
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { nativeHooks, prepareAdapter, resetAdapters } from "../fixtures/owned-turn/session.ts";
+import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -54,7 +55,16 @@ for (const [agent, version, start, resume] of adapters) {
         ...(agent === "claude" ? { prompt_id: "accepted" } : { turn_id: "accepted" }),
         prompt: draft,
       };
-      pty.emitData(emptyComposer(agent));
+      const initialFrame =
+        agent === "claude"
+          ? `\u001b[2J\u001b[H${claudeTty(
+              claudeComposer
+                .split("\n")
+                .map((row) => row.slice(0, frame.cols))
+                .join("\n"),
+            )}`
+          : emptyComposer(agent);
+      pty.emitData(initialFrame);
       await session.terminal.settled();
       await session.waitForStatus((status) => status === "ready", 1_000);
 
@@ -67,8 +77,8 @@ for (const [agent, version, start, resume] of adapters) {
       const sent = session.sendMessage(draft);
       void sent.catch(() => undefined);
       await vi.advanceTimersByTimeAsync(200);
-      await sent;
       expect(pty.writes).toEqual([paste, "\r"]);
+      await sent;
       await hooks.hook(acceptance);
 
       // Each redraw still shows the submitted draft. A missing native latch could retry it.

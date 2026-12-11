@@ -17,6 +17,7 @@ export const idle = {
 } as const satisfies ComposerReadyFacts;
 export const dialog = { ...idle, blocking_prompt_visible: true };
 export const screen = { text: "a screen no rule recognizes", cols: 80 };
+export const readyScreen = { text: "a verified composer", cols: 80 };
 export const lateGate = { text: "a boot composer", cols: 80 };
 export const listed = { text: "a listed screen", cols: 80 };
 export const ownWait = { text: "its own footer", cols: 80 };
@@ -42,7 +43,7 @@ export function unarmedRelease(
 ) {
   const gate = createBackstopRelease(
     {
-      configured: (frame) => frame.includes("configured"),
+      configured: (frame) => frame === readyScreen.text || frame.includes("configured"),
       matchesStartupDenylist: (frame) => frame.includes("listed"),
       ownStartupHold: (frame, cols) => frame.includes("own") && cols === 80,
       preInputScreen: (frame) => frame.includes("banner"),

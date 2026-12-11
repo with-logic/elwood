@@ -20,7 +20,7 @@ const releaseKinds: ReadonlySet<StatusEvidenceKind> = new Set([
   "initial_ready",
   "blocking_prompt_cleared",
 ]);
-const releaseCause = "the readiness backstop released held input" as const;
+const releaseCause = "a verified composer appeared after the readiness backstop" as const;
 type Frame = { readonly text: string; readonly cols?: number | undefined };
 
 /**
@@ -182,7 +182,7 @@ export function createBackstopRelease(
       const held = listed || holds(facts, automationInputBlocking, frame);
       if (released)
         return judgeAfterRelease(after, { held, blocking: facts.blocking_prompt_visible, listed });
-      released = !held;
+      released = !held && evidence.configured(text, cols);
       return released;
     },
     holdsInput: () => owns() && after.lastFrameHeld,

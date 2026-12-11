@@ -28,7 +28,6 @@ const userSubmission = (cwd: string) => ({
 });
 
 const workingFooter = "❯ \r\n  ⏵⏵ bypass permissions · esc to interrupt · ← for agents";
-const idleFooter = "❯ \r\n  ⏵⏵ bypass permissions · ← for agents";
 
 describe("ClaudeSessionApi turn boundaries", () => {
   test("C-API-28 a resumed permission-dialog caret cannot release readiness", async () => {
@@ -70,7 +69,7 @@ describe("ClaudeSessionApi turn boundaries", () => {
     await expect.poll(() => session.status).toBe("running");
     // Escape interrupt: the token disappears, the composer is back — and no
     // Stop hook ever fires. The session must still return to ready.
-    ptys[0]!.emitData(`\u001b[2J\u001b[H${idleFooter}`);
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
     await expect.poll(() => session.status).toBe("ready");
     expect(statuses).toContain("running");
     expect(statuses.at(-1)).toBe("ready");
@@ -87,6 +86,12 @@ describe("ClaudeSessionApi narrow-width turn boundaries", () => {
     const cwd = tempDir();
     installFakes();
     const session = await startClaude({ cwd, initialSize: { cols: 46, rows: 12 } });
+    const rule = "─".repeat(46);
+    const narrowComposer = `\u001b[2J\u001b[H${claudeTty(
+      ["Claude Code v2.1.332", rule, "❯ ", rule].join("\n"),
+    )}`;
+    ptys[0]!.emitData(narrowComposer);
+    await session.terminal.settled();
     await ptys[0]!.dispatchHook(session.elwoodSessionId, instructionsLoaded(cwd));
     expect(session.status).toBe("ready");
     // The turn starts via submission; the elided footer never shows the token.
@@ -97,6 +102,7 @@ describe("ClaudeSessionApi narrow-width turn boundaries", () => {
     // Escape: the CLI renders the Interrupted banner — that alone ends the turn.
     ptys[0]!.emitData(interruptBanner46);
     await expect.poll(() => session.status).toBe("ready");
+    ptys[0]!.emitData(narrowComposer);
     await session.sendMessage("follow-up after narrow interrupt");
     expect(ptys[0]!.writes.join("")).toContain("follow-up after narrow interrupt");
   });

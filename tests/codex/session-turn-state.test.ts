@@ -21,6 +21,7 @@ describe("CodexSessionApi turn boundaries", () => {
     await expect.poll(() => session.status).toBe("running");
     ptys[0]!.emitData("\u001b[2J\u001b[H■ Conversation interrupted\r\n› ");
     await expect.poll(() => session.status).toBe("ready");
+    ptys[0]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
     await session.sendMessage("follow-up after interrupt");
     expect(ptys[0]!.writes.join("")).toContain("follow-up after interrupt");
   });

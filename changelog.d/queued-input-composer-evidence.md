@@ -1,0 +1,1 @@
+- Hold queued input on unfamiliar Claude and Codex screens until a native composer is recognized. Hosts can clear the screen with raw keys. Held messages warn after two minutes and expire after ten minutes.

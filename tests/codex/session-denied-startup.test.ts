@@ -68,7 +68,7 @@ test.each([
   expect(ptys[0]!.writes).toEqual(["\u001b[200~hello\u001b[201~", "\r"]);
 });
 
-test("C-ATTN-14 C-API-76 Codex's boot composer after a denylisted screen holds until the backstop, which reports it and releases onto it", async () => {
+test("C-ATTN-14 C-API-76 Codex's boot composer remains held after the backstop reports it", async () => {
   const { session, sent, warnings, activities } = await startHeld(
     "codex-0.174.0/startup/sign-in-other-100",
     { initialSize: { cols: 100, rows: 30 } },
@@ -88,8 +88,7 @@ test("C-ATTN-14 C-API-76 Codex's boot composer after a denylisted screen holds u
       text: redactedSignInScreenText,
     }),
   ]);
-  // The listed screen is gone and Codex's late gate has passed, so the release falls here.
-  expect(ptys[0]!.writes).toEqual(["\u001b[200~hello\u001b[201~"]);
+  expect(ptys[0]!.writes).toEqual([]);
   await paint(session, codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
@@ -123,8 +122,8 @@ test("C-ATTN-14 a denylisted screen first drawn after the deadline holds until C
 const quotingTurn = capturedFrame("codex-0.174.0/composer/after-turn-70")
   .trimEnd()
   .replace("› Reply with just: ok", "› Should I pick Trust and continue?")
-  .replace("• ok", "• Done.\n\n  The banner now reads Update now.")
-  .replace("project · Reply\n  with ok", "project · Add\n  Update now");
+  .replace("• ok", "• The banner now reads Update now.")
+  .replace("project · Reply\n  with ok", "project · Reply\n  Update now");
 
 test("C-ATTN-14 a resumed Codex transcript quoting denylist entries above its composer holds nothing", async () => {
   installFakes();

@@ -1,12 +1,16 @@
 /** Content-free diagnostics for failed native screen checks (PRD §5.4, §5.7, C-ATTN-15). */
 import type { ElwoodAgentKind } from "../activity/index.ts";
 
-type ScreenCheck = "startup_composer" | "dialog" | "model_picker";
+type ScreenCheck = "startup_composer" | "input_target" | "dialog" | "model_picker";
 
 const diagnostics = {
   startup_composer: {
     check: "startup_composer",
     message: "Elwood could not recognize the configured composer or a known startup dialog.",
+  },
+  input_target: {
+    check: "input_target",
+    message: "Queued input is waiting for a recognized native composer.",
   },
   dialog: { check: "dialog", message: "Elwood could not identify the native option dialog." },
   model_picker: {

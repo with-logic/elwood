@@ -5,7 +5,7 @@ import { ControlAdmissions } from "./admission.ts";
 import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
 import type { ControlQueueError } from "./traits.ts";
-import { ControlCancellation, overtakesReadiness } from "./traits.ts";
+import { ControlCancellation, controlOperationTraits, overtakesReadiness } from "./traits.ts";
 import type { AdmitOperation, Cancel, PendingOperation, QueuedOperation } from "./types.ts";
 
 /** Shared mutable state for the serialized control queue. */
@@ -113,6 +113,17 @@ export abstract class ControlQueueState {
       this.cancellation.remove(operation);
       operation.reject(error);
     }
+  }
+
+  watchInputTarget?: (
+    cancel: Cancel | undefined,
+    send: (cancel: Cancel) => Promise<void>,
+  ) => Promise<void>;
+
+  protected enqueueInput(op: PendingOperation, cancel?: Cancel): Promise<void> {
+    return this.watchInputTarget && controlOperationTraits[op.kind].reportsCallerSubmission
+      ? this.watchInputTarget(cancel, (guard) => this.enqueue(op, guard))
+      : this.enqueue(op, cancel);
   }
 
   protected enqueue(op: PendingOperation, cancel?: Cancel): Promise<void> {

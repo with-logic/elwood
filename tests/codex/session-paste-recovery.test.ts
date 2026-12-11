@@ -32,14 +32,16 @@ test.each([
     // The fake CLI drops the first Enter and keeps the native draft visible.
   });
   try {
+    pty.emitData(paint(codexSmallComposer));
+    await session.terminal.settled();
     await becomeReady(session.elwoodSessionId, cwd);
     await expect.poll(() => session.status).toBe("ready");
     vi.useFakeTimers();
     const sent = session.sendPrompt(prompt);
     void sent.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(500);
-    await sent;
     expect(pty.writes).toEqual([`\u001b[200~${payload}\u001b[201~`, "\r"]);
+    await sent;
     expect(session.terminal.snapshot().text).toContain(rendered);
     // The native redraw confirms the first Enter left this payload staged.
     pty.emitData(paint(draft));

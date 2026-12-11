@@ -1,17 +1,11 @@
-/**
- * From the readiness backstop, a Codex session releases held input onto a screen Elwood does
- * not recognize, unless a recognized dialog or a startup-denylist screen is on it, and onto its
- * boot composer only once its 60-second late gate passes. A launch that never marks its
- * handoff keeps the release off, and Codex's configured composer still makes it ready (PRD
- * §4.2, §5.3, §5.4, C-API-76, C-PTY-10).
- */
+/** Codex keeps startup writes held until a configured composer paints (C-API-76). */
 import { expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { startupScreenReports } from "../helpers/backstop-session.ts";
 import { boot, folderAccess, paste, start, unknown } from "./backstop-harness.ts";
 
-test("C-API-76 Codex's boot composer takes held input only once its 60-second late gate passes", async () => {
+test("C-API-76 Codex's boot composer stays held when the late gate passes", async () => {
   const { session, statuses, warnings, paint, writes } = await start();
   const sent = session.sendMessage("held on a composer a trust gate can still replace");
   await paint(codexTty(boot));
@@ -19,15 +13,18 @@ test("C-API-76 Codex's boot composer takes held input only once its 60-second la
   expect(writes()).toEqual([]);
   expect(statuses).toEqual([]);
   expect(warnings.map(({ message }) => message)).toEqual([
-    "No configured Codex composer was recognized within 20 seconds of the first frame. From now on, held input goes to the first screen without a hold once visible text has followed the launch's handoff marker; a launch without the marker keeps this release off, though a configured composer or readiness hook still makes the session ready. It never goes to a startup-denylist screen. Raw input (sendKeys, terminal.sendInput or xterm.input) or an answerDialog call before the release moves it to one full backstop after the last of them.",
+    expect.stringContaining("No configured Codex composer was recognized within 20 seconds"),
   ]);
   await vi.advanceTimersByTimeAsync(1_100);
+  expect(writes()).toEqual([]);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(statuses).toEqual(["ready", "running"]);
   expect(writes()).toEqual([paste("held on a composer a trust gate can still replace"), "\r"]);
 });
 
-test("C-API-76 the backstop ends an unrecognized startup screen's block and sends onto it", async () => {
+test("C-API-76 the backstop reports an unrecognized startup screen and keeps the hold", async () => {
   const { session, statuses, activities, paint, reports, writes } = await start();
   const sent = session.sendPrompt("typed into an unknown screen");
   void sent.catch(() => {});
@@ -35,6 +32,10 @@ test("C-API-76 the backstop ends an unrecognized startup screen's block and send
   await vi.advanceTimersByTimeAsync(10_000);
   expect(statuses).toEqual(["blocked"]);
   await vi.advanceTimersByTimeAsync(11_100);
+  expect(statuses).toEqual(["blocked"]);
+  expect(writes()).toEqual([]);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(statuses).toEqual(["blocked", "ready", "running"]);
   expect(writes()).toEqual([paste("typed into an unknown screen"), "\r"]);
@@ -79,11 +80,14 @@ test.each([
   expect(writes()).toEqual([]);
   await paint(`\u001b[?2026l${tty(unknown)}`);
   await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes()).toEqual([]);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(writes()).toEqual([paste("waits for a completed screen"), "\r"]);
 });
 
-test("C-API-76 with its configured composer hidden, Codex's composer is unrecognized and takes input at the backstop", async () => {
+test("C-API-76 with its configured composer hidden, Codex keeps the input held past the backstop", async () => {
   setConfiguredComposerHiddenForTests(true);
   const { session, statuses, paint, writes } = await start();
   const sent = session.sendMessage("held on a composer the gate cannot see");
@@ -92,6 +96,10 @@ test("C-API-76 with its configured composer hidden, Codex's composer is unrecogn
   expect(statuses).toEqual(["blocked"]);
   expect(writes()).toEqual([]);
   await vi.advanceTimersByTimeAsync(1_100);
+  expect(writes()).toEqual([]);
+  setConfiguredComposerHiddenForTests(false);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(statuses).toEqual(["blocked", "ready", "running"]);
   expect(writes()).toEqual([paste("held on a composer the gate cannot see"), "\r"]);
@@ -107,7 +115,7 @@ test.each([
   await vi.advanceTimersByTimeAsync(40_000);
   expect(session.status).toBe("blocked");
   expect(writes()).toEqual([]);
-  await paint(tty(unknown));
+  await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(writes()).toEqual([paste("never an answer"), "\r"]);

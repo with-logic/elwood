@@ -146,7 +146,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
       this.automatedTerminal,
       paths,
       signal,
-      () => this.queuedInputBlocked(),
+      () => this.composerWriteBlocked(),
       () => this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
     );
   captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">, observer: HookObservation) {

@@ -69,6 +69,8 @@ test("C-API-22 compact recovery skips Enter if a permission dialog appears", asy
     load_reason: "session_start",
   });
   const pty = ptys[0]!;
+  pty.emitData(claudeTty(claudeComposer));
+  await session.terminal.settled();
   const result = session.compact({ timeoutMs: 800 });
   const check = expect(result).rejects.toMatchObject({ code: "compact_failed" });
   await expect.poll(() => pty.writes.includes("\r")).toBe(true);

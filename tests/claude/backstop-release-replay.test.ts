@@ -1,4 +1,4 @@
-/** Replay Claude's captured post-trust composer with its configured-composer gate hidden (C-E2E-42/45/46). */
+/** Replay Claude's captured post-trust composer with its configured-composer gate hidden (C-E2E-42/46). */
 import { bogusClaudeModel } from "../e2e/bogus-models.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { backstopReleaseTests } from "../helpers/backstop-release-replay.ts";
@@ -13,5 +13,9 @@ backstopReleaseTests("claude", async (hooks, rejected) => {
     autotrust: true,
     initialSize: { cols: 200, rows: 30 },
   });
-  return { ...h, pty: ptys[0]!, paintComposer: () => h.draw(claudeTty(claudeComposer)) };
+  return {
+    ...h,
+    pty: ptys[0]!,
+    paintComposer: () => h.draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`),
+  };
 });
