@@ -2,7 +2,7 @@
 import { appendFileSync, chmodSync, closeSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { openCodexRolloutCursor } from "../../src/codex/transcript/rollout-cursor.ts";
+import { openCodexRolloutCursor } from "../../src/codex/transcript/open-rollout.ts";
 import { CodexRolloutHeader } from "../../src/codex/transcript/rollout-header.ts";
 import { CodexTranscriptWatcher } from "../../src/codex/transcript/watcher.ts";
 import { tempDirForUnit } from "./helpers.ts";

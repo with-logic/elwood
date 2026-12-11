@@ -20,8 +20,11 @@ import { DropReporter, ReadErrorReporter } from "../../core/transcript/drops.ts"
 import { recoverFromPollError } from "../../core/transcript/poll-recovery.ts";
 import { isValidCodexRolloutPath } from "../../state/codex-rollout.ts";
 import { CodexLineEmitter, type CodexTranscriptDelivery } from "./emit.ts";
+import type { CodexStartupPrefix, CodexStartupTurn } from "./fresh-turn.ts";
 import { CodexTranscriptFsGuard } from "./fs-guard.ts";
-import { type CodexRolloutCursor, openCodexRolloutCursor } from "./rollout-cursor.ts";
+import { openCodexRolloutCursor } from "./open-rollout.ts";
+import type { CodexRolloutCursor } from "./rollout-cursor.ts";
+import type { CodexRolloutBoundary } from "./turn-end.ts";
 import type { CodexTranscriptNotices } from "./watcher-config.ts";
 
 export type {
@@ -40,6 +43,7 @@ export class CodexTranscriptWatcher {
   private interval: ReturnType<typeof setInterval> | undefined;
   // A permanent terminal latch: once finished, no scan/flush/observe restarts it.
   private finished = false;
+  private observedStartup = false;
   private readonly guard: CodexTranscriptFsGuard;
   private readonly drops: DropReporter;
   private readonly lines: CodexLineEmitter;
@@ -78,22 +82,43 @@ export class CodexTranscriptWatcher {
   // A new path starts at its current EOF. Same-path observations keep the cursor
   // and update native-session authority, including while a resume awaits launch.
   // A finished watcher ignores every observation.
-  observe(path: string, nativeSessionId?: string): void {
+  observe(
+    path: string,
+    nativeSessionId?: string,
+    fresh = false,
+    onStartupBoundary?: (boundary: CodexRolloutBoundary) => void,
+  ): CodexStartupTurn | undefined {
     if (this.finished) return;
+    const startup = fresh && !this.observedStartup && !!nativeSessionId;
+    this.observedStartup ||= startup;
+    const hold = startup ? ({ state: "hold" } as const) : undefined;
     if (!isValidCodexRolloutPath(path)) {
       this.guard.rejectInvalidPath();
-      return;
+      return hold;
     }
     const registered = this.pendingResume ?? this.cursor;
+    let prefix: CodexStartupPrefix | undefined;
     if (registered?.path === path) {
-      this.guard.read(path, () => registered.observeSession(nativeSessionId));
-      return;
+      const observation = this.guard.read(path, () => {
+        registered.observeSession(nativeSessionId);
+        return { prefix: startup ? registered.promotedStartup(nativeSessionId) : undefined };
+      });
+      if (!observation) return hold;
+      prefix = observation.prefix;
+    } else {
+      this.pendingResume = undefined;
+      this.stop();
+      const cursor = this.guard.read(path, () =>
+        openCodexRolloutCursor(path, nativeSessionId, startup),
+      );
+      this.cursor = cursor;
+      if (!cursor) return hold;
+      this.watch(cursor);
+      prefix = cursor.startupPrefix;
     }
-    this.pendingResume = undefined;
-    this.stop();
-    const cursor = this.guard.read(path, () => openCodexRolloutCursor(path, nativeSessionId));
-    if (cursor) this.watch(cursor);
-    else this.cursor = undefined;
+    if (prefix?.tail && this.cursor) this.cursor.onStartupBoundary = onStartupBoundary;
+    if (prefix?.drop) this.drops.emitDrop(path, prefix.drop);
+    return prefix?.turn;
   }
 
   private watch(cursor: CodexRolloutCursor): void {

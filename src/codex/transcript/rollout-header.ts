@@ -51,3 +51,9 @@ function headerId(line: Buffer): string | undefined {
     return undefined;
   }
 }
+
+/** Check the header bytes in the same bounded snapshot used to recover a startup turn. */
+export function matchesCodexPrefixHeader(bytes: Buffer, nativeSessionId: string): boolean {
+  const newline = bytes.subarray(0, maxHeaderBytes).indexOf(10);
+  return newline >= 0 && headerId(bytes.subarray(0, newline)) === nativeSessionId;
+}
