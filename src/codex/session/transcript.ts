@@ -18,7 +18,11 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
-import { codexRolloutBoundary, rolloutBoundaryPhase } from "../transcript/turn-end.ts";
+import {
+  type CodexRolloutBoundary,
+  codexRolloutBoundary,
+  rolloutBoundaryPhase,
+} from "../transcript/turn-end.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 import type { CodexEventMap } from "./types.ts";
@@ -69,7 +73,6 @@ export function createCodexTranscriptWatcher(
   const reportListenerError = (channel: "codex:transcript" | "activity") => {
     if (reported.has(channel)) return;
     reported.add(channel);
-    // Delay warning callbacks that could stop the PTY during paired record delivery.
     queueMicrotask(() =>
       route({
         elwoodSessionId,
@@ -101,48 +104,46 @@ export function createCodexTranscriptWatcher(
     () => finished,
     () => route(codexTranscriptTurnObserverWarning(elwoodSessionId)),
   );
-  function observeLive(item: unknown, rootTurnId: string | undefined): void {
+  function observeLive(item: unknown): CodexRolloutBoundary | undefined {
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
-    if (rootTurnId !== undefined)
-      turnObservation.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
+    const boundary = codexRolloutBoundary(item);
+    const startsTurn = boundary && rolloutBoundaryPhase[boundary.type] === "start";
+    if (startsTurn)
+      turnObservation.deliver(() =>
+        session.inputConfirmation.observeVerifiedRootStart(boundary.turnId),
+      );
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
+    // Suspend the queue before a public listener can enqueue at turn start.
+    if (!startsTurn) return boundary;
+    turnObservation.deliver(() => session.observeRolloutBoundary?.(boundary));
+    return undefined;
   }
   const usageLimits = new CodexUsageLimitObserver();
-  function publishRecord(
-    event: CodexEventMap["codex:transcript"],
-    authorizesSessionActions: boolean,
-  ): void {
-    const projected = activity.activityFromCodexTranscript(event);
-    const failure = codexTurnFailureActivity(event);
-    observation.setSessionActivityInput(projected, authorizesSessionActions);
-    if (failure) observation.setSessionActivityInput(failure, authorizesSessionActions);
-    const rejectedQuota = authorizesSessionActions ? usageLimits.observe(event.item) : undefined;
-    const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
-    deliver("codex:transcript", event);
-    deliver("activity", projected);
-    if (quotaWarning) route(quotaWarning);
-    if (failure) {
-      emitter.observeRejections(reportFailureRejection, () => deliver("activity", failure));
-    }
-  }
   const watcher = new CodexTranscriptWatcher(
     elwoodSessionId,
     (event, isReplay, matchesNativeSession) =>
       duringDelivery(() => {
         const authorizesSessionActions = matchesNativeSession && !isReplay;
-        const boundary = authorizesSessionActions ? codexRolloutBoundary(event.item) : undefined;
-        const startsTurn = boundary && rolloutBoundaryPhase[boundary.type] === "start";
-        if (authorizesSessionActions)
-          observeLive(event.item, startsTurn ? boundary.turnId : undefined);
-        // Hold before listeners can enqueue on start, and deliver final activity before releasing on end.
-        if (startsTurn)
-          turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
-        publishRecord(event, authorizesSessionActions);
-        if (boundary && !startsTurn)
-          turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
+        const ending = authorizesSessionActions ? observeLive(event.item) : undefined;
+        const projected = activity.activityFromCodexTranscript(event);
+        const failure = codexTurnFailureActivity(event);
+        observation.setSessionActivityInput(projected, authorizesSessionActions);
+        if (failure) observation.setSessionActivityInput(failure, authorizesSessionActions);
+        const rejectedQuota = authorizesSessionActions
+          ? usageLimits.observe(event.item)
+          : undefined;
+        const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
+        deliver("codex:transcript", event);
+        deliver("activity", projected);
+        if (quotaWarning) route(quotaWarning);
+        if (failure) {
+          emitter.observeRejections(reportFailureRejection, () => deliver("activity", failure));
+        }
+        // Publish final activity before releasing queued input at the matching end.
+        if (ending) turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(ending));
       }),
     {
       onDrop: (notice) => route(codexDropWarning(notice)),
@@ -168,7 +169,6 @@ export function createCodexTranscriptWatcher(
       finished = true;
       // Remove the image copies named by the last records before finishing the exit (C-API-46).
       clipboardCopies.removeAll((failure) => {
-        // `route` contains a throwing listener, so the exit always finishes.
         if (failure !== undefined) route(imageCopyRemovalFailedWarning(elwoodSessionId, failure));
         afterFlush();
       });
