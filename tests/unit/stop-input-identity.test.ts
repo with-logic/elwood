@@ -1,12 +1,13 @@
 /** Internal Stop context follows one runtime instance, not an ID shared elsewhere (C-HOOK-04). */
 import { EventEmitter } from "node:events";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   assertStopInput,
   outsideStopInput,
   withStopInput,
   withStopInputNotification,
 } from "../../src/core/stop-input.ts";
+import { StopCompletion } from "../../src/runtime/session/stop-completion.ts";
 
 test("C-HOOK-04 same-ID sessions retain separate Stop context identity", async () => {
   const first = { elwoodSessionId: "reused" };
@@ -100,4 +101,41 @@ test("C-HOOK-04 synchronous diagnostic contexts close even when a sink throws", 
     }),
   ).toThrow("sink failure");
   await late;
+});
+
+test("C-HOOK-15 a queued Enter cannot claim an expired Stop's rendered completion", async () => {
+  const session = { elwoodSessionId: "render" };
+  const completion = new StopCompletion({ status: "running", submitEvidence() {} });
+  expect(completion.callerEnter(session, undefined)).toEqual({});
+  let queued: ((payload: string) => void) | undefined;
+  await withStopInput({ hookName: "Stop", session, ownsRenderedInput: () => true }, () => {
+    queued = completion.callerEnter(session, undefined).beforeEnter;
+    queued!("current");
+    expect(completion.enteredFromLiveStop).toBe(true);
+    return Promise.resolve();
+  });
+  completion.prepareRenderedReset();
+  queued!("later");
+  expect(completion.enteredFromLiveStop).toBe(false);
+});
+
+test("C-HOOK-15 Stop ownership is rechecked as queued input enters its own session", async () => {
+  const session = { elwoodSessionId: "render" };
+  const otherSession = { ...session };
+  const completion = new StopCompletion({ status: "running", submitEvidence() {} });
+  let activeTurn = "first";
+  const beforeEnter = vi.fn();
+  await withStopInput(
+    { hookName: "Stop", session, ownsRenderedInput: () => activeTurn === "first" },
+    () => {
+      const current = completion.callerEnter(session, beforeEnter);
+      const other = completion.callerEnter(otherSession, beforeEnter);
+      expect(other.beforeEnter).toBe(beforeEnter);
+      activeTurn = "second";
+      current.beforeEnter!("queued");
+      expect(beforeEnter).toHaveBeenCalledExactlyOnceWith("queued");
+      expect(completion.enteredFromLiveStop).toBe(false);
+      return Promise.resolve();
+    },
+  );
 });
