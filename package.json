@@ -70,7 +70,8 @@
     "dev:web": "exec node --no-warnings scripts/supervise.ts dev/web/dev.ts",
     "example:minimal": "exec node --no-warnings scripts/supervise.ts examples/minimal.ts",
     "example:stream": "exec node --no-warnings scripts/supervise.ts examples/stream.ts",
-    "example:full": "exec node --no-warnings scripts/supervise.ts examples/full.ts"
+    "example:full": "exec node --no-warnings scripts/supervise.ts examples/full.ts",
+    "canary": "exec node --no-warnings scripts/canary/run.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.15",

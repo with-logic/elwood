@@ -1,0 +1,127 @@
+name: Daily CLI canary
+
+on:
+  schedule:
+    - cron: '17 8 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.credentials.outputs.enabled }}
+      claude: ${{ steps.versions.outputs.claude }}
+      codex: ${{ steps.versions.outputs.codex }}
+    steps:
+      - name: Check canary configuration
+        id: credentials
+        env:
+          ELWOOD_CANARY_CLAUDE_TOKEN: ${{ secrets.ELWOOD_CANARY_CLAUDE_TOKEN != '' }}
+          ELWOOD_CANARY_CODEX_AUTH_JSON: ${{ secrets.ELWOOD_CANARY_CODEX_AUTH_JSON != '' }}
+          ELWOOD_CANARY_SLACK_WEBHOOK: ${{ secrets.ELWOOD_CANARY_SLACK_WEBHOOK != '' }}
+        run: |
+          enabled=true
+          for secret in ELWOOD_CANARY_CLAUDE_TOKEN ELWOOD_CANARY_CODEX_AUTH_JSON ELWOOD_CANARY_SLACK_WEBHOOK; do
+            if [[ "${!secret}" != true ]]; then
+              echo "::notice::Daily CLI canary skipped. Missing repository secret $secret."
+              enabled=false
+            fi
+          done
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+      - name: Resolve the native Claude and npm Codex releases once for all shards
+        id: versions
+        if: steps.credentials.outputs.enabled == 'true'
+        run: |
+          resolve() {
+            local version
+            local agent=$1
+            shift
+            version=$("$@") || return 1
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+            echo "$agent=$version" >> "$GITHUB_OUTPUT"
+            echo "$agent $version"
+          }
+          status=0
+          resolve claude curl --fail --silent --show-error --location --max-time 30 --max-filesize 128 https://downloads.claude.ai/claude-code-releases/latest || status=1
+          resolve codex npm view @openai/codex@latest version --registry=https://registry.npmjs.org || status=1
+          exit "$status"
+
+  verify:
+    needs: prepare
+    if: needs.prepare.outputs.enabled == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        agent: [claude, codex]
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Use zsh for the CLI login shell
+        run: |
+          if [[ "$(node -p 'require("node:os").userInfo().shell')" != /bin/zsh ]]; then
+            sudo chsh -s /bin/zsh "$(id -un)"
+          fi
+      - name: Seed the Codex login
+        if: matrix.agent == 'codex'
+        env:
+          AUTH_JSON: ${{ secrets.ELWOOD_CANARY_CODEX_AUTH_JSON }}
+        run: |
+          umask 077
+          dir=$(mktemp -d "$RUNNER_TEMP/canary-auth.XXXXXX")
+          echo "CODEX_HOME=$dir" >> "$GITHUB_ENV"
+          printf '%s' "$AUTH_JSON" > "$dir/auth.json"
+      - name: Run isolated survey and smoke cases
+        env:
+          AGENT: ${{ matrix.agent }}
+          SHARD: ${{ matrix.shard }}
+          ELWOOD_CANARY_CLAUDE_VERSION: ${{ needs.prepare.outputs.claude }}
+          ELWOOD_CANARY_CODEX_VERSION: ${{ needs.prepare.outputs.codex }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ matrix.agent == 'claude' && secrets.ELWOOD_CANARY_CLAUDE_TOKEN || '' }}
+        run: npm run canary -- --agent "$AGENT" --shard "$SHARD"
+      - name: Remove the Codex login
+        if: always() && matrix.agent == 'codex'
+        run: |
+          if [[ "${CODEX_HOME:-}" == "$RUNNER_TEMP"/canary-auth.* ]]; then
+            rm -f "$CODEX_HOME/auth.json"
+            rmdir "$CODEX_HOME"
+          fi
+
+  alert:
+    needs: [prepare, verify]
+    if: >-
+      always() && needs.prepare.outputs.enabled != 'false' &&
+      (needs.prepare.result != 'success' || needs.verify.result != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check notification configuration
+        id: configured
+        env:
+          CONFIGURED: ${{ secrets.ELWOOD_CANARY_CLAUDE_TOKEN != '' && secrets.ELWOOD_CANARY_CODEX_AUTH_JSON != '' && secrets.ELWOOD_CANARY_SLACK_WEBHOOK != '' }}
+        run: |
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::notice::Daily CLI canary notification skipped because required credentials are missing."
+          fi
+          echo "send=$CONFIGURED" >> "$GITHUB_OUTPUT"
+      - name: Notify eng-alerts
+        if: steps.configured.outputs.send == 'true'
+        env:
+          WEBHOOK: ${{ secrets.ELWOOD_CANARY_SLACK_WEBHOOK }}
+          CLAUDE: ${{ needs.prepare.outputs.claude || 'version unavailable' }}
+          CODEX: ${{ needs.prepare.outputs.codex || 'version unavailable' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jq -nc --arg text "Elwood daily canary failed for Claude Code $CLAUDE and Codex $CODEX. $RUN_URL" '{text: $text}' |
+            curl --fail --silent --show-error --output /dev/null --max-time 20 -H 'Content-Type: application/json' --data-binary @- "$WEBHOOK"

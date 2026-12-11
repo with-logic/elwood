@@ -90,7 +90,14 @@ export async function recordScenario(
   return entries;
 }
 
+type RecordingProblem =
+  | "missing hook"
+  | "missing session-log record"
+  | "recording content check failed";
+
 export type RecordingReport = {
+  /** A fixed label for the first failed observation; the worker may publish this alone. */
+  readonly firstProblem: RecordingProblem | undefined;
   /** What the recording lacks or leaks; empty when it passes. Leaks are named by place only. */
   readonly problems: readonly string[];
   /** One line for the test's diagnostics, naming what each soft timeout waited for. */
@@ -113,16 +120,24 @@ export function recordingReport(
     (entry) => entry.source === "log" && !diagnosticNames.has(entry.name),
   );
   const leaks = contentLeaks(entries);
-  const problems = [
-    ...(sources.has("hook") ? [] : [`${scenario} recorded no hook`]),
-    ...(logged ? [] : [`${scenario} recorded no ${logName} record`]),
-    ...(leaks.length === 0 ? [] : [`${scenario} recorded content at ${leaks.join("; ")}`]),
-  ];
+  const problems = new Map<RecordingProblem, string>();
+  if (!sources.has("hook")) problems.set("missing hook", `${scenario} recorded no hook`);
+  if (!logged)
+    problems.set("missing session-log record", `${scenario} recorded no ${logName} record`);
+  if (leaks.length)
+    problems.set(
+      "recording content check failed",
+      `${scenario} recorded content at ${leaks.join("; ")}`,
+    );
   const waits = entries
     .filter((entry) => entry.source === "step" && entry.name === timedOutStep)
     .map((entry) => (entry.detail as { waitingFor?: unknown } | undefined)?.waitingFor);
   const timeouts = waits.length === 0 ? "no soft timeouts" : `timed out on ${waits.join(", ")}`;
-  return { problems, diagnostic: `${scenario}: ${entries.length} entries, ${timeouts}` };
+  return {
+    firstProblem: problems.keys().next().value,
+    problems: [...problems.values()],
+    diagnostic: `${scenario}: ${entries.length} entries, ${timeouts}`,
+  };
 }
 
 /**

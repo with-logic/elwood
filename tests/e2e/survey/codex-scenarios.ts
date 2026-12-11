@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isRecord } from "../../../src/core/predicates.ts";
-import { bogusCodexModel } from "../helpers.ts";
+import { bogusCodexModel } from "../bogus-models.ts";
 import type { CodexScenario, CodexScenarioContext } from "./codex-survey.ts";
 import {
   answerTrust,

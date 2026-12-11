@@ -1,0 +1,55 @@
+/** The PRD §12 reporter passes only allowlisted failure reasons through the child exit status. */
+export const failureStages = {
+  20: "survey",
+  21: "decision smoke",
+  22: "skipped",
+  23: "survey: missing hook",
+  24: "survey: missing session-log record",
+  25: "survey: recording content check failed",
+  26: "survey: missing initial session_meta",
+  27: "survey: requires zsh login shell",
+  30: "decision smoke: blocking question/raised and question/closed did not match",
+  31: "decision smoke: model effort not confirmed",
+  32: "decision smoke: workspace trust not persisted",
+  33: "decision smoke: model change not confirmed in session log",
+  34: "decision smoke: cancelled write check",
+  35: "decision smoke: picker readiness",
+  36: "decision smoke: list alternative model",
+  37: "decision smoke: apply model selection",
+  38: "decision smoke: confirm current model",
+  40: "decision smoke: missing status/ready",
+  41: "decision smoke: missing step/send prompt",
+  42: "decision smoke: missing status/running",
+  43: "decision smoke: missing hook/Stop",
+  44: "decision smoke: missing hook/UserPromptSubmit",
+  45: "decision smoke: missing activity/assistant_message",
+  46: "decision smoke: missing log/event_msg/task_started",
+  47: "decision smoke: missing log/event_msg/task_complete",
+  48: "decision smoke: missing log/assistant",
+  49: "decision smoke: missing step/resume",
+  50: "decision smoke: missing hook/PreToolUse",
+  51: "decision smoke: missing step/press Escape",
+  52: "decision smoke: missing step/answer by keys",
+  53: "decision smoke: missing status/blocked",
+  54: "decision smoke: missing hook/PermissionRequest",
+  55: "decision smoke: missing dialog/raised",
+  56: "decision smoke: missing step/answer trust",
+  57: "decision smoke: missing dialog/closed",
+} as const;
+
+export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;
+
+type MissingSignal = Extract<RunningStage, `decision smoke: missing ${string}`>;
+export type ExpectedSignal = MissingSignal extends `decision smoke: missing ${infer Signal}`
+  ? Signal
+  : never;
+
+/** Only these errors carry a diagnosis that the worker may send to the coordinator. */
+export class CanaryCheckFailure extends Error {
+  readonly reason: RunningStage;
+
+  constructor(reason: RunningStage) {
+    super(reason);
+    this.reason = reason;
+  }
+}

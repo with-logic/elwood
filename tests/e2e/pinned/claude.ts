@@ -49,9 +49,14 @@ export function installedClaudeBefore(before: string, floor: string): string | u
  * returned restore runs, which resets the seams and removes the private directory.
  */
 export function pinInstalledClaude(version: string): () => void {
+  return pinClaudeBinary(join(versionsDir, version));
+}
+
+/** Pins the exact Claude executable supplied by the daily canary (PRD §12). */
+export function pinClaudeBinary(binary: string): () => void {
   return pinInstalledBinary({
     name: "Claude",
-    binary: join(versionsDir, version),
+    binary,
     prefix: ownedScratchPrefixes.claudePinned,
     userHome: userConfigDir,
     label: "Claude config dir",
