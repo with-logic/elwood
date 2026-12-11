@@ -55,10 +55,6 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       this.notifications.capture(() => this.registry.clear("unavailable"));
       return changed;
     }
-    if (event.kind === "turn_failure") {
-      this.captureTurnEnd(event.turnId).finish();
-      return true;
-    }
     return event.kind === "hook" && this.observeToolHook(record(event.raw), onCancelled);
   }
   private observeToolHook(

@@ -39,11 +39,6 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     return this.adapter.hasHookHold;
   }
   observe(event: ElwoodActivityEvent): boolean {
-    if (event.source === "hook" && event.kind === "turn_failure") {
-      const turn = this.adapter.captureTurnEnd(event.turnId);
-      this.trackHold(turn.finish, "failed", turn.isCurrent);
-      return true;
-    }
     return this.trackHold((cancelled) => this.observeActivity(event, cancelled));
   }
   private trackHold<T>(
@@ -103,13 +98,16 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     );
   }
 
-  captureTurnEnd(promptId: string | undefined, interrupted = false) {
-    const turn = this.adapter.captureTurnEnd(promptId, interrupted ? "cancelled" : "unavailable");
+  captureTurnEnd(promptId: string | undefined, endReason?: "failed" | "dismissed") {
+    const turn = this.adapter.captureTurnEnd(
+      promptId,
+      endReason === "dismissed" ? "cancelled" : "unavailable",
+    );
     return {
       isCurrent: turn.isCurrent,
       finish: () =>
         runEach(
-          () => this.trackHold(turn.finish, interrupted ? "dismissed" : undefined, turn.isCurrent),
+          () => this.trackHold(turn.finish, endReason, turn.isCurrent),
           () => this.refreshRecovery(),
         ),
     };

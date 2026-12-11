@@ -55,8 +55,12 @@ export class SessionQuestions {
       try {
         if (!this.adapter?.observe(event)) return;
       } catch (error) {
-        if (error instanceof QuestionObserverFailure) notifications.reportFailure();
-        /* Native state may already have changed before a public observer failed. */
+        // Native state may already have changed. Refresh before reporting to the outer boundary.
+        if (!(error instanceof QuestionObserverFailure)) {
+          refresh();
+          throw error;
+        }
+        notifications.reportFailure();
       }
       refresh();
     });

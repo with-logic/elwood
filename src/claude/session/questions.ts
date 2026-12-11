@@ -90,10 +90,14 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     return super.submitEvidence(kind, workingVisible, cause);
   }
   onRenderedInterrupt(): void {
-    this.questionHookGate.captureTurnEnd(undefined, true).finish();
+    this.questionHookGate.captureTurnEnd(undefined, "dismissed").finish();
   }
-  captureQuestionTurnEnd(promptId: string | undefined) {
-    return this.questionHookGate.captureTurnEnd(promptId);
+  captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {
+    if (event["agent_id"] !== undefined) return undefined;
+    if (event.hook_event_name === "StopFailure")
+      return this.questionHookGate.captureTurnEnd(promptId, "failed");
+    if (event.hook_event_name === "Stop") return this.questionHookGate.captureTurnEnd(promptId);
+    return undefined;
   }
   resolveQuestionHook(event: ClaudeHookEvent, result: ClaudeHookResult): void {
     this.questionHookGate.resolveHookResult(event, result);

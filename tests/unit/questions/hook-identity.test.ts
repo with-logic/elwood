@@ -1,6 +1,5 @@
 /** Match Claude question endings and deferred permissions to the original call (PRD §5.10). */
 import { expect, test } from "vitest";
-import { claudeTurnFailureActivity } from "../../../src/claude/hooks/stop-failure.ts";
 import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { registry } from "./helpers.ts";
@@ -44,16 +43,9 @@ test("C-QUESTION-03 a mirror supplies the prompt ID when its pre-tool hook has n
     gate.observe(event);
     gate.resolveHookResult(event.raw, undefined);
   }
-  const failure = claudeTurnFailureActivity("s", {
-    session_id: "s",
-    cwd: "/",
-    transcript_path: "",
-    hook_event_name: "StopFailure",
-    prompt_id: "earlier",
-  });
-  gate.observe(failure);
+  gate.captureTurnEnd("earlier", "failed").finish();
   expect(requests.list()).toHaveLength(1);
-  gate.observe({ ...failure, turnId: "active" });
+  gate.captureTurnEnd("active", "failed").finish();
   expect(requests.list()).toEqual([]);
 });
 

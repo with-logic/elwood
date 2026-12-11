@@ -1,6 +1,5 @@
 /** Hook-first question discovery and native answer authority (PRD §5.10, C-QUESTION-03). */
 import { afterEach, expect, test, vi } from "vitest";
-import { claudeTurnFailureActivity } from "../../../src/claude/hooks/stop-failure.ts";
 import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { fixture, frame, registry } from "./helpers.ts";
@@ -86,16 +85,9 @@ test("StopFailure releases the input hold and invalidates late permission decisi
   const { gate, requests } = setup();
   const permission = nativeHook("PermissionRequest", { prompt_id: "current" });
   gate.observe(permission);
-  const failure = claudeTurnFailureActivity("s", {
-    hook_event_name: "StopFailure",
-    session_id: "s",
-    cwd: "/",
-    transcript_path: "",
-    prompt_id: "old",
-  });
-  gate.observe(failure);
+  gate.captureTurnEnd("old", "failed").finish();
   expect(gate.hasHookHold).toBe(true);
-  gate.observe({ ...failure, turnId: "current" });
+  gate.captureTurnEnd("current", "failed").finish();
   gate.resolveHookResult(permission.raw, undefined);
   expect(gate.hasHookHold).toBe(false);
   expect(gate.blocksInput()).toBe(false);

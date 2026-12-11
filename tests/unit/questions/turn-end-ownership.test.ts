@@ -1,6 +1,5 @@
 /** Turn boundaries use native prompt and physical submission ownership (C-QUESTION-03). */
 import { expect, test } from "vitest";
-import { claudeTurnFailureActivity } from "../../../src/claude/hooks/stop-failure.ts";
 import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { registry } from "./helpers.ts";
@@ -27,7 +26,7 @@ function setup() {
     submission++;
     activePromptId = promptId;
   };
-  return { requests, adapter, gate, ask, submit };
+  return { requests, gate, ask, submit };
 }
 
 test("C-QUESTION-03 the same prompt ID on two physical submissions is ambiguous for a hook but a fresh rendered boundary identifies the current one", () => {
@@ -41,7 +40,7 @@ test("C-QUESTION-03 the same prompt ID on two physical submissions is ambiguous 
   h.gate.captureTurnEnd("reused").finish();
   h.gate.captureTurnEnd(undefined).finish();
   expect(h.requests.list()).toEqual(both);
-  h.gate.captureTurnEnd(undefined, true).finish();
+  h.gate.captureTurnEnd(undefined, "dismissed").finish();
   expect(h.requests.list()).toEqual([both[0]]);
 });
 
@@ -51,9 +50,7 @@ test("C-QUESTION-03 an anonymous failure can retire parallel questions on one au
   h.ask("first");
   h.ask("second");
   expect(h.requests.list()).toHaveLength(2);
-  h.adapter.observe(
-    claudeTurnFailureActivity("s", { hook_event_name: "StopFailure", cwd: "/", session_id: "s" }),
-  );
+  h.gate.captureTurnEnd(undefined, "failed").finish();
   expect(h.requests.list()).toEqual([]);
 });
 
@@ -63,6 +60,6 @@ test("C-QUESTION-03 multiple anonymous question owners cannot be inferred from t
   h.ask("other");
   const both = h.requests.list();
   expect(both).toHaveLength(2);
-  h.gate.captureTurnEnd(undefined, true).finish();
+  h.gate.captureTurnEnd(undefined, "dismissed").finish();
   expect(h.requests.list()).toEqual(both);
 });

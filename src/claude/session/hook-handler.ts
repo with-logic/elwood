@@ -114,10 +114,6 @@ export function buildClaudeHookHandler(
     const deferred = show
       ? publishClaudeHookActivity(event, output, transcriptWatcher, emit)
       : undefined;
-    if (event.hook_event_name === "StopFailure")
-      observation.run("activity", () =>
-        emitter.emit("activity", claudeTurnFailureActivity(record.elwoodSessionId, event)),
-      );
     if (recoverAfterHook) {
       note();
       observe();
@@ -131,12 +127,16 @@ export function buildClaudeHookHandler(
         ? deps.getSession()?.stopCompletion.captureSubmissionGeneration()
         : undefined;
     const promptId = claudePromptId(event["prompt_id"]);
-    const questions =
-      event.hook_event_name === "Stop"
-        ? deps.getSession()?.captureQuestionTurnEnd(promptId)
-        : undefined;
+    // A hook or failure listener may replace a question before failure delivery finishes.
+    const questionTurnEnd = deps.getSession()?.captureQuestionTurnEnd(event, promptId);
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const finishDeferred = publish(event, observation);
+    if (event.hook_event_name === "StopFailure") {
+      observation.run("activity", () =>
+        emitter.emit("activity", claudeTurnFailureActivity(record.elwoodSessionId, event)),
+      );
+      observation.run("activity", () => questionTurnEnd?.finish());
+    }
     // Only the dispatcher, which fails open rather than throw, runs before the answer is recorded.
     const answerGuidance = deps.getSession()?.recordGuidanceHook(event);
     const outcome = await requestHook(
@@ -190,9 +190,9 @@ export function buildClaudeHookHandler(
       const superseded = !(submissionGenerationUnchanged?.() ?? true);
       if (!superseded) {
         deps.getTurnWatcher().arm();
-        observation.run("activity", () => questions?.finish());
+        observation.run("activity", () => questionTurnEnd?.finish());
       }
-      const stale = superseded || questions?.isCurrent() === false;
+      const stale = superseded || questionTurnEnd?.isCurrent() === false;
       observation.run("lifecycle", () => deps.getSession()?.submitStop(promptId, stale));
     }
     finishDeferred?.(blocked);
