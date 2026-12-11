@@ -164,3 +164,16 @@ export function codexResumeModelReadFailedWarning(
     raw: "codex_resume_model_read_failed",
   };
 }
+
+/** One live-only notice for failures delivering Codex turn-status observations (§7A.3). */
+export function codexTurnObserverFailedWarning(elwoodSessionId: string): ElwoodWarningEvent {
+  return {
+    elwoodSessionId,
+    agent: "codex",
+    source: "lifecycle",
+    code: "codex_turn_observer_failed",
+    severity: "warning",
+    message: "A Codex turn status notification failed.",
+    raw: "codex_turn_observer_failed",
+  };
+}

@@ -1,10 +1,9 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, C-CODEX-30). */
 import { runContained } from "../../core/contained.ts";
 import type { PasteDispatch } from "../../core/input/paste-guard.ts";
-import { digestPrompt } from "../../core/input/prompt-digest.ts";
+import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
-import { normalizeCodexPastedPayload } from "../input-text.ts";
 
 // Recorded starts arrive within 100 ms. Five seconds tolerates a busy CLI while surfacing a missed Enter.
 const confirmationMs = 5_000;
@@ -19,7 +18,7 @@ type NativeStart =
   | { readonly turnId: string; readonly source: "hook"; readonly prompt: string };
 
 type Submission = {
-  readonly enteredDuringTurn: boolean;
+  readonly requiresNewStart: boolean;
   readonly digest: string;
   timer?: NodeJS.Timeout;
 };
@@ -30,6 +29,13 @@ export class CodexInputConfirmation {
   private active = false;
   private nativeTurnId: string | undefined;
   private rolloutStarts = 0;
+  private rolloutTurnId: string | undefined;
+  // Retain only the latest successor after its warning. A timeout never releases the queue.
+  private successor: Submission | undefined;
+
+  get awaitsSuccessor(): boolean {
+    return this.successor !== undefined;
+  }
 
   constructor(session: Session) {
     this.session = session;
@@ -45,15 +51,22 @@ export class CodexInputConfirmation {
   /** A hook, rollout start and working frame can all describe the same turn. */
   turnStarted(native?: NativeStart): void {
     const turnId = native?.turnId;
-    if (native?.source === "rollout") this.rolloutStarts += 1;
+    if (native?.source === "rollout") {
+      this.rolloutStarts += 1;
+      this.rolloutTurnId = native.turnId;
+    }
     const newNativeTurn =
       turnId !== undefined && this.nativeTurnId !== undefined && turnId !== this.nativeTurnId;
     if (!this.active || newNativeTurn) {
       if (native?.source !== "hook") this.confirmOldest();
-      else if (this.pending.size) {
-        const digest = digestPrompt(native.prompt);
+      else if (this.pending.size || this.successor) {
+        const digest = acceptanceSignalForSession(this.session).submittedDigest({
+          hook_event_name: "UserPromptSubmit",
+          prompt: native.prompt,
+        });
         const match = this.pending.values().find((entry) => entry.digest === digest);
-        if (match) this.remove(match);
+        if (match) this.confirm(match);
+        else if (this.successor?.digest === digest) this.confirm(this.successor);
       }
     }
     this.active = true;
@@ -69,8 +82,13 @@ export class CodexInputConfirmation {
   }
 
   private confirmOldest(unpairedEnd = false): void {
-    const entry = this.pending.values().next().value;
-    if (entry && !(unpairedEnd && entry.enteredDuringTurn)) this.remove(entry);
+    const entry = this.pending.values().next().value ?? this.successor;
+    if (entry && !(unpairedEnd && entry.requiresNewStart)) this.confirm(entry);
+  }
+
+  private confirm(entry: Submission): void {
+    if (this.successor === entry) this.successor = undefined;
+    this.remove(entry);
   }
 
   private remove(entry: Submission): void {
@@ -87,26 +105,32 @@ export class CodexInputConfirmation {
 
   /** Each prompt's first physical Enter owns one deadline, including inside a prior turn's Stop. */
   observePaste(forward: PasteDispatch, payload: string, guidance: boolean): PasteDispatch {
-    const digest = digestPrompt(normalizeCodexPastedPayload(payload));
     let entered = false;
     return (data, dispatch) => {
       if (data !== "\r" || entered) return forward(data, dispatch);
       entered = true;
-      return forward(data, () => this.observeEnter(dispatch, guidance, digest));
+      return forward(data, () => this.observeEnter(dispatch, guidance, payload));
     };
   }
 
   private async observeEnter(
     dispatch: () => void | Promise<void>,
     guidance: boolean,
-    digest: string,
+    payload: string,
   ): Promise<void> {
     if ((guidance && this.active) || this.session.closing.signal.aborted) return dispatch();
-    const entry: Submission = { enteredDuringTurn: this.active, digest };
+    const entry: Submission = {
+      requiresNewStart: this.active || this.awaitsSuccessor,
+      digest: acceptanceSignalForSession(this.session).pastedDigest(payload),
+    };
+    const previous = this.successor;
+    if (previous || (this.rolloutTurnId !== undefined && this.rolloutTurnId === this.nativeTurnId))
+      this.successor = entry;
     this.pending.add(entry);
     try {
       await dispatch();
     } catch (error) {
+      if (this.successor === entry) this.successor = previous;
       this.remove(entry);
       throw error;
     }

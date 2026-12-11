@@ -9,12 +9,16 @@ import { type CodexRolloutBoundary, rolloutBoundaryPhase } from "../transcript/t
 import type { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
 import type { CodexEventMap } from "./types.ts";
+import { codexTurnObserverFailedWarning } from "./warnings.ts";
 
 type HookTurn = Pick<CodexHookEventFor<"Stop">, "session_id" | "turn_id">;
 
 export abstract class CodexTurnSession extends AgentSessionBase {
   protected abstract readonly emitter: Pick<TypedEmitter<CodexEventMap>, "observeErrors">;
-  abstract readonly inputConfirmation: Pick<CodexInputConfirmation, "turnStarted" | "turnEnded">;
+  abstract readonly inputConfirmation: Pick<
+    CodexInputConfirmation,
+    "turnStarted" | "turnEnded" | "awaitsSuccessor"
+  >;
   abstract readonly scanTranscript: () => void;
   private activeTurnId: string | undefined;
   private endedTurnId: string | undefined;
@@ -28,22 +32,14 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private readonly reportTurnObserverFailure = createOnceWhileLiveReporter(
     { emitWarnings: (warnings) => this.emitWarnings(warnings) },
     () => !this.closing.signal.aborted,
-    () => ({
-      elwoodSessionId: this.elwoodSessionId,
-      agent: "codex",
-      source: "lifecycle",
-      code: "codex_turn_observer_failed",
-      severity: "warning",
-      message: "A Codex turn status notification failed.",
-      raw: "codex_turn_observer_failed",
-    }),
+    () => codexTurnObserverFailedWarning(this.elwoodSessionId),
   );
 
   private observeTurnStatus<T>(apply: () => T): T {
     return this.emitter.observeErrors(this.reportTurnObserverFailure, apply, true);
   }
 
-  private retireTurn(preserveSubmission = false): void {
+  private retireTurn(preserveSubmission: boolean): void {
     this.fallback.cancel();
     this.endedTurnId = this.activeTurnId ?? this.endedTurnId;
     this.activeTurnId = undefined;
@@ -104,7 +100,9 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     }
     if (turnId !== this.activeTurnId) return;
     this.boundaryGeneration++;
-    const superseded = this.stopOwner?.turnId === turnId && !this.stopOwner.unchanged();
+    const superseded =
+      this.inputConfirmation.awaitsSuccessor ||
+      (this.stopOwner?.turnId === turnId && !this.stopOwner.unchanged());
     const renderedTurnId = this.fallback.renderedTurnId;
     this.retireTurn(superseded);
     if (superseded) return;
@@ -190,7 +188,11 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   ): StatusDecision {
     const renderedTurnId = this.fallback.renderedTurnId;
     // Commit turn bookkeeping before ready observers can submit their next prompt.
-    if (this.status !== "blocked" || kind === "blocking_prompt_cleared") this.retireTurn();
+    const superseded = this.inputConfirmation.awaitsSuccessor;
+    if (this.status !== "blocked" || kind === "blocking_prompt_cleared")
+      this.retireTurn(superseded);
+    if (superseded)
+      return this.statusEngine.submit(kind, { holdReason: "awaiting the newer prompt's turn" });
     return confirmDeferredRender(this, renderedTurnId, () =>
       super.submitEvidence(kind, workingVisible, cause),
     );

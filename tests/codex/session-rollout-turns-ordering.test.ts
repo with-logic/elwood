@@ -101,21 +101,73 @@ test("C-HOOK-15 a committed Stop cannot release the input physically submitted i
     await session.sendPrompt("newer");
     return undefined;
   });
+  const warnings: string[] = [];
+  session.on("warning", ({ code }) => warnings.push(code));
   const stopping = stopHook(start.payload.turn_id);
   await entered.promise;
-  await vi.advanceTimersByTimeAsync(250);
+  await vi.advanceTimersByTimeAsync(150);
   await stopping;
+  await vi.advanceTimersByTimeAsync(4_999);
+  expect(warnings).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(warnings).toEqual(["input_not_delivered"]);
   const statuses: string[] = [];
   session.on("status", ({ status }) => statuses.push(status));
   append(end);
   await poll();
   expect(statuses).toEqual([]);
   expect(session.status).toBe("running");
-  const warnings: string[] = [];
-  session.on("warning", ({ code }) => warnings.push(code));
-  await vi.advanceTimersByTimeAsync(5_000);
-  expect(warnings).toEqual(["input_not_delivered"]);
   append(newer.start, newer.end);
   await poll();
   expect(statuses).toEqual(["ready"]);
+});
+
+test.each([
+  "prompt",
+  "guidance",
+] as const)("C-CODEX-30 a rollout end releases queued input only after the turn that owns a busy %s", async (kind) => {
+  const { session, attach, append, poll } = await launch();
+  const prior = boundaries("plain-turn");
+  const next = boundaries("startup-trust");
+  await attach();
+  append(prior.start);
+  await poll();
+  const sent = kind === "prompt" ? session.sendPrompt("busy") : session.sendGuidance("steer");
+  await vi.advanceTimersByTimeAsync(150);
+  await sent;
+  const queued = session.sendMessage("queued");
+  append(prior.end);
+  await poll();
+  if (kind === "prompt") {
+    expect(session.status).toBe("running");
+    expect(ptys[0]!.writes.join("")).not.toContain("queued");
+    append(next.start);
+    await poll();
+    expect(ptys[0]!.writes.join("")).not.toContain("queued");
+    append(next.end);
+    await poll();
+  }
+  await vi.advanceTimersByTimeAsync(150);
+  await queued;
+  expect(ptys[0]!.writes.join("")).toContain("queued");
+});
+
+test("C-CODEX-30 the older turn's rendered fallback also holds a physically submitted successor", async () => {
+  const { session, attach, append, poll, paint } = await launch();
+  const prior = boundaries("plain-turn");
+  const next = boundaries("startup-trust");
+  await attach();
+  append(prior.start);
+  await poll();
+  const sent = session.sendPrompt("busy");
+  await vi.advanceTimersByTimeAsync(150);
+  await sent;
+  await paint(working);
+  await paint(idle);
+  await vi.advanceTimersByTimeAsync(750);
+  expect(session.status).toBe("running");
+  expect(session.statusDecisions().at(-1)?.reason).toContain("awaiting the newer prompt");
+  append(next.start, next.end);
+  await poll();
+  expect(session.status).toBe("ready");
 });
