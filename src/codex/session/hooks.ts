@@ -4,6 +4,7 @@
  * handler receives only `mcp__*` / `unknown:*` tools), and §7A.3 (an unblocked
  * `Stop` reads the committed turn with a bounded per-pass scan before readiness).
  */
+
 import * as activity from "../../core/activity/index.ts";
 import type { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
@@ -75,12 +76,8 @@ export async function dispatchHook(
 ) {
   const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
   const permissionToolUseId = bashPermissionCalls?.observe(event);
-  const scope = { session: session ?? record, hookName: event.hook_event_name };
-  return await withStopInput(
-    event.hook_event_name === "Stop" && session
-      ? { ...scope, ownsRenderedInput: () => session.ownsPromptStop(event) }
-      : scope,
-    () => observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
+  return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
+    observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
   );
 }
 
@@ -176,7 +173,7 @@ async function observeAndRequest(
             turnId: event.turn_id,
             signal: event.last_assistant_message ?? "",
           });
-        if (session?.ownsPromptStop(event)) session.submitEvidence("hook_turn_ended");
+        session?.submitEvidence("hook_turn_ended");
       });
   }
   observation.report();

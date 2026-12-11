@@ -1,11 +1,11 @@
-/** Codex warns once when a submitted prompt has no observed turn (PRD §5.7). */
+/** Codex warns once when a submitted prompt has no observed turn (C-API-31). */
 import { expect, test, vi } from "vitest";
 import { codexSmallComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, ptys } from "./helpers.ts";
 
-test("C-API-31 five seconds after the physical Enter, a lost prompt warns and holds the next message", async () => {
+test("C-API-31 five seconds after the physical Enter, a warning for a lost prompt leaves the next message queued", async () => {
   const { session, warnings, writes } = await start();
   await becomeReady(session.elwoodSessionId, session.cwd);
   const first = session.sendMessage("lost-draft");

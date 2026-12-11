@@ -13,14 +13,12 @@ import type { SessionWarningSink } from "../../core/warnings/session.ts";
 const confirmationMs = 5_000;
 
 type Session = SessionWarningSink & {
-  readonly stopCompletion: { readonly enteredFromLiveStop: boolean };
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
 };
 
 type Submission = {
   readonly requiresNewStart: boolean;
-  readonly enteredFromLiveStop: boolean;
   readonly priorTurnId: string | undefined;
   readonly digest: string;
   timer?: NodeJS.Timeout;
@@ -35,13 +33,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
   private lastSubmittedTurnId: string | undefined;
   private verifiedStarts = 0;
   private distinctStarts = 0;
-  // Retain only the latest successor after its warning. A timeout never releases the queue.
-  private successor: Submission | undefined;
-
-  get awaitsSuccessor(): boolean {
-    return this.successor !== undefined;
-  }
-
   constructor(session: Session) {
     this.session = session;
     session.closing.signal.addEventListener(
@@ -50,13 +41,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
         for (const entry of this.pending) this.remove(entry);
       },
       { once: true },
-    );
-  }
-
-  acceptsStop(turnId: string): boolean {
-    return (
-      turnId !== this.lastEndedTurnId &&
-      (this.nativeTurnId === undefined || turnId === this.nativeTurnId)
     );
   }
 
@@ -81,7 +65,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
 
   observeSubmit(turnId: string, prompt: string): void {
     if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
-    if (this.pending.size || this.successor) {
+    if (this.pending.size) {
       const digest = acceptanceSignalForSession(this.session).submittedDigest({
         hook_event_name: "UserPromptSubmit",
         prompt,
@@ -89,8 +73,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
       const matches = (entry: Submission) =>
         entry.priorTurnId !== turnId && entry.digest === digest;
       const match = this.pending.values().find(matches);
-      if (match) this.confirm(match);
-      else if (this.successor && matches(this.successor)) this.confirm(this.successor);
+      if (match) this.remove(match);
     }
     this.turnActive = true;
     this.lastSubmittedTurnId = this.nativeTurnId = turnId;
@@ -105,21 +88,11 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.nativeTurnId = undefined;
   }
 
-  /** The render watcher proves fresh working-to-idle or a fresh interrupt after this Enter. */
-  confirmStopRender(): void {
-    if (this.successor?.enteredFromLiveStop) this.confirm(this.successor);
-  }
-
   private confirmUnambiguous(unpairedEnd = false): void {
     // Only the native echo distinguishes overlapping physical submissions.
     if (this.pending.size > 1) return;
-    const entry = this.pending.values().next().value ?? this.successor;
-    if (entry && !(unpairedEnd && entry.requiresNewStart)) this.confirm(entry);
-  }
-
-  private confirm(entry: Submission): void {
-    if (this.successor === entry) this.successor = undefined;
-    this.remove(entry);
+    const entry = this.pending.values().next().value;
+    if (entry && !(unpairedEnd && entry.requiresNewStart)) this.remove(entry);
   }
 
   private remove(entry: Submission): void {
@@ -153,18 +126,14 @@ export class CodexInputConfirmation implements PasteConfirmation {
   ): Promise<void> {
     if ((guidance && this.turnActive) || this.session.closing.signal.aborted) return dispatch();
     const entry: Submission = {
-      requiresNewStart: this.turnActive || this.awaitsSuccessor,
+      requiresNewStart: this.turnActive,
       priorTurnId: this.nativeTurnId,
-      enteredFromLiveStop: this.session.stopCompletion.enteredFromLiveStop,
       digest: acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
-    const previous = this.successor;
-    if (entry.requiresNewStart) this.successor = entry;
     this.pending.add(entry);
     try {
       await dispatch();
     } catch (error) {
-      if (this.successor === entry) this.successor = previous;
       this.remove(entry);
       throw error;
     }

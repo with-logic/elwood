@@ -1,5 +1,4 @@
 /** Scope delayed Stop completion to its queue-backed caller submission (PRD §5.3, C-HOOK-11/15). */
-import { captureLiveStopInput } from "../../core/stop-input.ts";
 import type { ElwoodSessionStatus } from "../../core/types.ts";
 
 type SubmissionSession = {
@@ -11,18 +10,12 @@ type SubmissionSession = {
 
 export class StopCompletion {
   private generation = 0;
-  private enteringFromStop = false;
-
   private prepareReset: (() => () => void) | undefined;
   private pendingReset: (() => void) | undefined;
   private readonly session: SubmissionSession;
 
   constructor(session: SubmissionSession) {
     this.session = session;
-  }
-
-  get enteredFromLiveStop(): boolean {
-    return this.enteringFromStop;
   }
 
   /** Called after a queue-backed caller prompt's physical Enter, before the submission promise resolves. */
@@ -35,24 +28,8 @@ export class StopCompletion {
     else this.session.noteMidTurnSubmission?.();
   };
 
-  /** Preserve the originating Stop across queue dispatch only while that handler is still live. */
-  callerEnter(
-    session: { readonly elwoodSessionId: string },
-    beforeEnter: ((payload: string) => void) | undefined,
-  ): { beforeEnter?: (payload: string) => void } {
-    const live = captureLiveStopInput(session);
-    if (!live) return beforeEnter ? { beforeEnter } : {};
-    return {
-      beforeEnter: (payload) => {
-        beforeEnter?.(payload);
-        this.enteringFromStop = live();
-      },
-    };
-  }
-
   /** Capture before Enter; failed writes never commit this reset or generation. */
   readonly prepareRenderedReset = (): void => {
-    this.enteringFromStop = false;
     this.pendingReset = this.prepareReset?.();
   };
 

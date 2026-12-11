@@ -1,4 +1,4 @@
-/** Only live Codex turn boundaries confirm submitted input (PRD §5.3, §5.7). */
+/** Codex prompt delivery confirmation and recovery at physical Enter (C-API-31). */
 import { afterEach, expect, test, vi } from "vitest";
 import { registerCodexTurnReaders } from "../../src/codex/accepted-turn.ts";
 import { CodexInputConfirmation } from "../../src/codex/session/input-confirmation.ts";
@@ -18,7 +18,6 @@ function setup() {
     elwoodSessionId: "s",
     closing,
     emitWarnings,
-    stopCompletion: { enteredFromLiveStop: false },
   };
   registerCodexTurnReaders(session);
   const monitor = new CodexInputConfirmation(session);
@@ -28,7 +27,7 @@ function setup() {
   return { closing, emitWarnings, session, monitor, paste, write };
 }
 
-test("later native work cancels the deadline and guidance during a confirmed turn needs no new start", async () => {
+test("C-API-31 later native work cancels the deadline and guidance during a confirmed turn needs no new start", async () => {
   const { emitWarnings, monitor, paste, write } = setup();
   const first = paste();
   await first("\r", write);
@@ -50,12 +49,12 @@ test("later native work cancels the deadline and guidance during a confirmed tur
   expect(emitWarnings).toHaveBeenCalledTimes(1);
 });
 
-test("failed writes, boundaries during Enter, and shutdown leave no deadline", async () => {
+test("C-API-31 failed writes, boundaries during Enter, and shutdown leave no deadline", async () => {
   const { closing, emitWarnings, monitor, paste, write } = setup();
   await expect(paste()("\r", () => Promise.reject(new Error("write")))).rejects.toThrow("write");
   const dispatch = Promise.withResolvers<void>();
   const pending = paste()("\r", () => dispatch.promise);
-  monitor.turnEnded();
+  monitor.observeVerifiedStart("accepted-during-Enter");
   dispatch.resolve();
   await pending;
   expect(vi.getTimerCount()).toBe(0);
@@ -67,7 +66,7 @@ test("failed writes, boundaries during Enter, and shutdown leave no deadline", a
   expect(emitWarnings).not.toHaveBeenCalled();
 });
 
-test("a physical Enter has its own deadline across duplicate hook, render and rollout evidence", async () => {
+test("C-API-31 a physical Enter has its own deadline across duplicate hook, render and rollout evidence", async () => {
   const { emitWarnings, monitor, paste, write } = setup();
   await paste()("\r", write);
   await paste()("\r", write);
@@ -78,13 +77,11 @@ test("a physical Enter has its own deadline across duplicate hook, render and ro
   monitor.observeVerifiedStart("new");
   monitor.observeSubmit("new", "default");
   monitor.observeWorking();
-  monitor.turnEnded();
-  monitor.turnEnded();
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledTimes(1);
 });
 
-test("an authenticated prompt echo confirms the matching physical Enter", async () => {
+test("C-API-31 an authenticated prompt echo confirms the matching physical Enter", async () => {
   const { emitWarnings, monitor, paste, write } = setup();
   await paste(false, "lost")("\r", write);
   await vi.advanceTimersByTimeAsync(1_000);
@@ -97,23 +94,7 @@ test("an authenticated prompt echo confirms the matching physical Enter", async 
   expect(emitWarnings).toHaveBeenCalledTimes(1);
 });
 
-test("only a successful physical Enter supersedes an active rollout turn", async () => {
-  const { monitor, paste, write } = setup();
-  monitor.observeVerifiedStart("prior");
-  await paste(true)("\r", write);
-  expect(monitor.awaitsSuccessor).toBe(false);
-  await expect(paste()("\r", () => Promise.reject(new Error("write")))).rejects.toThrow("write");
-  expect(monitor.awaitsSuccessor).toBe(false);
-  await paste(false, "next")("\r", write);
-  monitor.turnEnded();
-  await vi.advanceTimersByTimeAsync(5_000);
-  monitor.observeSubmit("external", "other");
-  expect(monitor.awaitsSuccessor).toBe(true);
-  monitor.observeSubmit("next", "next");
-  expect(monitor.awaitsSuccessor).toBe(false);
-});
-
-test("the registered acceptance signal hashes only tracked physical pastes", async () => {
+test("C-API-31 the registered acceptance signal hashes only tracked physical pastes", async () => {
   const { session, monitor, paste, write } = setup();
   const pastedDigest = vi.fn((payload: string) => payload);
   const submittedDigest = vi.fn(() => "second");
@@ -129,9 +110,7 @@ test("the registered acceptance signal hashes only tracked physical pastes", asy
   await first("\r", write);
   await paste(false, "second")("\r", write);
   monitor.observeVerifiedStart("first");
-  expect(monitor.awaitsSuccessor).toBe(true);
   monitor.observeSubmit("second", "native echo");
-  expect(monitor.awaitsSuccessor).toBe(false);
   expect(pastedDigest.mock.calls).toEqual([["first"], ["second"]]);
   expect(submittedDigest).toHaveBeenCalledOnce();
 });
@@ -151,18 +130,18 @@ test.each([
       monitor.observeSubmit("B", "next");
     },
   },
-])("a matching echo confirms a screen-only turn's successor ($order)", async ({ observe }) => {
+])("C-API-31 a matching echo confirms a screen-only turn's successor ($order)", async ({
+  observe,
+}) => {
   const { monitor, paste, write, emitWarnings } = setup();
   monitor.observeWorking();
   await paste(false, "next")("\r", write);
   observe(monitor);
-  expect(monitor.awaitsSuccessor).toBe(false);
-  monitor.turnEnded();
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).not.toHaveBeenCalled();
 });
 
-test("a distinct native start revokes an ordinary successor's retry", () => {
+test("C-API-31 a distinct native start revokes an ordinary successor's retry", () => {
   const { monitor } = setup();
   monitor.observeVerifiedStart("A");
   const recovery = monitor.captureRecovery({ revoked: () => false }, false);
@@ -170,17 +149,16 @@ test("a distinct native start revokes an ordinary successor's retry", () => {
   expect(recovery.revoked()).toBe(true);
 });
 
-test("a repeated submit hook cannot acknowledge an additional Enter", async () => {
+test("C-API-31 a repeated submit hook cannot acknowledge an additional Enter", async () => {
   const { monitor, paste, write, emitWarnings } = setup();
   monitor.observeSubmit("A", "same");
   await paste(false, "same")("\r", write);
   monitor.observeSubmit("A", "same");
-  expect(monitor.awaitsSuccessor).toBe(true);
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledOnce();
 });
 
-test("a working frame followed by a submit echo confirms the delivered successor among two Enters", async () => {
+test("C-API-31 a working frame followed by a submit echo confirms the delivered successor among two Enters", async () => {
   const { monitor, paste, write, emitWarnings } = setup();
   monitor.observeSubmit("A", "first");
   await paste(false, "missed")("\r", write);
@@ -188,8 +166,6 @@ test("a working frame followed by a submit echo confirms the delivered successor
   monitor.turnEnded();
   monitor.observeWorking();
   monitor.observeSubmit("C", "delivered");
-  expect(monitor.awaitsSuccessor).toBe(false);
-  monitor.turnEnded();
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledTimes(1);
 });
