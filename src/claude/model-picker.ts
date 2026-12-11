@@ -43,7 +43,7 @@ export const claudeModelPicker: ModelPickerSpec = {
     (isVouchedModelViewportCandidate(text, pickerGrammar) ||
       parseModelViewport(text, claudeCleanupGrammar) !== undefined),
   hasPickerHeader: (text) => claudeModelPickerHeader.test(text),
-  isCallerDialog: (text) => {
+  requiresCallerDecision: (text) => {
     const dialog = parseClaudeSwitchConfirmation(text);
     return dialog !== undefined && dialog.kind !== "cache_warning";
   },

@@ -4,7 +4,7 @@
  */
 
 import { replyRow } from "../core/models/dialog-region.ts";
-import { firstFailedScreenPart } from "../core/screen-text.ts";
+import { normalizedScreenText } from "../core/screen-text.ts";
 import {
   type ClaudeSwitchSubject,
   quotesTheTitle,
@@ -165,15 +165,14 @@ function classifySwitchCopy(dialog: SwitchDialogRegion): ClaudeSwitchConfirmatio
   // complete a half-painted sentence or supply any of the warning's own copy.
   const lines = dialog.text.split("\n");
   const firstOption = lines.findIndex((line) => optionPattern.test(line));
-  const copy = lines.slice(1, firstOption).join(" ");
-  return (
-    firstFailedScreenPart(copy, [
-      ["missing_cost", /^your next response will be slower and use more tokens\b/],
-      [
-        "missing_subject",
-        new RegExp(`\\bthis conversation is cached for the current ${dialog.subject}\\. `),
-      ],
-      ["missing_reread", /\bmeans the full history gets re-read(?: [^.]+)?\.$/],
-    ] as const) ?? "cache_warning"
-  );
+  const copy = normalizedScreenText(lines.slice(1, firstOption).join(" "));
+  const checks = [
+    ["missing_cost", /^your next response will be slower and use more tokens\b/],
+    [
+      "missing_subject",
+      new RegExp(`\\bthis conversation is cached for the current ${dialog.subject}\\. `),
+    ],
+    ["missing_reread", /\bmeans the full history gets re-read(?: [^.]+)?\.$/],
+  ] as const;
+  return checks.find(([, pattern]) => !pattern.test(copy))?.[0] ?? "cache_warning";
 }

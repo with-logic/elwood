@@ -51,8 +51,8 @@ export const codexModelPicker: ModelPickerSpec = {
   isOwnPickerWindow: (text, authority) =>
     authority.opened && isVouchedModelViewportCandidate(text, pickerGrammar),
   hasPickerHeader: (text) => codexModelPickerHeader.test(text),
-  // Codex's switch has no dialog of the caller's own to replace the picker.
-  isCallerDialog: () => false,
+  // Codex's switch does not interpose a separate confirmation for the caller.
+  requiresCallerDecision: () => false,
   activeDialog: (text, authority) => {
     // Nothing on screen is our dialog unless we opened one; the grammar below only has to
     // locate Elwood's own dialog, never adjudicate arbitrary agent output (C-API-24).

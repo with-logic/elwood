@@ -5,18 +5,12 @@ import {
   switchHookInView,
   switchSubject,
 } from "../../src/claude/models/switch-title.ts";
-import { firstFailedScreenPart, normalizedScreenText } from "../../src/core/screen-text.ts";
+import { normalizedScreenText } from "../../src/core/screen-text.ts";
 
 test("C-ATTN-04 normalized screen text keeps punctuation across word wraps", () => {
   expect(normalizedScreenText("   Re-READ  on\n  your\tnext message. ")).toBe(
     "re-read on your next message.",
   );
-  const parts = [
-    ["enter", /^press enter/],
-    ["confirm", / to confirm$/],
-  ] as const;
-  expect(firstFailedScreenPart("PRESS  ENTER\nTO CONFIRM", parts)).toBeUndefined();
-  expect(firstFailedScreenPart("Press Enter", parts)).toBe("confirm");
 });
 
 test("C-ATTN-04 native switch titles and hook ownership are bounded to their rows", () => {

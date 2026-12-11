@@ -22,9 +22,9 @@ const paintingHookShell = "Switch model?\nA PreModelSw";
 
 test("C-API-55 the hook confirmation is positive evidence, and its shell is not", () => {
   expect(claudeModelPicker.activeDialog(paintingHookShell, opened)).toBe("painting");
-  expect(claudeModelPicker.isCallerDialog(paintingHookShell)).toBe(false);
+  expect(claudeModelPicker.requiresCallerDecision(paintingHookShell)).toBe(false);
   expect(claudeModelPicker.activeDialog(claudeHookSwitchConfirmation, opened)).toBeUndefined();
-  expect(claudeModelPicker.isCallerDialog(claudeHookSwitchConfirmation)).toBe(true);
+  expect(claudeModelPicker.requiresCallerDecision(claudeHookSwitchConfirmation)).toBe(true);
 });
 
 test.each([
