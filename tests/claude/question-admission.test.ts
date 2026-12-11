@@ -1,6 +1,7 @@
 /** A Claude hook can withdraw an exposed API question before the picker repaints (C-QUESTION-03). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Each test calls the shared public-session assertions.
 import { afterEach, expect, test } from "vitest";
+import type { ClaudeHookHandlers } from "../../src/claude/hooks/index.ts";
 import type { ElwoodQuestionEvent } from "../../src/core/questions/types.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
@@ -10,8 +11,12 @@ afterEach(disposeQuestionSessions);
 const picker = fixture("freeform-questions");
 type Phase = "PreToolUse" | "PermissionRequest";
 
-async function published(phase: Phase, fields: Readonly<Record<string, unknown>>) {
-  const h = await questionSession(singleQuestionToolInput);
+async function published(
+  phase: Phase,
+  fields: Readonly<Record<string, unknown>>,
+  hooks?: ClaudeHookHandlers,
+) {
+  const h = await questionSession(singleQuestionToolInput, hooks);
   await h.hook(phase, fields);
   await h.show(picker);
   const [original] = await h.session.listQuestions();
@@ -76,11 +81,30 @@ test.each([
 });
 
 test("C-QUESTION-03 an ID-less permission with two already known owners withdraws their exposed picker", async () => {
-  const h = await published("PreToolUse", { tool_use_id: "first" });
+  const entered = Promise.withResolvers<void>();
+  const allow = Promise.withResolvers<{ behavior: "allow" }>();
+  const h = await published(
+    "PreToolUse",
+    { tool_use_id: "first" },
+    {
+      PermissionRequest: {
+        AskUserQuestion: () => {
+          entered.resolve();
+          return allow.promise;
+        },
+      },
+    },
+  );
   await h.hook("PreToolUse", { tool_use_id: "second" });
   expect(await h.session.listQuestions()).toEqual([h.original]);
-  await h.hook("PermissionRequest");
-  await h.expectWithdrawn();
+  const mirror = h.hook("PermissionRequest");
+  try {
+    await entered.promise;
+    await h.expectWithdrawn();
+  } finally {
+    allow.resolve({ behavior: "allow" });
+    await mirror;
+  }
 });
 
 test("C-QUESTION-03 an oversized prompt ID cannot establish that a separate hook shares a published picker", async () => {

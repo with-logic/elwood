@@ -3,6 +3,11 @@ import { questionPromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { Candidate } from "./candidate.ts";
 import type { QuestionHookBinding } from "./hook-binding.ts";
 
+/**
+ * For a new call, return other owners of its visible panel with compatible prompt IDs
+ * when either tool-use ID is missing. For an unassigned hook, return its visible
+ * targets only when at least two of them could own the panel.
+ */
 export function panelRivalsAtAdmission(
   { created, targets }: QuestionHookBinding,
   panelOwners: ReadonlySet<Candidate>,
