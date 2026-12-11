@@ -161,6 +161,7 @@ export async function buildClaudeSession(
     loopDefinitions,
     dialogs,
   );
+  session.setQuestionFrameFailureReporter(frameObserver.reportFailure);
   const active = bindTurnSubmission(session, observers);
   dialogs.discovery.bind(terminal, active.closing.signal);
   bindStartupLifetime(active, promptResponder, readiness);
