@@ -134,7 +134,7 @@ export class CodexTranscriptWatcher {
         this.finish();
         if (this.cursor) this.settleScan(this.cursor);
       };
-      recoverFromPollError({ finish, stop: () => this.stop() }, this.onPollError, error);
+      recoverFromPollError({ finish, stop: this.stop.bind(this) }, this.onPollError, error);
     }
   }
 

@@ -102,3 +102,22 @@ test("C-CODEX-30 an ordinary terminal drain publishes records without settling l
   expect(record).toHaveBeenCalledTimes(2);
   expect(onScan).not.toHaveBeenCalled();
 });
+
+test("C-CODEX-30 recovery cannot settle after the callback loses its verified rollout", async () => {
+  const { cwd, path, append } = await launch();
+  const onScan = vi.fn();
+  const onPollError = vi.fn();
+  const watcher: CodexTranscriptWatcher = new CodexTranscriptWatcher(
+    "detached",
+    () => {
+      watcher.observe(cwd, "codex-1"); // A directory cannot replace the verified file.
+      throw new Error("callback failed after changing attachment");
+    },
+    { onScan, onPollError },
+  );
+  watcher.observe(path, "codex-1");
+  append(boundaries("plain-turn").end);
+  watcher.poll();
+  expect(onPollError).toHaveBeenCalledOnce();
+  expect(onScan).not.toHaveBeenCalled();
+});
