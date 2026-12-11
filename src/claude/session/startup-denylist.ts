@@ -21,7 +21,7 @@ export const matchesClaudeStartupDenylist = createStartupDenylistMatcher([
   "Choose the text style",
   "Use Claude Code's terminal setup\\?",
   "Yes, I trust this folder",
-  "[Nn]ew MCP servers? found in this project",
+  "New MCP servers? found in this project",
   ...claudeSignInPhrases,
 ]);
 
