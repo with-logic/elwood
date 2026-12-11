@@ -83,10 +83,10 @@ export class PromptSubmissions {
   }
 
   /** Retain the caller's text and receipt just before the first Enter. */
-  captureCaller(caller: PromptCaller): (payload: string) => void {
-    return (payload) => {
+  captureCaller(caller: PromptCaller): NonNullable<PromptCaller["beforeEnter"]> {
+    return (...args) => {
       this.draft?.captureCaller(caller);
-      caller.beforeEnter?.(payload);
+      caller.beforeEnter?.(...args);
     };
   }
 

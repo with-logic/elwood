@@ -20,7 +20,7 @@ import {
   submittedComposer,
 } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
-import type { PasteGuard } from "./paste-guard.ts";
+import type { BeforePasteEnter, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { preparePasteNudges } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
 
@@ -62,8 +62,9 @@ async function writePastedPrompt(
   settleDelayMs = pasteSettleDelayMs,
   nudgeDelayMs = pasteNudgeDelayMs,
   onSubmitted?: () => void,
-  beforeEnter?: (payload: string) => void,
+  beforeEnter?: BeforePasteEnter,
 ): Promise<void> {
+  const prepared: PreparedPaste = {};
   const awaitInputConsumption = mode === "awaited_input";
   const { payload, nudges, nudgeSignal, writeEnter } = await writeWhenSafe(
     terminal,
@@ -75,7 +76,7 @@ async function writePastedPrompt(
       const guidance = mode === "guidance";
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
-      const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance);
+      const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance, prepared);
       const write = (data: string) => {
         const dispatch = () => terminal.sendInput(data);
         return observe ? observe(data, dispatch) : dispatch();
@@ -111,10 +112,9 @@ async function writePastedPrompt(
     await writeWhenSafe(terminal, guard, entering, () => {
       nudges?.beforeEnter();
       guard?.beforeEnter?.();
-      beforeEnter?.(payload);
+      beforeEnter?.(payload, prepared);
       return writeEnter();
     });
-    // Physical submission is observable in both modes; only ordinary sends release here.
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);
     onSubmitted?.();
@@ -141,7 +141,7 @@ export async function writeQueuedInput(
   signal?: AbortSignal,
   enterDelayMs = commandEnterDelayMs,
   onSubmitted?: () => void,
-  beforeEnter?: (payload: string) => void,
+  beforeEnter?: BeforePasteEnter,
 ): Promise<void> {
   const pasted = (mode: Exclude<ControlSubmitMode, "command">) => () =>
     writePastedPrompt(

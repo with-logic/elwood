@@ -1,4 +1,5 @@
 /** Bind tagged collection only after the owned physical attempt (PRD §5.8, C-API-48). */
+import type { BeforePasteEnter, PreparedPaste } from "../input/paste-guard.ts";
 import type { BoundarySignal } from "./boundary-signal.ts";
 import { onNativeBoundary } from "./native-boundary.ts";
 import { captureNativeIdle } from "./native-idle.ts";
@@ -7,7 +8,10 @@ import type { TurnBoundaryHook } from "./turn-types.ts";
 
 /** The adapter owns native field names and normalization of the actual pasted payload. */
 export type NativeTurnReader = {
-  readonly prepareAcceptance: (payload: string) => (event: TurnBoundaryHook) => string | undefined;
+  readonly prepareAcceptance: (
+    payload: string,
+    prepared?: PreparedPaste,
+  ) => (event: TurnBoundaryHook) => string | undefined;
 };
 
 export class TurnIdentity {
@@ -24,11 +28,11 @@ export class TurnIdentity {
     this.reader = reader;
   }
   /** Called before actual Enter, including when its physical write promise is still pending. */
-  beforeEnter = (payload: string): void => {
+  beforeEnter: BeforePasteEnter = (payload, prepared) => {
     if (!this.readAcceptance) {
       this.previous = lastNativeTurn(this.session);
       this.idleEvidence = captureNativeIdle(this.session);
-      this.readAcceptance = this.reader.prepareAcceptance(payload);
+      this.readAcceptance = this.reader.prepareAcceptance(payload, prepared);
     }
   };
   get attempted(): boolean {

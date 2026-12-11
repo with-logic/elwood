@@ -3,6 +3,7 @@ import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
+import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { type IdleSource, registerNativeIdle } from "../../core/simple/native-idle.ts";
@@ -25,7 +26,7 @@ export function bindNativeInput(
   readEmpty: () => object | undefined,
   submit: ControlSubmitter,
 ) {
-  let loopEnter: ((payload: string) => void) | undefined;
+  let loopEnter: BeforePasteEnter | undefined;
   const observed = {
     get status() {
       return session.status;
@@ -61,9 +62,9 @@ export function bindNativeInput(
     };
   };
   const write: ControlSubmitter = (input, mode, signal, submitted, beforeEnter) =>
-    submit(input, mode, signal, submitted, (payload) => {
-      loopEnter?.(payload);
-      beforeEnter?.(payload);
+    submit(input, mode, signal, submitted, (...args) => {
+      loopEnter?.(...args);
+      beforeEnter?.(...args);
     });
   return { admit, submit: write, readEmpty };
 }

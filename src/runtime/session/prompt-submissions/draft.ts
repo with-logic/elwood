@@ -2,7 +2,7 @@
 import type { ApiPromptPresentation } from "../../../core/activity/prompt-presentation.ts";
 import { hasPromptText } from "../../../core/activity/prompt-text.ts";
 import type { DeliveryReceipt } from "../../../core/delivery/receipt.ts";
-import type { PasteDispatch } from "../../../core/input/paste-guard.ts";
+import type { BeforePasteEnter, PasteDispatch } from "../../../core/input/paste-guard.ts";
 import { observeInputWrite } from "../../../terminal/forwarded-input.ts";
 import type { XtermTerminal } from "../../../terminal/headless.ts";
 import type { SubmitKind } from "../image-attach.ts";
@@ -19,7 +19,7 @@ export type PromptCaller = {
   readonly sendId: string | undefined;
   readonly kind: SubmitKind;
   readonly receipt?: DeliveryReceipt | undefined;
-  readonly beforeEnter?: ((payload: string) => void) | undefined;
+  readonly beforeEnter?: BeforePasteEnter | undefined;
 };
 
 /** Claude compares normalized display text; Codex supplies its canonical native prompt. */

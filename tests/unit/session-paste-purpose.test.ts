@@ -49,6 +49,7 @@ test.each([
       expect.any(Function),
       "draft",
       guidance,
+      {},
     );
   } finally {
     queue.close();

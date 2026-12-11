@@ -3,6 +3,7 @@ import { runContained } from "../../core/contained.ts";
 import type {
   PasteConfirmation,
   PasteDispatch,
+  PreparedPaste,
   RecoveryCheck,
 } from "../../core/input/paste-guard.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
@@ -110,12 +111,17 @@ export class CodexInputConfirmation implements PasteConfirmation {
     return { revoked: () => generation() !== atPaste || recoveryCheck.revoked() };
   }
   /** Each prompt's first physical Enter owns one deadline, including inside a prior turn's Stop. */
-  observePaste(forward: PasteDispatch, payload: string, guidance: boolean): PasteDispatch {
+  observePaste(
+    forward: PasteDispatch,
+    payload: string,
+    guidance: boolean,
+    prepared?: PreparedPaste,
+  ): PasteDispatch {
     let entered = false;
     return (data, dispatch) => {
       if (data !== "\r" || entered) return forward(data, dispatch);
       entered = true;
-      return forward(data, () => this.observeEnter(dispatch, guidance, payload));
+      return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
     };
   }
 
@@ -123,12 +129,13 @@ export class CodexInputConfirmation implements PasteConfirmation {
     dispatch: () => void | Promise<void>,
     guidance: boolean,
     payload: string,
+    prepared?: PreparedPaste,
   ): Promise<void> {
     if ((guidance && this.turnActive) || this.session.closing.signal.aborted) return dispatch();
     const entry: Submission = {
       requiresNewStart: this.turnActive,
       priorTurnId: this.nativeTurnId,
-      digest: acceptanceSignalForSession(this.session).pastedDigest(payload),
+      digest: prepared?.digest ?? acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
     this.pending.add(entry);
     try {

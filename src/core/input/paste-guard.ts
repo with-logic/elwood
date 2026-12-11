@@ -7,6 +7,10 @@ export type PasteDispatch = (
   dispatch: () => void | Promise<void>,
 ) => void | Promise<void>;
 
+/** One physical paste shares its adapter's prepared digest through its first Enter. */
+export type PreparedPaste = { digest?: string };
+export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
+
 export type RecoveryCheck = { readonly revoked: () => boolean };
 
 /** Adapter confirmation for a submitted paste and its recovery Enter. */
@@ -15,6 +19,7 @@ export type PasteConfirmation = {
     forward: PasteDispatch,
     payload: string,
     guidance: boolean,
+    prepared?: PreparedPaste,
   ) => PasteDispatch;
   readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
 };
@@ -45,6 +50,7 @@ export type PasteGuard = {
     payload: string,
     empty: object | undefined,
     guidance?: boolean,
+    prepared?: PreparedPaste,
   ) => PasteDispatch | undefined;
   readonly beforeCommand?: () => void;
   /**

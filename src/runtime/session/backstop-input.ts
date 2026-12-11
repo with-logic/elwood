@@ -143,14 +143,18 @@ export function watchSessionPastes(
         return session.inputConfirmation?.captureRecovery(recoveryCheck, guidance) ?? recoveryCheck;
       },
     }),
-    observePaste: (payload, empty, guidance = false) => {
+    observePaste: (payload, empty, purpose, prepared) => {
+      const guidance = purpose === true;
       const observe = guard.observePaste?.(payload, empty, guidance);
       if (!options.releaseOwnsFrame())
         return (
-          session.inputConfirmation?.observePaste(observe ?? forwardWrite, payload, guidance) ??
-          observe
+          session.inputConfirmation?.observePaste(
+            observe ?? forwardWrite,
+            payload,
+            guidance,
+            prepared,
+          ) ?? observe
         );
-      const digest = acceptanceSignalForSession(session).pastedDigest(payload);
       const nativeSubmissionCountAtPaste = options.submissionOrder.nativeSubmissionCount;
       const dropped = backstopInputDroppedForTests();
       const forward = observe ?? forwardWrite;
@@ -160,7 +164,11 @@ export function watchSessionPastes(
         if (data !== "\r" || !firstEnter || session.closing.signal.aborted)
           return forward(data, write);
         firstEnter = false;
-        return forward(data, () => watch(digest, nativeSubmissionCountAtPaste, write));
+        return forward(data, () => {
+          const digest =
+            prepared?.digest ?? acceptanceSignalForSession(session).pastedDigest(payload);
+          return watch(digest, nativeSubmissionCountAtPaste, write);
+        });
       };
     },
   };
