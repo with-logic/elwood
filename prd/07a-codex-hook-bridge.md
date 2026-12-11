@@ -106,8 +106,8 @@ and may include the raw item for immediate in-memory rendering. Elwood must not
 persist raw transcript items or derived prompt/tool content in Elwood state.
 
 When a hook names a rollout, Elwood accepts a bounded absolute path and reads
-only a regular file owned by the current user with group and other write access
-disabled. It opens the file without following a final symlink, checks the open
+only a regular file owned by the current user with the POSIX group and other
+write bits clear. This follows the mode-bit check described in §8. It opens the file without following a final symlink, checks the open
 descriptor, and verifies the same file identity for subsequent reads. If those
 checks fail, the watcher reports a content-free read error and stops reading
 that file. A path that has yet to be created follows the waiting rules in §5.7.
