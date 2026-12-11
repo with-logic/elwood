@@ -90,6 +90,9 @@ historical triage; scanner, Git, and configuration errors fail the job.
 A confirmed force-push to a non-default branch with an unavailable previous
 commit scans from the merge base with the fetched default branch. Findings
 in that range fail the job, and an unavailable merge base fails the job.
+On a failed pull request scan, the job writes remediation guidance to its summary
+and log. For a same-repository PR, it also comments if the PR is open and its
+head still matches the scanned commit. Fork PRs receive guidance in the check.
 The release workflow separately scans its selected source before publication;
 findings and errors remain blocking there. Repository checkout hooks and native
 exceptions are documented in the
