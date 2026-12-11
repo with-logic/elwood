@@ -1,6 +1,8 @@
 /** Whole-prompt replay reattaches captured image bytes through real adapters (C-API-44/48). */
 
 import { afterEach, expect, test, vi } from "vitest";
+import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
+import { FALLBACK_QUIET_MS } from "../../src/core/simple/turn/defaults.ts";
 import { AgentSessionBase } from "../../src/runtime/session/base.ts";
 import { attachedImage } from "../fixtures/owned-turn/attachments.ts";
 import { imageComposer } from "../fixtures/owned-turn/composer.ts";
@@ -18,6 +20,7 @@ vi.mock("../../src/codex/images/clipboard.ts", async (original) => ({
   restoreClipboardText: () => Promise.resolve(true),
 }));
 afterEach(() => {
+  vi.useRealTimers();
   resetAdapters();
   clipboard.path = "";
 });
@@ -40,6 +43,24 @@ for (const agent of ["claude", "codex"] as const) {
       pty.emitData(imageComposer(agent, chips, true, ""));
       return raw.terminal.settled();
     };
+    const consumeInput = async () => {
+      const rendered = paint(0);
+      await vi.advanceTimersByTimeAsync(1);
+      await rendered;
+    };
+    const submission = () => ({
+      image: Promise.withResolvers<void>(),
+      text: Promise.withResolvers<void>(),
+    });
+    let writes = submission();
+    const finishSubmission = async () => {
+      // Materialization and cleanup use real file I/O. Advance the chip and
+      // paste settle timers only once the corresponding PTY write reaches us.
+      await writes.image.promise;
+      await vi.advanceTimersByTimeAsync(500);
+      await writes.text.promise;
+      await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
+    };
     const write = pty.write.bind(pty);
     vi.spyOn(pty, "write").mockImplementation((value) => {
       write(value);
@@ -48,13 +69,17 @@ for (const agent of ["claude", "codex"] as const) {
         attached.push(attachment.bytes);
         order.push(`image${((attached.length - 1) % 2) + 1}`);
         void paint(((attached.length - 1) % 2) + 1);
-      } else if (value === "\u001b[200~replay these images\u001b[201~") order.push("text");
-      else if (value === "\r") order.push("enter");
+        writes.image.resolve();
+      } else if (value === "\u001b[200~replay these images\u001b[201~") {
+        order.push("text");
+        writes.text.resolve();
+      } else if (value === "\r") order.push("enter");
     });
     let result: Promise<string> | undefined;
     try {
       await native.ready();
       await raw.waitForStatus((status) => status === "ready", 5_000);
+      vi.useFakeTimers();
       const first = image(1);
       const second = image(2);
       result = facade.send("replay these images", {
@@ -67,25 +92,28 @@ for (const agent of ["claude", "codex"] as const) {
       void result.catch(() => undefined);
       first.fill(0);
       second.fill(0);
-      await expect
-        .poll(() => order, { timeout: 5_000 })
-        .toEqual(["image1", "image2", "text", "enter"]);
+      const expected = ["image1", "image2", "text", "enter"];
+      await finishSubmission();
+      expect(order).toEqual(expected);
+      writes = submission();
       // The composer consumed the initial write, but no native acceptance happened.
       // This is the actual public recovery trigger, not a manual replay submission.
-      await paint(0);
+      await consumeInput();
       raw.submitEvidence("hook_turn_ended");
-      await expect
-        .poll(() => order, { timeout: 5_000 })
-        .toEqual(["image1", "image2", "text", "enter", "image1", "image2", "text", "enter"]);
+      await vi.advanceTimersByTimeAsync(FALLBACK_QUIET_MS);
+      await finishSubmission();
+      expect(order).toEqual([...expected, ...expected]);
       expect(attached).toEqual(
         [image(1), image(2), image(1), image(2)].map((bytes) => Buffer.from(bytes)),
       );
       await native.submit("replayed-image-turn", "replay these images");
-      await paint(0);
+      await consumeInput();
       await native.stop("replayed-image-turn");
+      await vi.advanceTimersByTimeAsync(FALLBACK_QUIET_MS);
       await expect(result).resolves.toBe("");
       expect(order).toHaveLength(8);
     } finally {
+      vi.useRealTimers();
       await facade.close();
       if (result) await Promise.allSettled([result]);
     }
