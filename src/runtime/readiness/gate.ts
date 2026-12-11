@@ -35,6 +35,7 @@ export type InitialReadinessHold = {
 
 export type ReadinessGate = InitialReadinessHold & {
   readonly ready: InitialReady;
+  readonly protectInputLoopWrites: BackstopRelease["protectInputLoopWrites"];
   /** The session's terminal, bound before its PTY output can arrive (C-API-28). */
   readonly bindTerminal: (terminal: ElwoodTerminal) => void;
   readonly observeFrameHold: (

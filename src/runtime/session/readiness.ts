@@ -162,6 +162,7 @@ export function createReadinessGate(
         ready.cancel();
       },
     },
+    protectInputLoopWrites: () => release?.protectInputLoopWrites(),
     bindTerminal: render.bind,
     holdsReadiness: () => hold.held() || backstopHold?.() === true,
     holdsWrites: (everReady) =>

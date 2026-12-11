@@ -177,6 +177,7 @@ test("C-API-76 only the decisions the release brings name it", () => {
 
 test("C-API-76 a gate without adapter evidence releases nothing and names no cause", () => {
   const gate = createReadinessGate(() => {}, false);
+  gate.protectInputLoopWrites();
   gate.callerInput();
   expect(gate.releaseAtBackstop(idle, false, screen)).toBe(false);
   expect(gate.listedBlockAfterRelease()).toBe(false);

@@ -75,3 +75,22 @@ test("C-API-28 Claude holds a startup hook across its login chooser until the co
   expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~", "\r"]);
   await sent;
 });
+
+test("C-API-28 Claude withholds a pending Enter on a login chooser after input-loop readiness", async () => {
+  const { session, hook, pty, paint } = await launch("startup");
+  const sent = session.sendMessage("hello");
+  void sent.catch(() => {});
+  await paint("Claude is listening");
+  await hook("startup");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~"]);
+  await paint(tty(capturedFrame("claude-2.1.339/startup/login-method-100")));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~"]);
+  expect(session.status).toBe("blocked");
+  await paint("Claude is listening");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~", "\r"]);
+  await sent;
+  expect(session.statusDecisions().some(({ reason }) => reason.includes("backstop"))).toBe(false);
+});
