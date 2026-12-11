@@ -112,8 +112,7 @@ test("C-CODEX-21 Codex launches and reaches ready with model_reasoning_effort se
     });
     await waitFor(() => (session?.status === "ready" ? true : undefined), "codex ready", 90_000);
     // The turn returning to `ready` proves the session is genuinely usable with the
-    // effort override applied. This is the reliable Codex settle signal (mirrors
-    // resume-ready-codex.e2e.ts) — a trivial turn does not necessarily fire a Stop hook.
+    // effort override applied. A trivial Codex turn can finish without firing a Stop hook.
     let running = false;
     session.on("status", (event) => {
       if (event.status === "running") running = true;

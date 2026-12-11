@@ -1,6 +1,7 @@
 /** C-E2E-09 observes the native hook-review gate and MCP 401 warning in the startup-trust canary. */
 import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { CanaryCheckFailure } from "../../../scripts/canary/stages.ts";
 import { codexTrustClearance } from "../../../src/codex/screen-table.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../../src/runtime/seams.ts";
 import { type CodexScenario, surveyCodex } from "../survey/codex-survey.ts";
@@ -21,8 +22,8 @@ export async function surveyNativeCodexStartup(
   binary: string,
 ) {
   let challenged = false;
-  const mcp = createServer((_request, response) => {
-    challenged = true;
+  const mcp = createServer((request, response) => {
+    if (request.url === "/mcp") challenged = true;
     response.writeHead(401, { "WWW-Authenticate": "Bearer", "Content-Type": "application/json" });
     response.end("{}");
   });
@@ -76,10 +77,12 @@ startup_timeout_sec = 2
           try {
             observe();
             await scenario.run(context);
-            if (!reviewed) throw new Error("Native Codex hook review was not observed");
-            if (!challenged) throw new Error("The loopback MCP did not receive a request");
+            if (!reviewed)
+              throw new CanaryCheckFailure("decision smoke: missing native Codex hook review");
+            if (!challenged)
+              throw new CanaryCheckFailure("decision smoke: missing MCP login challenge");
             if (!warningComposer)
-              throw new Error("Native Codex warning composer was not observed after hook review");
+              throw new CanaryCheckFailure("decision smoke: missing native Codex warning composer");
           } finally {
             off();
           }

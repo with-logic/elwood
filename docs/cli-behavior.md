@@ -2883,8 +2883,7 @@ hook, so the log was no evidence independent of it. Both screens drew a turn sta
 is no evidence either: Codex 0.153.3 drew a startup spinner after swallowing a paste
 (see "Codex 0.153.3 can still swallow the deadline-released first paste under load").
 So `backstop_input_unconfirmed` reads only the hooks, and its 30 s bound is about six
-times Codex's delay. One run each, at load 2 (C-API-77, C-E2E-42, C-E2E-45,
-`tests/e2e/backstop-release-*.e2e.ts`).
+times Codex's delay. One run each, at load 2 (C-API-77, C-E2E-42, C-E2E-45). The default suite replays these backstop cases.
 
 With a model each CLI rejects, a message with outer whitespace and a CRLF break sent at
 the backstop drew a `UserPromptSubmit` whose prompt was not the pasted text, and no
@@ -3213,9 +3212,9 @@ the user message with no reply, and no `Stop` hook fires. Elwood correctly stays
 `running`, because the turn has not ended. A real-turn e2e that inherits the
 developer's `~/.codex` shares that model's limit with every Codex session on the
 account, so it can wait out a backoff no test timeout covers. A test avoids this by
-pinning a private `CODEX_HOME` and a small model. `tests/e2e/resume-ready-codex.e2e.ts`
-does, and bounds its readiness, turn and submission waits so a stuck step fails with
-its label and the screen.
+pinning a private `CODEX_HOME` and a small model, as the Codex resume survey does.
+The default suite also replays captured Codex resume output to verify readiness timing
+and queued delivery without a provider round trip.
 
 A private home whose `config.toml` points
 `model_provider` at a local `[model_providers.<id>]` with `base_url =

@@ -37,6 +37,9 @@ export const failureStages = {
   56: "decision smoke: missing step/answer trust",
   57: "decision smoke: missing dialog/closed",
   59: "decision smoke: rejected prompt echo unconfirmed",
+  60: "decision smoke: missing native Codex hook review",
+  61: "decision smoke: missing MCP login challenge",
+  62: "decision smoke: missing native Codex warning composer",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;
