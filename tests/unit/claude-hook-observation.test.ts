@@ -103,6 +103,7 @@ test("C-API-65 a StopFailure arriving before session construction still publishe
   const emitter = new TypedEmitter<ClaudeEventMap>();
   const activities = vi.fn();
   const status = vi.fn();
+  const backlog = vi.fn(() => false);
   emitter.on("activity", activities);
   emitter.on("status", status);
   const handler = buildClaudeHookHandler({
@@ -112,7 +113,7 @@ test("C-API-65 a StopFailure arriving before session construction still publishe
     ready: initialReady(() => {}),
     sessionStarted: () => {},
     transcriptWatcher: {
-      scan: () => {},
+      scan: (onBacklog) => onBacklog?.(backlog),
       observeUserPromptHook: ({ hasText }) => hasText,
       deferTaskPrompt: () => undefined,
     },
@@ -132,4 +133,5 @@ test("C-API-65 a StopFailure arriving before session construction still publishe
     expect.objectContaining({ kind: "turn_failure", turnId: "rejected" }),
   );
   expect(status).not.toHaveBeenCalled();
+  expect(backlog).not.toHaveBeenCalled();
 });
