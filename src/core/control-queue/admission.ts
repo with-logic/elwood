@@ -1,5 +1,6 @@
 /** Park selected operations outside physical input while retaining ordering (PRD §5.9). */
 import { toError } from "../errors.ts";
+import type { ControlOperationKind } from "./traits.ts";
 import type {
   AdmissionWrapper,
   AdmitOperation,
@@ -13,8 +14,14 @@ type Reservation = {
   ready: boolean;
 };
 
+export type WaitForComposerClearance = (
+  kind: ControlOperationKind,
+  signal: AbortSignal,
+) => Promise<void> | undefined;
+
 export class ControlAdmissions {
   private readonly pending = new Map<QueuedOperation, Reservation>();
+  private composerWait: { operation: QueuedOperation; abort: AbortController } | undefined;
   private readonly admit: AdmitOperation | undefined;
   private readonly wake: () => void;
   private readonly fail: (operation: QueuedOperation, error: Error) => void;
@@ -36,6 +43,33 @@ export class ControlAdmissions {
   }
   waiting(operation: QueuedOperation): boolean {
     return this.pending.get(operation)?.ready === false;
+  }
+
+  get waitingForComposer(): boolean {
+    return this.composerWait !== undefined;
+  }
+
+  /** Keep all writers outside the physical slot while the previous paste can recover. */
+  prepareInput(operation: QueuedOperation, wait?: WaitForComposerClearance): boolean {
+    if (!wait) return true;
+    const abort = new AbortController();
+    const clearance = wait(operation.kind, abort.signal);
+    if (!clearance) return true;
+    this.composerWait = { operation, abort };
+    const finish = () => {
+      if (abort.signal.aborted) return false;
+      this.composerWait = undefined;
+      return true;
+    };
+    void clearance.then(
+      () => {
+        if (finish()) this.wake();
+      },
+      (error: unknown) => {
+        if (finish()) this.fail(operation, toError(error));
+      },
+    );
+    return false;
   }
 
   prepare(operation: QueuedOperation): "ready" | "waiting" | "failed" {
@@ -83,6 +117,10 @@ export class ControlAdmissions {
   }
 
   cancel(operation: QueuedOperation, error: Error): void {
+    if (this.composerWait?.operation === operation) {
+      this.composerWait.abort.abort(error);
+      this.composerWait = undefined;
+    }
     const reservation = this.pending.get(operation);
     this.pending.delete(operation);
     reservation?.abort.abort(error);

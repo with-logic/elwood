@@ -213,7 +213,10 @@ before reading trust fields. See
 Raw `sendMessage` is the adapter-neutral chat-loop operation. After first
 readiness, it can write to a verified native composer during an active turn.
 The next raw message waits for a fresh composer repaint showing the previous
-draft cleared. `send()` and `stream()` retain their turn-oriented scheduling.
+draft cleared. If the composer stays uncleared for 15 seconds after the message
+becomes eligible to dispatch, `sendMessage` rejects with `wait_timeout`.
+Check the composer before retrying. `send()` and `stream()` retain their
+turn-oriented scheduling.
 
 `sendPrompt` uses bracketed paste so multi-line text is submitted as one
 prompt. It can overtake readiness-waiting messages and waits for any in-flight

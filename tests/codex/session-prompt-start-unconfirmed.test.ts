@@ -31,6 +31,7 @@ test("C-API-31 five seconds after the physical Enter, a warning for a lost promp
   expect(warnings.filter((warning) => warning.code === "prompt_start_unconfirmed")).toHaveLength(1);
   expect(writes()).toHaveLength(2);
   expect(session.status).toBe("running");
+  await paint(tty(capturedFrame("codex-0.174.0/composer/working-70")));
   const next = session.sendMessage("next-message");
   await vi.advanceTimersByTimeAsync(200);
   expect(writes()).toEqual([paste("lost-draft"), "\r"]);
@@ -38,6 +39,7 @@ test("C-API-31 five seconds after the physical Enter, a warning for a lost promp
   await vi.advanceTimersByTimeAsync(200);
   expect(writes()).toEqual([paste("lost-draft"), "\r", paste("next-message"), "\r"]);
   await expect(next).resolves.toBeUndefined();
+  expect(session.status).toBe("running");
 });
 
 test("C-API-31 a fresh working frame confirms Enter when rollout records are unavailable", async () => {
@@ -59,4 +61,28 @@ test("C-API-31 a fresh working frame confirms Enter when rollout records are una
   await missed;
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
+});
+
+test("C-API-19 a raw batch writes only after each fresh verified Codex composer during work", async () => {
+  const { session, paint, writes } = await start({ initialSize: { cols: 70, rows: 30 } });
+  const working = codexTty(capturedFrame("codex-0.174.0/composer/working-70").trimEnd());
+  const idle = codexTty(capturedFrame("codex-0.174.0/composer/idle-70").trimEnd());
+  await paint(idle);
+  await becomeReady(session.elwoodSessionId, session.cwd);
+  await paint(working);
+  expect(session.status).toBe("running");
+
+  const first = session.sendMessage("one");
+  const second = session.sendMessage("two");
+  void first.catch(() => undefined);
+  void second.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(writes()).toEqual([paste("one"), "\r"]);
+  await first;
+
+  await paint(working);
+  await vi.advanceTimersByTimeAsync(250);
+  expect(writes()).toEqual([paste("one"), "\r", paste("two"), "\r"]);
+  await second;
+  expect(session.status).toBe("running");
 });

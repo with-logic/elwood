@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { startClaude } from "../../src/index.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
@@ -70,6 +71,7 @@ describe("ClaudeSessionApi message submission", () => {
       cwd,
       stop_hook_active: false,
     });
+    ptys[0]!.emitData(emptyComposer("claude"));
     await queued;
     expect(ptys[0]!.writes.filter((w) => w !== "\r")[1]).toBe("\u001b[200~hello\u001b[201~");
     const record = readFileSync(

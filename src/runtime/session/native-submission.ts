@@ -41,7 +41,7 @@ export function bindNativeInput(
   registerNativeIdle(session, nativeIdleSource(session, readEmpty));
   const admit: AdmitOperation = (origin, signal, kind) => {
     if (kind === "raw_message") {
-      const ready = personaBoundary(session) ?? input.wait(signal);
+      const ready = personaBoundary(session);
       if (ready) return { ready, run: (work) => work() };
     }
     if (origin.kind !== "loop") return undefined;
@@ -176,6 +176,7 @@ export function bindSessionControl(
   );
   controlQueue.watchInputTarget = target.watch;
   controlQueue.waitForInputTarget = target.wait;
+  controlQueue.waitForComposerClearance = rawDraft.wait;
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
 }

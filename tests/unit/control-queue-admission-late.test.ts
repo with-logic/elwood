@@ -89,3 +89,39 @@ test.each([
   expect(queue.drains).toBe(drains);
   expect(writes).toEqual([]);
 });
+
+test("C-API-19 late composer clearance after cancellation leaves the next writer held", async () => {
+  const old = Promise.withResolvers<void>();
+  const current = Promise.withResolvers<void>();
+  const cancel = new AbortController();
+  const writes: string[] = [];
+  const write = (input: string) => {
+    writes.push(input);
+    return Promise.resolve();
+  };
+  const queue = new ControlQueue(
+    write,
+    () => new Error("closed"),
+    () => undefined,
+  );
+  let clearance: Promise<void> | undefined = old.promise;
+  const verify = vi.fn(() => clearance);
+  queue.waitForComposerClearance = verify;
+  queue.markReady();
+  const removed = queue.send("cancelled", "raw_message", undefined, {
+    cancel: { signal: cancel.signal, error: () => new Error("cancelled") },
+  });
+  const cancelled = expect(removed).rejects.toThrow("cancelled");
+  old.resolve();
+  cancel.abort();
+  clearance = current.promise;
+  const follower = queue.send("caller", "raw_message");
+  await cancelled;
+  expect(verify).toHaveBeenCalledTimes(2);
+  expect(writes).toEqual([]);
+  clearance = undefined;
+  current.resolve();
+  await follower;
+  expect(writes).toEqual(["caller"]);
+  queue.close();
+});

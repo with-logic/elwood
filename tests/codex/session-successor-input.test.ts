@@ -174,7 +174,7 @@ test("C-API-31 a root start replayed after truncation stays public and leaves En
 });
 
 test("C-API-31 a foreign submit echo cannot confirm Enter and a working dialog clearance can", async () => {
-  const { session, writes, warnings } = await launch();
+  const { session, paint, writes, warnings } = await launch();
   const sent = session.sendPrompt("work");
   await vi.advanceTimersByTimeAsync(150);
   await sent;
@@ -188,7 +188,7 @@ test("C-API-31 a foreign submit echo cannot confirm Enter and a working dialog c
   });
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.map(({ code }) => code)).toContain("prompt_start_unconfirmed");
-
+  await paint(codexTty(idle));
   session.submitEvidence("hook_turn_ended");
   const next = session.sendMessage("next");
   await vi.advanceTimersByTimeAsync(150);

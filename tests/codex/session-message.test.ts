@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
 import { startCodex } from "../../src/index.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
@@ -127,6 +128,7 @@ describe("CodexSessionApi message submission", () => {
       .poll(() => ptys[0]!.writes)
       .toEqual(["\u001b[200~You are a terse reviewer.\u001b[201~", "\r"]);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, stopEvent(cwd));
+    ptys[0]!.emitData(emptyComposer("codex"));
     await queued;
     expect(ptys[0]!.writes.filter((w) => w !== "\r")[1]).toBe("\u001b[200~hello\u001b[201~");
     const record = readFileSync(

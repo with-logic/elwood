@@ -1,6 +1,6 @@
 /** Queue lifecycle and cancellation bookkeeping (PRD §5.3/§5.9). */
 import { outsideStopInput } from "../stop-input.ts";
-import { ControlAdmissions } from "./admission.ts";
+import { ControlAdmissions, type WaitForComposerClearance } from "./admission.ts";
 import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
 import { combineInputTargetWatches, type withInputTarget } from "./submission.ts";
@@ -59,6 +59,7 @@ export abstract class ControlQueueState {
 
   protected nextDispatchIndex(): number {
     const { queue, admissions, ready, everReady } = this;
+    if (admissions.waitingForComposer) return -1;
     const loopsHeld = this.loopHolds.size > 0;
     if (admissions.size > 0)
       return this.scan.select(queue, admissions, { ready, everReady, loopsHeld });
@@ -122,6 +123,7 @@ export abstract class ControlQueueState {
 
   watchInputTarget: WatchInputTarget | undefined;
   waitForInputTarget: Parameters<typeof withInputTarget>[0];
+  waitForComposerClearance?: WaitForComposerClearance;
   addInputTargetWatch(watch?: WatchInputTarget): void {
     this.watchInputTarget = combineInputTargetWatches(this.watchInputTarget, watch);
   }

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
 import { setCommandRunnerForTests } from "../../src/runtime/seams.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { codexStartupFrame } from "../helpers/codex-startup-frame.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
@@ -120,6 +121,8 @@ describe("CodexSessionApi startup and terminal control", () => {
     const queued = session.sendMessage("again");
     expect(ptys[0]!.writes).toEqual(["\u001b[200~hello\nworld\u001b[201~", "\r"]);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, stopEvent(cwd));
+    const cleared = emptyComposer("codex");
+    ptys[0]!.emitData(cleared);
     await queued;
     await session.sendKeys(new Uint8Array([120]));
     await session.resize({ cols: 88, rows: 33 });
@@ -131,7 +134,7 @@ describe("CodexSessionApi startup and terminal control", () => {
       "x",
     ]);
     expect(ptys[0]!.size).toEqual({ cols: 88, rows: 33 });
-    expect(seen).toEqual(["early", "screen", codexTty(codexComposer)]);
+    expect(seen).toEqual(["early", "screen", codexTty(codexComposer), cleared]);
     expect(exits).toEqual([7]);
     expect(activity).toContain("terminal_exit");
     expect(session.status).toBe("exited");

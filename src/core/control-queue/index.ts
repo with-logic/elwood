@@ -1,5 +1,4 @@
 /** Serialized adapter controls with readiness semantics (PRD §5.3/§5.9). */
-
 import { runContained } from "../contained.ts";
 import { toError } from "../errors.ts";
 import { outsideStopInput } from "../stop-input.ts";
@@ -124,6 +123,7 @@ export class ControlQueue extends ControlQueueState {
       if (state === "waiting") queueMicrotask(() => this.drain());
       return;
     }
+    if (!this.admissions.prepareInput(operation, this.waitForComposerClearance)) return;
     this.takeQueued(index);
     const around = this.admissions.takeWrapper(operation, this.aroundOperation);
     if (overtakesReadiness(operation, true)) this.bypassable -= 1;

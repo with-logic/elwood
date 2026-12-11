@@ -1,6 +1,7 @@
 /** Raw sends share a composer slot through physical Enter (PRD §5.3, C-API-19). */
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
+import { composerClearanceTimeoutMs } from "../../src/runtime/session/raw-draft-clearance.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetFakes } from "./helpers.ts";
@@ -55,10 +56,12 @@ test("C-API-19 a working native composer takes three FIFO raw messages without s
     for (const send of sends) void send.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(200);
     expect(h.pty.writes).toEqual([paste("one"), "\r"]);
-    for (let i = 0; i < 2; i++) {
-      h.pty.emitData(workingComposer("claude"));
-      await vi.advanceTimersByTimeAsync(200);
-    }
+    h.pty.emitData(workingComposer("claude"));
+    await vi.advanceTimersByTimeAsync(200);
+    await sends[1];
+    expect(h.pty.writes).toEqual([paste("one"), "\r", paste("two"), "\r"]);
+    h.pty.emitData(workingComposer("claude"));
+    await vi.advanceTimersByTimeAsync(200);
     expect(h.pty.writes).toEqual([paste("one"), "\r", paste("two"), "\r", paste("three"), "\r"]);
     await Promise.all(sends);
     expect(h.session.status).toBe("running");
@@ -139,8 +142,12 @@ test("C-API-19 an uncleared raw draft times out before a successor can paste", a
     const first = h.session.sendMessage("predecessor");
     await vi.advanceTimersByTimeAsync(200);
     await first;
+    const settled = vi.fn();
     const next = h.session.sendMessage("successor").catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(15_000);
+    void next.then(settled);
+    await vi.advanceTimersByTimeAsync(composerClearanceTimeoutMs - 1);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(await next).toMatchObject({ code: "wait_timeout" });
     expect(h.pty.writes).toEqual([paste("predecessor"), "\r"]);
   } finally {

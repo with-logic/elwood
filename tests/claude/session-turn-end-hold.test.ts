@@ -1,7 +1,7 @@
 /**
  * Claude mounts its auto-mode offer when a turn's query ends, before the frame that paints
  * it, while Elwood may already report `ready`. Input queued at the readiness edge waits for a
- * stable end frame, however the turn ends and even when a status observer throws, so the
+ * stable end frame regardless of how the turn ends, even when a status observer throws, so the
  * offer holds it instead of taking its Enter while Elwood declines the offer; and resumed
  * work ends the hold (C-ATTN-10, C-ATTN-09, C-CLAUDE-27, C-API-37, PRD §5.3).
  */
