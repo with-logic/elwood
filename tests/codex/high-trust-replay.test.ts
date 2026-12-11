@@ -9,7 +9,7 @@ import { capturedFrame } from "../helpers/captured-frames.ts";
 import { start } from "./backstop-harness.ts";
 import { ptys, tempDir } from "./helpers.ts";
 
-test("C-E2E-16 a highTrust Codex persists both launch settings and its compact composer clears trust", async () => {
+test("C-E2E-16 a highTrust Codex persists both launch settings and its compact composer is recognized as trust-clearance evidence after resize", async () => {
   const stateDir = tempDir();
   const { session, paint } = await start({ stateDir, highTrust: true, autotrust: true, hooks: {} });
   await paint(codexTty(codexComposer));

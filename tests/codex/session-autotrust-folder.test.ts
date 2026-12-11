@@ -48,7 +48,7 @@ test.each([
   const cwd = launchFolderOfLength(90);
   execFileSync("git", ["init", "-q", cwd]);
   const { session, pty } = await launch(cols, cwd);
-  const statuses: string[] = [session.status];
+  const statuses = [session.status];
   session.on("status", ({ status }) => statuses.push(status));
   vi.useFakeTimers();
   try {

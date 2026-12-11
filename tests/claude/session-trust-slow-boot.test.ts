@@ -56,11 +56,23 @@ async function open(autotrust = false) {
   return session;
 }
 
+// Keep the fake PTY factory installed until every concurrent launch or teardown has finished.
+async function waitForAll<T>(work: Promise<T>[]): Promise<T[]> {
+  const outcomes = await Promise.allSettled(work);
+  return outcomes.map((outcome) => {
+    if (outcome.status === "rejected") throw outcome.reason;
+    return outcome.value;
+  });
+}
+
 afterEach(async () => {
   vi.useRealTimers();
   // A failed assertion must not leak the session or its bridge into later tests.
-  await Promise.all(sessions.splice(0).map((session) => session.teardown()));
-  resetFakes();
+  try {
+    await waitForAll(sessions.splice(0).map((session) => session.teardown()));
+  } finally {
+    resetFakes();
+  }
 });
 
 /** Emit every captured chunk at its recorded offset; `beforeComposer` runs just before the
@@ -104,7 +116,7 @@ test("C-ATTN-03 a real 2.1.310 boot that outlasts the trust budget after the ans
 
 test("C-E2E-09 C-CLAUDE-10 concurrent launches select the recorded affirmative and report only on their own composer", async () => {
   installFakes();
-  const launches = await Promise.all([open(true), open(true)]);
+  const launches = await waitForAll([open(true), open(true)]);
   const observed = launches.map((live) => {
     const pty = ptys.find((candidate) => candidate.options.cwd === live.cwd);
     if (!pty) throw new Error("No fake PTY for this launch folder");

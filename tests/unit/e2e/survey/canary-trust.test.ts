@@ -4,20 +4,34 @@ import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import type { ElwoodTrustDialogRequest } from "../../../../src/index.ts";
 import { createHeadlessTerminal } from "../../../../src/terminal/headless.ts";
+import { verifyCodexHighTrustStartup } from "../../../e2e/canary/codex-high-trust.ts";
 import { verifySignedOutCodexKeyPage } from "../../../e2e/canary/codex-sign-in.ts";
 import { checkFolderBack } from "../../../e2e/canary/folder-back.ts";
 import { withLiveSmoke } from "../../../e2e/canary/live-smoke.ts";
 import { surveyNativeCodexStartup } from "../../../e2e/canary/native-codex-startup.ts";
 import { runCanaryCase } from "../../../e2e/canary/run.ts";
 import { claudeTrustState } from "../../../e2e/survey/claude-scenarios.ts";
-import { codexScenarios, codexTrustState, prepareUntrustedCodex } from "../../../e2e/survey/codex-scenarios.ts";
+import {
+  codexScenarios,
+  codexTrustState,
+  prepareUntrustedCodex,
+} from "../../../e2e/survey/codex-scenarios.ts";
 import { type CodexScenario, surveyCodex } from "../../../e2e/survey/codex-survey.ts";
 import { capturedFrame } from "../../../helpers/captured-frames.ts";
 import { tempDir } from "../../../helpers/tmp.ts";
 
-vi.mock("../../../e2e/canary/native-codex-startup.ts", () => ({ surveyNativeCodexStartup: vi.fn() }));
+vi.mock("../../../e2e/canary/native-codex-startup.ts", () => ({
+  surveyNativeCodexStartup: vi.fn(),
+}));
 vi.mock("../../../e2e/canary/codex-startup.ts", () => ({
-  withConfiguredStartup: (scenario: CodexScenario, _mark: unknown, run: (scenario: CodexScenario) => unknown) => run(scenario),
+  withConfiguredStartup: (
+    scenario: CodexScenario,
+    _mark: unknown,
+    run: (scenario: CodexScenario) => unknown,
+  ) => run(scenario),
+}));
+vi.mock("../../../e2e/canary/codex-high-trust.ts", () => ({
+  verifyCodexHighTrustStartup: vi.fn(),
 }));
 vi.mock("../../../e2e/canary/codex-sign-in.ts", () => ({ verifySignedOutCodexKeyPage: vi.fn() }));
 vi.mock("../../../e2e/exporting-zdotdir.ts", () => ({ notZsh: false }));
@@ -32,8 +46,11 @@ test.each([
   "resume",
 ] as const)("the %s canary worker adds only its native trust probe", async (scenario) => {
   vi.mocked(verifySignedOutCodexKeyPage).mockClear();
+  vi.mocked(verifyCodexHighTrustStartup).mockClear();
   const stop = new Error("captured survey options");
-  const run = vi.mocked(scenario === "startup-trust" ? surveyNativeCodexStartup : surveyCodex).mockRejectedValueOnce(stop);
+  const run = vi
+    .mocked(scenario === "startup-trust" ? surveyNativeCodexStartup : surveyCodex)
+    .mockRejectedValueOnce(stop);
   await expect(
     runCanaryCase(
       { agent: "codex", scenario, id: `codex/${scenario}` },
@@ -43,6 +60,7 @@ test.each([
     ),
   ).rejects.toBe(stop);
   expect(verifySignedOutCodexKeyPage).toHaveBeenCalledTimes(scenario === "startup-trust" ? 1 : 0);
+  expect(verifyCodexHighTrustStartup).toHaveBeenCalledTimes(scenario === "startup-trust" ? 1 : 0);
   const [, wrapped, canary] = run.mock.lastCall!;
   expect(canary?.beforeRecording).toBe(scenario === "startup-trust" ? checkFolderBack : undefined);
   expect(wrapped.prepare).toBe(scenario === "resume" ? undefined : prepareUntrustedCodex);
@@ -67,7 +85,9 @@ const folder: ElwoodTrustDialogRequest = {
 
 test.each([
   "center",
+  "ready center",
   "composer",
+  "missing prompt",
   "missing Back",
   "rejected answer",
 ] as const)("C-E2E-51 the live Back probe checks the actual destination (%s)", async (outcome) => {
@@ -75,19 +95,33 @@ test.each([
   try {
     const answerDialog = vi.fn(async () => {
       if (outcome === "rejected answer") throw new Error("decline failed");
-      const text =
-        outcome === "center" ? capturedFrame("codex-0.175.0/trust/command-center-w100") : "› ";
+      const text = ["center", "ready center"].includes(outcome)
+        ? capturedFrame("codex-0.175.0/trust/command-center-w100")
+        : "› ";
       await terminal.writeOutput(text.replaceAll("\n", "\r\n"));
     });
     const result = checkFolderBack({
-      status: "blocked",
+      status: outcome === "ready center" ? "ready" : "blocked",
       terminal,
       answerDialog,
-      listDialogs: async () => [outcome === "missing Back" ? { ...folder, choices: [] } : folder],
+      listDialogs: () =>
+        outcome === "missing prompt"
+          ? Promise.reject(new Error("private CLI text"))
+          : Promise.resolve([outcome === "missing Back" ? { ...folder, choices: [] } : folder]),
     });
     if (outcome === "center") await expect(result).resolves.toBeUndefined();
-    else await expect(result).rejects.toThrow("Back did not open the command center");
-    if (outcome === "missing Back") expect(answerDialog).not.toHaveBeenCalled();
+    else {
+      const reasons = {
+        "missing prompt": "Folder access prompt",
+        "missing Back": "Folder access Back choice",
+        "rejected answer": "Folder access Back answer",
+        "ready center": "Folder access Back did not open the command center",
+        composer: "Folder access Back did not open the command center",
+      };
+      await expect(result).rejects.toThrow(`decision smoke: ${reasons[outcome]}`);
+    }
+    if (outcome === "missing Back" || outcome === "missing prompt")
+      expect(answerDialog).not.toHaveBeenCalled();
     else
       expect(answerDialog).toHaveBeenCalledExactlyOnceWith("folder", "decline", {
         timeoutMs: 15_000,
@@ -118,8 +152,8 @@ test.each([
       () => {},
       () =>
         agent === "claude"
-          ? claudeTrustState(cwd)["trustAccepted"] === true
-          : codexTrustState(home, cwd)["trustLevel"] === "trusted",
+          ? claudeTrustState(cwd).trustAccepted
+          : codexTrustState(home, cwd).trustLevel === "trusted",
       rendered,
     );
     for (const project of ["/other", cwd]) {

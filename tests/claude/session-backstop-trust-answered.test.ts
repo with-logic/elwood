@@ -29,15 +29,16 @@ const held = "held behind Claude's trust answer";
 const second = "sent while the answer holds";
 const trustQuestion = `${claudeTrust}\n❯ 1. Yes, I trust this folder\n  2. No, exit`;
 
-function hiddenComposer() {
+/** The composer stays visible. Neither trust clearance nor configured readiness recognizes it. */
+function startWithUnrecognizedComposer() {
   setConfiguredComposerHiddenForTests(true);
   setTrustClearanceHiddenForTests(true);
   return start({ autotrust: true });
 }
 
-/** A session whose trust question autotrust answered, with its composer hidden and a message queued. */
+/** A session whose trust question autotrust answered, with its composer unrecognized and a message queued. */
 async function answered() {
-  const launched = await hiddenComposer();
+  const launched = await startWithUnrecognizedComposer();
   const sent = launched.session.sendMessage(held);
   // A test that leaves the prompt up tears the session down with this send still queued.
   sent.catch(() => {});
@@ -57,7 +58,8 @@ test("C-E2E-09 without autotrust Claude leaves the recorded affirmative choice t
 });
 
 test("C-E2E-52 C-API-76 Claude releases the first turn at the backstop after trust, and the next turn after Stop", async () => {
-  const { session, draw, paint, statuses, warnings, writes, activities } = await hiddenComposer();
+  const { session, draw, paint, statuses, warnings, writes, activities } =
+    await startWithUnrecognizedComposer();
   const sent = session.sendMessage(held);
   void sent.catch(() => {});
   let writesAtBackstop: readonly string[] | undefined;

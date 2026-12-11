@@ -14,7 +14,7 @@ const claude = readNativeInputFrame(
 const codex = capturedFrame("codex-0.175.0/trust/high-trust-compact").trimEnd();
 
 test.each([
-  ["claude", "bypass footer", claude.text, 8, true],
+  ["claude", "bypass footer", claude.text, 8, true, "ready"],
   [
     "claude",
     "quoted mode above a manual composer",
@@ -22,6 +22,7 @@ test.each([
       claude.text.replace("⏵⏵ bypass permissions", "⏸ manual mode"),
     10,
     false,
+    "ready",
   ],
   [
     "claude",
@@ -29,12 +30,14 @@ test.each([
     claude.text.replace("shift+tab to cycle", "esc to interrupt"),
     8,
     false,
+    "ready",
   ],
-  ["codex", "compact composer", codex, 6, true],
-  ["codex", "welcome still visible", codex.replace(/^\n/, "OpenAI Codex\n"), 6, false],
-  ["codex", "composer marker without native footer", "› Ask me anything", 6, false],
-  ["codex", "resize pending", codex, 40, false],
-] as const)("C-E2E-16 %s live smoke checks %s", async (agent, _, frame, rows, matches) => {
+  ["codex", "compact composer", codex, 6, true, "ready"],
+  ["codex", "running on an idle frame", codex, 6, false, "running"],
+  ["codex", "welcome still visible", codex.replace(/^\n/, "OpenAI Codex\n"), 6, false, "ready"],
+  ["codex", "composer marker without native footer", "› Ask me anything", 6, false, "ready"],
+  ["codex", "resize pending", codex, 40, false, "ready"],
+] as const)("C-E2E-16 %s live smoke checks %s", async (agent, _, frame, rows, matches, status) => {
   const terminal = createHeadlessTerminal({ cols: 100, rows }, () => {});
   try {
     await terminal.writeOutput(frame.trimEnd().replaceAll("\n", "\r\n"));
@@ -42,7 +45,7 @@ test.each([
     const resize = vi.fn(async () => {});
     const mark = vi.fn();
     vi.useFakeTimers();
-    const result = checkIdleComposer(agent, { terminal, resize, status: "ready" }, mark);
+    const result = checkIdleComposer(agent, { terminal, resize, status }, mark);
     const verdict = matches
       ? expect(result).resolves.toBeUndefined()
       : expect(result).rejects.toThrow("native idle composer");

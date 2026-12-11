@@ -15,6 +15,7 @@ import {
 import { surveyCodex } from "../survey/codex-survey.ts";
 import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
+import { verifyCodexHighTrustStartup } from "./codex-high-trust.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withConfiguredStartup } from "./codex-startup.ts";
 import { checkFolderBack } from "./folder-back.ts";
@@ -42,12 +43,14 @@ export async function runCanaryCase(
   const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
   const configuredStartup = item.id === "codex/plain-turn";
   try {
-    const checksSignedOutKeyPage = item.id === "codex/startup-trust";
-    if ((item.agent === "claude" || checksSignedOutKeyPage) && notZsh)
+    const checksCodexStartupTrust = item.id === "codex/startup-trust";
+    if ((item.agent === "claude" || checksCodexStartupTrust) && notZsh)
       throw new CanaryCheckFailure("survey: requires zsh login shell");
-    if (checksSignedOutKeyPage) {
+    if (checksCodexStartupTrust) {
       mark("decision smoke: signed-out API key page");
       await verifySignedOutCodexKeyPage();
+      mark("decision smoke: Codex high-trust startup");
+      await verifyCodexHighTrustStartup(mark);
     }
     const record = () => {
       switch (item.agent) {
@@ -62,7 +65,7 @@ export async function runCanaryCase(
                 item.agent,
                 scenario,
                 mark,
-                ({ project }) => claudeTrustState(project.cwd)["trustAccepted"] === true,
+                ({ project }) => claudeTrustState(project.cwd).trustAccepted,
                 ({ session }) => checkIdleComposer(item.agent, session, mark),
               ),
             },
@@ -84,11 +87,14 @@ export async function runCanaryCase(
                   setup,
                   mark,
                   ({ project, sandbox }) =>
-                    codexTrustState(sandbox.home, project.cwd)["trustLevel"] === "trusted",
+                    codexTrustState(sandbox.home, project.cwd).trustLevel === "trusted",
                   ({ session }) => checkIdleComposer(item.agent, session, mark),
                 ),
               },
-              { binary, ...(setup.name === "startup-trust" && { beforeRecording: checkFolderBack }) },
+              {
+                binary,
+                ...(setup.name === "startup-trust" && { beforeRecording: checkFolderBack }),
+              },
             );
           };
           return configuredStartup ? withConfiguredStartup(scenario, mark, run) : run(scenario);

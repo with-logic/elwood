@@ -21,7 +21,9 @@ for example `npm run canary -- --case codex/plain-turn`. A single case or shard 
 
 The `codex/startup-trust` case opens the API key page in a signed-out session at 40 columns
 and checks that the field shows the entire dummy key supplied by its private zsh profile.
-It also declines Folder access, checks for Agent Command Center, and starts a new session in
+It checks that a separate high-trust launch reaches an idle composer using a private home and
+an offline model catalog. That session never submits a turn. The trust survey then declines
+Folder access, checks for Agent Command Center, and starts a new session in
 the same workspace to check the affirmative answer.
 
 The plain-turn cases verify that the CLI saved trust for the fresh workspace.

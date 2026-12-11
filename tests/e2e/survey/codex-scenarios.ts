@@ -36,10 +36,7 @@ const codexTurn = (context: CodexScenarioContext, prompt: string, ms?: number) =
   turn(context, turnEnd, prompt, ms);
 
 /** What the Codex home's `config.toml` says about trust for this project, without paths. */
-export function codexTrustState(
-  home: string,
-  cwd: string,
-): Record<string, string | number | boolean> {
+export function codexTrustState(home: string, cwd: string) {
   const path = join(home, "config.toml");
   const text = existsSync(path) ? readFileSync(path, "utf8") : "";
   const projects = [...text.matchAll(/^\[projects\."([^"]+)"\]\s*\ntrust_level\s*=\s*"(\w+)"/gm)];

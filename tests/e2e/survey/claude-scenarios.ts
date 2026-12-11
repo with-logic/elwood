@@ -33,7 +33,7 @@ const claudeTurn = (context: ClaudeScenarioContext, prompt: string, ms?: number)
   turn(context, turnEnd, prompt, ms);
 
 /** Trust and sign-in state in the private config dir, without paths or account details. */
-export function claudeTrustState(cwd: string): Record<string, string | number | boolean> {
+export function claudeTrustState(cwd: string) {
   const dir = process.env["CLAUDE_CONFIG_DIR"] ?? "";
   const path = join(dir, ".claude.json");
   const config = existsSync(path) ? parseGlobalConfig(readFileSync(path, "utf8"), path) : {};

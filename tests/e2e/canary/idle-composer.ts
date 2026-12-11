@@ -5,6 +5,7 @@ import { claudeLastComposerClearance } from "../../../src/claude/composer/last.t
 import { codexTrustClearance } from "../../../src/codex/screen-table.ts";
 import { trustView } from "../../../src/core/trust/view.ts";
 import type { ElwoodAgentKind, ElwoodAgentSession } from "../../../src/index.ts";
+import type { TerminalSnapshot } from "../../../src/terminal/snapshot.ts";
 import { waitFor } from "../wait-for.ts";
 
 const compact = { cols: 100, rows: 6 } as const;
@@ -14,30 +15,31 @@ export async function checkIdleComposer(
   session: Pick<ElwoodAgentSession, "resize" | "status" | "terminal">,
   mark: (stage: RunningStage) => void,
 ): Promise<void> {
-  mark(
-    agent === "claude"
-      ? "decision smoke: Claude bypass footer"
-      : "decision smoke: compact Codex composer",
-  );
-  if (agent === "codex") await session.resize(compact);
-  await waitFor(
-    async () => {
-      await session.terminal.settled();
-      if (session.status !== "ready") return false;
-      const frame = session.terminal.snapshot();
-      if (agent === "claude") {
-        return (
-          claudeFooterMode(frame.text) === "⏵⏵ bypass permissions on" &&
-          claudeLastComposerClearance(frame.text)
-        );
-      }
-      return (
+  let matches: (frame: TerminalSnapshot) => boolean;
+  switch (agent) {
+    case "claude":
+      mark("decision smoke: Claude bypass footer");
+      matches = (frame) =>
+        claudeFooterMode(frame.text) === "⏵⏵ bypass permissions on" &&
+        claudeLastComposerClearance(frame.text);
+      break;
+    case "codex":
+      mark("decision smoke: compact Codex composer");
+      await session.resize(compact);
+      matches = (frame) =>
         frame.cols === compact.cols &&
         frame.rows === compact.rows &&
         !frame.text.includes("OpenAI Codex") &&
         trustView(frame.text, "codex", (text) => codexTrustClearance(text, { cols: frame.cols }))
-          .kind === "clear"
-      );
+          .kind === "clear";
+      break;
+    default:
+      throw new Error(`Unsupported canary adapter: ${agent satisfies never}`);
+  }
+  await waitFor(
+    async () => {
+      await session.terminal.settled();
+      return session.status === "ready" && matches(session.terminal.snapshot());
     },
     "native idle composer",
     10_000,
