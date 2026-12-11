@@ -78,7 +78,9 @@ test.each([
   { label: "legacy", frame: codexComposer },
   { label: "lowercase fast", frame: capturedFrame("codex-0.170.0/xhigh-fast-composer") },
   { label: "effort-only", frame: capturedFrame("codex-0.170.0/effort-only-composer") },
-])("C-API-28 Codex $label composer releases startup input without warning", async ({ frame }) => {
+])("C-API-28 Codex $label composer releases startup input without a startup warning", async ({
+  frame,
+}) => {
   const { session, warnings, statuses, activities } = await start();
   const sent = session.sendMessage("ordinary initial prompt");
   void sent.catch(() => {});
@@ -93,7 +95,8 @@ test.each([
   await sent;
   await vi.advanceTimersByTimeAsync(60_000);
   expect(ptys[0]!.writes).toEqual(["\u001b[200~ordinary initial prompt\u001b[201~", "\r"]);
-  expect(warnings).toEqual([]);
+  // This fake never starts a turn after Enter, so delivery confirmation expires.
+  expect(warnings.map(({ code }) => code)).toEqual(["input_not_delivered"]);
   expect(activities.some((event) => event.kind === "unrecognized_startup")).toBe(false);
 });
 

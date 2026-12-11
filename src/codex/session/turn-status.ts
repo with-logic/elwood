@@ -18,7 +18,8 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private stopOwner: { id: string; unchanged: () => boolean } | undefined;
   private rolloutStarted = false;
   private boundaryGeneration = 0;
-  private callerPending = false;
+  // Queue admission can precede startup readiness. Only a physical Enter owns the next turn.
+  private noCallerSubmission = this.stopCompletion.captureSubmissionGeneration();
   private readonly fallback = new CodexTurnFallback();
 
   private readonly reportTurnObserverFailure = createOnceWhileLiveReporter(
@@ -39,12 +40,13 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     return this.emitter.observeErrors(this.reportTurnObserverFailure, apply, true);
   }
 
-  private retireTurn(): void {
+  private retireTurn(preserveSubmission = false): void {
     this.fallback.cancel();
     this.endedTurn = this.activeTurn ?? this.endedTurn;
     this.activeTurn = undefined;
     this.rolloutStarted = false;
-    this.callerPending = false;
+    if (!preserveSubmission)
+      this.noCallerSubmission = this.stopCompletion.captureSubmissionGeneration();
     this.inputConfirmation.turnEnded();
   }
 
@@ -90,11 +92,8 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     this.boundaryGeneration++;
     const superseded = this.stopOwner?.id === turnId && !this.stopOwner.unchanged();
     const rendered = this.fallback.renderedTurn;
-    this.retireTurn();
-    if (superseded) {
-      this.callerPending = true;
-      return;
-    }
+    this.retireTurn(superseded);
+    if (superseded) return;
     if (this.status === "blocked") {
       if (this.inputBlocking && !(rules.length && rules.every((id) => turnDialogs.has(id)))) return;
       // The native end retires this turn's input hold. Startup and automation
@@ -113,11 +112,8 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   ): StatusDecision {
     if (kind === "rollout_turn_started" || kind === "rollout_turn_ended")
       return this.observeTurnStatus(() => super.submitEvidence(kind, workingVisible, cause));
-    if (kind === "caller_submitted") {
-      this.fallback.cancel();
-      this.callerPending = true;
-    }
-    if (kind === "initial_ready" && (this.callerPending || this.activeTurn))
+    if (kind === "caller_submitted") this.fallback.cancel();
+    if (kind === "initial_ready" && (!this.noCallerSubmission() || this.activeTurn))
       return this.statusEngine.submit(kind, { holdReason: "Codex already has a submitted turn" });
     if (
       (kind === "rendered_turn_started" || kind === "rendered_turn_ended") &&
