@@ -1,8 +1,4 @@
-/**
- * Deliver Codex rollout records and isolate session, transcript and activity observers.
- * PRD §5.4/§5.7, C-CODEX-20 and C-LIFE-10.
- */
-
+/** Deliver verified Codex rollout records and isolate observers (PRD §5.4/§5.7). */
 import * as activity from "../../core/activity/index.ts";
 import * as observation from "../../core/activity/session-observation.ts";
 import { createTranscriptObservation } from "../../core/transcript/observation.ts";
@@ -22,7 +18,7 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
-import { rootTurnStartId } from "../transcript/root-turn-start.ts";
+import { codexRolloutBoundary } from "../transcript/turn-end.ts";
 import type { CodexTranscriptEvent } from "../transcript/types.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
@@ -53,7 +49,8 @@ export function createCodexTranscriptWatcher(
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
   getSession?: () =>
-    | Pick<CodexSessionImpl, "turnCommit" | "observeVerifiedRootStart" | "approvals">
+    | (Pick<CodexSessionImpl, "turnCommit" | "observeVerifiedRootStart" | "approvals"> &
+        Partial<Pick<CodexSessionImpl, "liveRollout">>)
     | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
@@ -111,9 +108,10 @@ export function createCodexTranscriptWatcher(
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
-    const rootTurnId = rootTurnStartId(item);
-    if (rootTurnId !== undefined)
-      turnObservation.deliver(() => session.observeVerifiedRootStart(rootTurnId));
+    const boundary = codexRolloutBoundary(item);
+    if (boundary?.phase === "start")
+      turnObservation.deliver(() => session.observeVerifiedRootStart(boundary.turnId));
+    else if (boundary) turnObservation.deliver(() => session.liveRollout?.observeEnd(boundary));
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
     let finalize: (() => void) | undefined;
@@ -145,6 +143,8 @@ export function createCodexTranscriptWatcher(
         if (finalize) turnObservation.deliver(finalize);
       }),
     {
+      onScan: (caughtUp) =>
+        turnObservation.deliver(() => getSession?.()?.liveRollout?.settle(caughtUp)),
       onDrop: (notice) => route(codexDropWarning(notice)),
       onReadError: (notice) => route(codexReadErrorWarning(notice)),
       onPollError: (error) => route(codexPollStoppedWarning(elwoodSessionId, error)),

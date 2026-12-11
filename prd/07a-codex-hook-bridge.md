@@ -91,8 +91,8 @@ these shapes on the wire.
 
 ### 7A.3 Readiness
 
-For Codex, `Stop` is the canonical signal that a turn completed. If a `Stop`
-handler returns a continuation/blocking decision, Elwood must not mark the
+Codex reports turn completion through `Stop` and verified rollout endings. If a
+`Stop` handler returns a continuation/blocking decision, Elwood must not mark the
 session ready. Before an unblocked Codex `Stop` marks the session ready, Elwood
 should read the committed live transcript data with one bounded per-pass scan
 (the same bounded read the poll timer performs, never the terminal-drain budget
@@ -110,6 +110,12 @@ A turn Codex rejects (for example an unknown model) fires no `Stop`. Its only
 evidence is the committed transcript's `event_msg` `task_complete` record whose
 `error` is an object, tagged with the turn's `turn_id`. For ergonomic turns that
 record is the turn's boundary instead of `Stop` (§5.8).
+
+After first readiness, a verified live root start records `rollout_turn_started`
+before the transcript event. A matching completion or abort can record
+`rollout_turn_ended` after the scan delivers activity and reaches committed EOF.
+A successor start in the same scan replaces the earlier ending. A physical
+submission or active input hold can prevent that ending from releasing the queue.
 
 ### 7A.4 Non-Hook Transcript Activity
 

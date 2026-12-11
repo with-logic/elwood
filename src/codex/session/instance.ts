@@ -30,15 +30,15 @@ import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
 import type { CodexSessionDialogs } from "./dialogs.ts";
 import { observeCodexInitialReady } from "./initial-ready.ts";
+import { CodexLiveRolloutScanSession } from "./live-rollout-scan.ts";
 import { sessionModelPicker } from "./model-picker.ts";
-import { CodexPromptSession } from "./prompt-session.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
 const cliExitMs = 5_000;
-export class CodexSessionImpl extends CodexPromptSession implements CodexSessionApi {
+export class CodexSessionImpl extends CodexLiveRolloutScanSession implements CodexSessionApi {
   approvals?: CodexApprovals;
   protected override promptNormalizer() {
     return normalizeCodexPastedPayload;

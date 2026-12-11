@@ -1,0 +1,1 @@
+- Codex keeps queued messages held when a verified successor starts before the previous rollout turn settles.

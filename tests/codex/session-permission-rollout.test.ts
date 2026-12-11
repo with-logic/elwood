@@ -77,6 +77,30 @@ test("C-ATTN-02 a matching completion and aborted turn can clear in one scan", a
   }
 });
 
+test("C-CODEX-30 permission completion does not publish ready before a successor in the same scan", async () => {
+  const r = rollout();
+  const h = await permissionHookReplay(undefined, { transcript_path: r.path });
+  try {
+    r.append({ type: "task_started", turn_id: h.request["turn_id"] });
+    await scan();
+    await h.dispatch(h.request);
+    expect(h.session.status).toBe("blocked");
+    const statuses: string[] = [];
+    h.session.on("status", ({ status }) => statuses.push(status));
+    const before = [...h.pty.writes];
+    void h.session.sendMessage("after successor").catch(() => {});
+    r.append(approvalCompletion);
+    r.append(approvalAbort);
+    r.append({ type: "task_started", turn_id: "successor" });
+    await scan();
+    expect([...statuses]).toEqual(["running"]);
+    expect(h.pty.writes).toEqual(before);
+  } finally {
+    vi.useRealTimers();
+    await h.session.teardown();
+  }
+});
+
 test("C-ATTN-02 a previously pathless approval can clear when its verified path returns", async () => {
   const mismatched = rollout("foreign");
   const verified = rollout();
