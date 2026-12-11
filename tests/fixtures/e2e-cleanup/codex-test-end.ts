@@ -8,8 +8,8 @@
  */
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import fs, { existsSync, rmSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import test, { after } from "node:test";
 import {
   type CodexTestSession,
@@ -17,8 +17,8 @@ import {
   endCodexTest,
   endCodexTestAfter,
   runCodexTest,
-} from "./codex-test-end.ts";
-import { codexAuthMissing, makeProject, sandboxedCodexHome, skipIf } from "./helpers.ts";
+} from "../../e2e/codex-test-end.ts";
+import { makeProject, sandboxedCodexHome } from "../../e2e/scratch.ts";
 
 const suiteCodexHome = process.env["CODEX_HOME"];
 const kept: string[] = [];
@@ -33,7 +33,7 @@ after(() => {
 
 function scratch() {
   const project = makeProject("codex");
-  return { project, sandbox: sandboxedCodexHome(project, "") };
+  return { project, sandbox: sandboxedCodexHome(project, "", { login: false }) };
 }
 
 const stuck: CodexTestSession = {
@@ -42,9 +42,7 @@ const stuck: CodexTestSession = {
 };
 const tornDown: CodexTestSession = { teardown: async () => {}, kill: async () => {} };
 
-test("C-E2E-03 a rejected Codex launch keeps its projects and sandbox past the sweep", {
-  skip: skipIf(codexAuthMissing()),
-}, async () => {
+test("C-E2E-03 a rejected Codex launch keeps its projects and sandbox past the sweep", async () => {
   const { project, sandbox } = scratch();
   const other = makeProject("codex"); // a second session's workspace
   const launches = codexLaunches();
@@ -64,9 +62,7 @@ for (const [name, thrown] of [
   ["an error", new Error("the test failed")],
   ["undefined", undefined],
 ] as const) {
-  test(`C-E2E-03 a Codex session that cannot be torn down keeps the scratch and reports why: a body rejecting with ${name}`, {
-    skip: skipIf(codexAuthMissing()),
-  }, async () => {
+  test(`C-E2E-03 a Codex session that cannot be torn down keeps the scratch and reports why: a body rejecting with ${name}`, async () => {
     const { project, sandbox } = scratch();
     let held: CodexTestSession | undefined;
     const scope = { sessions: () => [held], sandbox, launches: codexLaunches() };
@@ -86,9 +82,7 @@ for (const [name, thrown] of [
   });
 }
 
-test("C-E2E-03 an after-hook cleanup failure is also a diagnostic, which node:test keeps", {
-  skip: skipIf(codexAuthMissing()),
-}, async () => {
+test("C-E2E-03 an after-hook cleanup failure is also a diagnostic, which node:test keeps", async () => {
   const { project, sandbox } = scratch();
   const diagnostics: string[] = [];
   const t = { diagnostic: (message: string) => diagnostics.push(message) };
@@ -101,9 +95,7 @@ test("C-E2E-03 an after-hook cleanup failure is also a diagnostic, which node:te
     assert.ok(diagnostics[0]?.includes(part), `the diagnostic names ${part}`);
 });
 
-test("C-E2E-03 confirmed teardown removes the sandbox and restores the suite's Codex home", {
-  skip: skipIf(codexAuthMissing()),
-}, async () => {
+test("C-E2E-03 confirmed teardown removes the sandbox and restores the suite's Codex home", async () => {
   const { sandbox } = scratch();
   const launches = codexLaunches();
   await launches.track(Promise.resolve());
@@ -113,9 +105,7 @@ test("C-E2E-03 confirmed teardown removes the sandbox and restores the suite's C
   assert.equal(process.env["CODEX_HOME"], suiteCodexHome);
 });
 
-test("C-E2E-03 a sandbox whose removal fails stays past the sweep, with its project", {
-  skip: skipIf(codexAuthMissing()),
-}, async () => {
+test("C-E2E-03 a sandbox whose removal fails stays past the sweep, with its project", async () => {
   const { project, sandbox } = scratch();
   // As when something running from the sandbox will not stop (`stopProcessesUnder`).
   const stubborn = {
@@ -134,20 +124,20 @@ test("C-E2E-03 a sandbox whose removal fails stays past the sweep, with its proj
   assert.ok(existsSync(project.cwd) && existsSync(sandbox.home), "the scratch stays");
 });
 
-test("C-E2E-03 a sandbox disposed directly stays past the sweep when its removal fails", {
-  skip: skipIf(codexAuthMissing()),
-}, () => {
+test("C-E2E-03 a sandbox disposed directly stays past the sweep when its removal fails", () => {
   const { project, sandbox } = scratch();
-  // A directory nothing may delete from makes the removal fail; it is unlocked again before
-  // the sweep, which would then remove the sandbox if `dispose()` had not kept it.
-  const locked = join(sandbox.home, "locked");
-  mkdirSync(locked);
-  writeFileSync(join(locked, "file"), "");
-  chmodSync(locked, 0o500);
+  // Exercise the disposal failure even when the worker has permission to remove a read-only directory.
+  const remove = fs.rmSync;
+  fs.rmSync = (path, options) => {
+    if (path === sandbox.home) throw new Error("sandbox removal failed");
+    remove(path, options);
+  };
+  syncBuiltinESMExports();
   try {
-    assert.throws(() => sandbox.dispose());
+    assert.throws(() => sandbox.dispose(), /sandbox removal failed/);
   } finally {
-    chmodSync(locked, 0o700);
+    fs.rmSync = remove;
+    syncBuiltinESMExports();
   }
   kept.push(project.cwd, sandbox.home);
   assert.equal(process.env["CODEX_HOME"], suiteCodexHome);

@@ -35,6 +35,7 @@ const LATE_OBSERVATION_POLL_MS = 2;
 // `late-on-term` makes it answer SIGTERM by starting a detached `late` process and
 // exiting half a second later, as Codex can start its snapshot shell during a stop.
 // `late-until-seen` waits for a verified late-child table read before exiting.
+// `snapshot` leaves the grandchild in the detached child’s group, as when a snapshot shell runs a command.
 // `with-daemon` runs the leader from Node named `codex`, starting the Codex 0.164
 // app-server daemon (and its plain-Node MCP) and updater from their install,
 // with the real daemon argv (docs/cli-behavior.md).
@@ -45,7 +46,7 @@ const HOLD = `
 const { spawn } = require("node:child_process");
 const { existsSync, writeFileSync } = require("node:fs");
 const [dir, name, next, mode] = process.argv.slice(2);
-const start = (binary, args) => spawn(binary, [__filename, dir, ...args], { detached: true, stdio: "ignore" });
+const start = (binary, args, detached = true) => spawn(binary, [__filename, dir, ...args], { detached, stdio: "ignore" });
 if (mode === "ignore-term") process.on("SIGTERM", () => {});
 if (mode === "late-on-term" || mode === "late-until-seen") process.on("SIGTERM", () => {
   start(process.execPath, ["late"]);
@@ -55,7 +56,8 @@ if (mode === "late-on-term" || mode === "late-until-seen") process.on("SIGTERM",
     exitOnceSeen();
   }
 });
-if (next) start(${JSON.stringify(NODE)}, [next, next === "child" ? "grandchild" : ""]);
+if (next) start(${JSON.stringify(NODE)}, [next, next === "child" ? "grandchild" : "", mode === "snapshot" ? "snapshot" : ""],
+  !(name === "child" && mode === "snapshot"));
 if (mode === "with-daemon") {
   start(dir + "/${DAEMON_BINARY}", ["daemon", "mcp", "", "app-server", "--listen", "unix://", "--analytics-default-enabled", "--managed-daemon"]);
   start(dir + "/${DAEMON_BINARY}", ["updater", "", "", "app-server", "daemon", "pid-update-loop"]);
@@ -76,7 +78,7 @@ type LateTermMode = "late-on-term" | "late-until-seen";
 
 /** Starts the leader under a real PTY; it starts the detached child, which starts the grandchild. */
 export function startDetachedTree(
-  mode: "" | "ignore-term" | LateTermMode | "with-daemon" | "becomes-daemon" = "",
+  mode: "" | "snapshot" | "ignore-term" | LateTermMode | "with-daemon" | "becomes-daemon" = "",
 ): DetachedTree {
   const dir = holdDir("elwood-detached-");
   const asCodex = mode === "with-daemon" || mode === "becomes-daemon";

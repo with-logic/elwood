@@ -54,6 +54,12 @@ consent for the named server alone. In both Code Modes, the Claude model-and-eff
 case closes the picker with Escape, checks composer clearance at 10, 9 and 8 rows,
 then reopens the picker to confirm the selected model.
 
+The Claude plain-turn case with Code Mode off checks that transcript and temp files
+land in its private home. It interrupts a separate fullscreen launch and checks the
+renderer and strike count when Claude restarts with the raw and scrubbed records.
+The Codex startup-trust case checks the process group of the shell snapshot and
+verifies that disposing a private home stops its app-server daemon and updater.
+
 ## Scheduled runs
 
 GitHub Actions runs the canary daily at 08:17 UTC on the default branch. It resolves both versions

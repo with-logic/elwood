@@ -8,8 +8,15 @@ import type { surveyClaude } from "../../../e2e/survey/claude-survey.ts";
 import { isSurveyEntry } from "../../../e2e/survey/entry.ts";
 
 const dispatchMocks = vi.hoisted(() => ({
+  verifyRenderer: vi.fn<() => Promise<void>>(),
   verifyWorkspace: vi.fn<typeof verifyClaudeWorkspaceTrust>(),
   surveyClaude: vi.fn<typeof surveyClaude>(),
+}));
+vi.mock("../../../e2e/canary/claude-private-output.ts", () => ({
+  checkClaudePrivateOutput: vi.fn(),
+}));
+vi.mock("../../../e2e/canary/claude-renderer.ts", () => ({
+  verifyClaudeRenderer: dispatchMocks.verifyRenderer,
 }));
 vi.mock("../../../e2e/canary/claude-workspace.ts", () => ({
   verifyClaudeWorkspaceTrust: dispatchMocks.verifyWorkspace,
@@ -28,6 +35,7 @@ vi.mock("../../../e2e/codex-home.ts", () => {
 });
 vi.mock("../../../e2e/pinned/codex.ts", () => ({ pinCodexBinary: vi.fn() }));
 vi.mock("../../../e2e/canary/claude-model.ts", () => ({ verifyClaudeModelAndCompaction: vi.fn() }));
+vi.mock("../../../e2e/canary/codex-daemon.ts", () => ({ verifyCodexDaemonCleanup: vi.fn() }));
 vi.mock("../../../e2e/canary/codex-model.ts", () => ({ verifyCodexModelAndCompaction: vi.fn() }));
 vi.mock("../../../e2e/canary/codex-high-trust.ts", () => ({
   verifyCodexHighTrustStartup: vi.fn(),
@@ -75,4 +83,7 @@ test.each([
     expect(report).not.toHaveBeenCalled();
   }
   expect(dispatchMocks.verifyWorkspace).toHaveBeenCalledTimes(calls);
+  if (scenario === "plain-turn" && mode === "off")
+    expect(dispatchMocks.verifyRenderer).toHaveBeenCalledExactlyOnceWith("/offline/claude", "off");
+  else expect(dispatchMocks.verifyRenderer).not.toHaveBeenCalled();
 });

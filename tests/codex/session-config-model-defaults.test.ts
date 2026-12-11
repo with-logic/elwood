@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, test } from "vitest";
-import { type CodexSessionApi, type StartCodexOptions, startCodex } from "../../src/index.ts";
+import { type StartCodexOptions, startCodex } from "../../src/index.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
   asScreen,
@@ -17,6 +17,7 @@ import {
   collectWarnings,
   driveSetModel,
   driveUntilConfigWritten,
+  listMarkers,
   sandboxCodexHome,
   switchedConfig,
   trackModelSession,
@@ -33,22 +34,6 @@ async function start(options: StartCodexOptions, model = "gpt-5.5", boot?: strin
   await becomeReadyFor(session.elwoodSessionId, options.cwd, ptyIndex, model);
   await until(() => session.status === "ready", { label: "Codex readiness" });
   return session;
-}
-
-/** Replay a single listing, waiting for this opening and this Escape even after earlier listings. */
-async function listMarkers(session: CodexSessionApi, frame: string, index = 0) {
-  const pty = ptys[index]!;
-  const from = pty.writes.length;
-  const listing = session.listModels();
-  await until(() => pty.writes.slice(from).join("").includes("/model\r"));
-  pty.emitData(asScreen(frame));
-  await until(() => pty.writes.slice(from).includes("\u001b"));
-  pty.emitData(asScreen("› "));
-  const options = await listing;
-  return {
-    current: options.filter((row) => row.isCurrent).map((row) => row.id),
-    defaults: options.filter((row) => row.isDefault).map((row) => row.id),
-  };
 }
 
 test.each([

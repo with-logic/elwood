@@ -21,12 +21,13 @@ function nativeText(
     encoding: "utf8",
     env: { LC_ALL: "C", TZ: "UTC" },
     timeout: ownerProbeTimeoutMs,
+    killSignal: "SIGKILL",
     maxBuffer: ownerProbeMaxBytes,
   });
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
-function processIdentity(
+export function processIdentity(
   pid: number,
 ): { readonly stat: string; readonly startTime: string } | undefined {
   const text = nativeText(PS_PATH, ["-o", "stat=,lstart=", "-p", String(pid)]);
@@ -62,9 +63,11 @@ export function localScratchOwner() {
 export function ownerLiveness(
   pid: number,
   startTime: string,
-  currentStartTime: string,
+  currentStartTime?: string,
 ): "gone" | "live" | "unknown" {
-  if (pid === process.pid) return currentStartTime === startTime ? "live" : "gone";
+  if (pid === process.pid && currentStartTime !== undefined) {
+    return currentStartTime === startTime ? "live" : "gone";
+  }
   try {
     process.kill(pid, 0);
   } catch (error) {

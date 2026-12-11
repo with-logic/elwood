@@ -116,7 +116,7 @@ export const defaultClaudeConfigDir = privateTempDir({
   label: "Claude config dir",
   root: scratchRoot,
 });
-removeAtExit(defaultClaudeConfigDir, "Claude config dir");
+const keepConfig = removeAtExit(defaultClaudeConfigDir, "Claude config dir");
 const markedConfig = markScratchOwner(defaultClaudeConfigDir);
 sweepAbandonedScratch(scratchPrefixesFor("claude"));
 verifyScratchDirectory(markedConfig);
@@ -146,10 +146,16 @@ const claudeTempOwnershipRoot = privateTempDir({
   label: "Claude config dir",
   root: scratchRoot,
 });
-removeAtExit(claudeTempOwnershipRoot, "Claude temp ownership root");
+const keepTemp = removeAtExit(claudeTempOwnershipRoot, "Claude temp ownership root");
 markScratchOwner(claudeTempOwnershipRoot);
 /** Configure Claude with an initially empty temp directory next to the owner marker. */
 export const defaultClaudeTempDir = join(claudeTempOwnershipRoot, "t");
 mkdirSync(defaultClaudeTempDir, { mode: 0o700 });
 registerPrivateHome(defaultClaudeTempDir);
 process.env[claudeTempKey] = defaultClaudeTempDir;
+
+/** Leave this worker's private homes for its batch supervisor while a child may still use them. */
+export function keepClaudeHomes(): void {
+  keepConfig();
+  keepTemp();
+}
