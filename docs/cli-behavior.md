@@ -2109,7 +2109,7 @@ Version-coupled behavior learned here:
   but cannot be safely answered becomes `blocked_prompt` after the bounded
   responder/grace window, including runs without a whole-invocation timeout.
   The match set is unit-tested against captured
-  layouts; the pinned 0.155.1 native experiment below used controlled update metadata. `codex-update-selection.e2e.ts` also replays the documented option
+  layouts; the pinned 0.155.1 native experiment below used controlled update metadata. `tests/codex/update-selection-pty.test.ts` also replays the documented option
   layout and an adversarial reordered variant through a real PTY and emulator;
   its child acknowledges the physical skip digit it received. If Codex changes the dialog wording, this is the first thing to
   re-capture.
@@ -3434,9 +3434,10 @@ had zero application attempts. The negative session is killed before this phase,
 so its held caller cannot become a model submission when the menu clears.
 
 `tests/fixtures/codex-0.155.1/update-resize-100x1.json` preserves the actual frames.
-The opt-in `codex-native-update.e2e.ts` proof is repeatable with
-`ELWOOD_NATIVE_UPDATE_PROOF=1`; it verifies the pinned binary and login state before
-launch and never installs over the user's CLI. C-CODEX-12.
+The default suite runs the resize sequence through the public session in
+`tests/codex/session-update-resize-replay.test.ts`. Its second session expands
+the full menu and verifies that the only application write is the digit for Skip.
+The daily canary checks the installed CLI’s offer and dismissal state. C-CODEX-12.
 
 ### Empty input while a turn is active (2026-09-23)
 
@@ -4529,7 +4530,7 @@ frames carry the composer marker and neither shows the status footer.
 **What Elwood did with it.** A start held its queued input: the deadline already
 needed the configured composer, so the session stayed `running` and reported
 `initial_ready_backstop` after 60 s. A resume did not.
-`resume-update-offer-codex.e2e.ts` on `origin/main` recorded the queued
+The original `resume-update-offer-codex.e2e.ts` probe recorded the queued
 message's bracketed paste and its `\r`, both released at the placeholder frame.
 In a third run, on a loaded host, the paste met the placeholder and the `\r` met
 the offer, with its ``› 1. Update now (runs `sh -c`` row selected. The proof

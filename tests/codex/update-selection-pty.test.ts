@@ -4,12 +4,11 @@
  * 0.151.0 -> 0.152.0 form. This is layout replay, not a live Codex update event.
  * The child receives and acknowledges physical input; no writes-array oracle.
  */
-import assert from "node:assert/strict";
-import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { spawn } from "node-pty";
+import { expect, test } from "vitest";
 import { CodexStartupPromptResponder } from "../../src/codex/startup-prompts.ts";
 import { guardedCodexAutomationWrite } from "../../src/codex/update-prompt.ts";
+import { nodePtyFactory } from "../../src/pty/node.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 
 const childProgram = `
@@ -40,11 +39,12 @@ for (const scenario of [
   }, async () => {
     const frame = `Update available! 0.151.0 -> 0.152.0\n${scenario.rows}`;
     const paint = `\u001b[2J\u001b[H${frame.replaceAll("\n", "\r\n")}`;
-    const child = spawn(process.execPath, ["-e", childProgram, paint], {
+    const child = nodePtyFactory({
+      command: process.execPath,
+      args: ["-e", childProgram, paint],
       cwd: process.cwd(),
       env: process.env,
-      cols: 100,
-      rows: 30,
+      size: { cols: 100, rows: 30 },
     });
     const terminal = createHeadlessTerminal({ cols: 100, rows: 30 }, (input) =>
       child.write(typeof input === "string" ? input : Buffer.from(input)),
@@ -54,10 +54,10 @@ for (const scenario of [
     let exited = false;
     let acknowledgement = "";
     let received = "";
-    const exit = child.onExit(() => {
+    const offExit = child.onExit(() => {
       exited = true;
     });
-    const output = child.onData((data) => {
+    const offOutput = child.onData((data) => {
       received += data;
       acknowledgement = /CHILD_RECEIVED_HEX:([0-9a-f]+):END/.exec(received)?.[1] ?? "";
       rendered = rendered.then(() => terminal.writeOutput(data));
@@ -68,22 +68,22 @@ for (const scenario of [
         "all option rows rendered",
       );
       await rendered;
-      assert.ok(terminal.snapshot().text.includes("Update available!"));
+      expect(terminal.snapshot().text).toContain("Update available!");
       const read = () => terminal.snapshot().text;
       const send = (input: string) => terminal.sendInput(input);
       const guarded = guardedCodexAutomationWrite(terminal, send, read);
       const result = responder.handle(read(), send, read, guarded);
-      assert.equal(result.outcomes[0]?.outcome.kind, "attempted");
+      expect(result.outcomes[0]?.outcome.kind).toBe("attempted");
       await until(() => acknowledgement !== "", "child acknowledged a physical key");
       await rendered;
       await Promise.all(result.outcomes.map((outcome) => outcome.settled));
-      assert.equal(Buffer.from(acknowledgement, "hex").toString(), scenario.key);
+      expect(Buffer.from(acknowledgement, "hex").toString()).toBe(scenario.key);
     } finally {
       responder.dispose();
       child.kill("SIGKILL");
       await until(() => exited, "PTY child exited during cleanup");
-      output.dispose();
-      exit.dispose();
+      offOutput();
+      offExit();
       await rendered;
       terminal.dispose();
     }
