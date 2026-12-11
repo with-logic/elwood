@@ -15,6 +15,7 @@ export function hookActivityBase(
   agent: ElwoodAgentKind,
   elwoodSessionId: string,
   event: ClaudeHookEvent | CodexHookEvent,
+  permissionToolUseId?: string,
 ): Omit<
   ElwoodActivityEvent,
   | "kind"
@@ -40,7 +41,7 @@ export function hookActivityBase(
       "turnId",
     ),
     ...optionalMeta(stringValue(source["tool_name"]), "toolName"),
-    ...optionalMeta(stringValue(source["tool_use_id"]), "toolUseId"),
+    ...optionalMeta(stringValue(source["tool_use_id"]) ?? permissionToolUseId, "toolUseId"),
     raw: event,
   };
 }

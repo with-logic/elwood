@@ -1,13 +1,8 @@
-/**
- * The Claude hook-bridge message and error handlers that `build.ts` hands
- * to the bridge factory. Implements PRD §5.2, §5.3, §5.4, §6, and §8:
- * normalize each hook, emit its `hook`/`activity` events, run the caller's hook
- * with a bounded timeout, and drive readiness/turn state — initial readiness on
- * `InstructionsLoaded` or a launch/resume `SessionStart` (C-API-28), turn-end on an unblocked `Stop` (C-CLAUDE-15).
- */
+/** Dispatch Claude hooks and their activity, readiness and turn evidence (PRD §§5.2–5.4, 6, 8). */
 
 import type { BridgeProcessResult } from "../../bridge/types.ts";
 import * as activity from "../../core/activity/index.ts";
+import { PermissionCall } from "../../core/activity/permission-call.ts";
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { type HookObservation, hookObservationBoundary } from "../../core/hook-observation.ts";
 import { subagentObservation } from "../../core/stats/subagents.ts";
@@ -55,6 +50,7 @@ export function buildClaudeHookHandler(
   deps: ClaudeHookHandlerDeps,
 ): (input: unknown) => Promise<BridgeProcessResult> {
   const { record, options, emitter, transcriptWatcher, ready } = deps;
+  const permissionCall = new PermissionCall("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
     return await withClaudeStopBoundary(event, deps.getSession() ?? record, () =>
@@ -62,7 +58,11 @@ export function buildClaudeHookHandler(
     );
   };
   function publish(event: ClaudeHookEvent, observation: HookObservation) {
-    const native = activity.activityFromClaudeHook(record.elwoodSessionId, event);
+    const native = activity.activityFromClaudeHook(
+      record.elwoodSessionId,
+      event,
+      permissionCall.observe(event),
+    );
     const observe = () => observation.run("transcript", () => deps.observeHookTranscript(event));
     const submit = event.hook_event_name === "UserPromptSubmit";
     const pasteEnvelopeId = submit ? claudePasteEnvelopeId(event.session_id) : undefined;
