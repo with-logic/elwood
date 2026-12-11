@@ -26,16 +26,7 @@ export async function readClaudePicker(
   const screen = () => session.terminal.snapshot().text;
   const kept = () => screen().split("Kept model as").length;
   const before = kept();
-  await session.sendKeys("/model");
-  await waitFor(() => (/❯ \/model/.test(screen()) ? true : undefined), "/model typed", 10_000);
-  await session.sendKeys("\r");
-  let previous = "";
-  let picker = await waitFor(() => {
-    const text = screen();
-    const settled = /Esc to cancel/i.test(text) && text === previous;
-    previous = text;
-    return settled ? text.slice(text.lastIndexOf("Select model")) : undefined;
-  }, "a settled claude model picker");
+  let picker = await openClaudePicker(session);
   const effortRow = /^\s*[○◐●◉◈] .*$/m.exec(picker)?.[0].trim();
   let expanded = false;
   // New Claude counts physical items, including a disclosure. Read its native count
@@ -69,6 +60,21 @@ export async function readClaudePicker(
     rowCount: expanded ? physicalCount(picker) - 1 : Math.max(...rows) + hidden,
     effortRow,
   };
+}
+
+/** Types /model, submits it after the composer echo, and returns the settled native picker. */
+export async function openClaudePicker(session: ClaudeSessionApi): Promise<string> {
+  const screen = () => session.terminal.snapshot().text;
+  await session.sendKeys("/model");
+  await waitFor(() => (/❯ \/model/.test(screen()) ? true : undefined), "/model typed", 10_000);
+  await session.sendKeys("\r");
+  let previous = "";
+  return await waitFor(() => {
+    const text = screen();
+    const settled = /Esc to cancel/i.test(text) && text === previous;
+    previous = text;
+    return settled ? text.slice(text.lastIndexOf("Select model")) : undefined;
+  }, "a settled claude model picker");
 }
 
 function selectableRows(text: string): readonly string[] {

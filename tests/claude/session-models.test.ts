@@ -88,7 +88,7 @@ describe("ClaudeSessionApi model picker", () => {
 
   test.each([
     ["numbered effort", claudeEffortCacheConfirmation],
-    ["2.1.341 post-turn model", claudeModelCacheConfirmation341],
+    ["2.1.341 post-turn model", claudeModelCacheConfirmation341.replaceAll("Sonnet 5.5", "Haiku")],
   ])("C-API-24 setModel accepts the %s cache warning", async (_name, warning) => {
     const { enterCount, setting, pty } = await driveSetModelToApply();
     pty.emitData(asScreen(warning));
