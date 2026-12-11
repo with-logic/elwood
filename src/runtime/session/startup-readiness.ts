@@ -31,7 +31,6 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
   /** The host's `readinessBackstopMs`; 60 seconds when absent (C-API-75). */
   readonly backstopMs?: number | undefined;
-  readonly inputLoopHold?: (frame: string, cols?: number) => boolean;
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
@@ -54,7 +53,6 @@ export function createStartupReadinessGate(
     session: { agent, elwoodSessionId },
     backstopMs = defaultReadinessBackstopMs,
     configured,
-    inputLoopHold,
     nativeStartupScreen,
     signInScreen,
     warnings,
@@ -117,6 +115,7 @@ export function createStartupReadinessGate(
     watching = false;
     loop.stop();
   };
+  const configuredComposer = configuredUnlessHidden(configured);
   const gate = createReadinessGate(
     () => {
       onReady();
@@ -125,7 +124,8 @@ export function createStartupReadinessGate(
     resumed,
     {
       backstopMs,
-      configured: configuredUnlessHidden(configured),
+      configured: configuredComposer,
+      inputLoopTarget: (frame, cols) => loop.accepts(frame, cols),
       // Codex may have drawn a footer that only reached the host after the resize.
       // Its previous width is evidence for this diagnostic only.
       nativeStartupScreen: (frame, cols) =>
@@ -161,7 +161,7 @@ export function createStartupReadinessGate(
   );
   let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
   const rereadFrame = () => rejudgeListener?.(deadlineFrame());
-  const loop = createInputLoopWatch(rereadFrame);
+  const loop = createInputLoopWatch(rereadFrame, releaseEvidence);
   gate.setFrameRejudgeListener(rereadFrame);
   return {
     ...gate,
@@ -172,16 +172,9 @@ export function createStartupReadinessGate(
     sessionStarted: loop.sessionStarted,
     observeReadinessFrame(facts, automation, frame, cols) {
       gate.observeReadinessFrame(facts, automation, frame, cols);
-      if (
-        loop.accepts(frame) &&
-        !gate.holdsReadiness() &&
-        !facts.working_visible &&
-        !releaseEvidence.preInputScreen(frame, cols) &&
-        !releaseEvidence.lateGate?.screen(frame, cols) &&
-        !releaseEvidence.automatedPrompt?.(frame, cols) &&
-        !inputLoopHold?.(frame, cols)
-      )
-        gate.ready.mark();
+      if (facts.working_visible || gate.holdsReadiness() || !loop.accepts(frame, cols)) return;
+      if (!configuredComposer(frame, cols)) gate.protectInputLoopWrites();
+      gate.ready.mark();
     },
     ready: {
       ...gate.ready,
