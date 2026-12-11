@@ -28,8 +28,9 @@ export function codexAutotrustAdmission(
     // The frame the responder reads, not native-only evidence: a host's own terminal output
     // must not end automatic trust for the session.
     const frame = settledLiveSnapshot(live);
-    const menu = frame && matchWorkspaceMenu(frame.lines);
-    if (frame === undefined || menu === undefined) return "wait";
+    if (frame === undefined) return "wait";
+    const menu = matchWorkspaceMenu(frame.lines);
+    if (menu === undefined) return "unrecognized_menu";
     if (match?.(live, frame, menu)) return "answer";
     if (!hasCompleteWorkspaceTrustDisclosure(live, frame, menu)) return "wait";
     if (match === undefined && !warned) {

@@ -1,4 +1,5 @@
 /** Exclusive model-picker queue ownership and failure cleanup (PRD §5.3, C-API-55). */
+import { runContained } from "../../core/contained.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { behindReceivedOutputBarrier, type ObservedTerminal } from "../../core/input/abort.ts";
@@ -18,12 +19,12 @@ type PickerDeps = {
   readonly controlQueue: ControlQueue;
   readonly observeRendered?: (listener: (read?: () => string) => void) => void;
   readonly subscribeRender?: (listener: () => void) => () => void;
+  readonly warnUnrecognizedPicker?: () => void;
   readonly inputSignal?: () => AbortSignal;
   readonly submitDirect: (command: string, signal: AbortSignal) => Promise<void>;
   /** Carries the received-output barrier every picker key is written behind (C-API-56). */
   readonly terminal: ObservedTerminal;
   readonly blocked: () => boolean;
-  /** The adapter's picker spec, for recognizing a dialog nobody here opened. */
   readonly picker: () => ModelPickerSpec;
 };
 type PickerProgress = Progress & { commandAttempted: boolean };
@@ -180,17 +181,20 @@ export class PickerTransactions {
     closed: AbortSignal,
   ): Promise<void> {
     const noneRecognized = await cleanUpDialog(this.deps.terminal, spec, progress, closed);
-    // Nothing of OURS being recognizable is not proof our dialog is gone: a blank or
-    // half-painted repaint matches neither grammar, and the picker can paint again after it.
-    // So once our dialog was seen, or while a picker header is up, anything short of a
-    // positively clear composer is kept as a survivor, held and never written to. A frame
-    // that shows neither is not ours, and a terminated session holds nothing. A dialog the
-    // caller owns that replaced ours is left for the caller: `blocksInput` forgets the
-    // survivor on it.
+    if (closed.aborted) return;
     const text = this.deps.terminal.snapshot().text;
-    const mayBeOurs = progress.dialogSeen || spec.hasPickerHeader(text);
-    if (noneRecognized && (closed.aborted || spec.isClear(text) || !mayBeOurs)) return;
-    this.survivor = spec;
-    this.survivorHold.hold();
+    const header = spec.hasPickerHeader(text);
+    const survives = !noneRecognized || ((progress.dialogSeen || header) && !spec.isClear(text));
+    if (survives) {
+      this.survivor = spec;
+      this.survivorHold.hold();
+    }
+    const unknown =
+      survives &&
+      header &&
+      !spec.isCallerDialog(text) &&
+      spec.activeDialog(text, ours) === undefined;
+    if ((progress.unparsedPicker || unknown) && this.deps.warnUnrecognizedPicker)
+      runContained(this.deps.warnUnrecognizedPicker);
   }
 }

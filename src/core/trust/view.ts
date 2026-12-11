@@ -28,7 +28,7 @@ export type TrustView =
 
 /**
  * A present reader with unavailable output must never become the permissive no-reader mode.
- * A candidate that `admit` does not answer (`"wait"` or `"human"`) is unavailable evidence
+ * A candidate the adapter does not admit for an answer is unavailable evidence
  * too, so a retry writes nothing (C-TRUST-02).
  */
 export function readTrustView(

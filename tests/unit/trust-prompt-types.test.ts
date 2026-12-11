@@ -6,9 +6,29 @@
  * widened back to admit the invalid state it rejects.
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, expectTypeOf, test } from "vitest";
 import type { StartupPromptOutcome } from "../../src/core/startup/automation.ts";
-import type { TrustPromptSpec } from "../../src/core/trust/prompts.ts";
+import type { TrustPromptIdFor, TrustPromptSpec } from "../../src/core/trust/prompts.ts";
+import type { AutotrustUnverifiedWarning } from "../../src/core/warnings/autotrust.ts";
+
+import type { ScreenUnrecognizedWarning } from "../../src/core/warnings/screen.ts";
+
+test("C-ATTN-15 an unknown dialog check has only its own warning message", () => {
+  type Dialog = Extract<ScreenUnrecognizedWarning, { check: "dialog" }>;
+  expectTypeOf<
+    Dialog["message"]
+  >().toEqualTypeOf<"Elwood could not identify the native option dialog.">();
+});
+
+test("C-ATTN-15 a trust wording warning carries a label for its own agent", () => {
+  type Wording = Extract<AutotrustUnverifiedWarning, { check: string }>;
+  expectTypeOf<Extract<Wording, { agent: "claude" }>["label"]>().toEqualTypeOf<
+    TrustPromptIdFor<"claude">
+  >();
+  expectTypeOf<Extract<Wording, { agent: "codex" }>["label"]>().toEqualTypeOf<
+    TrustPromptIdFor<"codex">
+  >();
+});
 
 const headerPattern = /trust/i;
 const descriptionPattern = /^$/;

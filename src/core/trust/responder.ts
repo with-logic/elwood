@@ -5,7 +5,13 @@ import { AnsweredPrompt } from "./answered.ts";
 import type { TrustClearance } from "./clearance.ts";
 import { clearanceUnlessHidden } from "./clearance-seam.ts";
 import { GateDeadline, gateBudgetMs } from "./deadline.ts";
-import { automationWritesNothing, dropStaleAttempt, rearmsAfterExpiry } from "./episode-rules.ts";
+import {
+  automationWritesNothing,
+  dropStaleAttempt,
+  expireTrustEpisode,
+  failedTrustCheck,
+  rearmsAfterExpiry,
+} from "./episode-rules.ts";
 import type { TrustPromptId, TrustPromptIdFor } from "./prompts.ts";
 import type {
   Episode,
@@ -146,7 +152,6 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     this.episode = undefined;
     this.humanPrompt = undefined;
   }
-  /** A candidate's admission, computed once per frame (C-TRUST-02); none for other views. */
   private observe(view: TrustView): TrustAdmission | undefined {
     this.answered.frame(view.kind === "candidate" ? view.key : undefined, this.episode);
     if (view.kind === "clear") this.release(true);
@@ -163,7 +168,9 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       this.humanPrompt = view.spec.id;
       return admission;
     }
+    const check = failedTrustCheck(view, admission);
     if (this.episode?.candidate.key === view.key) {
+      this.episode.unverifiedCheck = check;
       this.episode.lastIdentity = choiceIdentity(view);
       this.deadline.resume();
       return admission;
@@ -174,21 +181,15 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     for (const attempt of this.attempts) {
       if (attempt.candidate.spec.id === view.spec.id) attempt.cancel();
     }
-    const episode = newEpisode(view, blocked);
+    const episode = newEpisode(view, blocked, check);
     this.episode = episode;
     this.arm(episode);
     return admission;
   }
   private arm(episode: Episode): void {
     episode.expired = false;
-    this.deadline.start(gateBudgetMs, () => {
-      episode.expired = true;
-      episode.expiredIdentity = episode.lastIdentity;
-      episode.blocked = true;
-      episode.attempt?.cancel();
-      episode.attempt = undefined;
-      runContained(() => this.hooks.onStateChange?.());
-    });
+    const isCurrent = () => this.autotrust && this.episode === episode;
+    this.deadline.start(gateBudgetMs, () => expireTrustEpisode(episode, this.hooks, isCurrent));
   }
   private release(cleared: boolean): void {
     this.deadline.cancel();

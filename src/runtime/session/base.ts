@@ -1,7 +1,4 @@
-/**
- * Shared caller controls: text/images, keys, resize, interrupt/compact, models, loops,
- * and the screen read, layered over lifecycle.ts. Implements PRD §5.3, §5.7, §5.9, §5.14.
- */
+/** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { toError } from "../../core/errors.ts";
@@ -18,6 +15,7 @@ import { submissionAttempt } from "../../core/simple/submission-context.ts";
 import { assertStopInput } from "../../core/stop-input.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { TerminalSize } from "../../core/types.ts";
+import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import type { PtyProcess } from "../../pty/types.ts";
 import type { PersistedLoopDefinition } from "../../state/loop-store.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
@@ -67,6 +65,8 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     // Resolve the picker lazily because subclass fields initialize after super().
     this.commands = new CommandSurface({
       terminal: ownership.automated,
+      warnUnrecognizedPicker: () =>
+        this.emitWarnings([screenUnrecognizedWarning(this.elwoodSessionId, agent, "model_picker")]),
       inputSignal: () => ownership.signal(),
       observeRendered: (listener) => {
         // xterm runs this after the ordered completed-frame observers.

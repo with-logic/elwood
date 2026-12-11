@@ -11,6 +11,7 @@ import { tty } from "../fixtures/trust-composer.ts";
 import { resetFakes, startAutotrustCodex, tempDir } from "./helpers.ts";
 import {
   clear,
+  directoryTrustFor,
   folderAccess175,
   folderAccessFor,
   launchFolderOfLength,
@@ -74,6 +75,8 @@ test.each([
 test("C-TRUST-02 a Folder access naming no folder gets no key and is held at the deadline", async () => {
   const { cwd, session, pty } = await launch();
   vi.useFakeTimers();
+  const warnings = vi.fn();
+  session.on("warning", warnings);
   const named = folderAccessFor(cwd).split("\n");
   const noFolder = named.filter((line) => line.trim() !== physicalPath(cwd)).join("\n");
   pty.emitData(clear + tty(noFolder));
@@ -82,4 +85,40 @@ test("C-TRUST-02 a Folder access naming no folder gets no key and is held at the
   expect(session.status).not.toBe("blocked");
   await vi.advanceTimersByTimeAsync(200);
   expect([pty.writes, session.status]).toEqual([[], "blocked"]);
+  expect(warnings).not.toHaveBeenCalledWith(
+    expect.objectContaining({ code: "autotrust_unverified" }),
+  );
+});
+
+test.each([
+  [
+    "changed option numbers",
+    (frame: string) => frame.replace("1. Yes", "3. Yes").replace("2. No", "4. No"),
+    "trust_prompt_wording",
+  ],
+  [
+    "missing affirmative option",
+    (frame: string) => frame.replace("› 1. Yes, continue\n", ""),
+    "trust_affirmative_option",
+  ],
+] as const)("C-ATTN-15 Codex warns once for a workspace gate with %s", async (_case, mutate, check) => {
+  const { cwd, session, pty } = await launch();
+  const warnings = vi.fn();
+  session.on("warning", warnings);
+  const changed = mutate(directoryTrustFor(cwd));
+  vi.useFakeTimers();
+  pty.emitData(clear + tty(changed));
+  await vi.advanceTimersByTimeAsync(gateBudgetMs - 100);
+  expect(warnings).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+  pty.emitData(clear + tty(changed));
+  await vi.advanceTimersByTimeAsync(gateBudgetMs);
+  expect([pty.writes, session.status]).toEqual([[], "blocked"]);
+  expect(warnings).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      code: "autotrust_unverified",
+      check,
+      label: "workspace_trust",
+    }),
+  );
 });

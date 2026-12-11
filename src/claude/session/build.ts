@@ -3,6 +3,7 @@ import { defaultTerminalSize } from "../../core/defaults.ts";
 import { emitSettledStartupOutcomes } from "../../core/startup/write.ts";
 import { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { ClaudeEventMap } from "../../core/types.ts";
+import { createUnverifiedTrustReporter } from "../../core/warnings/autotrust.ts";
 import { preflightEvents } from "../../core/warnings/version.ts";
 import { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyExit } from "../../pty/types.ts";
@@ -122,6 +123,7 @@ export async function buildClaudeSession(
     idleComposerClearance,
     dialogs.onWorkspaceTrustTakeover,
     options.probeTrust,
+    createUnverifiedTrustReporter(elwoodSessionId, warnGate),
   );
   let latestRenderedText = "";
   const loginExpiring = new LoginExpiringWatcher();
@@ -140,9 +142,7 @@ export async function buildClaudeSession(
       freshPaint,
     );
     dialogs.reconcile();
-    emitSettledStartupOutcomes(emitter, "claude", elwoodSessionId, autos, {
-      emitWarnings: (warnings) => warnGate.emitWarnings(warnings),
-    });
+    emitSettledStartupOutcomes(emitter, "claude", elwoodSessionId, autos, warnGate);
     frameObserver.observe({ text: snapshot.text, title: renderedTerminal.title });
     warnGate.emitWarnings(loginExpiring.observeFrame(snapshot, elwoodSessionId, renderedTerminal));
     session?.noteLoginExpiry(snapshot.text);

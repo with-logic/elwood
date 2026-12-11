@@ -79,6 +79,7 @@ test("C-API-76 after a release on another screen, Codex's default footer holds t
     await queued;
     expect(pty.writes).toEqual([paste, "\r"]);
     expect(warnings.map(({ code }) => code)).toEqual([
+      "screen_unrecognized",
       "initial_ready_backstop",
       "codex_effort_unconfirmed",
     ]);

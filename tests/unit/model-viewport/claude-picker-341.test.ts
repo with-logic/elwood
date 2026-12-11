@@ -84,12 +84,12 @@ test.each(
 });
 
 test.each([
-  ["prose in place of a model", short.replace("(Fable 5.2).", "(see the docs).")],
-  ["no model", short.replace(" (Fable 5.2).", ".")],
-  ["an unknown key hint", tall.replace("↑/↓ to navigate", "↑/↓ to wander")],
-] as const)("C-API-24 does not read a 2.1.341 picker with %s", (_name, text) => {
+  ["prose in place of a model", short.replace("(Fable 5.2).", "(see the docs)."), false],
+  ["no model", short.replace(" (Fable 5.2).", "."), false],
+  ["an unknown key hint", tall.replace("↑/↓ to navigate", "↑/↓ to wander"), true],
+] as const)("C-API-24 does not navigate a 2.1.341 picker with %s", (_name, text, cleanup) => {
   expect(claudeModelPicker.activeDialog(text, { opened: true })).toBeUndefined();
-  expect(claudeModelPicker.isOwnPickerWindow(text, { opened: true })).toBe(false);
+  expect(claudeModelPicker.isOwnPickerWindow(text, { opened: true })).toBe(cleanup);
   expect(claudeModelPicker.isCandidate(text)).toBe(false);
 });
 

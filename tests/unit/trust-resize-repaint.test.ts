@@ -83,7 +83,7 @@ test("C-PTY-09 a resize invalidates an earlier draw even when its gate is unchan
   const frame = `${claudeTrust}\n❯ Yes, I trust this folder\n  No, exit`;
   const view = trustView(frame, "claude", clearanceFor("claude"));
   if (view.kind !== "candidate") throw new Error("Expected a trusted fixture.");
-  const episode = newEpisode(view, false);
+  const episode = newEpisode(view, false, undefined);
   noteFrame(episode, { drawn: true, resizeGeneration: 1 });
   noteFrame(episode, { drawn: false, resizeGeneration: 1 });
   expect(episode.phase.writeEvidence).toBe("drawn");

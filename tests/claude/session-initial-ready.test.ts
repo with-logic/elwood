@@ -94,7 +94,11 @@ test.each([
   expect(activities.filter(({ kind }) => kind === "attention")).toEqual([]);
   await vi.advanceTimersByTimeAsync(1);
   expect(session.status).toBe("blocked");
-  expect(warnings).toEqual([]);
+  const deadlineWarning = expect.objectContaining({
+    code: "screen_unrecognized",
+    check: "startup_composer",
+  });
+  expect(warnings).toEqual([deadlineWarning]);
   const report = {
     elwoodSessionId: session.elwoodSessionId,
     agent: "claude",
@@ -121,8 +125,9 @@ test.each([
       "No configured Claude composer was recognized within 60 seconds of the first frame. From now on, held input goes to the first screen without a hold once visible text has followed the launch's handoff marker; a launch without the marker keeps this release off, though a configured composer or readiness hook still makes the session ready. It never goes to a startup-denylist screen. Raw input (sendKeys, terminal.sendInput or xterm.input) or an answerDialog call before the release moves it to one full backstop after the last of them.",
     raw: "initial_ready_backstop",
   };
-  expect(warnings).toEqual([warning]);
+  expect(warnings).toEqual([deadlineWarning, warning]);
   expect(activities.filter(({ kind }) => kind === "warning")).toEqual([
+    expect.objectContaining({ label: "screen_unrecognized", raw: deadlineWarning }),
     {
       elwoodSessionId: session.elwoodSessionId,
       agent: "claude",
@@ -144,8 +149,7 @@ test.each([
   await vi.advanceTimersByTimeAsync(500);
   expect(session.status).toBe("blocked");
   expect(ptys[0]!.writes).toEqual([]);
-  // A composer Elwood cannot verify (its caret is hidden) is no recognized hold, so it takes
-  // the held input, and the session leaves `blocked`.
+  // The hidden caret no longer holds the input after the backstop.
   await paint(session, claudeTty(claudeComposer, false));
   await vi.advanceTimersByTimeAsync(500);
   expect(activities).toContainEqual(expect.objectContaining({ kind: "status", status: "ready" }));

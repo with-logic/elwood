@@ -105,6 +105,6 @@ test.each([
   expect(activities.map(({ kind }) => kind)).toEqual(
     expect.arrayContaining(["attention", "unrecognized_startup"]),
   );
-  expect(warnings).toEqual(["frame_observer_failed"]);
+  expect(warnings).toEqual(["screen_unrecognized", "frame_observer_failed"]);
   expect(data.at(-1)).toContain(tty(frame).slice(0, 20));
 });

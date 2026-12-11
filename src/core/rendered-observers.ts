@@ -60,7 +60,7 @@ export function readRenderedFrame<A extends ElwoodAgentKind>(
   frame: RenderedFrame,
   trustBlock?: TrustPromptIdFor<A>,
   automationInputBlocking = false,
-): ScreenFactReading {
+): ScreenFactReading & { readonly retainedTrust?: true } {
   // Classify the frame once; turn and attention watchers share the reading, and the
   // reading is returned so the caller can drive resume-readiness off the same facts.
   // Pending automation owns partial trust repaints, but current human gates still win.
@@ -72,7 +72,11 @@ export function readRenderedFrame<A extends ElwoodAgentKind>(
       : undefined,
   );
   if (trustBlock === undefined || reading.facts.blocking_prompt_visible) return reading;
-  return withBlockingRules(reading, [`${observers.agent}-${trustBlock}-prompt`]);
+  // This synthetic rule still holds input, but cannot identify what the CLI drew.
+  return {
+    ...withBlockingRules(reading, [`${observers.agent}-${trustBlock}-prompt`]),
+    retainedTrust: true,
+  };
 }
 
 /** A reading made blocking under the given attention rules. */

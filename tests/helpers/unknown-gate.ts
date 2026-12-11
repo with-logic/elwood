@@ -1,7 +1,12 @@
 /** Adapter-boundary matrix: off-allowlist native gates hold input, hold-only (C-TRUST-01). */
 import { expect, test, vi } from "vitest";
-import type { ElwoodActivityEvent, ElwoodSessionStatus } from "../../src/index.ts";
+import type {
+  ElwoodActivityEvent,
+  ElwoodSessionStatus,
+  ElwoodWarningEvent,
+} from "../../src/index.ts";
 import type { FakePty } from "./fake-pty.ts";
+import { paintSettled } from "./paint-settled.ts";
 import { paintWhileStarting } from "./startup-frame.ts";
 
 type Session = {
@@ -9,10 +14,11 @@ type Session = {
   readonly cwd: string;
   readonly status: ElwoodSessionStatus;
   statusDecisions(): readonly { readonly from: string; readonly to?: string | undefined }[];
-  readonly terminal: { snapshot(): { readonly text: string } };
+  readonly terminal: { snapshot(): { readonly text: string }; settled(): Promise<void> };
   sendMessage(input: string): Promise<void>;
   sendKeys(input: string): Promise<void>;
   teardown(): Promise<void>;
+  on(event: "warning", callback: (event: ElwoodWarningEvent) => unknown): unknown;
   on(event: "activity", callback: (event: ElwoodActivityEvent) => unknown): unknown;
 };
 
@@ -22,7 +28,7 @@ type Harness = {
   /** Fires the adapter's pre-input readiness hook, as the real CLI does behind a gate. */
   readonly ready: (session: Session, pty: FakePty) => Promise<unknown>;
   readonly clear: string;
-  readonly renderClear?: (frame: string) => string;
+  readonly renderClear: (frame: string) => string;
   /** A complete allowlisted gate, human-owned while `autotrust` is off. */
   readonly known: string;
 };
@@ -66,6 +72,45 @@ async function run(
 }
 
 export function unknownGateTests(harness: Harness): void {
+  test("C-ATTN-15 a complete unknown dialog warns once until another dialog or the composer replaces it", async () => {
+    await run(harness, false, async (session, pty) => {
+      const warnings: ElwoodWarningEvent[] = [];
+      session.on("warning", (warning) => {
+        if (warning.code === "screen_unrecognized") warnings.push(warning);
+      });
+      vi.useFakeTimers();
+      const paint = (frame: string) => paintSettled(pty, session, frame.replaceAll("\n", "\r\n"));
+      await paint(`● The CLI once asked:\n${rewordedGate}`);
+      await paint(harness.known);
+      // Across a synchronized update the complete painted shape is still provisional.
+      await paint(`\u001b[?2026h${rewordedGate}`);
+      expect(warnings).toEqual([]);
+      await paint(`${rewordedGate}\u001b[?2026l`);
+      await paint("");
+      await paint(rewordedGate);
+      const expected = {
+        code: "screen_unrecognized",
+        raw: "screen_unrecognized",
+        message: "Elwood could not identify the native option dialog.",
+        severity: "warning",
+        source: "terminal",
+        check: "dialog",
+        agent: harness.agent,
+        elwoodSessionId: session.elwoodSessionId,
+      };
+      expect(warnings).toEqual([expected]);
+      await paint(rewordedGate);
+      expect(warnings).toEqual([expected]);
+      await paint(harness.known);
+      await paint(rewordedGate);
+      expect(warnings).toEqual([expected, expected]);
+      await paintSettled(pty, session, harness.renderClear(harness.clear));
+      await paint(rewordedGate);
+      expect(warnings).toEqual([expected, expected, expected]);
+      expect(pty.writes).toEqual([]);
+    });
+  });
+
   test.each([
     true,
     false,

@@ -85,16 +85,20 @@ export function trustRecoveryTests(harness: Harness): void {
   test.each([
     "automatic",
     "raw keys",
-  ])("C-TRUST-01 unsupported static layout blocks then recovers via %s", async (recovery) => {
+  ])("C-ATTN-15 unsupported trust copy warns once, holds input, then recovers via %s", async (recovery) => {
     await withSession(harness, async ({ session, pty, cwd }) => {
       const attention: string[] = [];
       const answered: string[] = [];
-      const warnings: string[] = [];
+      const warnings: ElwoodWarningEvent[] = [];
       session.on("activity", (event) => {
         if (event.kind === "attention") attention.push(event.label);
         if (event.kind === "startup_prompt") answered.push(event.label);
       });
-      session.on("warning", (event) => warnings.push(event.code));
+      const deliveryStatuses: ElwoodSessionStatus[] = [];
+      session.on("warning", (event) => {
+        warnings.push(event);
+        deliveryStatuses.push(session.status);
+      });
       const queued = session.sendMessage("held until native clearance");
       vi.useFakeTimers();
       const nativeRows = harness.native(cwd).split("\n");
@@ -109,6 +113,7 @@ export function trustRecoveryTests(harness: Harness): void {
       await vi.advanceTimersByTimeAsync(4_900);
       expect(pty.writes).toEqual([]);
       expect(session.status).not.toBe("blocked");
+      expect(warnings).toEqual([]);
       await vi.advanceTimersByTimeAsync(200);
       expect(session.status).toBe("blocked");
       expect(attention).toContain(`${harness.agent}-workspace_trust-prompt`);
@@ -133,7 +138,22 @@ export function trustRecoveryTests(harness: Harness): void {
       expect(pty.writes).toContain("\u001b[200~held until native clearance\u001b[201~");
       await queued;
       expect(answered).toEqual(recovery === "automatic" ? ["workspace_trust"] : []);
-      expect(warnings).toEqual([]);
+      expect(warnings).toEqual([
+        {
+          agent: harness.agent,
+          elwoodSessionId: expect.any(String),
+          source: "lifecycle",
+          severity: "warning",
+          code: "autotrust_unverified",
+          raw: "autotrust_unverified",
+          check: "trust_prompt_wording",
+          label: "workspace_trust",
+          message: expect.stringContaining("workspace_trust"),
+        },
+      ]);
+      expect(warnings[0]?.message).not.toContain("Unknown native copy");
+      expect(warnings[0]?.message).not.toContain(cwd);
+      expect(deliveryStatuses).toEqual(["blocked"]);
     });
   });
 
