@@ -38,6 +38,8 @@ import { type ClaudeRuntimeParts, stopClaudeRuntime } from "./cleanup.ts";
 import { ClaudeGuidanceSession } from "./guidance/session.ts";
 import type { ClaudeSessionApi } from "./interface.ts";
 export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSessionApi {
+  approvals?: import("./approval.ts").ClaudeApprovals;
+  readonly nativeSessionId = () => this.record.claude.resumeId;
   protected override shouldCaptureApiPrompt(options?: SendOptions): boolean {
     return !isErgonomicSubmission(options);
   }
@@ -89,11 +91,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     this.configureClaudeQuestions(emitter, readFacts);
     this.runtimeParts = runtimeParts;
     this.emitter = emitter;
-    this.picker = claudeSessionModelPicker(
-      emitter,
-      () => this.terminal,
-      () => this.record.claude.resumeId,
-    );
+    this.picker = claudeSessionModelPicker(emitter, () => this.terminal, this.nativeSessionId);
     this.dialogs = dialogs;
     this.requestedSize = requestedSize;
     this.awaitingInitialReady = requestedSize.cols < CLAUDE_STARTUP_MIN_COLS;

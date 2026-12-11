@@ -20,13 +20,15 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
       committed = submissionGenerationUnchanged?.() !== false;
       if (committed) questionTurnEnd?.startClosing();
     },
-    finishStop(arm: () => void, observation: HookObservation) {
-      if (submissionGenerationUnchanged?.() !== false) arm();
+    finishStop(arm: () => void, observation: HookObservation, acceptsPermissionStop = true) {
+      if (acceptsPermissionStop && submissionGenerationUnchanged?.() !== false) arm();
       // A newer submission during the scan keeps its readiness and its own questions.
       if (committed) observation.run("activity", () => questionTurnEnd?.finish());
       // A close listener can submit new input before the Stop changes readiness.
       const superseded =
-        submissionGenerationUnchanged?.() === false || questionTurnEnd?.isCurrent() === false;
+        !acceptsPermissionStop ||
+        submissionGenerationUnchanged?.() === false ||
+        questionTurnEnd?.isCurrent() === false;
       observation.run("lifecycle", () => session?.submitStop(promptId, superseded));
     },
   };

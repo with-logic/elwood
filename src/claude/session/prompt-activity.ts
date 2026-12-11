@@ -1,5 +1,5 @@
 /** Associate Claude's authenticated submit with the shared API ledger (C-API-71). */
-import type { activityFromClaudeHook, ElwoodActivityEvent } from "../../core/activity/index.ts";
+import { activityFromClaudeHook, type ElwoodActivityEvent } from "../../core/activity/index.ts";
 import {
   claudeApiUserActivity,
   claudeHarnessUserActivity,
@@ -9,9 +9,28 @@ import { outsideStopInput, withStopInput } from "../../core/stop-input.ts";
 import type { PromptSubmissions } from "../../runtime/session/prompt-submissions/index.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
+import { claudePasteEnvelopeId, claudeSubmitPresentation } from "../pasted-content.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { FinishTaskPromptHook } from "../transcript/task-prompt-origins.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
+
+/** Preserve the raw hook while projecting its native invocation ID or displayed prompt. */
+export function projectClaudeHook(sessionId: string, event: ClaudeHookEvent, toolUseId?: string) {
+  const native = activityFromClaudeHook(sessionId, event, toolUseId);
+  const pasteEnvelopeId =
+    event.hook_event_name === "UserPromptSubmit"
+      ? claudePasteEnvelopeId(event.session_id)
+      : undefined;
+  const projected =
+    native.kind === "user_message"
+      ? {
+          ...native,
+          agent: "claude" as const,
+          ...claudeSubmitPresentation(event, native.text, pasteEnvelopeId),
+        }
+      : native;
+  return { projected, pasteEnvelopeId };
+}
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(

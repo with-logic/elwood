@@ -14,14 +14,15 @@ import { isBlock, requestHook } from "../hooks/dispatch.ts";
 import type { ClaudeHookEvent } from "../hooks/index.ts";
 import { claudeTurnFailureActivity } from "../hooks/stop-failure.ts";
 import { normalizeClaudeHookEvent } from "../normalize.ts";
-import { claudePasteEnvelopeId, claudeSubmitPresentation } from "../pasted-content.ts";
 import { captureQuestionHook, type PublishQuestionHook } from "../questions/hook-decisions.ts";
 import { serializeHookResult } from "../serialize.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
+import { captureClaudePermission } from "./approval.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
 import {
   afterCommittedQuestionResults,
   associateClaudePrompt,
+  projectClaudeHook,
   publishClaudeHookActivity,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
@@ -60,20 +61,15 @@ export function buildClaudeHookHandler(
     event: ClaudeHookEvent,
     observation: HookObservation,
     publishQuestionHook: (publish: () => void) => void,
+    toolUseId: string | undefined,
   ) {
-    const toolUseId = bashPermissionCalls.observe(event);
-    const native = activity.activityFromClaudeHook(record.elwoodSessionId, event, toolUseId);
     const observe = () => observation.run("transcript", () => deps.observeHookTranscript(event));
     const submit = event.hook_event_name === "UserPromptSubmit";
-    const pasteEnvelopeId = submit ? claudePasteEnvelopeId(event.session_id) : undefined;
-    const projected =
-      native.kind === "user_message"
-        ? {
-            ...native,
-            agent: "claude" as const,
-            ...claudeSubmitPresentation(event, native.text, pasteEnvelopeId),
-          }
-        : native;
+    const { projected, pasteEnvelopeId } = projectClaudeHook(
+      record.elwoodSessionId,
+      event,
+      toolUseId,
+    );
     const hasText = projected.kind === "user_message";
     const turnId = projected.turnId;
     let show = true;
@@ -118,10 +114,13 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureQuestionBoundary(event, deps.getSession());
+    const session = deps.getSession();
+    const boundary = captureQuestionBoundary(event, session);
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
-    const finishDeferred = publish(event, observation, question.publish);
+    const bashId = bashPermissionCalls.observe(event);
+    const permission = captureClaudePermission(session, event, bashId, observation);
+    const finishDeferred = publish(event, observation, question.publish, permission.permissionId);
     if (event.hook_event_name === "StopFailure") {
       observation.run("activity", () =>
         emitter.emit("activity", claudeTurnFailureActivity(record.elwoodSessionId, event)),
@@ -160,7 +159,10 @@ export function buildClaudeHookHandler(
           transcriptWatcher,
           observation,
           boundary.questionTurnEnd?.hasCandidates === true,
-          () => boundary.finishStop(() => deps.getTurnWatcher().arm(), observation),
+          () => {
+            const accepted = permission.settle(outcome.result, true) !== false;
+            boundary.finishStop(() => deps.getTurnWatcher().arm(), observation, accepted);
+          },
         )
       : undefined;
     observation.run("activity", () => {
@@ -187,6 +189,7 @@ export function buildClaudeHookHandler(
       observation.report();
       finishStop();
     }
+    permission.settle(outcome.result);
     finishDeferred?.(blocked);
     observation.report();
     return serialized;

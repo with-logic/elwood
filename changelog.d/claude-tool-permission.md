@@ -1,0 +1,1 @@
+- Claude now reports tool permission requests and holds queued input while Bash, Write or Edit waits for approval.

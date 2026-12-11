@@ -11,7 +11,6 @@ import { loadRuntimeLoopDefinitions as loadLoops } from "../../runtime/loop-rest
 import { createSessionFrameObserver } from "../../runtime/session/frames.ts";
 import { stagedInputPending } from "../../runtime/session/session-input.ts";
 import { bindStartupLifetime } from "../../runtime/session/startup-lifetime.ts";
-import { bindTurnSubmission } from "../../runtime/session/turn-submission.ts";
 import { assertStartupThenRelease, createStartupBuffer } from "../../runtime/startup/buffer.ts";
 import { cleanupStartupResources, guardStartupRegion } from "../../runtime/startup/cleanup.ts";
 import { secureMkdir } from "../../state/files.ts";
@@ -22,6 +21,7 @@ import { LoginExpiringWatcher } from "../login/renewal.ts";
 import { ClaudeStartupPromptResponder } from "../startup-prompts.ts";
 import { claudeStartupSize } from "../startup-size.ts";
 import { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
+import { bindClaudeTurnObservers } from "./approval.ts";
 import { startClaudeHookBridge } from "./bridge.ts";
 import { buildClaudeHookErrorHandler, buildClaudeHookHandler } from "./hook-handler.ts";
 import { ClaudeSessionImpl } from "./instance.ts";
@@ -55,7 +55,8 @@ export async function buildClaudeSession(
     () => promptResponder.closing,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const wired = createTranscriptWatcher(elwoodSessionId, emitter, () => warnGate);
+  const live = (row: unknown, id?: string) => session?.approvals?.record(row, id);
+  const wired = createTranscriptWatcher(elwoodSessionId, emitter, () => warnGate, undefined, live);
   const autotrust = options.autotrust ?? false;
   const observers = buildClaudeObservers(elwoodSessionId, autotrust, emitter);
   const idleComposerClearance = liveClaudeIdleComposer(() => terminal);
@@ -132,12 +133,11 @@ export async function buildClaudeSession(
     if (data !== undefined) terminalReplay.push(data); // A resize rereads the frame (C-PTY-09).
     const snapshot = readiness.observeStartupFrame(renderedTerminal);
     latestRenderedText = snapshot.text;
-    const read = () => latestRenderedText;
     const autos = answerClaudeFramePrompts(
       promptResponder,
       renderedTerminal,
       snapshot.text,
-      read,
+      () => latestRenderedText,
       freshPaint,
     );
     dialogs.reconcile();
@@ -162,7 +162,7 @@ export async function buildClaudeSession(
     observers.readFacts,
   );
   session.setQuestionRenderObserverFailureReporter(frameObserver.reportFailure);
-  const active = bindTurnSubmission(session, observers);
+  const active = bindClaudeTurnObservers(session, observers);
   dialogs.discovery.bind(terminal, active.closing.signal);
   bindStartupLifetime(active, promptResponder, readiness);
   frameObserver.refresh();
