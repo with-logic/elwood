@@ -9,14 +9,15 @@ import {
   startOrResumeClaude,
 } from "../../src/index.ts";
 import { advanceUntil } from "../helpers/advance-until.ts";
-import { type CapturedWalk, capturedFrame } from "../helpers/captured-frames.ts";
+import type { CapturedWalk } from "../helpers/captured-frames.ts";
 import { asScreen } from "../helpers/model-pickers.ts";
 import { catalog, fromTop, openedScrolled } from "../unit/claude-picker-walk-replay.ts";
 import { type FakePty, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { tallCatalogWalk } from "./tall-catalog-walk.ts";
 
 // The list closes after reaching row 13; the capture includes one subsequent manual Up.
 const topListing = { ...fromTop, steps: fromTop.steps.slice(0, 12) };
-const expanded = capturedFrame("claude-2.1.327/model-picker/expanded");
+const expanded = tallCatalogWalk.steps.at(-1)!.frame;
 const sessions: ClaudeSessionApi[] = [];
 afterEach(async () => {
   vi.useRealTimers();
@@ -64,11 +65,7 @@ async function replayPicker(pty: FakePty, offset: number, walk: CapturedWalk, fi
 }
 
 /** The public model probe owns a throwaway state directory and session per request. */
-async function probe(
-  cwd: string,
-  parent: string,
-  walk: CapturedWalk = { opening: expanded, steps: [] },
-) {
+async function probe(cwd: string, parent: string, walk: CapturedWalk = tallCatalogWalk) {
   const spawned = Promise.withResolvers<FakePty>();
   const push = vi.spyOn(ptys, "push").mockImplementationOnce((pty) => {
     push.mockRestore();
@@ -94,7 +91,7 @@ async function probe(
 }
 
 test("C-API-41 repeated standalone probes return every model in Claude's captured order", async () => {
-  installFakes({ version: "2.1.327" });
+  installFakes({ version: "2.1.345" });
   const cwd = tempDir();
   const stateDir = join(cwd, "probes");
   const models = await probe(cwd, stateDir);
@@ -104,7 +101,7 @@ test("C-API-41 repeated standalone probes return every model in Claude's capture
   expect(labels).toHaveLength(14);
   expect(models.map((model) => model.label)).toEqual(labels);
   expect(models.filter(({ isCurrent }) => isCurrent).map(({ id }) => id)).toEqual([
-    "claude-fable-5-2",
+    "claude-sonnet-5-5",
   ]);
   expect(models.filter(({ isDefault }) => isDefault).map(({ id }) => id)).toEqual(["default"]);
   for (let repeat = 0; repeat < 2; repeat++) expect(await probe(cwd, stateDir)).toEqual(models);
@@ -115,7 +112,7 @@ test("C-API-41 repeated standalone probes return every model in Claude's capture
   expect(pty.options.args.join(" ")).toContain("--model 'default'");
   await ready(pty, startup.elwoodSessionId, cwd);
   const listing = startup.listModels();
-  await replayPicker(pty, 0, { opening: expanded, steps: [] });
+  await replayPicker(pty, 0, tallCatalogWalk);
   expect(await listing).toEqual(models);
 });
 
