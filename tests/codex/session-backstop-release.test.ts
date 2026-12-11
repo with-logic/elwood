@@ -6,6 +6,7 @@
  * §4.2, §5.3, §5.4, C-API-76, C-PTY-10).
  */
 import { expect, test, vi } from "vitest";
+import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { startupScreenReports } from "../helpers/backstop-session.ts";
@@ -50,13 +51,56 @@ test("C-API-76 the backstop ends an unrecognized startup screen's block and send
   expect(reports().slice(before)).toEqual([expect.stringMatching(/^attention codex-/)]);
 });
 
-test("C-API-76 a startup-denylist screen holds input past the backstop and the late gate until it is answered", async () => {
-  const { session, statuses, paint, writes } = await start();
+test("C-E2E-31 C-API-76 Codex reports the recorded sign-in screen and holds input past both deadlines", async () => {
+  const { session, statuses, warnings, activities, paint, writes } = await start({
+    autotrust: true,
+    readinessBackstopMs: 15_000,
+  });
   const sent = session.sendMessage("never typed into sign-in");
+  const settled = vi.fn();
+  void sent.then(settled, settled);
   await paint(tty(signIn));
-  // Past the 60-second late gate, whose timer judges the frame again.
-  await vi.advanceTimersByTimeAsync(65_000);
+  await vi.advanceTimersByTimeAsync(9_999);
+  expect(statuses).toEqual([]);
+  expect(warnings).toEqual([]);
+  expect(writes()).toEqual([]);
+
+  await vi.advanceTimersByTimeAsync(1);
   expect(statuses).toEqual(["blocked"]);
+  expect(
+    activities.filter((event) => event.kind === "attention").map((event) => event.label),
+  ).toEqual(["codex-unrecognized-startup"]);
+  expect(warnings).toEqual([
+    expect.objectContaining({ code: "screen_unrecognized", check: "startup_composer" }),
+  ]);
+  const reports = () =>
+    activities
+      .filter((event) => event.kind === "unrecognized_startup")
+      .map((event) => [event.label, event.text === redactedSignInScreenText]);
+  expect(reports()).toEqual([["initial_ready_deadline", true]]);
+  expect(settled).not.toHaveBeenCalled();
+  expect(writes()).toEqual([]);
+
+  // Codex repaints its logo while the native sign-in menu remains open.
+  await paint(tty(signIn));
+  await vi.advanceTimersByTimeAsync(4_999);
+  expect(warnings).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(warnings.slice(1)).toEqual([
+    expect.objectContaining({
+      code: "initial_ready_backstop",
+      message: expect.stringContaining("within 15 seconds of the first frame"),
+    }),
+  ]);
+  expect(reports()).toEqual([
+    ["initial_ready_deadline", true],
+    ["initial_ready_backstop", true],
+  ]);
+  // Cross even the 60-second late gate before checking the queue and all writes.
+  await vi.advanceTimersByTimeAsync(50_000);
+  expect(session.terminal.snapshot().text.includes("Sign in with ChatGPT")).toBe(true);
+  expect(statuses).toEqual(["blocked"]);
+  expect(settled).not.toHaveBeenCalled();
   expect(writes()).toEqual([]);
   // A person answers sign-in in the terminal; the next screen is not refused.
   await paint(tty(unknown));
