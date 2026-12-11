@@ -1,9 +1,9 @@
 /** Independent Claude hook outcomes preserve native identities across interleavings (C-QUESTION-01). */
 import { expect, test } from "vitest";
-import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { QuestionObserverFailure } from "../../../src/core/questions/notification-errors.ts";
 import { fixture, frame, registry } from "./helpers.ts";
+import { TestClaudeQuestionHookGate } from "./hook-bridge-helpers.ts";
 import { composer, nativeHook, nativeQuestions } from "./lifecycle-helpers.ts";
 
 function hook(id: string | undefined, copy = id ?? "first", name = "PreToolUse") {
@@ -21,7 +21,7 @@ function paint(copy: string) {
 }
 function setup() {
   const requests = registry();
-  const gate = new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
+  const gate = new TestClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
   return { requests, gate };
 }
 
@@ -71,7 +71,7 @@ test.each([
 ])("C-QUESTION-01 a matching mirror denial wins with %s outcome first", (firstOutcome) => {
   const { requests, gate } = setup();
   const pre = hook("pre");
-  const permission = hook("mirror", "pre", "PermissionRequest");
+  const permission = hook(undefined, "pre", "PermissionRequest");
   gate.observe(pre);
   gate.observe(permission);
   const resolvePre = () => gate.resolveHookResult(pre.raw, undefined);
@@ -117,9 +117,7 @@ test.each([
   expect(gate.blocksInput()).toBe(true);
   gate.observe(hook("first", "first", "PostToolUse"));
   gate.render(paint("first"));
-  expect(requests.list().map((request) => requests.keyFor(request.id))).toEqual(
-    denyMirror ? [] : ["second"],
-  );
+  expect(requests.list().map((request) => requests.keyFor(request.id))).toEqual(["second"]);
   expect(gate.blocksInput()).toBe(true);
   gate.observe(hook("second", "first", "PostToolUse"));
   gate.render(composer());
@@ -131,6 +129,7 @@ test("C-QUESTION-01 native completion before a late caller outcome cannot resurr
   const pending = hook("first");
   gate.observe(pending);
   gate.observe(hook("first", "first", "PostToolUse"));
+  expect(gate.blocksInput()).toBe(true);
   gate.resolveHookResult(pending.raw, undefined);
   gate.render(paint("first"));
   expect(requests.list()).toEqual([]);

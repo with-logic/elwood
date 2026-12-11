@@ -1,5 +1,4 @@
 /** Dispatch Claude hooks and their activity, readiness and turn evidence (PRD §§5.2–5.4, 6, 8). */
-
 import type { BridgeProcessResult } from "../../bridge/types.ts";
 import * as activity from "../../core/activity/index.ts";
 import { BashPermissionCalls } from "../../core/activity/permission-call.ts";
@@ -12,10 +11,11 @@ import type { TypedEmitter } from "../../events/emitter.ts";
 import type { InitialReady } from "../../runtime/readiness/initial-ready.ts";
 import type { SessionRecord } from "../../state/store.ts";
 import { isBlock, requestHook } from "../hooks/dispatch.ts";
-import type { ClaudeHookEvent, ClaudeHookResult } from "../hooks/index.ts";
+import type { ClaudeHookEvent } from "../hooks/index.ts";
 import { claudeTurnFailureActivity } from "../hooks/stop-failure.ts";
 import { normalizeClaudeHookEvent } from "../normalize.ts";
 import { claudePasteEnvelopeId, claudeSubmitPresentation } from "../pasted-content.ts";
+import { captureQuestionHook, type PublishQuestionHook } from "../questions/hook-decisions.ts";
 import { serializeHookResult } from "../serialize.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
@@ -27,8 +27,7 @@ import {
 } from "./prompt-activity.ts";
 import { captureQuestionBoundary } from "./question-boundary.ts";
 
-/** The live pieces the Claude hook handler drives; `session`/`turnWatcher` are read
- * lazily because both are assigned after the bridge is constructed. */
+/** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
   readonly record: SessionRecord;
   readonly options: StartClaudeOptions;
@@ -42,7 +41,7 @@ export type ClaudeHookHandlerDeps = {
   readonly getSession: () => ClaudeSessionImpl | undefined;
   readonly getTurnWatcher: () => TurnStateWatcher;
   readonly observeHookTranscript: (event: ClaudeHookEvent) => void;
-  readonly onHookOutcome?: (event: ClaudeHookEvent, result: ClaudeHookResult) => void;
+  readonly withQuestionHook?: PublishQuestionHook;
 };
 
 /** Builds the async hook-message handler passed to the Claude hook bridge factory. */
@@ -57,12 +56,13 @@ export function buildClaudeHookHandler(
       observeAndRequest(event),
     );
   };
-  function publish(event: ClaudeHookEvent, observation: HookObservation) {
-    const native = activity.activityFromClaudeHook(
-      record.elwoodSessionId,
-      event,
-      bashPermissionCalls.observe(event),
-    );
+  function publish(
+    event: ClaudeHookEvent,
+    observation: HookObservation,
+    publishQuestionHook: (publish: () => void) => void,
+  ) {
+    const toolUseId = bashPermissionCalls.observe(event);
+    const native = activity.activityFromClaudeHook(record.elwoodSessionId, event, toolUseId);
     const observe = () => observation.run("transcript", () => deps.observeHookTranscript(event));
     const submit = event.hook_event_name === "UserPromptSubmit";
     const pasteEnvelopeId = submit ? claudePasteEnvelopeId(event.session_id) : undefined;
@@ -105,7 +105,9 @@ export function buildClaudeHookHandler(
     if (!recoverAfterHook) observe();
     observation.run("hook", () => emitter.emit("hook", event));
     const emit = (message: activity.ElwoodActivityEvent) =>
-      observation.run("activity", () => emitter.emit("activity", message));
+      observation.run("activity", () =>
+        publishQuestionHook(() => emitter.emit("activity", message)),
+      );
     const deferred = show
       ? publishClaudeHookActivity(event, output, transcriptWatcher, emit)
       : undefined;
@@ -115,11 +117,11 @@ export function buildClaudeHookHandler(
     }
     return deferred;
   }
-
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
     const boundary = captureQuestionBoundary(event, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
-    const finishDeferred = publish(event, observation);
+    const question = captureQuestionHook(event, deps.withQuestionHook);
+    const finishDeferred = publish(event, observation, question.publish);
     if (event.hook_event_name === "StopFailure") {
       observation.run("activity", () =>
         emitter.emit("activity", claudeTurnFailureActivity(record.elwoodSessionId, event)),
@@ -152,6 +154,7 @@ export function buildClaudeHookHandler(
       observation.run("lifecycle", () =>
         deps.getSession()?.rememberClaudeSessionId(event.session_id),
       );
+    if (completingStop) boundary.startClosing();
     const finishStop = completingStop
       ? afterCommittedQuestionResults(
           transcriptWatcher,
@@ -171,7 +174,7 @@ export function buildClaudeHookHandler(
       );
       emitter.emit("activity", result);
     });
-    observation.run("activity", () => deps.onHookOutcome?.(event, outcome.result));
+    observation.run("activity", () => question.settle(outcome.result));
     if (event.hook_event_name === "InstructionsLoaded")
       observation.run("lifecycle", () => ready.mark());
     if (
@@ -189,5 +192,4 @@ export function buildClaudeHookHandler(
     return serialized;
   }
 }
-
 export { buildClaudeHookErrorHandler } from "./hook-error-handler.ts";

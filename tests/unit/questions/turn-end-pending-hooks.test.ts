@@ -1,13 +1,13 @@
 /** Turn endings preserve the authority of independent caller callbacks (C-QUESTION-03). */
 import { expect, test } from "vitest";
-import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { fixture, registry } from "./helpers.ts";
+import { TestClaudeQuestionHookGate } from "./hook-bridge-helpers.ts";
 import { nativeHook } from "./lifecycle-helpers.ts";
 
 function setup() {
   const requests = registry();
-  return { requests, gate: new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests)) };
+  return { requests, gate: new TestClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests)) };
 }
 
 test("C-QUESTION-03 an identified ending retires only its own pending hook, while SessionEnd retires the rest", () => {

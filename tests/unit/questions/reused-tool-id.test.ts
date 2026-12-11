@@ -1,13 +1,13 @@
 /** Replayed native results must identify the owner of a reused Claude tool ID (PRD §5.10). */
 import { expect, test, vi } from "vitest";
-import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { fixture, registry } from "./helpers.ts";
+import { TestClaudeQuestionHookGate } from "./hook-bridge-helpers.ts";
 import { nativeHook } from "./lifecycle-helpers.ts";
 
 function setup() {
   const requests = registry();
-  const gate = new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
+  const gate = new TestClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
   const ask = (id: string | undefined, promptId?: string) => {
     const hook = nativeHook("PreToolUse", { tool_use_id: id, prompt_id: promptId });
     gate.observe(hook);
@@ -157,7 +157,7 @@ test("only a matching failed block from the question transcript can prove dismis
   const { gate, requests } = setup();
   const pre = nativeHook("PreToolUse", { tool_use_id: "Q", prompt_id: undefined });
   const mirror = nativeHook("PermissionRequest", {
-    tool_use_id: "mirror",
+    tool_use_id: undefined,
     prompt_id: "turn",
     transcript_path: "/session",
   });

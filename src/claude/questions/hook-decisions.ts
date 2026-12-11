@@ -5,9 +5,43 @@ import { runEach } from "../../core/contained.ts";
 import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/questions/adapter.ts";
 import type { ElwoodQuestionRequest } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
-import type { ClaudeHookResult } from "../hooks/index.ts";
-import type { Candidate } from "./candidate.ts";
+import type { ClaudeHookEvent, ClaudeHookResult } from "../hooks/index.ts";
 import type { ClaudeQuestionAdapter } from "./index.ts";
+import { PendingQuestionHooks } from "./pending-hooks.ts";
+
+export type QuestionHookSettlement = (result: ClaudeHookResult) => void;
+export type RegisterQuestionHookSettlement = (settle: QuestionHookSettlement) => void;
+export type PublishQuestionHook = (
+  event: ClaudeHookEvent,
+  register: RegisterQuestionHookSettlement,
+  publish: () => void,
+) => void;
+
+/** Retain one settlement on the bridge invocation that publishes the native activity. */
+export function captureQuestionHook(event: ClaudeHookEvent, withInvocation?: PublishQuestionHook) {
+  let settle: QuestionHookSettlement | undefined;
+  return {
+    publish(publish: () => void): void {
+      if (withInvocation) {
+        withInvocation(
+          event,
+          (callback) => {
+            settle = callback;
+          },
+          publish,
+        );
+      } else publish();
+    },
+    settle: (result: ClaudeHookResult) => settle?.(result),
+  };
+}
+
+function isQuestionRequestHook(hook: Readonly<Record<string, unknown>>): boolean {
+  return (
+    hook["tool_name"] === "AskUserQuestion" &&
+    (hook["hook_event_name"] === "PreToolUse" || hook["hook_event_name"] === "PermissionRequest")
+  );
+}
 
 type QuestionIdleRecovery = {
   invalidate(): void;
@@ -15,71 +49,106 @@ type QuestionIdleRecovery = {
 };
 
 export class ClaudeQuestionHookGate implements QuestionAdapter {
-  private readonly pending = new Map<unknown, Candidate[]>();
-  private readonly adapter: ClaudeQuestionAdapter;
+  private invocation:
+    | { readonly hook: object; register: RegisterQuestionHookSettlement | undefined }
+    | undefined;
+  private readonly pending = new PendingQuestionHooks();
   private requestGeneration = 0;
+  private readonly adapter: ClaudeQuestionAdapter;
   private readonly recovery: QuestionIdleRecovery | undefined;
   constructor(adapter: ClaudeQuestionAdapter, recovery?: QuestionIdleRecovery) {
     this.recovery = recovery;
     this.adapter = adapter;
   }
 
+  /** Connect synchronous activity discovery to the bridge invocation that publishes it. */
+  withInvocation<T>(raw: unknown, register: RegisterQuestionHookSettlement, publish: () => T): T {
+    const hook = record(raw);
+    if (!isQuestionRequestHook(hook)) return publish();
+    const previous = this.invocation;
+    this.invocation = { hook, register };
+    try {
+      return publish();
+    } finally {
+      this.invocation = previous;
+    }
+  }
+
   observe(event: ElwoodActivityEvent): boolean {
     const hook = record(event.raw);
-    const isQuestionRequestHook =
-      event.source === "hook" &&
-      event.kind === "hook" &&
-      hook["tool_name"] === "AskUserQuestion" &&
-      (hook["hook_event_name"] === "PreToolUse" || hook["hook_event_name"] === "PermissionRequest");
-    if (isQuestionRequestHook) {
-      this.requestGeneration++;
-      this.recovery?.invalidate();
-      const owners: Candidate[] = [];
-      this.pending.set(event.raw, owners);
-      this.adapter.observe(event, (candidate) => owners.push(candidate));
+    if (event.source === "hook" && event.kind === "hook" && isQuestionRequestHook(hook)) {
+      const invocation = this.invocation;
+      if (invocation?.hook === hook && invocation.register) {
+        const { register } = invocation;
+        invocation.register = undefined;
+        this.beginHook(hook, register);
+      }
       return false;
     }
-    if (event.source === "hook" && event.kind === "hook" && event.hookEventName === "SessionEnd")
+    if (event.source === "hook" && event.kind === "hook" && event.hookEventName === "SessionEnd") {
       this.pending.clear();
+      this.invalidateRecovery();
+    }
     return this.adapter.observe(event);
   }
 
   captureTurnEnd(promptId: string | undefined) {
     const ending = this.adapter.captureTurnEnd(promptId);
-    return { ...ending, finish: () => runEach(ending.finish, () => this.refreshRecovery()) };
-  }
-  /** A tool result or a turn ending can retire the owner while its caller is still deciding. */
-  private livePending(): ReadonlyMap<unknown, Candidate[]> {
-    for (const [raw, owners] of this.pending) {
-      if (owners.length > 0 && !owners.some((owner) => this.adapter.isLive(owner)))
-        this.pending.delete(raw);
-    }
-    return this.pending;
-  }
-  /** Use the exact frozen original hook passed to onHookOutcome, never a clone or activity wrapper. */
-  resolveHookResult(originalHookEvent: unknown, hookResult: ClaudeHookResult): void {
-    const owners = this.pending.get(originalHookEvent);
-    this.pending.delete(originalHookEvent);
-    if (!owners) return;
-    runEach(
-      () => {
-        const decision = record(hookResult);
-        const answered =
-          Object.keys(record(record(decision["updatedInput"])["answers"])).length > 0;
-        const denied = decision["permissionDecision"] === "deny" || decision["behavior"] === "deny";
-        if (answered || denied) this.adapter.withdraw(owners);
-      },
-      () => this.refreshRecovery(),
-    );
-    // The CLI cannot paint the resulting panel until the hook response returns.
-    // Only the next completed native frame may publish the resolved candidate.
+    const holds = this.pending.capture(ending.owns, ending.ownsHookOwner);
+    const clearOverflow = this.adapter.hooks.captureOverflow(ending.ownsHookOwner);
+    return {
+      ...ending,
+      hasCandidates: ending.hasCandidates || this.pending.count > 0,
+      isCurrent: () => ending.isCurrent() && holds.coversAll() && !this.adapter.hooks.overflowed,
+      finish: () =>
+        runEach(
+          () => holds.finish((targets) => this.adapter.hooks.settleHook(targets, undefined)),
+          clearOverflow,
+          ending.finish,
+          () => this.refreshRecovery(),
+        ),
+    };
   }
 
+  private beginHook(hook: object, register: RegisterQuestionHookSettlement): void {
+    const owner = this.adapter.turns.captureHookOwner(record(hook)["prompt_id"]);
+    const call = this.pending.begin(owner);
+    this.invalidateRecovery();
+    const settle: QuestionHookSettlement = (result) => {
+      if (!this.pending.active(call)) return;
+      const targets = this.pending.settle(call);
+      runEach(
+        () => {
+          if (targets) this.adapter.hooks.settleHook(targets, result);
+        },
+        () => this.refreshRecovery(),
+      );
+      // Only the next completed native frame may publish the resolved candidate.
+    };
+    // Only the bridge invocation retains a settlement for hooks exceeding the metadata budget.
+    register(settle);
+    if (this.adapter.hooks.overflowed) {
+      this.adapter.hooks.noteOverflowOwner(owner);
+      return;
+    }
+    this.adapter.beginHook(hook, ({ targets }) => {
+      if (!this.pending.active(call) || this.adapter.hooks.overflowed) return;
+      if (!this.pending.bind(call, targets, owner)) this.adapter.hooks.overflow(owner);
+    });
+  }
+
+  private invalidateRecovery(): void {
+    this.requestGeneration++;
+    this.recovery?.invalidate();
+  }
+  private get canExpire(): boolean {
+    return this.pending.count === 0 && this.adapter.hasCandidates;
+  }
   private refreshRecovery(): void {
-    this.recovery?.refresh(this.livePending().size === 0 && this.adapter.hasCandidates);
+    this.recovery?.refresh(this.canExpire);
   }
   expireIdleQuestions(onExpired: () => void, stillIdle: () => boolean): void {
-    if (this.livePending().size > 0 || !this.adapter.hasCandidates) return;
+    if (!this.canExpire) return;
     const generation = this.requestGeneration;
     runEach(
       () =>
@@ -91,12 +160,12 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
   }
   render(frame: QuestionFrame): void {
     runEach(
-      () => this.adapter.render(frame, new Set([...this.livePending().values()].flat())),
+      () => this.adapter.render(frame),
       () => this.refreshRecovery(),
     );
   }
   blocksInput(): boolean {
-    return this.adapter.blocksInput() || this.livePending().size > 0;
+    return this.pending.count > 0 || this.adapter.blocksInput();
   }
   answer(
     request: ElwoodQuestionRequest,

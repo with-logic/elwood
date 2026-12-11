@@ -1,22 +1,22 @@
-/** Correlate opening hooks and ID-less completions with the full ordered question definitions (PRD §5.10). */
-
+/**
+ * Match Claude question hooks and ID-less completions by their full native definitions (PRD §5.10).
+ * Identity requires the complete ordered question list: count, prompt, header,
+ * selection mode, and ordered option labels/descriptions. Any mismatch is a
+ * different request; matching only a prompt or a subset cannot establish ownership.
+ */
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { Candidate } from "./candidate.ts";
 
-type NativeQuestion = AskUserQuestionInput["questions"][number];
-
-/** The ordered fields that identify the same question across hook and API representations. */
-export function questionIdentity(
-  questions: readonly (NativeQuestion | QuestionDefinition)[],
-): string {
+/** Retired calls retain a digest of these ordered definition fields. */
+export function questionIdentity(questions: readonly QuestionDefinition[]): string {
   return JSON.stringify(
     questions.map((q) => [
-      "question" in q ? q.question : q.prompt,
+      q.prompt,
       q.header,
-      "question" in q ? Boolean(q.multiSelect) : q.selection === "multiple",
+      q.selection === "multiple",
       q.options.map((option) => [option.label, option.description]),
     ]),
   );
@@ -28,26 +28,23 @@ export function matchesNativeQuestions(
 ): boolean {
   return (
     questions.length === definitions.length &&
-    questionIdentity(questions) === questionIdentity(definitions)
+    questions.every((question, index) => {
+      const definition = definitions[index]!;
+      return (
+        question.question === definition.prompt &&
+        question.header === definition.header &&
+        Boolean(question.multiSelect) === (definition.selection === "multiple") &&
+        question.options.length === definition.options.length &&
+        question.options.every((option, optionIndex) => {
+          const current = definition.options[optionIndex]!;
+          return option.label === current.label && option.description === current.description;
+        })
+      );
+    })
   );
 }
 
-/** PermissionRequest can mirror PreToolUse with a different hook ID for the same input. */
-export function matchesCandidateHook(
-  candidate: Candidate,
-  questions: AskUserQuestionInput["questions"],
-  toolUseId: unknown,
-  hookEventName: unknown,
-): boolean {
-  return (
-    matchesNativeQuestions(questions, candidate.questions) &&
-    (typeof toolUseId !== "string" ||
-      toolUseId === candidate.nativeKey ||
-      hookEventName === "PermissionRequest")
-  );
-}
-
-/** A tool result can corroborate an oversized prompt by its digest, or by an exact tool ID when the result omits the prompt. */
+/** A tool result can corroborate an oversized prompt by its digest or, if omitted, an exact tool ID. */
 export function matchesResultPrompt(
   candidate: Candidate,
   nativePromptId: unknown,

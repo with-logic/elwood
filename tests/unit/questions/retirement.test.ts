@@ -31,6 +31,34 @@ test("SessionEnd reports actual candidate, physical hold, and registry retiremen
   expect(adapter.observe(sessionEnd)).toBe(true);
   expect(adapter.observe(sessionEnd)).toBe(false);
 });
+test("a deferred ending preserves unowned registry reservations until SessionEnd", () => {
+  const requests = registry();
+  const adapter = new ClaudeQuestionAdapter(requests);
+  const old = requests.publish("external", "blocking", definitions)!;
+  const retired = requests.publish("hidden", "blocking", definitions)!;
+  requests.retireUnconfirmed(retired.id);
+  const ending = adapter.captureTurnEnd("known-turn");
+  ending.startClosing();
+  requests.close(old.id, "cancelled");
+  const successor = requests.publish("external", "blocking", definitions)!;
+  ending.finish();
+  expect(requests.find("hidden")).toBe(retired);
+  expect(requests.list()).toEqual([successor]);
+  adapter.observe(sessionEnd);
+  expect(requests.find("hidden")).toBeUndefined();
+  expect(requests.list()).toEqual([]);
+});
+test("a deferred Stop prevents a late frame from publishing its captured candidate", () => {
+  const requests = registry();
+  const adapter = new ClaudeQuestionAdapter(requests);
+  adapter.observe(nativeHook());
+  const ending = adapter.captureTurnEnd(undefined);
+  ending.startClosing();
+  adapter.render(fixture("questions"));
+  expect(requests.list()).toEqual([]);
+  ending.finish();
+  expect(requests.hasPending()).toBe(false);
+});
 test("replacement close observers can establish a newer candidate without being overwritten", () => {
   const requests = registry();
   const adapter = new ClaudeQuestionAdapter(requests);

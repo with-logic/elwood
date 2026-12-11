@@ -45,10 +45,13 @@ test.each([
     getSession: () => undefined,
     getTurnWatcher: () => new TurnStateWatcher(),
     observeHookTranscript: () => {},
-    onHookOutcome: (event, result) => {
-      order.push("outcome");
-      outcomes.push([event, result]);
-      if (throws) throw new Error("private observer failure");
+    withQuestionHook: (event, register, publish) => {
+      register((result) => {
+        order.push("outcome");
+        outcomes.push([event, result]);
+        if (throws) throw new Error("private observer failure");
+      });
+      return publish();
     },
   });
   const result = await handler({

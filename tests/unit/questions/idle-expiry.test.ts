@@ -1,15 +1,15 @@
 /** Missing Claude question endings close only the candidates owned by the idle deadline (PRD §5.10). */
 import { expect, test, vi } from "vitest";
-import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { QuestionObserverFailure } from "../../../src/core/questions/notification-errors.ts";
 import { fixture, frame, registry } from "./helpers.ts";
+import { TestClaudeQuestionHookGate } from "./hook-bridge-helpers.ts";
 import { nativeHook, nativeQuestions } from "./lifecycle-helpers.ts";
 
 function setup() {
   const requests = registry();
   const recovery = { invalidate: vi.fn(), refresh: vi.fn() };
-  const gate = new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests), recovery);
+  const gate = new TestClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests), recovery);
   function observe(key: string, prefix: string) {
     const hook = nativeHook("PreToolUse", {
       tool_use_id: key,
@@ -127,4 +127,25 @@ test.each([
   });
   gate.expireIdleQuestions(vi.fn(), () => idle);
   expect(requests.list()).toEqual([second]);
+});
+
+test("C-QUESTION-03 a prior-turn settlement cannot arm recovery while a new caller still owns input", () => {
+  const { gate, requests, recovery } = setup();
+  const old = nativeHook("PermissionRequest", { prompt_id: "old" });
+  gate.observe(old);
+  gate.captureTurnEnd("old").finish();
+  const successor = nativeHook("PermissionRequest", { prompt_id: "new" });
+  gate.observe(successor);
+  gate.render(fixture("questions"));
+  recovery.refresh.mockClear();
+  gate.resolveHookResult(old.raw, { behavior: "deny" });
+  const expired = vi.fn();
+  gate.expireIdleQuestions(expired, () => true);
+  expect(recovery.refresh).not.toHaveBeenCalledWith(true);
+  expect(expired).not.toHaveBeenCalled();
+  expect(gate.blocksInput()).toBe(true);
+  expect(requests.list()).toEqual([]);
+  gate.resolveHookResult(successor.raw, undefined);
+  gate.render(fixture("questions"));
+  expect(requests.list()).toHaveLength(1);
 });

@@ -1,8 +1,8 @@
 /** Correlated hook decisions precede native question publication (PRD §6). */
 import { afterEach, expect, test, vi } from "vitest";
-import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { definitions, fixture, registry } from "./helpers.ts";
+import { TestClaudeQuestionHookGate } from "./hook-bridge-helpers.ts";
 import { disposeInputHarnesses, inputHarness } from "./input-helpers.ts";
 import { nativeHook, singleQuestionToolInput } from "./lifecycle-helpers.ts";
 
@@ -11,7 +11,7 @@ afterEach(disposeInputHarnesses);
 function setup() {
   const requests = registry();
   const adapter = new ClaudeQuestionAdapter(requests);
-  const gate = new ClaudeQuestionHookGate(adapter);
+  const gate = new TestClaudeQuestionHookGate(adapter);
   return { gate, requests, adapter };
 }
 

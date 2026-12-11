@@ -64,9 +64,19 @@ export class ClaudeQuestionToolIndex {
     nativePromptId: unknown,
     questions?: AskUserQuestionInput["questions"],
   ): Candidate | undefined {
-    const match = this.calls.get(toolUseId);
     const turn = claudePromptId(nativePromptId);
-    if (match?.toolUseId !== toolUseId || !matchesResultPrompt(match, turn, true)) return undefined;
+    const compatibleLive = [...this.calls.values()].filter(
+      (candidate) =>
+        candidate.toolUseId === toolUseId && matchesResultPrompt(candidate, turn, true),
+    );
+    const owners =
+      compatibleLive.length > 1 && questions
+        ? compatibleLive.filter((candidate) =>
+            matchesNativeQuestions(questions, candidate.questions),
+          )
+        : compatibleLive;
+    if (owners.length !== 1) return undefined;
+    const match = owners[0]!;
     if (this.omitted) {
       const bit = this.bucket(toolUseId);
       if (this.omitted[bit >>> 3]! & (1 << (bit & 7))) return undefined;
