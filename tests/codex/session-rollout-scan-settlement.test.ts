@@ -55,9 +55,12 @@ test.each([
   expect(ptys[0]!.writes).toEqual(["\x1b[200~after both turns\x1b[201~", "\r"]);
 });
 
-test("C-CODEX-30 a failed final fallback scan reports poll recovery and releases queued input", async () => {
+test.each([
+  false,
+  true,
+])("C-CODEX-30 a failed final fallback scan reports recovery and releases input (buffered end %s)", async (bufferedEnd) => {
   const { session, attach, append, poll, stopHook } = await launch();
-  const { start } = boundaries("plain-turn");
+  const { start, end } = boundaries("plain-turn");
   await attach();
   append(start);
   await poll();
@@ -67,12 +70,14 @@ test("C-CODEX-30 a failed final fallback scan reports poll recovery and releases
   session.on("warning", ({ code }) => warnings.push(code));
   await stopHook(start.payload.turn_id);
   await vi.advanceTimersByTimeAsync(749);
+  if (bufferedEnd) append(end); // Poll recovery drains this record before stopping the watcher.
   using scan = vi.spyOn(CodexTranscriptWatcher.prototype, "scan");
   scan.mockImplementationOnce(() => {
     throw new Error("injected reader fault");
   });
   await vi.advanceTimersByTimeAsync(601);
   expect(warnings).toContain("transcript_poll_stopped");
+  expect(ptys[0]!.writes.length).toBeGreaterThan(0);
   await queued;
   expect(ptys[0]!.writes).toEqual(["\x1b[200~after scan failure\x1b[201~", "\r"]);
 });

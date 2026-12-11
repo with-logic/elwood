@@ -41,7 +41,6 @@ export class CodexTranscriptWatcher {
   private readonly drops: DropReporter;
   private readonly lines: CodexLineEmitter;
   private readonly onPollError: ((error: unknown) => void) | undefined;
-  // ONE budget shared across every flush() for a watcher's whole lifetime.
   private readonly terminalBudget: ChunkBudget = newTerminalBudget();
   private readonly scanIntervalMs: number | undefined;
   private readonly now: (() => number) | undefined;
@@ -127,8 +126,7 @@ export class CodexTranscriptWatcher {
     this.interval.unref?.();
   }
 
-  /** One `scan()` that never throws, as the poll timer runs it: a failure finishes the
-   * watcher and reports `onPollError`. For callers that scan from their own timers. */
+  /** Timer-safe scan: a failure finishes the watcher and reports `onPollError`. */
   poll(): void {
     try {
       this.scan();
@@ -137,8 +135,7 @@ export class CodexTranscriptWatcher {
     }
   }
 
-  // One bounded scan pass: read up to a per-pass chunk budget of new committed bytes
-  // (a large delta streams across ticks), emit complete lines, retain the partial.
+  // A bounded scan retains partial records and leaves any surplus for the next tick.
   scan(): void {
     const cursor = this.cursor;
     if (this.finished || !cursor || this.scanning) return;
@@ -148,6 +145,10 @@ export class CodexTranscriptWatcher {
     } finally {
       this.scanning = false;
     }
+    this.settleScan(cursor);
+  }
+
+  private settleScan(cursor: CodexRolloutCursor): void {
     this.onScan?.(() => this.guard.read(cursor.path, () => cursor.atCommittedEnd()) === true);
   }
 
@@ -155,8 +156,7 @@ export class CodexTranscriptWatcher {
     const budget = { chunks: scanChunksPerScan };
     while (budget.chunks > 0) {
       budget.chunks -= 1;
-      // Each read is sized by its own stat: a file not created yet reads nothing, and a
-      // removal after it existed throws for the guard rather than reading as a truncation.
+      // Each guarded read distinguishes a missing new file from a removed observed file.
       const chunk = this.guard.read(cursor.path, () => cursor.readLiveChunk());
       if (!chunk) break; // contained FS failure; keep last offset
       if (chunk.text.length > 0) this.lines.emitLines(cursor.path, chunk.text, cursor);
@@ -165,11 +165,11 @@ export class CodexTranscriptWatcher {
     this.drops.flushPass(); // bounded drop delivery: one warning per (path, cause) per scan
   }
 
-  // Drain to EOF against the shared terminal budget and wall-clock slice, then flush
-  // the final partial line. Report leftover backlog content-free and ignore repeats after finish.
+  // Drain against the shared terminal budget, reporting remaining backlog content-free.
   flush(): void {
     if (this.finished || !this.cursor) return;
     drainToBudget(this.drainContext(), [this.cursor], this.terminalBudget);
+    this.settleScan(this.cursor);
   }
 
   // Flush trailing partials and permanently stop, even when the drain throws.
