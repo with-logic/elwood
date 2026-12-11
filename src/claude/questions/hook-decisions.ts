@@ -38,6 +38,9 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
   get hasHookHold(): boolean {
     return this.adapter.hasHookHold;
   }
+  propagatesObservationError(event: ElwoodActivityEvent): boolean {
+    return event.source === "transcript";
+  }
   observe(event: ElwoodActivityEvent): boolean {
     return this.trackHold((cancelled) => this.observeActivity(event, cancelled));
   }

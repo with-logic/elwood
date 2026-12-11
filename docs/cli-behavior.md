@@ -8,9 +8,9 @@ and wrote a transcript tool result with the original tool-use ID and
 observed runs. On 2.1.341, releasing into running could strand the queued
 message because the turn watcher had already seen its idle edge while blocked.
 The matching result closes the request. The live idle composer lets the queue
-resume when Claude has finished the turn.
-
-
+resume when Claude has finished the turn. See the result matching in
+[`hook-evidence.ts`](../src/claude/questions/hook-evidence.ts) and the queue
+release in [`questions.ts`](../src/claude/session/questions.ts) (C-QUESTION-03).
 
 Elwood drives the real Claude and Codex CLIs through a PTY. Those CLIs have
 undocumented, version-coupled behaviors that repeatedly cost debugging time —

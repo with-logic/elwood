@@ -9,6 +9,8 @@ export type { QuestionFrame, QuestionIo } from "./io.ts";
 export interface QuestionAdapter {
   /** True only when native question state changed and needs the current frame. */
   observe(event: ElwoodActivityEvent): boolean;
+  /** Whether the activity source handles plain observer errors after the frame is refreshed. */
+  propagatesObservationError?(event: ElwoodActivityEvent): boolean;
   render(frame: QuestionFrame): void;
   blocksInput(): boolean;
   /** Entry i answers request.questions[i], using indexes into that question's ordered options. */
