@@ -76,6 +76,12 @@ function assistantModel(record: unknown): unknown {
   return isRecord(message) ? message["model"] : undefined;
 }
 
+/** Resume the same native session and record its next turn. */
+export async function finishClaudeResume(context: ClaudeScenarioContext): Promise<void> {
+  await context.resume();
+  await claudeTurn(context, "Reply with exactly AGAIN and nothing else.");
+}
+
 export const claudeScenarios: readonly ClaudeScenario[] = [
   { name: "plain-turn", run: (c) => claudeTurn(c, "Reply with exactly OK and nothing else.") },
   {
@@ -165,8 +171,7 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
     name: "resume",
     run: async (c) => {
       await claudeTurn(c, "Reply with exactly OK and nothing else.");
-      await c.resume();
-      await claudeTurn(c, "Reply with exactly AGAIN and nothing else.");
+      await finishClaudeResume(c);
     },
   },
   {

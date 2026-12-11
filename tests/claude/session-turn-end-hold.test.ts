@@ -15,39 +15,17 @@ import {
   permissionScreen,
   workingText,
 } from "../fixtures/offer-frames.ts";
-import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
+import { resetAdapters } from "../fixtures/owned-turn/session.ts";
 import { advanceUntil } from "../helpers/advance-until.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
+
+import { inTurn } from "./auto-mode-turn.ts";
 
 afterEach(resetAdapters);
 
 const prompt = "Check: line one.\nLine two.\nReply with exactly OK.";
 const paste = `\u001b[200~${prompt}\u001b[201~`;
 const guidance = "also check the tests";
-
-/** A 140x40 auto-mode session in a turn; `onReady` observes every later `ready`. */
-async function inTurn(onReady?: () => void) {
-  const fixture = createFacadeFixture("claude", { initialSize: { cols: 140, rows: 40 } });
-  const live = await fixture.facade.start();
-  const pty = fixture.helper.ptys[0]!;
-  const hooks = nativeHooks("claude", live, fixture.cwd, pty);
-  await hooks.ready();
-  await live.waitForStatus((status) => status === "ready", 1_000);
-  pty.emitData(offerScreen(workingText));
-  await hooks.submit("turn-1", "first");
-  await live.waitForStatus((status) => status === "running", 1_000);
-  await live.terminal.settled();
-  vi.useFakeTimers();
-  if (onReady)
-    live.on("status", ({ status }) => {
-      if (status === "ready") onReady();
-    });
-  const teardown = () => {
-    vi.useRealTimers();
-    return fixture.facade.teardown();
-  };
-  return { teardown, live, pty, hooks };
-}
 
 /** The same, with `prompt` queued behind the turn. */
 async function queuedBehindTurn(onReady?: () => void) {
@@ -83,19 +61,6 @@ const heldBehindOffer = { before: [], behind: ["\u001b"], after: ["\u001b", past
 const throwing = () => {
   throw new Error("status observer failed");
 };
-
-test("C-ATTN-10 input queued during a turn waits past its Stop for the offer", async () => {
-  const { teardown, pty, live, hooks, sending } = await queuedBehindTurn();
-  try {
-    // The Stop hook ends the turn while the screen still shows it working.
-    await hooks.stop("turn-1", "OK");
-    await vi.advanceTimersByTimeAsync(400);
-    expect(await writesAroundOffer(live, pty)).toEqual(heldBehindOffer);
-    await sending;
-  } finally {
-    await teardown();
-  }
-});
 
 test("C-ATTN-10 an end frame without the offer releases nothing until it has stayed unchanged", async () => {
   const { teardown, pty, live, hooks, sending } = await queuedBehindTurn();

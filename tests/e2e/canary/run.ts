@@ -8,7 +8,7 @@ import { notZsh } from "../exporting-zdotdir.ts";
 import { pinClaudeBinary } from "../pinned/claude.ts";
 import { pinCodexBinary } from "../pinned/codex.ts";
 import { claudeScenarios, claudeTrustState } from "../survey/claude-scenarios.ts";
-import { surveyClaude } from "../survey/claude-survey.ts";
+import { defaultClaudeConfigDir, surveyClaude } from "../survey/claude-survey.ts";
 import {
   codexScenarios,
   codexTrustState,
@@ -17,6 +17,7 @@ import {
 import { surveyCodex } from "../survey/codex-survey.ts";
 import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
+import { withAutoModeResume } from "./claude-auto-mode.ts";
 import { verifyClaudeModelAndCompaction } from "./claude-model.ts";
 import { verifyClaudeWorkspaceTrust } from "./claude-workspace.ts";
 import { verifyCodexHighTrustStartup } from "./codex-high-trust.ts";
@@ -69,11 +70,15 @@ export async function runCanaryCase(
         case "claude": {
           const scenario = claudeScenarios.find(({ name }) => name === item.scenario);
           assert.ok(scenario, "unknown Claude survey scenario");
+          const selected =
+            scenario.name === "resume"
+              ? withAutoModeResume(scenario, defaultClaudeConfigDir, mark)
+              : scenario;
           const setup = {
-            ...scenario,
+            ...selected,
             run: withLiveSmoke(
               item.agent,
-              scenario,
+              selected,
               mark,
               ({ project }) => claudeTrustState(project.cwd).trustAccepted,
               ({ session }) => checkIdleComposer(item.agent, session, mark),

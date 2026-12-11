@@ -6,7 +6,6 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 
 | Files | What to replay or capture |
 | --- | --- |
-| `auto-mode-decline-claude`, `auto-mode-offer-at-ready-claude`, `auto-mode-offer-claude`, `auto-mode-offer-draft-claude`, `auto-mode-offer-prepaint-claude`, `auto-mode-offer-resize-claude`, `auto-mode-sends-claude` | Replay Claude 2.1.332's offer, setup and staged-after-close captures. Capture partial paint and draft frames where missing. Advance a fake clock through pending sends and resizing. |
 | `claude-live-clearance`, `codex-live-clearance` | Record the trust answer, cursor, first cleared frame and writes. Use the existing backstop unit harness to drive the deadline. |
 | `claude-compact-question`, `claude-questions`, `codex-questions`, `codex-question-narrow`, `codex-question-turn-end`, `codex-question-interrupt` | Use the versioned `questions/` frames, hooks and rollout fixtures for option, editor and cancellation states. Capture the closing frame and tool result where absent. |
 | `named-session-claude` | Replay boot, configured and wrapped composer rows in sequence. Advance a fake clock past the startup deadline. Use the Codex 0.172 boot and 0.174 composer captures and Claude's mode-footer and named-input captures. |

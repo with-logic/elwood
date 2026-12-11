@@ -20,6 +20,10 @@ import { type SurveyTarget, saveBlockedScreens } from "./output.ts";
 import { SignalRecording, type SurveyEntry } from "./recorder.ts";
 import { recordScenario, redactor, runThenStop, surveySize } from "./run.ts";
 
+// The canary uses the same private home as this native survey. Offline dispatch
+// tests replace this module before either the survey or its home is initialized.
+export { defaultClaudeConfigDir } from "../claude-home.ts";
+
 export type ClaudeScenarioContext = {
   readonly session: ClaudeSessionApi;
   readonly recording: SignalRecording;
