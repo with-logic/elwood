@@ -1,0 +1,11 @@
+{
+  "cols": 140,
+  "rows": 40,
+  "cursorX": 1,
+  "cursorY": 34,
+  "title": "✳ Elwood.txt file creation",
+  "baseY": 0,
+  "viewportY": 0,
+  "visible": false,
+  "text": "\n ▐▛███▛█   Claude Code v2.1.345\n▝▜██████▀  Haiku 5.5 · Claude Ultra\n ▝▝   ▝▝   /tmp/ELWOOD_CAPTURE/project\n\n\n❯ Use Bash to create elwood.txt containing hello by running exactly: echo hello > elwood.txt. If prompted, wait for user permission.\n\n⏺ Bash(echo hello > elwood.txt)\n  ⎿  Waiting…\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n Create elwood.txt containing hello\n\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n echo hello > elwood.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/ELWOOD_CAPTURE/project from this project\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n\n tab to amend · ctrl+x r to report unwanted prompt · esc to cancel"
+}

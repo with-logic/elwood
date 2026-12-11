@@ -3,49 +3,33 @@
 import { runContained } from "../contained.ts";
 import { elwoodError } from "../errors.ts";
 import {
-  clearStagedComposer,
   type InputTerminal,
   resizeWriteGuard,
   throwIfInputAborted,
   waitForInput,
   writeUnsafe,
 } from "./abort.ts";
-
-import { clearAndObserveComposer, type EmptyComposerObserver } from "./clear-ack.ts";
+import {
+  type CaptureModalEscape,
+  type EmptyComposerObserver,
+  prepareComposerClear,
+} from "./clear-ack.ts";
+import { type ConsumedProof, composerOwners } from "./composer-owner.ts";
 import { unsafeWriteRetryMs } from "./constants.ts";
 
-const owners = new WeakMap<InputTerminal, ComposerCleanup>();
-/** The awaited writer's acceptance check, read when cleanup runs: fresh empty input after Enter. */
-type ConsumedProof = () => boolean;
-type Draft = { readonly rawInputSignal: AbortSignal; pending: boolean; consumed?: ConsumedProof };
+export {
+  enteredComposer,
+  requestComposerCleanup,
+  stageComposer,
+  submittedComposer,
+} from "./composer-owner.ts";
 
-/** Register ComposerCleanup before staging `text`; unregistered terminals record no ownership. */
-export function stageComposer(terminal: InputTerminal, text = ""): AbortSignal | undefined {
-  return owners.get(terminal)?.stage(text);
-}
-/** Mark submission after staging; this is also a no-op without prior registration. */
-export function submittedComposer(terminal: InputTerminal): void {
-  owners.get(terminal)?.submitted();
-}
-/**
- * Mark awaited input's physical Enter; its draft stays owned until consumption is verified.
- * `consumed` lets later cleanup release that draft without clear keys once it holds.
- */
-export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProof): void {
-  owners.get(terminal)?.entered(consumed);
-}
-
-/** Session cleanup waits for finalizers. Direct callers can only attempt a best-effort clear. */
-export async function requestComposerCleanup(
-  terminal: InputTerminal,
-  blocked?: () => boolean,
-): Promise<void> {
-  const owner = owners.get(terminal);
-  if (owner) return owner.defer();
-  const sameResize = resizeWriteGuard(terminal);
-  if (!(await writeUnsafe(terminal, { blocked: () => blocked?.() === true })) && sameResize())
-    await clearStagedComposer(terminal);
-}
+type Draft = {
+  rawInputSignal: AbortSignal;
+  pending: boolean;
+  consumed?: ConsumedProof;
+  emptyAfterEscape?: ConsumedProof;
+};
 
 export class ComposerCleanup {
   private draft: Draft | undefined;
@@ -53,14 +37,12 @@ export class ComposerCleanup {
   private baseline: AbortSignal;
   private stagedGeneration: AbortSignal | undefined;
   private readonly terminal: InputTerminal;
-  private readonly blocked: () => boolean;
   private readonly writeBlocked: () => boolean;
   private readonly closing: AbortSignal;
   private readonly rawInputSignal: () => AbortSignal;
-  private readonly observeEmpty: EmptyComposerObserver;
-  private readonly captureRenderProgress: () => () => boolean;
+  private readonly acknowledgeClear: (signal: AbortSignal) => Promise<void>;
   private readonly onCleared: (() => void) | undefined;
-  /** Register this owner before any stage/submit hooks or queued operation. */
+  private readonly captureModalEscape: CaptureModalEscape | undefined;
   constructor(
     terminal: InputTerminal,
     blocked: () => boolean,
@@ -70,17 +52,23 @@ export class ComposerCleanup {
     captureRenderProgress: () => () => boolean,
     onCleared?: () => void,
     writeBlocked = blocked,
+    captureModalEscape?: CaptureModalEscape,
   ) {
     this.terminal = terminal;
-    this.blocked = blocked;
     this.writeBlocked = writeBlocked;
     this.closing = closing;
     this.rawInputSignal = rawInputSignal;
-    this.observeEmpty = observeEmpty;
-    this.captureRenderProgress = captureRenderProgress;
+    this.acknowledgeClear = prepareComposerClear(
+      terminal,
+      blocked,
+      observeEmpty,
+      captureRenderProgress,
+      writeBlocked,
+    );
     this.onCleared = onCleared;
+    this.captureModalEscape = captureModalEscape;
     this.baseline = rawInputSignal();
-    owners.set(terminal, this);
+    composerOwners.set(terminal, this);
     closing.addEventListener(
       "abort",
       () => {
@@ -93,6 +81,32 @@ export class ComposerCleanup {
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
+
+  /** A cancelled paste can still be in the native composer after a dialog closes. */
+  get hasStagedInput(): boolean {
+    const draft = this.draft;
+    return (
+      this.staged !== undefined ||
+      (draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted)
+    );
+  }
+
+  noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
+    const draft = this.draft;
+    if (
+      this.staged === undefined ||
+      !draft ||
+      draft.rawInputSignal.aborted ||
+      draft.emptyAfterEscape
+    )
+      return;
+    const emptyAfterEscape = this.captureModalEscape?.(input);
+    if (!emptyAfterEscape) return;
+    // Only the cleanup reservation survives. The staged Enter still sees raw revocation.
+    draft.rawInputSignal = next;
+    draft.emptyAfterEscape = emptyAfterEscape;
+  }
+
   stage(text: string): AbortSignal {
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
@@ -170,29 +184,15 @@ export class ComposerCleanup {
   private async releaseOrClear(preparationSignal = this.closing): Promise<void> {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;
-    if (draft.consumed?.()) this.release(draft);
-    else await this.clear(draft, preparationSignal);
-  }
-
-  private async clear(draft: Draft, preparationSignal: AbortSignal): Promise<void> {
-    const signal = AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]);
-    try {
-      await clearAndObserveComposer(
-        this.terminal,
-        this.blocked,
-        this.observeEmpty,
-        signal,
-        this.captureRenderProgress,
-        this.writeBlocked,
+    if (draft.emptyAfterEscape) {
+      if (!draft.emptyAfterEscape())
+        throw elwoodError("wait_timeout", "Cancelled draft still needs an empty composer.");
+      this.baseline = draft.rawInputSignal;
+    } else if (!draft.consumed?.()) {
+      await this.acknowledgeClear(
+        AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]),
       );
-    } catch {
-      throwIfInputAborted(signal);
-      throw elwoodError("wait_timeout", "Could not clear the staged composer draft.");
     }
-    this.release(draft);
-  }
-
-  private release(draft: Draft): void {
     if (this.draft !== draft) return;
     this.draft = undefined;
     if (this.onCleared) runContained(this.onCleared);

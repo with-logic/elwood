@@ -1,4 +1,5 @@
 /** Observe native consumption of owned clear keys before releasing input (C-API-56). */
+import { elwoodError } from "../errors.ts";
 import {
   type InputTerminal,
   observeBudgetMs,
@@ -16,7 +17,34 @@ import { composerClearKeys, unsafeWriteRetryMs } from "./constants.ts";
  */
 export type EmptyComposerObserver = () => object | undefined;
 
-export async function clearAndObserveComposer(
+/** Capture clearance evidence synchronously before a raw dismissal is forwarded. */
+export type CaptureModalEscape = (input: string | Uint8Array) => (() => boolean) | undefined;
+
+export function prepareComposerClear(
+  terminal: InputTerminal,
+  blocked: () => boolean,
+  observeEmpty: EmptyComposerObserver,
+  captureRenderProgress: () => () => boolean,
+  writeBlocked: () => boolean,
+): (signal: AbortSignal) => Promise<void> {
+  return async (signal) => {
+    try {
+      await clearAndObserveComposer(
+        terminal,
+        blocked,
+        observeEmpty,
+        signal,
+        captureRenderProgress,
+        writeBlocked,
+      );
+    } catch {
+      throwIfInputAborted(signal);
+      throw elwoodError("wait_timeout", "Could not clear the staged composer draft.");
+    }
+  };
+}
+
+async function clearAndObserveComposer(
   terminal: InputTerminal,
   blocked: () => boolean,
   observeEmpty: EmptyComposerObserver,

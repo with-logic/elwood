@@ -1,0 +1,1 @@
+- Preserve Claude composer cleanup when Escape dismisses a native dialog and cancels a staged idle-loop send. A successor cannot append to the cancelled draft before verified empty input or caller takeover.

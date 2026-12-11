@@ -7,7 +7,7 @@
  * Listeners registered with `onCallerInput` hear of it too, which hands the session's
  * startup prompts to the caller (C-TRUST-01, C-CODEX-12).
  */
-import type { EmptyComposerObserver } from "../../core/input/clear-ack.ts";
+import type { CaptureModalEscape, EmptyComposerObserver } from "../../core/input/clear-ack.ts";
 import { ComposerCleanup } from "../../core/input/composer-cleanup.ts";
 import { callerInputIntervention } from "../../core/models/intervention.ts";
 import { cachedLiveSnapshot, captureRenderProgress } from "../../terminal/cursor.ts";
@@ -25,11 +25,10 @@ const callerInputListeners = new WeakMap<object, Set<() => void>>();
 const composerOwners = new WeakMap<object, ComposerCleanup>();
 
 /**
- * True while queued input the session staged in this terminal has not yet been submitted
- * or abandoned: its Enter has not gone out, so a dialog painted over it is holding it.
+ * A native dialog may close over a pending paste or its retained cleanup reservation.
  */
 export function stagedInputPending(terminal: { readonly xterm: object }): boolean {
-  return stagedInputText(terminal) !== undefined;
+  return composerOwners.get(terminal.xterm)?.hasStagedInput === true;
 }
 /** The text of that staged input, which the CLI echoes in its composer until it is submitted. */
 export function stagedInputText(terminal: { readonly xterm: object }): string | undefined {
@@ -97,9 +96,11 @@ export class SessionInputOwnership {
     callerInputListeners.set(inner.xterm, listeners);
     // Runs before the caller's keys are written: picker operations and the startup
     // answers registered through onCallerInput stop, so none of their writes follow them.
-    const revoke = () => {
-      this.current.abort(callerInputIntervention());
+    const revoke = (data: string | Uint8Array) => {
+      const previous = this.current;
       this.current = new AbortController();
+      composerOwners.get(inner.xterm)?.noteCallerInput(data, this.current.signal);
+      previous.abort(callerInputIntervention());
       for (const listener of listeners) listener();
     };
     // onData also carries parser-generated protocol replies; only input invocations
@@ -111,7 +112,7 @@ export class SessionInputOwnership {
       const writing = origin;
       origin = undefined;
       try {
-        if (writing === undefined) revoke();
+        if (writing === undefined) revoke(data);
         // Suppress xterm's scroll to live when automation runs with scrollback selected.
         const buffer = inner.xterm.buffer.active;
         const preserveSelectedViewport =
@@ -135,7 +136,7 @@ export class SessionInputOwnership {
     const send = (input: string | Uint8Array) => automate(() => inner.sendInput(input));
     this.automated = view(inner, send, () => cachedLiveSnapshot(inner));
     this.caller = view(inner, (input) => {
-      revoke();
+      revoke(input);
       return writeAs("caller", () => inner.sendInput(input));
     });
   }
@@ -146,6 +147,7 @@ export class SessionInputOwnership {
     observeEmpty: EmptyComposerObserver,
     onCleared?: () => void,
     writeBlocked = blocked,
+    captureModalEscape?: CaptureModalEscape,
   ): ComposerCleanup["run"] {
     const cleanup = new ComposerCleanup(
       this.automated,
@@ -156,6 +158,7 @@ export class SessionInputOwnership {
       () => captureRenderProgress(this.automated, "pty"),
       onCleared,
       writeBlocked,
+      captureModalEscape,
     );
     composerOwners.set(this.automated.xterm, cleanup);
     return (work, signal) => cleanup.run(work, signal);
