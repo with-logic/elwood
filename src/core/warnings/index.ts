@@ -1,5 +1,4 @@
-/** Live-only, nonpersistent warnings with no prompt or transcript content (PRD §5.7, §8.2).
- * Error codes are allowlisted except the system fs errno in `transcript_read_error.lastErrorCode`. */
+/** Live-only warnings with content and error-code restrictions (PRD §5.7, §8.2). */
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import type { StartupPromptLabelFor } from "../startup/automation.ts";
 import type { LoginExpiredWarning, LoginExpiringWarning } from "./auth.ts";
@@ -23,7 +22,6 @@ import type { ScreenUnrecognizedWarning } from "./screen.ts";
 import type * as transcript from "./transcript.ts";
 import type { TurnEndHoldExpiredWarning } from "./turn-end-hold.ts";
 import type * as version from "./version.ts";
-
 export type ElwoodWarningEvent =
   | ClaudeTurnHistoryFullWarning
   | ScreenUnrecognizedWarning

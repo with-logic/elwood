@@ -1,4 +1,4 @@
-/** A successor can own Claude's composer after queue dispatch (C-TURN-01, C-API-31). */
+/** A successor can own Claude's composer after queue dispatch (C-TURN-06). */
 import { afterEach, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import { ComposerCleanup } from "../../src/core/input/composer-cleanup.ts";
@@ -15,47 +15,63 @@ afterEach(() => vi.useRealTimers());
 
 const paste = "\x1b[200~after successor\x1b[201~";
 
-test.each([
-  "before paste",
-  "before Enter",
-])("C-TURN-01 holds an ordinary message when a successor starts %s", async (window) => {
-  vi.useFakeTimers();
-  const writes: string[] = [];
-  let successor = window === "before paste";
-  const submit = queuedInputSubmitter(
-    {
-      sendInput(data) {
-        writes.push(String(data));
-        if (data === paste && window === "before Enter") successor = true;
-      },
-    },
-    { prepareStaged: () => () => false },
-  );
+function openMessageQueue() {
+  const terminal = { sendInput: vi.fn() };
+  const submit = queuedInputSubmitter(terminal, { prepareStaged: () => () => false });
   const queue = new ControlQueue(
     submit,
     () => new Error("closed"),
     () => undefined,
   );
+  queue.markReady();
+  return { queue, sendInput: terminal.sendInput };
+}
+
+test("C-TURN-06 a refused paste holds both physical writes", async () => {
+  vi.useFakeTimers();
+  const { queue, sendInput } = openMessageQueue();
+  let successor = true;
   queue.captureMessageWriteGuard = () => () => !successor;
   try {
-    queue.markReady();
+    const sending = queue.send("after successor", "message");
+    void sending.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
+    expect(sendInput).not.toHaveBeenCalled();
+    successor = false;
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
+    expect(sendInput.mock.calls).toEqual([[paste], ["\r"]]);
+    await sending;
+  } finally {
+    queue.close();
+  }
+});
+
+test("C-TURN-06 a refused Enter holds the staged paste", async () => {
+  vi.useFakeTimers();
+  const { queue, sendInput } = openMessageQueue();
+  let successor = false;
+  sendInput.mockImplementationOnce(() => {
+    successor = true;
+  });
+  queue.captureMessageWriteGuard = () => () => !successor;
+  try {
     const submitted = vi.fn();
     const sending = queue.send("after successor", "message", undefined, { onSubmitted: submitted });
     void sending.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
-    expect(writes).toEqual(window === "before paste" ? [] : [paste]);
+    expect(sendInput.mock.calls).toEqual([[paste]]);
     expect(submitted).not.toHaveBeenCalled();
     successor = false;
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
+    expect(sendInput.mock.calls).toEqual([[paste], ["\r"]]);
     await sending;
-    expect(writes).toEqual([paste, "\r"]);
     expect(submitted).toHaveBeenCalledOnce();
   } finally {
     queue.close();
   }
 });
 
-test("C-API-31 a successor revokes the old paste's recovery Enter", async () => {
+test("C-TURN-06 a successor revokes the old paste's recovery Enter", async () => {
   vi.useFakeTimers();
   const terminal = { sendInput: vi.fn() };
   const submit = queuedInputSubmitter(terminal, { prepareStaged: () => () => true });
@@ -115,6 +131,7 @@ test("C-API-56 a raw edit revokes Enter for a guarded staged message", async () 
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
     expect(terminal.sendInput.mock.calls).toEqual([[paste]]);
     raw.abort(callerInputIntervention());
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
     await rejected;
     expect(terminal.sendInput.mock.calls).toEqual([[paste]]);
   } finally {

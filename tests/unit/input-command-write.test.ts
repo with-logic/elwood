@@ -4,22 +4,32 @@ import { commandEnterDelayMs, writeQueuedInput } from "../../src/core/input/inde
 
 afterEach(() => vi.useRealTimers());
 
-test.each([
-  false,
-  true,
-])("C-API-56 a failed command preserves the error and clears only on cancellation (%s)", async (cancel) => {
+test("C-API-56 a failed command preserves its dispatch error", async () => {
   vi.useFakeTimers();
-  const signal = new AbortController();
   const reason = new Error("submission failed");
-  const sendInput = vi.fn((key: unknown) => {
-    if (key === "\r") throw reason;
-  });
-  const writing = writeQueuedInput({ sendInput }, "/compact", "command", undefined, signal.signal);
+  const sendInput = vi
+    .fn()
+    .mockImplementationOnce(() => undefined)
+    .mockImplementationOnce(() => {
+      throw reason;
+    });
+  const writing = writeQueuedInput({ sendInput }, "/compact", "command");
+  const rejected = expect(writing).rejects.toBe(reason);
+  await vi.advanceTimersByTimeAsync(commandEnterDelayMs);
+  await rejected;
+  expect(sendInput.mock.calls).toEqual([["/compact"], ["\r"]]);
+});
+
+test("C-API-56 cancellation clears the staged command and skips Enter", async () => {
+  vi.useFakeTimers();
+  const cancel = new AbortController();
+  const reason = new Error("cancelled");
+  const sendInput = vi.fn();
+  const writing = writeQueuedInput({ sendInput }, "/compact", "command", undefined, cancel.signal);
   const rejected = expect(writing).rejects.toBe(reason);
   await vi.advanceTimersByTimeAsync(1);
   expect(sendInput.mock.calls).toEqual([["/compact"]]);
-  if (cancel) signal.abort(reason);
-  await vi.advanceTimersByTimeAsync(commandEnterDelayMs);
+  cancel.abort(reason);
   await rejected;
-  expect(sendInput.mock.calls).toEqual([["/compact"], [cancel ? "\x15\x0b" : "\r"]]);
+  expect(sendInput.mock.calls).toEqual([["/compact"], ["\x15\x0b"]]);
 });

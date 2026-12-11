@@ -7,6 +7,7 @@ import type { ControlSubmitMode } from "../control-queue/index.ts";
 import type { ControlSubmitter, MessageWriteGuard } from "../control-queue/types.ts";
 import { elwoodError } from "../errors.ts";
 import {
+  guardStagedEnter,
   type InputTerminal,
   submissionError,
   throwIfInputAborted,
@@ -51,8 +52,8 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
  * Sanitize the input to keep embedded control bytes from escaping the paste (§5.3).
  * Ordinary sends release composer ownership on Enter while recovery runs in the
  * background. Awaited input retains ownership until a fresh empty frame. Raw input
- * revokes recovery and cleanup over the replacement draft; raw input that lands
- * before awaited input's Enter rejects that input without the Enter.
+ * revokes recovery and cleanup over the replacement draft. Before Enter it rejects
+ * awaited input and messages held by the native guard with `wait_timeout` (C-TURN-06).
  */
 async function writePastedPrompt(
   terminal: InputTerminal,
@@ -112,9 +113,9 @@ async function writePastedPrompt(
     // Hold the submitting Enter while a blocking dialog is on screen: firing it
     // would confirm the dialog's highlighted option instead of submitting the
     // staged paste (C-API-37 dialog safety). The paste stays staged behind the
-    // dialog until it clears. Raw edits take over awaited input and guarded messages,
-    // cancelling Enter even while the guard holds the staged paste (C-API-56).
-    const entering = trackRawInput ? nudgeSignal : signal;
+    // dialog until it clears. Raw input cancels Enter for awaited input and for a
+    // message held by a successor (C-API-56, C-TURN-06).
+    const entering = awaitInputConsumption ? nudgeSignal : signal;
     await writeWhenSafe(
       terminal,
       guard,
@@ -125,7 +126,7 @@ async function writePastedPrompt(
         beforeEnter?.(payload, prepared);
         return writeEnter();
       },
-      messageWriteGuard && (() => messageWriteGuard("enter")),
+      messageWriteGuard && guardStagedEnter(messageWriteGuard, nudgeSignal),
     );
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);

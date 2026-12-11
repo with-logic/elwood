@@ -65,6 +65,17 @@ export abstract class ClaudeNativeTurnSession extends ClaudeTurnEndSession {
     return this.everReady;
   }
 
+  bindMessageWriteGuard(scanCommitted: () => boolean): void {
+    this.controlQueue.captureMessageWriteGuard = () => {
+      let noNewOwner = this.nativeTurns.captureIdentifiedStart();
+      return (phase) => {
+        if (!scanCommitted() || this.nativeTurns.currentTurnId !== undefined) return false;
+        if (phase === "enter") noNewOwner = this.nativeTurns.captureIdentifiedStart();
+        return phase !== "recovery" || noNewOwner();
+      };
+    };
+  }
+
   /** Invoked before public status listeners, including ones that synchronously submit input. */
   retireClaudeTurn(): void {
     this.nativeTurns.ended(undefined);

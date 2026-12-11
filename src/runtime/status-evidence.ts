@@ -36,12 +36,7 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
   teardown_completed: "torn_down",
 };
 
-/**
- * Turn and blocking evidence is only meaningful once the session is live: it
- * describes activity within an interactive session and must not fire from
- * `starting`. Readiness bootstrap (`startup_usable`, `initial_ready`) is
- * excluded — those are the transitions that establish liveness.
- */
+/** Turn and blocking evidence require liveness. Startup and initial ready establish it. */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
   "hook_turn_started",
   "transcript_turn_started",

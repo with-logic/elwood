@@ -1,4 +1,4 @@
-/** Exercise the physical message guard through Claude's real session wiring (C-TURN-01). */
+/** Exercise the physical message guard through Claude's real session wiring (C-TURN-06). */
 import { afterEach, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
@@ -10,7 +10,7 @@ afterEach(() => {
   resetFakes();
 });
 
-test("C-TURN-01 the Claude session keeps a staged ordinary message while a native successor runs", async () => {
+test("C-TURN-06 the injected message-write guard holds a staged Claude message", async () => {
   const h = await startPromptActivitySession();
   const queue: unknown = Reflect.get(h.session, "controlQueue");
   if (!(queue instanceof ControlQueue)) throw new Error("Missing Claude control queue");

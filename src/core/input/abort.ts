@@ -2,6 +2,8 @@
 
 import { repaintClock } from "../../terminal/cursor.ts";
 import type { XtermTerminal } from "../../terminal/headless.ts";
+import { renderCursorOf } from "../../terminal/render-cursor.ts";
+import type { MessageWriteGuard } from "../control-queue/types.ts";
 import { elwoodError } from "../errors.ts";
 import { isCallerInputIntervention } from "../models/intervention.ts";
 import type { ScreenTerminal } from "../models/tui-screen.ts";
@@ -68,6 +70,25 @@ export function resizeWriteGuard(terminal: InputTerminal): () => boolean {
   return () => repaint?.pending !== true && repaint?.generation === generation;
 }
 
+/** Preserve ordinary dialog dismissal unless a native owner held the staged Enter. */
+export function guardStagedEnter(guard: MessageWriteGuard, raw?: AbortSignal): () => boolean {
+  let held = false;
+  return () => {
+    const allowed = guard("enter");
+    held ||= !allowed;
+    if (held) throwIfInputAborted(raw);
+    return allowed;
+  };
+}
+
+/** A synchronous ownership scan may deliver output after the last asynchronous observation. */
+export function captureWriteBlock(terminal: InputTerminal, blocked?: () => boolean): () => boolean {
+  const cursor = terminal.xterm && renderCursorOf(terminal.xterm);
+  const arrival = cursor?.arrival;
+  return () =>
+    terminal.renderFailed === true || cursor?.arrival !== arrival || blocked?.() === true;
+}
+
 /** Recheck resize authority in the same continuation that dispatches the queued write. */
 export async function writeWhenSafe<T>(
   terminal: InputTerminal,
@@ -85,10 +106,11 @@ export async function writeWhenSafe<T>(
         await delayUnref(unsafeWriteRetryMs);
     throwIfInputAborted(signal);
     if (allowed && sameResize()) {
+      const writeBlocked = captureWriteBlock(terminal, guard?.blocked);
       const permitted = allowed();
       // An ownership check can publish native evidence to synchronous listeners.
       throwIfInputAborted(signal);
-      if (!permitted || guard?.blocked?.() === true) {
+      if (!permitted || writeBlocked()) {
         await waitForInput(unsafeWriteRetryMs, signal);
         continue;
       }

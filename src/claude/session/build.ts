@@ -37,9 +37,7 @@ import {
   writeRuntimeFiles,
 } from "./runtime.ts";
 import { createClaudeStartupWarningGate } from "./startup-warnings.ts";
-export async function buildClaudeSession(
-  input: BuildClaudeSessionInput,
-): Promise<ClaudeSessionImpl> {
+export async function buildClaudeSession(input: BuildClaudeSessionInput) {
   const { record, stateDir, runtime, options, resumed, preflightWarnings } = input;
   const { elwoodSessionId } = record;
   secureMkdir(runtime.sessionDir);
@@ -162,6 +160,7 @@ export async function buildClaudeSession(
     observers.readFacts,
   );
   session.setQuestionRenderObserverFailureReporter(frameObserver.reportFailure);
+  session.bindMessageWriteGuard(wired.scanBeforeMessageWrite);
   const active = bindTurnSubmission(session, observers);
   dialogs.discovery.bind(terminal, active.closing.signal);
   bindStartupLifetime(active, promptResponder, readiness);

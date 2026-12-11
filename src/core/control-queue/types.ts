@@ -7,7 +7,7 @@
 import type { BeforePasteEnter } from "../input/paste-guard.ts";
 import type { ControlOperationKind, ControlSubmitMode } from "./traits.ts";
 
-/** One ordinary message's native ownership check. A refused recovery check revokes retries. */
+/** True permits a write. False holds paste or initial Enter and permanently retires recovery. */
 export type MessageWriteGuard = (phase: "paste" | "enter" | "recovery") => boolean;
 
 // Writes an op to the terminal; resolves only once the submission (incl. any delayed

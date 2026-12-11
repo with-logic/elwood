@@ -40,6 +40,14 @@ export function wireClaudeNativeTurns(
   );
   return {
     ...watcher,
+    scanBeforeMessageWrite: () => {
+      let caughtUp = true;
+      // Finish each bounded slice before releasing an input that could belong to its successor.
+      watcher.watcher.scan(() => {
+        caughtUp = false;
+      });
+      return caughtUp;
+    },
     observeHookTranscript: (event: ClaudeHookEvent) => observeTranscript(watcher.watcher, event),
   };
 }

@@ -13,6 +13,7 @@ export class ClaudeNativeTurns {
   // A native ending can finish its owner while a different question still holds readiness.
   private endedWithOpenQuestions = false;
   private ownerGeneration = 0;
+  private identifiedStarts = 0;
   private reuseGeneration = 0;
 
   private reportHistoryFull: (() => void) | undefined;
@@ -36,6 +37,7 @@ export class ClaudeNativeTurns {
     }
     this.seen.add(turnId);
     this.currentTurnId = turnId;
+    this.identifiedStarts += 1;
     this.advanceOwner();
     return true;
   }
@@ -90,6 +92,12 @@ export class ClaudeNativeTurns {
 
   canReclaim(turnId: string): boolean {
     return this.currentTurnId === undefined && this.lastRetiredTurnId === turnId;
+  }
+
+  /** Even a successor that finishes before a recovery retry invalidates that retry. */
+  captureIdentifiedStart(): () => boolean {
+    const starts = this.identifiedStarts;
+    return () => starts === this.identifiedStarts;
   }
 
   /** Untagged endings own a generation. A tagged ending can wait for its ID to be bound. */
