@@ -48,9 +48,7 @@ test.each([
   ["plain-turn", "0.175.0", false],
   ["resume", "0.175.0", false],
 ] as const)("the %s canary on %s runs its supported native checks", async (scenario, version, daemon) => {
-  vi.mocked(verifySignedOutCodexKeyPage).mockClear();
-  vi.mocked(verifyCodexHighTrustStartup).mockClear();
-  vi.mocked(verifyCodexDaemonCleanup).mockClear();
+  vi.clearAllMocks();
   const stop = new Error("captured survey options");
   const run = vi
     .mocked(scenario === "startup-trust" ? surveyNativeCodexStartup : surveyCodex)
