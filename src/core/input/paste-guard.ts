@@ -7,8 +7,8 @@ export type PasteDispatch = (
   dispatch: () => void | Promise<void>,
 ) => void | Promise<void>;
 
-/** One physical paste shares its adapter's prepared digest through its first Enter. */
-export type PreparedPaste = { digest?: string };
+/** Share the digest of the adapter-normalized paste through its first Enter to match a native submit echo. */
+export type PreparedPaste = { normalizedPromptDigest?: string };
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 
 export type RecoveryCheck = { readonly revoked: () => boolean };

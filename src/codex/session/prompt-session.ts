@@ -9,13 +9,10 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   readonly inputConfirmation = new CodexInputConfirmation(this);
 
-  private isCompatibleCodexSessionId(nativeSessionId: string): boolean {
-    const recordedResumeId = this.record.codex.resumeId;
-    return recordedResumeId === undefined || recordedResumeId === nativeSessionId;
-  }
+  abstract acceptsRolloutSession(nativeSessionId: string): boolean;
 
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
-    if (this.isCompatibleCodexSessionId(event.session_id))
+    if (this.acceptsRolloutSession(event.session_id))
       this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
   }
 

@@ -54,7 +54,7 @@ test("C-API-31 failed writes, boundaries during Enter, and shutdown leave no dea
   await expect(paste()("\r", () => Promise.reject(new Error("write")))).rejects.toThrow("write");
   const dispatch = Promise.withResolvers<void>();
   const pending = paste()("\r", () => dispatch.promise);
-  monitor.observeVerifiedStart("accepted-during-Enter");
+  monitor.observeVerifiedRootStart("accepted-during-Enter");
   dispatch.resolve();
   await pending;
   expect(vi.getTimerCount()).toBe(0);
@@ -72,9 +72,9 @@ test("C-API-31 a physical Enter has its own deadline across duplicate hook, rend
   await paste()("\r", write);
   monitor.observeWorking();
   monitor.observeSubmit("old", "default");
-  monitor.observeVerifiedStart("old");
+  monitor.observeVerifiedRootStart("old");
   await paste()("\r", write);
-  monitor.observeVerifiedStart("new");
+  monitor.observeVerifiedRootStart("new");
   monitor.observeSubmit("new", "default");
   monitor.observeWorking();
   await vi.advanceTimersByTimeAsync(5_000);
@@ -102,14 +102,14 @@ test("C-API-31 the registered acceptance signal hashes only tracked physical pas
     session,
     createAcceptanceSignal((text) => text, undefined, { pastedDigest, submittedDigest }),
   );
-  monitor.observeVerifiedStart("prior");
+  monitor.observeVerifiedRootStart("prior");
   const guidance = paste(true, "steer");
   await guidance("\r", write);
   const first = paste(false, "first");
   expect(pastedDigest).not.toHaveBeenCalled();
   await first("\r", write);
   await paste(false, "second")("\r", write);
-  monitor.observeVerifiedStart("first");
+  monitor.observeVerifiedRootStart("first");
   monitor.observeSubmit("second", "native echo");
   expect(pastedDigest.mock.calls).toEqual([["first"], ["second"]]);
   expect(submittedDigest).toHaveBeenCalledOnce();
@@ -120,13 +120,13 @@ test.each([
     order: "submit echo first",
     observe(monitor: CodexInputConfirmation) {
       monitor.observeSubmit("B", "next");
-      monitor.observeVerifiedStart("B");
+      monitor.observeVerifiedRootStart("B");
     },
   },
   {
     order: "verified start first",
     observe(monitor: CodexInputConfirmation) {
-      monitor.observeVerifiedStart("B");
+      monitor.observeVerifiedRootStart("B");
       monitor.observeSubmit("B", "next");
     },
   },
@@ -143,9 +143,9 @@ test.each([
 
 test("C-API-31 a distinct native start revokes an ordinary successor's retry", () => {
   const { monitor } = setup();
-  monitor.observeVerifiedStart("A");
+  monitor.observeVerifiedRootStart("A");
   const recovery = monitor.captureRecovery({ revoked: () => false }, false);
-  monitor.observeVerifiedStart("B");
+  monitor.observeVerifiedRootStart("B");
   expect(recovery.revoked()).toBe(true);
 });
 

@@ -41,11 +41,9 @@ async function launch(headerSessionId = "codex-1") {
   assert(session instanceof CodexSessionImpl);
   const file = join(session.cwd, "rollout.jsonl");
   writeFileSync(file, rolloutHeader(headerSessionId), { mode: 0o600 });
-  await becomeReady(session.elwoodSessionId, session.cwd, {
-    transcript_path: file,
-  });
-  const appendStart = () =>
-    appendFileSync(file, `${JSON.stringify({ type: "event_msg", payload: started })}\n`);
+  await becomeReady(session.elwoodSessionId, session.cwd, { transcript_path: file });
+  const appendStart = (payload = started) =>
+    appendFileSync(file, `${JSON.stringify({ type: "event_msg", payload })}\n`);
   const hook = (prompt: string, submittedTurnId = turnId) =>
     ptys[0]!.dispatchHook(session.elwoodSessionId, {
       ...submit,
@@ -59,9 +57,11 @@ async function launch(headerSessionId = "codex-1") {
 }
 
 test.each([
-  "verified start first",
-  "submit echo first",
-] as const)("C-API-31 a matching echo confirms a prompt entered during a rendered-only turn (%s)", async (order) => {
+  { order: "verified start first", steps: ["start", "submit"] },
+  { order: "submit echo first", steps: ["submit", "start"] },
+] as const)("C-API-31 a matching echo confirms a prompt entered during a rendered-only turn ($order)", async ({
+  steps,
+}) => {
   const { session, paint, writes, hook, warnings, appendStart } = await launch();
   await paint(working);
   expect(session.statusDecisions()).toContainEqual(
@@ -72,34 +72,49 @@ test.each([
   await sent;
   expect(writes()).toEqual([paste("successor"), "\r"]);
 
-  if (order === "submit echo first") await hook("successor");
-  appendStart();
-  await vi.advanceTimersByTimeAsync(250);
-  if (order === "verified start first") await hook("successor");
+  const signals = {
+    start: () => {
+      appendStart();
+      return vi.advanceTimersByTimeAsync(250);
+    },
+    submit: () => hook("successor"),
+  };
+  for (const step of steps) await signals[step]();
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.map(({ code }) => code)).not.toContain("prompt_start_unconfirmed");
   expect(writes()).toEqual([paste("successor"), "\r"]);
 });
 
 test.each([
-  {
-    method: "sendPrompt",
-    expectedEnters: 1,
-    activeTurnId: "older-turn",
-    header: "codex-1",
-  },
-  {
-    method: "sendGuidance",
-    expectedEnters: 2,
-    activeTurnId: turnId,
-    header: "codex-1",
-  },
-  {
-    method: "sendPrompt",
-    expectedEnters: 2,
-    activeTurnId: "older-turn",
-    header: "foreign",
-  },
+  { laterStarts: [], expectedEnters: 2 },
+  { laterStarts: ["distinct-successor"], expectedEnters: 1 },
+])("C-API-31 a predecessor start first read after Enter allows $expectedEnters Enter(s) with later starts $laterStarts", async ({
+  laterStarts,
+  expectedEnters,
+}) => {
+  const { session, paint, writes, appendStart } = await launch();
+  const observed = vi.fn<() => void>();
+  session.on("codex:transcript", observed);
+  await paint(working);
+  const sent = session.sendPrompt("draft");
+  await vi.advanceTimersByTimeAsync(100);
+  appendStart(); // The first 250-ms poll is after the 150-ms Enter.
+  await vi.advanceTimersByTimeAsync(50);
+  await sent;
+  expect(observed).not.toHaveBeenCalled();
+  expect(writes()).toEqual([paste("draft"), "\r"]);
+  for (const turnId of laterStarts)
+    appendStart({ type: "task_started", turn_id: turnId, root_turn_id: turnId });
+  await paint(draftFrame);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(observed).toHaveBeenCalledTimes(1 + laterStarts.length);
+  expect(writes().filter((write) => write === "\r")).toHaveLength(expectedEnters);
+});
+
+test.each([
+  { method: "sendPrompt", expectedEnters: 1, activeTurnId: "older-turn", header: "codex-1" },
+  { method: "sendGuidance", expectedEnters: 2, activeTurnId: turnId, header: "codex-1" },
+  { method: "sendPrompt", expectedEnters: 2, activeTurnId: "older-turn", header: "foreign" },
 ] as const)("C-API-31 C-API-37 $method writes $expectedEnters Enter(s) before the delayed submit echo", async ({
   method,
   expectedEnters,

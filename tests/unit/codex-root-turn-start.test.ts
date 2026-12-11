@@ -8,34 +8,43 @@ const event = (fields: object) => ({
   payload: { ...payload, ...fields },
 });
 
-test("recognizes an explicit task start with a usable turn ID and compatible root attribution", () => {
-  for (const item of [
-    event({}),
-    event({ root_turn_id: "root", turn_attribution: {} }),
-    event({
-      turn_attribution: {
-        root_turn_id: "root",
-        turn_id: "root",
-        parent_turn_id: null,
-      },
+test.each([
+  { name: "implicit root", item: event({}), expected: "root" },
+  {
+    name: "matching root ID",
+    item: event({ root_turn_id: "root", turn_attribution: {} }),
+    expected: "root",
+  },
+  {
+    name: "explicit root attribution",
+    item: event({
+      turn_attribution: { root_turn_id: "root", turn_id: "root", parent_turn_id: null },
     }),
-  ])
-    expect(rootTurnStartId(item)).toBe("root");
-});
-
-test("ignores other records, malformed starts, and starts attributed to a child", () => {
-  for (const item of [
-    null,
-    { type: "other", payload },
-    { type: "event_msg" },
-    event({ type: "task_complete" }),
-    event({ turn_id: 42 }),
-    event({ turn_id: "  " }),
-    event({ root_turn_id: "another" }),
-    event({ turn_attribution: null }),
-    event({ turn_attribution: { parent_turn_id: "parent" } }),
-    event({ turn_attribution: { root_turn_id: "another" } }),
-    event({ turn_attribution: { turn_id: "another" } }),
-  ])
-    expect(rootTurnStartId(item)).toBeUndefined();
+    expected: "root",
+  },
+  { name: "null record", item: null, expected: undefined },
+  { name: "other envelope", item: { type: "other", payload }, expected: undefined },
+  { name: "missing payload", item: { type: "event_msg" }, expected: undefined },
+  { name: "completed task", item: event({ type: "task_complete" }), expected: undefined },
+  { name: "numeric turn ID", item: event({ turn_id: 42 }), expected: undefined },
+  { name: "blank turn ID", item: event({ turn_id: "  " }), expected: undefined },
+  { name: "different root ID", item: event({ root_turn_id: "another" }), expected: undefined },
+  { name: "null attribution", item: event({ turn_attribution: null }), expected: undefined },
+  {
+    name: "child turn",
+    item: event({ turn_attribution: { parent_turn_id: "parent" } }),
+    expected: undefined,
+  },
+  {
+    name: "different attributed root",
+    item: event({ turn_attribution: { root_turn_id: "another" } }),
+    expected: undefined,
+  },
+  {
+    name: "different attributed turn",
+    item: event({ turn_attribution: { turn_id: "another" } }),
+    expected: undefined,
+  },
+])("$name yields $expected", ({ item, expected }) => {
+  expect(rootTurnStartId(item)).toBe(expected);
 });

@@ -31,7 +31,7 @@ export const codexTurnIdentity: NativeTurnReader = {
   prepareAcceptance: (payload, prepared) => {
     // Payload is already sanitized by the physical paste writer: normalize once per owner.
     const submitted = codexAcceptanceSignal.pastedText(payload);
-    if (prepared) prepared.digest = digestPrompt(submitted);
+    if (prepared) prepared.normalizedPromptDigest = digestPrompt(submitted);
     return (event) =>
       codexAcceptanceSignal.submittedText(event) === submitted ? turnId(event) : undefined;
   },

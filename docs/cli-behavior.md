@@ -4991,9 +4991,10 @@ effort. `UserPromptSubmit` reaches Elwood 310–560 ms after Enter at a session'
 just after the lazy `SessionStart`, and 60–70 ms after it at later prompts. Hook times here are
 when the hook reached Elwood; rollout times are when Codex wrote the record. The terminal title
 gains a braille spinner 20–70 ms after Enter and loses it at every turn end; just after a
-resume, the boot spinner can still be in the title when the prompt goes in. Elwood's
-`codex:transcript` stream starts after these records (the first record it delivers carries the
-rollout's `ordinal` 11 or 12), so Elwood does not see `task_started` today.
+resume, the boot spinner can still be in the title when the prompt goes in. In the survey,
+Elwood attached to the rollout after the initial start records. Its first `codex:transcript`
+event carried ordinal 11 or 12. After attachment, Elwood can observe fresh root
+`task_started` records in a verified rollout and use them to confirm prompt delivery.
 
 **A submit that starts no turn.** Text and `\r` written together can arrive as a paste, so the
 `\r` becomes a newline in the composer instead of a submit. When the survey sent `/model …\r` that

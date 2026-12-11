@@ -21,7 +21,8 @@ type Session = SessionWarningSink & {
 type Submission = {
   readonly requiresNewStart: boolean;
   readonly priorTurnId: string | undefined;
-  readonly digest: string;
+  /** Compared with the submit echo after Codex normalizes the pasted text. */
+  readonly normalizedPromptDigest: string;
   timer?: NodeJS.Timeout;
 };
 
@@ -45,14 +46,15 @@ export class CodexInputConfirmation implements PasteConfirmation {
     );
   }
 
+  /** Fresh working evidence confirms a single pending Enter when no turn is active. */
   observeWorking(): void {
     if (!this.turnActive) this.confirmUnambiguous();
     this.turnActive = true;
   }
 
   /** Called only for a fresh, verified start admitted by the adapter's native turn observer. */
-  observeVerifiedStart(turnId: string): void {
-    if (turnId === this.lastEndedTurnId || turnId === this.nativeTurnId) return;
+  observeVerifiedRootStart(rootTurnId: string): void {
+    if (rootTurnId === this.lastEndedTurnId || rootTurnId === this.nativeTurnId) return;
     this.verifiedStarts++;
     if (!this.turnActive || this.nativeTurnId !== undefined) {
       this.distinctStarts++;
@@ -61,9 +63,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
     // After a screen-only start, this ID could still belong to the rendered turn.
     // Its submit echo can identify which physical Enter Codex accepted.
     this.turnActive = true;
-    this.nativeTurnId = turnId;
+    this.nativeTurnId = rootTurnId;
   }
 
+  /** A fresh submit echo confirms the oldest matching Enter whose prior turn differs from this one. */
   observeSubmit(turnId: string, prompt: string): void {
     if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
     if (this.pending.size) {
@@ -72,7 +75,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
         prompt,
       });
       const matches = (entry: Submission) =>
-        entry.priorTurnId !== turnId && entry.digest === digest;
+        entry.priorTurnId !== turnId && entry.normalizedPromptDigest === digest;
       const match = this.pending.values().find(matches);
       if (match) this.remove(match);
     }
@@ -103,10 +106,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
 
   /** A new native turn revokes retries for a paste that was meant to start it. */
   captureRecovery(recoveryCheck: RecoveryCheck, guidance: boolean): RecoveryCheck {
-    // The first native ID during a screen-only turn may just corroborate that turn.
-    // Guidance can still need its Enter. An ordinary prompt is intended to start a new turn.
-    const generation =
-      guidance && this.turnActive ? () => this.distinctStarts : () => this.verifiedStarts;
+    // The first native ID during a screen-only turn can be the predecessor's delayed
+    // start. Wait for a distinct start or submit echo before revoking this paste's retry.
+    const needsDistinctStart = this.turnActive && (guidance || this.nativeTurnId === undefined);
+    const generation = needsDistinctStart ? () => this.distinctStarts : () => this.verifiedStarts;
     const atPaste = generation();
     return { revoked: () => generation() !== atPaste || recoveryCheck.revoked() };
   }
@@ -135,7 +138,9 @@ export class CodexInputConfirmation implements PasteConfirmation {
     const entry: Submission = {
       requiresNewStart: this.turnActive,
       priorTurnId: this.nativeTurnId,
-      digest: prepared?.digest ?? acceptanceSignalForSession(this.session).pastedDigest(payload),
+      normalizedPromptDigest:
+        prepared?.normalizedPromptDigest ??
+        acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
     this.pending.add(entry);
     try {

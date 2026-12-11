@@ -166,7 +166,8 @@ export function watchSessionPastes(
         firstEnter = false;
         return forward(data, () => {
           const digest =
-            prepared?.digest ?? acceptanceSignalForSession(session).pastedDigest(payload);
+            prepared?.normalizedPromptDigest ??
+            acceptanceSignalForSession(session).pastedDigest(payload);
           return watch(digest, nativeSubmissionCountAtPaste, write);
         });
       };

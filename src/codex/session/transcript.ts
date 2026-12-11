@@ -108,8 +108,8 @@ export function createCodexTranscriptWatcher(
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
-    const turnId = rootTurnStartId(item);
-    if (turnId !== undefined) session.inputConfirmation.observeVerifiedStart(turnId);
+    const rootTurnId = rootTurnStartId(item);
+    if (rootTurnId !== undefined) session.inputConfirmation.observeVerifiedRootStart(rootTurnId);
     session.turnCommit.observe(item);
     try {
       confirmCodexRejection(session, item);

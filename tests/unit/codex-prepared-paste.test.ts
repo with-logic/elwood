@@ -13,7 +13,7 @@ test("C-API-48 the facade shares the digest of its physical Enter's normalized t
   const prepared: PreparedPaste = {};
   const identity = new TurnIdentity({}, codexTurnIdentity);
   identity.beforeEnter("   first\r\nsecond\n", prepared);
-  expect(prepared.digest).toBe(digestPrompt("first\nsecond"));
+  expect(prepared.normalizedPromptDigest).toBe(digestPrompt("first\nsecond"));
   const hook = { hook_event_name: "UserPromptSubmit", prompt: "first\nsecond", turn_id: "turn" };
   expect(identity.observe(hook)).toBe(true);
 });
