@@ -1,3 +1,4 @@
+/** Cross-adapter physical submission ledger replay hooks (C-HOOK-11/15). */
 import assert from "node:assert/strict";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../../src/claude/hooks/events.ts";
 import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";

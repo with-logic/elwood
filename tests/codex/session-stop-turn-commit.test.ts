@@ -15,6 +15,7 @@ import {
   runningTurn,
   shutdownAtReady,
   stopHook,
+  stopHookUntilClosed,
   tracked,
   transcriptReads,
   unboundedCommitWait,
@@ -178,4 +179,22 @@ test("C-LIFE-13 overlapping stop and teardown share one wait and report its expi
   pty.emitExit({ exitCode: 0 });
   await Promise.allSettled(shutdowns ?? []);
   expect(warnings.filter((code) => code === "turn_commit_wait_expired")).toHaveLength(1);
+});
+
+test("C-LIFE-13 a late Stop still protects its commit during observer shutdown", async () => {
+  installFakes();
+  unboundedCommitWait();
+  const { session, path } = await runningTurn(tempDir());
+  appendRecord(path, "task_started", "successor");
+  await transcriptReads(2);
+  const shutdown = Promise.withResolvers<void>();
+  session.on("hook", (event) => {
+    if (event.hook_event_name === "Stop") shutdown.resolve(tracked(session.stop()));
+  });
+  await stopHookUntilClosed(session, session.cwd, path);
+  await transcriptReads(2);
+  expect(ptys[0]!.killSignals).toEqual([]);
+  appendRecord(path, "task_complete", "turn-1");
+  await shutdown.promise;
+  expect(ptys[0]!.killSignals).toEqual(["SIGTERM"]);
 });

@@ -9,8 +9,8 @@ import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
 const recentTurnLimit = 64;
 type End = Extract<CodexRolloutBoundary, { phase: "end" }>;
 type Ending = { readonly cause: End["type"]; finalize: (() => void) | undefined };
-type Root = {
-  readonly id: string;
+type RootTurn = {
+  readonly turnId: string;
   readonly owner: SubmissionIdentity;
   verified: boolean;
   ended: boolean;
@@ -18,8 +18,9 @@ type Root = {
 };
 
 export class CodexNativeTurns {
-  private root: Root | undefined;
-  private provisional: Root | undefined;
+  private root: RootTurn | undefined;
+  private provisional: RootTurn | undefined;
+  private unaliasedEnd: SubmissionIdentity | undefined;
   private readonly retired = new Set<string>();
   private readonly ledger: SubmissionLedger;
 
@@ -27,7 +28,7 @@ export class CodexNativeTurns {
     this.ledger = ledger;
   }
 
-  private get currentRoot(): Root | undefined {
+  private get currentRoot(): RootTurn | undefined {
     const provisional = this.provisional;
     if (provisional && provisional.owner === this.ledger.pendingEnter) return provisional;
     this.provisional = undefined;
@@ -36,61 +37,69 @@ export class CodexNativeTurns {
     return root && this.ledger.owns(root.owner) ? root : undefined;
   }
 
-  acceptsId(id: string): boolean {
-    return id.length <= maxNativeTurnIdCodeUnits && id.trim() !== "" && !this.retired.has(id);
+  acceptsRootTurnId(turnId: string): boolean {
+    return (
+      turnId.length <= maxNativeTurnIdCodeUnits && turnId.trim() !== "" && !this.retired.has(turnId)
+    );
   }
 
-  submitted(id: string, entered: SubmissionIdentity | undefined): void {
-    if (this.currentRoot?.id !== id) this.bind(id, entered);
+  submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
+    if (this.currentRoot?.turnId !== turnId) this.bind(turnId, entered, true);
   }
 
-  started(id: string, entered: SubmissionIdentity | undefined): boolean {
+  started(turnId: string, entered: SubmissionIdentity | undefined): boolean {
     let root = this.currentRoot;
-    if (root?.id !== id) {
+    if (root?.turnId !== turnId) {
       // A different rollout start may precede the still-unverified submitted hook owner.
       if (root && !root.verified && !root.ended) return false;
-      root = this.bind(id, entered);
+      root = this.bind(turnId, entered);
     }
     if (!root || root.verified || root.ended) return false;
     root.verified = true;
     return true;
   }
 
-  private bind(id: string, entered: SubmissionIdentity | undefined): Root | undefined {
+  private bind(
+    turnId: string,
+    entered: SubmissionIdentity | undefined,
+    authenticatedSubmit = false,
+  ): RootTurn | undefined {
     const prior = this.root;
-    if (!this.acceptsId(id) || prior?.id === id) return undefined;
+    if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId) return undefined;
     const current = this.ledger.current;
     // An unaliased physical Enter needs corroboration specific to that Enter.
-    const owner =
-      entered ?? (current === prior?.owner ? this.ledger.admitNativeStart(current) : undefined);
+    const canAdmit =
+      current === prior?.owner || (authenticatedSubmit && current === this.unaliasedEnd);
+    const owner = entered ?? (canAdmit ? this.ledger.admitNativeStart(current) : undefined);
     if (!(owner && this.ledger.owns(owner)) || prior?.owner === owner) return undefined;
-    const root: Root = { id, owner, verified: false, ended: false, ending: undefined };
+    const root: RootTurn = { turnId, owner, verified: false, ended: false, ending: undefined };
     if (owner === this.ledger.pendingEnter) this.provisional = root;
     else this.promote(root);
     return root;
   }
 
-  private promote(root: Root): void {
+  private promote(root: RootTurn): void {
     if (this.root) {
-      this.retired.add(this.root.id);
+      this.retired.add(this.root.turnId);
       if (this.retired.size > recentTurnLimit)
         this.retired.delete(this.retired.values().next().value!);
     }
     this.root = root;
   }
 
-  captureStop(id: string): () => boolean {
+  captureStop(turnId: string): () => boolean {
     const currentAtReceipt = this.currentRoot;
     const root = currentAtReceipt ?? this.root;
     const owner = this.ledger.pendingEnter ?? this.ledger.current;
     if (
-      !this.acceptsId(id) ||
-      (root && (root !== currentAtReceipt || root.id !== id || root.ended))
+      !this.acceptsRootTurnId(turnId) ||
+      (root && (root !== currentAtReceipt || root.turnId !== turnId || root.ended))
     )
       return () => false;
     return () => {
       const current = this.currentRoot;
-      if (current) return current.id === id && (owner === undefined || current.owner === owner);
+      if (current)
+        return current.turnId === turnId && (owner === undefined || current.owner === owner);
       return (
         root === undefined &&
         (owner
@@ -100,9 +109,11 @@ export class CodexNativeTurns {
     };
   }
 
+  /** Defer a matching root’s finalizer until the scan settles. Return it directly
+   * for legacy sessions without an alias and discard it for a mismatched owner. */
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
     const root = this.currentRoot;
-    if (root?.id === end.turnId && !root.ended) root.ending = { cause: end.type, finalize };
+    if (root?.turnId === end.turnId && !root.ended) root.ending = { cause: end.type, finalize };
     else if (!(this.root || this.provisional)) return finalize;
     return undefined;
   }
@@ -115,25 +126,32 @@ export class CodexNativeTurns {
     return this.currentRoot?.verified === true;
   }
 
-  settleEnd(
-    caughtUp: () => boolean,
-    blocked: () => boolean,
-    apply: (cause: End["type"]) => void,
-  ): void {
+  settleEnd({
+    isCaughtUp,
+    isInputBlocked,
+    apply,
+  }: {
+    readonly isCaughtUp: () => boolean;
+    readonly isInputBlocked: () => boolean;
+    readonly apply: (cause: End["type"]) => void;
+  }): void {
     const root = this.currentRoot;
     const end = root?.ending;
-    if (!(end && caughtUp()) || this.currentRoot !== root) return;
+    if (!(end && isCaughtUp()) || this.currentRoot !== root) return;
     const finalize = end.finalize;
     end.finalize = undefined;
     finalize?.();
-    if (this.currentRoot !== root || root.ending !== end || blocked()) return;
+    if (this.currentRoot !== root || root.ending !== end || isInputBlocked()) return;
     this.markEnded();
     apply(end.cause);
   }
 
   markEnded(): void {
     const root = this.currentRoot;
-    if (!root) return;
+    if (!root) {
+      this.unaliasedEnd = this.ledger.pendingEnter ?? this.ledger.current;
+      return;
+    }
     root.ended = true;
     root.ending = undefined;
   }

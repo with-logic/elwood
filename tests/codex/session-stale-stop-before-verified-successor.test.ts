@@ -1,4 +1,4 @@
-/** Ledger PR 2 acceptance replay. A delayed Stop cannot complete B's submitted turn. */
+/** A delayed Codex Stop cannot end its successor’s submitted turn (C-CODEX-31). */
 import { appendFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
@@ -143,4 +143,39 @@ test("C-CODEX-31 a Stop result must still own the turn after native boundary obs
   } finally {
     off();
   }
+});
+
+test("C-CODEX-31 a repeated raw prompt cannot inherit a verified Enter with no submit echo", async () => {
+  const h = await launch();
+  const a = boundaries("plain-turn");
+  const b = recordedSuccessor("same-prompt-successor");
+  await h.attach();
+  await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
+  const first = h.session.sendMessage("repeat");
+  await vi.advanceTimersByTimeAsync(250);
+  await first;
+  h.append(a.start);
+  await h.poll();
+  expect(h.session.status).toBe("running");
+
+  await h.session.sendKeys("repeat\r");
+  await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-1",
+    turn_id: b.start.payload.turn_id,
+    prompt: "repeat",
+    cwd: h.cwd,
+  } satisfies CodexHookEventFor<"UserPromptSubmit">);
+  const queued = h.session.sendMessage("after repeat");
+  void queued.catch(() => undefined);
+  await h.stopHook(a.start.payload.turn_id);
+  await vi.advanceTimersByTimeAsync(400);
+  expect(h.session.status).toBe("running");
+  expect(ptys[0]!.writes).toEqual(["\x1b[200~repeat\x1b[201~", "\r", "repeat\r"]);
+
+  h.append(b.start, b.end);
+  await h.poll();
+  await vi.advanceTimersByTimeAsync(400);
+  await queued;
+  expect(ptys[0]!.writes.slice(-2)).toEqual(["\x1b[200~after repeat\x1b[201~", "\r"]);
 });

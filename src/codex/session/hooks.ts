@@ -88,7 +88,7 @@ async function observeAndRequest(
     session?.acceptsRolloutSession(event.session_id) ? session.turnCommit : undefined;
   // Before any observer runs: one may stop the session at once, and Codex records the
   // turn's end only after this hook returns (C-LIFE-13).
-  if (event.hook_event_name === "Stop" && event.transcript_path && ownsStop?.())
+  if (event.hook_event_name === "Stop" && event.transcript_path)
     turnCommit()?.expect(event.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
@@ -166,7 +166,7 @@ async function observeAndRequest(
           turnId: event.turn_id,
           signal: event.last_assistant_message ?? "",
         });
-        if (ownsStop()) session.submitEvidence("hook_turn_ended");
+        if (ownsStop()) session.settleOwnedStop(ownsStop);
       });
   }
   observation.report();

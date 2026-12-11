@@ -26,7 +26,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
 
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
     const { session_id, turn_id, prompt } = event;
-    if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsId(turn_id))) return;
+    if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
+      return;
     this.nativeTurns.submitted(turn_id, this.inputConfirmation.observeSubmit(turn_id, prompt));
   }
 
@@ -36,33 +37,47 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     return () => this.acceptsRolloutSession(event.session_id) && ownsWriteFence() && ownsTurn();
   }
 
+  settleOwnedStop(ownsStop: () => boolean): void {
+    try {
+      this.submitEvidence("hook_turn_ended");
+    } finally {
+      if (this.status === "ready" && ownsStop()) this.nativeTurns.markEnded();
+    }
+  }
+
   observeVerifiedBoundary(
     boundary: CodexRolloutBoundary,
     finalize?: () => void,
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
-    if (boundary.phase === "end") return this.nativeTurns.observeEnd(boundary, finalize);
-    const { turnId } = boundary;
-    if (!this.nativeTurns.acceptsId(turnId)) return undefined;
-    const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
-    const admitted = this.nativeTurns.started(turnId, physicalEnter);
-    this.inputConfirmation.observeVerifiedRootStart(turnId);
-    if (admitted) {
-      this.renderedTurn.verifiedRootStarted(turnId, captureRenderProgress(this.terminal, "pty"));
-      this.submitEvidence("rollout_turn_started", false, boundary.type);
+    switch (boundary.phase) {
+      case "end":
+        return this.nativeTurns.observeEnd(boundary, finalize);
+      case "start": {
+        const { turnId } = boundary;
+        if (!this.nativeTurns.acceptsRootTurnId(turnId)) return undefined;
+        const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
+        const admitted = this.nativeTurns.started(turnId, physicalEnter);
+        this.inputConfirmation.observeVerifiedRootStart(turnId, admitted);
+        if (admitted) {
+          this.renderedTurn.verifiedRootStarted(
+            turnId,
+            captureRenderProgress(this.terminal, "pty"),
+          );
+          this.submitEvidence("rollout_turn_started", false, boundary.type);
+        }
+        return undefined;
+      }
     }
-    return undefined;
   }
 
   settleVerifiedRollout(caughtUp: () => boolean): void {
     if (this.everReady && !this.closing.signal.aborted)
-      this.nativeTurns.settleEnd(
-        () => caughtUp() && !this.closing.signal.aborted,
-        () => this.queuedInputBlocked(),
-        (cause) => {
-          this.submitEvidence("rollout_turn_ended", false, cause);
-        },
-      );
+      this.nativeTurns.settleEnd({
+        isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
+        isInputBlocked: () => this.queuedInputBlocked(),
+        apply: (cause) => this.submitEvidence("rollout_turn_ended", false, cause),
+      });
   }
 
   override submitEvidence(
@@ -98,7 +113,13 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     try {
       return super.submitEvidence(kind, workingVisible, cause);
     } finally {
-      if (ended && owner && this.submissionLedger.owns(owner) && this.status === "ready")
+      if (
+        ended &&
+        kind !== "hook_turn_ended" &&
+        owner &&
+        this.submissionLedger.owns(owner) &&
+        this.status === "ready"
+      )
         this.nativeTurns.markEnded();
     }
   }

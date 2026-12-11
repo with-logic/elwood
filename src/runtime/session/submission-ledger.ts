@@ -1,4 +1,4 @@
-/** Shared physical submission identities and existing caller-write fences (C-HOOK-11/15). */
+/** Submission identities from physical Enters and admitted native starts (C-HOOK-11/15). */
 /** Internal, session-local identity. Claude prompt IDs and Codex turn IDs are
  * separate native evidence. A recovery Enter for the same paste and guidance
  * within a running turn keep the original identity. */

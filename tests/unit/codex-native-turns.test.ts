@@ -1,8 +1,9 @@
 /** Submission fences at the root start and Stop boundaries (C-CODEX-31). */
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { registerCodexTurnReaders } from "../../src/codex/accepted-turn.ts";
 import { CodexInputConfirmation } from "../../src/codex/session/input-confirmation.ts";
 import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
+import { maxNativeTurnIdCodeUnits } from "../../src/runtime/session/prompt-submissions/history.ts";
 import {
   type SubmissionIdentity,
   SubmissionLedger,
@@ -70,18 +71,18 @@ test("an end waiting behind a hold runs its finalizer once and keeps the end for
   let finalizations = 0;
   turns.started("first", undefined);
   turns.observeEnd({ phase: "end", type: "task_complete", turnId: "first" }, () => finalizations++);
-  turns.settleEnd(
-    () => true,
-    () => true,
-    (cause) => applied.push(cause),
-  );
+  turns.settleEnd({
+    isCaughtUp: () => true,
+    isInputBlocked: () => true,
+    apply: (cause) => applied.push(cause),
+  });
   expect(finalizations).toBe(1);
   expect(applied).toEqual([]);
-  turns.settleEnd(
-    () => true,
-    () => false,
-    (cause) => applied.push(cause),
-  );
+  turns.settleEnd({
+    isCaughtUp: () => true,
+    isInputBlocked: () => false,
+    apply: (cause) => applied.push(cause),
+  });
   expect(finalizations).toBe(1);
   expect(applied).toEqual(["task_complete"]);
 });
@@ -90,22 +91,27 @@ test("the root history retires old aliases without retaining an unbounded conver
   const turns = new CodexNativeTurns(new SubmissionLedger());
   for (let step = 0; step <= 66; step++)
     expect(turns.started(`root-${step}`, undefined)).toBe(true);
-  expect(turns.acceptsId("root-0")).toBe(true);
-  expect(turns.acceptsId("root-65")).toBe(false);
+  expect(turns.acceptsRootTurnId("root-0")).toBe(true);
+  expect(turns.acceptsRootTurnId("root-65")).toBe(false);
   expect(turns.captureStop("root-0")()).toBe(false);
 });
 
-test("a synchronous submit echo resolves to the reserved physical Enter", async () => {
+function monitorFixture() {
   const ledger = new SubmissionLedger();
   const session = {
     elwoodSessionId: "s",
     closing: new AbortController(),
-    emitWarnings: () => {},
+    emitWarnings: vi.fn(),
     submissionLedger: ledger,
   };
   registerCodexTurnReaders(session);
   const monitor = new CodexInputConfirmation(session);
   const write = monitor.observePaste((_data, dispatch) => dispatch(), "entered", false);
+  return { ledger, monitor, write, emitWarnings: session.emitWarnings };
+}
+
+test("a synchronous submit echo resolves to the reserved physical Enter", async () => {
+  const { ledger, monitor, write } = monitorFixture();
   await write("\r", () =>
     ledger.forwardEnter(() => {
       const owner = ledger.pendingEnter;
@@ -113,4 +119,53 @@ test("a synchronous submit echo resolves to the reserved physical Enter", async 
       expect(monitor.observeSubmit("native-id", "entered")).toBe(owner);
     }),
   );
+});
+
+test.each([
+  " \t",
+  "x".repeat(maxNativeTurnIdCodeUnits + 1),
+])("an invalid native root ID leaves the current owner intact", (turnId) => {
+  const ledger = new SubmissionLedger();
+  const turns = new CodexNativeTurns(ledger);
+  expect(turns.started("current", undefined)).toBe(true);
+  const current = ledger.current;
+  expect(turns.acceptsRootTurnId(turnId)).toBe(false);
+  expect(turns.started(turnId, undefined)).toBe(false);
+  expect(turns.captureStop(turnId)()).toBe(false);
+  expect(ledger.current).toBe(current);
+});
+
+test.each([
+  "echo",
+  "verified root",
+  "turn end",
+  "deadline",
+] as const)("working-frame ownership lasts until the %s", async (ending) => {
+  vi.useFakeTimers();
+  try {
+    const { ledger, monitor, write, emitWarnings } = monitorFixture();
+    await write("\r", () => ledger.forwardEnter(() => {}));
+    monitor.observeWorking();
+    expect(monitor.identifyEnterFromStart("native-id")).toBe(ledger.current);
+    if (ending === "echo") {
+      expect(monitor.observeSubmit("native-id", "entered")).toBe(ledger.current);
+    } else if (ending === "verified root") monitor.observeVerifiedRootStart("native-id", true);
+    else if (ending === "turn end") monitor.turnEnded();
+    else await vi.advanceTimersByTimeAsync(5_000);
+    expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+    expect(emitWarnings).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a completed physical Enter without an alias does not own the next raw submit", async () => {
+  const ledger = new SubmissionLedger();
+  const turns = new CodexNativeTurns(ledger);
+  await ledger.forwardEnter(() => {});
+  const first = ledger.current;
+  turns.markEnded();
+  turns.submitted("raw-next", undefined);
+  expect(ledger.current).not.toBe(first);
+  expect(turns.captureStop("raw-next")()).toBe(true);
 });
