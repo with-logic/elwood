@@ -56,14 +56,13 @@ test("C-QUESTION-04 changed Codex option copy cannot authorize an answer", async
   await queued;
 });
 
-test.for([
+test.each([
   "recognized repaint",
   "unfamiliar first paint",
-] as const)("C-ATTN-02 Codex approval holds input through %s until native clearance", async (arrival, ctx) => {
+] as const)("C-ATTN-02 Codex approval holds input through %s until native clearance", async (arrival) => {
   const knownFirst = arrival === "recognized repaint";
-  ctx.skip(!knownFirst, "Awaiting positive composer evidence at the ordinary input writer");
 
-  const { session, cwd, draw, paint, writes } = await start({
+  const { session, cwd, draw, paint, writes, warnings } = await start({
     initialSize: { cols: 100, rows: 30 },
   });
   await becomeReady(session.elwoodSessionId, cwd);
@@ -76,9 +75,16 @@ test.for([
   const queued = session.sendMessage("after approval");
   void queued.catch(() => undefined);
   if (knownFirst) await draw(changed);
-  await vi.advanceTimersByTimeAsync(2_000);
+  // Let the two-minute input-target warning fire while this send can still recover.
+  await vi.advanceTimersByTimeAsync(120_000);
   expect(writes()).toEqual([]);
-  if (knownFirst) expect(session.status).toBe("blocked");
+  if (knownFirst) {
+    expect(session.status).toBe("blocked");
+  } else {
+    expect(
+      warnings.filter((w) => w.code === "screen_unrecognized" && w.check === "input_target"),
+    ).toHaveLength(1);
+  }
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([paste("after approval"), "\r"]);

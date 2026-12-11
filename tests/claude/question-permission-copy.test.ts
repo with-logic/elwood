@@ -79,15 +79,14 @@ test.each([
   await queued;
 });
 
-test.for([
+test.each([
   "recognized repaint",
   "unfamiliar first paint",
-] as const)("C-ATTN-02 Claude approval holds input through %s until native clearance", async (arrival, ctx) => {
+] as const)("C-ATTN-02 Claude approval holds input through %s until native clearance", async (arrival) => {
   const knownFirst = arrival === "recognized repaint";
-  ctx.skip(!knownFirst, "Awaiting positive composer evidence at the ordinary input writer");
 
   const dialog = permissionFrame("dialog");
-  const { session, draw, writes } = await start({ initialSize: dialog });
+  const { session, draw, writes, warnings } = await start({ initialSize: dialog });
   await ready(session.cwd, session);
   const drift = dialog.text.replace("Do you want to proceed?", "Approve this action?");
   expect(drift).not.toBe(dialog.text);
@@ -96,9 +95,16 @@ test.for([
   const queued = session.sendMessage("after approval");
   void queued.catch(() => undefined);
   if (knownFirst) await draw(changed);
-  await vi.advanceTimersByTimeAsync(2_000);
+  // Let the two-minute input-target warning fire while this send can still recover.
+  await vi.advanceTimersByTimeAsync(120_000);
   expect(writes()).toEqual([]);
-  if (knownFirst) expect(session.status).toBe("blocked");
+  if (knownFirst) {
+    expect(session.status).toBe("blocked");
+  } else {
+    expect(
+      warnings.filter((w) => w.code === "screen_unrecognized" && w.check === "input_target"),
+    ).toHaveLength(1);
+  }
   await draw(nativeFrameOutput(permissionFrame("declined")));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([paste("after approval"), "\r"]);
