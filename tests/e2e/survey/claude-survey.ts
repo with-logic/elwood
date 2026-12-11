@@ -42,6 +42,8 @@ export type ClaudeScenario = {
   readonly start?: Partial<Omit<StartClaudeOptions, "cwd" | "stateDir" | "initialSize" | "env">>;
   /** Prepares the scratch project before launching the native CLI. */
   readonly prepare?: (project: E2eProject) => void;
+  /** Observe a newly returned start or resume before its deferred launch warnings fire. */
+  readonly onLaunch?: (session: ClaudeSessionApi) => void;
   run(context: ClaudeScenarioContext): Promise<void>;
 };
 
@@ -89,6 +91,7 @@ export async function surveyClaude(
   let current: ClaudeSessionApi | undefined;
   const track = (session: ClaudeSessionApi) => {
     current = session;
+    scenario.onLaunch?.(session);
     recording.attach(eventSource(session), session.statusDecisions());
     saveBlockedScreens(session, target);
     return session;

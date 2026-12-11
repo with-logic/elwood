@@ -17,6 +17,7 @@ import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/in
 import * as startup from "../../src/runtime/startup/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { resumeVersionWarnings } from "../e2e/canary/version-warnings.ts";
 import { claudeComposer, claudeTty, codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
 import { personaHooks } from "../helpers/persona-hooks.ts";
@@ -149,6 +150,39 @@ describe.each(adapters)("C-LIFE-15 $agent", ({ agent, helper, installed, start, 
     await paintReady(resumed);
     expect(again.warnings).toEqual([{ ...expected, elwoodSessionId: resumed.elwoodSessionId }]);
     await resumed.stop();
+  });
+
+  test("the native resume canary checks both launches against the installer’s version", async () => {
+    helper.installFakes({ version: installed });
+    const canary = resumeVersionWarnings(agent, installed);
+    const cwd = helper.tempDir();
+    const first = await start(cwd);
+    canary.observe(first);
+    const id = first.elwoodSessionId;
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const event = agent === "claude" ? "UserPromptSubmit" : "SessionStart";
+      const row = personaHooks(agent, cwd).find((hook) => hook["hook_event_name"] === event)!;
+      if (agent === "codex")
+        writeFileSync(
+          join(cwd, "transcript.jsonl"),
+          codex.rolloutHeader(String(row["session_id"])),
+        );
+      expect((await helper.ptys[0]!.dispatchHook(id, row)).exitCode).toBe(0);
+      await first.stop();
+      const resumed = await resume(cwd, id);
+      try {
+        canary.observe(resumed);
+        expect(() => canary.verify()).toThrow("resume must emit the installed version once");
+        await vi.advanceTimersByTimeAsync(0);
+        canary.verify();
+      } finally {
+        await resumed.teardown();
+      }
+    } finally {
+      canary.restore();
+      await first.teardown();
+    }
   });
 
   test("a strict start on a newer version starts as usual and warns once", async () => {

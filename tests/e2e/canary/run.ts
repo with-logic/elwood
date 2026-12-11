@@ -35,6 +35,8 @@ import { withLiveSmoke } from "./live-smoke.ts";
 import { surveyNativeCodexStartup } from "./native-codex-startup.ts";
 import { verifyDecisions, verifyDefaultTurn } from "./smoke.ts";
 
+import { resumeVersionWarnings } from "./version-warnings.ts";
+
 type MarkStage = (stage: RunningStage) => void;
 
 /**
@@ -54,6 +56,8 @@ export async function runCanaryCase(
   const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
   const isClaudePlainTurnOffCase = item.id === "claude/plain-turn/off";
   const configuredStartup = item.id === "codex/plain-turn";
+  const versions =
+    item.scenario === "resume" ? resumeVersionWarnings(item.agent, version) : undefined;
   try {
     const checksCodexStartupTrust = item.id === "codex/startup-trust";
     if ((item.agent === "claude" || checksCodexStartupTrust) && notZsh)
@@ -93,6 +97,7 @@ export async function runCanaryCase(
           );
           const setup: typeof scenario = {
             ...selected,
+            ...(versions && { onLaunch: versions.observe }),
             run: isClaudePlainTurnOffCase
               ? (context) => checkClaudePrivateOutput(context, run, mark)
               : run,
@@ -113,6 +118,7 @@ export async function runCanaryCase(
               version,
               {
                 ...setup,
+                ...(versions && { onLaunch: versions.observe }),
                 run: withLiveSmoke(
                   "codex",
                   setup,
@@ -154,6 +160,7 @@ export async function runCanaryCase(
       throw new CanaryCheckFailure("survey: missing initial session_meta");
     }
     mark("decision smoke");
+    versions?.verify();
     if (configuredStartup) verifyDefaultTurn(entries);
     verifyDecisions(item, entries);
     if (isClaudePlainTurnOffCase) {
@@ -171,6 +178,7 @@ export async function runCanaryCase(
     else if (stage) report(stage);
     throw error;
   } finally {
+    versions?.restore();
     restore();
   }
 }
