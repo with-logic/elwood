@@ -1,0 +1,2 @@
+# Synthetic input generated for a scanner test. Never issued by a provider.
+api_key = "ElwoodProbe9WEUwOdBEjqtF2oJojddNTNg1jcLPatX"
