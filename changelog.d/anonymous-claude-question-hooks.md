@@ -1,0 +1,1 @@
+- Claude keeps identical question hooks separate when both omit the tool ID or when their known transcript paths disagree. A picker with multiple possible owners withholds API answers.

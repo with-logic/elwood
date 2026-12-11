@@ -8,7 +8,11 @@ import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { ClaudeExpectedAnswers } from "./acceptance.ts";
 import { matchesNativeQuestions } from "./correlation.ts";
 import { normalizeClaudeQuestionText } from "./rows.ts";
-import { parseClaudeQuestionScreen, readTabbedClaudeQuestionPanel } from "./screen.ts";
+import {
+  parseClaudeQuestionScreen,
+  questionFrameHoldsInput,
+  readTabbedClaudeQuestionPanel,
+} from "./screen.ts";
 import type { QuestionHookOwner } from "./turn-end.ts";
 
 export type Candidate = {
@@ -81,6 +85,22 @@ export function candidatePanel(frame: QuestionFrame, candidate: Candidate, held:
       (!candidate.requiresExactQuestionMatch &&
         matchesCandidateChrome(frame, candidate.questions)));
   return { candidate, screen, matchesNativePanel };
+}
+/** A newly admitted call can withdraw an ambiguous picker before Claude paints again. */
+export function anonymousPanelCompetitors(
+  frame: QuestionFrame,
+  created: Candidate,
+  candidates: Iterable<Candidate>,
+): Candidate[] {
+  if (!(questionFrameHoldsInput(frame) && candidatePanel(frame, created, true).matchesNativePanel))
+    return [];
+  // Distinct identified hooks retain their own caller decisions until a native paint shows ambiguity.
+  return [...candidates].filter(
+    (other) =>
+      other !== created &&
+      !(other.toolUseId && created.toolUseId) &&
+      candidatePanel(frame, other, true).matchesNativePanel,
+  );
 }
 function matchesCandidateChrome(
   frame: QuestionFrame,

@@ -27,6 +27,8 @@ type HookIdentity = Pick<
   | "isSubmissionGenerationCurrent"
 >;
 
+type HookObservation = { readonly isPermissionRequest: boolean; readonly metadataOnly: boolean };
+
 export type QuestionHookBinding = {
   /** Candidates held while the caller decides. Only a single target can own the outcome. */
   readonly targets: readonly Candidate[];
@@ -35,7 +37,7 @@ export type QuestionHookBinding = {
 };
 
 /**
- * Caller hooks with a missing tool ID can bind only to the complementary hook kind.
+ * A live pair needs complementary phases, a tool ID on at least one phase, and compatible provenance.
  * When beginHook has no caller decision to register, it selects metadata-only observation.
  * A repeated hook of the same kind can then refresh a candidate if both tool IDs are absent.
  * Both modes compare prompt IDs and the complete ordered question definitions.
@@ -57,15 +59,11 @@ export function bindQuestionHook(
   if (!isQuestions(questions) || questions.length === 0) return { targets: [] };
   const identity = hookIdentity(hook, turns);
   const { toolUseId, promptId, transcriptPath } = identity;
-  const permission = hook["hook_event_name"] === "PermissionRequest";
-  const { exact, mirrors, sameToolUseId } = matchingCalls(
-    candidates,
-    questions,
-    toolUseId,
-    promptId,
-    permission,
+  const isPermissionRequest = hook["hook_event_name"] === "PermissionRequest";
+  const { exact, mirrors, sameToolUseId } = matchingCalls(candidates, questions, identity, {
+    isPermissionRequest,
     metadataOnly,
-  );
+  });
   // A contradictory payload for an existing, identified call replaces its prior generation.
   let targets = exact.length || sameToolUseId.length ? exact : mirrors;
   let created: Candidate | undefined;
@@ -84,7 +82,7 @@ export function bindQuestionHook(
     candidate.toolUseId ??= toolUseId;
     if (candidate.promptId === undefined) candidate.promptId = promptId;
     candidate.transcriptPath ??= transcriptPath;
-    if (permission) candidate.sawPermissionRequest = true;
+    if (isPermissionRequest) candidate.sawPermissionRequest = true;
     else candidate.sawPreToolUse = true;
   }
   return created ? { targets, created } : { targets };
@@ -112,11 +110,10 @@ function learnedTextBytes(current: string | undefined, next: string | undefined)
 function matchingCalls(
   candidates: Iterable<Candidate>,
   questions: AskUserQuestionInput["questions"],
-  toolUseId: string | undefined,
-  promptId: QuestionPromptId,
-  permission: boolean,
-  metadataOnly: boolean,
+  identity: HookIdentity,
+  observation: HookObservation,
 ) {
+  const { toolUseId, promptId } = identity;
   const exact: Candidate[] = [];
   const mirrors: Candidate[] = [];
   const sameToolUseId: Candidate[] = [];
@@ -128,12 +125,25 @@ function matchingCalls(
       if (matchesNativeQuestions(questions, candidate.questions)) exact.push(candidate);
       continue;
     }
-    const complementary = permission ? !candidate.sawPermissionRequest : !candidate.sawPreToolUse;
-    const redraw = metadataOnly && !toolUseId && !candidate.toolUseId;
-    if ((complementary || redraw) && matchesNativeQuestions(questions, candidate.questions))
+    if (
+      canReuseHookCandidate(candidate, identity, observation) &&
+      matchesNativeQuestions(questions, candidate.questions)
+    )
       mirrors.push(candidate);
   }
   return { exact, mirrors, sameToolUseId };
+}
+
+function canReuseHookCandidate(
+  candidate: Candidate,
+  { toolUseId, transcriptPath }: HookIdentity,
+  { isPermissionRequest, metadataOnly }: HookObservation,
+): boolean {
+  if (candidate.transcriptPath && transcriptPath && candidate.transcriptPath !== transcriptPath)
+    return false;
+  // Identical anonymous metadata can replay, but separate live callbacks need separate owners.
+  if (!(candidate.toolUseId || toolUseId)) return metadataOnly;
+  return isPermissionRequest ? !candidate.sawPermissionRequest : !candidate.sawPreToolUse;
 }
 
 function canBindCandidate(candidate: Candidate, promptId: QuestionPromptId): boolean {

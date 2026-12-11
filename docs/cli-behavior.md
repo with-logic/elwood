@@ -5086,3 +5086,9 @@ draft equal to the placeholder and its caret at the start, the visible row match
 the empty editor. Moving to a listed choice and back put the caret at the end of
 the draft. A trailing line break left an empty row under the editor cursor.
 See `tests/e2e/claude-compact-question.e2e.ts` and `src/claude/questions/compact.ts`.
+
+On Claude Code 2.1.345, an `AskUserQuestion` call sent a `PreToolUse` hook
+with a tool-use ID, exposed the compact picker, then sent a `PermissionRequest`
+without that ID. Both hooks had the same prompt ID, transcript path and question
+definitions. Picker visibility between those hooks is therefore compatible with
+one native call.

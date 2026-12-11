@@ -73,7 +73,19 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     return this.beginHook(event.raw).created !== undefined;
   }
   beginHook(raw: unknown, register?: (binding: QuestionHookBinding) => void): QuestionHookBinding {
-    return this.hooks.beginHook(raw, this.hooks.panels.lastNativeQuestions, register);
+    const binding = this.hooks.beginHook(raw, this.hooks.panels.lastNativeQuestions, register);
+    if (binding.created && this.registry.hasPending()) {
+      const created = binding.created;
+      this.notifications.run(() =>
+        this.hooks.panels.retireAnonymousRivals(
+          created,
+          this.hooks.candidates,
+          this.registry,
+          this.notifications,
+        ),
+      );
+    }
+    return binding;
   }
   get turns() {
     return this.hooks.turns;
