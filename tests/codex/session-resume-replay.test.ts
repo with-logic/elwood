@@ -10,7 +10,12 @@ import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { codexReadinessEvidence } from "../../src/codex/screen/clearance.ts";
 import { isRecord } from "../../src/core/predicates.ts";
-import { resumeCodex, startCodex } from "../../src/index.ts";
+import {
+  type ElwoodSessionStatus,
+  type ElwoodWarningEvent,
+  resumeCodex,
+  startCodex,
+} from "../../src/index.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
 import { codexIdle } from "../fixtures/owned-turn/composer.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
@@ -142,12 +147,12 @@ test.each([
   }
 });
 
-test("C-API-28 C-API-76 a changed Codex resume label warns without releasing input into the boot placeholder", async () => {
+test("C-API-28 C-API-76 a changed Codex resume label warns without releasing input into the resume placeholder", async () => {
   const backstopMs = 15_000;
   const session = await resume(backstopMs);
   const pty = ptys[1]!;
-  const warnings: string[] = [];
-  const statuses: string[] = [];
+  const warnings: ElwoodWarningEvent["code"][] = [];
+  const statuses: ElwoodSessionStatus[] = [];
   session.on("warning", ({ code }) => warnings.push(code));
   session.on("status", ({ status }) => statuses.push(status));
   vi.useFakeTimers();
