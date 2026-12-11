@@ -76,6 +76,6 @@ test("C-QUESTION-03 an anonymous ending retains the new physical generation afte
   expect(later).toBeDefined();
   h.gate.captureTurnEnd(undefined).finish();
   expect(h.requests.list()).toEqual([later]);
-  h.gate.captureTurnEnd(undefined, true).finish();
+  h.gate.captureTurnEnd(undefined, "dismissed").finish();
   expect(h.requests.list()).toEqual([]);
 });
