@@ -4,6 +4,8 @@ name: Site CI
 # Branch protection requires this job's success context, so path-filtering it
 # would let library-only PRs slip through unblocked.
 on:
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: [main]
   push:
