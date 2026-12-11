@@ -1,0 +1,39 @@
+/** Preserve the classified rendered end while Codex waits for its matching rollout commit (§5.8, §7A.3). */
+import { runContained } from "../../core/contained.ts";
+import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
+import { outsideStopInput } from "../../core/stop-input.ts";
+import type { ElwoodSessionStatus } from "../../core/types.ts";
+
+// Codex returns from Stop before writing task_complete. Allow three reader ticks.
+const fallbackDelayMs = 750;
+
+export class CodexTurnFallback {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  renderedTurn: string | undefined;
+
+  cancel(): void {
+    clearTimeout(this.timer);
+    this.renderedTurn = undefined;
+  }
+
+  defer(rendered: string | undefined, apply: () => void): void {
+    this.cancel();
+    this.renderedTurn = rendered;
+    this.timer = outsideStopInput(() => setTimeout(() => runContained(apply), fallbackDelayMs));
+    this.timer.unref();
+  }
+}
+
+export function confirmDeferredRender<T>(
+  session: { readonly status: ElwoodSessionStatus },
+  turnId: string | undefined,
+  apply: () => T,
+): T {
+  try {
+    return apply();
+  } finally {
+    // The watcher already spent this edge while rollout arbitration held running.
+    if (turnId !== undefined && session.status === "ready")
+      confirmNativeBoundary(session, { kind: "rendered", turnId });
+  }
+}

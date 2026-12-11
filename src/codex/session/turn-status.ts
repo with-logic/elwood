@@ -1,15 +1,12 @@
 /** Codex rollout turn boundaries and fallback to hook or rendered evidence (PRD §7A.3, C-CODEX-30). */
-import { runContained } from "../../core/contained.ts";
-import { outsideStopInput } from "../../core/stop-input.ts";
 import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
 import type { CodexEventMap } from "./types.ts";
 
-// Codex returns from the Stop hook before it writes task_complete. Allow three reader ticks.
-const fallbackDelayMs = 750;
 const turnDialogs = new Set(["codex-approval-dialog", "codex-native-question"]);
 
 export abstract class CodexTurnSession extends AgentSessionBase {
@@ -22,7 +19,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private rolloutStarted = false;
   private boundaryGeneration = 0;
   private callerPending = false;
-  private fallback: ReturnType<typeof setTimeout> | undefined;
+  private readonly fallback = new CodexTurnFallback();
 
   private readonly reportTurnObserverFailure = createOnceWhileLiveReporter(
     { emitWarnings: (warnings) => this.emitWarnings(warnings) },
@@ -42,13 +39,8 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     return this.emitter.observeErrors(this.reportTurnObserverFailure, apply, true);
   }
 
-  private cancelFallback(): void {
-    clearTimeout(this.fallback);
-    this.fallback = undefined;
-  }
-
   private retireTurn(): void {
-    this.cancelFallback();
+    this.fallback.cancel();
     this.endedTurn = this.activeTurn ?? this.endedTurn;
     this.activeTurn = undefined;
     this.rolloutStarted = false;
@@ -59,7 +51,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   observeSubmitHook(sessionId: string, id: string): void {
     if (this.otherSession(sessionId) || id === this.endedTurn) return;
     if (this.activeTurn !== id) {
-      this.cancelFallback();
+      this.fallback.cancel();
       this.rolloutStarted = false;
       this.activeTurn = id;
     }
@@ -87,7 +79,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     if (this.closing.signal.aborted || this.endedTurn === turnId) return;
     if (type === "task_started") {
       this.boundaryGeneration++;
-      this.cancelFallback();
+      this.fallback.cancel();
       this.activeTurn = turnId;
       this.rolloutStarted = true;
       this.inputConfirmation.turnStarted("rollout");
@@ -97,6 +89,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     if (turnId !== this.activeTurn) return;
     this.boundaryGeneration++;
     const superseded = this.stopOwner?.id === turnId && !this.stopOwner.unchanged();
+    const rendered = this.fallback.renderedTurn;
     this.retireTurn();
     if (superseded) {
       this.callerPending = true;
@@ -108,7 +101,9 @@ export abstract class CodexTurnSession extends AgentSessionBase {
       // holds are checked independently by the lifecycle engine.
       this.inputBlocking = false;
     }
-    this.submitEvidence("rollout_turn_ended", false, type);
+    confirmDeferredRender(this, rendered, () =>
+      this.submitEvidence("rollout_turn_ended", false, type),
+    );
   }
 
   override submitEvidence(
@@ -119,61 +114,66 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     if (kind === "rollout_turn_started" || kind === "rollout_turn_ended")
       return this.observeTurnStatus(() => super.submitEvidence(kind, workingVisible, cause));
     if (kind === "caller_submitted") {
-      this.cancelFallback();
+      this.fallback.cancel();
       this.callerPending = true;
     }
     if (kind === "initial_ready" && (this.callerPending || this.activeTurn))
       return this.statusEngine.submit(kind, { holdReason: "Codex already has a submitted turn" });
-    if (kind === "rendered_turn_started" || kind === "rendered_turn_ended") {
-      // A terminal repaint can precede the next regular transcript poll.
-      const generation = this.boundaryGeneration;
-      const expected = this.activeTurn;
-      this.scanTranscript();
-      if (
-        generation !== this.boundaryGeneration &&
-        (!this.rolloutStarted ||
-          kind === "rendered_turn_started" ||
-          (expected !== undefined && expected !== this.activeTurn))
-      )
-        return this.statusEngine.submit(kind, {
-          holdReason: "a committed rollout boundary supersedes this frame",
-        });
-    }
+    if (
+      (kind === "rendered_turn_started" || kind === "rendered_turn_ended") &&
+      this.scanSupersedesFrame(kind)
+    )
+      return this.statusEngine.submit(kind, {
+        holdReason: "a committed rollout boundary supersedes this frame",
+      });
     if (kind === "rendered_turn_started") {
-      this.cancelFallback();
+      this.fallback.cancel();
       this.inputConfirmation.turnStarted();
     }
     if (kind === "blocking_prompt_shown" || (kind === "blocking_prompt_cleared" && workingVisible))
-      this.cancelFallback();
+      this.fallback.cancel();
     if (
       kind === "rendered_turn_ended" ||
       kind === "hook_turn_ended" ||
       (kind === "blocking_prompt_cleared" && !workingVisible)
     ) {
-      if (this.rolloutStarted) {
-        // A clearance may replace an earlier idle edge that could not clear the dialog.
-        this.cancelFallback();
-        const expected = this.activeTurn;
-        const sameSubmission = this.stopCompletion.captureSubmissionGeneration();
-        this.fallback = outsideStopInput(() =>
-          setTimeout(() => {
-            this.fallback = undefined;
-            if (this.closing.signal.aborted) return;
-            runContained(() => {
-              this.scanTranscript();
-              if (this.activeTurn === expected && sameSubmission())
-                this.observeTurnStatus(() => this.applyFallback(kind, workingVisible, cause));
-            });
-          }, fallbackDelayMs),
-        );
-        this.fallback.unref();
-        return this.statusEngine.submit(kind, {
-          holdReason: "awaiting the active Codex rollout end",
-        });
-      }
+      if (this.rolloutStarted) return this.deferEnd(kind, workingVisible, cause);
       return this.applyFallback(kind, workingVisible, cause);
     }
     return super.submitEvidence(kind, workingVisible, cause);
+  }
+
+  private scanSupersedesFrame(kind: "rendered_turn_started" | "rendered_turn_ended"): boolean {
+    // A terminal repaint can precede the next regular transcript poll.
+    const generation = this.boundaryGeneration;
+    const expected = this.activeTurn;
+    this.scanTranscript();
+    return (
+      generation !== this.boundaryGeneration &&
+      (!this.rolloutStarted ||
+        kind === "rendered_turn_started" ||
+        (expected !== undefined && expected !== this.activeTurn))
+    );
+  }
+
+  private deferEnd(
+    kind: StatusEvidenceKind,
+    workingVisible: boolean,
+    cause?: string,
+  ): StatusDecision {
+    // A clearance may replace an earlier idle edge that could not clear the dialog.
+    const expected = this.activeTurn;
+    const rendered = kind === "rendered_turn_ended" ? expected : this.fallback.renderedTurn;
+    const sameSubmission = this.stopCompletion.captureSubmissionGeneration();
+    this.fallback.defer(rendered, () => {
+      if (this.closing.signal.aborted) return;
+      this.scanTranscript();
+      if (this.activeTurn === expected && sameSubmission())
+        this.observeTurnStatus(() => this.applyFallback(kind, workingVisible, cause));
+    });
+    return this.statusEngine.submit(kind, {
+      holdReason: "awaiting the active Codex rollout end",
+    });
   }
 
   private applyFallback(
@@ -181,8 +181,11 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     workingVisible: boolean,
     cause?: string,
   ): StatusDecision {
+    const rendered = this.fallback.renderedTurn;
     // Commit turn bookkeeping before ready observers can submit their next prompt.
     if (this.status !== "blocked" || kind === "blocking_prompt_cleared") this.retireTurn();
-    return super.submitEvidence(kind, workingVisible, cause);
+    return confirmDeferredRender(this, rendered, () =>
+      super.submitEvidence(kind, workingVisible, cause),
+    );
   }
 }
