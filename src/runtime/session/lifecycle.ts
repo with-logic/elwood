@@ -33,8 +33,8 @@ export abstract class SessionLifecycle {
   readonly promptSubmissions: PromptSubmissions | undefined;
   protected everReady = false;
   private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
+  permissionAttention?: import("./permission-attention.ts").PermissionAttention;
   inputBlocking = false;
-  /** Startup automation holds input: a trust answer, or Codex's update-skip repaint (C-CODEX-27). */
   automationInputBlocking = false;
   readonly closing = closingController(() => this.controlQueue.close());
   protected readonly persist: (record: SessionRecord) => void;
@@ -44,8 +44,7 @@ export abstract class SessionLifecycle {
   private readonly shutdown: SessionShutdownBinding;
   protected readonly statusEngine: ReturnType<typeof createSessionStatusEngine>;
   protected readonly pasteGuard: PasteGuard;
-  /** Called during base construction. Return a normalizer without using adapter instance fields. */
-  protected abstract promptNormalizer(): PromptNormalizer;
+  protected abstract promptNormalizer(): PromptNormalizer; // Called before adapter fields initialize.
   protected constructor(
     agent: ElwoodAgentKind,
     record: SessionRecord,
@@ -145,6 +144,7 @@ export abstract class SessionLifecycle {
     this.shutdown.startupCleanupResources(() => this.closing.abort(), cancelReadiness);
   protected isInputBlocked(): boolean {
     const held =
+      this.permissionAttention?.holdsInput ||
       this.inputBlocking ||
       this.automationInputBlocking ||
       this.initialReadinessHold?.holdsWrites(this.everReady) === true;
