@@ -16,12 +16,7 @@ import { assertStartupThenRelease, createStartupBuffer } from "../../runtime/sta
 import { cleanupStartupResources, guardStartupRegion } from "../../runtime/startup/cleanup.ts";
 import { secureMkdir } from "../../state/files.ts";
 import { writeSessionRecord } from "../../state/store.ts";
-import {
-  cachedLiveSnapshot,
-  ptyDrawnCols,
-  repaintGeneration,
-  settledLiveSnapshot,
-} from "../../terminal/cursor.ts";
+import * as cursor from "../../terminal/cursor.ts";
 import { attachPtyTerminal } from "../../terminal/headless.ts";
 import { spawnCodexPty } from "../pty.ts";
 import { liveCodexClearance } from "../screen/live-clearance.ts";
@@ -59,7 +54,12 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     () => promptResponder.closingSignal.aborted,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const wired = transcript.createCodexTranscriptWatcher(elwoodSessionId, emitter, () => warnGate);
+  const wired = transcript.createCodexTranscriptWatcher(
+    elwoodSessionId,
+    emitter,
+    () => warnGate,
+    (boundary) => session?.observeRolloutBoundary(boundary, frameObserver.blockingRules()),
+  );
   const { watcher: transcriptWatcher, flushPendingWarnings, finishSafely } = wired;
   const bridge = currentCodexHookBridgeFactory()(
     runtime.socketPath,
@@ -105,7 +105,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   };
   const readiness = createCodexReadinessGate(onReady, input, warnGate, emitter, launched);
   const observers = codexFrameObservers(emitter, elwoodSessionId, autotrust, clearance, () =>
-    cachedLiveSnapshot(terminal),
+    cursor.cachedLiveSnapshot(terminal),
   );
   const frameObserver = createSessionFrameObserver(
     { ...observers, warnings: warnGate },
@@ -129,12 +129,16 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
       dialogs.trust.recordConfirmation();
       if (data !== undefined) terminalReplay.push(data);
       const { text } = readiness.observeStartupFrame(rendered, freshPaint);
-      const frame = { text, cols: ptyDrawnCols(rendered), title: rendered.title };
-      const read = () => cachedLiveSnapshot(rendered).text;
+      const frame = { text, cols: cursor.ptyDrawnCols(rendered), title: rendered.title };
+      const read = () => cursor.cachedLiveSnapshot(rendered).text;
       const { closingSignal } = promptResponder;
       const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
-      const trustRead = () => settledLiveSnapshot(rendered)?.text;
-      const paint = { drawn: freshPaint, resizeGeneration: repaintGeneration(rendered), printed };
+      const trustRead = () => cursor.settledLiveSnapshot(rendered)?.text;
+      const paint = {
+        drawn: freshPaint,
+        resizeGeneration: cursor.repaintGeneration(rendered),
+        printed,
+      };
       const result = promptResponder.handle(frame.text, send, read, guard, trustRead, paint);
       warnGate.emitWarnings(result.warnings);
       emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);

@@ -13,6 +13,8 @@ const evidenceTargets = {
   startup_usable: "running",
   initial_ready: "ready",
   hook_turn_ended: "ready",
+  rollout_turn_started: "running",
+  rollout_turn_ended: "ready",
   rendered_turn_started: "running",
   rendered_turn_ended: "ready",
   caller_submitted: "running",
@@ -27,6 +29,8 @@ const evidenceTargets = {
 /** Turn/blocking evidence that only applies once the session is live. */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
   "hook_turn_ended",
+  "rollout_turn_started",
+  "rollout_turn_ended",
   "rendered_turn_started",
   "rendered_turn_ended",
   "caller_submitted",
@@ -41,6 +45,8 @@ describe("decideStatus", () => {
       startup_usable: "starting",
       initial_ready: "running",
       hook_turn_ended: "running",
+      rollout_turn_started: "ready",
+      rollout_turn_ended: "running",
       rendered_turn_started: "ready",
       rendered_turn_ended: "running",
       caller_submitted: "ready",

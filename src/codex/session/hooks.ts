@@ -103,8 +103,10 @@ async function observeAndRequest(
     // boundary retains C-API-42's synchronous fallback and catches rejections.
     session?.markInitialReadyFromHook(observation);
   }
-  if (session && event.hook_event_name === "UserPromptSubmit")
+  if (session && event.hook_event_name === "UserPromptSubmit") {
     recordNativeTurn(session, event.turn_id);
+    session.observeSubmitHook(event.session_id, event.turn_id);
+  }
   const prompt =
     event.hook_event_name === "UserPromptSubmit"
       ? session?.promptSubmissions?.observeNativeSubmit({
@@ -166,7 +168,7 @@ async function observeAndRequest(
             turnId: event.turn_id,
             signal: event.last_assistant_message ?? "",
           });
-        session?.submitEvidence("hook_turn_ended");
+        session?.observeStopHook(event.session_id, event.turn_id);
       });
   }
   observation.report();

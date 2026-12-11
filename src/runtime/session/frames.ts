@@ -152,6 +152,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
   });
   return {
     refresh,
+    blockingRules: () => ruleIds,
     /** Frame processing outside `refresh`, such as update discovery after a skip, reports here. */
     reportFailure,
     observe: (current: RenderedFrame) => {

@@ -21,6 +21,8 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
   startup_usable: "running",
   initial_ready: "ready",
   hook_turn_ended: "ready",
+  rollout_turn_started: "running",
+  rollout_turn_ended: "ready",
   rendered_turn_started: "running",
   rendered_turn_ended: "ready",
   caller_submitted: "running",
@@ -40,6 +42,8 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
  */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
   "hook_turn_ended",
+  "rollout_turn_started",
+  "rollout_turn_ended",
   "rendered_turn_started",
   "rendered_turn_ended",
   "caller_submitted",
@@ -85,7 +89,12 @@ export function decideStatus(
   }
   // Readiness, caller submissions, and turn edges cannot clear a visible human prompt.
   // Only observed clearance may restore its running or ready state.
-  if (from === "blocked" && liveStatuses.has(target) && evidence !== "blocking_prompt_cleared") {
+  if (
+    from === "blocked" &&
+    liveStatuses.has(target) &&
+    evidence !== "blocking_prompt_cleared" &&
+    evidence !== "rollout_turn_ended"
+  ) {
     return ignored(`ignored: ${evidence} must not reopen a blocked session`);
   }
   // A cleared blocking prompt only settles a session that was actually
