@@ -38,18 +38,31 @@ test("C-API-28 a shell enable and a split launch marker count only after a CLI e
     emit("04h");
     await terminal.settled();
     expect(enabled()).toBe(true);
-    for (const reset of [disable, `${esc}[!p`, `${esc}c`]) {
-      emit(reset);
-      await terminal.settled();
-      expect(enabled()).toBe(false);
-      emit(enable);
-      await terminal.settled();
-      expect(enabled()).toBe(true);
-    }
   } finally {
     terminal.dispose();
   }
   expect(enabled()).toBe(false);
+});
+
+test.each([
+  ["bracketed-paste disable", disable],
+  ["soft reset", `${esc}[!p`],
+  ["full reset", `${esc}c`],
+])("C-API-28 %s revokes the CLI's paste mode until its next enable", async (_, reset) => {
+  const { marker, terminal, emit, enabled } = setup();
+  try {
+    emit(`${marker}${enable}CLI`);
+    await terminal.settled();
+    expect(enabled()).toBe(true);
+    emit(reset);
+    await terminal.settled();
+    expect(enabled()).toBe(false);
+    emit(enable);
+    await terminal.settled();
+    expect(enabled()).toBe(true);
+  } finally {
+    terminal.dispose();
+  }
 });
 
 test("C-API-28 reads a CLI enable in the handoff write, after printable shell output", async () => {
@@ -97,7 +110,10 @@ test("C-API-28 a launch parser boundary runs after queued writes and before the 
   queue.afterPendingWrites(() => order.push("first"));
   queue.afterPendingWrites(() => order.push("second"));
   const cli = queue.enqueue("CLI", () => order.push("CLI"));
-  for (const parsed of parse) parsed();
+  expect(parse).toHaveLength(3);
+  parse[0]!();
+  parse[1]!();
+  parse[2]!();
   await Promise.all([shell, tail, cli]);
   expect(order).toEqual(["shell", "first", "second", "tail", "CLI"]);
 });
