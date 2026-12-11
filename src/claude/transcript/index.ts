@@ -37,7 +37,7 @@ export class ClaudeTranscriptWatcher {
   private readonly terminalBudget: ChunkBudget = newTerminalBudget();
   private readonly drops: DropReporter;
   private readonly guard: TranscriptFsGuard;
-  private readonly onPollError: TranscriptWatcherOptions["onPollError"];
+  private readonly onFailure: TranscriptWatcherOptions["onFailure"];
   private readonly taskPromptDelivery: (work: () => void) => void;
   private readonly pollIntervalMs: number;
   private readonly lines: LineEmitter;
@@ -57,7 +57,7 @@ export class ClaudeTranscriptWatcher {
     this.drops = new DropReporter(elwoodSessionId, watcherOptions.onDrop);
     const readErrors = new ReadErrorReporter(elwoodSessionId, watcherOptions.onReadError);
     this.guard = new TranscriptFsGuard(readErrors, () => this.finished);
-    this.onPollError = watcherOptions.onPollError;
+    this.onFailure = watcherOptions.onFailure;
     this.taskPromptDelivery = watcherOptions.taskPromptDelivery ?? ((work) => work());
     this.pollIntervalMs = watcherOptions.pollIntervalMs ?? pollMs;
     this.lines = new LineEmitter(elwoodSessionId, emit, this.drops, watcherOptions);
@@ -113,9 +113,8 @@ export class ClaudeTranscriptWatcher {
   scanForWrite(path: string): scans.WriteScanResult {
     const locate = () =>
       this.finished || this.lines.subagentPaths.has(path) ? undefined : this.cursors.get(path);
-    const warn = (error: unknown) => this.onPollError?.(error, "write_boundary");
     return scans.scanWriteBoundary(this.drain, locate, (error) =>
-      stopTranscriptAfterFailure(this, warn, error),
+      this.stopAfterFailure(error, "write_boundary"),
     );
   }
   scan(onStopBacklog?: (pass: () => boolean) => void): void {
@@ -190,11 +189,12 @@ export class ClaudeTranscriptWatcher {
     // A delivery failure reaching the background poll stops the watcher with a contained diagnostic.
     this.interval = outsideStopInput(() =>
       setInterval(() => {
-        void this.poll().catch((error) =>
-          stopTranscriptAfterFailure(this, this.onPollError, error),
-        );
+        void this.poll().catch((error) => this.stopAfterFailure(error, "poll"));
       }, this.pollIntervalMs),
     );
     this.interval.unref?.();
+  }
+  private stopAfterFailure(error: unknown, phase: "poll" | "write_boundary"): void {
+    stopTranscriptAfterFailure(this, (failure) => this.onFailure?.(failure, phase), error);
   }
 }

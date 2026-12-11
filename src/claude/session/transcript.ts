@@ -104,7 +104,7 @@ export function createTranscriptWatcher(
       onUsageLimit: route,
       onDrop: (notice) => route(dropWarning(notice)),
       onReadError: (notice) => route(readErrorWarning(notice)),
-      onPollError: (error, phase) => route(transcriptFailureWarning(elwoodSessionId, error, phase)),
+      onFailure: (error, phase) => route(transcriptFailureWarning(elwoodSessionId, error, phase)),
       ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }),
     },
   );

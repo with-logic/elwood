@@ -66,14 +66,20 @@ test.each([
       return true;
     };
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-    const sent = h.session.sendMessage("held");
+    const prompt = "private Claude recovery prompt";
+    const sent = h.session.sendMessage(prompt);
     void sent.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
-    expect(h.pty.writes).toEqual(["\x1b[200~held\x1b[201~", "\r"]);
+    expect(h.pty.writes).toEqual([`\x1b[200~${prompt}\x1b[201~`, "\r"]);
     await sent;
     await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs * 4);
     const failures = warnings.filter(({ code }) => code === "paste_recovery_failed");
-    expect(failures).toHaveLength(warningCount);
+    expect(failures).toEqual(
+      Array.from({ length: warningCount }, () =>
+        expect.objectContaining({ elwoodSessionId: h.session.elwoodSessionId, agent: "claude" }),
+      ),
+    );
+    expect(JSON.stringify(failures)).not.toContain(prompt);
     expect(JSON.stringify(failures)).not.toContain("private recovery details");
     expect(h.pty.writes).toHaveLength(2);
   } finally {

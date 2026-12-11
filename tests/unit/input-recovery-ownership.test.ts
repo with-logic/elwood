@@ -55,7 +55,11 @@ test("C-API-56 a dialog delivered during recovery checking withholds Enter", asy
     undefined,
     undefined,
     undefined,
-    (phase) => phase !== "recovery" || showDialog.mock.calls.length > 0 || showDialog(),
+    (phase) => {
+      if (phase !== "recovery") return true;
+      if (showDialog.mock.calls.length > 0) return true;
+      return showDialog();
+    },
   );
   await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
   await sending;
@@ -114,7 +118,11 @@ test("C-API-56 PTY output received inside a recovery check is rendered before En
       undefined,
       undefined,
       undefined,
-      (phase) => phase !== "recovery" || showDialog.mock.calls.length > 0 || showDialog(),
+      (phase) => {
+        if (phase !== "recovery") return true;
+        if (showDialog.mock.calls.length > 0) return true;
+        return showDialog();
+      },
     );
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
     await sending;

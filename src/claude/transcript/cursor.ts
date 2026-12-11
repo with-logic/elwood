@@ -26,15 +26,15 @@ const fileIdentity = ({ dev, ino, birthtimeMs }: Stats) => `${dev}:${ino}:${birt
 export class TranscriptCursor extends BoundedTranscriptCursor {
   private readonly initial: InitialClaudePrompt;
   private retryInitial: (() => void) | undefined;
-  private taskProofIdentity: string | undefined;
-  private taskProofLost = false;
+  private transcriptIdentity: string | undefined;
+  private transcriptIdentityLost = false;
   private verifiedRead = false;
   private partialHasForwardProof = false;
   constructor(path: string) {
     const registration = statIfPresent(path);
     super(path, { size: registration?.size });
     this.initial = new InitialClaudePrompt(registration);
-    this.taskProofIdentity = registration && fileIdentity(registration);
+    this.transcriptIdentity = registration && fileIdentity(registration);
   }
 
   /** Snapshot a Stop's bytes already on disk. Other passes may advance this cursor. */
@@ -46,15 +46,18 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   captureWriteBoundary() {
     const status = this.liveStatus();
     const identity = status && fileIdentity(status);
-    if (this.taskProofLost || (this.taskProofIdentity && this.taskProofIdentity !== identity))
+    if (
+      this.transcriptIdentityLost ||
+      (this.transcriptIdentity && this.transcriptIdentity !== identity)
+    )
       return undefined;
-    this.taskProofIdentity ??= identity;
+    this.transcriptIdentity ??= identity;
     const end = status?.size ?? 0;
     const read = this.readThrough(end);
     return {
       read: () => {
         const chunk = read();
-        return this.taskProofLost ? undefined : chunk;
+        return this.transcriptIdentityLost ? undefined : chunk;
       },
       result: (): "complete" | "backlog" | "failed" => {
         const current = this.liveStatus();
@@ -76,7 +79,7 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   }
 
   get canVerifyTaskPrompt(): boolean {
-    return !this.taskProofLost && this.taskProofIdentity !== undefined;
+    return !this.transcriptIdentityLost && this.transcriptIdentity !== undefined;
   }
 
   get lastReadHasTaskProof(): boolean {
@@ -102,9 +105,9 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
     this.verifiedRead = false;
     return readRange(this.path, start, length, undefined, (status) => {
       const observed = fileIdentity(status);
-      this.taskProofIdentity ??= observed;
-      this.taskProofLost ||= observed !== this.taskProofIdentity;
-      this.verifiedRead = !this.taskProofLost;
+      this.transcriptIdentity ??= observed;
+      this.transcriptIdentityLost ||= observed !== this.transcriptIdentity;
+      this.verifiedRead = !this.transcriptIdentityLost;
     });
   }
 

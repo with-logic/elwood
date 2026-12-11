@@ -34,7 +34,7 @@ describe("C-CLAUDE-15 transcript watcher recovery + retire race", () => {
       },
       // Short poll cadence + waitFor so the assertion is deterministic, not a
       // fixed sleep racing the production 500 ms interval.
-      { onPollError: (e) => errors.push(e), pollIntervalMs: 5 },
+      { onFailure: (e) => errors.push(e), pollIntervalMs: 5 },
     );
     writeRecords(a);
     writeRecords(b);
@@ -48,8 +48,8 @@ describe("C-CLAUDE-15 transcript watcher recovery + retire race", () => {
     watcher.stop();
   });
 
-  test("a throwing onPollError diagnostic is swallowed (recovery never re-rejects)", async () => {
-    // Both the activity listener AND the onPollError diagnostic throw. The recovery
+  test("a throwing onFailure diagnostic is swallowed (recovery never re-rejects)", async () => {
+    // Both the activity listener AND the onFailure diagnostic throw. The recovery
     // boundary must contain the diagnostic throw too, so the timer callback's
     // promise chain still settles rather than becoming an unhandled rejection.
     const path = tmpFile();
@@ -63,7 +63,7 @@ describe("C-CLAUDE-15 transcript watcher recovery + retire race", () => {
         throw new Error("listener bug");
       },
       {
-        onPollError: () => {
+        onFailure: () => {
           pollErrorSeen = true;
           throw new Error("diagnostic bug"); // the recovery must swallow this
         },

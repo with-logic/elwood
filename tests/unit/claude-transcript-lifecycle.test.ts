@@ -174,7 +174,7 @@ describe("C-CLAUDE-15 Claude transcript watcher lifecycle", () => {
     expect(() => watcher.finish()).not.toThrow();
   });
 
-  test("a synchronous listener error on the timer path stops the watcher via onPollError", async () => {
+  test("a synchronous listener error on the timer path stops the watcher via onFailure", async () => {
     const path = tmpFile();
     const errors: unknown[] = [];
     const watcher = new ClaudeTranscriptWatcher(
@@ -184,7 +184,7 @@ describe("C-CLAUDE-15 Claude transcript watcher lifecycle", () => {
       },
       // Short poll cadence so the assertion is deterministic and fast instead of
       // sleeping the coarse production interval and racing the scheduler.
-      { onPollError: (e) => errors.push(e), pollIntervalMs: 5 },
+      { onFailure: (e) => errors.push(e), pollIntervalMs: 5 },
     );
     writeRecords(path);
     watcher.observe(path);

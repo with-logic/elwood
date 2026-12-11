@@ -12,13 +12,10 @@ import {
   readErrorWarning as sharedReadErrorWarning,
 } from "../../core/transcript/warnings.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
-import {
-  boundedErrorToken,
-  isPollErrorReason,
-  type PollPhase,
-} from "../../core/warnings/reasons.ts";
+import { boundedErrorToken, isPollErrorReason } from "../../core/warnings/reasons.ts";
 import type {
   ClaudePromptListenerErrorWarning,
+  ClaudeTranscriptFailurePhase,
   TranscriptTurnObserverErrorWarning,
 } from "../../core/warnings/transcript.ts";
 import type { TranscriptDropNotice, TranscriptReadErrorNotice } from "./drops.ts";
@@ -60,11 +57,8 @@ export function readErrorWarning(notice: TranscriptReadErrorNotice): ElwoodWarni
   return sharedReadErrorWarning("claude", notice);
 }
 
-/** Which lifecycle phase surfaced a transcript-processing failure (§5.4). */
-export type TranscriptFailurePhase = PollPhase;
-
 /** Phase-specific message so an operator can tell WHICH phase failed. */
-const phaseMessage: Record<TranscriptFailurePhase, string> = {
+const phaseMessage: Record<ClaudeTranscriptFailurePhase, string> = {
   poll: "Transcript polling stopped after an unexpected error.",
   final_flush: "Transcript final flush failed after an unexpected error.",
   write_boundary: "Transcript observation stopped after a failed input-boundary scan.",
@@ -83,7 +77,7 @@ const phaseMessage: Record<TranscriptFailurePhase, string> = {
 export function transcriptFailureWarning(
   elwoodSessionId: string,
   error: unknown,
-  phase: TranscriptFailurePhase = "poll",
+  phase: ClaudeTranscriptFailurePhase = "poll",
 ): ElwoodWarningEvent {
   // Only an allowlisted poll error-name/errno survives; any conversation-derived
   // string collapses to `UnknownError` via the shared bounded-token helper (§5.7).

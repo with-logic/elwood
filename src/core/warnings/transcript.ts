@@ -1,6 +1,25 @@
 /** Transcript observer diagnostics and native quota warnings (PRD §5.4/§5.7). */
 import type { RateLimitReachedType } from "../../codex/transcript/payload.ts";
 
+import type { PollErrorReason } from "./reasons.ts";
+
+export type CodexTranscriptFailurePhase = "poll" | "final_flush";
+export type ClaudeTranscriptFailurePhase = CodexTranscriptFailurePhase | "write_boundary";
+
+export type TranscriptFailureWarning = {
+  readonly elwoodSessionId: string;
+  readonly source: "terminal";
+  readonly code: "transcript_poll_stopped";
+  readonly severity: "warning";
+  readonly message: string;
+  /** A bounded error token with no transcript content. */
+  readonly reason: PollErrorReason;
+  readonly raw: string;
+} & (
+  | { readonly agent: "claude"; readonly phase: ClaudeTranscriptFailurePhase }
+  | { readonly agent: "codex"; readonly phase: CodexTranscriptFailurePhase }
+);
+
 export type TranscriptListenerErrorWarning = {
   readonly elwoodSessionId: string;
   readonly agent: "codex";
