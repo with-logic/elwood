@@ -1,3 +1,4 @@
+/** Live Codex session API and lifecycle (PRD §5.7, §7A and §9). */
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
@@ -36,7 +37,7 @@ import { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
-const cliExitWaitMs = 5_000;
+const cliExitMs = 5_000;
 export class CodexSessionImpl extends CodexPromptSession implements CodexSessionApi {
   approvals?: CodexApprovals;
   protected override promptNormalizer() {
@@ -117,9 +118,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
       elwoodSessionId: this.elwoodSessionId,
       resolveConfigPath: this.modelConfig.resolveConfigPath,
       waitForCliExit: () =>
-        this.closing.signal.aborted
-          ? this.cliExit.within(cliExitWaitMs, { unref: true })
-          : undefined,
+        this.closing.signal.aborted ? this.cliExit.within(cliExitMs, { unref: true }) : undefined,
       emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => this.emitWarnings(warnings),
     };
     return super.setModel(id, options, (flow, signal) => switchCodexModel(session, flow, signal));
@@ -174,8 +173,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     }
   }
   observeTranscript(event: CodexHookEvent, malformedPath: boolean): void {
-    // Only malformed paths reach the watcher as an empty string for its EINVAL warning.
-    const path = (malformedPath ? "" : event.transcript_path) ?? "";
+    const path = (malformedPath ? "" : event.transcript_path) ?? ""; // Malformed paths warn EINVAL.
     if (!((malformedPath || path) && this.acceptsRolloutSession(event.session_id))) return;
     const fallback = event.hook_event_name === "SessionStart" ? event.session_id : undefined;
     this.transcriptWatcher?.observe(path, this.rootNativeSessionId() ?? fallback);

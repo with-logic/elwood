@@ -146,6 +146,15 @@ test("C-ATTN-02 owning turn evidence must follow pending requests and their subm
   expect(tracker.acceptsEndingAt(Date.now())).toBe(false);
 });
 
+test("C-ATTN-02 a verified tool completion cannot retire a superseded submission's hold", () => {
+  const { tracker, session, generation } = harness();
+  tracker.begin("tool")(true);
+  generation.submitted();
+  tracker.complete("tool", "transcript", Date.now());
+  expect(tracker.holdsInput).toBe(true);
+  expect(session.status).toBe("blocked");
+});
+
 test("C-ATTN-02 a native completion followed by its owning rollout ending returns to ready", () => {
   const { session, tracker } = harness();
   tracker.begin("tool")(true);

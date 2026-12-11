@@ -1,16 +1,19 @@
 /** Hold Codex input for native tool permission hooks (PRD §5.3). */
+import { isRecord } from "../../core/predicates.ts";
 import type { RenderedObservers } from "../../core/rendered-observers.ts";
 import { PermissionAttention } from "../../runtime/session/permission-attention.ts";
 import { bindTurnSubmission } from "../../runtime/session/turn-submission.ts";
+import { isValidCodexRolloutPath } from "../../state/codex-rollout.ts";
 import type { CodexHookEvent, CodexHookResult } from "../hooks/index.ts";
 import { isNativeQuestionTool } from "../questions/records.ts";
 import { codexApprovalRuleId } from "../screen-table.ts";
+import { payloadOf } from "../transcript/payload.ts";
+import { rootTurnId } from "../transcript/root-turn-start.ts";
+import { isTurnEndPayload } from "../transcript/turn-end.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 
-// The native bridge permits arbitrary strings. Bound each identity before storing it.
 const maxInvocationFieldCodeUnits = 256;
-
-// A completion cannot discharge a different tool with the same opaque native ID.
+// Tool names disambiguate reused IDs across tools. Bound both native strings before retaining them.
 function invocationKey(toolName: string, toolUseId: unknown): string | undefined {
   if (typeof toolUseId !== "string" || !toolUseId) return;
   if (
@@ -24,9 +27,9 @@ function invocationKey(toolName: string, toolUseId: unknown): string | undefined
 type Turn = {
   turnId: string;
   nativeSessionId: string;
+  rolloutPath: string | undefined;
   invocations: Map<string, "pre_only" | "requested_or_completed" | "ambiguous">;
-  /** Same-turn submissions and new approvals invalidate pending Stop finalizers. */
-  finalizerRevision: number;
+  finalizerRevision: number; // Supersedes pending Stop and rollout finalizers.
 };
 
 const maxInvocationHistory = 256;
@@ -54,15 +57,18 @@ function observeInvocation(
   return key;
 }
 
-type HookAttention = Pick<PermissionAttention, "begin" | "complete" | "end" | "holdsInput">;
-
+type ApprovalAttention = Pick<
+  PermissionAttention,
+  "begin" | "complete" | "end" | "holdsInput" | "tracksTurnEnd" | "acceptsEndingAt"
+>;
 type HookFinalizer = (result: CodexHookResult) => boolean | undefined;
 
 export class CodexApprovals {
   private turn: Turn | undefined;
-  private readonly attention: HookAttention;
+  private lastRolloutEnd: Turn | undefined;
+  private readonly attention: ApprovalAttention;
   private readonly nativeSessionId: () => string | undefined;
-  constructor(attention: HookAttention, nativeSessionId: () => string | undefined) {
+  constructor(attention: ApprovalAttention, nativeSessionId: () => string | undefined) {
     this.attention = attention;
     this.nativeSessionId = nativeSessionId;
   }
@@ -76,17 +82,25 @@ export class CodexApprovals {
       event.session_id === this.nativeSessionId() &&
       event.turn_id !== "";
     if (!validMainTurn) return this.unmatchedStop(event);
+    const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
     if (event.hook_event_name === "UserPromptSubmit") {
-      this.submit(event.turn_id, event.session_id);
+      this.submit(event.turn_id, event.session_id, path);
       return;
     }
     const turn = this.turn;
     if (!turn || turn.turnId !== event.turn_id || turn.nativeSessionId !== event.session_id)
       return this.unmatchedStop(event);
+    turn.rolloutPath = path ?? turn.rolloutPath;
     if (event.hook_event_name === "Stop") {
       const revision = turn.finalizerRevision;
       return () => {
-        if (this.turn !== turn || turn.finalizerRevision !== revision) return false;
+        if (turn.finalizerRevision !== revision) return false;
+        // The scan inside this Stop may have delivered its ending. Consume that receipt once.
+        if (this.turn !== turn) {
+          if (this.lastRolloutEnd !== turn) return false;
+          this.lastRolloutEnd = undefined;
+          return true;
+        }
         this.turn = undefined;
         this.attention.end("hook", false);
         return true;
@@ -107,17 +121,69 @@ export class CodexApprovals {
     };
   }
 
+  /** Read a forward verified row. Publish turn readiness after its public activities. */
+  record(path: string, row: unknown): (() => void) | undefined {
+    const turn = this.turn;
+    if (!(turn && this.ownsRollout(turn, path))) return;
+    if (!isRecord(row) || row["type"] !== "event_msg" || typeof row["timestamp"] !== "string")
+      return;
+    const at = Date.parse(row["timestamp"]);
+    if (!Number.isFinite(at)) return;
+    const payload = payloadOf(row);
+    if (!payload) return;
+    const ownsRootTurn = rootTurnId(payload) === turn.turnId;
+    if (!ownsRootTurn) return;
+    const threadId = payload["thread_id"];
+    if (threadId !== undefined && threadId !== turn.nativeSessionId) return;
+    if (isTurnEndPayload(payload)) {
+      if (!(this.attention.tracksTurnEnd && this.attention.acceptsEndingAt(at))) return;
+      const revision = turn.finalizerRevision;
+      return () => {
+        if (
+          this.turn !== turn ||
+          turn.finalizerRevision !== revision ||
+          !this.ownsRollout(turn, path) ||
+          !this.attention.acceptsEndingAt(at)
+        )
+          return;
+        this.turn = undefined;
+        this.lastRolloutEnd = turn;
+        this.attention.end("transcript", true, "rollout_turn_ended");
+      };
+    }
+    const item = payload["item"];
+    if (threadId === undefined || payload["type"] !== "item_completed" || !isRecord(item)) return;
+    if (item["type"] !== "CommandExecution") return;
+    const status = item["status"];
+    if (status !== "declined" && status !== "completed" && status !== "failed") return;
+    const key = observeInvocation(turn, invocationKey("Bash", item["id"]), "complete");
+    this.attention.complete(key, "transcript", at);
+    return undefined;
+  }
+
+  private ownsRollout(turn: Turn, path: string): boolean {
+    return turn.rolloutPath === path && turn.nativeSessionId === this.nativeSessionId();
+  }
+
   private unmatchedStop(event: CodexHookEvent): HookFinalizer | undefined {
     // Preserve ordinary Stop behavior when there is no permission owned by a live request.
     return event.hook_event_name === "Stop" ? () => !this.attention.holdsInput : undefined;
   }
 
-  private submit(turnId: string, nativeSessionId: string): void {
+  private submit(turnId: string, nativeSessionId: string, rolloutPath: string | undefined): void {
     if (this.turn?.turnId === turnId && this.turn.nativeSessionId === nativeSessionId) {
       this.turn.finalizerRevision++;
+      this.turn.rolloutPath = rolloutPath ?? this.turn.rolloutPath;
       return;
     }
-    this.turn = { turnId, nativeSessionId, finalizerRevision: 0, invocations: new Map() };
+    this.lastRolloutEnd = undefined;
+    this.turn = {
+      turnId,
+      nativeSessionId,
+      rolloutPath,
+      finalizerRevision: 0,
+      invocations: new Map(),
+    };
     this.attention.end("hook", false);
   }
 }

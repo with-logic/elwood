@@ -1,0 +1,124 @@
+/** Codex rollout permission receipts must belong to the current root turn (C-ATTN-02). */
+import { expect, test, vi } from "vitest";
+import { CodexApprovals } from "../../src/codex/session/approval.ts";
+import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
+
+const path = "/owned/rollout.jsonl";
+const base = { cwd: "/project", session_id: "native", turn_id: "turn", transcript_path: path };
+const submit = { ...base, hook_event_name: "UserPromptSubmit", prompt: "inspect" } as const;
+const stop = { ...base, hook_event_name: "Stop", stop_hook_active: false } as const;
+const permission = {
+  ...base,
+  hook_event_name: "PermissionRequest",
+  tool_name: "Bash",
+  tool_input: { command: "pwd" },
+  tool_use_id: "tool",
+} as const;
+const ending = { type: "turn_aborted", turn_id: "turn" };
+const timestamp = "2026-12-11T12:00:03.000Z";
+const row = (payload: unknown) => ({ type: "event_msg", timestamp, payload });
+
+function harness(tracksTurnEnd = true) {
+  const attention = {
+    begin: vi.fn<PermissionAttention["begin"]>(() =>
+      vi.fn<ReturnType<PermissionAttention["begin"]>>(),
+    ),
+    complete: vi.fn<PermissionAttention["complete"]>(),
+    end: vi.fn<PermissionAttention["end"]>(),
+    holdsInput: true,
+    tracksTurnEnd,
+    acceptsEndingAt: vi.fn<PermissionAttention["acceptsEndingAt"]>(() => true),
+  } satisfies ConstructorParameters<typeof CodexApprovals>[0];
+  let nativeSessionId = "native";
+  const approvals = new CodexApprovals(attention, () => nativeSessionId);
+  return {
+    approvals,
+    attention,
+    changeNativeOwner: () => {
+      nativeSessionId = "foreign";
+    },
+  };
+}
+
+test("C-ATTN-02 only a timestamped root turn ending from its own path may finalize", () => {
+  const { approvals, attention, changeNativeOwner } = harness();
+  expect(approvals.record(path, row(ending))).toBeUndefined();
+  approvals.hook(submit);
+  expect(approvals.record("/foreign", row(ending))).toBeUndefined();
+  expect(approvals.record(path, null)).toBeUndefined();
+  expect(approvals.record(path, { ...row(ending), type: "response_item" })).toBeUndefined();
+  expect(approvals.record(path, { ...row(ending), timestamp: 1 })).toBeUndefined();
+  expect(approvals.record(path, { ...row(ending), timestamp: "invalid" })).toBeUndefined();
+  expect(approvals.record(path, row(null))).toBeUndefined();
+  expect(approvals.record(path, row({ ...ending, root_turn_id: "other" }))).toBeUndefined();
+  expect(approvals.record(path, row({ ...ending, thread_id: "foreign" }))).toBeUndefined();
+  attention.tracksTurnEnd = false;
+  expect(approvals.record(path, row(ending))).toBeUndefined();
+  attention.tracksTurnEnd = true;
+  attention.acceptsEndingAt.mockReturnValueOnce(false);
+  expect(approvals.record(path, row(ending))).toBeUndefined();
+  changeNativeOwner();
+  expect(approvals.record(path, row(ending))).toBeUndefined();
+  expect(attention.end).toHaveBeenCalledExactlyOnceWith("hook", false);
+});
+
+test("C-ATTN-02 a newer permission or prompt invalidates an ending during public delivery", () => {
+  const { approvals, attention } = harness();
+  approvals.hook(submit);
+  approvals.hook(permission)?.(undefined);
+  const old = approvals.record(path, row(ending))!;
+  approvals.hook({ ...permission, tool_use_id: "fresh" });
+  old();
+  const sameTurn = approvals.record(path, row(ending))!;
+  approvals.hook({ ...submit, turn_id: "next" });
+  sameTurn();
+  expect(attention.end.mock.calls).toEqual([
+    ["hook", false],
+    ["hook", false],
+  ]);
+});
+
+test("C-ATTN-02 a pending ending rechecks path and request freshness", () => {
+  const { approvals, attention } = harness();
+  approvals.hook(submit);
+  const previousPath = approvals.record(path, row(ending))!;
+  const replacement = "/replacement.jsonl";
+  approvals.hook({ ...permission, hook_event_name: "PreToolUse", transcript_path: replacement });
+  previousPath();
+  const previousTimestamp = approvals.record(replacement, row(ending))!;
+  attention.acceptsEndingAt.mockReturnValueOnce(false);
+  previousTimestamp();
+  expect(attention.end).toHaveBeenCalledExactlyOnceWith("hook", false);
+});
+
+test("C-ATTN-02 the rollout ending preserves one already-owning Stop boundary", () => {
+  const { approvals, attention } = harness();
+  approvals.hook(submit);
+  const owner = approvals.hook(stop)!;
+  const duplicate = approvals.hook(stop)!;
+  approvals.record(path, row(ending))!();
+  expect(owner(undefined)).toBe(true);
+  expect(duplicate(undefined)).toBe(false);
+  expect(attention.end).toHaveBeenLastCalledWith("transcript", true, "rollout_turn_ended");
+});
+
+test("C-ATTN-02 only an attributable completed command can match a Bash invocation", () => {
+  const { approvals, attention } = harness();
+  approvals.hook(submit);
+  const item = { type: "CommandExecution", id: "tool", status: "completed" };
+  const payload = { type: "item_completed", turn_id: "turn", thread_id: "native", item };
+  approvals.record(path, row({ ...payload, thread_id: undefined }));
+  approvals.record(path, row({ ...payload, type: "item_started" }));
+  approvals.record(path, row({ ...payload, item: "malformed" }));
+  approvals.record(path, row({ ...payload, item: { ...item, type: "UserMessage" } }));
+  approvals.record(path, row({ ...payload, item: { ...item, status: "in_progress" } }));
+  expect(attention.complete).not.toHaveBeenCalled();
+  approvals.record(path, row(payload));
+  approvals.record(path, row({ ...payload, item: { ...item, status: "failed" } }));
+  expect(attention.complete).toHaveBeenCalledTimes(2);
+  expect(attention.complete).toHaveBeenLastCalledWith(
+    JSON.stringify(["Bash", "tool"]),
+    "transcript",
+    Date.parse(timestamp),
+  );
+});
