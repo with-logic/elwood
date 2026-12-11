@@ -132,17 +132,17 @@ export function publishClaudeHookActivity(
   return deferred;
 }
 
-/** Scan to the Stop's captured EOF before releasing its questions and readiness. */
-export function afterCommittedQuestionResults(
+/** Scan committed Claude records before applying a question or turn boundary. */
+export function afterCommittedClaudeRecords(
   watcher: Pick<ClaudeTranscriptWatcher, "scan">,
   observation: HookObservation,
-  hasQuestions: boolean,
+  drainBacklog: boolean,
   finish: () => void,
 ): () => void {
   let complete = finish;
   observation.run("transcript", () =>
     watcher.scan((pass) => {
-      if (!hasQuestions) return;
+      if (!drainBacklog) return;
       function resume() {
         let more = false;
         observation.run("transcript", () => {

@@ -49,6 +49,10 @@ export abstract class ClaudeNativeTurnSession extends ClaudeTurnEndSession {
   private acceptedSubmitOrder = 0;
   private unchangedSinceReady = this.stopCompletion.captureSubmissionGeneration();
 
+  get observesNativeTurns(): boolean {
+    return this.everReady;
+  }
+
   /** Invoked before public status listeners, including ones that synchronously submit input. */
   retireClaudeTurn(): void {
     this.nativeTurns.ended(undefined);

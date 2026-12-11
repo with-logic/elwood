@@ -3,11 +3,14 @@ import type { HookObservation } from "../../../core/hook-observation.ts";
 import { renderReceivedPty } from "../../../terminal/cursor.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
+import type { ClaudeTranscriptWatcher } from "../../transcript/index.ts";
 import type { ClaudeSessionImpl } from "../instance.ts";
+import { afterCommittedClaudeRecords } from "../prompt-activity.ts";
 
 export function captureClaudeTurnEndBoundary(
   event: ClaudeHookEvent,
   session: ClaudeSessionImpl | undefined,
+  watcher: Pick<ClaudeTranscriptWatcher, "scan">,
 ) {
   if (
     (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure") ||
@@ -33,26 +36,38 @@ export function captureClaudeTurnEndBoundary(
     if (sameSubmission && questionsPending) session?.nativeTurns.noteEndWithOpenQuestions(promptId);
     return { submissionSuperseded, wasReadyAtBoundary };
   };
-  let committed = false;
+  const reconcile = (observation: HookObservation, finish: () => void) => {
+    afterCommittedClaudeRecords(watcher, observation, session?.observesNativeTurns === true, () => {
+      observation.report();
+      finish();
+    })();
+  };
   if (event.hook_event_name === "StopFailure") questionTurnEnd?.startClosing();
   return {
     questionTurnEnd,
-    startClosingQuestions() {
-      committed = unchanged();
+    prepareStop(arm: () => void, observation: HookObservation) {
+      const committed = unchanged();
       if (committed) questionTurnEnd?.startClosing();
-      return questionTurnEnd?.hasCandidates === true;
-    },
-    renderReceived,
-    finishStop(arm: () => void, observation: HookObservation) {
-      if (unchanged() && ownsNative() && session?.canAcceptClaudeEnd(promptId) !== false) arm();
-      if (committed) observation.run("activity", () => questionTurnEnd?.finish());
-      const state = endState();
-      if (state) observation.run("lifecycle", () => session?.submitStop(promptId, state));
+      const finish = () => {
+        if (committed) observation.run("activity", () => questionTurnEnd?.finish());
+        reconcile(observation, () => {
+          if (unchanged() && ownsNative() && session?.canAcceptClaudeEnd(promptId) !== false) arm();
+          const state = endState();
+          if (state) observation.run("lifecycle", () => session?.submitStop(promptId, state));
+        });
+      };
+      // Question results use the EOF preceding hook_result. Native ownership uses the EOF after rendering.
+      const finishQuestions = questionTurnEnd?.hasCandidates
+        ? afterCommittedClaudeRecords(watcher, observation, true, finish)
+        : finish;
+      return { renderReceived, finish: finishQuestions };
     },
     async afterFailure(observation: HookObservation) {
       await renderReceived();
-      if (endState()?.submissionSuperseded === false)
-        observation.run("lifecycle", () => session?.submitStopFailure(promptId));
+      reconcile(observation, () => {
+        if (endState()?.submissionSuperseded === false)
+          observation.run("lifecycle", () => session?.submitStopFailure(promptId));
+      });
     },
   };
 }

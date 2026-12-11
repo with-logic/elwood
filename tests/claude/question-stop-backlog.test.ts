@@ -56,7 +56,7 @@ test.each([
   expect(await h.session.listQuestions()).toEqual([]);
 });
 
-test("C-CLAUDE-15 a Stop without questions needs just the initial transcript pass", async () => {
+test("C-CLAUDE-15 C-TURN-01 a Stop without questions finishes one bounded native scan", async () => {
   const h = await questionSession(singleQuestionToolInput);
   const pass = vi.fn(() => false);
   const scan = vi
@@ -65,8 +65,9 @@ test("C-CLAUDE-15 a Stop without questions needs just the initial transcript pas
       onBacklog?.(pass);
     });
   await h.hook("Stop", { prompt_id: "own", stop_hook_active: false });
-  expect(scan).toHaveBeenCalled();
-  expect(pass).not.toHaveBeenCalled();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(scan).toHaveBeenCalledOnce();
+  expect(pass).toHaveBeenCalledOnce();
 });
 test.each([
   "finish",

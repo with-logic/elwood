@@ -21,7 +21,6 @@ import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
 import { captureClaudeTurnEndBoundary } from "./native-turns/end-boundary.ts";
 import {
-  afterCommittedQuestionResults,
   associateClaudePrompt,
   publishClaudeHookActivity,
   withClaudeStopBoundary,
@@ -118,7 +117,7 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureClaudeTurnEndBoundary(event, deps.getSession());
+    const boundary = captureClaudeTurnEndBoundary(event, deps.getSession(), transcriptWatcher);
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
     const finishDeferred = publish(event, observation, question.publish);
@@ -153,15 +152,7 @@ export function buildClaudeHookHandler(
         deps.getSession()?.rememberClaudeSessionId(event.session_id),
       );
     const pendingStop = completingStop
-      ? {
-          renderReceived: boundary.renderReceived,
-          finish: afterCommittedQuestionResults(
-            transcriptWatcher,
-            observation,
-            boundary.startClosingQuestions(),
-            () => boundary.finishStop(() => deps.getTurnWatcher().arm(), observation),
-          ),
-        }
+      ? boundary.prepareStop(() => deps.getTurnWatcher().arm(), observation)
       : undefined;
     observation.run("activity", () => {
       const result = activity.activityFromHookResult(
