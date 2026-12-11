@@ -31,3 +31,19 @@ export function bindPasteDispatch(
     writeFirstEnter: (prepare: () => void) => enter("first", prepare),
   };
 }
+
+/** Include unfamiliar-target deferrals in the pending draft's Enter authority. */
+export function observeDraftHold(
+  guard: PasteGuard | undefined,
+  lease: PasteDraftLease | undefined,
+) {
+  const blocked = guard?.blocked;
+  if (!(blocked && lease)) return guard;
+  return {
+    blocked: () => {
+      const held = blocked();
+      if (held) lease.hold();
+      return held;
+    },
+  };
+}

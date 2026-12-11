@@ -1,5 +1,7 @@
 /** Exercise each public paste lane and recovery at the session's physical ledger (C-API-56). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ElwoodWarningEvent } from "../../src/core/types.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { resetAdapters } from "../fixtures/owned-turn/session.ts";
 import {
@@ -9,6 +11,7 @@ import {
   prompt,
   queued,
   replacement,
+  staged,
 } from "./session-held-paste-fixture.ts";
 
 afterEach(() => {
@@ -44,19 +47,57 @@ test.each(
   }
 });
 
-test("C-API-56 recovery Enter uses the same original draft proof", async () => {
+test("C-API-56 changed recovery draft is refused and warns once", async () => {
   const h = await coveredPaste(true, "");
+  const warnings: ElwoodWarningEvent[] = [];
+  h.live.on("warning", (warning) => warnings.push(warning));
   try {
-    expect(h.pty.writes).toEqual([paste, "\r"]);
     await h.sending;
+    expect(h.pty.writes).toEqual([paste, "\r"]);
     h.pty.emitData(replacement);
-    await vi.advanceTimersByTimeAsync(2_500);
+    await vi.advanceTimersByTimeAsync(3_500);
     expect(h.ledgerEnters.mock.calls.map(([, authority]) => authority?.newIdentity)).toEqual([
       true,
       false,
-      false,
     ]);
     expect(h.pty.writes).toEqual([paste, "\r"]);
+    expect(warnings.filter(({ code }) => code === "paste_recovery_failed")).toEqual([
+      expect.objectContaining({ agent: "claude", elwoodSessionId: h.live.elwoodSessionId }),
+    ]);
+  } finally {
+    vi.useRealTimers();
+    await h.facade.teardown();
+  }
+});
+
+test("C-API-56 an unfamiliar target holds Enter for the original draft", async () => {
+  const h = await coveredPaste(true, "\x1b[2J\x1b[HUnfamiliar target");
+  try {
+    expect(h.pty.writes).toEqual([paste]);
+    h.pty.emitData(replacement);
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(h.pty.writes).toEqual([paste]);
+    expect(await h.sending).toMatchObject({ code: "wait_timeout" });
+  } finally {
+    vi.useRealTimers();
+    await h.facade.teardown();
+  }
+});
+
+test("C-API-56 original native recovery draft forwards on the same submission identity", async () => {
+  const h = await coveredPaste(true, "");
+  try {
+    await h.sending;
+    const original = h.ledger.current;
+    expect(original).toBeDefined();
+    h.pty.emitData(nativeFrameOutput(staged));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.pty.writes).toEqual([paste, "\r", "\r"]);
+    expect(h.ledgerEnters.mock.calls.map(([, authority]) => authority?.newIdentity)).toEqual([
+      true,
+      false,
+    ]);
+    expect(h.ledger.current).toBe(original);
   } finally {
     vi.useRealTimers();
     await h.facade.teardown();

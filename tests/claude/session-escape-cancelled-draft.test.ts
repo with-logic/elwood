@@ -5,24 +5,14 @@ import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
+import { esc, idle, prompt as loopText, staged } from "./session-held-paste-fixture.ts";
 
-const staged = readNativeInputFrame(
-  new URL("../fixtures/claude-2.1.332/offer-closed-staged.json", import.meta.url),
-);
 const currentPermissionScreen = nativeFrameOutput(
   readNativeInputFrame(
     new URL("../fixtures/claude-2.1.345/permission-declined/escape-target.json", import.meta.url),
   ),
 );
-const pill = "[Pasted text #1 +3 lines]";
-const idle = nativeFrameOutput({
-  ...staged,
-  cursorX: 2,
-  text: staged.text.replace(pill, "").replace("paste again to expand", "⏸ manual mode on"),
-});
-const loopText = "Check: line one.\nLine two.\nLine three.\nReply with exactly OK.";
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
-const esc = "\x1b";
 
 afterEach(() => {
   vi.useRealTimers();

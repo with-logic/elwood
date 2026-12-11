@@ -61,5 +61,5 @@ export async function coveredPaste(
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   const sending = enter(facade, live).catch((error: unknown) => error);
   await vi.advanceTimersByTimeAsync(300);
-  return { facade, live, pty, hooks, sending, ledgerEnters };
+  return { facade, live, pty, hooks, sending, ledger, ledgerEnters };
 }

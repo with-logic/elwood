@@ -6,28 +6,20 @@
  * (C-ATTN-09, C-ATTN-02, C-API-56, C-CLAUDE-27, PRD §5.3, §5.1).
  */
 import { afterEach, expect, test } from "vitest";
-import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { offerOnScreen, permissionScreen } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import type { FakePty } from "../helpers/fake-pty.ts";
-import { idle as nativeIdle } from "./session-held-paste-fixture.ts";
+import { esc, idle as nativeIdle, paste, prompt, staged } from "./session-held-paste-fixture.ts";
 
 afterEach(resetAdapters);
 
-const closedFrame = readNativeInputFrame(
-  new URL("../fixtures/claude-2.1.332/offer-closed-staged.json", import.meta.url),
-);
-const closed = nativeFrameOutput(closedFrame);
+const closed = nativeFrameOutput(staged);
 const empty = nativeFrameOutput({
-  ...closedFrame,
+  ...staged,
   cursorX: 2,
-  text: closedFrame.text
-    .replace(/❯[^\n]+/, "❯ ")
-    .replace("paste again to expand", "⏵⏵ auto mode on"),
+  text: staged.text.replace(/❯[^\n]+/, "❯ ").replace("paste again to expand", "⏵⏵ auto mode on"),
 });
-const prompt = "Check: line one.\nLine two.\nLine three.\nReply with exactly OK.";
-const paste = `\u001b[200~${prompt}\u001b[201~`;
-const esc = "\u001b";
 /** Past the paste's 150 ms settle delay, the first 1 s recovery Enter and Elwood's decline. */
 const heldMs = 1_200;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

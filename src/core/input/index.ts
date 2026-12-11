@@ -10,7 +10,7 @@ import { writeCommand } from "./command.ts";
 import { requestComposerCleanup, stageComposer } from "./composer-cleanup.ts";
 import { retainUnverifiedDraft } from "./composer-owner.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
-import { bindPasteDispatch } from "./paste-dispatch.ts";
+import { bindPasteDispatch, observeDraftHold } from "./paste-dispatch.ts";
 import type { BeforePasteEnter, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { preparePasteNudges, settlePastedPrompt } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
@@ -96,7 +96,7 @@ async function writePastedPrompt(
     const entering = trackRawInput || lease ? nudgeSignal : signal;
     await writeWhenSafe(
       terminal,
-      guard,
+      observeDraftHold(guard, lease),
       entering,
       () =>
         writeFirstEnter(() => {

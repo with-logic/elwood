@@ -31,29 +31,42 @@ export function captureClaudePasteDraft(
   const beganWithOwnedInput = beganEmpty || ownedChips !== undefined;
   const whitespaceOnly = payload.trim().length === 0;
   const priorDigest = priorDraft === undefined ? undefined : digest(priorDraft);
-  const digestOfPaste = digest(payload);
+  let unhashedPayload = payload;
+  let digestOfPaste: string | undefined;
+  const discardPayload = () => {
+    unhashedPayload = "";
+  };
   const pasteLength = payload.length;
   let lineBreaks = 0;
   for (let index = 0; index < payload.length; index += 1)
     if (payload[index] === "\n") lineBreaks += 1;
   let pill: string | undefined;
   let sawDraft = false;
-  const identifyDraft = (draft: string, bindPill: boolean) => {
+  const matchesLiteral = (text: string, fingerprint: string): boolean => {
+    if (text.length !== pasteLength) return false;
+    digestOfPaste ??= digest(unhashedPayload);
+    discardPayload();
+    return fingerprint === digestOfPaste;
+  };
+  const identifyDraft = (draft: string, allowInitialPillBinding: boolean) => {
     if (ownedChips && draft === ownedChips) return whitespaceOnly ? "same" : "changed";
     if (ownedChips && !draft.startsWith(`${ownedChips} `)) return "changed";
     const text = ownedChips ? draft.slice(ownedChips.length + 1) : draft;
     const fingerprint = digest(text);
     if (fingerprint === priorDigest) return "changed";
-    const sameText = text.length === pasteLength && fingerprint === digestOfPaste;
+    const sameText = matchesLiteral(text, fingerprint);
     const opaque = pastePill.exec(text);
     const firstEchoCanBindPill =
-      bindPill && !sawDraft && beganWithOwnedInput && opaque?.[1] === String(lineBreaks);
+      allowInitialPillBinding &&
+      !sawDraft &&
+      beganWithOwnedInput &&
+      opaque?.[1] === String(lineBreaks);
     sawDraft = true;
     if (firstEchoCanBindPill) pill = draft;
     return sameText || draft === pill ? "same" : "changed";
   };
   return {
-    observe(bindPill) {
+    observe(allowInitialPillBinding) {
       const frame = settledPtySnapshot(terminal);
       if (!frame) return { blocked: false, draft: "unknown" };
       const { facts } = readScreenFacts(claudeScreenFactTable, {
@@ -69,8 +82,9 @@ export function captureClaudePasteDraft(
           draft: claudeEmptyInputFrame(terminal) ? "empty" : "unknown",
         };
       }
-      return { blocked: false, draft: identifyDraft(draft, bindPill) };
+      return { blocked: false, draft: identifyDraft(draft, allowInitialPillBinding) };
     },
+    discardPayload,
     captureDismissal: (input) => captureClaudeModalDismissal(terminal, input),
   };
 }

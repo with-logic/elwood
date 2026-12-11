@@ -1,4 +1,5 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
+import { ElwoodError } from "../errors.ts";
 import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
@@ -22,12 +23,22 @@ export type PasteEnter = {
 };
 
 export type NativeDraftReader = {
-  readonly observe: (bindPill: boolean) => {
-    readonly blocked: boolean;
-    readonly draft: "same" | "changed" | "empty" | "unknown";
-  };
+  /** Only a first native echo before any hold can bind the ID of an opaque paste pill. */
+  readonly observe: (
+    allowInitialPillBinding: boolean,
+  ) =>
+    | { readonly blocked: true; readonly draft: "unknown" }
+    | { readonly blocked: false; readonly draft: "same" | "changed" | "empty" | "unknown" };
   readonly captureDismissal: (input: string | Uint8Array) => (() => boolean) | undefined;
+  readonly discardPayload: () => void;
 };
+
+/** A live draft refusal during detached recovery uses the existing recovery warning. */
+export class PasteDraftVerificationError extends ElwoodError {
+  constructor() {
+    super("wait_timeout", "Could not verify the original staged paste before Enter.");
+  }
+}
 
 export type PasteDraftLease = {
   readonly signal: AbortSignal;

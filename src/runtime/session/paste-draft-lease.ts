@@ -1,7 +1,11 @@
 /** Keep one paste's physical Enter authority through a native modal hold (C-API-56). */
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
-import type { NativeDraftReader, PasteDraftLease } from "../../core/input/paste-guard.ts";
+import {
+  type NativeDraftReader,
+  type PasteDraftLease,
+  PasteDraftVerificationError,
+} from "../../core/input/paste-guard.ts";
 import { callerInputIntervention } from "../../core/models/intervention.ts";
 import { subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -15,12 +19,13 @@ export function capturePasteDraftLease(
 ): PasteDraftLease {
   const abort = new AbortController();
   let held = false;
-  let entered = false;
+  let enterAuthorized = false;
   let rawInput = false;
   let repaintAfterEscape: (() => boolean) | undefined;
   const fail = (reason: string) => abort.abort(elwoodError("wait_timeout", reason));
   const offInput = onCallerInput(terminal, (input) => {
-    const dismissal = entered || repaintAfterEscape ? undefined : proof.captureDismissal(input);
+    const dismissal =
+      enterAuthorized || repaintAfterEscape ? undefined : proof.captureDismissal(input);
     if (dismissal) {
       held = true;
       repaintAfterEscape = dismissal;
@@ -31,7 +36,8 @@ export function capturePasteDraftLease(
   });
   const observe = () => {
     held ||= inputBlocked();
-    const current = proof.observe(!(held || entered));
+    const allowInitialPillBinding = !(held || enterAuthorized);
+    const current = proof.observe(allowInitialPillBinding);
     held ||= current.blocked;
     return current.draft;
   };
@@ -39,6 +45,7 @@ export function capturePasteDraftLease(
   const dispose = () => {
     offInput();
     offRender();
+    proof.discardPayload();
     closing.removeEventListener("abort", dispose);
   };
   closing.addEventListener("abort", dispose, { once: true });
@@ -53,14 +60,11 @@ export function capturePasteDraftLease(
       const needsDraftProof = held || phase === "recovery";
       const restored = (repaintAfterEscape?.() ?? true) && draft === "same";
       if (needsDraftProof && !restored) {
-        const error = elwoodError(
-          "wait_timeout",
-          "Could not verify the original staged paste before Enter.",
-        );
+        const error = new PasteDraftVerificationError();
         if (phase === "first") abort.abort(error);
         throw error;
       }
-      entered = true;
+      enterAuthorized = true;
       offRender();
     },
     cleared: () => !rawInput && proof.observe(false).draft === "empty",

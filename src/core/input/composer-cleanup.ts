@@ -102,7 +102,7 @@ export class ComposerCleanup {
     if (!canRetainModalEscapeCleanup) return;
     const emptyAfterHold = this.captureModalEscape?.(input);
     if (!emptyAfterHold) return;
-    // Only the cleanup reservation survives. The staged Enter still sees raw revocation.
+    // Cleanup retains its reservation. The separate Enter check still needs the original draft.
     draft.rawInputSignal = next;
     draft.emptyAfterHold = emptyAfterHold;
   }

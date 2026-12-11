@@ -12,7 +12,11 @@ import {
 import type { EmptyComposerObserver } from "./clear-ack.ts";
 import { enteredComposer, submittedComposer } from "./composer-owner.ts";
 import { pasteNudgeAttempts, pasteObservationLimit } from "./constants.ts";
-import type { PasteDraftLease, PasteGuard } from "./paste-guard.ts";
+import {
+  type PasteDraftLease,
+  PasteDraftVerificationError,
+  type PasteGuard,
+} from "./paste-guard.ts";
 import { RenderWakeup } from "./render-wakeup.ts";
 
 type Observation =
@@ -80,7 +84,7 @@ export function preparePasteNudges(
     if (awaitInputConsumption && Date.now() < retryAt) return "paced";
     if (attempts === pasteNudgeAttempts) return "exhausted";
     attempts += 1;
-    await tryRecoveryEnter(() => writeEnter(beforeEnter));
+    await tryRecoveryEnter(() => writeEnter(beforeEnter), !awaitInputConsumption);
     return "pending";
   };
   const observe = async (awaitInputConsumption: boolean): Promise<Observation> => {
@@ -139,11 +143,15 @@ export function preparePasteNudges(
   return { beforeEnter, start: schedule, awaitEmptyInput, enteredInputConsumed: checks.entered };
 }
 
-async function tryRecoveryEnter(writeEnter: () => void | Promise<void>): Promise<void> {
+async function tryRecoveryEnter(
+  writeEnter: () => void | Promise<void>,
+  detached: boolean,
+): Promise<void> {
   try {
     await writeEnter();
-  } catch {
-    // Recovery is best-effort after the initial Enter has dispatched.
+  } catch (error) {
+    if (detached && error instanceof PasteDraftVerificationError) throw error;
+    // An awaited submission still needs a fresh native consumption frame after the last write.
   }
 }
 
