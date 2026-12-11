@@ -2,10 +2,9 @@
 
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import { record } from "../../core/activity/meta.ts";
-import { claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { Candidate } from "./candidate.ts";
-import { matchesNativeQuestions } from "./correlation.ts";
+import { matchesQuestionCandidate } from "./correlation.ts";
 import type { ClaudeQuestionToolIndex } from "./tool-index.ts";
 
 export function claudeToolUseId(value: unknown): string | undefined {
@@ -36,10 +35,8 @@ export function completedQuestion(
   const toolUseId = claudeToolUseId(hook["tool_use_id"]);
   const promptId = hook["prompt_id"];
   if (toolUseId !== undefined) return toolIndex.find(toolUseId, promptId);
-  const matches = [...candidates.values()].filter(
-    (candidate) =>
-      claudePromptIdsCompatible(promptId, candidate.promptId) &&
-      matchesNativeQuestions(questions, candidate.questions),
+  const matches = [...candidates.values()].filter((candidate) =>
+    matchesQuestionCandidate(candidate, promptId, questions),
   );
   return matches.length === 1 ? matches[0] : undefined;
 }

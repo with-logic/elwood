@@ -24,7 +24,8 @@ export type QuestionObserverFailedWarning = {
   readonly raw: `question_observer_failed phase=${QuestionObserverFailurePhase}`;
 };
 
-/** Continuous idle duration for Claude question recovery (PRD §5.10). */
+/** Allow late tool results 30 seconds on a continuously idle composer. This recovery policy
+ * bounds how long a missing result can hold queued input after a dismissal (PRD §5.10). */
 export const questionIdleLimitSeconds = 30;
 
 /** The verified idle composer outlasted the bound for a missing Claude question result. */

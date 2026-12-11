@@ -12,7 +12,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
-- Claude reports `blocked` while AskUserQuestion awaits an answer. Messages held behind the question resume after an answer, dismissal or interrupted turn, including in Code Mode (PRD §5.10, C-QUESTION-03).
+- Claude reports `blocked` while AskUserQuestion awaits an answer. Messages held behind the question resume after an answer, dismissal or interrupted turn, including in Code Mode. If Claude omits the closing signal, 30 seconds on an idle composer releases the question and emits `question_end_unconfirmed` (PRD §5.10, C-QUESTION-03).
 
 - Claude and Codex can release the first queued message as soon as their input loop is active and startup output settles. Trust, sign-in, update and Codex effort waits still hold input.
 

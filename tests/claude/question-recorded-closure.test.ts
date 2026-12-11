@@ -1,18 +1,38 @@
 /** Correlate the one public close to the native question across trailing Stop hooks (C-QUESTION-03). */
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
+import { isQuestions } from "../../src/claude/validate/tool-values.ts";
+import { isRecord } from "../../src/core/predicates.ts";
 import type { ElwoodQuestionEvent } from "../../src/index.ts";
 import { singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession, user } from "./session-user-activity-helpers.ts";
 
 afterEach(resetFakes);
-const hooks: readonly Record<string, unknown>[] = JSON.parse(
+const fixture: unknown = JSON.parse(
   readFileSync(
     new URL("../fixtures/claude-2.1.305/questions/freeform-hooks.json", import.meta.url),
     "utf8",
   ),
 );
+
+function isRecordedQuestionHook(hook: unknown): hook is Readonly<Record<string, unknown>> {
+  return (
+    isRecord(hook) &&
+    hook["tool_name"] === "AskUserQuestion" &&
+    isRecord(hook["tool_input"]) &&
+    isQuestions(hook["tool_input"]["questions"])
+  );
+}
+if (
+  !Array.isArray(fixture) ||
+  fixture.length !== 2 ||
+  !fixture.every(isRecordedQuestionHook) ||
+  fixture[0]?.["hook_event_name"] !== "PreToolUse" ||
+  fixture[1]?.["hook_event_name"] !== "PostToolUse"
+)
+  throw new Error("Expected recorded PreToolUse and PostToolUse question hooks");
+const hooks = fixture;
 
 test.each([
   "answered",

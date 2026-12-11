@@ -82,7 +82,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       return true;
     }
     if (hookEventName !== "PreToolUse" && hookEventName !== "PermissionRequest") return false;
-    return this.beginHook(hook).created;
+    return this.beginHook(hook).candidateCreated;
   }
   beginHook(raw: unknown, register?: (binding: QuestionHookBinding) => void): QuestionHookBinding {
     return this.notifications.run(() => {

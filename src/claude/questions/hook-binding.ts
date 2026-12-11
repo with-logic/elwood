@@ -1,11 +1,11 @@
 /** Bind a caller hook to the Claude tool-call generations present at arrival (PRD §5.10). */
 import { record } from "../../core/activity/meta.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
-import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
+import { claudePromptId } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import type { Candidate } from "./candidate.ts";
-import { matchesNativeQuestions } from "./correlation.ts";
+import { matchesNativeQuestions, matchesQuestionCandidate } from "./correlation.ts";
 import { claudeToolUseId } from "./hook-evidence.ts";
 
 export type QuestionHookBinding = {
@@ -14,7 +14,7 @@ export type QuestionHookBinding = {
   /** Only a uniquely bound candidate owns the caller's decision. */
   readonly candidate: Candidate | undefined;
   readonly isPermissionRequest: boolean;
-  readonly created: boolean;
+  readonly candidateCreated: boolean;
 };
 
 /** Bind both delivery orders before recording a caller decision or publishing a screen. */
@@ -32,13 +32,11 @@ export function bindQuestionHook(
   const isPermissionRequest = hook["hook_event_name"] === "PermissionRequest";
   const questions = record(hook["tool_input"])["questions"];
   if (!(isQuestions(questions) && questions.length))
-    return { targets: [], candidate: undefined, isPermissionRequest, created: false };
+    return { targets: [], candidate: undefined, isPermissionRequest, candidateCreated: false };
   const toolUseId = claudeToolUseId(hook["tool_use_id"]);
   const promptId = claudePromptId(hook["prompt_id"]) ?? activePromptId;
-  const compatible = [...candidates.values()].filter(
-    (candidate) =>
-      claudePromptIdsCompatible(promptId, candidate.promptId) &&
-      matchesNativeQuestions(questions, candidate.questions),
+  const compatible = [...candidates.values()].filter((candidate) =>
+    matchesQuestionCandidate(candidate, promptId, questions),
   );
   const exact =
     toolUseId === undefined
@@ -55,13 +53,13 @@ export function bindQuestionHook(
           toolUseId === undefined ||
           (isPermissionRequest ? !candidate.sawPermissionRequest : !candidate.sawPreToolUse),
       );
-  let created = false;
+  let candidateCreated = false;
   if (!targets.length) {
     const key = toolUseId ?? JSON.stringify(questions);
     const candidate = create(key, questions, promptId);
     if (candidate) {
       targets.push(candidate);
-      created = true;
+      candidateCreated = true;
     }
   }
   const candidate = targets.length === 1 ? targets[0] : undefined;
@@ -75,7 +73,7 @@ export function bindQuestionHook(
       candidate.preToolUseId ??= toolUseId;
     }
   }
-  return { targets, candidate, isPermissionRequest, created };
+  return { targets, candidate, isPermissionRequest, candidateCreated };
 }
 
 /** A caller may answer, deny, or replace the question definitions before the CLI draws them. */

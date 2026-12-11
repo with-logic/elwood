@@ -1,5 +1,6 @@
 /** Restoring Claude readiness after native question dismissal, a missing result or a failed turn (C-QUESTION-03). */
 import { afterEach, expect, test, vi } from "vitest";
+import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
 import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
 import { fixture } from "../unit/questions/helpers.ts";
@@ -101,6 +102,7 @@ test("C-QUESTION-03 StopFailure with the matching prompt releases the native que
 });
 
 test("C-QUESTION-03 a rejected transcript result arriving before the idle repaint releases a held turn", async () => {
+  const observe = vi.spyOn(ClaudeTranscriptWatcher.prototype, "observe");
   const { session, hook, append } = await startActivitySession();
   try {
     await hook({
@@ -116,22 +118,28 @@ test("C-QUESTION-03 a rejected transcript result arriving before the idle repain
       tool_use_id: "native",
     });
     expect(session.status).toBe("blocked");
+    const held = session.sendMessage("held until transcript dismissal");
+    void held.catch(() => undefined);
+    const pty = ptys[0]!;
+    expect(pty.writes).toEqual([]);
     append(
       user("active", [
         { type: "tool_result", tool_use_id: "native", is_error: true, content: "rejected" },
       ]),
     );
-    await hook({
-      hook_event_name: "Notification",
-      notification_type: "idle_prompt",
-      message: "native",
-    });
-    await expect.poll(() => session.listQuestions(), { timeout: 3000 }).toEqual([]);
+    const watcher = observe.mock.contexts[0];
+    if (!(watcher instanceof ClaudeTranscriptWatcher))
+      throw new Error("Missing transcript watcher");
+    watcher.scan();
+    expect(await session.listQuestions()).toEqual([]);
+    expect(pty.writes).toEqual([]);
     expect(session.status).toBe("running");
-    ptys[0]!.emitData(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
+    pty.emitData(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
     await session.terminal.settled();
-    expect(session.status).toBe("ready");
+    await held;
+    expect(pty.writes).toEqual(["\x1b[200~held until transcript dismissal\x1b[201~", "\r"]);
   } finally {
+    observe.mockRestore();
     await session.kill();
     resetFakes();
   }

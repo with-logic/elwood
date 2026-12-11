@@ -86,7 +86,7 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     if (isQuestionRequestHook) {
       this.recovery?.cancel();
       return this.adapter.beginHook(event.raw, (binding) => this.pending.set(event.raw, binding))
-        .created;
+        .candidateCreated;
     }
     if (event.kind === "hook" && event.hookEventName === "SessionEnd") this.pending.clear();
     return this.adapter.observe(event, onCancelled);

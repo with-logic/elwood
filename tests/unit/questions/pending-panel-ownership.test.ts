@@ -1,5 +1,6 @@
 /** Caller outcomes and anonymous Claude panels must agree before any key is dispatched (C-QUESTION-03). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ClaudeHookEventName } from "../../../src/claude/hooks/names.ts";
 import { ClaudeQuestionHookGate } from "../../../src/claude/questions/hook-decisions.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { fixture, frame, registry } from "./helpers.ts";
@@ -12,7 +13,7 @@ function setup() {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   const requests = registry();
   const gate = new ClaudeQuestionHookGate(new ClaudeQuestionAdapter(requests));
-  const hook = (name: string, prompt_id: string) =>
+  const hook = (name: ClaudeHookEventName, prompt_id: string) =>
     nativeHook(name, { prompt_id, tool_input: singleQuestionToolInput });
   const original = hook("PermissionRequest", "first");
   gate.observe(original);

@@ -5,7 +5,9 @@
  * different request; matching only a prompt or a subset cannot establish ownership.
  */
 import type { QuestionDefinition } from "../../core/questions/types.ts";
+import { claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
+import type { Candidate } from "./candidate.ts";
 
 export function matchesNativeQuestions(
   questions: AskUserQuestionInput["questions"],
@@ -26,5 +28,17 @@ export function matchesNativeQuestions(
         })
       );
     })
+  );
+}
+
+/** Both hook binding and ID-less completion require the same prompt and question definitions. */
+export function matchesQuestionCandidate(
+  candidate: Candidate,
+  promptId: unknown,
+  questions: AskUserQuestionInput["questions"],
+): boolean {
+  return (
+    claudePromptIdsCompatible(promptId, candidate.promptId) &&
+    matchesNativeQuestions(questions, candidate.questions)
   );
 }
