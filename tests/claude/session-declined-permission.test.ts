@@ -11,17 +11,14 @@ import { liveClaudeIdleComposer } from "../../src/claude/composer/idle.ts";
 import { liveClaudeClearance } from "../../src/claude/screen-table.ts";
 import { startClaude } from "../../src/index.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
-import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
+import { permissionFrame } from "../fixtures/claude-permission-declined.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
-const capture = (name: string) =>
-  readNativeInputFrame(
-    new URL(`../fixtures/claude-2.1.310/permission-declined/${name}.json`, import.meta.url),
-  );
-const dialog = capture("dialog");
-const declined = capture("declined");
+const dialog = permissionFrame("dialog");
+const declined = permissionFrame("declined");
 
 test("C-ATTN-02 the declined frame is idle only past the prompt its transcript echoes", async () => {
   const echoed = declined.text.split("\n").filter((row) => row.startsWith("❯ Create a file"));

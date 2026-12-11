@@ -20,7 +20,14 @@ const headerRow = rows[header];
 if (selectedRow === undefined || headerRow === undefined)
   throw new Error("Missing captured header or selected option");
 // Footer/choice erasure is controlled; captured row spacing is not rearranged.
+const changedChoice = selectedRow.replace("Yes, proceed", "Approve once");
+if (changedChoice === selectedRow) throw new Error("Expected the recorded affirmative option");
 const cases = [
+  {
+    name: "renamed live choice below a blank row after header erasure",
+    text: `\n${changedChoice}`,
+    allowed: false,
+  },
   {
     name: "captured footerless menu",
     text: rows.slice(prelude, footer).join("\n"),
