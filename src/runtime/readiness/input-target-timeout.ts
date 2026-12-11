@@ -3,7 +3,7 @@ import { runContained } from "../../core/contained.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 
-// Leave eight minutes after warning for the host to clear the screen.
+// Leave eight minutes after warning for native composer or draft evidence to appear.
 const warnAfterMs = 2 * 60_000;
 const expireAfterMs = 10 * 60_000;
 

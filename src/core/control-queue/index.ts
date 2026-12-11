@@ -48,7 +48,6 @@ export class ControlQueue extends ControlQueueState {
   private readonly onCallerInputSubmitted: (() => void) | undefined;
   private readonly aroundOperation: AdmissionWrapper | undefined;
   captureMessageWriteGuard?: () => MessageWriteGuard;
-
   constructor(
     submit: ControlSubmitter,
     stoppedError: ControlQueueError,

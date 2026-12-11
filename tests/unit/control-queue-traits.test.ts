@@ -11,6 +11,7 @@ describe("control-queue traits", () => {
     expect(controlOperationTraits.message).toMatchObject({
       reportsCallerSubmission: true,
       consumesReadiness: true,
+      inputTarget: "composer",
       readiness: "ready",
     });
     // Guidance's conditional policy is named explicitly, not a bare boolean.

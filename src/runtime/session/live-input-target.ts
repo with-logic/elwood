@@ -5,6 +5,7 @@ import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
 import type { NativeComposerInput, WorkingDraft } from "../../core/input/paste-guard.ts";
 import type { ScreenFactReading } from "../../core/screen-facts.ts";
+import type { ElwoodWarningEvent } from "../../core/types.ts";
 import {
   composerDraftPendingWarning,
   screenUnrecognizedWarning,
@@ -30,14 +31,17 @@ type LiveInputTargetOptions = {
 
 const knownDialogFrames = new WeakMap<ElwoodTerminal["xterm"], string>();
 
-export function inputTargetWarning(
-  sessionId: string,
+export function bindInputTargetWarning(
+  elwoodSessionId: string,
   agent: ElwoodAgentKind,
-  hold: InputTargetHold,
+  emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void,
 ) {
-  return hold === "draft"
-    ? composerDraftPendingWarning(sessionId)
-    : screenUnrecognizedWarning(sessionId, agent, "input_target");
+  const screen = () => screenUnrecognizedWarning(elwoodSessionId, agent, "input_target");
+  const reports = {
+    screen,
+    draft: agent === "codex" ? () => composerDraftPendingWarning(elwoodSessionId) : screen,
+  } satisfies Record<InputTargetHold, () => ElwoodWarningEvent>;
+  return (hold: InputTargetHold) => emitWarnings([reports[hold]()]);
 }
 
 /** Keep the current recognized dialog separate from the latch for partial repaints. */
@@ -68,7 +72,7 @@ export function bindFrameDialogObservation(unknownGateRule: string, genericDialo
 }
 
 /**
- * `watch` binds each send to unfamiliar-target deadlines after initial readiness.
+ * `watch` bounds each send waiting on composer recognition, draft paint, or draft clearance.
  * `wait` keeps the queue slot before submission, and `blocked` rechecks each physical write.
  * A currently recognized modal or owned interaction keeps its own lifetime.
  */
@@ -100,8 +104,9 @@ export function bindLiveInputTarget({
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
     const pendingClearance = entered?.draft.consumed === false ? entered : undefined;
-    const emptyAfterEnter = empty && !held && pendingClearance?.paint() !== undefined;
-    if (pendingClearance && emptyAfterEnter) pendingClearance.draft.consumed = true;
+    const composerClear = empty && !held;
+    const freshPaint = pendingClearance?.paint() !== undefined;
+    if (pendingClearance && composerClear && freshPaint) pendingClearance.draft.consumed = true;
     const recognized = empty || staged;
     const precedingDraft = entered?.draft.consumed === false;
     const awaitingDraft = preparing?.awaitingEnter === true && !preparing.staged();
@@ -139,6 +144,10 @@ export function bindLiveInputTarget({
   return {
     // Recheck the current target and update the timeout at the physical key boundary.
     blocked: update,
+    isEmpty: () => {
+      classifyTarget(settledPtySnapshot(terminal));
+      return empty;
+    },
     blockedForPaste,
     blockedForCommand,
     beginTextWrite: () => {

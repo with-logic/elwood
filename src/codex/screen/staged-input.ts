@@ -1,11 +1,11 @@
-/** Codex staged-draft evidence for initial writes and idle recovery (PRD §5.3, C-API-56). */
+/** Codex working-guidance draft evidence and idle recovery (PRD §5.3, C-API-56). */
 import { imageChipCount } from "../../core/images/chip-wait.ts";
 import {
   readCandidateComposerFrame,
   readStagedComposerFrame,
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
-import { readScreenFacts } from "../../core/screen-facts.ts";
+import { createFrameFactReader, type FrameFactReader } from "../../core/screen-facts.ts";
 import {
   cachedLiveSnapshot,
   captureNativePaintGeneration,
@@ -51,12 +51,17 @@ function normalizedLastLine(payload: string): string {
 }
 
 /** Read only the caret-owned draft so spinner or transcript changes cannot establish a paste. */
-function readComposerDraft(terminal: ElwoodTerminal): string | undefined {
-  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true);
+function readComposerDraftEvidence(
+  terminal: ElwoodTerminal,
+  readFacts: FrameFactReader,
+): string | undefined {
+  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
   if (!current) return undefined;
   const matcher = codexEmptyInputMatcherFor(terminal);
   for (const prefix of ["›", "»"]) {
     const empty = `${prefix} ${codexDefaultPlaceholder}`;
+    // An empty caret sits at column 2. A one-space draft advances it to column 3.
+    // Use that position as a comparison token when there is no visible text.
     if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
     const draft = readStagedComposerFrame(current, matcher, empty);
     if (draft !== undefined) return draft;
@@ -64,33 +69,38 @@ function readComposerDraft(terminal: ElwoodTerminal): string | undefined {
   return undefined;
 }
 
+/** Share the working draft observed by the target check and the first guidance Enter. */
 export function createCodexNativeComposerInput(terminal: ElwoodTerminal) {
+  const readFacts = createFrameFactReader(codexScreenFactTable);
+  let lastFrame: TerminalSnapshot | undefined;
+  let evidence: string | undefined;
+  const readDraftEvidence = () => {
+    const frame = settledPtySnapshot(terminal);
+    if (frame !== lastFrame) {
+      lastFrame = frame;
+      evidence = frame && readComposerDraftEvidence(terminal, readFacts);
+    }
+    return evidence;
+  };
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
-    stagedFrame: () => readComposerDraft(terminal) !== undefined,
+    stagedFrame: () => readDraftEvidence() !== undefined,
     prepareWorkingDraft: (payload: string) => {
-      const { facts } = readScreenFacts(codexScreenFactTable, {
+      const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,
         title: terminal.title,
       });
       if (!facts.working_visible) return undefined;
-      const before = readComposerDraft(terminal);
+      const before = readDraftEvidence();
       const hasText = payload !== "";
       if (!hasText && before === undefined) return undefined;
       const nativePaint = captureNativePaintGeneration(terminal);
-      let evaluated: TerminalSnapshot | undefined;
-      let staged = false;
       return () => {
-        const frame = settledPtySnapshot(terminal);
-        if (!frame || (hasText && nativePaint() === undefined)) return false;
-        if (frame !== evaluated) {
-          evaluated = frame;
-          const draft = readComposerDraft(terminal);
-          // Image-only guidance starts with a verified chip before its empty text paste.
-          staged = draft !== undefined && (hasText ? draft !== before : draft === before);
-        }
-        return staged;
+        if (hasText && nativePaint() === undefined) return false;
+        const draft = readDraftEvidence();
+        // Image-only guidance starts with a verified chip before its empty text paste.
+        return draft !== undefined && (hasText ? draft !== before : draft === before);
       };
     },
   };

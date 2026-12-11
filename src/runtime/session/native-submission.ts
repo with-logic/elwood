@@ -17,7 +17,7 @@ import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { pasteRecoveryFailedWarning } from "../../core/warnings/paste-recovery.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
-import { bindLiveInputTarget, inputTargetWarning } from "./live-input-target.ts";
+import { bindInputTargetWarning, bindLiveInputTarget } from "./live-input-target.ts";
 import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
@@ -144,7 +144,7 @@ export function bindSessionControl(
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
     hasReachedReadiness: () => session.everReady,
-    warn: (hold) => emitWarnings([inputTargetWarning(elwoodSessionId, agent, hold)]),
+    warn: bindInputTargetWarning(elwoodSessionId, agent, emitWarnings),
   });
   const commandGuard = {
     ...pasteGuard,
@@ -167,14 +167,7 @@ export function bindSessionControl(
   const write = queuedInputSubmitter(input.automated, guarded);
   const command = queuedInputSubmitter(input.automated, commandGuard);
   const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);
-  const rawDraft = bindRawDraftClearance(
-    input.caller,
-    () => {
-      const composer = options.composer();
-      return Boolean(composer.emptyFrame() ?? composer.workingEmptyFrame?.());
-    },
-    submit,
-  );
+  const rawDraft = bindRawDraftClearance(input.caller, target.isEmpty, submit);
   const native = bindNativeInput(session, events, options.readEmpty, rawDraft);
   const cleanup = input.composerCleanup(
     options.blocked,

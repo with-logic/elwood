@@ -71,6 +71,32 @@ test("C-API-76 recognized input that never paints its draft emits a draft-specif
   expect(h.writes()).toEqual([paste("guidance"), "\r"]);
 });
 
+test("C-API-76 an uncleared guidance draft bounds raw and guidance successors without writes", async () => {
+  const h = await startWorkingSession();
+  await h.paint(composer());
+  const first = h.session.sendGuidance("first");
+  const message = expect(h.session.sendMessage("raw")).rejects.toMatchObject({
+    code: "wait_timeout",
+    message: "The previous message draft did not clear.",
+  });
+  const guidance = expect(h.session.sendGuidance("next")).rejects.toMatchObject({
+    code: "wait_timeout",
+    message: "Queued input expired while waiting for Codex to repaint its draft or empty composer.",
+  });
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "first" }));
+  await vi.advanceTimersByTimeAsync(15_500);
+  await Promise.all([first, message]);
+  expect(h.writes()).toEqual([paste("first"), "\r"]);
+
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(h.warnings.filter(({ code }) => code === "composer_draft_pending")).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(480_000);
+  await guidance;
+  expect(h.writes()).toEqual([paste("first"), "\r"]);
+  expect(h.warnings.filter(({ code }) => code === "composer_draft_pending")).toHaveLength(1);
+});
+
 test("C-API-56 a caller edit revokes a held Enter even after the draft paints", async () => {
   const h = await startWorkingSession();
   await h.paint(composer());
