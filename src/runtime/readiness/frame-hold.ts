@@ -28,6 +28,8 @@ export type FrameHold = {
   ) => void;
   /** A recognized dialog, startup automation or the unrecognized startup block. */
   readonly blocking: () => boolean;
+  /** A real refusal still needs clearance, independently of an unknown-screen block. */
+  readonly heldByRefusal: () => boolean;
   /**
    * Per frame, when its automation hold is an answered trust prompt that has left the screen:
    * whether no recognized dialog is in its place, so the backstop's view drops it (C-API-76).
@@ -52,7 +54,7 @@ export const noStartupDenylist: DenylistEvidence = {
 };
 
 export function createFrameHold(evidence: DenylistEvidence): FrameHold {
-  let blocking = false;
+  let blocking: "native" | "unrecognized" | undefined;
   let answeredTrustHoldGone: (() => boolean) | undefined;
   let latest: LatestFrame | undefined;
   const denylist = createDenylistHold(evidence);
@@ -62,19 +64,19 @@ export function createFrameHold(evidence: DenylistEvidence): FrameHold {
       denylist.observe(facts, recognized, frame, cols);
       // A dialog's deferred mark waits for idle; ordinary cold-start work still
       // retains the existing hook/deadline path instead of waiting on itself.
-      blocking =
-        facts.blocking_prompt_visible ||
-        automationInputBlocking ||
-        (blocking && (facts.working_visible === true || !facts.composer_visible));
+      if (recognized) blocking = "native";
+      else if (facts.blocking_prompt_visible) blocking ??= "unrecognized";
+      else if (facts.composer_visible && !facts.working_visible) blocking = undefined;
       latest = { facts, frame, cols };
     },
-    blocking: () => blocking,
+    blocking: () => blocking !== undefined,
+    heldByRefusal: () => blocking === "native" || denylist.held(),
     observeAnsweredTrustHoldGone: (gone) => {
       answeredTrustHoldGone = gone;
     },
     blockingFromBackstop: (releaseArmed) =>
-      blocking && !(releaseArmed && answeredTrustHoldGone?.() === true),
-    held: () => blocking || denylist.held(),
+      blocking !== undefined && !(releaseArmed && answeredTrustHoldGone?.() === true),
+    held: () => blocking !== undefined || denylist.held(),
     latest: () => latest,
     denylist,
   };

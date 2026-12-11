@@ -9,6 +9,8 @@ import type { ComposerReadyFacts } from "./initial-ready.ts";
 export type StartupScreenEvidence = {
   /** The adapter's configured composer (C-API-28). */
   readonly configured: (frame: string, cols?: number) => boolean;
+  /** A quiet input-loop signal with a settled frame free of adapter-specific startup holds. */
+  readonly inputLoopTarget?: (frame: string, cols?: number) => boolean;
   /**
    * The screens the adapter draws before that composer: its boot frames, and Codex's boot
    * composer, resume placeholder and footer still waiting for the requested effort. A wrapped
@@ -44,6 +46,8 @@ export type UnrecognizedStartupWatch = {
   readonly blocking: () => boolean;
   /** Whether the last classified frame was blank or still painting. */
   readonly framePending: () => boolean;
+  /** Release just this unrecognized-screen run when delayed input-loop evidence arrives. */
+  readonly releaseAtInputLoop: (frame: string, cols?: number) => boolean;
   /** Report the current run once, with the text of a frame in it. */
   readonly report: (text: string) => void;
 };
@@ -98,6 +102,13 @@ export function createUnrecognizedStartupWatch(
       if (endsRun) reported = false;
       return current;
     },
+    releaseAtInputLoop: (frame, cols) => {
+      if (!(current && evidence.inputLoopTarget?.(frame, cols))) return false;
+      reported = false;
+      current = false;
+      blocking = false;
+      return true;
+    },
     blocking: () => blocking,
     framePending: () => pending,
     report: (text) => {
@@ -112,10 +123,11 @@ const doesNotBlock = () => false;
 /** Without adapter evidence no frame is an unrecognized startup screen. */
 export const noUnrecognizedStartup: Pick<
   UnrecognizedStartupWatch,
-  "classify" | "blocking" | "framePending" | "report"
+  "classify" | "blocking" | "framePending" | "report" | "releaseAtInputLoop"
 > = {
   classify: doesNotBlock,
   blocking: doesNotBlock,
   framePending: doesNotBlock,
+  releaseAtInputLoop: doesNotBlock,
   report: () => undefined,
 };
