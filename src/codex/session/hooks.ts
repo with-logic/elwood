@@ -1,10 +1,4 @@
-/**
- * Registers and dispatches Codex hook handlers on a session emitter.
- * Implements PRD §5.7, §7A.2 (tool-keyed `PreToolUse` handlers; the `unknown`
- * handler receives only `mcp__*` / `unknown:*` tools), and §7A.3 (an unblocked
- * `Stop` reads the committed turn with a bounded per-pass scan before readiness).
- */
-
+/** Dispatch Codex tool-keyed hooks and scan the committed turn before an unblocked Stop (PRD §§5.7, 7A.2–3). */
 import * as activity from "../../core/activity/index.ts";
 import type { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
@@ -50,13 +44,8 @@ function hookHandler(name: string, handler: unknown): CodexEventHandler<CodexEve
   return ((event: unknown) => {
     const toolName =
       isRecord(event) && typeof event["tool_name"] === "string" ? event["tool_name"] : "";
-    // The `unknown` handler is typed for `mcp__*` / `unknown:*` tools only, so a known
-    // command tool with no per-tool handler resolves to no decision rather than being
-    // routed into a handler whose parameter type it does not satisfy (§7A.2).
-    // Both lookups are OWN-property only, matching Claude routing: a tool named for an
-    // inherited member (`toString`, `constructor`, anything on Object.prototype, or a
-    // key a caller put on the handler object's prototype) must not reach a handler the
-    // caller never registered for it (C-HOOK-19).
+    // Known command tools never reach the unknown handler. Both lookups require an own
+    // property so inherited names cannot invoke an unregistered handler (C-HOOK-19).
     const toolHandler =
       (Object.hasOwn(handler, toolName) ? handler[toolName] : undefined) ??
       (isKnownCommandTool(toolName) || !Object.hasOwn(handler, "unknown")
@@ -74,10 +63,15 @@ export async function dispatchHook(
   session?: CodexSessionImpl,
   bashPermissionCalls?: BashPermissionCalls,
 ) {
-  const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
-  const permissionToolUseId = bashPermissionCalls?.observe(event);
+  const raw = input as CodexHookEvent;
+  const event = freezeHookEvent(normalizeCodexHookEvent(raw));
+  const hookMetadata = {
+    raw,
+    toolUseId: bashPermissionCalls?.observe(event),
+    malformedPath: raw.transcript_path !== event.transcript_path,
+  };
   return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
-    observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
+    observeAndRequest(event, emitter, options, record, session, hookMetadata),
   );
 }
 
@@ -86,8 +80,8 @@ async function observeAndRequest(
   emitter: TypedEmitter<CodexEventMap>,
   options: StartCodexOptions,
   record: SessionRecord,
-  session?: CodexSessionImpl,
-  permissionToolUseId?: string,
+  session: CodexSessionImpl | undefined,
+  hookMetadata: { raw: CodexHookEvent; toolUseId: string | undefined; malformedPath: boolean },
 ) {
   const submissionGenerationUnchanged =
     event.hook_event_name === "Stop"
@@ -100,11 +94,15 @@ async function observeAndRequest(
   if (event.hook_event_name === "Stop" && event.transcript_path)
     turnCommit()?.expect(event.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
-  observation.run("transcript", () => session?.observeTranscript(event));
+  let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
+  observation.run("lifecycle", () => {
+    settle = session?.approvals?.hook(hookMetadata.raw, hookMetadata.toolUseId);
+  });
+  observation.run("transcript", () =>
+    session?.observeTranscript(event, hookMetadata.malformedPath),
+  );
   if (event.hook_event_name === "SessionStart") {
     session?.captureSessionStartMetadata(event, observation);
-    // SessionStart releases the first queued message after any startup hold (C-API-28).
-    // The readiness boundary retains C-API-42's synchronous fallback and catches rejections.
     session?.markInitialReadyFromHook(observation);
   }
   if (session && event.hook_event_name === "UserPromptSubmit") {
@@ -123,7 +121,7 @@ async function observeAndRequest(
     const projected =
       event.hook_event_name === "UserPromptSubmit" && prompt
         ? codexApiUserActivity(record.elwoodSessionId, event, prompt)
-        : activity.activityFromCodexHook(record.elwoodSessionId, event, permissionToolUseId);
+        : activity.activityFromCodexHook(record.elwoodSessionId, event, hookMetadata.toolUseId);
     emitter.emit("activity", projected);
   });
   const outcome = await requestCodexHook(
@@ -141,7 +139,6 @@ async function observeAndRequest(
   );
   const serialized = serializeCodexHookResult(event.hook_event_name, outcome.result);
   const blocked = isCodexBlock(outcome.result);
-  // A blocked Stop continues the turn, so no end record is coming.
   if (event.hook_event_name === "Stop" && blocked) turnCommit()?.release(event.turn_id);
   observation.run("activity", () =>
     emitter.emit(
@@ -156,6 +153,8 @@ async function observeAndRequest(
       ),
     ),
   );
+  if (event.hook_event_name !== "Stop")
+    observation.run("lifecycle", () => settle?.(outcome.result));
   if (event.hook_event_name === "Stop" && !blocked) {
     // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
     // for finish(), so hundreds of turns never exhaust it into false backlog drops.
@@ -165,6 +164,7 @@ async function observeAndRequest(
     // Guidance may steer the current turn; every physical submission supersedes this Stop.
     if (submissionGenerationUnchanged?.() ?? true)
       observation.run("lifecycle", () => {
+        if (settle?.(outcome.result) === false) return;
         if (session)
           confirmNativeBoundary(session, {
             kind: "stop",

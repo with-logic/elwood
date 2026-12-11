@@ -22,6 +22,7 @@ import {
 import { codexUpdatePromptVisible } from "./update/recognition.ts";
 import { CodexUpdatePromptTracker } from "./update/tracker.ts";
 
+export const codexApprovalRuleId = "codex-approval-dialog";
 export { codexComposerClearance as codexTrustClearance } from "./screen/clearance.ts";
 
 const verifiedAgainst =
@@ -73,7 +74,7 @@ function codexScreenFactRules(updatePromptVisible: (frame: string) => boolean): 
       all: [/Conversation interrupted/],
     },
     {
-      id: "codex-approval-dialog",
+      id: codexApprovalRuleId,
       fact: "blocking_prompt_visible",
       all: [/Would you like to|Allow command\?/i, /Press enter to confirm or esc to cancel/i],
     },

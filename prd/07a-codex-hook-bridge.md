@@ -57,6 +57,10 @@ identity available for a later valid hook. A valid ID binds to the live
 session before Elwood attempts to persist it. A persistence failure emits
 the bounded lifecycle observer warning and leaves the live binding intact.
 
+An optional `transcript_path` may be missing or null. Elwood normalizes a
+non-string path to null before delivering the hook. Native session and turn
+IDs still identify a main-session permission request.
+
 The validated Codex hook event, including nested tool input, is frozen before
 parent observation or handler routing. A handler response is detached before
 validation, so later mutation of the handler-owned value cannot change it.

@@ -32,6 +32,7 @@ type TurnEnd =
 export class PermissionAttention {
   private readonly requestsByInvocation = new Map<string | undefined, Set<Request>>();
   private publishedCount = 0;
+  private unkeyedPublished = false; // One settled hold per turn for requests without keys.
   private unpublishedPreToolRequestCount = 0;
   private readonly session: Session;
   private readonly observers: RenderedObservers;
@@ -39,7 +40,6 @@ export class PermissionAttention {
   private screen = emptyScreen;
   private readonly permissionTurn = new TurnStateWatcher();
   private latestPublishedRequestAtMs: number | undefined;
-  // begin records the paint fence before any request can be observed.
   private nativePaint!: () => number | undefined;
   private isSubmissionGenerationCurrent: (() => boolean) | undefined;
 
@@ -50,10 +50,9 @@ export class PermissionAttention {
   }
 
   get holdsInput(): boolean {
-    return this.requestsByInvocation.size !== 0;
+    return this.publishedCount > 0 || this.requestsByInvocation.size !== 0;
   }
 
-  /** Hold input now. After hook arbitration, pass true if the human still needs to decide. */
   begin(invocationKey: string | undefined, options?: { preTool: true }) {
     const preTool = options?.preTool === true;
     const request = { requestedAtMs: Date.now(), attentionPublished: false, preTool };
@@ -79,9 +78,15 @@ export class PermissionAttention {
         this.latestPublishedRequestAtMs ?? request.requestedAtMs,
         request.requestedAtMs,
       );
-      if (request.preTool) this.unpublishedPreToolRequestCount--;
-      request.attentionPublished = true;
-      this.publishedCount++;
+      if (invocationKey === undefined) {
+        this.remove(invocationKey, pending, request);
+        if (!this.unkeyedPublished) this.publishedCount++;
+        this.unkeyedPublished = true;
+      } else {
+        if (request.preTool) this.unpublishedPreToolRequestCount--;
+        request.attentionPublished = true;
+        this.publishedCount++;
+      }
       this.session.inputBlocking = true;
       observeAttention(
         this.observers,
@@ -130,8 +135,7 @@ export class PermissionAttention {
     return true;
   }
 
-  /** Retire an owning hook or verified transcript ending. Idle clearance can restore ready.
-   * A transcript ending can also restore ready after a tool completion resumed the turn. */
+  /** Retire the owning turn. Verified transcript endings can also clear after tool completion. */
   end(...[source, idle, ending]: TurnEnd): void {
     const hadPublishedAttention = this.latestPublishedRequestAtMs !== undefined;
     const stillPublished = this.publishedCount > 0;
@@ -152,6 +156,7 @@ export class PermissionAttention {
     this.latestPublishedRequestAtMs = undefined;
     this.requestsByInvocation.clear();
     this.publishedCount = 0;
+    this.unkeyedPublished = false;
     this.unpublishedPreToolRequestCount = 0;
   }
   private clear(source: "hook" | "transcript", idle: boolean) {
@@ -171,15 +176,13 @@ export class PermissionAttention {
     if (facts.blocking_prompt_visible || facts.composer_visible || facts.working_visible)
       this.screen = reading;
     if (!(this.publishedCount || this.unpublishedPreToolRequestCount)) return reading;
-    // Only fresh work followed by the actual idle composer, or a new interrupt banner, can
-    // end this generation. Removing matching permission text from a repaint is insufficient.
+    // Require fresh working-to-idle evidence or a fresh interrupt to retire this generation.
     const edge =
       this.nativePaint() === undefined
         ? undefined
         : this.permissionTurn.observe({
             ...facts,
-            // A private pre-tool call can precede an unrecognized menu with a composer.
-            // A fresh interrupt banner can clear it even while the old working footer remains.
+            // While a private pre-tool call is pending, only fresh interrupt evidence can clear it.
             working_visible: !this.unpublishedPreToolRequestCount && facts.working_visible,
             composer_visible:
               !this.unpublishedPreToolRequestCount && facts.composer_visible && idleComposer(),
