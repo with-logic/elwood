@@ -1,10 +1,14 @@
 /** Raw edits remain caller-owned until a submission establishes a clean generation (C-API-56). */
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { ComposerClearTakenOver } from "../../src/core/input/clear-ack.ts";
 import {
   ComposerCleanup,
   stageComposer,
   submittedComposer,
 } from "../../src/core/input/composer-cleanup.ts";
+import { callerInputIntervention } from "../../src/core/models/intervention.ts";
+
+afterEach(() => vi.useRealTimers());
 
 test.each([
   false,
@@ -68,4 +72,39 @@ test("C-API-56 raw intervention releases a pending cleanup wait without clearing
   await next;
   expect(work).toHaveBeenCalledOnce();
   expect(terminal.sendInput).not.toHaveBeenCalled();
+});
+
+test("C-API-56 typing during a deferred clear rejects the successor before it starts", async () => {
+  vi.useFakeTimers();
+  let raw = new AbortController();
+  const closing = new AbortController();
+  const terminal = { sendInput: vi.fn() };
+  const onTakeover = vi.fn();
+  const owner = new ComposerCleanup(
+    terminal,
+    () => false,
+    closing.signal,
+    () => raw.signal,
+    () => undefined,
+    () => () => false,
+    undefined,
+    onTakeover,
+  );
+  stageComposer(terminal);
+  owner.defer();
+  const work = vi.fn(async () => {});
+  const successor = expect(owner.run(work, closing.signal)).rejects.toBeInstanceOf(
+    ComposerClearTakenOver,
+  );
+  await vi.advanceTimersByTimeAsync(10);
+  expect(terminal.sendInput).toHaveBeenCalledExactlyOnceWith("\u0015\u000b");
+  raw.abort(callerInputIntervention());
+  raw = new AbortController();
+  expect(onTakeover).toHaveBeenCalledOnce();
+  await successor;
+  expect(work).not.toHaveBeenCalled();
+
+  await owner.run(work, closing.signal);
+  expect(work).toHaveBeenCalledOnce();
+  expect(terminal.sendInput).toHaveBeenCalledExactlyOnceWith("\u0015\u000b");
 });

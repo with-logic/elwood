@@ -1,7 +1,6 @@
 /** Deferred draft cleanup owns a safe queue boundary, never caller-owned edits (PRD §5.3, C-API-56). */
 
 import { runContained } from "../contained.ts";
-import { elwoodError } from "../errors.ts";
 import {
   clearStagedComposer,
   type InputTerminal,
@@ -10,8 +9,11 @@ import {
   waitForInput,
   writeUnsafe,
 } from "./abort.ts";
-
-import { clearAndObserveComposer, type EmptyComposerObserver } from "./clear-ack.ts";
+import {
+  ComposerClearTakenOver,
+  clearOwnedComposer,
+  type EmptyComposerObserver,
+} from "./clear-ack.ts";
 import { unsafeWriteRetryMs } from "./constants.ts";
 
 const owners = new WeakMap<InputTerminal, ComposerCleanup>();
@@ -59,6 +61,7 @@ export class ComposerCleanup {
   private readonly observeEmpty: EmptyComposerObserver;
   private readonly captureRenderProgress: () => () => boolean;
   private readonly onCleared: (() => void) | undefined;
+  private readonly onTakeover: (() => void) | undefined;
   /** Register this owner before any stage/submit hooks or queued operation. */
   constructor(
     terminal: InputTerminal,
@@ -68,6 +71,7 @@ export class ComposerCleanup {
     observeEmpty: EmptyComposerObserver,
     captureRenderProgress: () => () => boolean,
     onCleared?: () => void,
+    onTakeover?: () => void,
   ) {
     this.terminal = terminal;
     this.blocked = blocked;
@@ -76,6 +80,7 @@ export class ComposerCleanup {
     this.observeEmpty = observeEmpty;
     this.captureRenderProgress = captureRenderProgress;
     this.onCleared = onCleared;
+    this.onTakeover = onTakeover;
     this.baseline = rawInputSignal();
     owners.set(terminal, this);
     closing.addEventListener(
@@ -131,7 +136,8 @@ export class ComposerCleanup {
       ) {
         try {
           await this.releaseOrClear();
-        } catch {
+        } catch (cleanupError) {
+          if (cleanupError instanceof ComposerClearTakenOver) throw cleanupError;
           /* The next operation must retry or reject. */
         }
       }
@@ -158,7 +164,7 @@ export class ComposerCleanup {
         }
         await waitForInput(unsafeWriteRetryMs, observe);
       } catch (error) {
-        if (this.reconcileDraftOwnership()) throw error;
+        if (this.reconcileDraftOwnership() || error instanceof ComposerClearTakenOver) throw error;
       }
     }
     throwIfInputAborted(signal);
@@ -175,18 +181,14 @@ export class ComposerCleanup {
 
   private async clear(draft: Draft, preparationSignal: AbortSignal): Promise<void> {
     const signal = AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]);
-    try {
-      await clearAndObserveComposer(
-        this.terminal,
-        this.blocked,
-        this.observeEmpty,
-        signal,
-        this.captureRenderProgress,
-      );
-    } catch {
-      throwIfInputAborted(signal);
-      throw elwoodError("wait_timeout", "Could not clear the staged composer draft.");
-    }
+    await clearOwnedComposer(
+      this.terminal,
+      this.blocked,
+      this.observeEmpty,
+      signal,
+      this.captureRenderProgress,
+      this.onTakeover,
+    );
     this.release(draft);
   }
 

@@ -33,7 +33,6 @@ export function bindNativeInput(
     },
     on: events.on.bind(events),
   };
-  registerNativeIdle(session, nativeIdleSource(session, readEmpty));
   const admit: AdmitOperation = (origin, signal) => {
     if (origin.kind !== "loop") return undefined;
     const reader = nativeTurnReader(session);
@@ -117,13 +116,39 @@ export function bindSessionControl(
   });
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);
+  const idle = nativeIdleSource(session, native.readEmpty);
+  registerNativeIdle(session, idle);
   const controlQueue = new ControlQueue(
     native.submit,
     () => notRunningError(options.agent),
     options.turnStarted,
     () => session.status === "running",
     session.stopCompletion.submitted,
-    input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared),
+    input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared, () => {
+      // A clear acknowledgment may still arrive after the raw write starts.
+      // Require new readiness as well as a fresh native empty composer.
+      controlQueue.suspendReadiness();
+      const release = controlQueue.holdReadyInput();
+      const { isIdle } = idle.capture();
+      let readyAfterTakeover = false;
+      const check = () => {
+        if (!(readyAfterTakeover && isIdle())) return;
+        stop();
+        release();
+      };
+      const offRender = idle.subscribe(check);
+      const offActivity = events.on("activity", (activity) => {
+        if (activity.kind !== "status" || activity.label !== "ready") return;
+        readyAfterTakeover = true;
+        check();
+      });
+      const stop = () => {
+        offRender();
+        offActivity();
+        closing.removeEventListener("abort", stop);
+      };
+      closing.addEventListener("abort", stop, { once: true });
+    }),
     native.admit,
   );
   registerTurnLoopHold(session, () => controlQueue.holdLoops());

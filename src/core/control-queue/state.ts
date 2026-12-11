@@ -23,6 +23,7 @@ export abstract class ControlQueueState {
   protected readonly cancellation = new ControlCancellation();
   protected readonly stoppedError: ControlQueueError;
   private readonly loopHolds = new Set<object>();
+  private readinessHolds = 0;
   protected readonly scan = new AdmissionScan();
   protected readonly admissions: ControlAdmissions;
 
@@ -51,10 +52,22 @@ export abstract class ControlQueueState {
     };
   }
 
+  /** Keep readiness-gated work off the composer while the caller owns its draft. */
+  holdReadyInput(): () => void {
+    this.readinessHolds += 1;
+    this.scan.reset();
+    return () => {
+      this.readinessHolds -= 1;
+      this.scan.reset();
+      this.drain();
+    };
+  }
+
   protected nextDispatchIndex(): number {
+    const ready = this.ready && this.readinessHolds === 0;
     if (this.admissions.size > 0)
-      return this.scan.select(this.queue, this.admissions, this.ready, this.loopHolds.size > 0);
-    if (this.ready)
+      return this.scan.select(this.queue, this.admissions, ready, this.loopHolds.size > 0);
+    if (ready)
       return this.loopHolds.size > 0
         ? this.scan.findIndex(this.queue, (operation) => operation.origin.kind !== "loop")
         : 0;

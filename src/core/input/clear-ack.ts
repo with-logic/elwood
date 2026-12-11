@@ -1,4 +1,6 @@
 /** Observe native consumption of owned clear keys before releasing input (C-API-56). */
+import { ElwoodError, elwoodError } from "../errors.ts";
+import { isCallerInputIntervention } from "../models/intervention.ts";
 import {
   type InputTerminal,
   observeBudgetMs,
@@ -15,7 +17,39 @@ import { composerClearKeys, unsafeWriteRetryMs } from "./constants.ts";
  */
 export type EmptyComposerObserver = () => object | undefined;
 
-export async function clearAndObserveComposer(
+/** Distinguishes raw takeover from a clear timeout that can safely be retried. */
+export class ComposerClearTakenOver extends ElwoodError {
+  constructor() {
+    super("wait_timeout", "Raw input replaced the staged composer during cleanup.");
+  }
+}
+
+export async function clearOwnedComposer(
+  terminal: InputTerminal,
+  blocked: () => boolean,
+  observeEmpty: EmptyComposerObserver,
+  signal: AbortSignal,
+  captureRenderProgress: () => () => boolean,
+  onTakeover: (() => void) | undefined,
+): Promise<void> {
+  const tookOver = () => isCallerInputIntervention(signal.reason);
+  const hold = () => {
+    if (tookOver()) onTakeover?.();
+  };
+  signal.addEventListener("abort", hold, { once: true });
+  try {
+    await clearAndObserveComposer(terminal, blocked, observeEmpty, signal, captureRenderProgress);
+    throwIfInputAborted(signal);
+  } catch {
+    if (tookOver()) throw new ComposerClearTakenOver();
+    throwIfInputAborted(signal);
+    throw elwoodError("wait_timeout", "Could not clear the staged composer draft.");
+  } finally {
+    signal.removeEventListener("abort", hold);
+  }
+}
+
+async function clearAndObserveComposer(
   terminal: InputTerminal,
   blocked: () => boolean,
   observeEmpty: EmptyComposerObserver,
