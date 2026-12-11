@@ -10,12 +10,37 @@ afterEach(async () => {
 });
 
 test("C-QUESTION-06 an answer started before paint waits for the matching picker, input grace and acknowledgement", async () => {
-  const h = await questionSession(singleQuestionToolInput, undefined, "owner");
+  const entered = Promise.withResolvers<void>();
+  const decision = Promise.withResolvers<undefined>();
+  const h = await questionSession(
+    singleQuestionToolInput,
+    {
+      PreToolUse: {
+        AskUserQuestion: () => {
+          entered.resolve();
+          return decision.promise;
+        },
+      },
+    },
+    "owner",
+  );
   await h.hook("PermissionRequest");
   const [request] = await h.session.listQuestions();
   const question = request?.questions[0];
   const option = question?.options[0];
   if (!(request && question && option)) throw new Error("Missing hook-published question");
+  // This picker arrived while the mirrored caller still owned the input decision.
+  const mirror = h.hook("PreToolUse");
+  try {
+    await entered.promise;
+    await h.show(fixture("freeform-questions"));
+  } finally {
+    decision.resolve(undefined);
+    await mirror;
+  }
+  h.pty.emitData("\x1b[?25h");
+  await h.session.terminal.settled();
+  expect(await h.session.listQuestions()).toEqual([request]);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   const answer = h.session.answerQuestions(
     request.id,

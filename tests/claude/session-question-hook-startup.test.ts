@@ -1,6 +1,9 @@
 /** Startup readiness and caller decisions cannot release messages into Claude’s active turn. */
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { startClaude } from "../../src/index.ts";
+import { holdStartup } from "../helpers/startup-frame.ts";
 import { singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
 import { installFakes, ptys, tempDir } from "./helpers.ts";
 import { delivery, heldMessage, idleFrame } from "./question-recovery-fixture.ts";
@@ -10,6 +13,38 @@ import { questionTurnSession } from "./question-turn-helpers.ts";
 afterEach(async () => {
   vi.useRealTimers();
   await disposeQuestionSessions();
+});
+
+test("C-QUESTION-06 a permission hook received before startup completes still blocks the returned session", async () => {
+  installFakes();
+  const cwd = tempDir();
+  const stateDir = tempDir();
+  const startup = await holdStartup(() => startClaude({ cwd, stateDir }));
+  try {
+    const [elwoodSessionId] = readdirSync(join(stateDir, "sessions"));
+    if (!elwoodSessionId) throw new Error("Missing session record during startup");
+    await ptys[0]!.dispatchHook(
+      elwoodSessionId,
+      {
+        cwd,
+        session_id: "native",
+        hook_event_name: "PermissionRequest",
+        tool_name: "AskUserQuestion",
+        tool_use_id: "owner",
+        tool_input: singleQuestionToolInput,
+      },
+      stateDir,
+    );
+    startup.release();
+    const session = await startup.starting;
+    expect(session.status).toBe("blocked");
+    expect(await session.listQuestions()).toHaveLength(1);
+    expect(ptys[0]!.writes).toEqual([]);
+  } finally {
+    await startup.settle();
+    await (await startup.starting).kill();
+    vi.restoreAllMocks();
+  }
 });
 
 test("C-QUESTION-03 InstructionsLoaded during a pending question cannot publish ready or drain startup input", async () => {

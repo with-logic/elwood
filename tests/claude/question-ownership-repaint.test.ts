@@ -99,13 +99,19 @@ async function resolveSurvivingMirror(
     picker: ReturnType<typeof fixture>,
   ) => Promise<void>,
 ) {
-  const entered = Promise.withResolvers<void>();
-  const decision = Promise.withResolvers<{ behavior: "allow" }>();
+  const pending = () => ({
+    entered: Promise.withResolvers<void>(),
+    decision: Promise.withResolvers<{ behavior: "allow" }>(),
+  });
+  const first = pending();
+  const second = pending();
+  const calls = [first, second];
   const h = await questionSession(singleQuestionToolInput, {
     PermissionRequest: {
       AskUserQuestion: () => {
-        entered.resolve();
-        return decision.promise;
+        const call = calls.shift()!;
+        call.entered.resolve();
+        return call.decision.promise;
       },
     },
   });
@@ -114,15 +120,21 @@ async function resolveSurvivingMirror(
   await h.show(picker);
   const [original] = await h.session.listQuestions();
   const mirror = h.hook("PermissionRequest", { tool_use_id: "survivor" });
+  await first.entered.promise;
+  const otherMirror = h.hook("PermissionRequest", { tool_use_id: "survivor" });
   try {
-    await entered.promise;
+    await second.entered.promise;
     await h.hook("PreToolUse", { tool_use_id: "rival" });
     await h.show(picker);
     await h.hook("PostToolUseFailure", { tool_use_id: "rival", error: "Cancelled" });
     await paint(h, picker);
-  } finally {
-    decision.resolve({ behavior: "allow" });
+    first.decision.resolve({ behavior: "allow" });
     await mirror;
+    expect(await h.session.listQuestions()).toEqual([]);
+  } finally {
+    first.decision.resolve({ behavior: "allow" });
+    second.decision.resolve({ behavior: "allow" });
+    await Promise.all([mirror, otherMirror]);
   }
   return { h, picker, original };
 }

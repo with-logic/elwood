@@ -190,3 +190,23 @@ test("overflow releases on a fresh live empty composer after Escape without a St
   h.gate.render(fixture("questions"));
   expect(h.requests.list()).toHaveLength(1);
 });
+
+test("C-QUESTION-06 SessionEnd from the blocked observer prevents the interrupted hook from creating a candidate", () => {
+  const requests = registry();
+  const edges: boolean[] = [];
+  const gate: TestClaudeQuestionHookGate = new TestClaudeQuestionHookGate(
+    new ClaudeQuestionAdapter(requests),
+    undefined,
+    (held) => {
+      edges.push(held);
+      if (held) gate.observe({ ...nativeHook("SessionEnd"), hookEventName: "SessionEnd" });
+    },
+  );
+  const hook = nativeHook("PermissionRequest");
+  gate.observe(hook);
+  gate.resolveHookResult(hook.raw, undefined);
+  expect(edges).toEqual([true, false]);
+  expect(gate.blocksInput()).toBe(false);
+  gate.render(fixture("questions"));
+  expect(requests.list()).toEqual([]);
+});
