@@ -50,6 +50,7 @@ export class CodexRolloutOrder {
       return false;
     }
     if (startsTurn) {
+      if (this.rolloutStarted && this.activeTurnId === turnId) return false;
       this.activeTurnId = turnId;
       this.earlierTurnId = undefined;
       this.rolloutStarted = true;

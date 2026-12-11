@@ -122,3 +122,13 @@ test("C-CODEX-30 a committed end wins while a dismissed approval awaits fallback
   );
   expect(session.status).toBe("ready");
 });
+
+test("C-CODEX-30 a repeated start and Stop cannot postpone a missing native end", async () => {
+  const { session, start, fallback, append, stopHook } = await activeTurn();
+  const observedAt = await fallback("Stop");
+  append(start);
+  await vi.advanceTimersByTimeAsync(500);
+  await stopHook(start.payload.turn_id);
+  await vi.advanceTimersByTimeAsync(observedAt + 750 - Date.now());
+  expect(session.status).toBe("ready");
+});

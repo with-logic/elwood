@@ -11,16 +11,21 @@ const fallbackDelayMs = 750;
 export class CodexTurnFallback {
   private timer: ReturnType<typeof setTimeout> | undefined;
   renderedTurnId: string | undefined;
+  private deadline: number | undefined;
 
   cancel(): void {
     clearTimeout(this.timer);
+    this.deadline = undefined;
     this.renderedTurnId = undefined;
   }
 
   defer(renderedTurnId: string | undefined, apply: () => void): void {
-    this.cancel();
+    // Repeated idle/Stop evidence may update the fallback without extending its grace.
+    clearTimeout(this.timer);
+    this.deadline ??= Date.now() + fallbackDelayMs;
+    const remaining = Math.max(0, this.deadline - Date.now());
     this.renderedTurnId = renderedTurnId;
-    this.timer = outsideStopInput(() => setTimeout(() => runContained(apply), fallbackDelayMs));
+    this.timer = outsideStopInput(() => setTimeout(() => runContained(apply), remaining));
     this.timer.unref();
   }
 }
