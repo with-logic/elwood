@@ -32,7 +32,10 @@ test("C-API-31 five seconds after the physical Enter, a warning for a lost promp
   expect(writes()).toHaveLength(2);
   expect(session.status).toBe("running");
   const next = session.sendMessage("next-message");
-  await vi.advanceTimersByTimeAsync(150);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(writes()).toEqual([paste("lost-draft"), "\r"]);
+  await paint(codexTty(codexSmallComposer));
+  await vi.advanceTimersByTimeAsync(200);
   expect(writes()).toEqual([paste("lost-draft"), "\r", paste("next-message"), "\r"]);
   await expect(next).resolves.toBeUndefined();
 });

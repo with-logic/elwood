@@ -1,12 +1,10 @@
-/**
- * Conformance tests for Claude turn interrupts.
- * Covers PRD §5.3 and C-API-38.
- */
+/** Claude turn interrupts (PRD §5.3, C-API-38). */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import type { ClaudeHookEventFor } from "../../src/index.ts";
 import { startClaude } from "../../src/index.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(() => {
@@ -106,6 +104,8 @@ describe("ClaudeSessionApi interrupt", () => {
     expect(session.status).toBe("ready");
     // A SECOND turn: if the settled promise were reused, this interrupt would send
     // NO Escape and resolve off the stale settle. Assert a fresh (second) Escape.
+    ptys[0]!.emitData(emptyComposer("claude"));
+    await vi.advanceTimersByTimeAsync(200);
     await submitWithClock(session.sendMessage("write another essay"));
     expect(session.status).toBe("running");
     const second = session.interrupt();

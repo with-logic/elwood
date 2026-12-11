@@ -153,6 +153,7 @@ test("C-E2E-52 C-API-76 Claude waits for a composer after trust and releases the
   for (const [index, hook] of turns.entries()) {
     if (index === 2) {
       expect(session.status).toBe("ready");
+      await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
       const next = session.sendMessage(second);
       await vi.advanceTimersByTimeAsync(500);
       await next;

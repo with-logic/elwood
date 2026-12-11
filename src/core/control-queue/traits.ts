@@ -12,7 +12,12 @@ export type ControlQueueError = () => Error;
  * Ordinary pasted input and commands settle after physical Enter. Awaited ergonomic
  * input retains the queue and composer until fresh positive native empty-input evidence.
  */
-export type ControlSubmitMode = "pasted_input" | "guidance" | "awaited_input" | "command";
+export type ControlSubmitMode =
+  | "pasted_input"
+  | "raw_message"
+  | "guidance"
+  | "awaited_input"
+  | "command";
 export type TextSubmissionKind = "message" | "raw_message" | "guidance" | "prompt";
 export type ExclusiveControlKind = "compact" | "list_models" | "set_model" | "login";
 export type ControlOperationKind = TextSubmissionKind | ExclusiveControlKind;
@@ -98,7 +103,7 @@ export const controlOperationTraits: Readonly<
     reportsCallerSubmission: true,
     consumesReadiness: true,
     readiness: "after_initial_readiness",
-    submitMode: "pasted_input",
+    submitMode: "raw_message",
   },
   guidance: {
     reportsCallerSubmission: true,

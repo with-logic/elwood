@@ -1,1 +1,1 @@
-- After first readiness, raw `sendMessage` writes to a verified native composer even while the session reports `running`. Each paste and its Enter stay together, and the next queued write checks the composer again.
+- After first readiness, raw `sendMessage` writes to a verified native composer even while the session reports `running`. Each paste and its Enter stay together, and the next raw message waits for a fresh native composer clear of the previous draft.

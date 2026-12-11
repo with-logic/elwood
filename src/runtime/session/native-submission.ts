@@ -21,6 +21,7 @@ import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
+import { bindRawDraftClearance } from "./raw-draft-clearance.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
@@ -28,7 +29,7 @@ export function bindNativeInput(
   session: SessionLifecycle,
   events: SessionStatusEmitter,
   readEmpty: () => object | undefined,
-  submit: ControlSubmitter,
+  input: ReturnType<typeof bindRawDraftClearance>,
 ) {
   let loopEnter: BeforePasteEnter | undefined;
   const observed = {
@@ -40,7 +41,7 @@ export function bindNativeInput(
   registerNativeIdle(session, nativeIdleSource(session, readEmpty));
   const admit: AdmitOperation = (origin, signal, kind) => {
     if (kind === "raw_message") {
-      const ready = personaBoundary(session);
+      const ready = personaBoundary(session) ?? input.wait(signal);
       if (ready) return { ready, run: (work) => work() };
     }
     if (origin.kind !== "loop") return undefined;
@@ -69,16 +70,9 @@ export function bindNativeInput(
       },
     };
   };
-  const write: ControlSubmitter = (
-    input,
-    mode,
-    signal,
-    submitted,
-    beforeEnter,
-    messageWriteGuard,
-  ) =>
-    submit(
-      input,
+  const write: ControlSubmitter = (text, mode, signal, submitted, beforeEnter, messageWriteGuard) =>
+    input.submit(
+      text,
       mode,
       signal,
       submitted,
@@ -150,7 +144,15 @@ export function bindSessionControl(
   const write = queuedInputSubmitter(input.automated, guarded);
   const command = queuedInputSubmitter(input.automated, pasteGuard);
   const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);
-  const native = bindNativeInput(session, events, options.readEmpty, submit);
+  const rawDraft = bindRawDraftClearance(
+    input.caller,
+    () => {
+      const composer = options.composer();
+      return Boolean(composer.emptyFrame() ?? composer.workingEmptyFrame?.());
+    },
+    submit,
+  );
+  const native = bindNativeInput(session, events, options.readEmpty, rawDraft);
   const cleanup = input.composerCleanup(
     options.blocked,
     closing,

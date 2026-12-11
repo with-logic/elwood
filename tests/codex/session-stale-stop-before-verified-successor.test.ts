@@ -168,6 +168,8 @@ test("C-CODEX-31 a repeated raw prompt cannot inherit a verified Enter with no s
     prompt: "repeat",
     cwd: h.cwd,
   } satisfies CodexHookEventFor<"UserPromptSubmit">);
+  const queued = h.session.sendMessage("after repeat");
+  void queued.catch(() => undefined);
   await h.stopHook(a.start.payload.turn_id);
   await vi.advanceTimersByTimeAsync(400);
   expect(h.session.status).toBe("running");
@@ -177,4 +179,8 @@ test("C-CODEX-31 a repeated raw prompt cannot inherit a verified Enter with no s
   await h.poll();
   await vi.advanceTimersByTimeAsync(400);
   expect(h.session.status).toBe("ready");
+  await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
+  await vi.advanceTimersByTimeAsync(400);
+  await queued;
+  expect(ptys[0]!.writes.slice(-2)).toEqual(["\x1b[200~after repeat\x1b[201~", "\r"]);
 });
