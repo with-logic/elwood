@@ -1,5 +1,4 @@
 /** Dispatch Codex tool-keyed hooks and scan the committed turn before an unblocked Stop (PRD §§5.7, 7A.2–3). */
-
 import * as activity from "../../core/activity/index.ts";
 import type { BashPermissionCalls } from "../../core/activity/permission-call.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
@@ -66,12 +65,13 @@ export async function dispatchHook(
 ) {
   const raw = input as CodexHookEvent;
   const event = freezeHookEvent(normalizeCodexHookEvent(raw));
-  const permission = {
+  const hookMetadata = {
+    raw,
     toolUseId: bashPermissionCalls?.observe(event),
     malformedPath: raw.transcript_path !== event.transcript_path,
   };
   return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
-    observeAndRequest(event, emitter, options, record, session, permission),
+    observeAndRequest(event, emitter, options, record, session, hookMetadata),
   );
 }
 
@@ -81,7 +81,7 @@ async function observeAndRequest(
   options: StartCodexOptions,
   record: SessionRecord,
   session: CodexSessionImpl | undefined,
-  permission: { toolUseId: string | undefined; malformedPath: boolean },
+  hookMetadata: { raw: CodexHookEvent; toolUseId: string | undefined; malformedPath: boolean },
 ) {
   const submissionGenerationUnchanged =
     event.hook_event_name === "Stop"
@@ -96,12 +96,13 @@ async function observeAndRequest(
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
   observation.run("lifecycle", () => {
-    settle = session?.approvals?.hook(event, permission.toolUseId);
+    settle = session?.approvals?.hook(hookMetadata.raw, hookMetadata.toolUseId);
   });
-  observation.run("transcript", () => session?.observeTranscript(event, permission.malformedPath));
+  observation.run("transcript", () =>
+    session?.observeTranscript(event, hookMetadata.malformedPath),
+  );
   if (event.hook_event_name === "SessionStart") {
     session?.captureSessionStartMetadata(event, observation);
-    // The startup hold still applies to SessionStart (C-API-28).
     session?.markInitialReadyFromHook(observation);
   }
   if (session && event.hook_event_name === "UserPromptSubmit") {
@@ -120,7 +121,7 @@ async function observeAndRequest(
     const projected =
       event.hook_event_name === "UserPromptSubmit" && prompt
         ? codexApiUserActivity(record.elwoodSessionId, event, prompt)
-        : activity.activityFromCodexHook(record.elwoodSessionId, event, permission.toolUseId);
+        : activity.activityFromCodexHook(record.elwoodSessionId, event, hookMetadata.toolUseId);
     emitter.emit("activity", projected);
   });
   const outcome = await requestCodexHook(
@@ -138,7 +139,6 @@ async function observeAndRequest(
   );
   const serialized = serializeCodexHookResult(event.hook_event_name, outcome.result);
   const blocked = isCodexBlock(outcome.result);
-  // A blocked Stop continues the turn, so no end record is coming.
   if (event.hook_event_name === "Stop" && blocked) turnCommit()?.release(event.turn_id);
   observation.run("activity", () =>
     emitter.emit(

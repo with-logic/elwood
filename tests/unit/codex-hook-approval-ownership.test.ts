@@ -1,6 +1,7 @@
 /** Hook-only permission evidence belongs to its native turn and invocation (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
 import type { CodexHookEvent } from "../../src/codex/hooks/index.ts";
+import { isCodexHookEvent } from "../../src/codex/hooks/validate.ts";
 import { CodexApprovals } from "../../src/codex/session/approval.ts";
 
 const base = { cwd: "/project", session_id: "native", turn_id: "turn" };
@@ -39,7 +40,9 @@ test("C-ATTN-01 question, foreign and unowned requests never raise permission at
   expect(h.hook(request)).toBeUndefined();
   h.hook(submit);
   expect(h.hook({ ...request, session_id: "foreign" })).toBeUndefined();
-  expect(h.hook({ ...request, tool_name: "unknown:request_user_input_async" })).toBeUndefined();
+  const nativeQuestion: unknown = { ...request, tool_name: "request_user_input_async" };
+  if (!isCodexHookEvent(nativeQuestion)) throw new Error("Expected a validated native question");
+  expect(h.hook(nativeQuestion)).toBeUndefined();
   expect(h.hook({ ...request, turn_id: "" })).toBeUndefined();
   expect(h.hook({ ...request, turn_id: "other" })).toBeUndefined();
   // The raw bridge can carry a subagent marker on a tool event.

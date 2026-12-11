@@ -110,7 +110,6 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   readonly answerDialog: CodexSessionApi["answerDialog"] = (requestId, choiceId, options) =>
     this.dialogs.answerDialog(requestId, choiceId, options);
   override setModel(id: string, options?: { readonly timeoutMs?: number }): Promise<void> {
-    // Reserve the queue slot first so later sends use the new model.
     const session = {
       elwoodSessionId: this.elwoodSessionId,
       resolveConfigPath: this.modelConfig.resolveConfigPath,
@@ -175,6 +174,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   readonly acceptsRolloutSession = (nativeSessionId: string) =>
     !this.rootNativeSessionId() || this.rootNativeSessionId() === nativeSessionId;
   observeTranscript(event: CodexHookEvent, malformedPath: boolean): void {
+    // Only malformed paths reach the watcher as an empty string for its EINVAL warning.
     const path = (malformedPath ? "" : event.transcript_path) ?? "";
     if (!((malformedPath || path) && this.acceptsRolloutSession(event.session_id))) return;
     const fallback = event.hook_event_name === "SessionStart" ? event.session_id : undefined;

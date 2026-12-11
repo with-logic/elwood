@@ -24,7 +24,7 @@ function invocationKey(toolName: string, toolUseId: unknown): string | undefined
 type Turn = {
   turnId: string;
   nativeSessionId: string;
-  invocations: Map<string, "pre" | "used" | "ambiguous">;
+  invocations: Map<string, "pre_only" | "requested_or_completed" | "ambiguous">;
   /** Same-turn submissions and new approvals invalidate pending Stop finalizers. */
   finalizerRevision: number;
 };
@@ -42,11 +42,15 @@ function observeInvocation(
   const previous = turn.invocations.get(key);
   if (previous === "ambiguous" || (!previous && turn.invocations.size >= maxInvocationHistory))
     return;
-  if ((phase === "pre" && previous) || (phase === "request" && previous === "used")) {
+  // PreToolUse can lead into a request. A second start, or a request after
+  // a request/completion, gives this key more than one possible owner.
+  const repeatedStart = phase === "pre" && previous !== undefined;
+  const repeatedRequest = phase === "request" && previous === "requested_or_completed";
+  if (repeatedStart || repeatedRequest) {
     turn.invocations.set(key, "ambiguous");
     return;
   }
-  turn.invocations.set(key, phase === "pre" ? "pre" : "used");
+  turn.invocations.set(key, phase === "pre" ? "pre_only" : "requested_or_completed");
   return key;
 }
 
@@ -63,8 +67,8 @@ export class CodexApprovals {
     this.nativeSessionId = nativeSessionId;
   }
 
-  /** Settle a permission callback with the arbitrated result. Run a Stop callback only
-   * after the adapter accepts that Stop. A false result vetoes its native turn boundary. */
+  /** Observe the validated raw hook and settle permissions with the arbitrated result.
+   * Run a Stop callback only after accepting that Stop. False vetoes its native turn boundary. */
   hook(event: CodexHookEvent, inferredToolUseId?: string): HookFinalizer | undefined {
     const validMainTurn =
       !("agent_id" in event) &&
@@ -88,8 +92,7 @@ export class CodexApprovals {
         return true;
       };
     }
-    if (!("tool_name" in event) || isNativeQuestionTool(event.tool_name.replace(/^unknown:/u, "")))
-      return;
+    if (!("tool_name" in event) || isNativeQuestionTool(event.tool_name)) return;
     const key = invocationKey(event.tool_name, event.tool_use_id ?? inferredToolUseId);
     if (event.hook_event_name === "PreToolUse") observeInvocation(turn, key, "pre");
     if (event.hook_event_name === "PostToolUse")

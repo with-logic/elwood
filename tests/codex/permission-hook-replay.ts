@@ -54,7 +54,11 @@ export async function permissionHookReplay(
     };
   } catch (error) {
     vi.useRealTimers();
-    await session.teardown();
+    try {
+      await session.teardown();
+    } catch (teardownError) {
+      throw new AggregateError([error, teardownError], "Permission replay and teardown failed");
+    }
     throw error;
   }
 }

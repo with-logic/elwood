@@ -66,6 +66,28 @@ test("C-ATTN-01 only undecided requests publish, and a closing session ignores a
   expect(emit).not.toHaveBeenCalled();
 });
 
+test("C-ATTN-02 unkeyed replies share one published hold until their turn ends", () => {
+  const { session, tracker, emit } = harness();
+  const late = tracker.begin(undefined, { preTool: true });
+  for (let index = 0; index < 100; index++) {
+    vi.advanceTimersByTime(1);
+    tracker.begin(undefined, { preTool: true })(true);
+  }
+
+  expect(tracker["requestsByInvocation"].get(undefined)?.size).toBe(1);
+  expect(tracker.holdsInput).toBe(true);
+  expect(session.status).toBe("blocked");
+  expect(emit).toHaveBeenCalledTimes(1);
+  expect(tracker.acceptsEndingAt(Date.now() - 1)).toBe(false);
+  expect(tracker.acceptsEndingAt(Date.now())).toBe(true);
+  tracker.end("hook", false);
+  const next = tracker.begin(undefined, { preTool: true });
+  late(true);
+  expect(session.status).toBe("running");
+  next(false);
+  expect(tracker.holdsInput).toBe(false);
+});
+
 test("C-ATTN-02 only a fresh completion with an unambiguous key clears attention", () => {
   const { session, tracker, emit } = harness();
   const time = Date.now();
