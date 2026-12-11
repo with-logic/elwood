@@ -17,8 +17,11 @@ import { composerClearKeys, unsafeWriteRetryMs } from "./constants.ts";
  */
 export type EmptyComposerObserver = () => object | undefined;
 
+/** Fresh native empty input following a dialog Escape. */
+export type ModalEscapeClearance = () => boolean;
+
 /** Capture clearance evidence synchronously before a raw dismissal is forwarded. */
-export type CaptureModalEscape = (input: string | Uint8Array) => (() => boolean) | undefined;
+export type CaptureModalEscape = (input: string | Uint8Array) => ModalEscapeClearance | undefined;
 
 export function prepareComposerClear(
   terminal: InputTerminal,

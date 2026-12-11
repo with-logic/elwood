@@ -4,11 +4,11 @@
  * picker's own window gets that Escape: a follow-up stage or a human's prompt under a stale
  * title is never mistaken for it (PRD §5.3, C-API-55).
  */
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
 import { codexModelPicker } from "../../src/codex/model-picker.ts";
 import { ElwoodError, elwoodError } from "../../src/core/errors.ts";
+import { permissionFrame } from "../fixtures/claude-permission-declined.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
   claudeClosedPickerViewport,
@@ -108,16 +108,7 @@ test("C-API-55 any other typed error from an unparsed picker passes through unch
   await failed;
 });
 
-const capture: unknown = JSON.parse(
-  readFileSync(
-    new URL("../fixtures/claude-2.1.310/permission-declined/dialog.json", import.meta.url),
-    "utf8",
-  ),
-);
-if (typeof capture !== "object" || capture === null || !("text" in capture))
-  throw new Error("permission-declined/dialog.json has no `text`");
-const { text: permission } = capture;
-if (typeof permission !== "string") throw new Error("permission-declined/dialog.json `text`");
+const permission = permissionFrame("dialog").text;
 const unvouched = (fixture: string, marker: RegExp) => {
   const text = capturedFrame(fixture).replace(marker, "");
   return text.replace(/\n[^\n]*(?:Esc to cancel|esc back)[^\n]*\n*$/u, "\n");

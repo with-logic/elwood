@@ -79,32 +79,41 @@ test.each([
   await queued;
 });
 
-test.each([
-  "recognized repaint",
-  "unfamiliar first paint",
-] as const)("C-ATTN-02 Claude approval holds input through %s until native clearance", async (arrival) => {
-  const knownFirst = arrival === "recognized repaint";
-
+async function startApprovalReplay() {
   const dialog = permissionFrame("dialog");
-  const { session, draw, writes, warnings } = await start({ initialSize: dialog });
-  await ready(session.cwd, session);
+  const h = await start({ initialSize: dialog });
+  await ready(h.session.cwd, h.session);
   const drift = dialog.text.replace("Do you want to proceed?", "Approve this action?");
-  expect(drift).not.toBe(dialog.text);
   const changed = nativeFrameOutput({ ...dialog, text: drift });
-  await draw(knownFirst ? nativeFrameOutput(dialog) : changed);
+  return { ...h, changed, dialog };
+}
+
+test("C-ATTN-02 Claude approval holds across a reworded repaint until native clearance", async () => {
+  const { session, draw, writes, changed, dialog } = await startApprovalReplay();
+  expect(changed).not.toBe(nativeFrameOutput(dialog));
+  await draw(nativeFrameOutput(dialog));
   const queued = session.sendMessage("after approval");
   void queued.catch(() => undefined);
-  if (knownFirst) await draw(changed);
-  // Let the two-minute input-target warning fire while this send can still recover.
+  await draw(changed);
   await vi.advanceTimersByTimeAsync(120_000);
   expect(writes()).toEqual([]);
-  if (knownFirst) {
-    expect(session.status).toBe("blocked");
-  } else {
-    expect(
-      warnings.filter((w) => w.code === "screen_unrecognized" && w.check === "input_target"),
-    ).toHaveLength(1);
-  }
+  expect(session.status).toBe("blocked");
+  await draw(nativeFrameOutput(permissionFrame("declined")));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes()).toEqual([paste("after approval"), "\r"]);
+  await queued;
+});
+
+test("C-ATTN-02 Claude approval holds on unfamiliar first paint until native clearance", async () => {
+  const { session, draw, writes, warnings, changed } = await startApprovalReplay();
+  await draw(changed);
+  const queued = session.sendMessage("after approval");
+  void queued.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(writes()).toEqual([]);
+  expect(
+    warnings.filter((w) => w.code === "screen_unrecognized" && w.check === "input_target"),
+  ).toHaveLength(1);
   await draw(nativeFrameOutput(permissionFrame("declined")));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([paste("after approval"), "\r"]);

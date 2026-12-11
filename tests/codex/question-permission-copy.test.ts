@@ -14,8 +14,8 @@ test("C-QUESTION-04 changed Codex option copy cannot authorize an answer", async
   const path = join(cwd, "rollout.jsonl");
   writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
-  const native = records("blocking-records.json");
-  appendFileSync(path, `${JSON.stringify(native[0])}\n`);
+  const blockingQuestionRecords = records("blocking-records.json");
+  appendFileSync(path, `${JSON.stringify(blockingQuestionRecords[0])}\n`);
   const capture = captured("blocking-modal-first.txt");
   const picker = capture.text;
   const caret = `\x1b[${capture.cursorRow + 1};1H`;
@@ -49,42 +49,54 @@ test("C-QUESTION-04 changed Codex option copy cannot authorize an answer", async
   );
   expect(session.status).toBe("blocked");
   expect(writes()).toEqual([]);
-  for (const record of native.slice(1)) appendFileSync(path, `${JSON.stringify(record)}\n`);
+  const remainingRecords = blockingQuestionRecords
+    .slice(1)
+    .map((record) => `${JSON.stringify(record)}\n`);
+  appendFileSync(path, remainingRecords.join(""));
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([paste("after question"), "\r"]);
   await queued;
 });
 
-test.each([
-  "recognized repaint",
-  "unfamiliar first paint",
-] as const)("C-ATTN-02 Codex approval holds input through %s until native clearance", async (arrival) => {
-  const knownFirst = arrival === "recognized repaint";
-
-  const { session, cwd, draw, paint, writes, warnings } = await start({
+async function startApprovalReplay() {
+  const h = await start({
     initialSize: { cols: 100, rows: 30 },
   });
-  await becomeReady(session.elwoodSessionId, cwd);
+  await becomeReady(h.session.elwoodSessionId, h.cwd);
   const changed = codexCommandApprovalRender.replace(
     "Would you like to run the following command?",
     "Approve this command?",
   );
+  return { ...h, changed };
+}
+
+test("C-ATTN-02 Codex approval holds across a reworded repaint until native clearance", async () => {
+  const { session, draw, writes, changed, paint } = await startApprovalReplay();
   expect(changed).not.toBe(codexCommandApprovalRender);
-  await draw(knownFirst ? codexCommandApprovalRender : changed);
+  await draw(codexCommandApprovalRender);
   const queued = session.sendMessage("after approval");
   void queued.catch(() => undefined);
-  if (knownFirst) await draw(changed);
-  // Let the two-minute input-target warning fire while this send can still recover.
+  await draw(changed);
   await vi.advanceTimersByTimeAsync(120_000);
   expect(writes()).toEqual([]);
-  if (knownFirst) {
-    expect(session.status).toBe("blocked");
-  } else {
-    expect(
-      warnings.filter((w) => w.code === "screen_unrecognized" && w.check === "input_target"),
-    ).toHaveLength(1);
-  }
+  expect(session.status).toBe("blocked");
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes()).toEqual([paste("after approval"), "\r"]);
+  await queued;
+});
+
+test("C-ATTN-02 Codex approval holds on unfamiliar first paint until native clearance", async () => {
+  const { session, draw, writes, warnings, changed, paint } = await startApprovalReplay();
+  await draw(changed);
+  const queued = session.sendMessage("after approval");
+  void queued.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(writes()).toEqual([]);
+  expect(
+    warnings.filter((w) => w.code === "screen_unrecognized" && w.check === "input_target"),
+  ).toHaveLength(1);
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual([paste("after approval"), "\r"]);

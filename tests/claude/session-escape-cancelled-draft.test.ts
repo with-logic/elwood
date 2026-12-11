@@ -1,6 +1,7 @@
 /** A native dialog can consume Escape while caller activity cancels a staged idle loop (C-API-56). */
 import { afterEach, expect, test, vi } from "vitest";
-import { claudeModalEscapeCleanup } from "../../src/claude/composer/modal-escape.ts";
+import { claudeEmptyInputFrame } from "../../src/claude/composer/empty-input.ts";
+import { createClaudeModalEscapeCapture } from "../../src/claude/composer/modal-escape.ts";
 import { pasteSettleDelayMs } from "../../src/core/input/index.ts";
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
@@ -106,7 +107,7 @@ test("C-API-56 a second raw key revokes the reservation before a later send", as
 test("C-API-56 a pending native repaint cannot authorize Escape as a dismissal", async () => {
   const { facade, live, pty } = await startCoveredLoop();
   try {
-    const capture = claudeModalEscapeCleanup(live.terminal);
+    const capture = createClaudeModalEscapeCapture(live.terminal);
     expect(capture("x")).toBeUndefined();
     expect(capture(esc)).toBeTypeOf("function");
     pty.emitData(nativeFrameOutput(staged));
@@ -122,6 +123,38 @@ test("C-API-56 a pending native repaint cannot authorize Escape as a dismissal",
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
     await sending;
     expect(pty.writes).toEqual([paste(loopText), esc, paste("after repaint"), "\r"]);
+  } finally {
+    vi.useRealTimers();
+    await facade.teardown();
+  }
+});
+
+test("C-API-56 host-only empty repaint keeps the Escape cleanup reservation", async () => {
+  const { facade, live, pty } = await startCoveredLoop();
+  try {
+    const clearance = createClaudeModalEscapeCapture(live.terminal)(esc);
+    expect(clearance).toBeTypeOf("function");
+    await facade.sendKeys(esc);
+    const hostPaint = live.terminal.writeOutput(idle);
+    await vi.advanceTimersByTimeAsync(100);
+    await hostPaint;
+    expect(claudeEmptyInputFrame(live.terminal)).toBeDefined();
+    expect(clearance?.()).toBe(false);
+    const held = expect(live.sendPrompt("successor")).rejects.toMatchObject({
+      code: "wait_timeout",
+    });
+    vi.advanceTimersByTime(600_000);
+    await vi.advanceTimersByTimeAsync(100);
+    await held;
+    expect(pty.writes).toEqual([paste(loopText), esc]);
+
+    pty.emitData(idle);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(clearance?.()).toBe(true);
+    const retry = live.sendPrompt("successor");
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs * 2);
+    await retry;
+    expect(pty.writes).toEqual([paste(loopText), esc, paste("successor"), "\r"]);
   } finally {
     vi.useRealTimers();
     await facade.teardown();
