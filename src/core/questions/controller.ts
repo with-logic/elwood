@@ -56,11 +56,11 @@ export class SessionQuestions {
         if (!this.adapter?.observe(event)) return;
       } catch (error) {
         // Native state may already have changed. Refresh before reporting to the outer boundary.
-        if (!(error instanceof QuestionObserverFailure)) {
+        if (error instanceof QuestionObserverFailure) notifications.reportFailure();
+        else if (event.agent === "claude" && event.source === "transcript") {
           refresh();
           throw error;
         }
-        notifications.reportFailure();
       }
       refresh();
     });

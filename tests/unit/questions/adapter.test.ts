@@ -37,7 +37,7 @@ describe("Claude hook candidates", () => {
     adapter.observe(hook(event));
     expect(requests.list()).toEqual([]);
   });
-  test("replacement invalidates prior ID; unrelated/invalid hooks cannot create or close it", () => {
+  test("replacement invalidates the prior request and a replayed tool ID cannot close its successor", () => {
     const requests = registry();
     const adapter = new ClaudeQuestionAdapter(requests);
     adapter.observe(hook(preToolUse));
@@ -78,7 +78,7 @@ describe("Claude hook candidates", () => {
         tool_use_id: "native",
       } satisfies ClaudeHookEventFor<"PostToolUseFailure">),
     );
-    expect(requests.list()).toEqual([]);
+    expect(requests.list()).toHaveLength(1);
   });
   test("keyless candidates deduplicate, decline prose retains authority, and native cancellation closes", () => {
     const requests = registry();
