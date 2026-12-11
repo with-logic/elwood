@@ -9,11 +9,29 @@ afterEach(async () => {
   await disposeQuestionSessions();
 });
 
+type Replay = Awaited<ReturnType<typeof questionTurnSession>>;
+
+async function renderTurnEnd(h: Replay): Promise<void> {
+  h.pty.emitData("\x1b[2J\x1b[H❯ \r\n  ⏵⏵ bypass permissions · esc to interrupt · ← for agents");
+  await vi.advanceTimersByTimeAsync(100);
+  await h.session.terminal.settled();
+  const endFrame = h.idle();
+  await vi.advanceTimersByTimeAsync(100);
+  await endFrame;
+}
+
 test.each([
-  "Stop",
-  "StopFailure",
-  "rendered end",
-] as const)("C-QUESTION-03 an independent permission dialog cannot release a directly answered turn before its %s", async (ending) => {
+  { name: "Stop", end: (h: Replay) => h.end("Stop", "turn"), events: ["ready"] },
+  {
+    name: "StopFailure",
+    end: (h: Replay) => h.end("StopFailure", "turn"),
+    events: ["turn_failure", "ready"],
+  },
+  { name: "rendered end", end: renderTurnEnd, events: ["ready"] },
+])("C-QUESTION-03 an independent permission dialog cannot release a directly answered turn before its $name", async ({
+  end,
+  events,
+}) => {
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const answers = { "Which test note?": "Brief (short)" };
@@ -56,15 +74,21 @@ test.each([
   await h.end("Stop", "another-turn");
   expect(h.session.status).toBe("running");
   expect(h.pty.writes).toEqual([]);
-  if (ending === "rendered end") {
-    h.pty.emitData("\x1b[2J\x1b[H❯ \r\n  ⏵⏵ bypass permissions · esc to interrupt · ← for agents");
-    await vi.advanceTimersByTimeAsync(100);
-    await h.session.terminal.settled();
-    const endFrame = h.idle();
-    await vi.advanceTimersByTimeAsync(100);
-    await endFrame;
-  } else await h.end(ending, "turn");
+  const order: string[] = [];
+  h.session.on("activity", ({ kind }) => {
+    if (kind === "turn_failure") order.push(kind);
+  });
+  h.session.on("status", ({ status }) => {
+    if (status === "ready") order.push(status);
+  });
+  const write = h.pty.write.bind(h.pty);
+  vi.spyOn(h.pty, "write").mockImplementation((data) => {
+    order.push(String(data));
+    write(data);
+  });
+  await end(h);
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
+  expect(order).toEqual([...events, ...delivery]);
   expect(h.pty.writes).toEqual(delivery);
 });

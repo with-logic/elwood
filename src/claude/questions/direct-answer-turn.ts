@@ -15,7 +15,7 @@ type Owner = QuestionHookOwner & {
 export class DirectAnswerTurn {
   private owner: Owner | undefined;
 
-  /** Denials and rewrites withdraw automation. Only an actual answer resumes the owning turn. */
+  /** Denials, rewrites and direct answers withdraw automation. Only a main-hook answer holds parent input. */
   callerOwnsQuestion(candidate: Candidate, result: ClaudeHookResult, mainHook: boolean): boolean {
     const decision = record(result);
     if (decision["permissionDecision"] === "deny" || decision["behavior"] === "deny") return true;
