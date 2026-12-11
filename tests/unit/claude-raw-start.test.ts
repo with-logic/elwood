@@ -43,3 +43,18 @@ test("an outstanding anonymous predecessor cannot resolve the raw successor", ()
   expect(starts.ambiguousEnd(undefined)).toBe(true);
   expect(starts.ambiguousEnd("successor")).toBe(true);
 });
+
+test("a non-submit command acknowledgement cannot cancel an authenticated callback", () => {
+  vi.useFakeTimers();
+  const ledger = new SubmissionLedger();
+  const starts = new ClaudeRawStarts(ledger);
+  const expired = vi.fn();
+  starts.reserve(expired);
+  const pending = starts.captureSubmit();
+  expect(pending).toBeDefined();
+  starts.cancelUnheard();
+  expect(ledger.pendingRawStart).toBe(pending);
+  starts.close();
+  starts.cancelUnheard();
+  expect(expired).not.toHaveBeenCalled();
+});

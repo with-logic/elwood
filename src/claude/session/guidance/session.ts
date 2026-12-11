@@ -8,13 +8,20 @@
  * `queued_turn_unconfirmed`.
  */
 import { runContained } from "../../../core/contained.ts";
+import { isVouchedModelViewportCandidate } from "../../../core/models/viewport/candidate.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
 import { rawStartUnconfirmedWarning } from "../../../core/warnings/raw-start.ts";
 import { onCallerInput } from "../../../runtime/session/session-input.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
+import {
+  captureNativePaintGeneration,
+  settledPtySnapshot,
+  subscribeRender,
+} from "../../../terminal/cursor.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
+import { claudeViewportGrammar } from "../../models/grammar.ts";
 import { claudePromptStopBoundary } from "../prompt-activity.ts";
 import { ClaudeRawStarts, isRawEnter } from "../raw-start.ts";
 import { ClaudeTurnEndSession } from "../turn-end-hold.ts";
@@ -50,16 +57,25 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   readonly rawStarts = new ClaudeRawStarts(this.submissionLedger);
 
   protected watchRawStarts(): void {
+    let paintAfterEnter: (() => number | undefined) | undefined;
     const off = onCallerInput(this.terminal, (input) => {
       if (!(isRawEnter(input) && this.everReady) || this.isInputBlocked()) return;
+      paintAfterEnter = captureNativePaintGeneration(this.terminal);
       this.rawStarts.reserve(() =>
         this.emitWarningLater(rawStartUnconfirmedWarning(this.elwoodSessionId)),
       );
+    });
+    const offRender = subscribeRender(this.terminal, () => {
+      if (!this.submissionLedger.pendingRawStart || paintAfterEnter?.() === undefined) return;
+      const frame = settledPtySnapshot(this.terminal);
+      if (frame && isVouchedModelViewportCandidate(frame.text, claudeViewportGrammar))
+        this.rawStarts.cancelUnheard();
     });
     this.closing.signal.addEventListener(
       "abort",
       () => {
         off();
+        offRender();
         this.rawStarts.close();
       },
       { once: true },

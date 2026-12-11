@@ -287,8 +287,9 @@ typing does not revoke that reservation. If a predecessor ends while the
 successor's authenticated `UserPromptSubmit` is still unresolved, Elwood holds
 readiness and queued input. An allowed submit commits the successor. A denied
 submit restores the still-owned predecessor ending. A newer submission
-supersedes the earlier reservation, and ending the session discards it. If
-Claude sends no submit hook within two seconds, Elwood releases the unheard
+supersedes the earlier reservation, and ending the session discards it. A fresh
+native model picker can confirm the Enter opened a command rather than a turn.
+If Claude sends no confirmation within two seconds, Elwood releases the unheard
 reservation and emits `raw_start_unconfirmed` (§5.7). A reused prompt ID cannot
 authorize a late predecessor ending while it remains ambiguous.
 

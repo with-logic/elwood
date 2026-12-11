@@ -52,6 +52,15 @@ export class ClaudeRawStarts {
     return reservation;
   }
 
+  /** A verified native command UI can consume Enter without a submit hook. */
+  cancelUnheard(): void {
+    const reservation = this.ledger.pendingRawStart;
+    if (reservation && reservation !== this.observing) {
+      clearTimeout(this.expiry);
+      this.settle(reservation, true);
+    }
+  }
+
   settle(reservation: PendingRawStart, blocked: boolean, promptId?: string): boolean {
     if (!this.ledger.settleRawStart(reservation, blocked ? "cancelled" : "accepted")) return false;
     const release = this.deferredEnd;
