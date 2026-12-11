@@ -123,8 +123,9 @@ describe("CodexSessionApi image attachment (C-API-44/46)", () => {
         reasoningEffort: marker === "»" ? "ultra" : "medium",
       });
       const queued = session[method]("describe", { images: [{ path: img }] });
-      await becomeReady(session.elwoodSessionId, cwd);
+      // A native composer can release sendPrompt before the readiness hook replies.
       driveChip(marker);
+      await becomeReady(session.elwoodSessionId, cwd);
       await queued;
       expect(clip.set).toHaveLength(1);
       expect(ptys[0]!.writes[0]).toBe(CTRL_V);
