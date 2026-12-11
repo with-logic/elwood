@@ -1,0 +1,7 @@
+{"hook_event_name":"SessionStart","source":"startup","model":"gpt-6-luna","permission_mode":"bypassPermissions","cwd":"<cwd>","session_id":"id-1","transcript_path":"<transcript_path>"}
+{"hook_event_name":"UserPromptSubmit","model":"gpt-6-luna","permission_mode":"bypassPermissions","cwd":"<cwd>","session_id":"id-1","turn_id":"id-2","prompt":"<text:87>","transcript_path":"<transcript_path>"}
+{"hook_event_name":"Stop","model":"gpt-6-luna","permission_mode":"bypassPermissions","stop_hook_active":false,"cwd":"<cwd>","session_id":"id-1","turn_id":"id-2","last_assistant_message":"<text:1942>","transcript_path":"<transcript_path>"}
+{"hook_event_name":"UserPromptSubmit","model":"gpt-6-luna","permission_mode":"bypassPermissions","cwd":"<cwd>","session_id":"id-1","turn_id":"id-3","prompt":"<text:67>","transcript_path":"<transcript_path>"}
+{"hook_event_name":"Stop","model":"gpt-6-luna","permission_mode":"bypassPermissions","stop_hook_active":false,"cwd":"<cwd>","session_id":"id-1","turn_id":"id-3","last_assistant_message":"<text:2131>","transcript_path":"<transcript_path>"}
+{"hook_event_name":"PreCompact","model":"gpt-6-luna","trigger":"manual","cwd":"<cwd>","session_id":"id-1","turn_id":"id-4","transcript_path":"<transcript_path>"}
+{"hook_event_name":"PostCompact","model":"gpt-6-luna","trigger":"manual","cwd":"<cwd>","session_id":"id-1","turn_id":"id-4","transcript_path":"<transcript_path>"}

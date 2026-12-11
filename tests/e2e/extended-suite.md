@@ -9,7 +9,6 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | `auto-mode-decline-claude`, `auto-mode-offer-at-ready-claude`, `auto-mode-offer-claude`, `auto-mode-offer-draft-claude`, `auto-mode-offer-prepaint-claude`, `auto-mode-offer-resize-claude`, `auto-mode-sends-claude` | Replay Claude 2.1.332's offer, setup and staged-after-close captures. Capture partial paint and draft frames where missing. Advance a fake clock through pending sends and resizing. |
 | `claude-live-clearance`, `codex-live-clearance` | Record the trust answer, cursor, first cleared frame and writes. Use the existing backstop unit harness to drive the deadline. |
 | `claude-compact-question`, `claude-questions`, `codex-questions`, `codex-question-narrow`, `codex-question-turn-end`, `codex-question-interrupt` | Use the versioned `questions/` frames, hooks and rollout fixtures for option, editor and cancellation states. Capture the closing frame and tool result where absent. |
-| `claude-model-selectors`, `claude-model-switch-after-turn`, `model-picker-short-pane-claude`, `codex-model-picker-narrow` | Feed the versioned `model-picker/` frames through the fake PTY, including a post-turn confirmation. Seed profile/default config separately and check restored contents. |
 | `permission-footer-claude`, `named-session-claude` | Replay boot, configured and wrapped composer rows in sequence. Advance a fake clock past the startup deadline. Use the Codex 0.172 boot and 0.174 composer captures and Claude's mode-footer and named-input captures. |
 | `codex-native-update`, `resume-update-offer-codex`, `start-update-offer-codex`, `update-answer-codex`, `update-dialog-codex` | Replay versioned `update/` and `trust/` frames, including clipped choices. Assert the exact key, ordering against queued input and dialog state. |
 | `trust-workspace-hooks-claude`, `trust-workspace-load-rows-claude`, `trust-workspace-permissions-claude` | Drive the captured trust screens through partial paint, delayed clearance, a caller write, or refusal. For workspace-specific decisions, pair frames with their project settings. |
@@ -30,14 +29,16 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 
 The Codex sign-in privacy cases C-E2E-49 and C-E2E-53 use captured screens in `tests/codex/session-sign-in-privacy-replay.test.ts`. The real shell export is covered in `tests/unit/launch-handoff-credentials.test.ts`. The `codex/startup-trust` canary opens the native key field at 40 columns.
 
+Model discovery and selection in short and narrow panes use fake-PTY replays under `tests/claude/` and `tests/codex/`. Compaction replays native hooks in `tests/unit/compact-hooks-replay.test.ts`. The real `model-and-effort` canaries check post-turn model changes, saved defaults, and compaction callbacks.
+
 ## Keep as optional integration tests
 
 | Files | Boundary that warrants a live check |
 | --- | --- |
-| `agent-flows`, `simple-ergonomic`, `codex-native-response`, `compact-model`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send/stream/compact behavior, real hook delivery, recovery and persisted conversation continuation. |
+| `agent-flows`, `simple-ergonomic`, `codex-native-response`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send and stream behavior, real hook delivery, recovery and persisted conversation continuation. |
 | `cli`, `cli-commands`, `cli-detect`, `cli-session-id`, `runtime-edge-flows`, `long-state` | Exercise compiled command output, paths, persisted state and PTY process behavior from outside the library. |
 | `claude-hook-bridge`, `codex-hook-bridge`, `fidelity`, `resume-posture`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
 | `codex-login-shell-home`, `codex-login-shell-home-cwd`, `codex-login-shell-home-symlink` | Depend on real shell startup ordering or directory resolution. |
-| `model-picker`, `codex-stop-commit` | Check config persistence and restoration, concurrent writers or committed data immediately after a stop. |
+| `codex-stop-commit` | Check config persistence and restoration, concurrent writers or committed data immediately after a stop. |
 | `composer-cleanup`, `images`, `long-persona`, `paste-recovery`, `pasted-content-claude` | Validate how a real composer consumes image, paste, draft and Enter writes. |
 | `claude-fullscreen-canary`, `claude-home-guard`, `claude-home-isolation`, `codex-home-isolation`, `codex-snapshot-reap`, `scratch-marker-cleanup`, `scratch-processes`, `scratch-sweep`, `teardown-reap` | Check actual processes, writable homes, renderer selection, or cleanup after failure. A recording cannot establish that a process exited. |

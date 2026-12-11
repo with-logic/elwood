@@ -3,7 +3,7 @@
  * Covers PRD §5.7 and C-API-41.
  */
 
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { listCodexModels } from "../../src/index.ts";
@@ -56,7 +56,8 @@ describe("listCodexModels", () => {
   test("C-API-41 starts a throwaway session, lists models, and tears it down", async () => {
     const cwd = tempDir();
     const stateDir = join(cwd, "state");
-    sandboxCodexHome(cwd); // configures `model = "gpt-5.5"`, the probe's launch model
+    const configPath = sandboxCodexHome(cwd);
+    const configBefore = readFileSync(configPath, "utf8");
     installFakes();
     // Pass every optional launch field so each is forwarded to startCodex.
     const listing = listCodexModels({
@@ -75,7 +76,10 @@ describe("listCodexModels", () => {
       "gpt-5.4-mini",
       "gpt-5.3-codex-spark",
     ]);
-    expect(models[0]).toMatchObject({ isCurrent: true, isDefault: true });
+    expect(models.filter(({ isCurrent }) => isCurrent).map(({ id }) => id)).toEqual(["gpt-5.5"]);
+    expect(models.filter(({ isDefault }) => isDefault).map(({ id }) => id)).toEqual(["gpt-5.5"]);
+    expect(readFileSync(configPath, "utf8")).toBe(configBefore);
+    expect(ptys[0]!.writes).toEqual(["/model", "\r", "\u001b"]);
     // The throwaway session was torn down: its PTY leader group was reaped.
     expect(reapedGroups).toContain(ptys[0]!.pid);
   });

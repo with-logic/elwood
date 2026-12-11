@@ -1,0 +1,10 @@
+  Select Model and Effort
+
+
+  1. GPT-6-Astra           The fixture's default model.
+› 2. GPT-6-Luna (current)  A fallback fixture model whose intentionally long
+                           description cannot fit beside its name in the eighty-
+                           column picker, where esc back dismisses it.
+  3. GPT-6-Sol             Another model in the same picker.
+
+  enter select · esc back

@@ -15,7 +15,9 @@ import {
 import { surveyCodex } from "../survey/codex-survey.ts";
 import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
+import { verifyClaudeModelAndCompaction } from "./claude-model.ts";
 import { verifyCodexHighTrustStartup } from "./codex-high-trust.ts";
+import { verifyCodexModelAndCompaction } from "./codex-model.ts";
 import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withConfiguredStartup } from "./codex-startup.ts";
 import { checkFolderBack } from "./folder-back.ts";
@@ -67,6 +69,7 @@ export async function runCanaryCase(
                 mark,
                 ({ project }) => claudeTrustState(project.cwd).trustAccepted,
                 ({ session }) => checkIdleComposer(item.agent, session, mark),
+                verifyClaudeModelAndCompaction,
               ),
             },
             item.mode,
@@ -89,6 +92,7 @@ export async function runCanaryCase(
                   ({ project, sandbox }) =>
                     codexTrustState(sandbox.home, project.cwd).trustLevel === "trusted",
                   ({ session }) => checkIdleComposer(item.agent, session, mark),
+                  verifyCodexModelAndCompaction,
                 ),
               },
               {

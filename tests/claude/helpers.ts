@@ -34,7 +34,6 @@ export const ptys: FakePty[] = [];
 /** Process-group ids that session teardown asked the reaper to SIGKILL. */
 export const reapedGroups: number[] = [];
 
-const versionOk = () => ({ status: 0, stdout: "2.1.144\n", stderr: "" });
 const scratch = createScratchRegistry("elwood_test_claude-");
 
 afterEach(async () => {
@@ -42,10 +41,14 @@ afterEach(async () => {
   scratch.removeAll();
 });
 
-export function installFakes(): void {
+export function installFakes(options: { readonly version?: string } = {}): void {
   setPlatformForTests("darwin");
   isolateFakeSocketHomes();
-  setCommandRunnerForTests(versionOk);
+  setCommandRunnerForTests(() => ({
+    status: 0,
+    stdout: `${options.version ?? "2.1.144"}\n`,
+    stderr: "",
+  }));
   setStartupWaitMsForTests(25);
   // Record group reaps instead of issuing a real SIGKILL to a live pgid.
   setProcessTreeOpsForTests({

@@ -901,10 +901,8 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   cached in `~/.claude/cache/model-catalog/`, a first fetch slower than 1,750 ms (1,500
   headless) also falls back.
 
-  The fallback has no hidden rows, so the listing e2e can't test the window walk against
-  it. Instead of retrying, the e2e fails with these causes
-  (`tests/e2e/claude-compiled-fallback.ts`), so a degraded environment stays visible.
-  C-API-23.
+  The fallback has no hidden rows. The C-API-23 picker replays use captures of the
+  full catalog to exercise scrolling.
 - **Codex 0.164.0 shortened its dialog hints.** The picker closes with `enter select ·
   esc back` and the reasoning screen with `enter default · s session · esc back` (one
   Escape still returns to the picker). Neither matched the old closing-hint phrases
@@ -1025,7 +1023,7 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   dialog text matches the sanitized `claudeModelCacheConfirmation341` fixture in
   `tests/helpers/model-pickers.ts`. The “on the next turn” ending in the matcher tests
   is a generated variation. `src/claude/model-switch-confirmation.ts` recognizes the warning.
-  `tests/e2e/claude-model-switch-after-turn.e2e.ts` verifies C-API-24 on the live CLI.
+  The `claude/model-and-effort` canary verifies C-API-24 after a turn in both Code Mode settings.
 - **Claude writes its session-only model selection to the main transcript.** The
   2.1.341 survey recorded two local user records with the same prompt ID about
   20 ms after accepting a switch in both Code Mode settings. On 2.1.345, the
