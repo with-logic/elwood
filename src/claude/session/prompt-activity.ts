@@ -37,6 +37,7 @@ export function associateClaudePrompt(
     session?.noteQuestionPromptSubmit(
       claudePromptId(event["prompt_id"]),
       prompt !== undefined && guidanceTurnAtEnter === turnId ? "same_turn_guidance" : "main",
+      event,
     );
   }
   // An idle paint can end the active turn before Claude re-screens queued guidance.

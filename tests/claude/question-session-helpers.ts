@@ -54,7 +54,9 @@ export async function questionSession(
     return result;
   };
   const show = async (frame: QuestionFrame) => {
-    pty.emitData(`\x1b[H\x1b[2J${frame.lines.join("\r\n")}\x1b[${frame.cursorRow + 1};1H`);
+    pty.emitData(
+      `\x1b[H\x1b[2J${frame.lines.join("\r\n")}\x1b[${frame.cursorRow + 1};${frame.cursorX + 1}H`,
+    );
     await session.terminal.settled();
   };
   return { session, pty, hook, show };
