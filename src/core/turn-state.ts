@@ -80,8 +80,9 @@ export class TurnStateWatcher {
     if (!this.armed) return false;
     if (this.hasFreshRenderedFrame?.() === false) return false;
     if (this.hasFreshRootWork) {
-      if (!facts.working_visible || facts.blocking_prompt_visible || !this.hasFreshRootWork())
-        return false;
+      const hasFreshUnblockedWork =
+        facts.working_visible && !facts.blocking_prompt_visible && this.hasFreshRootWork();
+      if (!hasFreshUnblockedWork) return false;
       this.hasFreshRootWork = undefined;
     }
     if (this.hasFreshRenderedFrame && facts.working_visible) {

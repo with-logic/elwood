@@ -2,12 +2,14 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, vi } from "vitest";
+import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { isRecord } from "../../src/core/predicates.ts";
+import { ptyOutputPending } from "../../src/terminal/cursor.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
-import { becomeReady, rolloutHeader } from "./helpers.ts";
+import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
 
 const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
 const idle = tty(capturedFrame("codex-0.174.0/composer/idle-70"));
@@ -37,16 +39,12 @@ async function launch() {
 const predecessor = recordedStart("plain-turn");
 const startOfSuccessor = recordedStart("esc-interrupt");
 
-test.each([
-  ["idle", idle],
-  ["interrupt", interrupted],
-] as const)("C-TURN-04 ignores the predecessor's delayed %s frame after a verified successor start", async (_kind, stale) => {
-  const { session, append, paint, writes, statuses } = await launch();
+function recordedSuccessor() {
   const payload = startOfSuccessor["payload"];
   if (!(isRecord(payload) && isRecord(payload["turn_attribution"])))
     throw new Error("Missing attribution");
   const successorId = "successor";
-  const successor = {
+  return {
     ...startOfSuccessor,
     payload: {
       ...payload,
@@ -59,6 +57,15 @@ test.each([
       },
     },
   };
+}
+
+const successor = recordedSuccessor();
+
+test.each([
+  ["idle", idle],
+  ["interrupt", interrupted],
+] as const)("C-TURN-04 ignores the predecessor's delayed %s frame after a verified successor start", async (_kind, stale) => {
+  const { session, append, paint, writes, statuses } = await launch();
   append(predecessor);
   await vi.advanceTimersByTimeAsync(250);
   await paint(working);
@@ -77,6 +84,36 @@ test.each([
   await paint(working);
   append(successor); // A duplicate start cannot invalidate this root's working frame.
   await vi.advanceTimersByTimeAsync(250);
+  await paint(idle);
+  await vi.advanceTimersByTimeAsync(550);
+  await queued;
+  expect(writes()).toEqual([paste("after successor"), "\r"]);
+});
+
+test("C-TURN-04 predecessor output received before the successor cannot establish its work", async () => {
+  const { session, append, paint, statuses, writes } = await launch();
+  expect(session).toBeInstanceOf(CodexSessionImpl);
+  append(predecessor);
+  await vi.advanceTimersByTimeAsync(250);
+  await paint(working);
+  expect(session.status).toBe("running");
+  const queued = session.sendMessage("after successor");
+  void queued.catch(() => {});
+  const before = statuses.length;
+
+  ptys[0]!.emitData(`\u001b[2J\u001b[H${working}`);
+  expect(ptyOutputPending(session.terminal)).toBe(true);
+  append(successor);
+  (session as CodexSessionImpl).scanTranscript();
+  const settled = session.terminal.settled();
+  await vi.advanceTimersByTimeAsync(0);
+  await settled;
+  await paint(idle);
+  await vi.advanceTimersByTimeAsync(550);
+  expect(statuses.slice(before)).toEqual([]);
+  expect(writes()).toEqual([]);
+
+  await paint(working);
   await paint(idle);
   await vi.advanceTimersByTimeAsync(550);
   await queued;
