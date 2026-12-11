@@ -49,6 +49,16 @@ function panelEndsAt(rows: readonly string[], cols: number, queued: boolean): bo
   return composerRowStart.test(rows[0] ?? "") && codexComposerRow(rows, false, cols) === 0;
 }
 
+/** Captures separate each item title from its four-space-indented answer with a blank row.
+ * A title alone, even with the rest of the panel still visible, can be mid-paint. */
+function hasAnswerRow(body: readonly string[], titleRow: number): boolean {
+  return (
+    titleRow + 2 < body.length &&
+    blank(body[titleRow + 1]!) &&
+    /^ {4} *\S/.test(body[titleRow + 2]!)
+  );
+}
+
 /** Read only the contiguous pending block directly beneath the latest working row. */
 export function nativePendingPanel(frame: QuestionFrame, queued: boolean): PendingPanel {
   const prompts: string[] = [];
@@ -68,7 +78,7 @@ export function nativePendingPanel(frame: QuestionFrame, queued: boolean): Pendi
     if (row.startsWith("  ↳ ")) {
       const title =
         row.startsWith(pendingPromptPrefix) && row.slice(pendingPromptPrefix.length).trimEnd();
-      if (title) prompts.push(title);
+      if (title && hasAnswerRow(body, index)) prompts.push(title);
       else completeItems = false;
     }
   }

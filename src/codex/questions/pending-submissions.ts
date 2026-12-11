@@ -4,6 +4,16 @@ import type { Candidate, CodexQuestionCandidates } from "./candidates.ts";
 import { matchesQuestion, type QuestionView } from "./frame.ts";
 import { nativePendingPanel, type PendingPanel } from "./native-pending.ts";
 
+/** An incomplete view cannot distinguish a shorter title from the start of another one. */
+function prefixesAcceptedTitle(prompt: string, state: CodexQuestionCandidates): boolean {
+  for (const candidate of state.candidates.values()) {
+    if (!candidate.accepted) continue;
+    const title = candidate.questions[0].definition.prompt;
+    if (title !== prompt && title.startsWith(prompt)) return true;
+  }
+  return false;
+}
+
 /** Counts before the native boundary is painted are lower bounds; keep the last snapshot if
  * a known item vanished or its title is still painting. The map stays bounded by one frame. */
 function occurrenceCounts(
@@ -38,6 +48,8 @@ export class PendingSubmissions {
     queuedPanelVisible: boolean,
   ): void {
     const panel = nativePendingPanel(frame, queuedPanelVisible);
+    if (!panel.complete && panel.prompts.some((prompt) => prefixesAcceptedTitle(prompt, state)))
+      return;
     const counts = occurrenceCounts(panel, this.previous);
     if (!counts) return;
     for (const [prompt, count] of counts) {

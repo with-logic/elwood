@@ -63,19 +63,24 @@ const nativeHeader = `${heading} (press esc to interrupt and send immediately)`;
 const badge = captured("async-badge.txt").text;
 const queuedHeader = "• Queued follow-up inputs";
 const badgePanel = badge.slice(badge.lastIndexOf(queuedHeader));
+const replacementKey = queuedKey("new", 0);
 test.each([
-  ["a partial header", `${working}\n\n${heading} (press esc`, false],
-  ["a missing working marker", badgePanel, false],
-  ["a partly painted item", `${working}\n\n${nativeHeader}\n  ↳ > \n${badgePanel}`, false],
+  ["a partial header", `${working}\n\n${heading} (press esc`, [replacementKey]],
+  ["a missing working marker", badgePanel, [replacementKey]],
+  [
+    "a partly painted item",
+    `${working}\n\n${nativeHeader}\n  ↳ > \n${badgePanel}`,
+    [replacementKey],
+  ],
   [
     "a partly painted title",
-    `${working}\n\n${nativeHeader}\n  ↳ > ELWOOD_ASYNC\n${badgePanel}`,
-    false,
+    `${working}\n\n${nativeHeader}\n  ↳ > ELWOOD_ASYNC\n\n    Blue\n${badgePanel}`,
+    [replacementKey],
   ],
-  ["a working row alone", working, false],
-  ["a complete queued badge with no pending block", badge, true],
-  ["a complete composer with no pending block", captured("async-completed.txt").text, true],
-] as const)("a duplicate pending title after %s counts as new only after confirmed disappearance", (_, redraw, disappeared) => {
+  ["a working row alone", working, [replacementKey]],
+  ["a complete queued badge with no pending block", badge, []],
+  ["a complete composer with no pending block", captured("async-completed.txt").text, []],
+] as const)("a duplicate pending title after %s counts as new only after confirmed disappearance", (_, redraw, expectedNewKeys) => {
   const h = harness();
   h.observe(records("async-records.json")[1]);
   h.adapter.render(captured("async-badge.txt"));
@@ -95,16 +100,12 @@ test.each([
   h.adapter.render(
     frame(current.text.slice(0, current.text.lastIndexOf(queuedHeader)) + badgePanel),
   );
-  const replacement = h.registry.find(queuedKey("new", 0));
   expect(h.registry.find(oldKey!)).toBeUndefined();
   expect(h.registry.get(color!.id)).toBeUndefined();
-  if (disappeared) {
-    expect(replacement).toBeUndefined();
-    expect(h.registry.list()).toEqual([note]);
-  } else {
-    expect(replacement?.questions[0]?.prompt).toBe("ELWOOD_ASYNC_COLOR: Which color?");
-    expect(h.registry.list()).toEqual([note, replacement]);
-  }
+  expect(h.registry.list().map((request) => h.registry.keyFor(request.id))).toEqual([
+    h.registry.keyFor(note!.id),
+    ...expectedNewKeys,
+  ]);
 });
 
 test("pending unpublished units are excluded from later count publication", () => {

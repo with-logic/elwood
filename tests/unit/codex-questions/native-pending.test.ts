@@ -15,7 +15,7 @@ const nativePendingPrompts = (input: ReturnType<typeof frame>) =>
 test("a pending submission survives before the editor finishes painting", () => {
   const working = "• Working (3s • esc to interrupt)";
   const pending =
-    "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)\n  ↳ > Q";
+    "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)\n  ↳ > Q\n\n    Blue";
   expect([...nativePendingPrompts(frame(`${working}\n${pending}`))]).toEqual(["Q"]);
   expect([...nativePendingPrompts(frame(`${pending}\n${working}`))]).toEqual([]);
 });
@@ -32,7 +32,7 @@ test.each([
 ])("C-QUESTION-04 the %s composer ends pending-submission evidence", (marker) => {
   const text =
     "• Working (3s • esc to interrupt)\n" +
-    `${header}\n  ↳ > Q\n` +
+    `${header}\n  ↳ > Q\n\n    Blue\n` +
     `${marker} Ask Codex to do anything\n  ↳ > unrelated history`;
   expect(nativePendingPrompts(frame(text))).toEqual(["Q"]);
 });
