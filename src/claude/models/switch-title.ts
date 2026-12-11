@@ -22,10 +22,10 @@ export function quotesTheTitle(lines: readonly string[], titleIndex: number): bo
 }
 
 /** A hook's reason can contain another title. Its native attribution is directly below its own title. */
-export function switchHookInView(lines: readonly string[], title: number): boolean {
-  if (lines.slice(title + 1).some((line) => /\bpremodelswitch\b/i.test(line))) return true;
-  let end = title;
-  for (let i = title - 1; i >= 0; i--) {
+export function switchHookInView(lines: readonly string[], titleIndex: number): boolean {
+  if (lines.slice(titleIndex + 1).some((line) => /\bpremodelswitch\b/i.test(line))) return true;
+  let end = titleIndex;
+  for (let i = titleIndex - 1; i >= 0; i--) {
     if (switchSubject(lines[i]!) === undefined) continue;
     const copy = normalizedScreenText(lines.slice(i + 1, end).join(" "));
     if (!quotesTheTitle(lines, i) && /^a premodelswitch hook\b/.test(copy)) return true;

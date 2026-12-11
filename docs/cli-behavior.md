@@ -1021,7 +1021,11 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   In the same release, changing only Sonnet 5.5 effort from low to medium in the picker
   after a turn applied immediately with the session-only key. Claude reported the new
   effort in its command result. Both behaviors were observed with Code Mode off and on.
-  `src/claude/model-switch-confirmation.ts` recognizes the warning.
+  On 2026-12-10, the 2.1.345 survey captured the same numbered model-switch dialog
+  in both Code Modes. It ended “means the full history gets re-read.” Its normalized
+  dialog text matches the sanitized `claudeModelCacheConfirmation341` fixture in
+  `tests/helpers/model-pickers.ts`. The “on the next turn” ending in the matcher tests
+  is a generated variation. `src/claude/model-switch-confirmation.ts` recognizes the warning.
   `tests/e2e/claude-model-switch-after-turn.e2e.ts` verifies C-API-24 on the live CLI.
 
 ## Startup screens that show an API key (2026-11-26)
