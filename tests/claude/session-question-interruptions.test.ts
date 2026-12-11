@@ -1,5 +1,6 @@
 /** Claude interrupted question delivery survives hook and frame ordering (C-QUESTION-03). */
 import { afterEach, expect, test } from "vitest";
+import type { ClaudeHookHandlers } from "../../src/claude/hooks/index.ts";
 import type { ElwoodQuestionEvent } from "../../src/core/questions/types.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
 import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
@@ -7,8 +8,8 @@ import { disposeQuestionSessions, questionSession } from "./question-session-hel
 
 afterEach(disposeQuestionSessions);
 
-async function setup() {
-  const h = await questionSession(singleQuestionToolInput, undefined, "native");
+async function setup(hooks?: ClaudeHookHandlers) {
+  const h = await questionSession(singleQuestionToolInput, hooks, "native");
   const events: ElwoodQuestionEvent[] = [];
   h.session.on("question", (event) => events.push(event));
   const paint = async (prefix = "") => {
@@ -40,6 +41,35 @@ test.each([
   await expect.poll(() => h.pty.writes).toContain(paste);
   await sent;
   expect(h.pty.writes).toEqual([paste, "\r"]);
+});
+
+test.each([
+  true,
+  false,
+])("C-QUESTION-03 a native interruption releases a withdrawn question, idle first=%s", async (idleFirst) => {
+  const h = await setup({
+    PreToolUse: { AskUserQuestion: () => ({ permissionDecision: "deny" }) },
+  });
+  const warnings: string[] = [];
+  h.session.on("warning", (event) => warnings.push(event.code));
+  await h.hook("PermissionRequest");
+  const [request] = await h.session.listQuestions();
+  const sent = h.session.sendMessage(held);
+  void sent.catch(() => undefined);
+  await h.hook("PreToolUse");
+  expect(h.session.status).toBe("running");
+  if (idleFirst) await h.paint();
+  expect(h.pty.writes).toEqual([]);
+  await h.hook("PostToolUseFailure", { is_interrupt: true, error: "Interrupted" });
+  if (!idleFirst) await h.paint();
+  expect(h.events).toEqual([
+    expect.objectContaining({ phase: "raised", request }),
+    expect.objectContaining({ phase: "closed", request, reason: "unavailable" }),
+  ]);
+  await expect.poll(() => h.pty.writes).toContain(paste);
+  await sent;
+  expect(h.pty.writes).toEqual([paste, "\r"]);
+  expect(warnings).not.toContain("question_end_unconfirmed");
 });
 
 test("a fresh interruption banner settles interrupt and releases a held message once", async () => {

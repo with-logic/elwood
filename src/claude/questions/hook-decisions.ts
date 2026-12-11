@@ -43,12 +43,19 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
   private trackHold<T>(operation: (onCancelled: () => void) => T, endReason?: QuestionHoldEnd): T {
     let ended = endReason;
     const heldBefore = this.hasHookHold;
+    const hadCandidates = this.adapter.hasCandidates;
     try {
       return operation(() => {
         ended = "dismissed";
       });
     } finally {
-      if (heldBefore !== this.hasHookHold) this.holdChanged(this.hasHookHold, ended);
+      // A withdrawn request still holds input until its native candidate settles.
+      const endedLastCandidate =
+        (ended === "dismissed" || ended === "failed") &&
+        hadCandidates &&
+        !this.adapter.hasCandidates;
+      if (heldBefore !== this.hasHookHold || endedLastCandidate)
+        this.holdChanged(this.hasHookHold, ended);
     }
   }
   private observeActivity(event: ElwoodActivityEvent, onCancelled: () => void): boolean {
