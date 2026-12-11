@@ -108,7 +108,11 @@ describe("decideStatus", () => {
   });
 
   test("C-PTY-06 turn evidence is ignored once the session is terminal", () => {
-    for (const evidence of ["rendered_turn_started", "rendered_turn_ended"] as const) {
+    for (const evidence of [
+      "rendered_turn_started",
+      "rendered_turn_ended",
+      "rollout_turn_ended",
+    ] as const) {
       const decision = decideStatus("exited", evidence);
       expect(decision.to).toBeUndefined();
       expect(decision.reason).toContain("ignored");
@@ -121,6 +125,7 @@ describe("decideStatus", () => {
 test.each([
   "initial_ready",
   "hook_turn_ended",
+  "rollout_turn_ended",
   "rendered_turn_ended",
   "blocking_prompt_cleared",
 ] as const)("C-TRUST-01 %s cannot release a trust-held input gate", (evidence) => {

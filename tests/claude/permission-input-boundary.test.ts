@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { claudeScreenFactTableForTrustPolicy } from "../../src/claude/screen-table.ts";
 import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
+import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
 import { AttentionWatcher } from "../../src/core/attention.ts";
 import { TurnStateWatcher } from "../../src/core/turn-state.ts";
 import { startClaude } from "../../src/index.ts";
@@ -27,7 +28,7 @@ async function setup() {
     await vi.advanceTimersByTimeAsync(10);
     await session.terminal.settled();
   };
-  const emitActivity = vi.fn();
+  const emitActivity = vi.fn<(event: ElwoodActivityEvent) => void>();
   const attention = new PermissionAttention(
     session,
     {
@@ -99,6 +100,29 @@ test("C-ATTN-02 a composer repaint cannot release a newer private hold while ano
     await draw(emptyComposer("claude"));
     expect(attention.holdsInput).toBe(false);
     expect(session.status).toBe("ready");
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
+
+test("C-ATTN-02 a permission hold acquired after paste still withholds its Enter", async () => {
+  const { session, pty, attention } = await setup();
+  try {
+    const write = pty.write.bind(pty);
+    vi.spyOn(pty, "write").mockImplementation((value) => {
+      write(value);
+      if (String(value).startsWith("\u001b[200~"))
+        attention.begin("after-paste", { preTool: true });
+    });
+    const queued = session.sendPrompt("staged draft");
+    void queued.catch(() => {});
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pty.writes).toEqual(["\u001b[200~staged draft\u001b[201~"]);
+    attention.complete("after-paste", "hook", Date.now());
+    await vi.advanceTimersByTimeAsync(1000);
+    await queued;
+    expect(pty.writes).toEqual(["\u001b[200~staged draft\u001b[201~", "\r"]);
   } finally {
     vi.useRealTimers();
     await session.teardown();

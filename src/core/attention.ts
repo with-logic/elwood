@@ -50,11 +50,14 @@ export function blockingRuleIds(reading: ScreenFactReading): readonly string[] {
     .map((rule) => rule.id);
 }
 
+/** Provenance of an attention activity. */
+export type AttentionActivitySource = "hook" | "transcript" | "terminal";
+
 export function activityFromAttention(
   agent: ElwoodAgentKind,
   elwoodSessionId: string,
   ruleIds: readonly string[],
-  source: "hook" | "transcript" | "terminal" = "terminal",
+  source: AttentionActivitySource = "terminal",
 ): ElwoodActivityEvent {
   return {
     elwoodSessionId,

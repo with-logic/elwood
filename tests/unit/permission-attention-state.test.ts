@@ -1,5 +1,6 @@
 /** Native permission ownership and clearance independently of adapter hooks (C-ATTN-01/02). */
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
 import { AttentionWatcher } from "../../src/core/attention.ts";
 import { observeAttention, withBlockingRules } from "../../src/core/rendered-observers.ts";
 import { readScreenFacts, type ScreenFactReading } from "../../src/core/screen-facts.ts";
@@ -33,7 +34,7 @@ function harness() {
     elwoodSessionId: "fixture",
     turn: new TurnStateWatcher(),
     attention: new AttentionWatcher(),
-    emitActivity: vi.fn(),
+    emitActivity: vi.fn<(event: ElwoodActivityEvent) => void>(),
   };
   const generation = new StopCompletion(session);
   const tracker = new PermissionAttention(
@@ -152,4 +153,12 @@ test("C-ATTN-02 a closed session cannot clear published attention", () => {
   tracker.complete("tool", "hook", Date.now());
   tracker.end("hook", false);
   expect(session.status).toBe("blocked");
+});
+
+test("C-ATTN-02 an idle owning hook ending returns a published approval to ready", () => {
+  const { session, tracker } = harness();
+  tracker.begin("tool")(true);
+  tracker.end("hook", true);
+  expect(session.status).toBe("ready");
+  expect(tracker.holdsInput).toBe(false);
 });

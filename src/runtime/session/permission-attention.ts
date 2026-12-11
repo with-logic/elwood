@@ -32,16 +32,16 @@ type TurnEnd =
 export class PermissionAttention {
   private readonly requestsByInvocation = new Map<string | undefined, Set<Request>>();
   private publishedCount = 0;
-  private privatePreTools = 0;
+  private unpublishedPreToolRequestCount = 0;
   private readonly session: Session;
   private readonly observers: RenderedObservers;
   private readonly label: string;
   private screen = emptyScreen;
-  private readonly turn = new TurnStateWatcher();
+  private readonly permissionTurn = new TurnStateWatcher();
   private latestPublishedRequestAtMs: number | undefined;
   // begin records the paint fence before any request can be observed.
   private nativePaint!: () => number | undefined;
-  private ownsGeneration: (() => boolean) | undefined;
+  private isSubmissionGenerationCurrent: (() => boolean) | undefined;
 
   constructor(session: Session, observers: RenderedObservers, label: string) {
     this.session = session;
@@ -57,14 +57,14 @@ export class PermissionAttention {
   begin(invocationKey: string | undefined, options?: { preTool: true }) {
     const preTool = options?.preTool === true;
     const request = { requestedAtMs: Date.now(), attentionPublished: false, preTool };
-    if (preTool) this.privatePreTools++;
+    if (preTool) this.unpublishedPreToolRequestCount++;
     const bucket = this.requestsByInvocation.get(invocationKey) ?? new Set<Request>();
     bucket.add(request);
     this.requestsByInvocation.set(invocationKey, bucket);
-    this.ownsGeneration = this.session.stopCompletion.captureSubmissionGeneration();
-    this.turn.arm();
+    this.isSubmissionGenerationCurrent = this.session.stopCompletion.captureSubmissionGeneration();
+    this.permissionTurn.arm();
     this.nativePaint = captureNativePaintGeneration(this.session.terminal);
-    this.turn.submitted(
+    this.permissionTurn.submitted(
       () => this.nativePaint() !== undefined,
       this.screen === emptyScreen || this.screen.facts.interrupt_complete_visible,
     );
@@ -79,7 +79,7 @@ export class PermissionAttention {
         this.latestPublishedRequestAtMs ?? request.requestedAtMs,
         request.requestedAtMs,
       );
-      if (request.preTool) this.privatePreTools--;
+      if (request.preTool) this.unpublishedPreToolRequestCount--;
       request.attentionPublished = true;
       this.publishedCount++;
       this.session.inputBlocking = true;
@@ -96,7 +96,7 @@ export class PermissionAttention {
     bucket.delete(request);
     if (!bucket.size) this.requestsByInvocation.delete(invocationKey);
     if (request.attentionPublished) this.publishedCount--;
-    else if (request.preTool) this.privatePreTools--;
+    else if (request.preTool) this.unpublishedPreToolRequestCount--;
   }
 
   complete(
@@ -120,7 +120,7 @@ export class PermissionAttention {
   acceptsEndingAt(evidenceTimeMs: number): boolean {
     if (
       !(
-        this.ownsGeneration?.() &&
+        this.isSubmissionGenerationCurrent?.() &&
         evidenceTimeMs >= (this.latestPublishedRequestAtMs ?? Number.NEGATIVE_INFINITY)
       )
     )
@@ -130,13 +130,15 @@ export class PermissionAttention {
     return true;
   }
 
+  /** Retire an owning hook or verified transcript ending. Idle clearance can restore ready.
+   * A transcript ending can also restore ready after a tool completion resumed the turn. */
   end(...[source, idle, ending]: TurnEnd): void {
-    const owned = this.latestPublishedRequestAtMs !== undefined;
-    const published = this.publishedCount > 0;
+    const hadPublishedAttention = this.latestPublishedRequestAtMs !== undefined;
+    const stillPublished = this.publishedCount > 0;
     this.reset();
-    if (published) this.clear(source, idle);
+    if (stillPublished) this.clear(source, idle);
     else if (
-      owned &&
+      hadPublishedAttention &&
       ending &&
       this.session.status === "running" &&
       !this.screen.facts.blocking_prompt_visible
@@ -150,7 +152,7 @@ export class PermissionAttention {
     this.latestPublishedRequestAtMs = undefined;
     this.requestsByInvocation.clear();
     this.publishedCount = 0;
-    this.privatePreTools = 0;
+    this.unpublishedPreToolRequestCount = 0;
   }
   private clear(source: "hook" | "transcript", idle: boolean) {
     if (
@@ -168,20 +170,25 @@ export class PermissionAttention {
     const { facts } = reading;
     if (facts.blocking_prompt_visible || facts.composer_visible || facts.working_visible)
       this.screen = reading;
-    if (!(this.publishedCount || this.privatePreTools)) return reading;
+    if (!(this.publishedCount || this.unpublishedPreToolRequestCount)) return reading;
     // Only fresh work followed by the actual idle composer, or a new interrupt banner, can
     // end this generation. Removing matching permission text from a repaint is insufficient.
     const edge =
       this.nativePaint() === undefined
         ? undefined
-        : this.turn.observe({
+        : this.permissionTurn.observe({
             ...facts,
             // A private pre-tool call can precede an unrecognized menu with a composer.
             // A fresh interrupt banner can clear it even while the old working footer remains.
-            working_visible: !this.privatePreTools && facts.working_visible,
-            composer_visible: !this.privatePreTools && facts.composer_visible && idleComposer(),
+            working_visible: !this.unpublishedPreToolRequestCount && facts.working_visible,
+            composer_visible:
+              !this.unpublishedPreToolRequestCount && facts.composer_visible && idleComposer(),
           });
-    if (!facts.blocking_prompt_visible && edge === "ended" && this.ownsGeneration?.()) {
+    if (
+      !facts.blocking_prompt_visible &&
+      edge === "ended" &&
+      this.isSubmissionGenerationCurrent?.()
+    ) {
       this.reset();
       return reading;
     }

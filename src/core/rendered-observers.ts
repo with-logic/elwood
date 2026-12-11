@@ -6,7 +6,11 @@
  */
 
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "./activity/index.ts";
-import { type AttentionWatcher, activityFromAttention } from "./attention.ts";
+import {
+  type AttentionActivitySource,
+  type AttentionWatcher,
+  activityFromAttention,
+} from "./attention.ts";
 import { runEach } from "./contained.ts";
 import {
   type FrameFactReader,
@@ -130,7 +134,7 @@ export function observeAttention(
   observers: RenderedObservers,
   reading: ScreenFactReading,
   session: RenderedObserverTarget | undefined,
-  source: "hook" | "transcript" | "terminal" = "terminal",
+  source: AttentionActivitySource = "terminal",
 ): void {
   const attention = observers.attention.observe(reading);
   if (attention?.edge === "raised" || attention?.edge === "updated") {
