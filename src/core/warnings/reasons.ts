@@ -106,7 +106,12 @@ export function isReapErrorCode(value: unknown): value is ReapErrorCode {
 }
 
 /** Why transcript data was lost, so cause is never mislabeled. */
-export const dropCauses = ["unparseable", "oversized", "unread_backlog"] as const;
+export const dropCauses = [
+  "unparseable",
+  "oversized",
+  "unread_backlog",
+  "session_mismatch",
+] as const;
 
 /** A bounded `transcript_records_dropped.cause` token. */
 export type DropCause = (typeof dropCauses)[number];

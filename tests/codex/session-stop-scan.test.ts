@@ -10,7 +10,7 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { type ElwoodWarningEvent, startCodex } from "../../src/index.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -21,7 +21,7 @@ describe("CodexSessionApi Stop transcript scan (§7A.3)", () => {
     const cwd = tempDir();
     const transcript = join(cwd, "codex.jsonl");
     installFakes();
-    writeFileSync(transcript, "");
+    writeFileSync(transcript, rolloutHeader());
     const session = await startCodex({ cwd });
     const warnings: ElwoodWarningEvent[] = [];
     const seen: string[] = [];

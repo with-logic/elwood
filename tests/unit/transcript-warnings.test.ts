@@ -76,6 +76,7 @@ describe("C-CLAUDE-15 transcript warning builders", () => {
     const cases: Record<DropCause, string> = {
       unparseable: "unparseable transcript record",
       oversized: "over-length transcript record",
+      session_mismatch: "rollout records without a matching native session ID",
       unread_backlog: "unread transcript backlog",
     };
     for (const cause of Object.keys(cases) as DropCause[]) {

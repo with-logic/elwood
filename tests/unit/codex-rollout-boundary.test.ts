@@ -17,7 +17,7 @@ const record = (type: string, turn_id: unknown = "first", extra = {}) => ({
 });
 const lines = (...items: unknown[]) => items.map((item) => `${JSON.stringify(item)}\n`).join("");
 
-function observe(prefix: string, fresh?: string) {
+function observe(prefix: string, nativeSessionId?: string, recoverOpenTurn = true) {
   const path = join(tempDirForUnit(), "rollout.jsonl");
   writeFileSync(path, prefix);
   const boundaries: CodexRolloutBoundary[] = [];
@@ -35,7 +35,7 @@ function observe(prefix: string, fresh?: string) {
     records.push({ path, item });
   });
   onTestFinished(() => watcher.finish());
-  watcher.observe(path, fresh);
+  watcher.observe(path, nativeSessionId, recoverOpenTurn);
   return { path, raw, records, boundaries, watcher };
 }
 
@@ -59,7 +59,7 @@ test("C-CODEX-30 recovers the hook's live first start privately and commits its 
   ]);
 });
 
-test("C-CODEX-30 does not recover history on resume, from the wrong session, or after completion", () => {
+test("C-CODEX-30 does not recover an open turn from a foreign, unverified, or completed prefix", () => {
   const prefix = lines(header, record("task_started"));
   for (const [initial, fresh] of [
     [prefix, undefined],
@@ -81,9 +81,10 @@ test("C-CODEX-30 does not recover history on resume, from the wrong session, or 
 test("C-CODEX-30 rewind, malformed, and child boundaries never drive the main session", () => {
   const { path, boundaries, watcher } = observe(
     lines(header, record("task_started")) + " ".repeat(8192),
-    undefined,
+    session,
+    false,
   );
-  writeFileSync(path, lines(record("task_complete")));
+  writeFileSync(path, lines(header, record("task_complete")));
   watcher.scan();
   appendFileSync(
     path,

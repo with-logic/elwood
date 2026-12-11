@@ -32,7 +32,7 @@ const scanChunksPerScan = 16;
 
 export class CodexTranscriptWatcher {
   private cursor: BoundedTranscriptCursor | undefined;
-  private provisional: { sessionId: string; turn: CodexOpenTurn } | undefined;
+  private provisional: { nativeSessionId: string; turn: CodexOpenTurn } | undefined;
   private unverifiedPrefix = false;
   get startupPrefixUnverified(): boolean {
     return !this.provisional && this.unverifiedPrefix;
@@ -81,48 +81,48 @@ export class CodexTranscriptWatcher {
   }
 
   /** Preserve public activity before SessionStart identifies the native session. */
-  observeFirstPath(path: string, sessionId: string): void {
+  observeFirstPath(path: string, nativeSessionId: string): void {
     if (this.finished || this.cursor || this.pendingResume) return;
-    this.provisional = { sessionId, turn: new CodexOpenTurn() };
-    this.attach(path, sessionId);
+    this.provisional = { nativeSessionId, turn: new CodexOpenTurn() };
+    this.attach(path, nativeSessionId, true);
   }
 
   /** A fresh startup hook may recover its open turn. Other attachments observe forward from EOF. */
-  observe(path: string, freshNativeSessionId?: string): void {
+  observe(path: string, nativeSessionId?: string, recoverOpenTurn = true): void {
     if (this.finished || this.pendingResume?.path === path) return;
     const provisional = this.provisional;
     this.provisional = undefined;
-    if (
-      this.cursor?.path === path &&
-      (!provisional || provisional.sessionId === freshNativeSessionId)
-    ) {
-      if (
-        provisional &&
-        this.cursor instanceof CodexLiveCursor &&
-        this.cursor.rejectedForBoundaries
-      ) {
-        if (!this.unverifiedPrefix) {
-          this.unverifiedPrefix = true;
-          this.guard.report(path, { code: "ESTALE" });
-        }
-      } else this.observeBoundary(provisional?.turn.open);
+    const promote = recoverOpenTurn && provisional?.nativeSessionId === nativeSessionId;
+    if (this.cursor?.path === path && (!provisional || promote)) {
+      const rejected = this.cursor instanceof CodexLiveCursor && this.cursor.rejectedForBoundaries;
+      if (provisional && rejected) this.unverifiedPrefix = true;
+      else this.observeBoundary(provisional?.turn.open);
       return;
     }
     this.pendingResume = undefined;
-    this.attach(path, freshNativeSessionId);
+    this.attach(path, nativeSessionId, recoverOpenTurn);
   }
 
-  private attach(path: string, freshNativeSessionId?: string): void {
+  private attach(
+    path: string,
+    nativeSessionId: string | undefined,
+    recoverOpenTurn: boolean,
+  ): void {
     this.stop();
-    this.unverifiedPrefix = freshNativeSessionId !== undefined;
+    this.unverifiedPrefix = recoverOpenTurn && nativeSessionId !== undefined;
     const initial = this.guard.read(path, () =>
-      codexTranscriptBaseline(path, freshNativeSessionId),
+      codexTranscriptBaseline(path, nativeSessionId, recoverOpenTurn),
     );
     if (initial) {
-      this.unverifiedPrefix &&= initial.unverified === true;
-      this.watch(initial.cursor);
-      this.observeBoundary(initial.fresh?.open);
-      if (initial.fresh?.drop) this.drops.emitDrop(path, initial.fresh.drop);
+      const { cursor, prefix } = initial;
+      this.unverifiedPrefix &&= prefix?.drop !== undefined || "readError" in initial;
+      if (nativeSessionId !== undefined) {
+        cursor.onReadError = (error) => this.guard.report(path, error);
+        cursor.onHeaderDrop = (cause) => this.drops.drop(path, cause);
+      }
+      this.watch(cursor);
+      this.observeBoundary(prefix?.open);
+      if (prefix?.drop) this.drops.emitDrop(path, prefix.drop);
       if ("readError" in initial) this.guard.report(path, initial.readError);
     } else this.cursor = undefined;
   }

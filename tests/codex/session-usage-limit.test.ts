@@ -10,7 +10,7 @@ import {
 } from "../../src/index.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { setStartupWaitMsForTests } from "../../src/runtime/startup/index.ts";
-import { becomeReady, installFakes, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -37,10 +37,8 @@ test("C-API-69 publishes structured Codex quota warnings once per unchanged reje
     rate_limit_reached_type: "workspace_owner_credits_depleted",
   });
   const nativeSessionId = "native-quota-session";
-  writeFileSync(
-    path,
-    `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n${creditDenial}`,
-  );
+  const header = rolloutHeader(nativeSessionId);
+  writeFileSync(path, header + creditDenial);
   const session = await startCodex({ cwd });
   const warnings: ElwoodWarningEvent[] = [];
   const activities: ElwoodActivityEvent[] = [];
@@ -100,8 +98,8 @@ test("C-API-69 publishes structured Codex quota warnings once per unchanged reje
       raw: warnings[0],
     });
     expect((await session.getStats()).quota).toMatchObject({ windows: [{ usedPercent: 100 }] });
-    writeFileSync(path, creditDenial);
-    await expect.poll(() => order.filter((label) => label === "raw")).toHaveLength(4);
+    writeFileSync(path, header + creditDenial);
+    await expect.poll(() => order.filter((label) => label === "raw")).toHaveLength(5);
     expect(warnings).toHaveLength(1);
     appendFileSync(path, creditDenial);
     await expect.poll(() => warnings).toHaveLength(2);

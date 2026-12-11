@@ -97,6 +97,11 @@ export async function startAutotrustCodex(cwd: string, cols = 100) {
   return { cwd, session, pty: ptys.at(-1)! };
 }
 
+/** First line written by the fake hook's native Codex session. */
+export function rolloutHeader(nativeSessionId = "codex-1"): string {
+  return `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n`;
+}
+
 /**
  * Drives a fake Codex session to initial readiness the way the real CLI does:
  * via its `SessionStart` hook (C-API-28). The rendered composer marker is a

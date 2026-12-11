@@ -5,7 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, test } from "vitest";
 import { type ElwoodActivityEvent, type ElwoodWarningEvent, startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 const privateContent = "PRIVATE_OVERFLOW_PROMPT_AND_LISTENER_ERROR";
@@ -19,7 +19,7 @@ test.each([
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
-  writeFileSync(path, "");
+  writeFileSync(path, rolloutHeader());
   const session = await startCodex({ cwd, initialSize: { cols: 140, rows: 45 } });
   let ordinary: Promise<void> | undefined;
   try {

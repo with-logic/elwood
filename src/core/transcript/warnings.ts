@@ -15,6 +15,7 @@ import type { TranscriptDropNotice, TranscriptReadErrorNotice } from "./drops.ts
 const causePhrase: Record<TranscriptDropNotice["cause"], string> = {
   unparseable: "an unparseable transcript record",
   oversized: "an over-length transcript record",
+  session_mismatch: "rollout records without a matching native session ID",
   unread_backlog: "an unread transcript backlog",
 };
 
