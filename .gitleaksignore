@@ -9,4 +9,5 @@
 99fad748ed6bf406e5ee0c5f403fe033030e08a3:tests/unit/bounded-error-token.test.ts:generic-api-key:31
 
 # Synthetic scanner-test input from a closed proof commit. No provider ever issued it.
+# Reviewed in https://github.com/with-logic/elwood/pull/738#pullrequestreview-6305257182
 759554033942bb678138690e284dc15deed11886:scan-proof.txt:generic-api-key:2
