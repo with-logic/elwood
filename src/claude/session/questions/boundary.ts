@@ -1,8 +1,8 @@
 /** Capture questions before Stop and StopFailure listeners. Stop also captures its submission (PRD §5.10). */
-import type { HookObservation } from "../../core/hook-observation.ts";
-import type { ClaudeHookEvent } from "../hooks/index.ts";
-import { claudePromptId } from "../hooks/prompt-id.ts";
-import type { ClaudeSessionImpl } from "./instance.ts";
+import type { HookObservation } from "../../../core/hook-observation.ts";
+import type { ClaudeHookEvent } from "../../hooks/index.ts";
+import { claudePromptId } from "../../hooks/prompt-id.ts";
+import type { ClaudeSessionImpl } from "../instance.ts";
 
 export function captureQuestionBoundary(event: ClaudeHookEvent, session?: ClaudeSessionImpl) {
   const promptId = claudePromptId(event["prompt_id"]);

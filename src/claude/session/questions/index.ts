@@ -1,26 +1,28 @@
 /** Correlated Claude hook decisions and verified-idle question recovery (PRD §5.10). */
-import { runContained } from "../../core/contained.ts";
-import type { FrameFactReader } from "../../core/screen-facts.ts";
-import type { ClaudeEventMap, ElwoodWarningEvent } from "../../core/types.ts";
-import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts";
-import type { TypedEmitter } from "../../events/emitter.ts";
-import { AgentSessionBase } from "../../runtime/session/base.ts";
-import { onCallerInput } from "../../runtime/session/session-input.ts";
-import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
-import { liveClaudeIdleComposer } from "../composer/idle.ts";
-import type { ClaudeHookEvent } from "../hooks/index.ts";
+import { runContained } from "../../../core/contained.ts";
+import type { FrameFactReader } from "../../../core/screen-facts.ts";
+import type { ClaudeEventMap, ElwoodWarningEvent } from "../../../core/types.ts";
+import { questionEndUnconfirmedWarning } from "../../../core/warnings/questions.ts";
+import type { TypedEmitter } from "../../../events/emitter.ts";
+import { AgentSessionBase } from "../../../runtime/session/base.ts";
+import { onCallerInput } from "../../../runtime/session/session-input.ts";
+import type { StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
+import { liveClaudeIdleComposer } from "../../composer/idle.ts";
+import type { ClaudeHookEvent, ClaudeHookEventFor } from "../../hooks/index.ts";
 import {
   ClaudeQuestionHookGate,
   type QuestionHookSettlement,
-} from "../questions/hook-decisions.ts";
-import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
-import { ClaudeQuestionAdapter } from "../questions/index.ts";
+} from "../../questions/hook-decisions.ts";
+import { ClaudeQuestionIdleRecovery } from "../../questions/idle-recovery.ts";
+import { ClaudeQuestionAdapter } from "../../questions/index.ts";
+import { ClaudeQuestionStatus } from "./status.ts";
 
 export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   // ClaudeSessionImpl configures synchronously before the bridge can obtain the instance.
   private questionHookGate!: ClaudeQuestionHookGate;
   private questionAdapter!: ClaudeQuestionAdapter;
   private questionRecovery?: ClaudeQuestionIdleRecovery;
+  private questionStatus?: ClaudeQuestionStatus;
 
   protected configureClaudeQuestions(
     emitter: TypedEmitter<ClaudeEventMap>,
@@ -72,6 +74,14 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
           }),
         this.terminal,
       );
+      this.questionStatus = new ClaudeQuestionStatus(
+        this,
+        registry,
+        // Raised requests are indexed before their observer runs.
+        (id) => this.questionAdapter.hooks.candidates.get(registry.keyFor(id)!),
+        emitter,
+        () => this.reportQuestionStatusObserverFailure(),
+      );
       this.questionHookGate = new ClaudeQuestionHookGate(this.questionAdapter, recovery);
       return this.questionHookGate;
     });
@@ -100,7 +110,18 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         this.submitEvidence("rendered_turn_ended", false, "Idle composer after question expiry"),
       );
   }
+  override setQuestionRenderObserverFailureReporter(report: () => void): void {
+    super.setQuestionRenderObserverFailureReporter(report);
+    this.questionStatus?.setFrameObserverFailureReporter(report);
+  }
   override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
+    const clearance = this.questionStatus?.clearance(kind);
+    if (clearance === "hold")
+      return this.statusEngine.submit(kind, {
+        holdReason: "Awaiting the Claude question's turn event or another prompt's clearance",
+      });
+    if (clearance)
+      return super.submitEvidence("blocking_prompt_cleared", clearance === "running", cause);
     if (this.questionAdapter?.hooks.directAnswer.holdsInput) {
       if (kind === "blocking_prompt_cleared")
         return super.submitEvidence(kind, true, "Directly answered Claude turn continues");
@@ -123,14 +144,23 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   noteQuestionPromptSubmit(
     promptId: string | undefined,
     kind: "main" | "same_turn_guidance",
+    event: ClaudeHookEventFor<"UserPromptSubmit">,
   ): void {
     this.questionAdapter.turns.notePromptSubmit(promptId, kind);
+    if (kind === "main" && promptId !== undefined) {
+      const current = this.questionAdapter.turns.captureSubmissionGeneration();
+      this.questionStatus?.captureTurnStart(event, () => current?.() === true);
+    }
+  }
+  confirmQuestionTurnStart(event: ClaudeHookEventFor<"UserPromptSubmit">): void {
+    this.questionStatus?.confirmTurnStart(event);
   }
   captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {
     if (event["agent_id"] !== undefined) return undefined;
     if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure")
       return undefined;
     const ending = this.questionHookGate.captureTurnEnd(promptId);
+    const finishQuestionStatus = this.questionStatus?.captureTurnEnd(ending.ownsHookOwner);
     const release = this.questionAdapter.hooks.directAnswer.captureEnd(ending);
     return {
       ...ending,
@@ -139,8 +169,12 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         try {
           ending.finish();
         } finally {
-          if (event.hook_event_name === "StopFailure" && releasedOwnerIsCurrent?.())
-            this.submitEvidence("hook_turn_ended", false, "Directly answered Claude turn failed");
+          finishQuestionStatus?.();
+          if (event.hook_event_name === "StopFailure") {
+            if (releasedOwnerIsCurrent?.())
+              this.submitEvidence("hook_turn_ended", false, "Directly answered Claude turn failed");
+            else if (finishQuestionStatus) this.submitEvidence("hook_turn_ended");
+          }
         }
       },
     };

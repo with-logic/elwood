@@ -16,7 +16,9 @@ export type QuestionObservationEmitter = QuestionEmitter & {
   emit(event: "warning", payload: ElwoodWarningEvent): void;
   emit(event: "activity", payload: ElwoodActivityEvent): void;
 };
-type QuestionNotifier = QuestionEmitter & { reportFailure(): void };
+type QuestionNotifier = QuestionEmitter & {
+  reportFailure(phase?: QuestionObserverFailedWarning["phase"]): void;
+};
 type Emission = ["question", ElwoodQuestionEvent] | ["activity", QuestionActivityEvent];
 
 /** Deliver question/activity pairs with contained failures (PRD §§5.4, 5.10).
@@ -59,8 +61,8 @@ export function observeQuestionNotifications(
   }
   const failures = { question: () => fail("question"), activity: () => fail("activity") };
   return {
-    reportFailure(): void {
-      fail("question");
+    reportFailure(phase = "question"): void {
+      fail(phase);
     },
     emit(...[event, payload]: Emission): void {
       // QuestionDispatch always follows each typed event with its activity mirror.

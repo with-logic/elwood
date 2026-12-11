@@ -18,6 +18,7 @@ type Events = QuestionObservationEmitter & {
 };
 export class SessionQuestions {
   readonly registry: QuestionRegistry;
+  readonly reportObserverFailure: ReturnType<typeof observeQuestionNotifications>["reportFailure"];
   private adapter: QuestionAdapter | undefined;
   private readonly transaction: QuestionTransaction;
   private reportRenderObserverFailure: (() => void) | undefined;
@@ -32,6 +33,7 @@ export class SessionQuestions {
   ) {
     this.closing = closing;
     const notifications = observeQuestionNotifications(events, elwoodSessionId, agent);
+    this.reportObserverFailure = notifications.reportFailure;
     this.registry = new QuestionRegistry(agent, elwoodSessionId, notifications);
     this.transaction = new QuestionTransaction(this.registry, terminal, inputSignal, closing);
     const refresh = () => {

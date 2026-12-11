@@ -25,7 +25,7 @@ import {
   publishClaudeHookActivity,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
-import { captureQuestionBoundary } from "./question-boundary.ts";
+import { captureQuestionBoundary } from "./questions/boundary.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
@@ -150,10 +150,11 @@ export function buildClaudeHookHandler(
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
     // Claude can emit SessionStart before a conversation transcript exists.
     // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
-    if (event.hook_event_name === "UserPromptSubmit" && !blocked)
-      observation.run("lifecycle", () =>
-        deps.getSession()?.rememberClaudeSessionId(event.session_id),
-      );
+    if (event.hook_event_name === "UserPromptSubmit" && !blocked) {
+      const session = deps.getSession();
+      observation.run("lifecycle", () => session?.rememberClaudeSessionId(event.session_id));
+      observation.run("lifecycle", () => session?.confirmQuestionTurnStart(event));
+    }
     if (completingStop) boundary.startClosing();
     const finishStop = completingStop
       ? afterCommittedQuestionResults(
