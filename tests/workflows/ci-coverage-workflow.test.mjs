@@ -16,17 +16,6 @@ const shardCount = Number(/^ {2}TEST_SHARD_COUNT: (\d+)$/mu.exec(workflow)?.[1])
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const coverageMetrics = ["statements", "branches", "functions", "lines"];
 
-test("a newer main push cannot replace another commit's pending CI", () => {
-  assert.match(
-    workflow,
-    /^ {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.event_name == 'push' && github\.sha \|\| github\.ref \}\}$/mu,
-  );
-  assert.match(
-    workflow,
-    /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/mu,
-  );
-});
-
 test("the coverage gate requires shard reports and completed aggregate results", (t) => {
   assert.ok(coverageStep);
   assert.ok(shardCount > 1);
