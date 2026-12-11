@@ -1,12 +1,11 @@
 /** Bind a caller hook to the Claude tool-call generations present at arrival (PRD §5.10). */
 import { record } from "../../core/activity/meta.ts";
+import { claudeIdentifier } from "../hooks/identifier.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
-import { claudePromptId } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import type { Candidate } from "./candidate.ts";
 import { matchesNativeQuestions, matchesQuestionCandidate } from "./correlation.ts";
-import { claudeToolUseId } from "./hook-evidence.ts";
 
 export type QuestionHookBinding = {
   /** Possible matches are suspended while the caller decides. */
@@ -33,25 +32,24 @@ export function bindQuestionHook(
   const questions = record(hook["tool_input"])["questions"];
   if (!(isQuestions(questions) && questions.length))
     return { targets: [], candidate: undefined, isPermissionRequest, candidateCreated: false };
-  const toolUseId = claudeToolUseId(hook["tool_use_id"]);
-  const promptId = claudePromptId(hook["prompt_id"]) ?? activePromptId;
+  const toolUseId = claudeIdentifier(hook["tool_use_id"]);
+  const promptId = claudeIdentifier(hook["prompt_id"]) ?? activePromptId;
   const compatible = [...candidates.values()].filter((candidate) =>
     matchesQuestionCandidate(candidate, promptId, questions),
   );
   const exact =
     toolUseId === undefined
       ? []
-      : compatible.filter(
-          (candidate) =>
-            candidate.preToolUseId === toolUseId ||
-            candidate.permissionRequestToolUseId === toolUseId,
-        );
+      : compatible.filter((candidate) => candidate.toolUseId === toolUseId);
+  // Claude can omit the permission ID. A missing ID allows content correlation, while
+  // different explicit IDs identify separate calls even when their panels are identical.
   const targets = exact.length
     ? exact
     : compatible.filter(
         (candidate) =>
           toolUseId === undefined ||
-          (isPermissionRequest ? !candidate.sawPermissionRequest : !candidate.sawPreToolUse),
+          (candidate.toolUseId === undefined &&
+            (isPermissionRequest ? !candidate.sawPermissionRequest : !candidate.sawPreToolUse)),
       );
   let candidateCreated = false;
   if (!targets.length) {
@@ -65,13 +63,9 @@ export function bindQuestionHook(
   const candidate = targets.length === 1 ? targets[0] : undefined;
   if (candidate) {
     candidate.promptId ??= promptId;
-    if (isPermissionRequest) {
-      candidate.sawPermissionRequest = true;
-      candidate.permissionRequestToolUseId ??= toolUseId;
-    } else {
-      candidate.sawPreToolUse = true;
-      candidate.preToolUseId ??= toolUseId;
-    }
+    candidate.toolUseId ??= toolUseId;
+    if (isPermissionRequest) candidate.sawPermissionRequest = true;
+    else candidate.sawPreToolUse = true;
   }
   return { targets, candidate, isPermissionRequest, candidateCreated };
 }

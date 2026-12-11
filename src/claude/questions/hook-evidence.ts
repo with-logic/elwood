@@ -1,14 +1,11 @@
 /** Correlate transcript results and closing hooks with a single native Claude question (PRD §5.10). */
 
 import { record } from "../../core/activity/meta.ts";
+import { claudeIdentifier } from "../hooks/identifier.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { Candidate } from "./candidate.ts";
 import { matchesQuestionCandidate } from "./correlation.ts";
 import type { ClaudeQuestionToolIndex } from "./tool-index.ts";
-
-export function claudeToolUseId(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
 
 // Every summary for a transcript record shares its original content array.
 const failedResultIds = new WeakMap<unknown[], ReadonlySet<string>>();
@@ -23,7 +20,7 @@ export function isFailedTranscriptToolResult(raw: unknown, toolUseId: string): b
   for (const item of content) {
     const block = record(item);
     if (block["type"] !== "tool_result" || block["is_error"] !== true) continue;
-    const id = claudeToolUseId(block["tool_use_id"]);
+    const id = claudeIdentifier(block["tool_use_id"]);
     if (id !== undefined) ids.add(id);
   }
   failedResultIds.set(content, ids);
@@ -37,7 +34,7 @@ export function completedQuestion(
   questions: AskUserQuestionInput["questions"],
   toolIndex: ClaudeQuestionToolIndex,
 ): Candidate | undefined {
-  const toolUseId = claudeToolUseId(hook["tool_use_id"]);
+  const toolUseId = claudeIdentifier(hook["tool_use_id"]);
   const promptId = hook["prompt_id"];
   if (toolUseId !== undefined) return toolIndex.find(toolUseId, promptId);
   const matches = [...candidates.values()].filter((candidate) =>

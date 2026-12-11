@@ -71,7 +71,7 @@ test.each([
 ])("C-QUESTION-01 a matching mirror denial wins with %s outcome first", (firstOutcome) => {
   const { requests, gate } = setup();
   const pre = hook("pre");
-  const permission = hook("mirror", "pre", "PermissionRequest");
+  const permission = hook(undefined, "pre", "PermissionRequest");
   gate.observe(pre);
   gate.observe(permission);
   const resolvePre = () => gate.resolveHookResult(pre.raw, undefined);

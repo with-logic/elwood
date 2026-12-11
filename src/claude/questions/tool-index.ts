@@ -12,25 +12,16 @@ export class ClaudeQuestionToolIndex {
   private retiredPairs = 0;
 
   record(candidate: Candidate): void {
-    const toolUseId = candidate.preToolUseId ?? candidate.permissionRequestToolUseId;
+    const { toolUseId } = candidate;
     if (toolUseId === undefined) return;
-    // PreToolUse can arrive after a differently identified provisional permission.
-    if (
-      candidate.permissionRequestToolUseId !== undefined &&
-      candidate.permissionRequestToolUseId !== toolUseId
-    )
-      this.removeFrom(candidate.permissionRequestToolUseId, candidate);
     const group = this.calls.get(toolUseId) ?? new Set<Candidate>();
     group.add(candidate);
     this.calls.set(toolUseId, group);
   }
 
   remove(candidate: Candidate): void {
-    const toolUseId = candidate.preToolUseId ?? candidate.permissionRequestToolUseId;
-    if (toolUseId !== undefined) this.removeFrom(toolUseId, candidate);
-  }
-
-  private removeFrom(toolUseId: string, candidate: Candidate): void {
+    const { toolUseId } = candidate;
+    if (toolUseId === undefined) return;
     const group = this.calls.get(toolUseId);
     if (!group?.delete(candidate)) return;
     if (group.size === 0) this.calls.delete(toolUseId);

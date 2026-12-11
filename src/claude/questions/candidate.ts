@@ -17,9 +17,8 @@ export type Candidate = {
   /** Captures the physical submission at first observation. False after a later submission. */
   readonly isSubmissionGenerationCurrent: (() => boolean) | undefined;
   promptId: string | undefined;
-  /** PreToolUse identifies the transcript call even when permission arrived first. */
-  preToolUseId: string | undefined;
-  permissionRequestToolUseId: string | undefined;
+  /** Set by the first identified hook, including one following an ID-less permission. */
+  toolUseId: string | undefined;
   sawPreToolUse: boolean;
   sawPermissionRequest: boolean;
   pendingHooks: number;
@@ -58,8 +57,7 @@ export function createCandidate(
     nativeKey,
     isSubmissionGenerationCurrent,
     promptId: claudePromptId(promptId),
-    preToolUseId: undefined,
-    permissionRequestToolUseId: undefined,
+    toolUseId: undefined,
     sawPreToolUse: false,
     sawPermissionRequest: false,
     pendingHooks: 0,

@@ -12,7 +12,7 @@ const decisions = [
 ] as const;
 test.each(
   [false, true].flatMap((exposed) => decisions.map((result) => ({ exposed, result }))),
-)("different-ID matching PermissionRequest withdraws exposed=$exposed with $result.behavior", ({
+)("C-QUESTION-03 matching ID-less PermissionRequest withdraws exposed=$exposed with $result.behavior", ({
   exposed,
   result,
 }) => {
@@ -30,12 +30,11 @@ test.each(
     expect(requests.keyFor(original!.id)).toBe("native");
     expect(original!.questions).toMatchObject(definitions);
   }
-  const permission = nativeHook("PermissionRequest", { tool_use_id: "permission-mirror" });
+  const permission = nativeHook("PermissionRequest", { tool_use_id: undefined });
   gate.observe(permission);
   gate.resolveHookResult(permission.raw, result);
   gate.render(fixture("questions"));
   expect(requests.list()).toEqual([]);
-  expect(requests.find("permission-mirror")).toBeUndefined();
   if (original) {
     expect(requests.get(original.id)).toBeUndefined();
     expect(requests.find("native")).toBe(original);
@@ -51,7 +50,7 @@ test.each(
       : [],
   );
   const eventCount = events.length;
-  expect(gate.observe(nativeHook("PostToolUse", { tool_use_id: "permission-mirror" }))).toBe(false);
+  expect(gate.observe(nativeHook("PostToolUse", { tool_use_id: "unrelated" }))).toBe(false);
   gate.render(frame("Waiting for native hook."));
   expect(gate.blocksInput()).toBe(true);
   expect(requests.hasPending()).toBe(exposed);

@@ -19,13 +19,23 @@ function setup() {
 
 test.each([
   undefined,
-  "mirror",
-])("permission %s before PreToolUse keeps the original public request until canonical completion", (mirror) => {
+  "canonical",
+])("C-QUESTION-03 permission %s before PreToolUse keeps the original public request until canonical completion", (mirror) => {
   const { requests, hook, gate } = setup();
   hook("PermissionRequest", mirror, "turn");
   const [original] = requests.list();
   hook("PreToolUse", "canonical", "turn");
   expect(requests.list()).toEqual([original]);
+  hook("PostToolUse", "canonical", "turn");
+  expect(requests.list()).toEqual([]);
+  expect(gate.blocksInput()).toBe(false);
+});
+
+test("C-QUESTION-03 an identified permission supplies the ID for a unique ID-less pre-tool hook", () => {
+  const { requests, hook, gate } = setup();
+  hook("PreToolUse", undefined, "turn");
+  hook("PermissionRequest", "canonical", "turn");
+  expect(requests.list()).toHaveLength(1);
   hook("PostToolUse", "canonical", "turn");
   expect(requests.list()).toEqual([]);
   expect(gate.blocksInput()).toBe(false);
@@ -76,7 +86,7 @@ test("a shared tool ID requires the right turn even when both requests are still
 
 test.each([
   ["PermissionRequest", undefined, { behavior: "deny" }],
-  ["PreToolUse", "mirror", { permissionDecision: "deny" }],
+  ["PreToolUse", undefined, { permissionDecision: "deny" }],
 ] as const)("an ambiguous %s outcome cannot withdraw independently confirmed requests", (name, toolUseId, denial) => {
   const { requests, hook, gate } = setup();
   hook("PermissionRequest", "first", "turn");
