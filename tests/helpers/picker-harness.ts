@@ -81,12 +81,14 @@ function transactions(
   terminal: ReturnType<typeof scriptedTerminal>["terminal"],
   controlQueue: ControlQueue,
   spec: ModelPickerSpec,
+  warnUnrecognizedPicker?: () => void,
 ) {
   return new PickerTransactions({
     terminal,
     controlQueue,
     blocked: () => false,
     picker: () => spec,
+    ...(warnUnrecognizedPicker && { warnUnrecognizedPicker }),
     submitDirect: (command) => Promise.resolve(terminal.sendInput(command)),
   });
 }
@@ -124,6 +126,7 @@ export function guardedPickerHarness(
   react: (input: string, screen: Screen) => void = () => {},
   spec: ModelPickerSpec = claudeModelPicker,
   barrier: Barrier = {},
+  warnUnrecognizedPicker?: () => void,
 ) {
   const { screen, writes, terminal } = scriptedTerminal(text, react, barrier);
   const holds: { picker?: PickerTransactions } = {};
@@ -137,7 +140,7 @@ export function guardedPickerHarness(
     () => new Error("closed"),
     () => {},
   );
-  const picker = transactions(terminal, queue, spec);
+  const picker = transactions(terminal, queue, spec, warnUnrecognizedPicker);
   holds.picker = picker;
   queue.markReady();
   const delivered = (payload: string) => writes.filter((write) => write.includes(payload)).length;

@@ -24,7 +24,7 @@ import {
   isClaudeSwitchShell,
   parseClaudeSwitchConfirmation,
 } from "./model-switch-confirmation.ts";
-import { claudeViewportGrammar as pickerGrammar } from "./models/grammar.ts";
+import { claudeCleanupGrammar, claudeViewportGrammar as pickerGrammar } from "./models/grammar.ts";
 import { parseClaudeModelPicker } from "./models/parse.ts";
 import { claudeModelTarget } from "./models/selector.ts";
 
@@ -39,7 +39,9 @@ export const claudeModelPicker: ModelPickerSpec = {
     bottomDialogCandidate(text, pickerGrammar) ||
     isClaudeSwitchShell(text),
   isOwnPickerWindow: (text, authority) =>
-    authority.opened && isVouchedModelViewportCandidate(text, pickerGrammar),
+    authority.opened &&
+    (isVouchedModelViewportCandidate(text, pickerGrammar) ||
+      parseModelViewport(text, claudeCleanupGrammar) !== undefined),
   hasPickerHeader: (text) => claudeModelPickerHeader.test(text),
   isCallerDialog: (text) => parseClaudeSwitchConfirmation(text)?.isCacheWarning === false,
   // A PreModelSwitch hook confirmation shares the warning's shell but is the caller's.

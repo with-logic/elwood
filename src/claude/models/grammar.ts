@@ -128,3 +128,16 @@ export const claudeViewportGrammar: ViewportGrammar = {
     return maxEffortWarning.startsWith(tail.slice(1).join(" "));
   },
 };
+
+/** Cleanup can recognize a changed shortcut description when Claude still names a
+ * model-specific action and the Escape binding. The surrounding window must pass
+ * the same position, count, tail and bottom-of-screen checks as before (C-ATTN-15).
+ */
+export const claudeCleanupGrammar: ViewportGrammar = {
+  ...claudeViewportGrammar,
+  footer:
+    /(?:^|[·•])\s*(?:s to use this session only|enter to (?:expand|collapse))\s*[·•](?:.*[·•])?\s*esc to cancel\s*$/i,
+  isFooterClause: (clause) =>
+    isClaudeHintClause(clause) ||
+    /^(?:↑\/↓|←\/→|enter|s) (?:to )?[a-z]+(?: [a-z]+)*$/i.test(clause),
+};
