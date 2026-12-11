@@ -40,7 +40,10 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       () => this.releaseExpiredQuestion(),
     );
     this.questionRecovery = recovery;
-    const offInput = onCallerInput(this.terminal, recovery.invalidate);
+    const offInput = onCallerInput(this.terminal, () => {
+      recovery.invalidate();
+      this.questionStatus?.noteCallerInput();
+    });
     const offHook = emitter.on("hook", (event) => {
       if (event.hook_event_name === "UserPromptSubmit" && event["agent_id"] === undefined)
         recovery.invalidate();
@@ -81,6 +84,8 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         (id) => this.questionAdapter.hooks.candidates.get(registry.keyFor(id)!),
         emitter,
         () => this.reportQuestionStatusObserverFailure(),
+        readFacts,
+        composer,
       );
       this.questionHookGate = new ClaudeQuestionHookGate(this.questionAdapter, recovery);
       return this.questionHookGate;

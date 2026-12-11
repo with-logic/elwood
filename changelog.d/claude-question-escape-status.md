@@ -1,0 +1,1 @@
+- Escaping a compact Claude question clears its blocked status once the terminal confirms the dialog has gone. A delayed result from an earlier turn cannot clear a successor’s status.

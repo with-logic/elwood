@@ -43,7 +43,7 @@ test.each([
   expect(order).toEqual(expected);
 });
 
-test("C-QUESTION-03 dismissal stays blocked until the successor hook is accepted", async () => {
+test("C-QUESTION-03 the former picker keeps status blocked until the successor is accepted", async () => {
   const h = await setup({
     UserPromptSubmit: ({ prompt }) =>
       prompt === "denied" ? { decision: "block", reason: "Denied" } : undefined,
@@ -56,7 +56,6 @@ test("C-QUESTION-03 dismissal stays blocked until the successor hook is accepted
     is_interrupt: true,
   });
   expect(await h.session.listQuestions()).toEqual([]);
-  await h.show(composer());
   if (!(h.session instanceof ClaudeSessionImpl)) throw new Error("Missing live Claude session");
   h.session.submitEvidence("hook_turn_ended");
   h.session.submitEvidence("blocking_prompt_cleared");
