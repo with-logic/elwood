@@ -8,7 +8,6 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | --- | --- |
 | `claude-live-clearance`, `codex-live-clearance` | Record the trust answer, cursor, first cleared frame and writes. Use the existing backstop unit harness to drive the deadline. |
 | `claude-compact-question`, `claude-questions`, `codex-questions`, `codex-question-narrow`, `codex-question-turn-end`, `codex-question-interrupt` | Use the versioned `questions/` frames, hooks and rollout fixtures for option, editor and cancellation states. Capture the closing frame and tool result where absent. |
-| `named-session-claude` | Replay boot, configured and wrapped composer rows in sequence. Advance a fake clock past the startup deadline. Use the Codex 0.172 boot and 0.174 composer captures and Claude's mode-footer and named-input captures. |
 | `unrecognized-startup-claude`, `unrecognized-startup-codex` | Replay a fresh login/onboarding frame and the next paint, using the Claude 2.1.339 startup fixtures and a captured Codex sign-in frame. Assert the session stays held until the expected screen. |
 | `attention`, `attention-working`, `delivery-receipt`, `guidance-interrupt-claude`, `guidance-queued-turn-claude`, `guidance-send-id`, `guidance`, `send-during-stop-hooks-claude`, `stop-status-send-claude`, `stop-status-send-codex` | Capture hook, status, draft and delivery order for the affected send. Reproduce delayed hook completion with a controlled promise and assert which message gets the receipt. |
 | `codex-commentary`, `exec-command-codex`, `transcript-claude`, `transcript-drop-codex`, `transcript-not-created-claude`, `transcript-removed-codex`, `claude-task-origin` | Feed representative transcript/rollout records and hooks to the reader. For file races, append, truncate or remove a temporary file. Use synthetic text when exact content matters because the survey scrubs it. |
@@ -19,9 +18,7 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 
 | Files | Existing proof and remaining use |
 | --- | --- |
-| `version-newer-than-verified` | The version probe runs on the candidate during the canary. `tests/unit/version-newer-than-verified-preflight.test.ts` and `tests/unit/session-version-newer-than-verified.test.ts` exercise the threshold, delivery and warning fields. Keep the optional live check for changes in probe behavior. |
 | `turn-failure-activity-claude`, `turn-failure-activity-codex` | The rejected-turn surveys establish the native rejection signals. `tests/{claude,codex}/session-turn-failure-activity.test.ts` test projection onto the public activity stream. |
-| `cli-commands-scratch` | This checks CLI results and scratch disposal. The default host test in `tests/unit/e2e-home-launch.test.ts` checks private file permissions. |
 
 The Codex sign-in privacy cases C-E2E-49 and C-E2E-53 use captured screens in `tests/codex/session-sign-in-privacy-replay.test.ts`. The real shell export is covered in `tests/unit/launch-handoff-credentials.test.ts`. The `codex/startup-trust` canary opens the native key field at 40 columns.
 
@@ -29,12 +26,13 @@ Model discovery and selection in short and narrow panes use fake-PTY replays und
 
 Captured Codex update offers run in the default suite (C-CODEX-12, C-E2E-26/27/33/36). A PTY child acknowledges the Skip key. The installed CLI's own Skip and its dismissal state are checked in the daily canary.
 
+The default suite covers public start, send, stream, stop and resume with recorded adapter output. It invokes the compiled CLI for process status, output and session IDs, and uses native filesystem and terminal operations to check cleanup and PTY behavior. The resume and tool-call canaries check conversation memory and reading a workspace file.
+
 ## Keep as optional integration tests
 
 | Files | Boundary that warrants a live check |
 | --- | --- |
-| `agent-flows`, `simple-ergonomic`, `codex-native-response`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send and stream behavior, real hook delivery, recovery and persisted conversation continuation. |
-| `cli`, `cli-commands`, `cli-detect`, `cli-session-id`, `runtime-edge-flows`, `long-state` | Exercise compiled command output, paths, persisted state and PTY process behavior from outside the library. |
-| `claude-hook-bridge`, `codex-hook-bridge`, `resume-posture`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
+| `codex-native-response`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send and stream behavior, real hook delivery, recovery and persisted conversation continuation. |
+| `claude-hook-bridge`, `codex-hook-bridge`, `speed` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
 | `codex-stop-commit` | Check config persistence and restoration, concurrent writers or committed data immediately after a stop. |
-| `composer-cleanup`, `images`, `long-persona`, `paste-recovery` | Validate how a real composer consumes image, paste, draft and Enter writes. |
+| `composer-cleanup`, `images`, `paste-recovery` | Validate how a real composer consumes image, paste, draft and Enter writes. |

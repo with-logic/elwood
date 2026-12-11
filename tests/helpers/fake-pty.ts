@@ -178,7 +178,7 @@ export type ScratchRegistry = {
 /**
  * Scratch directories for test cwd/stateDir roots. The prefix must NOT start with the
  * `elwood-` socket-home prefix (`src/state/socket-home.ts`): socket-leak checks and
- * the long-stateDir e2e enumerate `elwood-<16hex>` homes under tmpdir, and a scratch
+ * long-state-directory tests enumerate `elwood-<16hex>` homes under tmpdir, and a scratch
  * dir sharing that prefix would read as a leaked home.
  *
  * Rooted at `realTmpRoot`, never a live `os.tmpdir()`: a sibling file redirecting

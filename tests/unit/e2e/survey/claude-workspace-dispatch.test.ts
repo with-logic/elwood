@@ -87,6 +87,7 @@ test.each([
     throw new Error("Offline dispatch touched the native session");
   };
   const context: ClaudeScenarioContext = {
+    canary: true,
     get project() {
       return unused();
     },

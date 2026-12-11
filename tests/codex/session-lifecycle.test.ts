@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { setCodexHookBridgeFactoryForTests } from "../../src/codex/session/index.ts";
-import { resumeCodex, startCodex } from "../../src/index.ts";
+import { ElwoodError, resumeCodex, startCodex } from "../../src/index.ts";
 import { setCommandRunnerForTests, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { safeSessionDir } from "../../src/state/files.ts";
 import { createSessionRecord, prepareStateDir, writeSessionRecord } from "../../src/state/store.ts";
@@ -43,15 +43,18 @@ describe("CodexSessionApi lifecycle", () => {
     ).rejects.toMatchObject({ code: "resume_unavailable" });
   });
 
-  test("C-STATE-10 rejects Claude records during Codex resume", async () => {
+  test("C-E2E-04 C-STATE-10 rejects Claude records during Codex resume", async () => {
     const cwd = tempDir();
     const stateDir = join(cwd, ".elwood");
     prepareStateDir(stateDir, { cwd });
     const record = createSessionRecord({ cwd, id: "claude-record" });
-    writeSessionRecord(record, safeSessionDir(stateDir, record.elwoodSessionId));
-    await expect(
-      resumeCodex({ cwd, elwoodSessionId: record.elwoodSessionId }),
-    ).rejects.toMatchObject({ code: "adapter_mismatch" });
+    writeSessionRecord(
+      { ...record, claude: { resumeId: "claude-native" } },
+      safeSessionDir(stateDir, record.elwoodSessionId),
+    );
+    const resumed = resumeCodex({ cwd, stateDir, elwoodSessionId: record.elwoodSessionId });
+    await expect(resumed).rejects.toBeInstanceOf(ElwoodError);
+    await expect(resumed).rejects.toMatchObject({ code: "adapter_mismatch" });
   });
 
   test("C-STATE-05 C-STATE-06 keeps Codex prompts and hooks live-only", async () => {

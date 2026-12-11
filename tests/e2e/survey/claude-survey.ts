@@ -28,6 +28,8 @@ export type ClaudeScenarioContext = {
   readonly session: ClaudeSessionApi;
   readonly recording: SignalRecording;
   readonly project: E2eProject;
+  /** True requires decision evidence for the canary. Ordinary surveys record the observed signals. */
+  readonly canary: boolean;
   /** Stops the session, keeping its record, and resumes it; both are recorded. */
   resume(): Promise<ClaudeSessionApi>;
 };
@@ -41,6 +43,8 @@ export type ClaudeScenario = {
   readonly start?: Partial<Omit<StartClaudeOptions, "cwd" | "stateDir" | "initialSize" | "env">>;
   /** Prepares the scratch project before launching the native CLI. */
   readonly prepare?: (project: E2eProject) => void;
+  /** Observe a newly returned start or resume before its deferred launch warnings fire. */
+  readonly onLaunch?: (session: ClaudeSessionApi) => void;
   run(context: ClaudeScenarioContext): Promise<void>;
 };
 
@@ -55,6 +59,7 @@ export async function surveyClaude(
   version: string,
   scenario: ClaudeScenario,
   mode: CodeMode,
+  canary = false,
 ): Promise<readonly SurveyEntry[]> {
   if (claudeMayStillRun)
     throw new Error("An earlier scenario's Claude was not confirmed stopped; refusing to run.");
@@ -87,6 +92,7 @@ export async function surveyClaude(
   let current: ClaudeSessionApi | undefined;
   const track = (session: ClaudeSessionApi) => {
     current = session;
+    scenario.onLaunch?.(session);
     recording.attach(eventSource(session), session.statusDecisions());
     saveBlockedScreens(session, target);
     return session;
@@ -122,6 +128,7 @@ export async function surveyClaude(
             },
             recording,
             project,
+            canary,
             resume: () => resume(current ?? first),
           });
         },

@@ -31,6 +31,7 @@ export type CodexScenarioContext = {
   readonly recording: SignalRecording;
   readonly project: E2eProject;
   readonly sandbox: CodexSandbox;
+  /** True requires decision evidence for the canary. Ordinary surveys record the observed signals. */
   readonly canary: boolean;
   /** Stops the session, keeping its record, and resumes it; both are recorded. */
   resume(effort?: ResumeCodexOptions["reasoningEffort"]): Promise<CodexSessionApi>;
@@ -42,6 +43,8 @@ export type CodexScenario = {
   readonly start?: Partial<Omit<StartCodexOptions, "cwd" | "stateDir" | "initialSize" | "sandbox">>;
   /** Prepares the temporary project or the private Codex sandbox before launch. */
   readonly prepare?: (project: E2eProject, sandbox: CodexSandbox) => void;
+  /** Observe a newly returned start or resume before its deferred launch warnings fire. */
+  readonly onLaunch?: (session: CodexSessionApi) => void;
   run(context: CodexScenarioContext): Promise<void>;
 };
 
@@ -76,6 +79,7 @@ export async function surveyCodex(
   let current: CodexSessionApi | undefined;
   const track = (session: CodexSessionApi) => {
     current = session;
+    scenario.onLaunch?.(session);
     sessions.push(session);
     recording.attach(eventSource(session), session.statusDecisions());
     saveBlockedScreens(session, target);

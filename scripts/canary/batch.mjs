@@ -10,6 +10,8 @@ import { failureStages } from "./stages.ts";
 
 // Allow the longest 360-second survey scenario to finish and release its PTY.
 const WORKER_TEST_TIMEOUT_MS = 400_000;
+// Codex resume can spend 420 seconds on persona, readiness and turns before launch/cleanup overhead.
+const CODEX_RESUME_TIMEOUT_MS = 480_000;
 // CI shards share each runner's CPU and file descriptors across these real CLI processes.
 const MAX_CONCURRENT_WORKERS = 6;
 
@@ -46,6 +48,7 @@ function worker({ id, agent }, { version, binary }, empty) {
     ELWOOD_CANARY_VERSION: version,
     ELWOOD_CANARY_BINARY: binary,
   };
+  const timeout = id === "codex/resume" ? CODEX_RESUME_TIMEOUT_MS : WORKER_TEST_TIMEOUT_MS;
   const child = spawn(
     process.execPath,
     [
@@ -55,7 +58,7 @@ function worker({ id, agent }, { version, binary }, empty) {
       ...(["claude/startup-trust/off", "claude/plain-turn/off"].includes(id)
         ? ["--test-force-exit"]
         : []),
-      `--test-timeout=${WORKER_TEST_TIMEOUT_MS}`,
+      `--test-timeout=${timeout}`,
       "--test-reporter=./scripts/canary/result.mjs",
       "--test",
       "tests/e2e/canary/worker.ts",

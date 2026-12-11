@@ -77,6 +77,7 @@ test.each([
         },
         project: { cwd, stateDir: home, sessionDir: (id) => join(home, id) },
         recording,
+        canary: true,
         resume,
       })
       .then(
@@ -114,6 +115,11 @@ test.each([
     if (stage === draftStage) await advance(90_000);
     expect(mark.mock.lastCall).toEqual([stage]);
     expect(resume).toHaveBeenCalledTimes(stage === snoozeStage || stage === "survey" ? 1 : 0);
+    if (resume.mock.calls.length) {
+      const marker = vi.mocked(finishClaudeResume).mock.lastCall?.[1];
+      expect(marker).toEqual(expect.any(String));
+      expect(draft).toContain(marker);
+    }
     if (evidence === "resume failed")
       expect(await outcome).toMatchObject({ message: "resume failed" });
     else if (stage === "survey") expect(await outcome).toBe("passed");

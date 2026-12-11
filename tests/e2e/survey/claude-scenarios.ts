@@ -1,16 +1,16 @@
 /**
  * The Claude scenarios of the signal survey (C-E2E-56, PRD §12). Each drives one kind of turn and
- * waits on the signal it is about with a soft bound (`waits.ts`). The AskUserQuestion scenario
- * answers the question by pressing Enter on its first option, without Elwood's question API, and
- * records whether the tool's result and the turn's end followed.
+ * waits for the relevant signals with the soft bounds in `waits.ts`.
  */
 
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { CanaryCheckFailure } from "../../../scripts/canary/stages.ts";
 import { isRecord } from "../../../src/core/predicates.ts";
 import { bogusClaudeModel } from "../bogus-models.ts";
 import { parseGlobalConfig } from "../claude-global-config.ts";
 import type { ClaudeScenario, ClaudeScenarioContext } from "./claude-survey.ts";
+import { recallPrompt, rememberMarker, requireMarkerReply } from "./marker-reply.ts";
 import { claudeRejectedPaste } from "./rejected-prompt.ts";
 import {
   answerTrust,
@@ -77,9 +77,11 @@ function assistantModel(record: unknown): unknown {
 }
 
 /** Resume the same native session and record its next turn. */
-export async function finishClaudeResume(context: ClaudeScenarioContext): Promise<void> {
+export async function finishClaudeResume(context: ClaudeScenarioContext, marker: string) {
   await context.resume();
-  await claudeTurn(context, "Reply with exactly AGAIN and nothing else.");
+  const offset = context.recording.raw().length;
+  await claudeTurn(context, recallPrompt);
+  if (context.canary) requireMarkerReply(context.recording.raw().slice(offset), marker);
 }
 
 export const claudeScenarios: readonly ClaudeScenario[] = [
@@ -169,20 +171,27 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
   },
   {
     name: "resume",
+    start: { permissionMode: "default", tools: ["Read", "Grep"], disallowedTools: ["Bash"] },
     run: async (c) => {
-      await claudeTurn(c, "Reply with exactly OK and nothing else.");
-      await finishClaudeResume(c);
+      const { marker, prompt } = rememberMarker();
+      await claudeTurn(c, prompt);
+      await finishClaudeResume(c, marker);
     },
   },
   {
     name: "startup-trust",
     // Default permissions: with bypass, Claude asks to accept it after the trust answer too.
-    start: { autotrust: false, permissionMode: "default" },
+    start: { autotrust: false, permissionMode: "default", name: "Elwood Named Probe" },
     run: async (c) => {
       c.recording.step("trust state before", claudeTrustState(c.project.cwd));
       await answerTrust(c);
       await settle(3_000);
       c.recording.step("trust state after", claudeTrustState(c.project.cwd));
+      // Claude insets --name into the composer rule once the native trust dialog clears.
+      const namedComposer = () =>
+        /^[─━]{3,} Elwood Named Probe [─━]\s*$/m.test(c.session.terminal.snapshot().text);
+      if (c.canary && !(await until(namedComposer, 10_000)))
+        throw new CanaryCheckFailure("decision smoke: named Claude composer");
       // Hooks and any prompt the mode adds mid-turn show only once a turn runs.
       await claudeTurn(c, "Reply with exactly OK and nothing else.");
     },

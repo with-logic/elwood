@@ -4,7 +4,9 @@
  * activity, after the session is returned and with no attention (PRD §9.2, §5.7, C-LIFE-15,
  * C-API-14). One at or below that version emits none, and `strictVersionCheck` changes nothing.
  */
-import { afterEach, describe, expect, test } from "vitest";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ElwoodAgentSession } from "../../src/core/agent-session.ts";
 import {
   type AgentVersionNewerThanVerifiedWarning,
@@ -12,11 +14,29 @@ import {
 } from "../../src/core/warnings/version.ts";
 import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts";
 import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/index.ts";
+import * as startup from "../../src/runtime/startup/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { resumeVersionWarnings } from "../e2e/canary/version-warnings.ts";
 import { claudeComposer, claudeTty, codexComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { newerThanVerified } from "../helpers/newer-than-verified.ts";
+import { paintSettled } from "../helpers/paint-settled.ts";
+import { personaHooks } from "../helpers/persona-hooks.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  // The fake adapters configure a 25 ms usability check. Advance it only once its timer exists.
+  const check = startup.assertStartupUsable;
+  vi.spyOn(startup, "assertStartupUsable").mockImplementation(async (input) => {
+    const checked = check(input);
+    await vi.advanceTimersByTimeAsync(25);
+    await checked;
+  });
+});
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   claude.resetFakes();
   codex.resetFakes();
 });
@@ -29,13 +49,8 @@ function observe(session: ElwoodAgentSession) {
   session.on("activity", (event) => activities.push(event));
   return {
     warnings,
-    /**
-     * The `agent_version_newer_than_verified` warnings, once startup warnings are delivered. The
-     * startup gate flushes them on a zero-delay timer it set before the start resolved, and Node
-     * runs timers of one delay in the order they were set, so a later one runs after that flush.
-     */
     async newerThanVerifiedWarnings() {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await vi.advanceTimersByTimeAsync(0);
       return warnings.filter(({ code }) => code === "agent_version_newer_than_verified");
     },
     activities,
@@ -46,90 +61,126 @@ const adapters = [
   {
     agent: "claude",
     helper: claude,
-    installed: "2.1.144",
+    installed: "2.1.345",
     start: (cwd: string, strictVersionCheck = false) => startClaude({ cwd, strictVersionCheck }),
     resume: (cwd: string, elwoodSessionId: string) => resumeClaude({ cwd, elwoodSessionId }),
     idle: claudeTty(claudeComposer),
-    ready: (session: ElwoodAgentSession, cwd: string) =>
-      claude.ptys[0]!.dispatchHook(session.elwoodSessionId, {
-        hook_event_name: "UserPromptSubmit",
-        session_id: "claude-version",
-        cwd,
-        prompt: "existing conversation",
-        model: "fixture",
-      }),
   },
   {
     agent: "codex",
     helper: codex,
-    installed: "0.132.0",
+    installed: "0.175.0",
     start: (cwd: string, strictVersionCheck = false) => startCodex({ cwd, strictVersionCheck }),
     resume: (cwd: string, elwoodSessionId: string) => resumeCodex({ cwd, elwoodSessionId }),
     idle: codexTty(codexComposer),
-    ready: (session: ElwoodAgentSession, cwd: string) =>
-      codex.becomeReady(session.elwoodSessionId, cwd),
   },
 ] as const;
 
-describe.each(adapters)("C-LIFE-15 $agent", ({
-  agent,
-  helper,
-  installed,
-  start,
-  resume,
-  ready,
-  idle,
-}) => {
-  test("a start and a resume on a newer version each warn once, with both versions", async () => {
-    helper.installFakes();
+describe.each(adapters)("C-LIFE-15 $agent", ({ agent, helper, installed, start, resume, idle }) => {
+  test("C-E2E-54 only the newer session warns through ready, once on start and resume", async () => {
+    async function startup(session: ElwoodAgentSession) {
+      const pty = helper.ptys.at(-1)!;
+      for (const row of personaHooks(agent, session.cwd)) {
+        if (row["hook_event_name"] === "UserPromptSubmit") break;
+        if (agent === "codex") {
+          writeFileSync(
+            join(session.cwd, "transcript.jsonl"),
+            codex.rolloutHeader(String(row["session_id"])),
+          );
+        }
+        expect((await pty.dispatchHook(session.elwoodSessionId, row)).exitCode).toBe(0);
+      }
+      await paintReady(session);
+    }
+
+    async function paintReady(session: ElwoodAgentSession) {
+      await paintSettled(helper.ptys.at(-1)!, session, idle);
+      expect(session.status).toBe("ready");
+    }
+
+    helper.installFakes({ version: installed });
+    setNewestVerifiedVersionForTests(agent, installed);
+    const verified = await start(helper.tempDir());
+    const quiet = observe(verified);
+    await startup(verified);
+    expect(await quiet.newerThanVerifiedWarnings()).toEqual([]);
     setNewestVerifiedVersionForTests(agent, "0.0.1");
     const cwd = helper.tempDir();
     const first = await start(cwd);
     const started = observe(first);
     const expected = {
+      ...newerThanVerified(agent, installed, "0.0.1"),
       elwoodSessionId: first.elwoodSessionId,
-      agent,
-      source: "lifecycle",
-      code: "agent_version_newer_than_verified",
-      severity: "warning",
-      installedVersion: installed,
-      newestVerifiedVersion: "0.0.1",
-      raw: installed,
-    } satisfies Omit<AgentVersionNewerThanVerifiedWarning, "message">;
-    expect(await started.newerThanVerifiedWarnings()).toEqual([expect.objectContaining(expected)]);
+    } satisfies AgentVersionNewerThanVerifiedWarning;
+    expect(started.warnings).toEqual([]);
+    expect(await started.newerThanVerifiedWarnings()).toEqual([expected]);
     expect(started.activities).toEqual([
       expect.objectContaining({ kind: "warning", label: "agent_version_newer_than_verified" }),
     ]);
-    await ready(first, cwd);
+    await startup(first);
+    expect(started.warnings).toEqual([expected]);
+    expect(quiet.warnings).toEqual([]);
+    await verified.stop();
+    if (agent === "claude") {
+      // Claude records its resume id on the first unblocked submit.
+      const submit = personaHooks(agent, cwd).find(
+        (row) => row["hook_event_name"] === "UserPromptSubmit",
+      )!;
+      await helper.ptys
+        .at(-1)!
+        .dispatchHook(first.elwoodSessionId, { ...submit, prompt: "existing conversation" });
+    }
     await first.stop();
 
     const resumed = await resume(cwd, first.elwoodSessionId);
     const again = observe(resumed);
     expect(await again.newerThanVerifiedWarnings()).toEqual([
-      expect.objectContaining({ ...expected, elwoodSessionId: resumed.elwoodSessionId }),
+      { ...expected, elwoodSessionId: resumed.elwoodSessionId },
     ]);
     expect(again.activities).toEqual([
       expect.objectContaining({ kind: "warning", label: "agent_version_newer_than_verified" }),
     ]);
     // The resumed session still becomes ready on its idle composer.
-    helper.ptys.at(-1)!.emitData(`\u001b[2J\u001b[H${idle}`);
-    await resumed.terminal.settled();
-    await expect.poll(() => resumed.status).toBe("ready");
+    await paintReady(resumed);
+    expect(again.warnings).toEqual([{ ...expected, elwoodSessionId: resumed.elwoodSessionId }]);
     await resumed.stop();
   });
 
-  test("a version at the newest verified one warns about nothing", async () => {
-    helper.installFakes();
-    setNewestVerifiedVersionForTests(agent, installed);
-    const session = await start(helper.tempDir());
-    const seen = observe(session);
-    expect(await seen.newerThanVerifiedWarnings()).toEqual([]);
-    expect(seen.warnings).toEqual([]);
-    await session.stop();
+  test("C-E2E-54 the native resume canary checks both launches against the installer’s version", async () => {
+    helper.installFakes({ version: installed });
+    const canary = resumeVersionWarnings(agent, installed);
+    const cwd = helper.tempDir();
+    const first = await start(cwd);
+    canary.observe(first);
+    const id = first.elwoodSessionId;
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const event = agent === "claude" ? "UserPromptSubmit" : "SessionStart";
+      const row = personaHooks(agent, cwd).find((hook) => hook["hook_event_name"] === event)!;
+      if (agent === "codex")
+        writeFileSync(
+          join(cwd, "transcript.jsonl"),
+          codex.rolloutHeader(String(row["session_id"])),
+        );
+      expect((await helper.ptys[0]!.dispatchHook(id, row)).exitCode).toBe(0);
+      await first.stop();
+      const resumed = await resume(cwd, id);
+      try {
+        canary.observe(resumed);
+        expect(() => canary.verify()).toThrow("resume must emit the installed version once");
+        await vi.advanceTimersByTimeAsync(0);
+        canary.verify();
+      } finally {
+        await resumed.teardown();
+      }
+    } finally {
+      canary.restore();
+      await first.teardown();
+    }
   });
 
   test("a strict start on a newer version starts as usual and warns once", async () => {
-    helper.installFakes();
+    helper.installFakes({ version: installed });
     setNewestVerifiedVersionForTests(agent, "0.0.1");
     const session = await start(helper.tempDir(), true);
     const seen = observe(session);
