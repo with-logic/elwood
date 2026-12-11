@@ -4,8 +4,36 @@ import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
+import { waitFor } from "../helpers.ts";
 import { type E2eSession, eventSource } from "../session-events.ts";
 import { expectedPromptEcho } from "../survey/rejected-prompt.ts";
+
+/** Preserve one real OSC probe in the existing tool-call case (C-TURN-05). */
+async function checkWorkingTitle(
+  agent: keyof typeof expectedPromptEcho,
+  session: E2eSession,
+  toolCall: () => Promise<void>,
+  mark: (stage: RunningStage) => void,
+) {
+  const spinner = agent === "claude" ? /^[⠀-⣿◐◑]\s/u : /^[⠀-⣿]\s/u;
+  await session.waitForStatus((status) => status === "ready", 60_000);
+  let sawWorking = false;
+  const off = eventSource(session).on("terminal:data", () => {
+    if (session.status === "running" && spinner.test(session.terminal.title)) sawWorking = true;
+  });
+  try {
+    await toolCall();
+    if (!sawWorking) throw new CanaryCheckFailure("decision smoke: no working OSC window title");
+    mark("decision smoke: OSC window title still shows work at idle");
+    await waitFor(
+      () => (spinner.test(session.terminal.title) ? undefined : true),
+      "idle OSC title",
+    );
+    mark("survey");
+  } finally {
+    off();
+  }
+}
 
 /** Check outcomes that need the survey session or its scratch project before cleanup (§12). */
 export function withLiveSmoke<
@@ -25,6 +53,8 @@ export function withLiveSmoke<
   ) => verifyModelPicker(context.session, mark),
 ) {
   return async (context: C) => {
+    if (scenario.name === "tool-call")
+      return checkWorkingTitle(agent, context.session, () => scenario.run(context), mark);
     if (scenario.name === "rejected-turn") {
       let submits = 0;
       let matched = false;
