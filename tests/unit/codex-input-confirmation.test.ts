@@ -169,3 +169,18 @@ test("C-API-31 a working frame followed by a submit echo confirms the delivered 
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledTimes(1);
 });
+
+test("C-API-31 an end without a start confirms a lone idle Enter, while duplicate ends cannot confirm a successor", async () => {
+  const { monitor, paste, write, emitWarnings } = setup();
+  await paste(false, "idle Enter")("\r", write);
+  monitor.turnEnded();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(emitWarnings).not.toHaveBeenCalled();
+
+  monitor.observeWorking();
+  await paste(false, "successor")("\r", write);
+  monitor.turnEnded();
+  monitor.turnEnded();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(emitWarnings).toHaveBeenCalledOnce();
+});
