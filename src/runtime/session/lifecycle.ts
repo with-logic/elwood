@@ -16,6 +16,7 @@ import type { StatusDecision, StatusEvidenceKind } from "../status-evidence.ts";
 import { SessionLoops } from "./loops.ts";
 import { bindSessionControl } from "./native-submission.ts";
 import { closingController, runSessionOperation } from "./not-running.ts";
+import { createSessionPermissionAttention } from "./permission-attention.ts";
 import type { PromptNormalizer, PromptSubmissions } from "./prompt-submissions/index.ts";
 import { SessionReapPolicy } from "./reap.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
@@ -29,6 +30,7 @@ export abstract class SessionLifecycle {
   protected readonly pty: PtyProcess;
   protected readonly loops: SessionLoops;
   protected readonly controlQueue: ControlQueue;
+  readonly permissionAttention;
   readonly stopCompletion = new StopCompletion(this);
   readonly promptSubmissions: PromptSubmissions | undefined;
   protected everReady = false;
@@ -38,7 +40,6 @@ export abstract class SessionLifecycle {
   automationInputBlocking = false;
   readonly closing = closingController(() => this.controlQueue.close());
   protected readonly persist: (record: SessionRecord) => void;
-  private readonly reapPolicy: SessionReapPolicy;
   private readonly terminalReplay: TerminalReplayBuffer;
   private readonly cleanupLatch = new CleanupLatch(() => this.stopRuntime());
   private readonly shutdown: SessionShutdownBinding;
@@ -59,6 +60,12 @@ export abstract class SessionLifecycle {
   ) {
     registerPrivateOutputSecrets(this, [runtime.bridgeToken]);
     this.record = record;
+    this.permissionAttention = createSessionPermissionAttention(
+      agent,
+      () => this.record[agent].resumeId,
+      statusEvents,
+      this,
+    );
     this.persist = (next) => {
       writeSessionRecord(next, runtime.sessionDir, runtime.stateOwnership.persistFile);
       this.record = next; // Expose metadata only after durable persistence succeeds.
@@ -67,7 +74,6 @@ export abstract class SessionLifecycle {
     this.terminal = input.caller;
     this.automatedTerminal = input.automated;
     this.terminalReplay = terminalReplay;
-    this.reapPolicy = new SessionReapPolicy(agent, record.elwoodSessionId, pty.pid);
     const controls = bindSessionControl(this, input, statusEvents, {
       agent,
       releaseOwnsFrame: () => this.initialReadinessHold?.releaseOwnsFrame() === true,
@@ -109,7 +115,7 @@ export abstract class SessionLifecycle {
       pty,
       stateDir,
       runtime,
-      reapPolicy: this.reapPolicy,
+      reapPolicy: new SessionReapPolicy(agent, record.elwoodSessionId, pty.pid),
       loops: this.loops,
       elwoodSessionId: () => this.elwoodSessionId,
       status: () => this.status,
@@ -145,6 +151,7 @@ export abstract class SessionLifecycle {
     this.shutdown.startupCleanupResources(() => this.closing.abort(), cancelReadiness);
   protected isInputBlocked(): boolean {
     const held =
+      this.permissionAttention.requests.holdsInput ||
       this.inputBlocking ||
       this.automationInputBlocking ||
       this.initialReadinessHold?.holdsWrites(this.everReady) === true;
@@ -162,14 +169,7 @@ export abstract class SessionLifecycle {
   }
   submitExit(): StatusDecision {
     this.closing.abort();
-    const evidence = this.shutdown.exitEvidence();
-    try {
-      return this.statusEngine.submit(evidence);
-    } finally {
-      this.shutdown.completeExitFinalization();
-      const warning = evidence === "terminal_exited" ? this.reapPolicy.bestEffort() : undefined;
-      if (warning) this.emitWarnings([warning]);
-    }
+    return this.shutdown.finalizeExit(this.statusEngine, (warning) => this.emitWarnings([warning]));
   }
   readonly beginExitFinalization = () => this.shutdown.beginExitFinalization();
   readonly statusDecisions = (): readonly StatusDecision[] => this.statusEngine.decisions();

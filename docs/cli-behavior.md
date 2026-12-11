@@ -4965,6 +4965,14 @@ did submit was refused, an Escape followed, and the next prompt vanished with no
 times no `task_started` or hook followed, and Elwood stayed `running` for the 90 seconds the
 survey waited. An Escape on an idle composer by itself is harmless: the next prompt ran normally.
 
+In a follow-up on Codex 0.175.0, the permission hook omitted `tool_use_id`.
+The preceding Bash hook carried it. After Escape, the rollout wrote an
+`event_msg/item_completed` for a declined `CommandExecution` with that same
+item ID, thread and turn. The generic tool output had a different ID.
+Elwood published one hook-sourced approval activity and returned to ready
+30 ms after Escape. Returning a denial from the caller's permission handler
+produced no approval screen.
+
 **Blocked.** An approval prompt fires `PreToolUse` then `PermissionRequest`, 20 ms before
 Elwood's screen rule. A blocking question fires `PreToolUse` for `request_user_input` and the
 rollout's `function_call`. While either waits, the title reads `[ ! ] Action Required | …`,
@@ -5012,6 +5020,13 @@ by itself: the transcript wrote `queue-operation` enqueue and dequeue, then `use
 records, and the transcript writes `repl-mode` records. In this run Haiku waited inside one turn
 for its background command, so the self-started turn without `UserPromptSubmit` described under
 "Claude Code Mode runs tools in the background" was not observed here.
+
+On Claude Code 2.1.345, the Bash permission screen appeared 40 ms before its
+permission hook with Code Mode off and 30 ms before it with Code Mode on.
+Elwood published one attention activity in both cases. Escape produced a failed
+main-transcript tool result for the Bash tool ID within 60 ms. Code Mode's REPL
+parent had a separate ID. Both sessions returned to ready without a Stop hook.
+A caller denial could also follow an already-visible permission screen.
 
 **Blocked.** A permission prompt fires `PreToolUse` then `PermissionRequest` and offers four
 choices, the third "Yes, and switch to auto mode", with Code Mode off and on. An AskUserQuestion

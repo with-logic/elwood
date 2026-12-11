@@ -9,6 +9,7 @@ import * as activity from "../../core/activity/index.ts";
 import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts";
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { hookObservationBoundary } from "../../core/hook-observation.ts";
+import { captureEndingSubmission, observePermissionHook } from "../../core/permission-hook.ts";
 import { isRecord } from "../../core/predicates.ts";
 import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
 import { recordNativeTurn } from "../../core/simple/submission-context.ts";
@@ -52,10 +53,6 @@ function hookHandler(name: string, handler: unknown): CodexEventHandler<CodexEve
     // The `unknown` handler is typed for `mcp__*` / `unknown:*` tools only, so a known
     // command tool with no per-tool handler resolves to no decision rather than being
     // routed into a handler whose parameter type it does not satisfy (§7A.2).
-    // Both lookups are OWN-property only, matching Claude routing: a tool named for an
-    // inherited member (`toString`, `constructor`, anything on Object.prototype, or a
-    // key a caller put on the handler object's prototype) must not reach a handler the
-    // caller never registered for it (C-HOOK-19).
     const toolHandler =
       (Object.hasOwn(handler, toolName) ? handler[toolName] : undefined) ??
       (isKnownCommandTool(toolName) || !Object.hasOwn(handler, "unknown")
@@ -85,15 +82,21 @@ async function observeAndRequest(
   record: SessionRecord,
   session?: CodexSessionImpl,
 ) {
-  const submissionGenerationUnchanged =
-    event.hook_event_name === "Stop"
-      ? session?.stopCompletion.captureSubmissionGeneration()
-      : undefined;
+  const submissionGenerationUnchanged = captureEndingSubmission(
+    event.hook_event_name,
+    session?.stopCompletion,
+  );
   // Before any observer runs: one may stop the session at once, and Codex records the
   // turn's end only after this hook returns (C-LIFE-13).
   if (event.hook_event_name === "Stop" && event.transcript_path)
     session?.turnCommit.expect(event.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
+  const settlePermission = observePermissionHook(
+    session?.permissionAttention?.requests,
+    "codex",
+    event,
+    observation,
+  );
   observation.run("transcript", () => session?.observeTranscript(event.transcript_path));
   if (event.hook_event_name === "SessionStart") {
     session?.captureSessionStartMetadata(event);
@@ -150,6 +153,7 @@ async function observeAndRequest(
       ),
     ),
   );
+  if (event.hook_event_name !== "Stop") settlePermission(outcome.result);
   if (event.hook_event_name === "Stop" && !blocked) {
     // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
     // for finish(), so hundreds of turns never exhaust it into false backlog drops.
@@ -157,6 +161,7 @@ async function observeAndRequest(
     // Diagnostic callbacks may submit input; report before comparing physical generations.
     observation.report();
     // Guidance may steer the current turn; every physical submission supersedes this Stop.
+    settlePermission(outcome.result, submissionGenerationUnchanged);
     const sameSubmissionGeneration = submissionGenerationUnchanged?.() ?? true;
     if (sameSubmissionGeneration)
       observation.run("lifecycle", () => {

@@ -119,10 +119,11 @@ export function observeRenderedReading(
   );
 }
 
-function observeAttention(
+export function observeAttention(
   observers: RenderedObservers,
   reading: ScreenFactReading,
   session: RenderedObserverTarget | undefined,
+  source: "hook" | "transcript" | "terminal" = "terminal",
 ): void {
   const attention = observers.attention.observe(reading);
   if (attention?.edge === "raised" || attention?.edge === "updated") {
@@ -136,7 +137,7 @@ function observeAttention(
       () => {
         if (session === undefined || decision?.to === "blocked" || session.status === "blocked") {
           const { agent, elwoodSessionId } = observers;
-          observers.emitActivity(activityFromAttention(agent, elwoodSessionId, ruleIds));
+          observers.emitActivity(activityFromAttention(agent, elwoodSessionId, ruleIds, source));
         }
       },
     );

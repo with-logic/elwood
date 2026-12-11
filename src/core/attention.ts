@@ -54,11 +54,12 @@ export function activityFromAttention(
   agent: ElwoodAgentKind,
   elwoodSessionId: string,
   ruleIds: readonly string[],
+  source: "hook" | "transcript" | "terminal" = "terminal",
 ): ElwoodActivityEvent {
   return {
     elwoodSessionId,
     agent,
-    source: "terminal",
+    source,
     kind: "attention",
     label: ruleIds.join(","),
     text:

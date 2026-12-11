@@ -7,11 +7,17 @@ import {
   settledLiveSnapshot,
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { SessionPermissionAttention } from "./permission-attention.ts";
 import type { StopCompletion } from "./stop-completion.ts";
 
 export function bindTurnSubmission<
-  Session extends { readonly terminal: ElwoodTerminal; readonly stopCompletion: StopCompletion },
+  Session extends {
+    readonly terminal: ElwoodTerminal;
+    readonly stopCompletion: StopCompletion;
+    readonly permissionAttention?: SessionPermissionAttention;
+  },
 >(session: Session, observers: RenderedObservers): Session {
+  session.permissionAttention?.bind(observers);
   session.stopCompletion.bindRenderedReset(() => {
     const hasFreshFrame = captureRenderProgress(session.terminal);
     const frame = settledLiveSnapshot(session.terminal);

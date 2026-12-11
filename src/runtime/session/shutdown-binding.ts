@@ -1,13 +1,13 @@
 /** Binds one session's lifecycle callbacks to coordinated shutdown (PRD §9.1, §9.4). */
 
-import type { ElwoodSessionStatus } from "../../core/types.ts";
+import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
 import type { PtyProcess } from "../../pty/types.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { removeSessionFiles } from "../../state/store.ts";
 import { ShutdownCoordinator } from "../shutdown/coordinator.ts";
 import { terminatePty } from "../shutdown/terminate.ts";
 import type { SessionStartupCleanup } from "../startup/cleanup.ts";
-import type { StatusEvidenceKind } from "../status-evidence.ts";
+import type { SessionStatusEngine, StatusEvidenceKind } from "../status-evidence.ts";
 import type { SessionLoops } from "./loops.ts";
 import type { SessionReapPolicy } from "./reap.ts";
 import { managedShutdown, type ShutdownEvidence } from "./shutdown.ts";
@@ -137,6 +137,18 @@ export class SessionShutdownBinding {
         },
       },
     };
+  }
+
+  finalizeExit(engine: SessionStatusEngine, warn: (warning: ElwoodWarningEvent) => void) {
+    const evidence = this.exitEvidence();
+    try {
+      return engine.submit(evidence);
+    } finally {
+      this.completeExitFinalization();
+      const warning =
+        evidence === "terminal_exited" ? this.input.reapPolicy.bestEffort() : undefined;
+      if (warning) warn(warning);
+    }
   }
 
   exitEvidence(): ShutdownEvidence | "terminal_exited" {

@@ -25,7 +25,8 @@ import { observeStartupScreen } from "./startup-screen.ts";
 type FrameSession = Pick<
   SessionLifecycle,
   "closing" | "inputBlocking" | "automationInputBlocking" | "submitEvidence" | "status" | "terminal"
->;
+> &
+  Partial<Pick<SessionLifecycle, "permissionAttention">>;
 
 /**
  * Timers and PTY frames use the same guards, facts, and attention edge owner. A frame whose
@@ -90,10 +91,11 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       current,
       ruleIds,
     );
-    const reading = attentionClearance(startup.reading, current.text, {
+    const screen = attentionClearance(startup.reading, current.text, {
       automationInputBlocking: state.inputBlocking,
       releasedOnThisFrame: startup.releasedOnThisFrame,
     });
+    const reading = active.permissionAttention?.observeScreen(screen) ?? screen;
     const automationReleased = active.automationInputBlocking && !state.inputBlocking;
     active.automationInputBlocking = state.inputBlocking;
     active.inputBlocking =

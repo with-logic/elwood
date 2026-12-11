@@ -1,15 +1,13 @@
 /**
- * The Claude hook-bridge message and error handlers that `build.ts` hands
- * to the bridge factory. Implements PRD §5.2, §5.3, §5.4, §6, and §8:
- * normalize each hook, emit its `hook`/`activity` events, run the caller's hook
- * with a bounded timeout, and drive readiness/turn state — initial readiness on
- * `InstructionsLoaded` or a launch/resume `SessionStart` (C-API-28), turn-end on an unblocked `Stop` (C-CLAUDE-15).
+ * Dispatch Claude bridge hooks and drive session readiness and turn evidence.
+ * Implements PRD §5.2, §5.3, §5.4, §6, and §8 (C-API-28, C-CLAUDE-15).
  */
 
 import type { BridgeProcessResult } from "../../bridge/types.ts";
 import * as activity from "../../core/activity/index.ts";
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { type HookObservation, hookObservationBoundary } from "../../core/hook-observation.ts";
+import { captureEndingSubmission, observePermissionHook } from "../../core/permission-hook.ts";
 import { subagentObservation } from "../../core/stats/subagents.ts";
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ClaudeEventMap, StartClaudeOptions } from "../../core/types.ts";
@@ -93,8 +91,6 @@ export function buildClaudeHookHandler(
           if (hasText) show = emitHookMessage;
         }
       });
-    // Register nonblank text before scanning so its transcript copy stays deduplicated.
-    // Publish a blank native submit first because recording its ID can immediately recover text.
     const recoverAfterHook = submit && !hasText;
     if (!recoverAfterHook) note();
     const output = submit
@@ -126,13 +122,18 @@ export function buildClaudeHookHandler(
   }
 
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const submissionGenerationUnchanged =
-      event.hook_event_name === "Stop"
-        ? deps.getSession()?.stopCompletion.captureSubmissionGeneration()
-        : undefined;
+    const submissionGenerationUnchanged = captureEndingSubmission(
+      event.hook_event_name,
+      deps.getSession()?.stopCompletion,
+    );
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
+    const settlePermission = observePermissionHook(
+      deps.getSession()?.permissionAttention?.requests,
+      "claude",
+      event,
+      observation,
+    );
     const finishDeferred = publish(event, observation);
-    // Only the dispatcher, which fails open rather than throw, runs before the answer is recorded.
     const answerGuidance = deps.getSession()?.recordGuidanceHook(event);
     const outcome = await requestHook(
       {
@@ -169,6 +170,8 @@ export function buildClaudeHookHandler(
         ),
       ),
     );
+    if (event.hook_event_name !== "Stop")
+      settlePermission(outcome.result, submissionGenerationUnchanged);
     observation.run("activity", () => deps.onHookOutcome?.(event, outcome.result));
     if (event.hook_event_name === "InstructionsLoaded")
       observation.run("lifecycle", () => ready.mark());
@@ -182,6 +185,7 @@ export function buildClaudeHookHandler(
       // Diagnostic callbacks may submit input; report before comparing physical generations.
       observation.report();
       // Guidance may steer the current turn; every physical submission supersedes this Stop.
+      settlePermission(outcome.result, submissionGenerationUnchanged);
       const superseded = !(submissionGenerationUnchanged?.() ?? true);
       if (!superseded) deps.getTurnWatcher().arm();
       const promptId = claudePromptId(event["prompt_id"]);
