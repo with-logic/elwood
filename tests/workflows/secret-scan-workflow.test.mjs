@@ -88,7 +88,7 @@ test("a finding in the force-push fallback range fails the scan step", () => {
   assert.equal(readFileSync(outputFile, "utf8"), "finding-count=1\n");
 });
 
-for (const event of ["push", "pull_request", "pull_request_target", "merge_group"]) {
+for (const event of ["push", "pull_request", "merge_group"]) {
   test(`${event} uses the exact range when the base is available`, () => {
     const result = runScan({ base: forkPoint, event, forced: "true" });
     assert.equal(result.status, 0, result.stderr);
@@ -101,7 +101,6 @@ for (const [label, event] of [
   ["forced default-branch push", { forced: "true", ref: "refs/heads/main" }],
   ["forced tag push", { forced: "true", ref: "refs/tags/v0.7.0" }],
   ["pull_request", { forced: "true", event: "pull_request" }],
-  ["pull_request_target", { forced: "true", event: "pull_request_target" }],
   ["merge_group", { forced: "true", event: "merge_group" }],
 ]) {
   test(`${label} fails when the required base commit is unavailable`, () => {
@@ -136,7 +135,6 @@ for (const [label, event] of [
   ["default-branch push", { event: "push", ref: "refs/heads/main" }],
   ["forced feature push", { event: "push", forced: "true" }],
   ["pull_request", { event: "pull_request" }],
-  ["pull_request_target", { event: "pull_request_target" }],
   ["merge_group", { event: "merge_group" }],
 ]) {
   for (const [kind, base] of [

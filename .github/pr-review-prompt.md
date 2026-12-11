@@ -719,8 +719,9 @@ file is safe just because it is in Git.
 - Eligibility must verify repository/head origin and current maintainer permission;
   association strings such as MEMBER/COLLABORATOR alone are not sufficient proof.
 - Keep candidate PR code, comments, and artifacts out of privileged execution.
-  For `pull_request_target` or follow-up privileged workflows, trace exactly which
-  revision supplies scripts, configuration, and review instructions.
+  Trace which revision supplies scripts, configuration, and review instructions
+  for privileged workflows. Check that the PR secret scan treats the checkout
+  as data and publishes fork guidance only in its summary and log.
 - Treat model output as untrusted structured data. Validate the schema, full
   complete coverage of the discovered lens roster and severity/verdict consistency before an approval is
   published. Missing/failed lenses must fail closed.

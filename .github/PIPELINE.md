@@ -92,7 +92,12 @@ Workflow defaults allow only Contents read. The review additionally receives
 Pull requests write and Issues write to publish its result and manual-request
 status. Linear receives Pull requests write to update the title. None receives
 Contents write or merge authority. GitHub's setting allowing Actions to create
-and approve pull requests must be enabled. No job uses `pull_request_target`.
+and approve pull requests must be enabled.
+
+The **Secret scan** job runs on `pull_request`. Findings and scanner errors
+produce guidance in the job summary and log. The job uses Pull requests write
+to comment on open same-repository PRs whose head still matches the scan.
+Fork PRs receive guidance in the failed check.
 
 ## Local verification
 

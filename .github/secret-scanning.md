@@ -25,11 +25,11 @@ force-added or previously tracked `.env` is Git content and is checked.
 
 Image preparation and checkout happen before scanning. The scan runs with
 networking disabled, a read-only source mount, and no service credentials. No
-Gitleaks account or license signup is needed. A separate `pull_request_target`
-run uses trusted workflow code to scan PR data and comment on findings/errors,
-including fork PRs. It never runs project scripts, dependencies, or local actions.
-These comments start after the workflow reaches the default branch. They link to
-rule, introducing commit, and line metadata. Detected values, raw paths, and
+Gitleaks account or license signup is needed. On a PR scan failure, the job writes remediation
+guidance to the job summary and log. It maintains one guidance comment on an
+open same-repository PR while its head still matches the scanned commit. Fork contributors
+can read the guidance directly in the failed check. The scan log includes the
+rule, introducing commit, and line. Detected values, raw paths, and
 Ignore IDs are omitted from public output.
 
 ## Investigate a finding
