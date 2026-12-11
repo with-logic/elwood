@@ -7,13 +7,14 @@ import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/quest
 import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
-import { claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
+import { publishedRivalCandidates } from "./admission.ts";
 import {
   type Candidate,
   candidatePanel,
   composerClosesCandidate,
   isLiveEmptyComposer,
 } from "./candidate.ts";
+import type { QuestionHookBinding } from "./hook-binding.ts";
 import { questionFrameHoldsInput } from "./screen.ts";
 import { closingFromStop } from "./stop-closure.ts";
 
@@ -66,23 +67,17 @@ export class ClaudeQuestionPanels {
       }
     }
   }
-  /** Withdraw exposed requests when the new call could own their picker and either ID is missing. */
-  retireOnAdmission(
-    created: Candidate,
+  /** Withdraw published rivals after hook binding, using owners already matched to this paint. */
+  retirePublishedRivals(
+    binding: QuestionHookBinding,
     registry: QuestionRegistry,
     notifications: QuestionNotificationErrors,
   ): void {
-    if (!this.ambiguous(created)) return;
-    // add() already matched the new call against this paint. Snapshot public identities
-    // before closing any of them, since a close observer can replace a native call.
-    const rivals = [...this.owners]
-      .filter(
-        (other) =>
-          other !== created &&
-          !(other.toolUseId && created.toolUseId) &&
-          claudePromptIdsCompatible(other.promptId, created.promptId),
-      )
-      .map((other) => ({ candidate: other, request: registry.find(other.nativeKey) }));
+    // Close observers can replace a native call, so capture the original public identities first.
+    const rivals = publishedRivalCandidates(binding, this.owners).map((candidate) => ({
+      candidate,
+      request: registry.find(candidate.nativeKey),
+    }));
     for (const { candidate, request } of rivals)
       this.retireAmbiguous(candidate, request, registry, notifications);
   }

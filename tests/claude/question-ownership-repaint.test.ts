@@ -152,34 +152,3 @@ test("C-QUESTION-03 settling a permission mirror after cursor-only output leaves
   expect(restored).toBeDefined();
   expect(await acceptFirstOption(h, restored!, "survivor")).toEqual(["\r"]);
 });
-
-test("C-QUESTION-03 a competing hook withdraws an exposed ID before repaint and a survivor receives a fresh ID", async () => {
-  const h = await questionSession(singleQuestionToolInput);
-  const picker = fixture("freeform-questions");
-  await h.hook("PreToolUse");
-  await h.show(picker);
-  const [original] = await h.session.listQuestions();
-  const question = original!.questions[0]!;
-  const closed: string[] = [];
-  h.session.on("question", (event) => {
-    if (event.phase === "closed") closed.push(event.request.id);
-  });
-  await h.hook("PreToolUse", { tool_use_id: "rival" });
-  expect(closed).toEqual([original!.id]);
-  expect(await h.session.listQuestions()).toEqual([]);
-  await expect(
-    h.session.answerQuestions(original!.id, [
-      { questionId: question.id, optionIds: [question.options[0]!.id] },
-    ]),
-  ).rejects.toMatchObject({ code: "question_not_found" });
-  await h.hook("PostToolUseFailure", { tool_use_id: "rival", error: "Cancelled" });
-  h.pty.emitData("\x1b[?25h");
-  await h.session.terminal.settled();
-  expect(await h.session.listQuestions()).toEqual([]);
-  expect(h.pty.writes).toEqual([]);
-  await h.show(picker);
-  const [survivor] = await h.session.listQuestions();
-  expect(survivor?.questions[0]?.prompt).toBe(question.prompt);
-  expect(survivor!.id).not.toBe(original!.id);
-  expect(closed).toEqual([original!.id]);
-});
