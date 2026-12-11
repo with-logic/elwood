@@ -64,6 +64,9 @@ test("C-API-76 a prompt sent while the answered trust prompt holds input waits f
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   // The explicit prompt acquired the slot before the startup gate opened.
+  expect(writes()).toEqual(["1\r", paste(second), "\r"]);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual(["1\r", paste(second), "\r", paste(held), "\r"]);
 });
 
@@ -81,7 +84,8 @@ async function released() {
 }
 
 test("C-API-76 a prompt sent after the release is written", async () => {
-  const { session, writes } = await released();
+  const { session, paint, writes } = await released();
+  await paint(codexTty(codexComposer));
   session.sendPrompt(second).catch(() => {});
   await vi.advanceTimersByTimeAsync(2_000);
   expect(wroteSecond(writes())).toBe(true);

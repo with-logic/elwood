@@ -4,6 +4,7 @@ import { composerClearKeys } from "../../src/core/input/constants.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import {
   claudeComposer,
   claudeTty,
@@ -66,6 +67,7 @@ for (const agent of ["claude", "codex"] as const) {
       await first;
       if (method !== "sendPrompt") {
         // Queued message and guidance input can submit inside Stop only once ready.
+        pty.emitData(emptyComposer(agent));
         const initialStop = stop();
         await vi.advanceTimersByTimeAsync(200);
         await initialStop;
