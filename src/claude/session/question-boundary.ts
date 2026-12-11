@@ -20,7 +20,7 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
       committed = submissionGenerationUnchanged?.() !== false;
       if (committed) questionTurnEnd?.startClosing();
     },
-    finishStop(arm: () => void, observation: HookObservation, acceptsPermissionStop = true) {
+    finishStop(arm: () => void, observation: HookObservation, acceptsPermissionStop: boolean) {
       if (acceptsPermissionStop && submissionGenerationUnchanged?.() !== false) arm();
       // A newer submission during the scan keeps its readiness and its own questions.
       if (committed) observation.run("activity", () => questionTurnEnd?.finish());
