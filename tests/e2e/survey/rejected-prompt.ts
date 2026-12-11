@@ -1,5 +1,6 @@
 /** Native UserPromptSubmit echo for a rejected padded CRLF prompt (PRD §5.8, C-E2E-46). */
-import { createHash } from "node:crypto";
+import { claudePasteEnvelopeId } from "../../../src/claude/pasted-content.ts";
+import type { ElwoodAgentKind } from "../../../src/core/activity/index.ts";
 import { claudePasteEnvelope } from "../../fixtures/claude-paste.ts";
 
 export const paddedPrompt = "  Reply exactly: ECHO.\r\nDo not use tools.\n";
@@ -13,13 +14,24 @@ export const expectedPromptEcho = {
   codex: "Reply exactly: ECHO.\nDo not use tools.",
 } as const;
 
-export function matchesRejectedPromptEcho(
-  agent: keyof typeof expectedPromptEcho,
-  prompt: string,
-  sessionId: string,
-): boolean {
-  if (agent === "codex") return prompt === expectedPromptEcho.codex;
-  if (prompt === expectedPromptEcho.claude) return true;
-  const id = createHash("sha256").update(sessionId).digest("hex").slice(0, 4);
-  return prompt === claudePasteEnvelope(expectedPromptEcho.claude, id);
+/** Codex echoes normalized text. Claude may echo the flat text or a paste envelope
+ * keyed by the native hook's session_id. */
+export function matchesRejectedPromptEcho({
+  agent,
+  prompt,
+  nativeSessionId,
+}: {
+  agent: ElwoodAgentKind;
+  prompt: string;
+  nativeSessionId: string;
+}): boolean {
+  switch (agent) {
+    case "codex":
+      return prompt === expectedPromptEcho.codex;
+    case "claude": {
+      if (prompt === expectedPromptEcho.claude) return true;
+      const id = claudePasteEnvelopeId(nativeSessionId);
+      return id !== undefined && prompt === claudePasteEnvelope(expectedPromptEcho.claude, id);
+    }
+  }
 }

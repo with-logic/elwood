@@ -9,13 +9,18 @@ import { type E2eSession, eventSource } from "../session-events.ts";
 import { matchesRejectedPromptEcho } from "../survey/rejected-prompt.ts";
 import { until } from "../survey/waits.ts";
 
+const titleSpinner: Record<ElwoodAgentKind, RegExp> = {
+  claude: /^[⠀-⣿◐◑]\s/u,
+  codex: /^[⠀-⣿]\s/u,
+};
+
 /** Preserve one real OSC probe in the existing tool-call case (C-TURN-05). */
 async function checkWorkingTitle(
   agent: ElwoodAgentKind,
   session: E2eSession,
   toolCall: () => Promise<void>,
 ) {
-  const spinner = agent === "claude" ? /^[⠀-⣿◐◑]\s/u : /^[⠀-⣿]\s/u;
+  const spinner = titleSpinner[agent];
   await session.waitForStatus((status) => status === "ready", 60_000);
   let sawWorking = false;
   const off = eventSource(session).on("terminal:data", () => {
@@ -60,7 +65,11 @@ export function withLiveSmoke<
       const offHook = source.on("hook", (event) => {
         if (event.hook_event_name === "UserPromptSubmit") {
           submits++;
-          matched = matchesRejectedPromptEcho(agent, event.prompt, event.session_id);
+          matched = matchesRejectedPromptEcho({
+            agent,
+            prompt: event.prompt,
+            nativeSessionId: event.session_id,
+          });
         }
         if (event.hook_event_name === "Stop") stopped = true;
       });

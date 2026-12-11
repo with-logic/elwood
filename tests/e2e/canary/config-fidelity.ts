@@ -32,18 +32,23 @@ function claudeSettings(cwd: string): string {
   });
 }
 
-async function checkAfterTurn(
-  session: E2eSession,
-  run: () => Promise<void>,
-  verify: () => Promise<void>,
-  mark: (value: RunningStage) => void,
-): Promise<void> {
+async function checkAfterTurn({
+  session,
+  runScenario,
+  verifyFidelity,
+  mark,
+}: {
+  session: E2eSession;
+  runScenario: () => Promise<void>;
+  verifyFidelity: () => Promise<void>;
+  mark: (value: RunningStage) => void;
+}): Promise<void> {
   let hookErrors = 0;
   const unsubscribe = eventSource(session).on("hookError", () => hookErrors++);
   try {
-    await run();
+    await runScenario();
     mark(stage);
-    await verify();
+    await verifyFidelity();
     assert.equal(hookErrors, 0, "bridge reported a hook error");
     mark("survey");
   } finally {
@@ -51,6 +56,8 @@ async function checkAfterTurn(
   }
 }
 
+/** In the plain-turn canary, write scratch project settings and CLAUDE.md.
+ * Verify the native project hook and the bridge's SessionStart and InstructionsLoaded hooks. */
 export function withClaudeFidelity(
   scenario: ClaudeScenario,
   mark: (value: RunningStage) => void,
@@ -80,10 +87,10 @@ export function withClaudeFidelity(
       writeFileSync(instructionsPath(project.cwd), instructions);
     },
     run(context) {
-      return checkAfterTurn(
-        context.session,
-        () => scenario.run(context),
-        async () => {
+      return checkAfterTurn({
+        session: context.session,
+        runScenario: () => scenario.run(context),
+        verifyFidelity: async () => {
           const { cwd } = context.project;
           const path = realpathSync(instructionsPath(cwd));
           assert.ok(
@@ -99,11 +106,13 @@ export function withClaudeFidelity(
           assert.equal(readFileSync(path, "utf8"), instructions);
         },
         mark,
-      );
+      });
     },
   };
 }
 
+/** In the plain-turn canary, append a SessionStart hook to the scratch Codex config.
+ * Verify that the native hook and bridge Stop run together and the user hook stays in config. */
 export function withCodexFidelity(
   scenario: CodexScenario,
   mark: (value: RunningStage) => void,
@@ -129,10 +138,10 @@ export function withCodexFidelity(
       );
     },
     run(context) {
-      return checkAfterTurn(
-        context.session,
-        () => scenario.run(context),
-        async () => {
+      return checkAfterTurn({
+        session: context.session,
+        runScenario: () => scenario.run(context),
+        verifyFidelity: async () => {
           const { cwd } = context.project;
           assert.ok(
             await until(() => existsSync(join(cwd, marker)) && stops > 0, hookWaitMs),
@@ -143,7 +152,7 @@ export function withCodexFidelity(
           assert.ok(!config.includes("hook-bridge-"), "bridge hooks appeared in user config.toml");
         },
         mark,
-      );
+      });
     },
   };
 }

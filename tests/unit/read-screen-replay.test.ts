@@ -1,5 +1,7 @@
 /** C-SCREEN-01–03 through both public adapters, using scrubbed native renderer captures. */
+import assert from "node:assert/strict";
 import { afterEach, expect, test, vi } from "vitest";
+import { isNonnegativeSafeInteger, isRecord, isStringArray } from "../../src/core/predicates.ts";
 import { type ElwoodScreen, startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
@@ -10,8 +12,27 @@ import claudeInlineOn from "../fixtures/claude-2.1.345/read-screen-inline-code-m
 import codexFull from "../fixtures/codex-0.175.0/read-screen-fullscreen.json";
 import codexInline from "../fixtures/codex-0.175.0/read-screen-inline.json";
 
-type CapturedScreen = Omit<ElwoodScreen, "buffer"> & { readonly buffer: string };
-type Capture = { readonly live: CapturedScreen; readonly final?: CapturedScreen };
+type Capture = { readonly live: ElwoodScreen; readonly final?: ElwoodScreen };
+
+function screenCapture(value: unknown): ElwoodScreen {
+  assert(isRecord(value), "Missing captured screen");
+  const { buffer, lines, scrollback, cols, rows, cursor, outputLost } = value;
+  assert(buffer === "alternate" || buffer === "normal", "Invalid captured buffer");
+  assert(isStringArray(lines) && isStringArray(scrollback), "Invalid captured screen rows");
+  assert(isNonnegativeSafeInteger(cols) && isNonnegativeSafeInteger(rows), "Invalid pane size");
+  assert(isRecord(cursor), "Missing captured cursor");
+  const { x, y, visible } = cursor;
+  assert(isNonnegativeSafeInteger(x) && isNonnegativeSafeInteger(y), "Invalid cursor position");
+  assert(typeof visible === "boolean" && typeof outputLost === "boolean", "Invalid capture flags");
+  return { buffer, lines, scrollback, cols, rows, cursor: { x, y, visible }, outputLost };
+}
+
+function readCapture(value: unknown): Capture {
+  assert(isRecord(value), "Missing renderer capture");
+  const live = screenCapture(value["live"]);
+  const final = value["final"];
+  return final === undefined ? { live } : { live, final: screenCapture(final) };
+}
 
 const cases = [
   { name: "Claude fullscreen, Code Mode off", agent: "claude", capture: claudeFullOff },
@@ -23,7 +44,7 @@ const cases = [
 ] as const satisfies readonly {
   readonly name: string;
   readonly agent: "claude" | "codex";
-  readonly capture: Capture;
+  readonly capture: unknown;
 }[];
 
 afterEach(() => {
@@ -37,7 +58,7 @@ function replayRows(lines: readonly string[], cursor: ElwoodScreen["cursor"]): s
 }
 
 /** Rebuild the buffer and cursor operations from the recorded screen projection. */
-function replayLive(screen: CapturedScreen): string {
+function replayLive(screen: ElwoodScreen): string {
   const enter = screen.buffer === "alternate" ? "\x1b[?1049h" : "";
   return `${enter}\x1b[H${replayRows([...screen.scrollback, ...screen.lines], screen.cursor)}`;
 }
@@ -53,7 +74,7 @@ function replayExit(capture: Required<Capture>): string {
 test.each(cases)("C-SCREEN-01 C-SCREEN-02 C-SCREEN-03 $name screen replay", async (entry) => {
   const fake = entry.agent === "claude" ? claude : codex;
   const start = entry.agent === "claude" ? startClaude : startCodex;
-  const capture: Capture = entry.capture;
+  const capture = readCapture(entry.capture);
   const { live, final } = capture;
   fake.installFakes();
   const session = await start({

@@ -9,7 +9,7 @@ import { ptys } from "./helpers.ts";
 const echoedBody =
   '  Reply exactly: ECHO.\nDo not use tools.\n<\\pasted_content id="abcd">\nEnd of paste.';
 const submit = { hook_event_name: "UserPromptSubmit", prompt: echoedBody };
-const nativeId = "native";
+const nativeSessionId = "native";
 const wrappedSubmit = { ...submit, prompt: claudePasteEnvelope(echoedBody, "bef3") };
 const rejection = { hook_event_name: "StopFailure", error: "model_not_found" };
 const stop = { hook_event_name: "Stop", stop_hook_active: false };
@@ -50,7 +50,7 @@ async function play(events: readonly { readonly hook_event_name: string }[]) {
           const reply = await ptys[0]!.dispatchHook(session.elwoodSessionId, {
             ...event,
             cwd: session.cwd,
-            session_id: nativeId,
+            session_id: nativeSessionId,
             prompt_id: "prompt",
           });
           if (reply.exitCode !== 0) throw new Error("Fake Claude hook was not accepted");

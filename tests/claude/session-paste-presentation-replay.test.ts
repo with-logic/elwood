@@ -23,26 +23,26 @@ const stagedNativePaste = nativeFrameOutput(
 const bracketed = (text: string) => `${bracketedPasteStart}${text}${bracketedPasteEnd}`;
 
 const cases = [
-  { name: "plain API echo", written: plain, displayed: plain, native: plain, api: true },
+  { name: "plain API echo", written: plain, displayed: plain, nativePrompt: plain, api: true },
   {
     name: "wrapped API echo",
     written: plain,
     displayed: plain,
-    native: claudePasteEnvelope(plain, pasteId),
+    nativePrompt: claudePasteEnvelope(plain, pasteId),
     api: true,
   },
   {
     name: "escaped same-ID tags in an API echo",
     written: lookalikes,
     displayed: lookalikes,
-    native: claudePasteEnvelope(escapedLookalikes, pasteId),
+    nativePrompt: claudePasteEnvelope(escapedLookalikes, pasteId),
     api: true,
   },
   {
     name: "wrapped native raw paste",
     written: rawText,
     displayed: rawBody,
-    native: claudePasteEnvelope(rawBody, pasteId),
+    nativePrompt: claudePasteEnvelope(rawBody, pasteId),
     api: false,
   },
 ] as const;
@@ -50,7 +50,7 @@ const cases = [
 test.each(cases)("C-E2E-25 C-API-67 C-API-71 preserves $name", async ({
   written,
   displayed,
-  native,
+  nativePrompt,
   api,
 }) => {
   const { session, pty, submit, messages } = await startPromptActivitySession();
@@ -74,14 +74,14 @@ test.each(cases)("C-E2E-25 C-API-67 C-API-71 preserves $name", async ({
       await session.sendKeys("\r");
     }
     expect(pty.writes).toEqual([bracketed(written), "\r"]);
-    await submit(native, "native-paste");
-    expect(observed).toEqual([native]);
+    await submit(nativePrompt, "native-paste");
+    expect(observed).toEqual([nativePrompt]);
     expect(messages()).toMatchObject([
       {
         source: "hook",
         text: displayed,
-        nativePrompt: native,
-        raw: { prompt: native },
+        nativePrompt,
+        raw: { prompt: nativePrompt },
         promptProvenance: { origin: api ? "api" : "unknown", input: "pasted" },
       },
     ]);
