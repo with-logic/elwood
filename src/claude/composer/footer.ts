@@ -15,6 +15,8 @@
  * session, so this row is what proves an idle composer.
  */
 
+import { normalizedScreenText } from "../../core/screen-text.ts";
+
 const mode =
   "(?:⏸ (?:manual|plan) mode|⏵⏵ (?:accept edits|auto mode|don['’]t ask|bypass permissions)) on";
 const hints = String.raw`(?: \(shift\+tab to cycle\))?(?: · \? for shortcuts)?(?: · ← for agents)?`;
@@ -25,21 +27,23 @@ const hints = String.raw`(?: \(shift\+tab to cycle\))?(?: · \? for shortcuts)?(
 export const claudeTokenCount = String.raw`[\d,.]+[kKmM]? tokens`;
 const effortLevel = String.raw`[○◐●◉◈] (?:low|medium|high|xhigh|max) · \/effort`;
 
-/** One footer row, as a single-line fragment with no anchors. */
-export const claudeComposerFooterRow = String.raw`[ \t]*(?:-- INSERT -- )?${mode}${hints}(?: +(?:${claudeTokenCount}|${effortLevel}))?[ \t]*`;
-export const claudeComposerFooter = new RegExp(`^${claudeComposerFooterRow}$`);
-/** The footer row while a turn runs, as Claude 2.1.332 draws it: `· esc to interrupt` last. */
-export const claudeWorkingFooter = new RegExp(
-  String.raw`^[ \t]*(?:-- INSERT -- )?${mode}${hints} · esc to interrupt[ \t]*$`,
-);
+const modeAndHints = `(?:-- insert -- )?${mode}${hints}`;
+const footerItem = `(?:${claudeTokenCount}|${effortLevel})`;
 
-/** A footer item on its own row: effort below a token count, or the count when narrow. */
-export const claudeFooterOverflow = new RegExp(
-  String.raw`^\s*(?:${claudeTokenCount}|${effortLevel})\s*$`,
-);
+/** Match only the native text of a single, already positioned footer row. */
+function footerRow(pattern: RegExp) {
+  return (row: string): boolean => pattern.test(normalizedScreenText(row));
+}
 
-/** The mode item that opens a footer row, idle or working (`· esc to interrupt` follows). */
-const footerMode = new RegExp(String.raw`^[ \t]*(?:-- INSERT -- )?(${mode})(?=\s|$)`);
+export const claudeComposerFooter = footerRow(new RegExp(`^${modeAndHints}(?: ${footerItem})?$`));
+export const claudeWorkingFooter = footerRow(new RegExp(`^${modeAndHints} · esc to interrupt$`));
+export const claudeFooterOverflow = footerRow(new RegExp(`^${footerItem}$`));
+
+/** The hint is also visible when the rest of the footer has been clipped. */
+export const claudeInterruptHint = /esc[^\S\r\n]+to[^\S\r\n]+interrupt/i;
+
+/** The mode item that opens a footer row, idle or working. */
+const footerMode = new RegExp(`^(?:-- insert -- )?(${mode})(?= |$)`);
 /** A rule with no label: the composer's bottom rule, the last one on screen. */
 const plainRule = /^[─━]{3,}\s*$/;
 
@@ -51,5 +55,7 @@ const plainRule = /^[─━]{3,}\s*$/;
 export function claudeFooterMode(text: string): string | undefined {
   const rows = text.split("\n");
   const bottomRule = rows.findLastIndex((row) => plainRule.test(row));
-  return bottomRule < 0 ? undefined : footerMode.exec(rows[bottomRule + 1] ?? "")?.[1];
+  return bottomRule < 0
+    ? undefined
+    : footerMode.exec(normalizedScreenText(rows[bottomRule + 1] ?? ""))?.[1];
 }

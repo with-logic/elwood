@@ -8,6 +8,9 @@ import {
   claudeEmptyInputFrame,
   claudeWorkingEmptyInputFrame,
 } from "../../src/claude/composer/empty-input.ts";
+import { claudeLastComposerClearance } from "../../src/claude/composer/last.ts";
+import { claudeScreenFactTable } from "../../src/claude/screen-table.ts";
+import { readScreenFacts } from "../../src/core/screen-facts.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
@@ -48,6 +51,16 @@ test.each([
     false,
     undefined,
   ]);
+});
+
+test("C-API-71 spacing and case in the native working hint retain prompt association", async () => {
+  const frame = claudeWorkingComposer("working-empty");
+  const text = frame.text.replace("esc to interrupt", "ESC   to INTERRUPT");
+  expect(readScreenFacts(claudeScreenFactTable, { text, title: "" }).facts.working_visible).toBe(
+    true,
+  );
+  expect(claudeLastComposerClearance(text)).toBe(false);
+  expect(await observe({ ...frame, text })).toEqual([true, undefined]);
 });
 
 test("C-API-71 the working reader also sees the idle composer", async () => {

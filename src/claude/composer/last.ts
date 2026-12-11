@@ -5,9 +5,10 @@
  * composer, its enclosing rules, and its own native footer establish clearance.
  */
 import { claudeTrustClearance } from "../screen-table.ts";
+import { claudeInterruptHint } from "./footer.ts";
 
 export function claudeLastComposerClearance(frame: string): boolean {
-  if (/esc to interrupt/i.test(frame)) return false;
+  if (claudeInterruptHint.test(frame)) return false;
   const rows = frame.split("\n");
   const composer = rows.findLastIndex((row) => /^\s*❯/.test(row));
   return composer > 0 && claudeTrustClearance(rows.slice(composer - 1).join("\n"));

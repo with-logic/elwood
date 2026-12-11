@@ -18,6 +18,11 @@ test("C-API-43 only the complete native success modal authorizes acknowledgement
   expect(isClaudeLoginSuccessDialog(claudeLoginSuccess)).toBe(true);
 });
 
+test("C-API-43 a complete acknowledgement label tolerates capitalization and spacing", () => {
+  const text = claudeLoginSuccess.replace("Press Enter to continue", "press  ENTER   to continue");
+  expect(isClaudeLoginSuccessDialog(text)).toBe(true);
+});
+
 const successRows = claudeLoginSuccess
   .split("\n")
   .map((row) => row.trim())

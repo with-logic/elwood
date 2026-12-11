@@ -78,13 +78,16 @@ export function claudeWorkingEmptyInputFrame(terminal: ElwoodTerminal) {
 export function claudeEmptyInputRows(
   rows: readonly string[],
   cursorRow: number,
-  stagedFooter?: RegExp,
+  stagedFooter?: (row: string) => boolean,
 ): boolean {
   return emptyComposerRows(rows, cursorRow, { composer: claudeComposerRow, footer: stagedFooter });
 }
 
 /** The composer row shape, and the footer row accepted besides the idle one. */
-type ComposerShape = { readonly composer: RegExp; readonly footer: RegExp | undefined };
+type ComposerShape = {
+  readonly composer: RegExp;
+  readonly footer: ((row: string) => boolean) | undefined;
+};
 
 function hasComposerFence(
   rows: readonly string[],
@@ -107,7 +110,7 @@ function emptyComposerRows(
 ): boolean {
   if (!hasComposerFence(rows, cursorRow, composer)) return false;
   const footer = rows[cursorRow + 2] ?? "";
-  const footed = claudeComposerFooter.test(footer) || extraFooter?.test(footer) === true;
+  const footed = claudeComposerFooter(footer) || extraFooter?.(footer) === true;
   const bannered = footer.trim() === "" && rows.some((row) => /Claude Code v[\d.]+/.test(row));
   return (
     (footed || bannered) &&
@@ -116,9 +119,9 @@ function emptyComposerRows(
       .every(
         (row) =>
           row.trim() === "" ||
-          claudeFooterOverflow.test(row) ||
+          claudeFooterOverflow(row) ||
           loginRenewalNotice.test(row) ||
-          extraFooter?.test(row),
+          extraFooter?.(row),
       )
   );
 }

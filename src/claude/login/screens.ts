@@ -5,6 +5,8 @@
  * literal strings mirror the CLI's own wording (v2.1.x).
  */
 
+import { normalizedScreenText } from "../../core/screen-text.ts";
+
 /** The "Select login method" list that `/login` shows before authorizing. */
 export const methodPickerVisible = /select login method/i;
 
@@ -56,7 +58,9 @@ export function classifyClaudeLoginSuccess(text: string): "absent" | "pending" |
   );
   if (!modal) return "absent";
   return /^ \S.*$/.test(modal[1]!) &&
-    /^Login successful\. Press Enter to continue(?:…|\.\.\.)?$/.test(modal[2] ?? "")
+    /^login successful\. press enter to continue(?:…|\.\.\.)?$/.test(
+      normalizedScreenText(modal[2] ?? ""),
+    )
     ? "complete"
     : "pending";
 }
