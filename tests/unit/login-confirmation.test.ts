@@ -14,9 +14,10 @@ import { claudePicker } from "../helpers/model-pickers.ts";
 import { synchronousRender } from "../helpers/synchronous-render.ts";
 
 afterEach(() => vi.useRealTimers());
-
 test("C-API-43 only the complete native success modal authorizes acknowledgement", () => {
   expect(isClaudeLoginSuccessDialog(claudeLoginSuccess)).toBe(true);
+  const quoted = claudeLoginSuccess.replace("user@example.test", "❯ /login");
+  expect(isClaudeLoginSuccessDialog(quoted)).toBe(true);
 });
 
 test("C-API-43 a complete acknowledgement label tolerates capitalization and spacing", () => {

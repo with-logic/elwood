@@ -44,18 +44,29 @@ export function activeRegion(text: string): string {
   return lines.slice(-6).join("\n");
 }
 
+/** Four modal anchors and at most six acknowledgement words, each on its own row. */
+function loginModalTail(text: string): string {
+  const rows: string[] = [];
+  let end = text.trimEnd().length;
+  let nonblank = 0;
+  while (end > 0 && nonblank < 10) {
+    const start = text.lastIndexOf("\n", end - 1) + 1;
+    const row = text.slice(start, end).trim();
+    rows.push(row);
+    if (row !== "") nonblank++;
+    end = start - 1;
+  }
+  return rows.reverse().join("\n");
+}
+
 /**
  * Classify the native modal's shared grammar. Pending includes an incomplete
  * identity/footer; only complete grants blocked status and acknowledgement authority.
  */
 export function classifyClaudeLoginSuccess(text: string): "absent" | "pending" | "complete" {
-  // Keep blank rows inside the acknowledgement: a gap breaks a wrapped label. The
-  // command, rule, title and account anchor at most six consecutive footer words/rows.
-  const region = text
-    .trimEnd()
-    .split("\n")
-    .map((row) => row.trim())
-    .join("\n");
+  if (!text.includes("❯ /login")) return "absent";
+  // Keep blank rows inside the acknowledgement: a gap breaks a wrapped label.
+  const region = loginModalTail(text);
   const modal =
     /(?:^|\n)❯ \/login\n+[─━]{3,}\n+Login\n+Logged in as([^\n]*)(?:\n+([^\n]+(?:\n[^\n]+){0,5}))?$/.exec(
       region,
