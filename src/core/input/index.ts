@@ -21,6 +21,7 @@ import {
   submittedComposer,
 } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
+import { bindPasteDispatch } from "./paste-dispatch.ts";
 import type { BeforePasteEnter, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { preparePasteNudges } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
@@ -69,7 +70,7 @@ async function writePastedPrompt(
   const prepared: PreparedPaste = {};
   const awaitInputConsumption = mode === "awaited_input";
   const trackRawInput = awaitInputConsumption || messageWriteGuard !== undefined;
-  const { payload, nudges, nudgeSignal, writeEnter } = await writeWhenSafe(
+  const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
     guard,
     signal,
@@ -80,11 +81,12 @@ async function writePastedPrompt(
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
       const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance, prepared);
-      const write = (data: string) => {
-        const dispatch = () => terminal.sendInput(data);
-        return observe ? observe(data, dispatch) : dispatch();
-      };
-      const writeEnter = () => write("\r");
+      const { write, writeEnter, writeFirstEnter } = bindPasteDispatch(
+        terminal,
+        observe,
+        guard?.forwardFirstEnter,
+        guidance,
+      );
       const rawInputSignal = stageComposer(terminal, payload);
       const nudgeSignal =
         rawInputSignal && signal
@@ -103,7 +105,7 @@ async function writePastedPrompt(
         writeEnter,
       );
       await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
-      return { payload, nudges, nudgeSignal, writeEnter };
+      return { payload, nudges, nudgeSignal, writeFirstEnter };
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),
   );
@@ -123,7 +125,7 @@ async function writePastedPrompt(
         nudges?.beforeEnter();
         guard?.beforeEnter?.();
         beforeEnter?.(payload, prepared);
-        return writeEnter();
+        return writeFirstEnter();
       },
       messageWriteGuard && (() => messageWriteGuard("enter")),
     );

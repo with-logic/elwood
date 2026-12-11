@@ -22,6 +22,7 @@ import type { SessionInputOwnership } from "./session-input.ts";
 import { SessionShutdownBinding } from "./shutdown-binding.ts";
 import { createSessionStatusEngine, type SessionStatusEmitter } from "./status-wiring.ts";
 import { StopCompletion } from "./stop-completion.ts";
+import { SubmissionLedger } from "./submission-ledger.ts";
 export abstract class SessionLifecycle {
   protected record: SessionRecord;
   readonly terminal: ElwoodTerminal;
@@ -29,7 +30,8 @@ export abstract class SessionLifecycle {
   protected readonly pty: PtyProcess;
   protected readonly loops: SessionLoops;
   protected readonly controlQueue: ControlQueue;
-  readonly stopCompletion = new StopCompletion(this);
+  readonly submissionLedger = new SubmissionLedger();
+  readonly stopCompletion = new StopCompletion(this, this.submissionLedger);
   readonly promptSubmissions: PromptSubmissions | undefined;
   protected everReady = false;
   private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
@@ -136,9 +138,7 @@ export abstract class SessionLifecycle {
     this.closing.abort();
     return this.shutdown.teardown();
   }
-  startLoops(): void {
-    this.loops.start();
-  }
+  readonly startLoops = () => this.loops.start();
   readonly startupCleanupResources = (cancelReadiness: () => void) =>
     this.shutdown.startupCleanupResources(() => this.closing.abort(), cancelReadiness);
   protected isInputBlocked(): boolean {

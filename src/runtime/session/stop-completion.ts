@@ -2,6 +2,7 @@
 import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { captureLiveStopInput } from "../../core/stop-input.ts";
 import type { ElwoodSessionStatus } from "../../core/types.ts";
+import { SubmissionLedger } from "./submission-ledger.ts";
 
 type SubmissionSession = {
   readonly status: ElwoodSessionStatus;
@@ -11,18 +12,19 @@ type SubmissionSession = {
 };
 
 export class StopCompletion {
-  private generation = 0;
+  private readonly submissionLedger: SubmissionLedger;
   private prepareReset: (() => () => void) | undefined;
   private pendingReset: (() => void) | undefined;
   private readonly session: SubmissionSession;
 
-  constructor(session: SubmissionSession) {
+  constructor(session: SubmissionSession, submissionLedger = new SubmissionLedger()) {
+    this.submissionLedger = submissionLedger;
     this.session = session;
   }
 
   /** Called after a queue-backed caller prompt's physical Enter, before the submission promise resolves. */
   readonly submitted = (): void => {
-    this.generation += 1;
+    this.submissionLedger.noteCallerWrite();
     const reset = this.pendingReset;
     this.pendingReset = undefined;
     reset?.();
@@ -56,7 +58,6 @@ export class StopCompletion {
 
   /** Capture before Stop observers: a callback can physically submit newer input. */
   captureSubmissionGeneration(): () => boolean {
-    const generation = this.generation;
-    return () => generation === this.generation;
+    return this.submissionLedger.captureCallerWrite();
   }
 }
