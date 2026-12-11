@@ -59,7 +59,7 @@ async function answerOne(
   const navigation = questionNavigation(request, questionIndex, io, hasSubmitTab);
   // Validation requires text for a `none` question, so only `single` can lack it.
   const matchesDrawn = answer.text === undefined ? undefined : claudeDrawnTextMatcher(answer.text);
-  const textAcknowledged = (screen: ReturnType<typeof navigation.read>) =>
+  const answerTextIsAbsentOrDrawn = (screen: ReturnType<typeof navigation.read>) =>
     matchesDrawn === undefined ||
     (screen.otherPlaceholderEvidence !== "compact" && matchesDrawn(screen.other));
   if (usesCheckboxes[question.selection]) {
@@ -90,7 +90,7 @@ async function answerOne(
     });
     await io.wait((frame) => {
       const pasted = navigation.at(frame);
-      return pasted?.cursor === otherCursorIndex && textAcknowledged(pasted);
+      return pasted?.cursor === otherCursorIndex && answerTextIsAbsentOrDrawn(pasted);
     });
   }
   await navigation.move(targetCursorIndex);
@@ -100,12 +100,12 @@ async function answerOne(
       const current = navigation.at(frame);
       if (current?.cursor !== targetCursorIndex) return false;
       const matchesBySelection = {
-        single: () => textAcknowledged(current),
+        single: () => answerTextIsAbsentOrDrawn(current),
         multiple: () =>
           current.checked.every(
             (checked, index) => checked === answer.optionIndexes.includes(index),
           ),
-        none: () => textAcknowledged(current),
+        none: () => answerTextIsAbsentOrDrawn(current),
       } satisfies Readonly<Record<ElwoodQuestion["selection"], () => boolean>>;
       return matchesBySelection[question.selection]();
     },

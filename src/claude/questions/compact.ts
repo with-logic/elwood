@@ -10,6 +10,7 @@ import {
 } from "./rows.ts";
 import type { ClaudeQuestionScreen } from "./screen.ts";
 
+const editorIndent = " ".repeat(7);
 const choiceFooter = /^↑\/↓ to navigate · enter to select · esc to cancel *$/i;
 const editorFooter =
   /^(?:↑\/↓ to navigate · )?enter to submit · ctrl\+g to edit in [^·]+ · esc to cancel *$/i;
@@ -29,8 +30,10 @@ export function compactQuestionStart(frame: QuestionFrame): number {
   if (selected <= start || cursorRow < selected || cursorRow >= lines.length) return -1;
   if (cursorRow === selected) return cursorX >= 2 ? start : -1;
   // A multiline draft retains its seven-column editor indent. A later composer is elsewhere.
-  return cursorX >= 7 &&
-    lines.slice(selected + 1, cursorRow + 1).every((line) => /^ {7}|^ *$/.test(line))
+  return cursorX >= editorIndent.length &&
+    lines
+      .slice(selected + 1, cursorRow + 1)
+      .every((line) => line.startsWith(editorIndent) || /^ *$/.test(line))
     ? start
     : -1;
 }
@@ -46,6 +49,7 @@ function compactQuestionPanel(frame: QuestionFrame) {
   return { start, end, editing: edit >= 0 };
 }
 
+/** Returns a screen only when a single-choice definition matches the full live compact panel. */
 export function compactClaudeQuestion(
   frame: QuestionFrame,
   questions: readonly QuestionDefinition[],
@@ -95,12 +99,8 @@ function readCompactCursor(
   if (otherSelected) {
     const last = firstRow + parsed.otherEnd;
     const before = frame.cursorLineBefore;
-    if (
-      frame.cursorRow !== last ||
-      before === undefined ||
-      !(showsPlaceholderAtStart || frame.lines[last]!.trimEnd() === before.trimEnd())
-    )
-      return undefined;
+    const atEditorEnd = before !== undefined && frame.lines[last]!.trimEnd() === before.trimEnd();
+    if (frame.cursorRow !== last || !(showsPlaceholderAtStart || atEditorEnd)) return undefined;
   } else {
     const selected = choices.findIndex((line) => line.startsWith("❯ "));
     if (

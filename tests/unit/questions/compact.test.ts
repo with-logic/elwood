@@ -3,28 +3,9 @@ import { expect, test } from "vitest";
 import { answerClaudeQuestions } from "../../../src/claude/questions/answer.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { parseClaudeQuestionScreen } from "../../../src/claude/questions/screen.ts";
+import { read, single, text } from "./compact-fixture.ts";
 import { definitions, frame, registry } from "./helpers.ts";
 import { scriptedQuestionIo } from "./scripted-io-helpers.ts";
-
-// Dialog block from Claude 2.1.341 with the test's hook metadata, including the native indent.
-const text = [
-  "─────────────────",
-  "  Ask · Color",
-  "",
-  "  Which test color?",
-  "  ❯ 1. Amber",
-  "       Warm",
-  "    2. Blue",
-  "       Cool",
-  "    3. Type something else",
-  "",
-  "  ↑/↓ to navigate · enter to select · esc to cancel",
-  "",
-].join("\n");
-const single = definitions.slice(0, 1);
-function read(screen: string, cursorX = 2, cursorRow = 4) {
-  return parseClaudeQuestionScreen({ ...frame(screen), cursorX, cursorRow }, single);
-}
 
 test("C-QUESTION-03 reads the compact single-choice panel at its live cursor", () => {
   expect(read(text)).toMatchObject({
@@ -42,19 +23,23 @@ test("C-QUESTION-03 refuses mismatched, incomplete and superseded compact frames
   expect(read("")).toBeUndefined();
   expect(read(text, 0)).toBeUndefined();
   expect(read(text, 2, 6)).toBeUndefined();
-  for (const [old, next] of [
-    ["  Ask · Color", "  Ask · Other"],
-    ["─────────────────", "  From an earlier panel"],
-    ["↑/↓ to navigate", "unrecognized hint"],
-    ["  Which test color?", "Which test color?"],
-    ["  Which test color?", "  An unrelated question"],
-    ["Amber", "Red"],
-    ["Type something else", "Cancel"],
-    ["  ❯ 1.", "    X."],
-  ] as const)
-    expect(read(text.replace(old, next))).toBeUndefined();
   expect(read(`${text}❯ `)).toBeUndefined();
   expect(read(text.replace(/ {2}❯ 1\.[\s\S]*?(?= {2}↑)/, ""))).toBeUndefined();
+});
+test.each([
+  ["  Ask · Color", "  Ask · Other"],
+  ["─────────────────", "  From an earlier panel"],
+  ["↑/↓ to navigate", "unrecognized hint"],
+  ["  Which test color?", "Which test color?"],
+  ["  Which test color?", "  An unrelated question"],
+  ["Amber", "Red"],
+  ["Type something else", "Cancel"],
+  ["  ❯ 1.", "    X."],
+  ["Warm", "Unrelated description"],
+  ["Amber\n       Warm\n    2. Blue\n       Cool", "Blue\n       Cool\n    2. Amber\n       Warm"],
+] as const)("C-QUESTION-03 rejects replacing %s with %s", (original, replacement) => {
+  expect(read(text)).toMatchObject({ cursor: 0 });
+  expect(read(text.replace(original, replacement))).toBeUndefined();
 });
 const editor = text
   .replace("  ❯ 1.", "    1.")
@@ -139,6 +124,9 @@ test("C-QUESTION-03 recognizes the wrapped Other footer and preserves its final 
   });
   expect(readEditor(wrapped, 8, prefix)).toMatchObject({ otherPlaceholderEvidence: "compact" });
   const multiline = wrapped.replace("Type something else", "Violet\n       ");
+  expect(readEditor(multiline.replace("Violet\n       ", "Violet\n"), 9, "       ")).toMatchObject({
+    other: "Violet\n",
+  });
   expect(readEditor(multiline, 9, "       ")).toMatchObject({
     otherPlaceholderEvidence: undefined,
     other: "Violet\n",
