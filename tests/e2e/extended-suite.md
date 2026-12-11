@@ -28,6 +28,8 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | `codex-update-selection` | This test already uses a fixture rendering inside a PTY. `tests/unit/codex-update-selection.test.ts` checks the selection; only the PTY transport adds a distinct assertion. |
 | `cli-commands-scratch`, `codex-test-end`, `seed-codex-home` | These assert the test harness's result, disposal and file permissions. Running them on each CLI version adds no compatibility evidence. |
 
+The Codex sign-in privacy cases C-E2E-49 and C-E2E-53 use captured screens in `tests/codex/session-sign-in-privacy-replay.test.ts`. The real shell export is covered in `tests/unit/launch-handoff-credentials.test.ts`. The `codex/startup-trust` canary opens the native key field at 40 columns.
+
 ## Keep as optional integration tests
 
 | Files | Boundary that warrants a live check |
@@ -35,7 +37,7 @@ PRD §9.2 verifies a candidate CLI with the complete §12 signal survey and deci
 | `agent-flows`, `simple-ergonomic`, `codex-native-response`, `compact-model`, `tool-turn-claude`, `tool-turn-codex`, `interrupt`, `rejected-turn-claude`, `rejected-turn-codex` | Exercise public send/stream/compact behavior, real hook delivery, recovery and persisted conversation continuation. |
 | `cli`, `cli-commands`, `cli-detect`, `cli-session-id`, `runtime-edge-flows`, `long-state` | Exercise compiled command output, paths, persisted state and PTY process behavior from outside the library. |
 | `claude-hook-bridge`, `codex-hook-bridge`, `fidelity`, `resume-posture`, `high-trust`, `speed`, `reasoning-effort` | Verify the invoked binary actually honors bridge, permissions, service tier or effort configuration. Some tests observe a local provider's HTTP request. |
-| `codex-login-shell-home`, `codex-login-shell-home-cwd`, `codex-login-shell-home-symlink`, `backstop-release-profile-codex`, `probe-slow-profile-claude`, `credential-mask-codex`, `sign-in-key-page-codex` | Depend on real shell startup ordering, directory resolution or sensitive text reaching the live UI. |
+| `codex-login-shell-home`, `codex-login-shell-home-cwd`, `codex-login-shell-home-symlink`, `backstop-release-profile-codex`, `probe-slow-profile-claude` | Depend on real shell startup ordering or directory resolution. |
 | `codex-config-strings`, `codex-resume-model`, `model-picker`, `config-lock-codex`, `codex-stop-commit` | Check config persistence and restoration, concurrent writers or committed data immediately after a stop. |
 | `composer-cleanup`, `images`, `long-persona`, `paste-recovery`, `pasted-content-claude` | Validate how a real composer consumes image, paste, draft and Enter writes. |
 | `claude-fullscreen-canary`, `claude-home-guard`, `claude-home-isolation`, `codex-home-isolation`, `codex-ready`, `codex-snapshot-reap`, `scratch-marker-cleanup`, `scratch-processes`, `scratch-sweep`, `teardown-reap` | Check actual processes, writable homes, renderer selection, or cleanup after failure. A recording cannot establish that a process exited. |
