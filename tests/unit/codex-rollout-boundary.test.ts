@@ -32,10 +32,14 @@ function observe(prefix: string, fresh?: string) {
       throw new Error("observer failed");
     },
   );
-  emitter.on("codex:transcript", ({ item }) => raw.push(item));
+  const records: { path: string; item: unknown }[] = [];
+  emitter.on("codex:transcript", ({ path, item }) => {
+    raw.push(item);
+    records.push({ path, item });
+  });
   onTestFinished(() => watcher.finish());
   watcher.observe(path, fresh);
-  return { path, raw, boundaries, watcher };
+  return { path, raw, records, boundaries, watcher };
 }
 
 test("C-CODEX-30 recovers the hook's live first start privately and commits its next partial record once", () => {
@@ -110,7 +114,7 @@ test("C-CODEX-30 rewind, malformed, and child boundaries never drive the main se
 });
 
 test("C-CODEX-30 only a hook from the established native session may redirect the watcher", () => {
-  const { watcher, raw, path } = observe("", session);
+  const { watcher, records, path } = observe("", session);
   const foreign = join(tempDirForUnit(), "other.jsonl");
   writeFileSync(foreign, "");
   const hook = {
@@ -127,11 +131,14 @@ test("C-CODEX-30 only a hook from the established native session may redirect th
   observeCodexHookTranscript(watcher, { ...hook, transcript_path: null }, session);
   appendFileSync(path, lines(record("task_started")));
   watcher.scan();
-  expect(raw).toHaveLength(1);
+  expect(records).toEqual([{ path, item: record("task_started") }]);
   observeCodexHookTranscript(watcher, { ...hook, session_id: session }, session);
   appendFileSync(foreign, lines(record("turn_aborted")));
   watcher.scan();
-  expect(raw).toHaveLength(2);
+  expect(records).toEqual([
+    { path, item: record("task_started") },
+    { path: foreign, item: record("turn_aborted") },
+  ]);
 });
 
 test("C-CODEX-30 the first hook exposes activity before SessionStart authenticates lifecycle evidence", () => {

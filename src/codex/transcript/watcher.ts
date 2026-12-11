@@ -61,8 +61,9 @@ export class CodexTranscriptWatcher {
     this.guard = new CodexTranscriptFsGuard(readErrors);
     this.lines = new CodexLineEmitter(
       elwoodSessionId,
-      (event, replay) => {
-        const boundary = !replay && this.onBoundary ? codexRolloutBoundary(event.item) : undefined;
+      (event, replay, verified) => {
+        const boundary =
+          verified && !replay && this.onBoundary ? codexRolloutBoundary(event.item) : undefined;
         emit(event, replay);
         this.observeBoundary(boundary);
       },

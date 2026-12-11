@@ -114,7 +114,7 @@ export class BoundedTranscriptCursor {
    * Read up to `maxChunkBytes` of new content, advancing the cursor by bytes consumed.
    * `size` comes from the policy-aware stat that sized this read.
    */
-  private readChunk(size: number): ChunkRead {
+  protected readChunk(size: number): ChunkRead {
     // Truncation restarts from 0, but the offset is COMMITTED only after the read
     // succeeds, so a truncate-then-read throw doesn't replay already-emitted data.
     // The buffered partial line and any in-progress oversized discard belonged to

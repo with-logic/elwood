@@ -8,19 +8,23 @@
 
 import type { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import type { DropReporter } from "../../core/transcript/drops.ts";
+import { CodexLiveCursor } from "./live-cursor.ts";
+import { CodexResumeCursor } from "./resume-cursor.ts";
 import { summarizeTranscriptItem } from "./summary.ts";
 import type { CodexTranscriptEvent } from "./types.ts";
 
 /** The replay flag is internal; raw transcript observers still receive the same event. */
 export type CodexTranscriptDelivery = (event: CodexTranscriptEvent, isReplay: boolean) => void;
 
+type DeliverLine = (event: CodexTranscriptEvent, isReplay: boolean, verified: boolean) => void;
+
 /** Turns raw transcript text into parsed events for one watcher. */
 export class CodexLineEmitter {
   private readonly elwoodSessionId: string;
-  private readonly emit: CodexTranscriptDelivery;
+  private readonly emit: DeliverLine;
   private readonly drops: DropReporter;
 
-  constructor(id: string, emit: CodexTranscriptDelivery, drops: DropReporter) {
+  constructor(id: string, emit: DeliverLine, drops: DropReporter) {
     this.elwoodSessionId = id;
     this.emit = emit;
     this.drops = drops;
@@ -34,15 +38,17 @@ export class CodexLineEmitter {
     // live drop warning so the truncation is visible rather than silent (§5.4).
     if (startedOversizedDrop) this.drops.drop(path, "oversized");
     const isReplay = cursor.lastReadWasReplay;
-    for (const line of lines) this.publishLine(path, line, isReplay);
+    const verified =
+      cursor instanceof CodexResumeCursor || (cursor instanceof CodexLiveCursor && cursor.verified);
+    for (const line of lines) this.publishLine(path, line, isReplay, verified);
   }
 
   /** Emit a single already-complete line (the final drained partial at teardown). */
   emitLine(path: string, line: string, cursor: BoundedTranscriptCursor): void {
-    this.publishLine(path, line, cursor.lastReadWasReplay);
+    this.publishLine(path, line, cursor.lastReadWasReplay, false);
   }
 
-  private publishLine(path: string, line: string, isReplay: boolean): void {
+  private publishLine(path: string, line: string, isReplay: boolean, verified: boolean): void {
     if (!line.trim()) return;
     const item = parseCodexTranscriptLine(line);
     if (item === undefined) {
@@ -57,6 +63,7 @@ export class CodexLineEmitter {
         summary: summarizeTranscriptItem(item),
       },
       isReplay,
+      verified,
     );
   }
 }

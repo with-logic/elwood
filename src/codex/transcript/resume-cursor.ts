@@ -1,9 +1,8 @@
 /** Verify the saved rollout and anchor forward observation at its pre-launch EOF (C-STATE-15). */
 import { type BigIntStats, closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { isRecord } from "../../core/predicates.ts";
 import { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import { type RangeRead, readRange, readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
-import { payloadOf } from "./payload.ts";
+import { matchesCodexSessionHeader } from "./payload.ts";
 import { type CodexResumeModelRead, readCodexResumeModel } from "./resume-model.ts";
 
 const maxHeaderBytes = 256 * 1024;
@@ -23,8 +22,7 @@ export function seedCodexResumeCursor(
   try {
     return withOwnedRollout(path, (fd, stat) => {
       const header = readRolloutHeader(fd);
-      if (!isRecord(header) || header["type"] !== "session_meta") return undefined;
-      if (payloadOf(header)?.["id"] !== nativeSessionId) return undefined;
+      if (!matchesCodexSessionHeader(header, nativeSessionId)) return undefined;
       const modelRead = includeModel ? readCodexResumeModel(fd, Number(stat.size)) : undefined;
       return new CodexResumeCursor(path, stat, modelRead);
     });
@@ -48,7 +46,7 @@ function readRolloutHeader(fd: number): unknown {
   return undefined;
 }
 
-class CodexResumeCursor extends BoundedTranscriptCursor {
+export class CodexResumeCursor extends BoundedTranscriptCursor {
   private readonly identity: FileIdentity;
   readonly model: string | undefined;
   readonly modelReadFailed: boolean;
@@ -74,7 +72,7 @@ class CodexResumeCursor extends BoundedTranscriptCursor {
     return this.liveSize() - this.offset;
   }
 
-  private withVerifiedFile<T>(use: (fd: number, size: number) => T): T {
+  private withVerifiedFile<T extends number | Buffer>(use: (fd: number, size: number) => T): T {
     return withOwnedRollout(this.path, (fd, stat) => {
       // A saved locator authorizes appends to this file. A replacement or truncation must
       // not turn that authority into replay of older content.
@@ -89,7 +87,13 @@ class CodexResumeCursor extends BoundedTranscriptCursor {
   }
 }
 
-export function withOwnedRollout<T>(path: string, use: (fd: number, stat: BigIntStats) => T): T {
+type RolloutRead = number | undefined | (object & { readonly then?: never });
+
+/** The callback borrows a verified descriptor synchronously. It closes before this call returns. */
+export function withOwnedRollout<T extends RolloutRead>(
+  path: string,
+  use: (fd: number, stat: BigIntStats) => T,
+): T {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd, { bigint: true });
