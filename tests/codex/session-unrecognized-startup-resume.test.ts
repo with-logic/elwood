@@ -50,7 +50,7 @@ async function resumed(options: { readonly readinessBackstopMs?: number } = {}) 
   return { session, activities };
 }
 
-test("C-API-28 a resumed Codex input loop releases queued input when its idle footer changes", async () => {
+test("C-API-28 a resumed Codex input loop waits for a recognized composer footer", async () => {
   const { session } = await resumed();
   const queued = session.sendMessage("queued on resume");
   void queued.catch(() => {});
@@ -62,6 +62,9 @@ test("C-API-28 a resumed Codex input loop releases queued input when its idle fo
   await vi.advanceTimersByTimeAsync(1_000);
   expect(ptys[1]!.writes).toEqual([]);
   await paint(session, `\u001b[?2004h${codexTty(screen)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(ptys[1]!.writes).toEqual([]);
+  await paint(session, codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(ptys[1]!.writes).toEqual(["\u001b[200~queued on resume\u001b[201~", "\r"]);
   await queued;

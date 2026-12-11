@@ -40,23 +40,19 @@ async function launch(source: "startup" | "resume") {
   return { session, hook, pty, paint: (frame: string) => paintSettled(pty, session, frame) };
 }
 
-test.each([
-  "startup",
-  "resume",
-] as const)("C-API-28 Claude releases a queued message once on its %s hook without InstructionsLoaded", async (source) => {
-  const { session, hook, pty, paint } = await launch(source);
-  // A new footer wording. Neither the configured-composer fallback nor DECSET is available.
-  await paint("Claude is listening");
+test("C-API-28 Claude releases its configured composer on startup SessionStart without InstructionsLoaded", async () => {
+  const { session, hook, pty, paint } = await launch("startup");
+  await paint(claudeTty(claudeComposer));
   const sent = session.sendMessage("hello");
   void sent.catch(() => {});
   await hook("compact");
   await vi.advanceTimersByTimeAsync(1_000);
   expect(pty.writes).toEqual([]);
-  await hook(source);
+  await hook("startup");
   await vi.advanceTimersByTimeAsync(1_000);
   expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~", "\r"]);
   await sent;
-  await hook(source);
+  await hook("startup");
   expect(session.status).toBe("running");
 });
 
@@ -76,21 +72,24 @@ test("C-API-28 Claude holds a startup hook across its login chooser until the co
   await sent;
 });
 
-test("C-API-28 Claude withholds a pending Enter on a login chooser after input-loop readiness", async () => {
-  const { session, hook, pty, paint } = await launch("startup");
-  const sent = session.sendMessage("hello");
-  void sent.catch(() => {});
-  await paint("Claude is listening");
-  await hook("startup");
-  await vi.advanceTimersByTimeAsync(500);
-  expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~"]);
-  await paint(tty(capturedFrame("claude-2.1.339/startup/login-method-100")));
+test.each([
+  ["startup", 0],
+  ["startup", 10_000],
+  ["resume", 0],
+  ["resume", 10_000],
+] as const)("C-API-28 a Claude %s hook arriving %i ms after an unfamiliar prompt holds the send until its configured composer", async (source, elapsed) => {
+  const { session, hook, pty, paint } = await launch(source);
+  const queued = session.sendMessage("hello");
+  const settled = vi.fn();
+  void queued.then(settled, settled);
+  await paint("Choose a workspace preference\r\nUse the previous choice?");
+  await vi.advanceTimersByTimeAsync(elapsed);
+  await hook(source);
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~"]);
-  expect(session.status).toBe("blocked");
-  await paint("Claude is listening");
+  expect(settled).not.toHaveBeenCalled();
+  expect(pty.writes).toEqual([]);
+  await paint(claudeTty(claudeComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(pty.writes).toEqual(["\u001b[200~hello\u001b[201~", "\r"]);
-  await sent;
-  expect(session.statusDecisions().some(({ reason }) => reason.includes("backstop"))).toBe(false);
+  await queued;
 });

@@ -31,6 +31,8 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly session: { readonly agent: ElwoodAgentKind; readonly elwoodSessionId: string };
   /** The host's `readinessBackstopMs`; 60 seconds when absent (C-API-75). */
   readonly backstopMs?: number | undefined;
+  /** A native dialog can carry rows that also look like the CLI's configured footer. */
+  readonly inputLoopHold?: (frame: string, cols?: number) => boolean;
   readonly configured: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
@@ -53,6 +55,7 @@ export function createStartupReadinessGate(
     session: { agent, elwoodSessionId },
     backstopMs = defaultReadinessBackstopMs,
     configured,
+    inputLoopHold,
     nativeStartupScreen,
     signInScreen,
     warnings,
@@ -125,7 +128,6 @@ export function createStartupReadinessGate(
     {
       backstopMs,
       configured: configuredComposer,
-      inputLoopTarget: (frame, cols) => loop.accepts(frame, cols),
       // Codex may have drawn a footer that only reached the host after the resize.
       // Its previous width is evidence for this diagnostic only.
       nativeStartupScreen: (frame, cols) =>
@@ -161,7 +163,7 @@ export function createStartupReadinessGate(
   );
   let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
   const rereadFrame = () => rejudgeListener?.(deadlineFrame());
-  const loop = createInputLoopWatch(rereadFrame, releaseEvidence);
+  const loop = createInputLoopWatch(rereadFrame);
   gate.setFrameRejudgeListener(rereadFrame);
   return {
     ...gate,
@@ -172,9 +174,9 @@ export function createStartupReadinessGate(
     sessionStarted: loop.sessionStarted,
     observeReadinessFrame(facts, automation, frame, cols) {
       gate.observeReadinessFrame(facts, automation, frame, cols);
-      if (facts.working_visible || gate.holdsReadiness() || !loop.accepts(frame, cols)) return;
-      if (!configuredComposer(frame, cols)) gate.protectInputLoopWrites();
-      gate.ready.mark();
+      if (!facts.composer_visible || facts.working_visible || gate.holdsReadiness()) return;
+      if (loop.accepts(frame) && !inputLoopHold?.(frame, cols) && configuredComposer(frame, cols))
+        gate.ready.mark();
     },
     ready: {
       ...gate.ready,
