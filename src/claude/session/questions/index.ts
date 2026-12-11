@@ -1,21 +1,21 @@
 /** Correlated Claude hook decisions and verified-idle question recovery (PRD §5.10). */
-import { runContained } from "../../core/contained.ts";
-import type { FrameFactReader } from "../../core/screen-facts.ts";
-import type { ClaudeEventMap, ElwoodWarningEvent } from "../../core/types.ts";
-import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts";
-import type { TypedEmitter } from "../../events/emitter.ts";
-import { AgentSessionBase } from "../../runtime/session/base.ts";
-import { onCallerInput } from "../../runtime/session/session-input.ts";
-import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
-import { liveClaudeIdleComposer } from "../composer/idle.ts";
-import type { ClaudeHookEvent } from "../hooks/index.ts";
+import { runContained } from "../../../core/contained.ts";
+import type { FrameFactReader } from "../../../core/screen-facts.ts";
+import type { ClaudeEventMap, ElwoodWarningEvent } from "../../../core/types.ts";
+import { questionEndUnconfirmedWarning } from "../../../core/warnings/questions.ts";
+import type { TypedEmitter } from "../../../events/emitter.ts";
+import { AgentSessionBase } from "../../../runtime/session/base.ts";
+import { onCallerInput } from "../../../runtime/session/session-input.ts";
+import type { StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
+import { liveClaudeIdleComposer } from "../../composer/idle.ts";
+import type { ClaudeHookEvent, ClaudeHookEventFor } from "../../hooks/index.ts";
 import {
   ClaudeQuestionHookGate,
   type QuestionHookSettlement,
-} from "../questions/hook-decisions.ts";
-import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
-import { ClaudeQuestionAdapter } from "../questions/index.ts";
-import { ClaudeQuestionStatus } from "./question-status.ts";
+} from "../../questions/hook-decisions.ts";
+import { ClaudeQuestionIdleRecovery } from "../../questions/idle-recovery.ts";
+import { ClaudeQuestionAdapter } from "../../questions/index.ts";
+import { ClaudeQuestionStatus } from "./status.ts";
 
 export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   // ClaudeSessionImpl configures synchronously before the bridge can obtain the instance.
@@ -144,7 +144,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   noteQuestionPromptSubmit(
     promptId: string | undefined,
     kind: "main" | "same_turn_guidance",
-    event: ClaudeHookEvent,
+    event: ClaudeHookEventFor<"UserPromptSubmit">,
   ): void {
     this.questionAdapter.turns.notePromptSubmit(promptId, kind);
     if (kind === "main" && promptId !== undefined) {
@@ -152,7 +152,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       this.questionStatus?.captureTurnStart(event, () => current?.() === true);
     }
   }
-  confirmQuestionTurnStart(event: ClaudeHookEvent): void {
+  confirmQuestionTurnStart(event: ClaudeHookEventFor<"UserPromptSubmit">): void {
     this.questionStatus?.confirmTurnStart(event);
   }
   captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {

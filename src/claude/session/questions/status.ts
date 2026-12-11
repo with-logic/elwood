@@ -1,19 +1,18 @@
 /** Project the lifecycle of an authenticated Claude question onto public status (PRD §5.10). */
-import { runContained } from "../../core/contained.ts";
-import type { QuestionRegistry } from "../../core/questions/registry.ts";
-import type { ClaudeEventMap } from "../../core/types.ts";
-import type { TypedEmitter } from "../../events/emitter.ts";
-import type { AgentSessionBase } from "../../runtime/session/base.ts";
-import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
-import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
-import { hasTabbedClaudeQuestionChrome } from "../questions/screen.ts";
-import type { QuestionHookOwner } from "../questions/turn-end.ts";
+import type { QuestionRegistry } from "../../../core/questions/registry.ts";
+import type { ClaudeEventMap } from "../../../core/types.ts";
+import type { TypedEmitter } from "../../../events/emitter.ts";
+import type { AgentSessionBase } from "../../../runtime/session/base.ts";
+import type { StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
+import { cachedLiveSnapshot } from "../../../terminal/cursor.ts";
+import { hasTabbedClaudeQuestionChrome } from "../../questions/screen.ts";
+import type { QuestionHookOwner } from "../../questions/turn-end.ts";
 
 type QuestionBlock = {
   readonly requestId: string;
   readonly owner: QuestionHookOwner;
   turnEnded?: true;
-  resumes?: true;
+  canReturnToRunning?: true;
 };
 
 export class ClaudeQuestionStatus {
@@ -85,14 +84,16 @@ export class ClaudeQuestionStatus {
     };
   }
 
-  /** Preserve the question block until an identified turn event authorizes clearance. */
+  /** A correlated answer or accepted successor authorizes running. An owning end authorizes
+   * ready. Apply either transition after any independent prompt has cleared. */
   clearance(kind: StatusEvidenceKind): "hold" | "ready" | "running" | undefined {
     const block = this.block;
     if (!block || (kind !== "hook_turn_ended" && kind !== "blocking_prompt_cleared"))
       return undefined;
     const owningTurnEnded =
       block.turnEnded && block.owner.isSubmissionGenerationCurrent?.() !== false;
-    if (!(owningTurnEnded || block.resumes) || this.independentBlockActive) return "hold";
+    if (!(owningTurnEnded || block.canReturnToRunning) || this.independentBlockActive)
+      return "hold";
     this.block = undefined;
     return owningTurnEnded ? "ready" : "running";
   }
@@ -105,7 +106,7 @@ export class ClaudeQuestionStatus {
   private resume(block: QuestionBlock, isCurrent: (() => boolean) | undefined): void {
     if (this.block !== block || this.session.closing.signal.aborted || isCurrent?.() === false)
       return;
-    block.resumes = true;
+    block.canReturnToRunning = true;
     if (this.independentBlockActive) return;
     this.block = undefined;
     this.publish("blocking_prompt_cleared", true, "question");
@@ -121,12 +122,14 @@ export class ClaudeQuestionStatus {
       if (source === "frame") this.reportFrameObserverFailure?.();
       else this.reportQuestionObserverFailure();
     };
-    runContained(() =>
+    try {
       this.emitter.observeErrors(
         () => queueMicrotask(report),
         () => this.session.submitEvidence(kind, working),
         true,
-      ),
-    );
+      );
+    } catch {
+      queueMicrotask(report);
+    }
   }
 }

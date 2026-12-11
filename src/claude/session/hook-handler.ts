@@ -25,7 +25,7 @@ import {
   publishClaudeHookActivity,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
-import { captureQuestionBoundary } from "./question-boundary.ts";
+import { captureQuestionBoundary } from "./questions/boundary.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {

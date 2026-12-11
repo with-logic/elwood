@@ -14,7 +14,7 @@ import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeFooterMode } from "../composer/footer.ts";
 import { claudeScreenFactTable } from "../screen-table.ts";
-import { ClaudeQuestionsSession } from "./questions.ts";
+import { ClaudeQuestionsSession } from "./questions/index.ts";
 
 /** How long the end frame must stay unchanged: past the offer's mount-to-paint window. */
 export const turnEndSettleMs = 500;
