@@ -9,6 +9,7 @@ import {
   automationWritesNothing,
   dropStaleAttempt,
   expireTrustEpisode,
+  failedTrustCheck,
   rearmsAfterExpiry,
 } from "./episode-rules.ts";
 import type { TrustPromptId, TrustPromptIdFor } from "./prompts.ts";
@@ -151,7 +152,6 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     this.episode = undefined;
     this.humanPrompt = undefined;
   }
-  /** A candidate's admission, computed once per frame (C-TRUST-02); none for other views. */
   private observe(view: TrustView): TrustAdmission | undefined {
     this.answered.frame(view.kind === "candidate" ? view.key : undefined, this.episode);
     if (view.kind === "clear") this.release(true);
@@ -168,8 +168,9 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       this.humanPrompt = view.spec.id;
       return admission;
     }
+    const check = failedTrustCheck(view, admission);
     if (this.episode?.candidate.key === view.key) {
-      this.episode.candidate = view;
+      this.episode.unverifiedCheck = check;
       this.episode.lastIdentity = choiceIdentity(view);
       this.deadline.resume();
       return admission;
@@ -180,16 +181,15 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     for (const attempt of this.attempts) {
       if (attempt.candidate.spec.id === view.spec.id) attempt.cancel();
     }
-    const episode = newEpisode(view, blocked);
+    const episode = newEpisode(view, blocked, check);
     this.episode = episode;
     this.arm(episode);
     return admission;
   }
   private arm(episode: Episode): void {
     episode.expired = false;
-    this.deadline.start(gateBudgetMs, () =>
-      expireTrustEpisode(episode, this.hooks, () => this.autotrust && this.episode === episode),
-    );
+    const isCurrent = () => this.autotrust && this.episode === episode;
+    this.deadline.start(gateBudgetMs, () => expireTrustEpisode(episode, this.hooks, isCurrent));
   }
   private release(cleared: boolean): void {
     this.deadline.cancel();

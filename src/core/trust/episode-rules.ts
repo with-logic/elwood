@@ -3,8 +3,10 @@
  * when a changed choice drops the attempt at the earlier one, and when automation writes
  * nothing to the gate (PRD §5.4, C-TRUST-01).
  */
+
 import { runContained } from "../contained.ts";
-import type { Episode, TrustHooks } from "./types.ts";
+import type { Episode, TrustAdmission, TrustHooks, UnverifiedTrustCheck } from "./types.ts";
+import type { TrustCandidate } from "./view.ts";
 
 /**
  * An expired gate shows a choice it did not expire on, or returns: automation re-arms.
@@ -45,6 +47,16 @@ export function automationWritesNothing(episode: Episode, identity: string): boo
   return episode.expired || episode.callerOwned || alreadyHandled(episode, identity);
 }
 
+/** The failed recognition check from the last observed candidate. Admission can also be
+ * waiting for launch-folder evidence even when the native menu was parsed successfully. */
+export function failedTrustCheck(
+  candidate: TrustCandidate,
+  admission: TrustAdmission,
+): UnverifiedTrustCheck | undefined {
+  if (candidate.valid && !candidate.option) return "trust_affirmative_option";
+  return !candidate.valid || admission === "unrecognized_menu" ? "trust_prompt_wording" : undefined;
+}
+
 /** Hand the gate to a person at its on-screen deadline (C-TRUST-01, C-ATTN-15). */
 export function expireTrustEpisode(
   episode: Episode,
@@ -58,15 +70,9 @@ export function expireTrustEpisode(
   episode.attempt = undefined;
   runContained(() => hooks.onStateChange?.());
   // A status listener can answer or close the gate as soon as it sees the human hold.
-  const { candidate } = episode;
-  if (
-    isCurrentAutotrust() &&
-    !episode.callerOwned &&
-    !episode.reportedUnverified &&
-    !candidate.option
-  ) {
+  const check = episode.unverifiedCheck;
+  if (check && isCurrentAutotrust() && !episode.callerOwned && !episode.reportedUnverified) {
     episode.reportedUnverified = true;
-    const check = candidate.valid ? "trust_affirmative_option" : "trust_prompt_wording";
-    runContained(() => hooks.onUnverified?.(candidate.spec, check));
+    runContained(() => hooks.onUnverified?.(episode.candidate.spec, check));
   }
 }

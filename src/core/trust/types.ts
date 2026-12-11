@@ -11,8 +11,8 @@ export type TrustPromptAutomation<A extends ElwoodAgentKind = ElwoodAgentKind> =
   readonly prompt: TrustPromptIdFor<A>;
   readonly input: string;
 };
-/** Whether automatic trust answers a candidate now, waits for more of it, or hands it to a person. */
-export type TrustAdmission = "answer" | "wait" | "human";
+/** Only "answer" admits a key. An unrecognized native menu waits and names the failed check at expiry. */
+export type TrustAdmission = "answer" | "wait" | "unrecognized_menu" | "human";
 export type UnverifiedTrustCheck = "trust_prompt_wording" | "trust_affirmative_option";
 export type ReportUnverifiedTrust = (spec: TrustPromptSpec, check: UnverifiedTrustCheck) => void;
 /** What an adapter supplies beside its clearance grammar (C-TRUST-01). */
@@ -45,7 +45,8 @@ export type TrustPromptResult<A extends ElwoodAgentKind = ElwoodAgentKind> =
 
 /** Mutable coordinator state stays owned by a single observed trust generation. */
 export type Episode = {
-  candidate: TrustCandidate;
+  readonly candidate: TrustCandidate;
+  unverifiedCheck: UnverifiedTrustCheck | undefined;
   blocked: boolean;
   expired: boolean;
   expiredIdentity: string | undefined;
@@ -62,10 +63,15 @@ export type Episode = {
 };
 
 /** A fresh episode for a newly observed candidate; only `blocked` carries over. */
-export function newEpisode(candidate: TrustCandidate, blocked: boolean): Episode {
+export function newEpisode(
+  candidate: TrustCandidate,
+  blocked: boolean,
+  unverifiedCheck: UnverifiedTrustCheck | undefined,
+): Episode {
   return {
     candidate,
     blocked,
+    unverifiedCheck,
     expired: false,
     expiredIdentity: undefined,
     lastIdentity: choiceIdentity(candidate),
