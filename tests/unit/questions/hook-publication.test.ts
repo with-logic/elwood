@@ -151,3 +151,18 @@ test("expiring an idle question preserves a successor raised by a close listener
   expect(holdChanged).not.toHaveBeenCalledWith(false, "expired");
   expect(warn).toHaveBeenCalledOnce();
 });
+
+test("C-QUESTION-03 clearing a PreToolUse-only panel reports the composer ending", () => {
+  const { gate, requests, holdChanged } = setup();
+  const pre = nativeHook();
+  gate.observe(pre);
+  gate.resolveHookResult(pre.raw, undefined);
+  gate.render(fixture("questions"));
+  expect(requests.list()).toHaveLength(1);
+  gate.render(composer());
+  expect(requests.list()).toEqual([]);
+  expect(holdChanged.mock.calls).toEqual([
+    [true, undefined],
+    [false, "composer"],
+  ]);
+});

@@ -6,10 +6,10 @@ import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts"
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
-import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
+import { cachedLiveSnapshot, captureRenderProgress } from "../../terminal/cursor.ts";
 import type { ClaudeHookEvent, ClaudeHookResult } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
-import { ClaudeQuestionHookGate } from "../questions/hook-decisions.ts";
+import { ClaudeQuestionHookGate, questionHoldEndPolicy } from "../questions/hook-decisions.ts";
 import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
 import { ClaudeQuestionAdapter } from "../questions/index.ts";
 
@@ -20,8 +20,10 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   protected configureClaudeQuestions(emitter: TypedEmitter<ClaudeEventMap>): void {
     this.configureQuestions((registry) => {
       // The question observer sees this completed frame before inputBlocking is updated.
+      let paintedSinceSubmit: (() => boolean) | undefined;
       const liveIdle = () =>
         !this.closing.signal.aborted &&
+        paintedSinceSubmit?.() !== false &&
         this.composerIsEmpty(cachedLiveSnapshot(this.terminal).text);
       const recovery = new ClaudeQuestionIdleRecovery(liveIdle, () =>
         runContained(() =>
@@ -36,8 +38,12 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         captureSubmission: () => this.stopCompletion.captureSubmissionGeneration(),
       });
       const off = emitter.on("hook", (event) => {
-        if (event.hook_event_name === "UserPromptSubmit")
+        if (event.hook_event_name === "UserPromptSubmit" && event["agent_id"] === undefined) {
+          // Hook outcomes and frame observers can re-read the last pre-submit snapshot.
+          paintedSinceSubmit = captureRenderProgress(this.terminal, "pty");
+          recovery.cancel();
           adapter.turns.notePromptSubmit(claudePromptId(event["prompt_id"]));
+        }
       });
       this.closing.signal.addEventListener("abort", off, { once: true });
       const gate = new ClaudeQuestionHookGate(
@@ -46,12 +52,10 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
           this.awaitingDismissalFrame = false;
           if (held) this.submitEvidence("blocking_prompt_shown", false, "AskUserQuestion hook");
           else if (!(this.inputBlocking || this.automationInputBlocking)) {
-            const mayHaveReturnedToIdle = ended === "dismissed" || ended === "composer";
-            const hasVerifiedIdleComposer =
-              ended === "expired" || (mayHaveReturnedToIdle && liveIdle());
-            const hasTurnEndEvidence = ended === "failed";
-            const canReleaseToReady = hasTurnEndEvidence || hasVerifiedIdleComposer;
-            this.awaitingDismissalFrame = mayHaveReturnedToIdle && !canReleaseToReady;
+            const { readiness } = questionHoldEndPolicy(ended);
+            const needsIdleComposer = readiness === "verify_idle";
+            const canReleaseToReady = readiness === "ready" || (needsIdleComposer && liveIdle());
+            this.awaitingDismissalFrame = needsIdleComposer && !canReleaseToReady;
             const evidence =
               canReleaseToReady && this.status === "running"
                 ? "rendered_turn_ended"

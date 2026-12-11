@@ -14,6 +14,24 @@ import type { ClaudeQuestionAdapter } from "./index.ts";
 type QuestionHoldEnd = "dismissed" | "failed" | "expired" | "composer";
 type QuestionHoldChange = (held: boolean, ended?: QuestionHoldEnd) => void;
 
+/** A withdrawn request can retain a native candidate after its public hold cleared. */
+export function questionHoldEndPolicy(reason: QuestionHoldEnd | undefined): {
+  readonly notifyAfterWithdrawal: boolean;
+  readonly readiness: "running" | "verify_idle" | "ready";
+} {
+  switch (reason) {
+    case undefined:
+      return { notifyAfterWithdrawal: false, readiness: "running" };
+    case "failed":
+      return { notifyAfterWithdrawal: true, readiness: "ready" };
+    case "dismissed":
+    case "expired":
+      return { notifyAfterWithdrawal: true, readiness: "verify_idle" };
+    case "composer":
+      return { notifyAfterWithdrawal: false, readiness: "verify_idle" };
+  }
+}
+
 export class ClaudeQuestionHookGate implements QuestionAdapter {
   private readonly pending = new Map<unknown, QuestionHookBinding>();
   private readonly adapter: ClaudeQuestionAdapter;
@@ -59,11 +77,10 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
         ended = "dismissed";
       });
     } finally {
-      // A withdrawn request still holds input until its native candidate settles.
       const endedLastCandidate =
-        (ended === "dismissed" || ended === "failed") &&
         hadCandidates &&
-        !this.adapter.hasCandidates;
+        !this.adapter.hasCandidates &&
+        questionHoldEndPolicy(ended).notifyAfterWithdrawal;
       if (heldBefore !== this.hasHookHold || endedLastCandidate)
         this.holdChanged(
           this.hasHookHold,
@@ -120,13 +137,7 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
   }
   expireIdleQuestions(onExpired: () => void): void {
     if (this.pending.size > 0 || !this.adapter.hasCandidates) return;
-    runEach(
-      () => this.adapter.expireIdleQuestions(),
-      () => {
-        if (!this.adapter.hasCandidates) this.holdChanged(false, "expired");
-      },
-      onExpired,
-    );
+    runEach(() => this.trackHold(() => this.adapter.expireIdleQuestions(), "expired"), onExpired);
   }
   render(frame: QuestionFrame): void {
     runEach(
