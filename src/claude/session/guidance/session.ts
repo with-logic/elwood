@@ -63,7 +63,7 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     guidance: boolean,
   ) {
     const id = claudePromptId(event["prompt_id"]);
-    const confirm = this.owners.screenHook(event, replayed, guidance);
+    const confirm = this.owners.screenHook(event, replayed, guidance, this.everReady);
     return (blocked: boolean) => {
       const start = confirm?.(blocked);
       if (!start || this.closing.signal.aborted || !this.submissionLedger.owns(start)) return;

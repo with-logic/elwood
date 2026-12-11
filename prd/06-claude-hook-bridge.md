@@ -284,7 +284,8 @@ reuse a `prompt_id` across submissions. A `Stop` or `StopFailure` may affect
 the current turn only when the hook can be attributed to that submission.
 Elwood checks the captured owner again after caller handlers and transcript
 delivery. If an ending could still belong to a predecessor, it preserves the
-current turn until independently verified evidence resolves it. An authenticated
+current turn until independently verified evidence resolves it. An identified
+`StopFailure` ends its own turn even if the idle composer has yet to paint. An authenticated
 submit or a committed, forward-only main transcript root can establish a turn
 before it paints.
 

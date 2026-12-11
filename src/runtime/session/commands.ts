@@ -46,6 +46,7 @@ export type CommandSurfaceDeps = {
   readonly status: () => ElwoodSessionStatus;
   readonly everReady: () => boolean;
   readonly interruptRetryMs?: number;
+  readonly interruptStaged?: () => boolean;
   readonly blocked: () => boolean;
   readonly picker: () => ModelPickerSpec;
   readonly controlQueue: ControlQueue;
@@ -74,10 +75,14 @@ export class CommandSurface {
   interrupt(options?: Timeout): Promise<void> {
     if (this.interrupting) return this.interrupting;
     const sendEscape = () => Promise.resolve(this.deps.terminal.sendInput(interruptKey));
-    const { statusEvents, status, everReady } = this.deps;
+    const { statusEvents, status, everReady, interruptStaged } = this.deps;
+    const interruptStatus = (): ElwoodSessionStatus => {
+      const live = status();
+      return live === "ready" && interruptStaged?.() ? "running" : live;
+    };
     const running = sessionInterrupt(
       statusEvents,
-      status,
+      interruptStatus,
       everReady,
       sendEscape,
       options?.timeoutMs,

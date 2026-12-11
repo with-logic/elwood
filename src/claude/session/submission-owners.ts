@@ -41,7 +41,12 @@ export class ClaudeSubmissionOwners {
     this.rawEnter = final === 13;
   }
 
-  screenHook(event: ClaudeHookEventFor<"UserPromptSubmit">, replayed: boolean, guidance: boolean) {
+  screenHook(
+    event: ClaudeHookEventFor<"UserPromptSubmit">,
+    replayed: boolean,
+    guidance: boolean,
+    admitHookRoot = true,
+  ) {
     if (event["agent_id"] !== undefined || replayed) return undefined;
     const promptId = claudePromptId(event["prompt_id"]);
     const id = boundedQuestionPromptId(promptId);
@@ -67,7 +72,7 @@ export class ClaudeSubmissionOwners {
         id,
         digestClaudePastedPayload(text),
         this.rawEnter,
-        true,
+        admitHookRoot,
         text.length === 0,
       );
     };
@@ -170,6 +175,7 @@ export class ClaudeSubmissionOwners {
           (mayContinueGuidance && !this.aliases.has(id))));
     if (ambiguous || !matches) return undefined;
     return {
+      identified: root !== undefined,
       current: () => expected === (this.ledger.pendingEnter ?? this.ledger.current),
       // This can finish its own detached obligation without acting on the successor.
       complete: () => {

@@ -15,12 +15,7 @@ import type { ClaudeSessionImpl } from "./instance.ts";
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(
-  session:
-    | Pick<
-        ClaudeSessionImpl,
-        "promptSubmissions" | "noteQuestionPromptSubmit" | "observeClaudeSubmit"
-      >
-    | undefined,
+  session: ClaudeSessionImpl | undefined,
   event: ClaudeHookEventFor<"UserPromptSubmit">,
   displayed: ReturnType<typeof activityFromClaudeHook>,
   visible: boolean,

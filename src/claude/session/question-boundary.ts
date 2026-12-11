@@ -30,6 +30,7 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
       ending?.complete();
       questionTurnEnd?.startClosing();
       questionTurnEnd?.finish();
+      if (ending?.identified && ownsTurn()) session?.submitEvidence("hook_turn_ended");
     },
     startClosing() {
       ending?.complete();
@@ -47,7 +48,7 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
 }
 
 /** Keep guidance and callback input scoped to the ending captured at hook ingress. */
-export async function withClaudeQuestionBoundary<T>(
+export function withClaudeQuestionBoundary<T>(
   event: ClaudeHookEvent,
   session: ClaudeSessionImpl | undefined,
   record: { readonly elwoodSessionId: string },
@@ -58,16 +59,12 @@ export async function withClaudeQuestionBoundary<T>(
   const resume = owns?.()
     ? session?.suspendGuidanceTurn?.(claudePromptId(event["prompt_id"]), owns)
     : undefined;
-  try {
-    return await withStopInput(
-      {
-        hookName: event.hook_event_name,
-        session: session ?? record,
-        ...(owns && { ownsPromptStop: owns }),
-      },
-      () => dispatch(boundary),
-    );
-  } finally {
-    resume?.();
-  }
+  return withStopInput(
+    {
+      hookName: event.hook_event_name,
+      session: session ?? record,
+      ...(owns && { ownsPromptStop: owns }),
+    },
+    () => dispatch(boundary),
+  ).finally(resume);
 }

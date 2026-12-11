@@ -28,7 +28,7 @@ import { CommandSurface } from "./commands.ts";
 import { DeliverySessionBase } from "./delivery.ts";
 import { type AttachTask, enqueueSubmission, type SubmitKind } from "./image-attach.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
-import { SessionInputOwnership } from "./session-input.ts";
+import { SessionInputOwnership, stagedInputText } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 type Timeout = { readonly timeoutMs?: number };
@@ -62,7 +62,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       terminalReplay,
       loopDefinitions,
     );
-    // Resolve the picker lazily because subclass fields initialize after super().
     this.commands = new CommandSurface({
       terminal: ownership.automated,
       warnUnrecognizedPicker: () =>
@@ -76,6 +75,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       subscribeRender: (listener) => subscribeRender(terminal, listener),
       statusEvents,
       status: () => this.status,
+      interruptStaged: () => agent === "claude" && stagedInputText(terminal) !== undefined,
       everReady: () => this.everReady,
       ...(this.interruptRetryMs === undefined ? {} : { interruptRetryMs: this.interruptRetryMs }),
       blocked: () => super.isInputBlocked(),
