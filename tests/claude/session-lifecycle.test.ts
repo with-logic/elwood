@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { resumeClaude, startClaude } from "../../src/index.ts";
+import { ElwoodError, resumeClaude, startClaude } from "../../src/index.ts";
 import {
   createSessionRecord,
   prepareStateDir,
@@ -61,15 +61,18 @@ describe("ClaudeSessionApi lifecycle", () => {
     expect(ptys[1]!.options.args.join(" ")).toContain("--resume 'claude-resume-id'");
   });
 
-  test("C-STATE-10 rejects Codex records during Claude resume", async () => {
+  test("C-E2E-04 C-STATE-10 rejects Codex records during Claude resume", async () => {
     const cwd = tempDir();
     const stateDir = join(cwd, ".elwood");
     prepareStateDir(stateDir, { cwd });
     const record = createSessionRecord({ cwd, id: "codex-record", adapter: "codex" });
-    writeSessionRecord(record, sessionDir(stateDir, record.elwoodSessionId));
-    await expect(
-      resumeClaude({ cwd, elwoodSessionId: record.elwoodSessionId }),
-    ).rejects.toMatchObject({ code: "adapter_mismatch" });
+    writeSessionRecord(
+      { ...record, codex: { resumeId: "codex-native" } },
+      sessionDir(stateDir, record.elwoodSessionId),
+    );
+    const resumed = resumeClaude({ cwd, stateDir, elwoodSessionId: record.elwoodSessionId });
+    await expect(resumed).rejects.toBeInstanceOf(ElwoodError);
+    await expect(resumed).rejects.toMatchObject({ code: "adapter_mismatch" });
   });
 
   test("C-CLAUDE-08 C-STATE-02 rejects Claude resume before Claude publishes a session id", async () => {
