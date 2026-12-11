@@ -96,6 +96,7 @@ export function bindSessionControl(
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
     readonly blocked: () => boolean;
+    readonly hasReachedReadiness: () => boolean;
     readonly composer: () => RecoveryComposer;
     readonly readEmpty: () => object | undefined;
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
@@ -127,7 +128,7 @@ export function bindSessionControl(
     isInputBlocked: options.blocked,
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
-    hasLeftStarting: () => session.status !== "starting",
+    hasReachedReadiness: options.hasReachedReadiness,
     warn: () =>
       options.emitWarnings([
         screenUnrecognizedWarning(session.elwoodSessionId, options.agent, "input_target"),

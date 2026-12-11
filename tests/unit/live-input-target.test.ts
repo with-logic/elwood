@@ -18,7 +18,7 @@ test("C-API-76 a render notification queued before close cannot classify input a
     }),
     isInputBlocked: blocked,
     hasOwnedHold: () => false,
-    hasLeftStarting: () => true,
+    hasReachedReadiness: () => true,
     warn: vi.fn(),
   });
   const pending = Promise.withResolvers<void>();

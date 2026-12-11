@@ -74,6 +74,7 @@ export abstract class SessionLifecycle {
       promptNormalizer: this.promptNormalizer(),
       composer: () => this.recoveryComposer,
       blocked: () => this.queuedInputBlocked(),
+      hasReachedReadiness: () => this.everReady,
       readEmpty: () => this.emptyComposerFrame(),
       turnStarted: (origin) => {
         this.loops.turnStarted(origin);
@@ -136,9 +137,7 @@ export abstract class SessionLifecycle {
     this.closing.abort();
     return this.shutdown.teardown();
   }
-  startLoops(): void {
-    this.loops.start();
-  }
+  readonly startLoops = () => this.loops.start();
   readonly startupCleanupResources = (cancelReadiness: () => void) =>
     this.shutdown.startupCleanupResources(() => this.closing.abort(), cancelReadiness);
   protected isInputBlocked(): boolean {

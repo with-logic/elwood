@@ -13,7 +13,7 @@ type LiveInputTargetOptions = {
   readonly composer: () => RecoveryComposer;
   readonly isInputBlocked: () => boolean;
   readonly hasOwnedHold: () => boolean;
-  readonly hasLeftStarting: () => boolean;
+  readonly hasReachedReadiness: () => boolean;
   readonly warn: () => void;
 };
 
@@ -47,7 +47,7 @@ export function bindFrameDialogObservation(unknownGateRule: string, genericDialo
 }
 
 /**
- * `watch` binds each queued send to the two- and ten-minute unfamiliar-target deadlines.
+ * `watch` binds each send to unfamiliar-target deadlines after initial readiness.
  * `wait` keeps the queue slot before submission, and `blocked` rechecks each physical write.
  * A currently recognized modal or owned interaction keeps its own lifetime.
  */
@@ -57,7 +57,7 @@ export function bindLiveInputTarget({
   composer,
   isInputBlocked,
   hasOwnedHold,
-  hasLeftStarting,
+  hasReachedReadiness,
   warn,
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
@@ -79,7 +79,7 @@ export function bindLiveInputTarget({
     const frame = settledPtySnapshot(terminal);
     const recognized = isInputTargetRecognized(frame);
     const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
-    timeout.observe(hasLeftStarting() && !recognized && !knownDialog && !hasOwnedHold());
+    timeout.observe(hasReachedReadiness() && !recognized && !knownDialog && !hasOwnedHold());
     return held || !recognized;
   };
   // Frame observers run after render listeners. Check after they publish modal ownership.
