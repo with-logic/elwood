@@ -433,6 +433,12 @@ Each criterion has:
 | C-E2E-56 | §12 | Against the REAL Claude and Codex CLIs installed on the machine, each signal-survey scenario (§12; for Claude, once with Code Mode off and once on) records at least one hook and at least one session-log record read from the log's first line, and each recording holds no prompt or reply text, path, or account detail. |
 | C-E2E-57 | §9.2 §12 | The daily and local canaries run the survey and decision smoke checks in isolated workers on the selected CLI versions. The plain-turn smoke verifies the CLI persisted automatic trust for its fresh workspace. After the turn it also verifies the bypass footer on Claude and the compact idle composer at 100×6 on Codex. The Codex startup-trust smoke verifies a no-turn high-trust launch in its own workspace, then checks that Back leads to Agent Command Center before testing the affirmative route. Missing required decision evidence fails the run. A configured daily failure alerts with the CLI versions and run link. |
 
+#### Model picker and compaction proof (§5.3, §5.7, §12)
+
+For C-API-23, C-API-24 and C-API-41, replay recorded picker screens through the public session and standalone model APIs. Check the complete native order, current and default markers, launch selectors, and relisting after a session-only switch. Include Claude's short panes and Codex's wrapped 80-column picker. C-API-55 covers cancellation of an unparseable picker and release of queued input. C-CODEX-14 covers the user's model and effort defaults after switching.
+
+For C-API-22 and C-CLAUDE-12, replay the native compaction hooks and check the requested launch model. The C-E2E-02 and C-E2E-03 surveys retain the native CLI boundary. Check the model and effort change after a real turn and compare the CLI's persisted selection with its session selection.
+
 #### C-E2E: Recorded startup replay (§12)
 
 | ID | Section | Criterion |
