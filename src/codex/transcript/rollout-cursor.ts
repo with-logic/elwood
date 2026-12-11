@@ -171,6 +171,10 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     return { first, following, malformed };
   }
 
+  atCommittedEnd(): boolean {
+    return !this.retired && this.betweenRecords && this.remainingBytes() === 0;
+  }
+
   override remainingBytes(): number {
     const size = this.readOrRetire(() => this.liveSize());
     return Math.max(0, (size ?? 0) - this.offset);

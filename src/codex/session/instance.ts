@@ -189,7 +189,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
     this.loops.prepareClear();
     return this.turnCommit.beforeShutdown(() => super.teardown());
   }
-  /** One bounded per-pass scan of the committed transcript (an unblocked `Stop`, §7A.3). */
+  protected readonly pollTranscript = (): void => this.transcriptWatcher?.poll();
   readonly scanTranscript = (): void => this.transcriptWatcher?.scan();
   override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void {
     emitSessionWarningsWithRejectionHandling(warnings, this.emitter);

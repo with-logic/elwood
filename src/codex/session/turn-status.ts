@@ -15,7 +15,11 @@ export type CodexTurnObservers = {
 export abstract class CodexTurnSession extends CodexPromptSession {
   protected abstract readonly turnObservers: CodexTurnObservers;
   abstract readonly scanTranscript: () => void;
+  protected abstract readonly pollTranscript: () => void;
   abstract acceptsRolloutSession(nativeSessionId: string): boolean;
+  private pendingEnd:
+    | { type: CodexRolloutBoundary["type"]; renderedTurnId: string | undefined }
+    | undefined;
   private readonly order = new CodexRolloutOrder();
   private sawVerifiedBoundary = false;
   private readonly fallback = new CodexTurnFallback();
@@ -24,6 +28,7 @@ export abstract class CodexTurnSession extends CodexPromptSession {
       return;
     this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
     if (this.everReady && this.order.activeTurnId !== event.turn_id) {
+      this.pendingEnd = undefined;
       this.order.observeSubmit(event.turn_id);
       this.fallback.cancel();
     }
@@ -41,13 +46,20 @@ export abstract class CodexTurnSession extends CodexPromptSession {
     if (this.order.hasRetired(turnId) || !this.order.observeBoundary({ type, turnId })) return;
     this.sawVerifiedBoundary = true;
     if (rolloutBoundaryPhase[type] === "start") {
+      this.pendingEnd = undefined;
       this.fallback.cancel();
       super.submitEvidence("rollout_turn_started", false, type);
       return;
     }
-    const renderedTurnId = this.fallback.renderedTurnId;
+    this.pendingEnd = { type, renderedTurnId: this.fallback.renderedTurnId };
     this.retireTurn();
     this.inputConfirmation.turnEnded();
+  }
+
+  settleRolloutEnd(caughtUp: () => boolean): void {
+    if (!this.pendingEnd || this.closing.signal.aborted || !caughtUp()) return;
+    const { type, renderedTurnId } = this.pendingEnd;
+    this.pendingEnd = undefined;
     const clearsTurnDialog = this.status === "blocked";
     if (clearsTurnDialog) {
       // Retain trust, update, and any unknown or mixed human gate.
@@ -90,19 +102,23 @@ export abstract class CodexTurnSession extends CodexPromptSession {
     if (idleClearance && this.order.awaitingFreshWorking)
       return this.statusEngine.submit(kind, { holdReason: "awaiting the accepted Codex turn" });
     if (renderedEnd || kind === "hook_turn_ended" || idleClearance) {
-      if (this.order.activeTurnStartRecorded) return this.deferEnd(kind, cause);
+      if (this.pendingEnd || this.order.activeTurnStartRecorded) return this.deferEnd(kind, cause);
       if (this.status !== "blocked" || idleClearance) this.retireTurn();
     }
     return super.submitEvidence(kind, workingVisible, cause);
   }
 
   private deferEnd(kind: StatusEvidenceKind, cause?: string): StatusDecision {
+    if (this.pendingEnd)
+      return this.statusEngine.submit(kind, {
+        holdReason: "awaiting unread Codex rollout records",
+      });
     const turnId = this.order.activeTurnId;
     const sameSubmission = this.stopCompletion.captureSubmissionGeneration();
     const renderedTurnId = kind === "rendered_turn_ended" ? turnId : this.fallback.renderedTurnId;
     this.fallback.defer(renderedTurnId, () => {
       if (this.closing.signal.aborted) return;
-      this.scanTranscript();
+      this.pollTranscript();
       if (this.order.activeTurnId !== turnId || !sameSubmission()) return;
       if (this.status !== "blocked" || kind === "blocking_prompt_cleared") this.retireTurn();
       this.turnObservers.deliver(() =>

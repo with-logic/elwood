@@ -23,4 +23,5 @@ export type CodexTranscriptNotices = {
    * against real time; production uses `Date.now`.
    */
   readonly now?: () => number;
+  readonly onScan?: (caughtUp: () => boolean) => void;
 };

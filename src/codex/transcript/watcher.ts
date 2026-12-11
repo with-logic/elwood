@@ -1,13 +1,4 @@
-/**
- * Best-effort live observation of Codex transcript JSONL items, bounded.
- * Implements PRD §7A and §5.4 (C-API-12): committed message/tool/reasoning items
- * are sourced from the JSONL transcript Codex writes; reads are bounded (fixed-size
- * chunks, a max-pending ceiling, a per-scan chunk budget) so a hundreds-of-MiB file
- * never OOMs or blocks the event loop, and lost committed data is surfaced through
- * bounded, content-free drop notices. A transcript not created yet is waited on silently;
- * one removed after it existed is a read race that warns (§5.7, C-CODEX-23).
- */
-
+/** Bounded, verified Codex rollout delivery with content-free drop and read diagnostics (§7A, §5.4). */
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import {
@@ -41,8 +32,9 @@ export class CodexTranscriptWatcher {
   private cursor: CodexRolloutCursor | undefined;
   private pendingResume: CodexRolloutCursor | undefined;
   private interval: ReturnType<typeof setInterval> | undefined;
-  // A permanent terminal latch: once finished, no scan/flush/observe restarts it.
   private finished = false;
+  private scanning = false;
+  private readonly onScan: CodexTranscriptNotices["onScan"];
   private observedStartup = false;
   private readonly readErrors: ReadErrorReporter;
   private readonly guard: CodexTranscriptFsGuard;
@@ -52,7 +44,6 @@ export class CodexTranscriptWatcher {
   // ONE budget shared across every flush() for a watcher's whole lifetime.
   private readonly terminalBudget: ChunkBudget = newTerminalBudget();
   private readonly scanIntervalMs: number | undefined;
-  // Drain-slice clock; undefined in production. See watcher-config.ts.
   private readonly now: (() => number) | undefined;
 
   constructor(
@@ -67,6 +58,7 @@ export class CodexTranscriptWatcher {
     this.onPollError = notices.onPollError;
     this.scanIntervalMs = notices.scanIntervalMs;
     this.now = notices.now;
+    this.onScan = notices.onScan;
   }
 
   /** Save a pre-PTY EOF. Publish its appends only once the resumed launch commits. */
@@ -128,9 +120,7 @@ export class CodexTranscriptWatcher {
 
   private watch(cursor: CodexRolloutCursor): void {
     this.cursor = cursor;
-    // A scan() throw (a throwing drop/activity/warning listener) must not escape the
-    // timer as an uncaught exception — contain it, stop, and route a bounded live
-    // diagnostic through the poll recovery both adapters share.
+    // Poll recovery reports a throwing observer and stops the timer.
     this.interval = outsideStopInput(() =>
       setInterval(() => this.poll(), this.scanIntervalMs ?? defaultScanIntervalMs),
     );
@@ -151,7 +141,17 @@ export class CodexTranscriptWatcher {
   // (a large delta streams across ticks), emit complete lines, retain the partial.
   scan(): void {
     const cursor = this.cursor;
-    if (this.finished || !cursor) return;
+    if (this.finished || !cursor || this.scanning) return;
+    this.scanning = true;
+    try {
+      this.scanCursor(cursor);
+    } finally {
+      this.scanning = false;
+    }
+    this.onScan?.(() => this.guard.read(cursor.path, () => cursor.atCommittedEnd()) === true);
+  }
+
+  private scanCursor(cursor: CodexRolloutCursor): void {
     const budget = { chunks: scanChunksPerScan };
     while (budget.chunks > 0) {
       budget.chunks -= 1;

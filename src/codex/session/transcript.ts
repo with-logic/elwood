@@ -53,7 +53,7 @@ export function createCodexTranscriptWatcher(
   getSink: () => TranscriptWarningSink | undefined,
   getSession?: () =>
     | (Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> &
-        Partial<Pick<CodexSessionImpl, "observeRolloutBoundary">>)
+        Partial<Pick<CodexSessionImpl, "observeRolloutBoundary" | "settleRolloutEnd">>)
     | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
@@ -146,6 +146,8 @@ export function createCodexTranscriptWatcher(
         if (ending) turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(ending));
       }),
     {
+      onScan: (caughtUp) =>
+        turnObservation.deliver(() => getSession?.()?.settleRolloutEnd?.(caughtUp)),
       onDrop: (notice) => route(codexDropWarning(notice)),
       onReadError: (notice) => route(codexReadErrorWarning(notice)),
       onPollError: (error) => route(codexPollStoppedWarning(elwoodSessionId, error)),
@@ -189,9 +191,7 @@ export function createCodexTranscriptWatcher(
         if (cursor.modelReadFailed) route(codexResumeModelReadFailedWarning(elwoodSessionId));
         return cursor.model;
       }
-    } catch {
-      // Invalid optional state leaves the ordinary authenticated hook path available.
-    }
+    } catch {} // Invalid optional state leaves the authenticated hook path available.
     route(codexRolloutLocatorUnavailableWarning(elwoodSessionId));
     return undefined;
   };

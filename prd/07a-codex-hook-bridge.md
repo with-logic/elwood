@@ -86,6 +86,8 @@ to running with `rollout_turn_started` and suspends queued input before public
 transcript and activity listeners receive the record. The matching `task_complete`
 or `turn_aborted` can restore readiness with `rollout_turn_ended` after listeners
 receive the end record and its activity.
+The reader must reach the end of a complete record at the current rollout EOF.
+A successor start in the same scan, an unread chunk, or a partial line keeps input suspended.
 A matching end can clear an approval or question for the active turn. Workspace
 trust and other blocking screens continue to hold input. While the native turn
 is open, the first qualifying fallback signal starts a 750 ms deadline for
