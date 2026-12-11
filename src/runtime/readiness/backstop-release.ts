@@ -1,13 +1,6 @@
 /**
- * From the initial-readiness backstop, held input goes to the first frame with visible text, drawn
- * after the launch shell handed off to the CLI (C-PTY-10), that shows no hold: a recognized
- * dialog or trust prompt, startup automation, visible work, a screen the CLI draws before its
- * input loop is live, a wait of the adapter's own, or a screen on the startup denylist. A
- * screen a late startup gate can still replace takes it only once the late gate passes, and raw
- * caller input re-arms it (`release-timers.ts`). Until the CLI shows work or its configured
- * composer, every frame is judged again: one with a hold holds input, a listed screen blocks
- * until a frame without one, and the first frame without a hold after a blocking or listed
- * frame takes the release again. Implements PRD §5.3 and §5.4 (C-API-76).
+ * Release held startup input after CLI handoff on a visible idle frame free of recognized gates.
+ * Recheck frames until work or a configured composer appears (PRD §5.3/§5.4, C-API-76).
  */
 import type { StatusEvidenceKind } from "../status-evidence.ts";
 import type { DenylistEvidence } from "./denylist-hold.ts";
@@ -19,6 +12,7 @@ type FrameTest = (frame: string, cols?: number) => boolean;
 const releaseKinds: ReadonlySet<StatusEvidenceKind> = new Set([
   "initial_ready",
   "blocking_prompt_cleared",
+  "rollout_turn_ended",
 ]);
 const releaseCause = "the readiness backstop released held input" as const;
 type Frame = { readonly text: string; readonly cols?: number | undefined };
@@ -88,7 +82,11 @@ export type BackstopRelease = {
    * The cause a status decision carries in `statusDecisions()` while the release owns the
    * frame: from the release until the CLI shows work or its configured composer.
    */
-  readonly statusCause: (kind: StatusEvidenceKind) => typeof releaseCause | undefined;
+  readonly statusCause: (
+    kind: StatusEvidenceKind,
+    everReady: boolean,
+    cause?: string,
+  ) => string | undefined;
   readonly cancel: () => void;
 };
 
@@ -187,10 +185,12 @@ export function createBackstopRelease(
     },
     holdsInput: () => owns() && after.lastFrameHeld,
     blocked: () => owns() && after.listedBlock,
-    statusCause: (kind) => {
+    statusCause: (kind, everReady, cause) => {
+      // Only the first rollout readiness can release startup input. Later turn ends are independent.
+      if (kind === "rollout_turn_ended" && everReady) return undefined;
       if (!(releaseKinds.has(kind) && (owns() || causeOwedAtComposer))) return undefined;
       causeOwedAtComposer = false;
-      return releaseCause;
+      return cause === undefined ? releaseCause : `${releaseCause}; ${cause}`;
     },
     cancel: () => {
       timers.end();

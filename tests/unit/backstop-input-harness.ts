@@ -6,7 +6,7 @@ import type { ElwoodCommonEventMap, ElwoodWarningEvent } from "../../src/core/ty
 import { TypedEmitter } from "../../src/events/emitter.ts";
 import {
   type BackstopInputHooks,
-  watchBackstopInput,
+  watchSessionPastes,
 } from "../../src/runtime/session/backstop-input.ts";
 import { PasteSubmissionTracker } from "../../src/runtime/session/paste-submission-tracker.ts";
 export const prompt = (text: string): TurnBoundaryHook => ({
@@ -28,7 +28,7 @@ export function watched(inner: Partial<PasteGuard> = {}, owns = true) {
   const emitWarnings = vi.fn<(warnings: readonly ElwoodWarningEvent[]) => void>();
   const session = { elwoodSessionId: "s-1", closing: new AbortController() };
   const submissions = new PasteSubmissionTracker(events, session.closing.signal);
-  const guard = watchBackstopInput(
+  const guard = watchSessionPastes(
     { snapshot: () => "", staged: () => false, ...inner },
     session,
     hooks,

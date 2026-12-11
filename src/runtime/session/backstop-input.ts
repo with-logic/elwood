@@ -127,11 +127,10 @@ function createConfirmationTracker(
 }
 
 /**
- * Wrap a session's paste guard. The release's ownership is read as each paste is written, and
- * the watch starts at that paste's first Enter, never a recovery retry's, so a hook from before
- * it confirms nothing.
+ * At each paste, select the backstop's delivery check if it owns the frame, or the
+ * adapter's ordinary check otherwise. Both track the first physical Enter.
  */
-export function watchBackstopInput(
+export function watchSessionPastes(
   guard: PasteGuard,
   session: BackstopInputSession,
   hooks: BackstopInputHooks,

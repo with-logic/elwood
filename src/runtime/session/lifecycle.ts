@@ -157,7 +157,7 @@ export abstract class SessionLifecycle {
     const hold = this.everReady ? undefined : this.initialReadinessHold;
     const automationOrClosing = this.automationInputBlocking || this.closing.signal.aborted;
     const inputBlocked = automationOrClosing || hold?.holdsReadiness() === true;
-    const reason = cause ?? this.initialReadinessHold?.statusCause(kind);
+    const reason = this.initialReadinessHold?.statusCause(kind, this.everReady, cause) ?? cause;
     return this.statusEngine.submit(kind, { inputBlocked, workingVisible, cause: reason });
   }
   submitExit(): StatusDecision {

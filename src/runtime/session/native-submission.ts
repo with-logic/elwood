@@ -10,7 +10,7 @@ import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
-import { watchBackstopInput } from "./backstop-input.ts";
+import { watchSessionPastes } from "./backstop-input.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { notRunningError } from "./not-running.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
@@ -96,7 +96,7 @@ export function bindSessionControl(
     options.blocked,
     session.stopCompletion.prepareRenderedReset,
   );
-  const pasteGuard = watchBackstopInput(prompts?.guard(guard) ?? guard, session, events, {
+  const pasteGuard = watchSessionPastes(prompts?.guard(guard) ?? guard, session, events, {
     ...options,
     submissionOrder: submissions,
   });

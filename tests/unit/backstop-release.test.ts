@@ -166,13 +166,15 @@ test("C-API-76 cancel stops the late gate and re-arm timers", () => {
 
 test("C-API-76 only the decisions the release brings name it", () => {
   const gate = fallen();
-  expect(gate.statusCause("initial_ready")).toBeUndefined();
+  expect(gate.statusCause("initial_ready", false)).toBeUndefined();
   gate.judge(idle, false, screen);
-  expect(gate.statusCause("initial_ready")).toBe("the readiness backstop released held input");
-  expect(gate.statusCause("blocking_prompt_cleared")).toBe(
+  expect(gate.statusCause("initial_ready", false)).toBe(
     "the readiness backstop released held input",
   );
-  expect(gate.statusCause("rendered_turn_started")).toBeUndefined();
+  expect(gate.statusCause("blocking_prompt_cleared", true)).toBe(
+    "the readiness backstop released held input",
+  );
+  expect(gate.statusCause("rendered_turn_started", true)).toBeUndefined();
 });
 
 test("C-API-76 a gate without adapter evidence releases nothing and names no cause", () => {
@@ -181,5 +183,5 @@ test("C-API-76 a gate without adapter evidence releases nothing and names no cau
   expect(gate.releaseAtBackstop(idle, false, screen)).toBe(false);
   expect(gate.listedBlockAfterRelease()).toBe(false);
   expect(gate.holdsWrites(true)).toBe(false);
-  expect(gate.statusCause("initial_ready")).toBeUndefined();
+  expect(gate.statusCause("initial_ready", false)).toBeUndefined();
 });

@@ -125,3 +125,34 @@ test("C-CODEX-30 a missing rollout keeps the working and interrupted screen fall
     }),
   );
 });
+
+test("C-API-76 a rollout end after the backstop releases startup names both causes", async () => {
+  const { session, paint, cwd, append, attach, poll } = await launch();
+  const { start: started, end } = boundaries("startup-trust");
+  append(started);
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-1",
+    turn_id: started.payload.turn_id,
+    cwd,
+    prompt: "held turn",
+  });
+  await paint(codexTty(capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd()));
+  await vi.advanceTimersByTimeAsync(61_000);
+  await attach();
+  expect(session.status).toBe("running");
+  append(end);
+  await poll();
+  const ready = session.statusDecisions().find(({ to }) => to === "ready");
+  expect(ready?.evidence).toBe("rollout_turn_ended");
+  expect(ready?.reason).toContain("the readiness backstop released held input");
+  expect(ready?.reason).toContain("task_complete");
+
+  const next = boundaries("esc-interrupt");
+  append(next.start, next.end);
+  await poll();
+  const later = session.statusDecisions().at(-1);
+  expect(later?.evidence).toBe("rollout_turn_ended");
+  expect(later?.reason).toContain("turn_aborted");
+  expect(later?.reason).not.toContain("backstop");
+});
