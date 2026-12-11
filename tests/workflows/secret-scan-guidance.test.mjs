@@ -21,12 +21,13 @@ test("the ordinary PR scan handles findings and skipped or failed scans", () => 
   );
 });
 
-for (const [scenario, sameRepo, currentHead, count, calls] of [
+for (const [scenario, sameRepo, currentHead, count, calls, existing = false] of [
   ["fork finding", "false", "scanned", "1", ""],
-  ["same-repository finding", "true", "scanned", "1", "lookup\ncomment\n"],
-  ["same-repository scan error", "true", "scanned", "", "lookup\ncomment\n"],
-  ["superseded scan", "true", "new-head", "1", "lookup\n"],
-  ["closed PR", "true", "", "1", "lookup\n"],
+  ["same-repository finding", "true", "scanned", "1", "list\nlookup\ncomment\n"],
+  ["same-repository scan error", "true", "scanned", "", "list\nlookup\ncomment\n"],
+  ["repeated finding", "true", "scanned", "1", "list\nlookup\nupdate\n", true],
+  ["superseded scan", "true", "new-head", "1", "list\nlookup\n"],
+  ["closed PR", "true", "", "1", "list\nlookup\n"],
 ]) {
   test(`guidance for a ${scenario}`, (t) => {
     const dir = mkdtempSync(join(tmpdir(), "elwood-pr-guidance-"));
@@ -38,6 +39,15 @@ for (const [scenario, sameRepo, currentHead, count, calls] of [
       .replace(/^ {10}/gmu, "");
     const gh = `gh() {
       case "$1 $2" in
+        "api --paginate")
+          [[ "$3" == --slurp && "$4" == 'repos/owner/repo/issues/5/comments?per_page=100' && "$#" == 4 ]] || return 2
+          echo list >> calls
+          echo "$PAGES" ;;
+        "api --method")
+          [[ "$3" == PATCH && "$4" == repos/owner/repo/issues/comments/99 && "$5" == -F &&
+            "$6" == "body=@$GITHUB_STEP_SUMMARY" && "$7" == --silent ]] || return 2
+          echo update >> calls
+          cp "$GITHUB_STEP_SUMMARY" comment ;;
         "api repos/owner/repo/pulls/5")
           [[ "$3" == --jq && "$4" == 'select(.state == "open") | .head.sha' ]] || return 2
           echo lookup >> calls
@@ -49,12 +59,22 @@ for (const [scenario, sameRepo, currentHead, count, calls] of [
         *) return 2 ;;
       esac
     }`;
+    const bot = { type: "Bot", login: "github-actions[bot]" };
+    const marker = "<!-- with-logic-secret-scan -->";
+    const pages = [
+      [
+        { id: 10, user: { type: "User", login: "author" }, body: marker },
+        { id: 11, user: bot, body: "Another workflow comment" },
+      ],
+      existing ? [{ id: 99, user: bot, body: `${marker}\nEarlier run` }] : [],
+    ];
     const result = spawnSync("bash", ["-ec", `touch calls\n${gh}\n${body}`], {
       cwd: dir,
       encoding: "utf8",
       env: {
         PATH: process.env.PATH,
         SAME_REPO: sameRepo,
+        PAGES: JSON.stringify(pages),
         CURRENT_HEAD: currentHead,
         SCAN_HEAD: "scanned",
         PR_NUMBER: "5",
@@ -67,12 +87,13 @@ for (const [scenario, sameRepo, currentHead, count, calls] of [
     });
     assert.equal(result.status, 0, result.stderr);
     const summary = readFileSync(join(dir, "summary"), "utf8");
+    assert.ok(summary.startsWith(marker));
     assert.match(summary, /Real credential/u);
     assert.match(summary, /Scanner error/u);
     assert.ok(summary.includes(`${count || "unknown"} potential finding(s)`));
     assert.equal(result.stdout, summary);
     assert.equal(readFileSync(join(dir, "calls"), "utf8"), calls);
-    if (calls.includes("comment"))
+    if (calls.includes("comment") || existing)
       assert.equal(readFileSync(join(dir, "comment"), "utf8"), summary);
   });
 }

@@ -26,8 +26,8 @@ force-added or previously tracked `.env` is Git content and is checked.
 Image preparation and checkout happen before scanning. The scan runs with
 networking disabled, a read-only source mount, and no service credentials. No
 Gitleaks account or license signup is needed. On a PR scan failure, the job writes remediation
-guidance to the job summary and log. It also posts that guidance to an open
-same-repository PR if its head still matches the scanned commit. Fork contributors
+guidance to the job summary and log. It maintains one guidance comment on an
+open same-repository PR while its head still matches the scanned commit. Fork contributors
 can read the guidance directly in the failed check. The scan log includes the
 rule, introducing commit, and line. Detected values, raw paths, and
 Ignore IDs are omitted from public output.
