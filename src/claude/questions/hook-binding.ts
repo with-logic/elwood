@@ -60,12 +60,12 @@ export function bindQuestionHook(
   const identity = hookIdentity(hook, turns);
   const { toolUseId, promptId, transcriptPath } = identity;
   const isPermissionRequest = hook["hook_event_name"] === "PermissionRequest";
-  const { exact, mirrors, sameToolUseId } = matchingCalls(candidates, questions, identity, {
+  const { exact, possibleOwners, sameToolUseId } = matchingCalls(candidates, questions, identity, {
     isPermissionRequest,
     metadataOnly,
   });
   // A contradictory payload for an existing, identified call replaces its prior generation.
-  let targets = exact.length || sameToolUseId.length ? exact : mirrors;
+  let targets = exact.length || sameToolUseId.length ? exact : possibleOwners;
   let created: Candidate | undefined;
   if (targets.length === 0) {
     if (sameToolUseId.length > 1) return { targets: sameToolUseId };
@@ -134,7 +134,7 @@ function matchingCalls(
   }
   // An anonymous pair alone opens a separate call. A possible owner alongside a mirror
   // makes that mirror ambiguous: both reserve the outcome, and neither can apply it.
-  return { exact, mirrors: hasMirror ? possibleOwners : [], sameToolUseId };
+  return { exact, possibleOwners: hasMirror ? possibleOwners : [], sameToolUseId };
 }
 
 function classifyHookCandidate(
@@ -142,8 +142,11 @@ function classifyHookCandidate(
   { toolUseId, transcriptPath }: HookIdentity,
   { isPermissionRequest, metadataOnly }: HookObservation,
 ): "mirror" | "possible" | undefined {
-  if (candidate.transcriptPath && transcriptPath && candidate.transcriptPath !== transcriptPath)
-    return undefined;
+  const hasConflictingTranscriptPaths =
+    candidate.transcriptPath !== undefined &&
+    transcriptPath !== undefined &&
+    candidate.transcriptPath !== transcriptPath;
+  if (hasConflictingTranscriptPaths) return undefined;
   const hasToolId = Boolean(candidate.toolUseId || toolUseId);
   if (!hasToolId && metadataOnly) return "mirror";
   if (isPermissionRequest ? candidate.sawPermissionRequest : candidate.sawPreToolUse)
