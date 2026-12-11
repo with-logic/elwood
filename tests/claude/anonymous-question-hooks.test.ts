@@ -25,9 +25,9 @@ test.each([
 });
 
 test.each([
-  ["PreToolUse", { tool_use_id: "native" }, "PermissionRequest", {}],
-  ["PermissionRequest", {}, "PreToolUse", { tool_use_id: "native" }],
-] as const)("C-QUESTION-01 a %s and its identical complementary hook on a different transcript have separate owners", async (first, firstIds, second, secondIds) => {
+  ["PreToolUse", { tool_use_id: "native" }, "PermissionRequest", {}, "/different-transcript-B"],
+  ["PermissionRequest", {}, "PreToolUse", { tool_use_id: "native" }, "/different-transcript-A"],
+] as const)("C-QUESTION-01 a %s and its identical complementary hook on a different transcript have separate owners", async (first, firstIds, second, secondIds, survivingTranscript) => {
   const { hook, show, session } = await questionSession(singleQuestionToolInput);
   await hook(first, { ...firstIds, transcript_path: "/different-transcript-A" });
   await show(picker);
@@ -38,7 +38,15 @@ test.each([
   expect(await session.listQuestions()).toEqual([]);
   await hook("PostToolUseFailure", { tool_use_id: "native", error: "Identified call ended" });
   await show(picker);
-  expect(await session.listQuestions()).toHaveLength(1);
+  const survivors = await session.listQuestions();
+  expect(survivors).toHaveLength(1);
+  await hook("PostToolUseFailure", { tool_use_id: "native", error: "Repeated identified ending" });
+  expect(await session.listQuestions()).toEqual(survivors);
+  await hook("PostToolUseFailure", {
+    transcript_path: survivingTranscript,
+    error: "ID-less call ended",
+  });
+  expect(await session.listQuestions()).toEqual([]);
 });
 
 test.each([
