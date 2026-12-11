@@ -3,20 +3,29 @@ import { errnoCode } from "../../core/errors.ts";
 import { withOwnedTranscript } from "../../core/transcript/owned-cursor.ts";
 import { CodexRolloutCursor } from "./rollout-cursor.ts";
 
+type OpenedRollout = { readonly cursor: CodexRolloutCursor; readonly startupReadError?: unknown };
+
 export function openCodexRolloutCursor(
   path: string,
   nativeSessionId?: string,
   fresh = false,
-): CodexRolloutCursor {
+): OpenedRollout {
   try {
     return withOwnedTranscript(path, (fd, stat) => {
       const cursor = new CodexRolloutCursor(path, stat, nativeSessionId);
-      if (fresh && nativeSessionId)
-        cursor.initializeStartup(fd, Number(stat.size), nativeSessionId);
-      return cursor;
+      if (fresh && nativeSessionId) {
+        try {
+          cursor.initializeStartup(fd, Number(stat.size), nativeSessionId);
+        } catch (error) {
+          // A transient read failure with a verified descriptor only affects the private snapshot.
+          if (errnoCode(error) !== "EIO") throw error;
+          return { cursor, startupReadError: error };
+        }
+      }
+      return { cursor };
     });
   } catch (error) {
     if (errnoCode(error) !== "ENOENT") throw error;
-    return new CodexRolloutCursor(path, undefined, nativeSessionId);
+    return { cursor: new CodexRolloutCursor(path, undefined, nativeSessionId) };
   }
 }

@@ -44,6 +44,7 @@ export class CodexTranscriptWatcher {
   // A permanent terminal latch: once finished, no scan/flush/observe restarts it.
   private finished = false;
   private observedStartup = false;
+  private readonly readErrors: ReadErrorReporter;
   private readonly guard: CodexTranscriptFsGuard;
   private readonly drops: DropReporter;
   private readonly lines: CodexLineEmitter;
@@ -60,8 +61,8 @@ export class CodexTranscriptWatcher {
     notices: CodexTranscriptNotices = {},
   ) {
     this.drops = new DropReporter(elwoodSessionId, notices.onDrop);
-    const readErrors = new ReadErrorReporter(elwoodSessionId, notices.onReadError);
-    this.guard = new CodexTranscriptFsGuard(readErrors);
+    this.readErrors = new ReadErrorReporter(elwoodSessionId, notices.onReadError);
+    this.guard = new CodexTranscriptFsGuard(this.readErrors);
     this.lines = new CodexLineEmitter(elwoodSessionId, emit, this.drops);
     this.onPollError = notices.onPollError;
     this.scanIntervalMs = notices.scanIntervalMs;
@@ -108,13 +109,17 @@ export class CodexTranscriptWatcher {
     } else {
       this.pendingResume = undefined;
       this.stop();
-      const cursor = this.guard.read(path, () =>
+      const opened = this.guard.read(path, () =>
         openCodexRolloutCursor(path, nativeSessionId, startup),
       );
-      this.cursor = cursor;
-      if (!cursor) return hold;
-      this.watch(cursor);
-      prefix = cursor.startupPrefix;
+      this.cursor = opened?.cursor;
+      if (!opened) return hold;
+      this.watch(opened.cursor);
+      if (opened.startupReadError !== undefined) {
+        this.readErrors.record(path, opened.startupReadError);
+        return hold;
+      }
+      prefix = opened.cursor.startupPrefix;
     }
     if (prefix?.tail && this.cursor) this.cursor.onStartupBoundary = onStartupBoundary;
     if (prefix?.drop) this.drops.emitDrop(path, prefix.drop);
@@ -160,18 +165,14 @@ export class CodexTranscriptWatcher {
     this.drops.flushPass(); // bounded drop delivery: one warning per (path, cause) per scan
   }
 
-  // Bounded terminal flush: drain to EOF against the SHARED terminal budget and a
-  // wall-clock slice, dropping any leftover backlog content-free (never an unbounded
-  // synchronous loop), then flush the final partial line. No-op once finished so a
-  // second finish() (PTY-exit path + runtime cleanup) cannot re-drain the backlog.
+  // Drain to EOF against the shared terminal budget and wall-clock slice, then flush
+  // the final partial line. Report leftover backlog content-free and ignore repeats after finish.
   flush(): void {
     if (this.finished || !this.cursor) return;
     drainToBudget(this.drainContext(), [this.cursor], this.terminalBudget);
   }
 
-  // Flush trailing partials, then permanently stop. Idempotent (`finished` gates a
-  // second call) and terminal; `stop()` runs in `finally` so a throwing drain still
-  // clears the timer (no leaked interval).
+  // Flush trailing partials and permanently stop, even when the drain throws.
   finish(): void {
     if (this.finished) return;
     try {

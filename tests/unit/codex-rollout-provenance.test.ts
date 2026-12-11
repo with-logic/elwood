@@ -133,7 +133,7 @@ test("invalid and unsafe initial paths never supply public or private records", 
 
 test("absent and retired rollouts have no drainable backlog", () => {
   const path = join(tempDirForUnit(), "rollout.jsonl");
-  const cursor = openCodexRolloutCursor(path, "native");
+  const { cursor } = openCodexRolloutCursor(path, "native");
   expect(cursor.remainingBytes()).toBe(0);
   writeFileSync(path, "data\n");
   chmodSync(path, 0o622);
