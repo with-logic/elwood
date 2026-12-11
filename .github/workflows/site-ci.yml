@@ -18,9 +18,7 @@ permissions:
 
 jobs:
   site-check:
-    # macOS matches the library job, and the doc example check compiles
-    # against the library's own TypeScript.
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
