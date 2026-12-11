@@ -1,23 +1,23 @@
 /** Hold Codex input for native tool permission hooks (PRD §5.3). */
-import { isRecord } from "../../core/predicates.ts";
-import type { RenderedObservers } from "../../core/rendered-observers.ts";
-import { PermissionAttention } from "../../runtime/session/permission-attention.ts";
-import type { SubmissionIdentity } from "../../runtime/session/submission-ledger.ts";
-import { bindTurnSubmission } from "../../runtime/session/turn-submission.ts";
-import { isValidCodexRolloutPath } from "../../state/codex-rollout.ts";
-import type { CodexHookEvent, CodexHookResult } from "../hooks/index.ts";
-import { isNativeQuestionTool } from "../questions/records.ts";
-import { codexApprovalRuleId } from "../screen-table.ts";
-import { payloadOf } from "../transcript/payload.ts";
-import { isTurnEndPayload } from "../transcript/rollout-boundary.ts";
-import { rootTurnId } from "../transcript/root-turn-id.ts";
+import { isRecord } from "../../../core/predicates.ts";
+import type { RenderedObservers } from "../../../core/rendered-observers.ts";
+import { PermissionAttention } from "../../../runtime/session/permission-attention.ts";
+import type { SubmissionIdentity } from "../../../runtime/session/submission-ledger.ts";
+import { bindTurnSubmission } from "../../../runtime/session/turn-submission.ts";
+import { isValidCodexRolloutPath } from "../../../state/codex-rollout.ts";
+import type { CodexHookEvent, CodexHookResult } from "../../hooks/index.ts";
+import { isNativeQuestionTool } from "../../questions/records.ts";
+import { codexApprovalRuleId } from "../../screen-table.ts";
+import { payloadOf } from "../../transcript/payload.ts";
+import { isTurnEndPayload } from "../../transcript/rollout-boundary.ts";
+import { rootTurnId } from "../../transcript/root-turn-id.ts";
+import type { CodexSessionImpl } from "../instance.ts";
 import {
   invocationKey,
   observeInvocation,
   type PermissionInvocations,
   rolloutCommandKey,
-} from "./approval-invocations.ts";
-import type { CodexSessionImpl } from "./instance.ts";
+} from "./invocations.ts";
 
 type Turn = {
   owner: SubmissionIdentity;
@@ -53,8 +53,9 @@ export class CodexApprovals {
   /** Observe the validated raw hook and settle permissions with the arbitrated result.
    * Run a Stop callback only after accepting that Stop. False vetoes its native turn boundary. */
   hook(event: CodexHookEvent, inferredToolUseId?: string): HookFinalizer | undefined {
-    if ("agent_id" in event || !("turn_id" in event) || event.session_id !== this.nativeSessionId())
-      return this.unmatchedStop(event);
+    const isCurrentMainTurnEvent =
+      !("agent_id" in event) && "turn_id" in event && event.session_id === this.nativeSessionId();
+    if (!isCurrentMainTurnEvent) return this.unmatchedStop(event);
     const owner = this.resolveOwner(event.turn_id);
     if (!owner) return this.unmatchedStop(event);
     const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
@@ -100,7 +101,6 @@ export class CodexApprovals {
       settle(requiresHumanDecision);
     };
   }
-
   /** Read a forward verified row. Publish turn readiness after its public activities. */
   record(path: string, row: unknown): (() => void) | undefined {
     if (!isRecord(row) || row["type"] !== "event_msg") return;

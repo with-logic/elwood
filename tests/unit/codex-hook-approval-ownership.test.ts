@@ -2,7 +2,8 @@
 import { expect, test, vi } from "vitest";
 import type { CodexHookEvent } from "../../src/codex/hooks/index.ts";
 import { isCodexHookEvent } from "../../src/codex/hooks/validate.ts";
-import { CodexApprovals } from "../../src/codex/session/approval.ts";
+import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
+import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 
 const base = { cwd: "/project", session_id: "native", turn_id: "turn" };
 const submit = { ...base, hook_event_name: "UserPromptSubmit", prompt: "inspect" } as const;
@@ -21,7 +22,7 @@ function assertableHooks() {
     begin: vi.fn(() => settle),
     complete: vi.fn(),
     end: vi.fn(),
-    discard: vi.fn(),
+    discard: vi.fn<PermissionAttention["discard"]>(),
   };
   const owner = { generation: 1 };
   let active = false;

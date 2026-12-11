@@ -1,5 +1,5 @@
 /** Bound and correlate native Codex permission invocation keys (PRD §7A.3). */
-import { isRecord } from "../../core/predicates.ts";
+import { isRecord } from "../../../core/predicates.ts";
 
 const maxInvocationFieldCodeUnits = 256;
 // Tool names disambiguate reused IDs across tools. Bound both native strings before retaining them.

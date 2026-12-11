@@ -1,6 +1,6 @@
 /** Codex rollout permission receipts must belong to the current root turn (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
-import { CodexApprovals } from "../../src/codex/session/approval.ts";
+import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
 import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 
 const path = "/owned/rollout.jsonl";
