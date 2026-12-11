@@ -47,12 +47,8 @@ test.each([
     await vi.advanceTimersByTimeAsync(200);
     expect(pty.writes).toContain("\r");
     await hook({ hook_event_name: "UserPromptSubmit", turn_id: "owned", prompt: "own" });
-    if (priorStop) {
-      await stop("prior");
-      expect(live.status).toBe("ready");
-    } else {
-      expect(live.status).toBe("running");
-    }
+    if (priorStop) await stop("prior");
+    expect(live.status).toBe("running");
     if (idleBeforeStop) {
       paintIdle();
       await vi.advanceTimersByTimeAsync(50);
@@ -98,6 +94,8 @@ test("C-API-48 timeout and a no-op raw interrupt retain the unresolved current o
     expect(await first).toMatchObject({ code: "wait_timeout" });
     successor = facade.send("same").catch((error: unknown) => error);
     await stop("prior");
+    expect(live.status).toBe("running");
+    await stop("owned");
     expect(live.status).toBe("ready");
     await live.interrupt();
     expect(pty.writes).not.toContain("\u001b");
@@ -105,9 +103,7 @@ test("C-API-48 timeout and a no-op raw interrupt retain the unresolved current o
     expect(pastes()).toHaveLength(1);
     const clears = () => pty.writes.filter((write) => write === composerClearKeys).length;
     const priorClears = clears();
-    // Once the owner resolves, a fresh empty frame follows the cancelled draft's Enter, so
-    // cleanup releases that draft without keys.
-    await stop("owned");
+    // The current Stop still needs a fresh empty frame to release the draft without keys.
     pty.emitData(codexIdle);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(clears()).toBe(priorClears);

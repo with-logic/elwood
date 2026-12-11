@@ -83,15 +83,12 @@ async function observeAndRequest(
   session: CodexSessionImpl | undefined,
   hookMetadata: { raw: CodexHookEvent; toolUseId: string | undefined; malformedPath: boolean },
 ) {
-  const submissionGenerationUnchanged =
-    event.hook_event_name === "Stop"
-      ? session?.stopCompletion.captureSubmissionGeneration()
-      : undefined;
+  const ownsStop = event.hook_event_name === "Stop" ? session?.captureStop(event) : undefined;
   const turnCommit = () =>
     session?.acceptsRolloutSession(event.session_id) ? session.turnCommit : undefined;
   // Before any observer runs: one may stop the session at once, and Codex records the
   // turn's end only after this hook returns (C-LIFE-13).
-  if (event.hook_event_name === "Stop" && event.transcript_path)
+  if (event.hook_event_name === "Stop" && event.transcript_path && ownsStop?.())
     turnCommit()?.expect(event.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
@@ -159,19 +156,17 @@ async function observeAndRequest(
     // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
     // for finish(), so hundreds of turns never exhaust it into false backlog drops.
     observation.run("transcript", () => session?.scanTranscript());
-    // Diagnostic callbacks may submit input; report before comparing physical generations.
+    // Diagnostic callbacks may submit input before the Stop checks its owner.
     observation.report();
-    // Guidance may steer the current turn; every physical submission supersedes this Stop.
-    if (submissionGenerationUnchanged?.() ?? true)
+    if (session && ownsStop?.())
       observation.run("lifecycle", () => {
         if (settle?.(outcome.result) === false) return;
-        if (session)
-          confirmNativeBoundary(session, {
-            kind: "stop",
-            turnId: event.turn_id,
-            signal: event.last_assistant_message ?? "",
-          });
-        session?.submitEvidence("hook_turn_ended");
+        confirmNativeBoundary(session, {
+          kind: "stop",
+          turnId: event.turn_id,
+          signal: event.last_assistant_message ?? "",
+        });
+        if (ownsStop()) session.submitEvidence("hook_turn_ended");
       });
   }
   observation.report();

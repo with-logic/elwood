@@ -99,6 +99,20 @@ should read the committed live transcript data with one bounded per-pass scan
 reserved for PTY exit) so parent applications receive transcript-derived turn
 activity before the ready transition whenever Codex has already written it.
 
+A fresh root start from the verified live rollout identifies a submission in
+the session ledger and projects `running`. An authenticated `UserPromptSubmit`
+can identify its physical Enter or establish a hook-only owner. A delayed
+predecessor start cannot replace a newer authenticated submit awaiting its
+verified start. Stops check their root and submission at receipt and again
+after callbacks and the scan. A Stop for an older or ambiguous owner leaves the
+current turn and its queued input held. The hook-only fallback remains available
+before any competing owner is known.
+
+A matching rollout completion or interruption can mark the session ready once
+the reader confirms committed EOF. Recheck ownership after transcript delivery
+and before applying the end. A successor in the same scan supersedes that end.
+The adapter still requires a safe composer for a queued physical write.
+
 A verified live root turn start retires earlier rendered completion evidence.
 The new root's rendered fallback requires a working frame from PTY output
 received after the verified start, followed by its idle or interruption

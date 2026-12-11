@@ -1,16 +1,21 @@
 /** Bind prompt confirmation to Codex hooks and fresh rendered edges (PRD §5.3, §5.7). */
+import { runContained } from "../../core/contained.ts";
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { captureRenderProgress } from "../../terminal/cursor.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
+import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
+import { CodexNativeTurns } from "./native-turns.ts";
 
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
+  abstract readonly scanTranscript: () => void;
   protected abstract readonly renderedTurn: TurnStateWatcher;
   readonly inputConfirmation = new CodexInputConfirmation(this);
+  private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
 
   abstract readonly rootNativeSessionId: () => string | undefined;
 
@@ -20,13 +25,44 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   };
 
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
-    if (this.acceptsRolloutSession(event.session_id))
-      this.inputConfirmation.observeSubmit(event.turn_id, event.prompt);
+    const { session_id, turn_id, prompt } = event;
+    if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsId(turn_id))) return;
+    this.nativeTurns.submitted(turn_id, this.inputConfirmation.observeSubmit(turn_id, prompt));
   }
 
-  observeVerifiedRootStart(turnId: string): void {
-    this.renderedTurn.verifiedRootStarted(turnId, captureRenderProgress(this.terminal, "pty"));
+  captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
+    const ownsTurn = this.nativeTurns.captureStop(event.turn_id);
+    const ownsWriteFence = this.stopCompletion.captureCallerWriteFence();
+    return () => this.acceptsRolloutSession(event.session_id) && ownsWriteFence() && ownsTurn();
+  }
+
+  observeVerifiedBoundary(
+    boundary: CodexRolloutBoundary,
+    finalize?: () => void,
+  ): (() => void) | undefined {
+    if (this.closing.signal.aborted) return undefined;
+    if (boundary.phase === "end") return this.nativeTurns.observeEnd(boundary, finalize);
+    const { turnId } = boundary;
+    if (!this.nativeTurns.acceptsId(turnId)) return undefined;
+    const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
+    const admitted = this.nativeTurns.started(turnId, physicalEnter);
     this.inputConfirmation.observeVerifiedRootStart(turnId);
+    if (admitted) {
+      this.renderedTurn.verifiedRootStarted(turnId, captureRenderProgress(this.terminal, "pty"));
+      this.submitEvidence("rollout_turn_started", false, boundary.type);
+    }
+    return undefined;
+  }
+
+  settleVerifiedRollout(caughtUp: () => boolean): void {
+    if (this.everReady && !this.closing.signal.aborted)
+      this.nativeTurns.settleEnd(
+        () => caughtUp() && !this.closing.signal.aborted,
+        () => this.queuedInputBlocked(),
+        (cause) => {
+          this.submitEvidence("rollout_turn_ended", false, cause);
+        },
+      );
   }
 
   override submitEvidence(
@@ -34,15 +70,36 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     workingVisible = false,
     cause?: string,
   ): StatusDecision {
+    const owner = this.submissionLedger.pendingEnter ?? this.submissionLedger.current;
+    if (kind === "rendered_turn_ended" && owner && this.nativeTurns.hasVerifiedOwner) {
+      // Give the verified end the same bounded scan opportunity as a Stop.
+      runContained(this.scanTranscript);
+      if (!this.submissionLedger.owns(owner))
+        return this.statusEngine.submit(kind, {
+          holdReason: "a newer Codex submission owns the turn",
+        });
+    }
+    if (
+      (kind === "hook_turn_ended" || kind === "rendered_turn_ended") &&
+      this.nativeTurns.hasPendingEnd
+    )
+      return this.statusEngine.submit(kind, {
+        holdReason: "waiting for the verified rollout scan",
+      });
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
     const cleared = kind === "blocking_prompt_cleared" && this.status === "blocked";
     // Startup can clear a gate onto a boot spinner before the first prompt is writable.
     if (cleared && workingVisible && this.everReady) confirmation.observeWorking();
-    const renderedEnd = kind === "rendered_turn_ended";
-    const ended = renderedEnd || kind === "hook_turn_ended";
+    const ended =
+      kind === "rendered_turn_ended" || kind === "hook_turn_ended" || kind === "rollout_turn_ended";
     if ((ended && this.status !== "blocked") || (cleared && !workingVisible))
       confirmation.turnEnded();
-    return super.submitEvidence(kind, workingVisible, cause);
+    try {
+      return super.submitEvidence(kind, workingVisible, cause);
+    } finally {
+      if (ended && owner && this.submissionLedger.owns(owner) && this.status === "ready")
+        this.nativeTurns.markEnded();
+    }
   }
 }

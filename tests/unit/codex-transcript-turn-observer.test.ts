@@ -49,7 +49,8 @@ function fixture() {
     },
   };
   const session = {
-    observeVerifiedRootStart: (_turnId: string) => {},
+    observeVerifiedBoundary: () => undefined,
+    settleVerifiedRollout: () => {},
     turnCommit: new CodexTurnCommit(() => {}, { within: () => Promise.resolve(false) }, sink),
   };
   const wired = createCodexTranscriptWatcher(
@@ -93,7 +94,10 @@ test.each([
   });
   emitter.on("status", fail);
   const status = () => emitter.emit("status", { elwoodSessionId: "elwood", status: "running" });
-  vi.spyOn(session, "observeVerifiedRootStart").mockImplementation(status);
+  vi.spyOn(session, "observeVerifiedBoundary").mockImplementation(() => {
+    status();
+    return undefined;
+  });
   const commit = vi.spyOn(session.turnCommit, "observe");
   const off = onNativeBoundary(session, status);
   onTestFinished(off);

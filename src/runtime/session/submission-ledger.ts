@@ -12,7 +12,7 @@ export class SubmissionLedger {
   // Guidance is still a new caller write for the legacy Stop and permission fences.
   private callerWrite = Symbol();
 
-  /** Latest successfully forwarded physical submission in this live session. */
+  /** Latest committed physical Enter or admitted native start in this live session. */
   get current(): SubmissionIdentity | undefined {
     return this.committed;
   }
@@ -20,6 +20,17 @@ export class SubmissionLedger {
   /** Available to synchronous observers during the first Enter write. */
   get pendingEnter(): SubmissionIdentity | undefined {
     return this.forwarding;
+  }
+
+  /** Admit adapter-verified native work only while its expected predecessor still owns the ledger. */
+  admitNativeStart(expected: SubmissionIdentity | undefined): SubmissionIdentity | undefined {
+    if (this.forwarding !== undefined || this.committed !== expected) return undefined;
+    this.committed = Object.freeze({ generation: ++this.nextGeneration });
+    return this.committed;
+  }
+
+  owns(identity: SubmissionIdentity): boolean {
+    return (this.forwarding ?? this.committed) === identity;
   }
 
   /** The physical queue serializes writes. A failed Enter retires only its reservation. */
