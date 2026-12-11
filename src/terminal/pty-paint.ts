@@ -19,6 +19,11 @@ export class PtyPaint {
   private state: PaintState = "text";
   private osc = false;
 
+  /** A new writer can begin a command here without completing its predecessor's sequence. */
+  get atCommandBoundary(): boolean {
+    return this.state === "text";
+  }
+
   observe(data: string): boolean {
     if (this.state === "text" && !sequenceStart.test(data)) return visible.test(data);
     let painted = false;

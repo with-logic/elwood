@@ -1,0 +1,100 @@
+/** Bracketed-paste provenance at the PTY launch boundary (PRD §5.3, C-API-28). */
+import { expect, test } from "vitest";
+import { createLaunchHandoff, registerLaunchHandoff } from "../../src/pty/launch-handoff.ts";
+import { inputLoopPasteEnabled } from "../../src/terminal/launch/input-loop.ts";
+import { RenderQueue } from "../../src/terminal/render-queue.ts";
+import { setupTerminalPty } from "../helpers/terminal-pty.ts";
+
+const esc = "\u001b";
+const enable = `${esc}[?2004h`;
+const disable = `${esc}[?2004l`;
+
+function setup() {
+  const launch = createLaunchHandoff();
+  const { terminal, emit } = setupTerminalPty(undefined, undefined, (pty) =>
+    registerLaunchHandoff(pty, launch),
+  );
+  return {
+    marker: launch.marker,
+    terminal,
+    emit,
+    enabled: () => inputLoopPasteEnabled(terminal.xterm),
+  };
+}
+
+test("C-API-28 a shell enable and a split launch marker count only after a CLI enable", async () => {
+  const { marker, terminal, emit, enabled } = setup();
+  try {
+    emit(enable + marker.slice(0, 7));
+    emit(`${marker.slice(7)}CLI`);
+    await terminal.settled();
+    expect(terminal.xterm.modes.bracketedPasteMode).toBe(true);
+    expect(enabled()).toBe(false);
+    emit(`${esc}[?25h${esc}[?25;20`);
+    await terminal.settled();
+    emit("04h");
+    await terminal.settled();
+    expect(enabled()).toBe(true);
+    for (const reset of [disable, `${esc}[!p`, `${esc}c`]) {
+      emit(reset);
+      await terminal.settled();
+      expect(enabled()).toBe(false);
+      emit(enable);
+      await terminal.settled();
+      expect(enabled()).toBe(true);
+    }
+  } finally {
+    terminal.dispose();
+  }
+  expect(enabled()).toBe(false);
+});
+
+test("C-API-28 reads a CLI enable in the handoff write, after printable shell output", async () => {
+  const { marker, terminal, emit, enabled } = setup();
+  try {
+    emit(`loading${marker}${enable}hello`);
+    await terminal.settled();
+    expect(enabled()).toBe(true);
+    expect(terminal.snapshot().text).toContain("loadinghello");
+  } finally {
+    terminal.dispose();
+  }
+});
+
+test("C-API-28 host-rendered mode changes never supply CLI evidence", async () => {
+  const { marker, terminal, emit, enabled } = setup();
+  try {
+    emit(`${marker}CLI`);
+    await terminal.settled();
+    await terminal.writeOutput(enable);
+    expect(enabled()).toBe(false);
+  } finally {
+    terminal.dispose();
+  }
+});
+
+test("C-API-28 a private mode begun by the shell cannot be a CLI enable", async () => {
+  const { marker, terminal, emit, enabled } = setup();
+  try {
+    emit(`${esc}[?20${marker}04h`);
+    await terminal.settled();
+    expect(terminal.xterm.modes.bracketedPasteMode).toBe(true);
+    expect(enabled()).toBe(false);
+  } finally {
+    terminal.dispose();
+  }
+});
+
+test("C-API-28 a launch parser boundary runs after queued writes and before the next one", async () => {
+  const order: string[] = [];
+  const parse: (() => void)[] = [];
+  const queue = new RenderQueue((_data, parsed) => parse.push(parsed));
+  const shell = queue.enqueue("shell", () => order.push("shell"));
+  const tail = queue.enqueue("tail", () => order.push("tail"));
+  queue.afterPendingWrites(() => order.push("first"));
+  queue.afterPendingWrites(() => order.push("second"));
+  const cli = queue.enqueue("CLI", () => order.push("CLI"));
+  for (const parsed of parse) parsed();
+  await Promise.all([shell, tail, cli]);
+  expect(order).toEqual(["shell", "first", "second", "tail", "CLI"]);
+});

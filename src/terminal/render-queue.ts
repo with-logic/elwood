@@ -7,6 +7,7 @@
 type PendingWrite = {
   readonly resolve: () => void;
   readonly reject: (error: unknown) => void;
+  afterDraw?: (() => void)[];
 };
 
 type XtermWrite = (data: string | Uint8Array, done: () => void) => void;
@@ -72,6 +73,17 @@ export class RenderQueue {
     });
   }
 
+  /** At the parser boundary after the writes already dispatched, before later writes draw. */
+  afterPendingWrites(callback: () => void): void {
+    if (!this.hasUndrawnWrites) {
+      callback();
+      return;
+    }
+    const last = [...this.pending].at(-1)!;
+    last.afterDraw ??= [];
+    last.afterDraw.push(callback);
+  }
+
   /** One shared traversal: a caller that gave up and retries joins it, never stacks. */
   settled(): Promise<void> {
     if (this.settling !== undefined) return this.settling;
@@ -116,6 +128,7 @@ export class RenderQueue {
     try {
       // Run observers inside the ordered render callback: a promise continuation
       // could otherwise observe a newer frame from the same xterm drain batch.
+      if (pending.afterDraw) for (const callback of pending.afterDraw) callback();
       onRendered?.();
       pending.resolve();
     } catch (error) {

@@ -9,6 +9,7 @@
  * §5.4, C-ATTN-06), and the count of values the launch meant to report, which tells it when one
  * is missing.
  */
+
 import { hash } from "node:crypto";
 import { type LaunchCredentialCheck, unreportedCredentials } from "../../core/activity/startup.ts";
 import { isNonEmpty } from "../../core/non-empty.ts";
@@ -73,8 +74,11 @@ export class LaunchHandoffFilter {
     this.#trackingPaint = false;
   }
 
-  /** `data` without the records and the marker; output before the marker is the startup files'. */
-  strip(data: string): string {
+  /**
+   * Strip the records and marker. At a clean parser boundary, a terminal reader can consume
+   * the final shell bytes separately to start watching for modes only in the following output.
+   */
+  strip(data: string, onHandoff?: (shellTail: string) => void): string {
     const marking = this.#marking;
     if (this.#markerSeen || marking === undefined) {
       this.#paintedAfterHandoff ||=
@@ -89,8 +93,10 @@ export class LaunchHandoffFilter {
     if (this.#trackingPaint) this.#paint.observe(scan.output);
     if (scan.afterMarker === undefined) return scan.output;
     this.#markerSeen = true;
+    const split = this.#trackingPaint && this.#paint.atCommandBoundary && onHandoff;
+    if (split) split(scan.output);
     if (this.#trackingPaint) this.#paintedAfterHandoff = this.#paint.observe(scan.afterMarker);
-    return scan.output + scan.afterMarker;
+    return split ? scan.afterMarker : scan.output + scan.afterMarker;
   }
 }
 
