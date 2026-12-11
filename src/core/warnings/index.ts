@@ -11,18 +11,11 @@ import type { ImageCopyRemovalFailedWarning } from "./images.ts";
 import type * as lifecycle from "./lifecycle.ts";
 import type { PromptStartUnconfirmedWarning } from "./prompt-start.ts";
 import type * as questions from "./questions.ts";
-import type {
-  DropCause,
-  PollErrorReason,
-  PollPhase,
-  ReapErrorCode,
-  ResizeErrorCode,
-} from "./reasons.ts";
+import type { DropCause, ReapErrorCode, ResizeErrorCode } from "./reasons.ts";
 import type { ScreenUnrecognizedWarning } from "./screen.ts";
 import type * as transcript from "./transcript.ts";
 import type { TurnEndHoldExpiredWarning } from "./turn-end-hold.ts";
 import type * as version from "./version.ts";
-
 export type ElwoodWarningEvent =
   | ScreenUnrecognizedWarning
   | TurnEndHoldExpiredWarning
@@ -33,6 +26,7 @@ export type ElwoodWarningEvent =
   | DeliveryObserverFailedWarning
   | PromptStartUnconfirmedWarning
   | BackstopInputUnconfirmedWarning
+  | ReturnType<typeof import("./paste-recovery.ts").pasteRecoveryFailedWarning>
   | AutotrustUnverifiedWarning
   | LoginExpiringWarning
   | transcript.TranscriptListenerErrorWarning
@@ -120,21 +114,7 @@ export type ElwoodWarningEvent =
       readonly transcriptPath: string;
       readonly raw: string;
     }
-  | {
-      readonly elwoodSessionId: string;
-      readonly agent: ElwoodAgentKind;
-      readonly source: "terminal";
-      readonly code: "transcript_poll_stopped";
-      readonly severity: "warning";
-      readonly message: string;
-      // A short, allowlisted error reason only — never raw transcript content.
-      readonly reason: PollErrorReason;
-      // Which lifecycle phase failed: a live periodic poll or the final flush at
-      // PTY exit — so lost trailing shutdown activity is distinguishable from a
-      // live-watcher poll failure without a distinct warning code.
-      readonly phase: PollPhase;
-      readonly raw: string;
-    }
+  | transcript.TranscriptFailureWarning
   | StartupPromptWriteFailed<"claude">
   | StartupPromptWriteFailed<"codex">
   | {

@@ -13,7 +13,7 @@
  * async `needsScan`.
  */
 
-import { statSync } from "node:fs";
+import { type Stats, statSync } from "node:fs";
 import { errnoCode } from "../errors.ts";
 import { byteLen, fileSize, observedSize, type RangeRead, readRange } from "./cursor-io.ts";
 
@@ -82,13 +82,16 @@ export class BoundedTranscriptCursor {
     return size === undefined ? { text: "", canContinueNow: false } : this.readChunk(size);
   }
 
-  /**
-   * The file's size from one stat under the existence policy: `undefined` while it has
-   * never existed. ENOENT after it existed, and any other failure, throws for the fs guard.
-   */
+  /** Current size, or `undefined` before creation. Later read errors throw for the fs guard. */
   protected liveSize(): number | undefined {
+    return this.liveStatus()?.size;
+  }
+
+  protected liveStatus(): Stats | undefined {
     try {
-      return this.sawSize(statSync(this.path).size);
+      const status = statSync(this.path);
+      this.sawSize(status.size);
+      return status;
     } catch (error) {
       this.rethrowUnlessUncreated(error);
       return undefined;

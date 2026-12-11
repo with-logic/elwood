@@ -1,5 +1,5 @@
 /** Only matching genuine baseline prompts seed transcript identity (PRD §5.4 / C-CLAUDE-15). */
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, renameSync, writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
   resetByteReaderForTests,
@@ -169,6 +169,22 @@ test("C-CLAUDE-15 retirement forgets only its own unpaired prompt evidence", () 
     expect(events).toMatchObject([
       { path: retained, summary: { kind: "user_message", text: "live" } },
     ]);
+  } finally {
+    watcher.stop();
+  }
+});
+
+test("C-CLAUDE-31 an empty transcript first seen by polling pins its file identity", async () => {
+  const path = tmpFile();
+  const replacement = tmpFile();
+  const watcher = new ClaudeTranscriptWatcher("session", () => undefined);
+  try {
+    watcher.observe(path);
+    writeFileSync(path, "");
+    await watcher.pollOnceForTests();
+    writeFileSync(replacement, "");
+    renameSync(replacement, path);
+    expect(watcher.scanForWrite(path)).toBe("failed");
   } finally {
     watcher.stop();
   }

@@ -6,6 +6,8 @@ import {
   writeQueuedInput,
 } from "../../src/core/input/index.ts";
 import { callerInputIntervention } from "../../src/core/models/intervention.ts";
+import { attachPtyTerminal } from "../../src/terminal/headless.ts";
+import { FakePty } from "../helpers/fake-pty.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -53,7 +55,11 @@ test("C-API-56 a dialog delivered during recovery checking withholds Enter", asy
     undefined,
     undefined,
     undefined,
-    (phase) => phase !== "recovery" || showDialog.mock.calls.length > 0 || showDialog(),
+    (phase) => {
+      if (phase !== "recovery") return true;
+      if (showDialog.mock.calls.length > 0) return true;
+      return showDialog();
+    },
   );
   await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
   await sending;
@@ -72,11 +78,14 @@ test("C-CLAUDE-31 a failing background recovery predicate cannot reject an unown
     if (phase === "recovery") throw new Error("recovery predicate failed");
     return true;
   });
+  const onRecoveryFailure = vi.fn(() => {
+    throw new Error("warning sink failed");
+  });
   const sending = writeQueuedInput(
     terminal,
     "held",
     "pasted_input",
-    { prepareStaged: () => () => true },
+    { prepareStaged: () => () => true, onRecoveryFailure },
     undefined,
     undefined,
     undefined,
@@ -87,5 +96,48 @@ test("C-CLAUDE-31 a failing background recovery predicate cannot reject an unown
   await sending;
   await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs * 4);
   expect(guard.mock.calls).toEqual([["paste"], ["enter"], ["recovery"]]);
+  expect(onRecoveryFailure).toHaveBeenCalledOnce();
   expect(terminal.sendInput.mock.calls).toEqual([[paste], ["\r"]]);
+});
+
+test("C-API-56 PTY output received inside a recovery check is rendered before Enter", async () => {
+  const size = { cols: 80, rows: 24 };
+  const pty = new FakePty({ size, command: "claude", args: [], cwd: "/tmp", env: {} });
+  const terminal = attachPtyTerminal(size, pty, () => undefined);
+  const showDialog = vi.fn(() => {
+    pty.emitData("Permission required");
+    return true;
+  });
+  try {
+    vi.useFakeTimers();
+    const sending = writeQueuedInput(
+      terminal,
+      "held",
+      "pasted_input",
+      {
+        prepareStaged: () => () => true,
+        blocked: () => terminal.snapshot().text.includes("Permission required"),
+      },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      (phase) => {
+        if (phase !== "recovery") return true;
+        if (showDialog.mock.calls.length > 0) return true;
+        return showDialog();
+      },
+    );
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
+    await sending;
+    await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs + 100);
+    expect(showDialog).toHaveBeenCalledOnce();
+    expect(terminal.snapshot().text).toContain("Permission required");
+    expect(pty.writes).toEqual([paste, "\r"]);
+    pty.emitData("\x1b[2J\x1b[HReady");
+    await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs);
+    expect(pty.writes).toEqual([paste, "\r", "\r"]);
+  } finally {
+    terminal.dispose();
+  }
 });

@@ -142,9 +142,3 @@ const resizeErrorCodeSet: ReadonlySet<string> = new Set(resizeErrorCodes);
 export function isResizeErrorCode(value: unknown): value is ResizeErrorCode {
   return typeof value === "string" && resizeErrorCodeSet.has(value);
 }
-
-/** Which lifecycle phase a transcript failure occurred in. */
-export const pollPhases = ["poll", "final_flush"] as const;
-
-/** A bounded `transcript_poll_stopped.phase` token. */
-export type PollPhase = (typeof pollPhases)[number];

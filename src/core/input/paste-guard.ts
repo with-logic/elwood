@@ -45,6 +45,8 @@ export type PasteGuard = {
   readonly captureRenderProgress?: () => () => boolean;
   /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */
   readonly captureRecovery?: (guidance: boolean) => RecoveryCheck;
+  /** Report an unexpected failure after the submitting Enter has settled. */
+  readonly onRecoveryFailure?: () => void;
   /** Reuse a token per completed empty frame; only a later frame gets a new identity. */
   readonly emptyFrame?: EmptyComposerObserver;
   /** Prompt association's other proof of empty input, while a turn runs (PRD §5.4, C-API-71). */

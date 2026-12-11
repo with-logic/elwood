@@ -26,33 +26,53 @@ const fileIdentity = ({ dev, ino, birthtimeMs }: Stats) => `${dev}:${ino}:${birt
 export class TranscriptCursor extends BoundedTranscriptCursor {
   private readonly initial: InitialClaudePrompt;
   private retryInitial: (() => void) | undefined;
-  private taskProofIdentity: string | undefined;
-  private taskProofLost = false;
+  private transcriptIdentity: string | undefined;
+  private transcriptIdentityLost = false;
   private verifiedRead = false;
   private partialHasForwardProof = false;
   constructor(path: string) {
     const registration = statIfPresent(path);
     super(path, { size: registration?.size });
     this.initial = new InitialClaudePrompt(registration);
-    this.taskProofIdentity = registration && fileIdentity(registration);
+    this.transcriptIdentity = registration && fileIdentity(registration);
   }
 
-  /** Snapshot the bytes already on disk. Other passes may advance this cursor. */
-  captureReadBoundary() {
-    const end = this.liveSize() ?? 0;
+  /** Snapshot a Stop's bytes already on disk. Other passes may advance this cursor. */
+  captureStopRead() {
+    return this.readThrough(this.liveSize() ?? 0);
+  }
+
+  /** A write can only trust EOF from the registered file, including the opened chunks. */
+  captureWriteBoundary() {
+    const status = this.liveStatus();
+    if (this.transcriptIdentityLost) return undefined;
+    const end = status?.size ?? 0;
+    const read = this.readThrough(end);
+    return {
+      read: () => {
+        const chunk = read();
+        return this.transcriptIdentityLost ? undefined : chunk;
+      },
+      result: (): "complete" | "backlog" | "failed" => {
+        const current = this.liveStatus();
+        if (this.transcriptIdentityLost) return "failed";
+        return this.offset >= end && this.offset === (current?.size ?? 0) ? "complete" : "backlog";
+      },
+    };
+  }
+
+  private readThrough(end: number) {
     let rewindFrom = this.offset > end ? this.offset : undefined;
-    const read = () => {
+    return () => {
       // Only apply a captured truncation if another reader hasn't already handled it.
       const size = this.offset === rewindFrom ? end : Math.max(this.offset, end);
       rewindFrom = undefined;
       return this.readChunk(size);
     };
-    const caughtUp = () => this.offset >= end && this.offset === (this.liveSize() ?? 0);
-    return { read, caughtUp };
   }
 
   get canVerifyTaskPrompt(): boolean {
-    return !this.taskProofLost && this.taskProofIdentity !== undefined;
+    return !this.transcriptIdentityLost && this.transcriptIdentity !== undefined;
   }
 
   get lastReadHasTaskProof(): boolean {
@@ -77,11 +97,21 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   protected override readRange(start: number, length: number) {
     this.verifiedRead = false;
     return readRange(this.path, start, length, undefined, (status) => {
-      const observed = fileIdentity(status);
-      this.taskProofIdentity ??= observed;
-      this.taskProofLost ||= observed !== this.taskProofIdentity;
-      this.verifiedRead = !this.taskProofLost;
+      this.recordIdentity(status);
+      this.verifiedRead = !this.transcriptIdentityLost;
     });
+  }
+
+  protected override liveStatus(): Stats | undefined {
+    const status = super.liveStatus();
+    if (status) this.recordIdentity(status);
+    return status;
+  }
+
+  private recordIdentity(status: Stats): void {
+    const observed = fileIdentity(status);
+    this.transcriptIdentity ??= observed;
+    this.transcriptIdentityLost ||= observed !== this.transcriptIdentity;
   }
 
   takeLatestInitialPrompt(pendingToken: object) {
@@ -131,7 +161,9 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   // existed, rejects so the fs guard reports it.
   async needsScan(): Promise<boolean> {
     try {
-      return this.sawSize((await stat(this.path)).size) !== this.offset;
+      const status = await stat(this.path);
+      this.recordIdentity(status);
+      return this.sawSize(status.size) !== this.offset;
     } catch (error) {
       this.rethrowUnlessUncreated(error);
       return false;

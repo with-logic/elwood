@@ -15,7 +15,7 @@ export function scanCursor(
   context: DrainContext<TranscriptCursor>,
   cursor: TranscriptCursor,
   budget: ChunkBudget,
-  read = (): ChunkRead => cursor.readLiveChunk(),
+  read: () => ChunkRead | undefined = () => cursor.readLiveChunk(),
 ): ScanPass {
   while (budget.chunks > 0) {
     budget.chunks--;
@@ -36,16 +36,14 @@ export function scanWriteBoundary(
   const cursor = locate();
   if (!cursor) return "failed";
   try {
-    const boundary = context.readFs(cursor.path, () => cursor.captureReadBoundary());
+    const boundary = context.readFs(cursor.path, () => cursor.captureWriteBoundary());
     if (!boundary) return "failed";
     const result = scanCursor(context, cursor, { chunks: chunksPerPass }, () =>
       locate() === cursor ? boundary.read() : { text: "", canContinueNow: false },
     );
     context.drops.flushPass();
     if (result === "failed" || locate() !== cursor) return "failed";
-    const caughtUp = context.readFs(cursor.path, boundary.caughtUp);
-    if (caughtUp === undefined) return "failed";
-    return caughtUp ? "complete" : "backlog";
+    return context.readFs(cursor.path, boundary.result) ?? "failed";
   } catch (error) {
     // A delivery failure can leave later records in an already-consumed chunk unseen.
     onDeliveryFailure(error);
@@ -67,8 +65,7 @@ export function boundedStopScan(
       .values()
       .take(limit.chunks)
       .map(
-        (cursor) =>
-          [cursor, context.readFs(cursor.path, () => cursor.captureReadBoundary().read)] as const,
+        (cursor) => [cursor, context.readFs(cursor.path, () => cursor.captureStopRead())] as const,
       ),
   );
   function pass(): boolean {

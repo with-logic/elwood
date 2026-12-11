@@ -14,7 +14,7 @@ export type TranscriptWatcherOptions = {
   readonly onUsageLimit?: (warning: ClaudeUsageLimitWarning) => void;
   readonly onReadError?: (notice: TranscriptReadErrorNotice) => void;
   /** A programming error escaped transcript delivery and stopped the watcher. */
-  readonly onPollError?: (error: unknown) => void;
+  readonly onFailure?: (error: unknown, phase: "poll" | "write_boundary") => void;
   /** Poll cadence override (defaults to the watcher default); tests use a short interval. */
   readonly pollIntervalMs?: number;
   /** Run deferred hook activity in the session's transcript delivery boundary. */

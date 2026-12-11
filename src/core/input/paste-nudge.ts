@@ -1,4 +1,5 @@
 /** Shared native observation/retry engine with background or awaited ownership (PRD §5.3). */
+import { runContained } from "../contained.ts";
 import {
   captureWriteBlock,
   type InputTerminal,
@@ -99,7 +100,7 @@ export function preparePasteNudges(
   const schedule = () => {
     const timer = setTimeout(() => {
       // This is background recovery after the caller's Enter has already settled.
-      void nudge().catch(() => undefined);
+      void nudge().catch(() => runContained(() => guard.onRecoveryFailure?.()));
     }, delayMs);
     timer.unref?.();
   };

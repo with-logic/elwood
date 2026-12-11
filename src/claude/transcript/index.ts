@@ -6,7 +6,7 @@
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { ChunkBudget, DrainContext } from "../../core/transcript/drain.ts";
 import { drainToBudget, newTerminalBudget } from "../../core/transcript/drain.ts";
-import { recoverFromPollError } from "../../core/transcript/poll-recovery.ts";
+import { stopTranscriptAfterFailure } from "../../core/transcript/failure-recovery.ts";
 import { TranscriptCursor } from "./cursor.ts";
 import { buildDrainContext } from "./drain-context.ts";
 import {
@@ -37,7 +37,7 @@ export class ClaudeTranscriptWatcher {
   private readonly terminalBudget: ChunkBudget = newTerminalBudget();
   private readonly drops: DropReporter;
   private readonly guard: TranscriptFsGuard;
-  private readonly onPollError: ((error: unknown) => void) | undefined;
+  private readonly onFailure: TranscriptWatcherOptions["onFailure"];
   private readonly taskPromptDelivery: (work: () => void) => void;
   private readonly pollIntervalMs: number;
   private readonly lines: LineEmitter;
@@ -57,7 +57,7 @@ export class ClaudeTranscriptWatcher {
     this.drops = new DropReporter(elwoodSessionId, watcherOptions.onDrop);
     const readErrors = new ReadErrorReporter(elwoodSessionId, watcherOptions.onReadError);
     this.guard = new TranscriptFsGuard(readErrors, () => this.finished);
-    this.onPollError = watcherOptions.onPollError;
+    this.onFailure = watcherOptions.onFailure;
     this.taskPromptDelivery = watcherOptions.taskPromptDelivery ?? ((work) => work());
     this.pollIntervalMs = watcherOptions.pollIntervalMs ?? pollMs;
     this.lines = new LineEmitter(elwoodSessionId, emit, this.drops, watcherOptions);
@@ -109,11 +109,12 @@ export class ClaudeTranscriptWatcher {
     );
   }
 
+  /** Check one observed main path. Only `complete` authorizes a physical write. */
   scanForWrite(path: string): scans.WriteScanResult {
     const locate = () =>
       this.finished || this.lines.subagentPaths.has(path) ? undefined : this.cursors.get(path);
     return scans.scanWriteBoundary(this.drain, locate, (error) =>
-      recoverFromPollError(this, this.onPollError, error),
+      this.stopAfterFailure(error, "write_boundary"),
     );
   }
   scan(onStopBacklog?: (pass: () => boolean) => void): void {
@@ -139,12 +140,10 @@ export class ClaudeTranscriptWatcher {
     this.cursors.delete(path);
     this.lines.forget(path);
   }
-
   pollOnceForTests(): Promise<void> {
     return this.poll(); // test seam: drive one poll pass synchronously
   }
 
-  // An async stat gates every bounded synchronous read (§9.2).
   private async poll(): Promise<void> {
     if (this.polling || this.finished) return;
     this.polling = true;
@@ -190,9 +189,12 @@ export class ClaudeTranscriptWatcher {
     // A delivery failure reaching the background poll stops the watcher with a contained diagnostic.
     this.interval = outsideStopInput(() =>
       setInterval(() => {
-        void this.poll().catch((error) => recoverFromPollError(this, this.onPollError, error));
+        void this.poll().catch((error) => this.stopAfterFailure(error, "poll"));
       }, this.pollIntervalMs),
     );
     this.interval.unref?.();
+  }
+  private stopAfterFailure(error: unknown, phase: "poll" | "write_boundary"): void {
+    stopTranscriptAfterFailure(this, (failure) => this.onFailure?.(failure, phase), error);
   }
 }

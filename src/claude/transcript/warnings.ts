@@ -15,6 +15,7 @@ import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { boundedErrorToken, isPollErrorReason } from "../../core/warnings/reasons.ts";
 import type {
   ClaudePromptListenerErrorWarning,
+  ClaudeTranscriptFailurePhase,
   TranscriptTurnObserverErrorWarning,
 } from "../../core/warnings/transcript.ts";
 import type { TranscriptDropNotice, TranscriptReadErrorNotice } from "./drops.ts";
@@ -56,23 +57,17 @@ export function readErrorWarning(notice: TranscriptReadErrorNotice): ElwoodWarni
   return sharedReadErrorWarning("claude", notice);
 }
 
-/** Which lifecycle phase surfaced a transcript-processing failure (§5.4). */
-export type TranscriptFailurePhase = "poll" | "final_flush";
-
 /** Phase-specific message so an operator can tell WHICH phase failed. */
-const phaseMessage: Record<TranscriptFailurePhase, string> = {
+const phaseMessage: Record<ClaudeTranscriptFailurePhase, string> = {
   poll: "Transcript polling stopped after an unexpected error.",
   final_flush: "Transcript final flush failed after an unexpected error.",
+  write_boundary: "Transcript observation stopped after a failed input-boundary scan.",
 };
 
 /**
  * A programming error escaped transcript processing; the watcher stopped (§5.4).
- * Phase-neutral by design: `phase` records WHERE it escaped — a live periodic poll
- * (`"poll"`) or the final flush when runtime cleanup or the PTY's exit finishes the
- * watcher (`"final_flush"`) — so a failed shutdown
- * flush (lost trailing activity) is distinguishable from a live-watcher poll failure
- * without a separate warning code. The public `transcript_poll_stopped` code is
- * kept (PRD-required), but the builder is named for BOTH phases it now handles.
+ * The phase distinguishes live polling, the final flush, and the synchronous
+ * scan that checks input authority. All three use `transcript_poll_stopped`.
  * This warning is live-only (emitted once when observed, never persisted), and the
  * escaping error can be a downstream activity-listener exception whose message
  * embeds raw transcript items (prompts, tool output, credentials). To honor the
@@ -82,7 +77,7 @@ const phaseMessage: Record<TranscriptFailurePhase, string> = {
 export function transcriptFailureWarning(
   elwoodSessionId: string,
   error: unknown,
-  phase: TranscriptFailurePhase = "poll",
+  phase: ClaudeTranscriptFailurePhase = "poll",
 ): ElwoodWarningEvent {
   // Only an allowlisted poll error-name/errno survives; any conversation-derived
   // string collapses to `UnknownError` via the shared bounded-token helper (§5.7).

@@ -15,11 +15,9 @@ import type {
 } from "../../core/transcript/drops.ts";
 import { dropWarning, readErrorWarning } from "../../core/transcript/warnings.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
-import {
-  boundedErrorToken,
-  isPollErrorReason,
-  type PollPhase,
-} from "../../core/warnings/reasons.ts";
+import { boundedErrorToken, isPollErrorReason } from "../../core/warnings/reasons.ts";
+
+import type { CodexTranscriptFailurePhase } from "../../core/warnings/transcript.ts";
 
 /** The shared drop warning, tagged for Codex. */
 export function codexDropWarning(notice: TranscriptDropNotice): ElwoodWarningEvent {
@@ -40,7 +38,7 @@ export function codexReadErrorWarning(notice: TranscriptReadErrorNotice): Elwood
 export function codexPollStoppedWarning(
   elwoodSessionId: string,
   error: unknown,
-  phase: PollPhase = "poll",
+  phase: CodexTranscriptFailurePhase = "poll",
 ): ElwoodWarningEvent {
   const reason = boundedErrorToken(error, isPollErrorReason);
   return {

@@ -5,10 +5,10 @@
  */
 
 import { expect, test, vi } from "vitest";
-import { recoverFromPollError } from "../../src/core/transcript/poll-recovery.ts";
+import { stopTranscriptAfterFailure } from "../../src/core/transcript/failure-recovery.ts";
 
-type Watcher = Parameters<typeof recoverFromPollError>[0];
-type PollErrorListener = NonNullable<Parameters<typeof recoverFromPollError>[1]>;
+type Watcher = Parameters<typeof stopTranscriptAfterFailure>[0];
+type PollErrorListener = NonNullable<Parameters<typeof stopTranscriptAfterFailure>[1]>;
 
 const failure = new Error("scan failed");
 
@@ -19,7 +19,7 @@ function watcherDouble(finish: Watcher["finish"] = () => undefined) {
 test("C-CODEX-20 recovery finishes the watcher and routes the poll failure", () => {
   const watcher = watcherDouble();
   const onPollError = vi.fn<PollErrorListener>();
-  recoverFromPollError(watcher, onPollError, failure);
+  stopTranscriptAfterFailure(watcher, onPollError, failure);
   expect(watcher.finish).toHaveBeenCalledOnce();
   expect(watcher.stop).not.toHaveBeenCalled();
   expect(onPollError).toHaveBeenCalledWith(failure);
@@ -30,7 +30,7 @@ test("C-CODEX-20 a finish() that throws still stops the timer and routes the fai
     throw new Error("drain listener failed");
   });
   const onPollError = vi.fn<PollErrorListener>();
-  recoverFromPollError(watcher, onPollError, failure);
+  stopTranscriptAfterFailure(watcher, onPollError, failure);
   expect(watcher.stop).toHaveBeenCalledOnce();
   expect(onPollError).toHaveBeenCalledWith(failure);
 });
@@ -40,8 +40,8 @@ test("C-CODEX-20 a throwing or absent poll-error listener does not escape", () =
   const throwing = vi.fn<PollErrorListener>(() => {
     throw new Error("diagnostic listener failed");
   });
-  expect(() => recoverFromPollError(watcher, throwing, failure)).not.toThrow();
+  expect(() => stopTranscriptAfterFailure(watcher, throwing, failure)).not.toThrow();
   expect(throwing).toHaveBeenCalledWith(failure);
-  expect(() => recoverFromPollError(watcher, undefined, failure)).not.toThrow();
+  expect(() => stopTranscriptAfterFailure(watcher, undefined, failure)).not.toThrow();
   expect(watcher.finish).toHaveBeenCalledTimes(2);
 });
