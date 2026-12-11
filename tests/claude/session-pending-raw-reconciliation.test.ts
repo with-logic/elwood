@@ -1,6 +1,7 @@
 /** Pending raw-start holds compose with existing input and guidance ownership (C-HOOK-11). */
 import { afterEach, expect, test, vi } from "vitest";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
+import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
@@ -9,7 +10,13 @@ afterEach(() => {
   resetFakes();
 });
 
-test("C-HOOK-11 native dialog clearance cannot release a pending raw start", async () => {
+test.each([
+  { label: "idle", frame: emptyComposer("claude"), afterExpiry: "ready" },
+  { label: "working", frame: workingComposer("claude"), afterExpiry: "running" },
+])("C-HOOK-11 $label dialog clearance preserves pending raw ownership", async ({
+  frame,
+  afterExpiry,
+}) => {
   const h = await startPromptActivitySession();
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -18,13 +25,13 @@ test("C-HOOK-11 native dialog clearance cannot release a pending raw start", asy
     await vi.advanceTimersByTimeAsync(25);
     await h.session.terminal.settled();
     expect(h.session.status).toBe("blocked");
-    const cleared = h.paint();
+    h.pty.emitData(frame);
     await vi.advanceTimersByTimeAsync(25);
-    await cleared;
+    await h.session.terminal.settled();
     expect(h.session.status).toBe("running");
 
     await vi.advanceTimersByTimeAsync(2_100);
-    expect(h.session.status).toBe("ready");
+    expect(h.session.status).toBe(afterExpiry);
   } finally {
     vi.useRealTimers();
     await h.session.kill();
@@ -97,6 +104,29 @@ test("C-HOOK-11 a predecessor callback finishing after raw acceptance cannot mut
   } finally {
     release.resolve();
     await stop;
+    vi.useRealTimers();
+    await h.session.kill();
+  }
+});
+
+test("C-HOOK-11 an unresolved raw start defers a rendered predecessor ending", async () => {
+  const h = await startPromptActivitySession();
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    h.pty.emitData(workingComposer("claude"));
+    await vi.advanceTimersByTimeAsync(25);
+    expect(h.session.status).toBe("running");
+    await h.session.sendKeys("raw\r");
+    h.pty.emitData(emptyComposer("claude"));
+    await vi.advanceTimersByTimeAsync(25);
+    expect(h.session.statusDecisions().at(-1)).toMatchObject({
+      evidence: "rendered_turn_ended",
+      to: undefined,
+    });
+    expect(h.session.status).toBe("running");
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(h.session.status).toBe("ready");
+  } finally {
     vi.useRealTimers();
     await h.session.kill();
   }
