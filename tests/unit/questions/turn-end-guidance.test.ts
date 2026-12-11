@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { QuestionTurnHistory } from "../../../src/claude/questions/turn-end.ts";
 import { questionTurnHarness } from "./turn-end-helpers.ts";
 
-test("a question without a prompt ID belongs to the authenticated raw submission", () => {
+test("C-QUESTION-03 a question without a prompt ID belongs to the authenticated raw submission", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("from-raw-input");
   h.ask("raw-question");
@@ -17,7 +17,7 @@ test("a question without a prompt ID belongs to the authenticated raw submission
   expect(h.requests.list()).toEqual([]);
 });
 
-test("verified guidance identifies a question observed between Enter and UserPromptSubmit", () => {
+test("C-QUESTION-03 verified guidance identifies a question observed between Enter and UserPromptSubmit", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("running");
   h.submit("running");
@@ -33,7 +33,7 @@ test("verified guidance identifies a question observed between Enter and UserPro
   expect(h.requests.list()).toEqual([]);
 });
 
-test("guidance after a questionless main reused the prompt cannot erase the reuse", () => {
+test("C-QUESTION-03 guidance after a questionless main reused the prompt cannot erase the reuse", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("reused");
   h.turns.notePromptSubmit("reused");
@@ -46,7 +46,7 @@ test("guidance after a questionless main reused the prompt cannot erase the reus
   expect(h.requests.list()).toEqual(requests);
 });
 
-test("later guidance cannot settle a different generation's unidentified submission", () => {
+test("C-QUESTION-03 later guidance cannot settle a different generation's unidentified submission", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("same");
   h.submit("same");
@@ -60,7 +60,7 @@ test("later guidance cannot settle a different generation's unidentified submiss
   expect(h.requests.list()).toEqual(requests);
 });
 
-test("a completed raw prompt cannot lend its ID to a later question", () => {
+test("C-QUESTION-03 a completed raw prompt cannot lend its ID to a later question", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("completed");
   h.gate.captureTurnEnd("unrelated").finish();
@@ -73,7 +73,7 @@ test("a completed raw prompt cannot lend its ID to a later question", () => {
   expect(h.requests.list()).toEqual(requests);
 });
 
-test("an earlier callback cannot forget a successor's authenticated raw prompt", () => {
+test("C-QUESTION-03 an earlier callback cannot forget a successor's authenticated raw prompt", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("first");
   const firstEnd = h.gate.captureTurnEnd(undefined);
@@ -82,7 +82,17 @@ test("an earlier callback cannot forget a successor's authenticated raw prompt",
   expect(h.turns.activePromptId()).toBe("second");
 });
 
-test("only bounded authenticated IDs can identify later ID-less questions", () => {
+test("C-QUESTION-03 a 1,024-code-unit prompt ID identifies and retires its question", () => {
+  const h = questionTurnHarness();
+  const promptId = "🚀".repeat(512);
+  h.turns.notePromptSubmit(promptId);
+  h.ask("maximum-length-owner");
+  expect(h.requests.list()).toHaveLength(1);
+  h.gate.captureTurnEnd(promptId).finish();
+  expect(h.requests.list()).toEqual([]);
+});
+
+test("C-QUESTION-03 only bounded authenticated IDs can identify later ID-less questions", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("x".repeat(1025));
   expect(h.turns.activePromptId()).toBeUndefined();
@@ -91,7 +101,7 @@ test("only bounded authenticated IDs can identify later ID-less questions", () =
   expect(isolated.activePromptId()).toBeUndefined();
 });
 
-test("authenticated guidance before a question retains the running owner", () => {
+test("C-QUESTION-03 authenticated guidance before a question retains the running owner", () => {
   const h = questionTurnHarness();
   h.turns.notePromptSubmit("running");
   h.submit("running");

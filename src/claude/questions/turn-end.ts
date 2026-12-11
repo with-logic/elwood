@@ -1,14 +1,18 @@
 /** Select the native question generations a Claude turn-ending signal can retire (PRD §5.10). */
 import { runEach } from "../../core/contained.ts";
-import { claudePromptIdsCompatible, maxQuestionPromptIdCodeUnits } from "../hooks/prompt-id.ts";
+import {
+  boundedQuestionPromptId,
+  type QuestionPromptId,
+  questionPromptIdsCompatible,
+} from "../hooks/prompt-id.ts";
 import type { Candidate } from "./candidate.ts";
 
 export type QuestionTurnSource = {
   activePromptId(): string | undefined;
   captureSubmissionGeneration(): () => boolean;
 };
-type CapturedQuestionTurn = { readonly hasCandidates: boolean; finish(): void; isCurrent(): boolean };
-
+type CapturedQuestionTurn = { hasCandidates: boolean; finish(): void; isCurrent(): boolean };
+// Keep earlier owners so a late ending cannot claim a reused ID after eviction.
 const maxPromptIds = 1_024;
 type Generation = () => boolean;
 type ObservationKind = "question" | "main" | "same_turn_guidance";
@@ -22,18 +26,25 @@ function observedOwner(
   kind: ObservationKind,
 ): PromptOwner {
   if (previous === undefined || previous === generation) return generation;
-  if (previous === "reused" || kind === "main") return "reused";
-  if (typeof previous !== "function") {
-    if (previous.provisional !== generation) return "reused";
-    return kind === "same_turn_guidance" ? generation : previous;
+  if (
+    previous === "reused" ||
+    (typeof previous !== "function" && previous.provisional !== generation)
+  )
+    return "reused";
+  switch (kind) {
+    case "main":
+      return "reused";
+    case "same_turn_guidance":
+      return generation;
+    case "question":
+      return typeof previous === "function" ? { provisional: generation } : previous;
   }
-  return kind === "same_turn_guidance" ? generation : { provisional: generation };
 }
 
 /** Keep ownership evidence after questions retire, when their ending hooks can still arrive. */
 export class QuestionTurnHistory {
   private anonymousEndingAnchor:
-    | { promptId: string | undefined; isSubmissionGenerationCurrent: (() => boolean) | undefined }
+    | { promptId: string | undefined; isSubmissionGenerationCurrent: Generation | undefined }
     | undefined;
   private anonymousEndingAmbiguous = false;
   private currentGeneration: (() => boolean) | undefined;
@@ -74,23 +85,18 @@ export class QuestionTurnHistory {
   ): void {
     if (kind === "main") this.currentGeneration = undefined;
     const generation = this.captureSubmissionGeneration();
-    if (generation) {
-      const id =
-        promptId !== undefined && promptId.length > maxQuestionPromptIdCodeUnits
-          ? undefined
-          : promptId;
-      this.authenticatedPrompt = { id, generation };
-    }
-    this.observe(promptId, generation, kind);
+    const id = boundedQuestionPromptId(promptId);
+    if (generation) this.authenticatedPrompt = { id: id ?? undefined, generation };
+    this.observe(id, generation, kind);
   }
 
   /** Record the generation when the tool appeared or the authenticated submit arrived. */
   private observe(
-    promptId: string | undefined,
-    isSubmissionGenerationCurrent: (() => boolean) | undefined,
+    promptId: QuestionPromptId,
+    isSubmissionGenerationCurrent: Generation | undefined,
     kind: ObservationKind,
   ): void {
-    if (promptId !== undefined && promptId.length > maxQuestionPromptIdCodeUnits) {
+    if (promptId === null) {
       this.anonymousEndingAmbiguous = true;
       return;
     }
@@ -106,7 +112,7 @@ export class QuestionTurnHistory {
     if (this.anonymousEndingAnchor) {
       this.anonymousEndingAmbiguous ||=
         kind !== "question" ||
-        !claudePromptIdsCompatible(this.anonymousEndingAnchor.promptId, promptId);
+        !questionPromptIdsCompatible(this.anonymousEndingAnchor.promptId, promptId);
       this.anonymousEndingAnchor.promptId ??= promptId;
     } else this.anonymousEndingAnchor = { promptId, isSubmissionGenerationCurrent };
   }
@@ -131,7 +137,10 @@ export class QuestionTurnHistory {
       isCurrent: () =>
         [...live.values()].every((candidate) => capturedOwners.has(candidate)) &&
         (candidates.length === 0 ||
-          (held.length > 0 && held.every((candidate) => this.ownsCurrentTurn(candidate)))),
+          (held.length > 0 &&
+            held.every((candidate) =>
+              questionBelongsToCurrentTurn(candidate, this.activePromptId()),
+            ))),
       finish: () => {
         if (endsAuthenticatedPrompt && this.authenticatedPrompt === authenticated) {
           this.authenticatedPrompt = undefined;
@@ -145,10 +154,6 @@ export class QuestionTurnHistory {
         );
       },
     };
-  }
-
-  private ownsCurrentTurn(candidate: Candidate): boolean {
-    return questionBelongsToCurrentTurn(candidate, this.activePromptId());
   }
 
   canOwnIdentifiedEnding(promptId: string): boolean {

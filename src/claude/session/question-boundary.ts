@@ -1,4 +1,4 @@
-/** Capture the question and physical submission before Claude's Stop listeners run (PRD §5.10). */
+/** Capture questions before Stop and StopFailure listeners. Stop also captures its submission (PRD §5.10). */
 import type { HookObservation } from "../../core/hook-observation.ts";
 import type { ClaudeHookEvent } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";

@@ -14,7 +14,6 @@ import {
   postToolUse,
   postToolUseFailure,
   preToolUse,
-  stop,
 } from "./hook-fixtures.ts";
 
 /** Deliberately bypass hook validation to exercise the adapter's malformed-input guard. */
@@ -125,22 +124,14 @@ describe("Claude hook candidates", () => {
     adapter.render(fixture("questions"));
     expect(requests.list()).toEqual([]);
   });
-  test("only an unblocked Stop result retires a native request", () => {
+  test("C-QUESTION-03 finishing a captured turn closes its published question", () => {
     const requests = registry();
     const adapter = new ClaudeQuestionAdapter(requests);
     adapter.observe(hook(preToolUse));
     adapter.render(fixture("questions"));
-    adapter.observe(hook(stop));
+    const ending = adapter.captureTurnEnd(undefined);
     expect(requests.list()).toHaveLength(1);
-    const stopResult = {
-      ...hook(stop),
-      kind: "hook_result" as const,
-      hookEventName: "Stop",
-      raw: { result: { decision: "block" } },
-    };
-    adapter.observe(stopResult);
-    expect(requests.list()).toHaveLength(1);
-    adapter.captureTurnEnd(undefined).finish();
+    ending.finish();
     expect(requests.list()).toEqual([]);
   });
   test("unknown native questionnaire rows retain the input hold without publishing guessed metadata", () => {

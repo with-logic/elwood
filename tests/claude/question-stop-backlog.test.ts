@@ -56,6 +56,18 @@ test.each([
   expect(await h.session.listQuestions()).toEqual([]);
 });
 
+test("C-CLAUDE-15 a Stop without questions needs just the initial transcript pass", async () => {
+  const h = await questionSession(singleQuestionToolInput);
+  const pass = vi.fn(() => false);
+  const scan = vi
+    .spyOn(ClaudeTranscriptWatcher.prototype, "scan")
+    .mockImplementation((onBacklog) => {
+      onBacklog?.(pass);
+    });
+  await h.hook("Stop", { prompt_id: "own", stop_hook_active: false });
+  expect(scan).toHaveBeenCalled();
+  expect(pass).not.toHaveBeenCalled();
+});
 test.each([
   "finish",
   "retire",

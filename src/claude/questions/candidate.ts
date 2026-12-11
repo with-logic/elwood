@@ -1,11 +1,17 @@
 /** Preserve independent Claude native question identities and matching evidence (PRD §5.10). */
+import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudeComposerInputColumn } from "../composer/cursor.ts";
 import { claudeEmptyInputRows } from "../composer/empty-input.ts";
 import { claudeIdentifier } from "../hooks/identifier.ts";
-import { claudePromptId, claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
+import {
+  boundedQuestionPromptId,
+  claudePromptId,
+  type QuestionPromptId,
+  questionPromptIdsCompatible,
+} from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { ClaudeExpectedAnswers } from "./acceptance.ts";
 import { matchesCandidateHook, matchesNativeQuestions } from "./correlation.ts";
@@ -16,7 +22,8 @@ import type { QuestionTurnHistory } from "./turn-end.ts";
 export type Candidate = {
   readonly nativeKey: string;
   readonly toolUseId: string | undefined;
-  promptId: string | undefined;
+  promptId: QuestionPromptId;
+  readonly oversizedPromptDigest: string | undefined;
   readonly isSubmissionGenerationCurrent: (() => boolean) | undefined;
   sawPermissionRequest: boolean;
   transcriptPath: string | undefined;
@@ -37,13 +44,17 @@ function createCandidate(
   questions: AskUserQuestionInput["questions"],
   lastNativeQuestions: readonly QuestionDefinition[] | undefined,
   hook: Readonly<Record<string, unknown>>,
-  promptId: string | undefined,
+  rawPromptId: string | undefined,
   isSubmissionGenerationCurrent: (() => boolean) | undefined,
 ): Candidate {
   return {
     nativeKey,
     toolUseId: claudeIdentifier(hook["tool_use_id"]),
-    promptId,
+    promptId: boundedQuestionPromptId(rawPromptId),
+    oversizedPromptDigest:
+      rawPromptId !== undefined && boundedQuestionPromptId(rawPromptId) === null
+        ? digestPrompt(rawPromptId)
+        : undefined,
     isSubmissionGenerationCurrent,
     sawPermissionRequest: hook["hook_event_name"] === "PermissionRequest",
     transcriptPath: claudeIdentifier(hook["transcript_path"]),
@@ -74,12 +85,13 @@ export function candidateForRequestHook(
   bind?: (candidate: Candidate) => void,
 ): Candidate | undefined {
   const toolUseId = claudeIdentifier(hook["tool_use_id"]);
-  const promptId = claudePromptId(hook["prompt_id"]) ?? turns.activePromptId();
+  const rawPromptId = claudePromptId(hook["prompt_id"]) ?? turns.activePromptId();
+  const promptId = boundedQuestionPromptId(rawPromptId);
   const mirrors: Candidate[] = [];
   for (const candidate of candidates.values()) {
     if (
       candidate.isSubmissionGenerationCurrent?.() !== false &&
-      claudePromptIdsCompatible(candidate.promptId, promptId) &&
+      questionPromptIdsCompatible(candidate.promptId, promptId) &&
       matchesCandidateHook(candidate, questions, toolUseId, hook["hook_event_name"])
     ) {
       bind?.(candidate);
@@ -103,7 +115,7 @@ export function candidateForRequestHook(
     questions,
     lastNativeQuestions,
     hook,
-    promptId,
+    rawPromptId,
     turns.captureSubmissionGeneration(),
   );
   bind?.(candidate);
@@ -113,7 +125,7 @@ export function candidateForRequestHook(
 function enrichOpeningMirror(
   candidate: Candidate,
   hook: Readonly<Record<string, unknown>>,
-  promptId: string | undefined,
+  promptId: QuestionPromptId,
 ): void {
   candidate.promptId ??= promptId;
   candidate.transcriptPath ??= claudeIdentifier(hook["transcript_path"]);

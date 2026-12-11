@@ -2,12 +2,10 @@
 
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import { record } from "../../core/activity/meta.ts";
-import { isBlock } from "../hooks/dispatch.ts";
 import { claudeIdentifier } from "../hooks/identifier.ts";
-import { claudePromptIdsCompatible } from "../hooks/prompt-id.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import type { Candidate } from "./candidate.ts";
-import { matchesNativeQuestions } from "./correlation.ts";
+import { matchesNativeQuestions, matchesResultPrompt } from "./correlation.ts";
 import type { ClaudeQuestionToolIndex } from "./tool-index.ts";
 
 // Every summary for a transcript record shares its original content array.
@@ -42,7 +40,7 @@ export function completedQuestion(
   if (toolUseId !== undefined) return toolIndex.find(toolUseId, promptId, questions);
   const matches = [...candidates.values()].filter(
     (candidate) =>
-      claudePromptIdsCompatible(promptId, candidate.promptId) &&
+      matchesResultPrompt(candidate, promptId, false) &&
       matchesNativeQuestions(questions, candidate.questions),
   );
   if (matches.length !== 1) return undefined;
@@ -60,13 +58,4 @@ export function dismissedQuestion(index: ClaudeQuestionToolIndex, event: ElwoodA
   if (!candidate || (candidate.transcriptPath && candidate.transcriptPath !== event.transcriptPath))
     return undefined;
   return isFailedTranscriptToolResult(event.raw, event.toolUseId) ? candidate : undefined;
-}
-
-export function isUnblockedStopResult(event: ElwoodActivityEvent): boolean {
-  return (
-    event.source === "hook" &&
-    event.kind === "hook_result" &&
-    event.hookEventName === "Stop" &&
-    !isBlock(record(event.raw)["result"])
-  );
 }

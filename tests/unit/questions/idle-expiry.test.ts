@@ -46,6 +46,21 @@ test("C-QUESTION-03 idle expiry requires a settled hook and a live candidate", (
   expect(gate.blocksInput()).toBe(false);
 });
 
+test("C-QUESTION-03 an owned Stop removes only its pending hook from idle recovery", () => {
+  const { gate, recovery } = setup();
+  const old = nativeHook("PermissionRequest", { tool_use_id: "old", prompt_id: "earlier" });
+  const remaining = nativeHook("PermissionRequest", { tool_use_id: "other", prompt_id: "later" });
+  gate.observe(old);
+  gate.observe(remaining);
+  gate.resolveHookResult(remaining.raw, undefined);
+  expect(recovery.refresh).toHaveBeenLastCalledWith(false);
+  recovery.refresh.mockClear();
+  gate.captureTurnEnd("earlier").finish();
+  expect(recovery.refresh).toHaveBeenCalledExactlyOnceWith(true);
+  gate.captureTurnEnd("later").finish();
+  expect(recovery.refresh).toHaveBeenLastCalledWith(false);
+});
+
 test("C-QUESTION-03 a reentrant close observer can replace a later candidate during idle expiry", () => {
   const { gate, requests, observe, paint } = setup();
   observe("one", "First ");

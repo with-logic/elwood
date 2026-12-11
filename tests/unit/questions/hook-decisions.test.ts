@@ -65,14 +65,13 @@ test("a turn boundary invalidates stale outcomes before a fresh correlated hook 
   expect(gate.blocksInput()).toBe(true);
 });
 
-test("blocked Stop retains pending authority; unblocked Stop invalidates its late outcome", () => {
+test("C-QUESTION-03 finishing a captured turn releases its pending hook and ignores the late result", () => {
   const { gate, requests } = setup();
   const hook = nativeHook();
-  const stop = { ...nativeHook(), kind: "hook_result", hookEventName: "Stop" } as const;
   gate.observe(hook);
-  gate.observe({ ...stop, raw: { result: { decision: "block" } } });
+  const ending = gate.captureTurnEnd(undefined);
   expect(gate.blocksInput()).toBe(true);
-  gate.captureTurnEnd(undefined).finish();
+  ending.finish();
   expect(gate.blocksInput()).toBe(false);
   gate.resolveHookResult(hook.raw, undefined);
   gate.render(fixture("questions"));

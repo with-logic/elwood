@@ -1,5 +1,7 @@
 /** Turn boundaries use native prompt and physical submission ownership (C-QUESTION-03). */
 import { expect, test } from "vitest";
+import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
+import { fixture, registry } from "./helpers.ts";
 import { nativeHook } from "./lifecycle-helpers.ts";
 import { questionTurnHarness as setup } from "./turn-end-helpers.ts";
 
@@ -133,4 +135,37 @@ test("C-QUESTION-03 a captured ending cannot close a replacement registered duri
   expect(ending.isCurrent()).toBe(false);
   ending.finish();
   expect(h.requests.list()).toEqual([replacement]);
+});
+
+test("C-QUESTION-03 an oversized hook ID is discarded and only native completion can retire its question", () => {
+  const requests = registry();
+  const adapter = new ClaudeQuestionAdapter(requests);
+  const oversized = "x".repeat(1_025);
+  const hook = nativeHook("PreToolUse", { prompt_id: oversized });
+  adapter.observe(hook, (candidate) => {
+    expect(candidate.promptId).toBeNull();
+  });
+  adapter.render(fixture("questions"));
+  const held = requests.list();
+  expect(held).toHaveLength(1);
+  adapter.captureTurnEnd(oversized).finish();
+  adapter.captureTurnEnd(undefined).finish();
+  expect(requests.list()).toEqual(held);
+  adapter.observe(nativeHook("PostToolUse", { prompt_id: oversized }));
+  expect(requests.list()).toEqual([]);
+});
+
+test.each([
+  [undefined, "x".repeat(1_025)],
+  ["x".repeat(1_025), undefined],
+  ["x".repeat(1_025), "y".repeat(1_025)],
+])("C-QUESTION-03 an over-limit ID cannot associate a permission mirror by its question text", (first, second) => {
+  const adapter = new ClaudeQuestionAdapter(registry());
+  adapter.observe(nativeHook("PreToolUse", { tool_use_id: "first", prompt_id: first }));
+  const owners: string[] = [];
+  adapter.observe(
+    nativeHook("PermissionRequest", { tool_use_id: "second", prompt_id: second }),
+    (candidate) => owners.push(candidate.nativeKey),
+  );
+  expect(owners).toEqual(["second"]);
 });
