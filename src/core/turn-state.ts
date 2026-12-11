@@ -20,6 +20,8 @@ const quietFramesToSettle = 5;
 
 export class TurnStateWatcher {
   private running = false;
+  private verifiedRootTurnId: string | undefined;
+  private hasFreshRootWork: (() => boolean) | undefined;
   private hasFreshRenderedFrame: (() => boolean) | undefined;
   private bannerSeen = false;
   private armed = false;
@@ -44,21 +46,7 @@ export class TurnStateWatcher {
   // released readiness can be it, and an idle CLI may never repaint.
   private quietAfterResumeLoadBeforeArm = false;
 
-  /**
-   * Watching starts only after initial readiness so startup spinners that borrow the
-   * same wording (Codex MCP boot) cannot fabricate turns.
-   *
-   * On RESUME (C-API-28's composer-marked readiness) the session marks ready on its first
-   * CONFIGURED composer frame, but the transcript replay around it repaints prior turns —
-   * including footer lines the fact tables read as `working_visible`. Those flashes are
-   * history, not work: emitting a started/ended pair for them fabricates a phantom turn
-   * on EVERY resume (observed as one false unread per resumed conversation downstream).
-   * So `arm(true)` enters a settling state that swallows rendered turn edges until the
-   * replay has finished painting and the screen is genuinely idle (see
-   * `observeSettlingFrame`); detection then behaves exactly like a cold start's
-   * post-ready watcher. Evidence-based turns (`caller_submitted`, hooks) are
-   * unaffected throughout.
-   */
+  /** Suppress boot indicators and settle resumed history before treating frames as live turns. */
   arm(resumed = false): void {
     this.armed = true;
     this.replaySettling = resumed && !this.quietAfterResumeLoadBeforeArm;
@@ -80,9 +68,22 @@ export class TurnStateWatcher {
     this.hasFreshRenderedFrame = hasFreshFrame;
   }
 
+  /** A different verified root cannot inherit the previous turn's work or interrupt banner. */
+  verifiedRootStarted(turnId: string, hasFreshFrame: () => boolean): void {
+    if (this.verifiedRootTurnId === turnId) return;
+    this.verifiedRootTurnId = turnId;
+    this.submitted(hasFreshFrame, true);
+    this.hasFreshRootWork = hasFreshFrame;
+  }
+
   private canObserve(facts: ScreenFacts): boolean {
     if (!this.armed) return false;
     if (this.hasFreshRenderedFrame?.() === false) return false;
+    if (this.hasFreshRootWork) {
+      if (!facts.working_visible || facts.blocking_prompt_visible || !this.hasFreshRootWork())
+        return false;
+      this.hasFreshRootWork = undefined;
+    }
     if (this.hasFreshRenderedFrame && facts.working_visible) {
       // A banner retained alongside new work belongs to the prior rendered turn.
       this.bannerSeen = facts.interrupt_complete_visible;

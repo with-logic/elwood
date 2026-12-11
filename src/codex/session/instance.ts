@@ -5,6 +5,7 @@ import type { ModelPickerSpec } from "../../core/models/picker.ts";
 import { sessionWaitForActivity, sessionWaitForStatus } from "../../core/session-wait.ts";
 import { deliverFrameWarnings } from "../../core/startup/frame.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
+import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
 import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
@@ -55,6 +56,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   private readonly rootNativeSessionId = () => this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
+  protected readonly renderedTurn: TurnStateWatcher;
   constructor(
     record: SessionRecord,
     stateDir: string,
@@ -68,6 +70,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     loopDefinitions: readonly PersistedLoopDefinition[],
     modelConfig: CodexModelConfig,
     dialogs: CodexSessionDialogs,
+    renderedTurn: TurnStateWatcher,
   ) {
     super(
       "codex",
@@ -95,6 +98,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.modelConfig = modelConfig;
     this.picker = sessionModelPicker(terminal, modelConfig, runtime, this.rootNativeSessionId);
     this.dialogs = dialogs;
+    this.renderedTurn = renderedTurn;
   }
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>) {
     const added = this.emitter.listen(event, handler);
@@ -107,7 +111,6 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   readonly answerDialog: CodexSessionApi["answerDialog"] = (requestId, choiceId, options) =>
     this.dialogs.answerDialog(requestId, choiceId, options);
   override setModel(id: string, options?: { readonly timeoutMs?: number }): Promise<void> {
-    // Reserve the queue slot first so later sends use the new model.
     const session = {
       elwoodSessionId: this.elwoodSessionId,
       resolveConfigPath: this.modelConfig.resolveConfigPath,
@@ -186,7 +189,6 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.loops.prepareClear();
     return this.turnCommit.beforeShutdown(() => super.teardown());
   }
-  /** One bounded per-pass scan of the committed transcript (an unblocked `Stop`, §7A.3). */
   readonly scanTranscript = (): void => this.transcriptWatcher?.scan();
   override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void {
     emitSessionWarningsWithRejectionHandling(warnings, this.emitter);
