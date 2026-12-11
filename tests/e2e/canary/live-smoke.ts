@@ -4,16 +4,16 @@ import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
-import { waitFor } from "../helpers.ts";
+import type { ElwoodAgentKind } from "../../../src/core/activity/index.ts";
 import { type E2eSession, eventSource } from "../session-events.ts";
 import { matchesRejectedPromptEcho } from "../survey/rejected-prompt.ts";
+import { until } from "../survey/waits.ts";
 
 /** Preserve one real OSC probe in the existing tool-call case (C-TURN-05). */
 async function checkWorkingTitle(
-  agent: keyof typeof expectedPromptEcho,
+  agent: ElwoodAgentKind,
   session: E2eSession,
   toolCall: () => Promise<void>,
-  mark: (stage: RunningStage) => void,
 ) {
   const spinner = agent === "claude" ? /^[⠀-⣿◐◑]\s/u : /^[⠀-⣿]\s/u;
   await session.waitForStatus((status) => status === "ready", 60_000);
@@ -24,12 +24,8 @@ async function checkWorkingTitle(
   try {
     await toolCall();
     if (!sawWorking) throw new CanaryCheckFailure("decision smoke: no working OSC window title");
-    mark("decision smoke: OSC window title still shows work at idle");
-    await waitFor(
-      () => (spinner.test(session.terminal.title) ? undefined : true),
-      "idle OSC title",
-    );
-    mark("survey");
+    if (!(await until(() => !spinner.test(session.terminal.title), 15_000)))
+      throw new CanaryCheckFailure("decision smoke: OSC window title still shows work at idle");
   } finally {
     off();
   }
@@ -54,7 +50,7 @@ export function withLiveSmoke<
 ) {
   return async (context: C) => {
     if (scenario.name === "tool-call")
-      return checkWorkingTitle(agent, context.session, () => scenario.run(context), mark);
+      return checkWorkingTitle(agent, context.session, () => scenario.run(context));
     if (scenario.name === "rejected-turn") {
       let submits = 0;
       let matched = false;
