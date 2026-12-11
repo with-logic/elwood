@@ -2,6 +2,7 @@
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import type { SendOptions } from "../../core/images/types.ts";
 import { isErgonomicSubmission } from "../../core/input/submission-cancel.ts";
+import type { FrameFactReader } from "../../core/screen-facts.ts";
 import { sessionWaitForActivity, sessionWaitForStatus } from "../../core/session-wait.ts";
 import { registerAcceptanceSignal } from "../../core/simple/acceptance-signal.ts";
 import { terminalStatuses } from "../../core/status-categories.ts";
@@ -36,7 +37,6 @@ import type { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
 import { type ClaudeRuntimeParts, stopClaudeRuntime } from "./cleanup.ts";
 import { ClaudeGuidanceSession } from "./guidance/session.ts";
 import type { ClaudeSessionApi } from "./interface.ts";
-
 export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSessionApi {
   protected override shouldCaptureApiPrompt(options?: SendOptions): boolean {
     return !isErgonomicSubmission(options);
@@ -72,6 +72,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     requestedSize: TerminalSize,
     loopDefinitions: readonly PersistedLoopDefinition[],
     dialogs: ClaudeWorkspaceTrustEvents,
+    readFacts: FrameFactReader,
   ) {
     super(
       "claude",
@@ -85,7 +86,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
       loopDefinitions,
     );
     registerAcceptanceSignal(this, claudeAcceptanceSignal);
-    this.configureClaudeQuestions();
+    this.configureClaudeQuestions(emitter, readFacts);
     this.runtimeParts = runtimeParts;
     this.emitter = emitter;
     this.picker = claudeSessionModelPicker(

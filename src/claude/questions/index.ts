@@ -2,7 +2,6 @@
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import { record } from "../../core/activity/meta.ts";
 import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/questions/adapter.ts";
-import { questionAnswerFailed } from "../../core/questions/errors.ts";
 import { QuestionNotificationErrors } from "../../core/questions/notification-errors.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type {
@@ -14,9 +13,8 @@ import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
 import { isQuestions } from "../validate/tool-values.ts";
-import { claudeCloseReason, claudeExpectedAnswers } from "./acceptance.ts";
-import { driveClaudeQuestions } from "./answer.ts";
-import { bindClaudeQuestionAnswers } from "./bind-answers.ts";
+import { claudeCloseReason } from "./acceptance.ts";
+import { answerCandidate } from "./answer-candidate.ts";
 import {
   type Candidate,
   candidatePanel,
@@ -27,7 +25,6 @@ import {
 } from "./candidate.ts";
 import { matchesOpeningHook, observeOpeningMirror } from "./correlation.ts";
 import { completedQuestion, dismissedQuestion, isUnblockedStopResult } from "./hook-evidence.ts";
-import { waitForClaudeQuestionInput } from "./input-grace.ts";
 import { questionFrameHoldsInput } from "./screen.ts";
 import { deferCandidateClosures } from "./stop-closure.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
@@ -118,11 +115,29 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
     }
   }
-  private close(candidate: Candidate, reason: QuestionCloseReason): void {
+  get hasCandidates(): boolean {
+    return this.candidates.size > 0;
+  }
+  expireIdleQuestions(stillCurrent: () => boolean): void {
+    this.notifications.run(() => {
+      for (const candidate of [...this.candidates.values()]) {
+        if (this.candidates.get(candidate.nativeKey) !== candidate) continue;
+        // A close observer can synchronously renew the same candidate with a fresh hook.
+        if (!stillCurrent()) return;
+        this.close(candidate, "expired");
+      }
+    });
+  }
+  private close(candidate: Candidate, reason: QuestionCloseReason | "expired"): void {
     const request = this.registry.find(candidate.nativeKey);
     this.toolIndex.retire(candidate);
     this.candidates.delete(candidate.nativeKey);
-    if (request) this.notifications.capture(() => this.registry.close(request.id, reason));
+    if (request)
+      this.notifications.capture(() =>
+        reason === "expired"
+          ? this.registry.closeForElwood(request.id, "unavailable")
+          : this.registry.close(request.id, reason),
+      );
   }
   render(frame: QuestionFrame, pendingHooks: Iterable<ElwoodActivityEvent> = []): void {
     this.notifications.run(() => this.renderCandidates(frame, pendingHooks));
@@ -169,31 +184,13 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     }
   }
   blocksInput(): boolean {
-    return Boolean(this.candidates.size || this.held);
+    return this.hasCandidates || this.held;
   }
-  async answer(
+  answer(
     request: ElwoodQuestionRequest,
     answers: readonly ValidatedQuestionAnswer[],
     io: QuestionIo,
-  ): Promise<void> {
-    const nativeKey = this.registry.keyFor(request.id);
-    const candidate = nativeKey === undefined ? undefined : this.candidates.get(nativeKey);
-    if (candidate?.inputReadyAtMs === undefined) throw questionAnswerFailed();
-    await waitForClaudeQuestionInput(candidate.inputReadyAtMs, io.signal);
-    if (
-      this.candidates.get(candidate.nativeKey) !== candidate ||
-      this.registry.get(request.id) !== request
-    )
-      throw questionAnswerFailed();
-    const bound = bindClaudeQuestionAnswers(request, answers);
-    const expected = claudeExpectedAnswers(bound);
-    // Elwood owns the questionnaire from its first guarded write.
-    const own = () => {
-      candidate.expectedAnswers = expected;
-    };
-    return driveClaudeQuestions(request, bound, {
-      ...io,
-      write: (input, matches, _, effect) => io.write(input, matches, own, effect),
-    });
+  ) {
+    return answerCandidate(this.candidates, this.registry, request, answers, io);
   }
 }

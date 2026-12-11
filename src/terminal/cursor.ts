@@ -104,6 +104,14 @@ export function captureRenderProgress(
   return () => progressed?.() === true && renderIsSettled(terminal);
 }
 
+/** Query the native paint generation after this receipt boundary. Untracked terminals supply no evidence. */
+export function captureNativePaintGeneration(terminal: ElwoodTerminal): () => number | undefined {
+  const cursor = renderCursorOf(terminal.xterm);
+  if (!cursor) return () => undefined;
+  const { arrival, nativeEvidence } = cursor;
+  return () => nativeEvidence.paintGenerationAfter(arrival);
+}
+
 /** Private queued-input notification; terminal wrappers share the tracked xterm identity. */
 export function subscribeRender(terminal: ElwoodTerminal, listener: () => void): () => void {
   return renderCursorOf(terminal.xterm)?.subscribe(listener) ?? (() => undefined);

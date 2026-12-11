@@ -26,6 +26,7 @@ export type ElwoodWarningEvent =
   | ScreenUnrecognizedWarning
   | TurnEndHoldExpiredWarning
   | questions.QuestionAutomationDisabledWarning
+  | ReturnType<typeof questions.questionEndUnconfirmedWarning>
   | questions.QuestionObserverFailedWarning
   | DialogObserverFailedWarning
   | DeliveryObserverFailedWarning

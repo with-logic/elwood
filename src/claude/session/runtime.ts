@@ -8,6 +8,7 @@ import * as activity from "../../core/activity/index.ts";
 import { AttentionWatcher } from "../../core/attention.ts";
 import { causeDetails, elwoodError } from "../../core/errors.ts";
 import { isRecord } from "../../core/predicates.ts";
+import { createFrameFactReader } from "../../core/screen-facts.ts";
 import { TurnStateWatcher } from "../../core/turn-state.ts";
 import type {
   ClaudeEventMap,
@@ -56,10 +57,12 @@ export function buildClaudeObservers(
   autotrust: boolean,
   emitter: TypedEmitter<ClaudeEventMap>,
 ) {
+  const table = claudeScreenFactTableForTrustPolicy(autotrust);
   return {
     turn: new TurnStateWatcher(),
     attention: new AttentionWatcher(),
-    table: claudeScreenFactTableForTrustPolicy(autotrust),
+    table,
+    readFacts: createFrameFactReader(table),
     agent: "claude" as const,
     elwoodSessionId,
     emitActivity: (event: activity.ElwoodActivityEvent) => emitter.emit("activity", event),

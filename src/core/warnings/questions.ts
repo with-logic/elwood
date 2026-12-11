@@ -23,3 +23,19 @@ export type QuestionObserverFailedWarning = {
   readonly phase: QuestionObserverFailurePhase;
   readonly raw: `question_observer_failed phase=${QuestionObserverFailurePhase}`;
 };
+
+/** Grace period for a missing native question ending while its verified composer stays idle (§5.10). */
+export const questionIdleLimitSeconds = 30;
+
+/** The verified idle composer outlasted the bound for a missing Claude question result. */
+export function questionEndUnconfirmedWarning(elwoodSessionId: string) {
+  return Object.freeze({
+    elwoodSessionId,
+    agent: "claude",
+    source: "terminal",
+    severity: "warning",
+    code: "question_end_unconfirmed",
+    raw: "question_end_unconfirmed",
+    message: `Claude returned to its idle composer for ${questionIdleLimitSeconds} seconds without confirming the question's end. Elwood released the question.`,
+  } as const);
+}

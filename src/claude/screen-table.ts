@@ -4,7 +4,11 @@
  * C-ATTN-05, the auto-mode setup offer (C-ATTN-09), and login acknowledgement (C-API-43).
  */
 
-import { readScreenFacts, type ScreenFactTable } from "../core/screen-facts.ts";
+import {
+  type FrameFactReader,
+  readScreenFacts,
+  type ScreenFactTable,
+} from "../core/screen-facts.ts";
 import { withTrustBlockingRules } from "../core/trust/blocking.ts";
 import { nativeComposerClearance, type TrustClearance } from "../core/trust/clearance.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../terminal/headless.ts";
@@ -50,6 +54,7 @@ export const claudeTrustClearance: TrustClearance = nativeComposerClearance(
 export function liveClaudeClearance(
   readTerminal: () => ElwoodTerminal,
   textClearance: TrustClearance = claudeTrustClearance,
+  readFacts: FrameFactReader = (frame) => readScreenFacts(claudeScreenFactTable, frame),
 ): TrustClearance {
   return (text) => {
     const terminal = readTerminal();
@@ -58,7 +63,7 @@ export function liveClaudeClearance(
     if (!cursor || cursor.frame.text !== text) return false;
     if (verifiesClaudeComposer(cursor.kind, cursor.frame) && textClearance(text)) return true;
     if (!claudeFooterlessInput(terminal, cursor.frame)) return false;
-    const { facts } = readScreenFacts(claudeScreenFactTable, { text, title: terminal.title });
+    const { facts } = readFacts({ text, title: terminal.title });
     return !(facts.working_visible || facts.blocking_prompt_visible);
   };
 }
