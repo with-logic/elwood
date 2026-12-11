@@ -108,6 +108,14 @@ after callbacks and the scan. A Stop for an older or ambiguous owner leaves the
 current turn and its queued input held. The hook-only fallback remains available
 before any competing owner is known.
 
+A tool permission invocation belongs to the current submission resolved from
+the authenticated native turn ID. A permission result, matching tool
+completion, or clearance can affect the input hold only while that submission
+still owns the invocation. A rendered ending or verified successor prevents
+late callbacks from publishing attention for the previous turn. Same-turn
+guidance keeps the submission identity. Codex still receives the original hook
+decision.
+
 A matching rollout completion or interruption can mark the session ready once
 the reader confirms committed EOF. Recheck ownership after transcript delivery
 and before applying the end. A successor in the same scan supersedes that end.

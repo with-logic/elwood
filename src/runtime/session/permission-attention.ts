@@ -41,7 +41,7 @@ export class PermissionAttention {
   private readonly permissionTurn = new TurnStateWatcher();
   private latestPublishedRequestAtMs: number | undefined;
   private nativePaint!: () => number | undefined;
-  private isCallerWriteFenceCurrent: (() => boolean) | undefined;
+  private ownsClearance: (() => boolean) | undefined;
 
   constructor(session: Session, observers: RenderedObservers, label: string) {
     this.session = session;
@@ -53,14 +53,18 @@ export class PermissionAttention {
     return this.publishedCount > 0 || this.requestsByInvocation.size !== 0;
   }
 
-  begin(invocationKey: string | undefined, options?: { preTool: true }) {
+  begin(
+    invocationKey: string | undefined,
+    options?: { preTool: true; ownsInvocation?: () => boolean },
+  ) {
+    const ownsInvocation = options?.ownsInvocation;
     const preTool = options?.preTool === true;
     const request = { requestedAtMs: Date.now(), attentionPublished: false, preTool };
     if (preTool) this.unpublishedPreToolRequestCount++;
     const bucket = this.requestsByInvocation.get(invocationKey) ?? new Set<Request>();
     bucket.add(request);
     this.requestsByInvocation.set(invocationKey, bucket);
-    this.isCallerWriteFenceCurrent = this.session.stopCompletion.captureCallerWriteFence();
+    this.ownsClearance = ownsInvocation ?? this.session.stopCompletion.captureCallerWriteFence();
     this.permissionTurn.arm();
     this.nativePaint = captureNativePaintGeneration(this.session.terminal);
     this.permissionTurn.submitted(
@@ -69,7 +73,8 @@ export class PermissionAttention {
     );
     return (requiresHuman: boolean) => {
       const pending = this.requestsByInvocation.get(invocationKey);
-      if (!pending?.has(request) || request.attentionPublished) return;
+      if (!pending?.has(request) || request.attentionPublished || ownsInvocation?.() === false)
+        return;
       if (!requiresHuman || this.session.closing.signal.aborted) {
         this.remove(invocationKey, pending, request);
         return;
@@ -96,7 +101,6 @@ export class PermissionAttention {
       );
     };
   }
-
   private remove(invocationKey: string | undefined, bucket: Set<Request>, request: Request) {
     bucket.delete(request);
     if (!bucket.size) this.requestsByInvocation.delete(invocationKey);
@@ -109,7 +113,7 @@ export class PermissionAttention {
     source: "hook" | "transcript",
     evidenceTimeMs: number,
   ): void {
-    if (!invocationKey || (source === "transcript" && !this.isCallerWriteFenceCurrent?.())) return;
+    if (!invocationKey || (source === "transcript" && !this.ownsClearance?.())) return;
     // A reused key is ambiguous, and a transcript record can predate the current request.
     const bucket = this.requestsByInvocation.get(invocationKey);
     if (bucket?.size !== 1) return;
@@ -118,14 +122,13 @@ export class PermissionAttention {
     this.remove(invocationKey, bucket, request);
     if (request.attentionPublished) this.clear(source, false);
   }
-
   get tracksTurnEnd(): boolean {
     return this.latestPublishedRequestAtMs !== undefined || this.holdsInput;
   }
   acceptsEndingAt(evidenceTimeMs: number): boolean {
     if (
       !(
-        this.isCallerWriteFenceCurrent?.() &&
+        this.ownsClearance?.() &&
         evidenceTimeMs >= (this.latestPublishedRequestAtMs ?? Number.NEGATIVE_INFINITY)
       )
     )
@@ -139,7 +142,7 @@ export class PermissionAttention {
   end(...[source, idle, ending]: TurnEnd): void {
     const hadPublishedAttention = this.latestPublishedRequestAtMs !== undefined;
     const stillPublished = this.publishedCount > 0;
-    this.reset();
+    this.discard();
     if (stillPublished) this.clear(source, idle);
     else if (
       hadPublishedAttention &&
@@ -152,7 +155,9 @@ export class PermissionAttention {
     }
   }
 
-  private reset() {
+  /** Retire receipts without publishing clearance for a different submission. */
+  discard() {
+    this.ownsClearance = undefined;
     this.latestPublishedRequestAtMs = undefined;
     this.requestsByInvocation.clear();
     this.publishedCount = 0;
@@ -186,8 +191,8 @@ export class PermissionAttention {
             composer_visible:
               !this.unpublishedPreToolRequestCount && facts.composer_visible && idleComposer(),
           });
-    if (!facts.blocking_prompt_visible && edge === "ended" && this.isCallerWriteFenceCurrent?.()) {
-      this.reset();
+    if (!facts.blocking_prompt_visible && edge === "ended" && this.ownsClearance?.()) {
+      this.discard();
       return reading;
     }
     return this.publishedCount ? withBlockingRules(reading, [this.label]) : reading;

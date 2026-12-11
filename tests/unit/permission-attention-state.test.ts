@@ -1,58 +1,9 @@
 /** Native permission ownership and clearance independently of adapter hooks (C-ATTN-01/02). */
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import type { ElwoodActivityEvent } from "../../src/core/activity/index.ts";
-import { AttentionWatcher } from "../../src/core/attention.ts";
-import { observeAttention, withBlockingRules } from "../../src/core/rendered-observers.ts";
-import { readScreenFacts, type ScreenFactReading } from "../../src/core/screen-facts.ts";
-import { TurnStateWatcher } from "../../src/core/turn-state.ts";
-import type { ElwoodSessionStatus, ElwoodStatusEvidence } from "../../src/core/types.ts";
-import { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
-import { StopCompletion } from "../../src/runtime/session/stop-completion.ts";
-import { decideStatus } from "../../src/runtime/status-evidence.ts";
-import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { harness } from "../helpers/permission-attention-state.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
-
-function harness() {
-  const terminal = createHeadlessTerminal({ cols: 90, rows: 24 }, () => {});
-  onTestFinished(() => terminal.dispose());
-  const session = {
-    status: "running" as ElwoodSessionStatus,
-    terminal,
-    inputBlocking: false,
-    closing: new AbortController(),
-    submitEvidence(evidence: ElwoodStatusEvidence, workingVisible = false) {
-      const decision = decideStatus(this.status, evidence, { workingVisible });
-      if (decision.to) this.status = decision.to;
-      return decision;
-    },
-  };
-  const observers = {
-    table: { agent: "codex" as const, rules: [], verifiedAgainst: "fixture" },
-    agent: "codex" as const,
-    elwoodSessionId: "fixture",
-    turn: new TurnStateWatcher(),
-    attention: new AttentionWatcher(),
-    emitActivity: vi.fn<(event: ElwoodActivityEvent) => void>(),
-  };
-  const generation = new StopCompletion(session);
-  const tracker = new PermissionAttention(
-    Object.assign(session, { stopCompletion: generation }),
-    observers,
-    "approval",
-  );
-  const empty = readScreenFacts(observers.table, { text: "", title: "" });
-  function screen(facts: Partial<ScreenFactReading["facts"]> = {}, otherGate = false) {
-    const reading = { ...empty, facts: { ...empty.facts, ...facts } };
-    const held = tracker.observeScreen(
-      otherGate ? withBlockingRules(reading, ["other"]) : reading,
-      () => true,
-    );
-    observeAttention(observers, held, session);
-  }
-  return { session, tracker, generation, screen, emit: observers.emitActivity };
-}
 
 test("C-ATTN-01 only undecided requests publish, and a closing session ignores a late reply", () => {
   const { session, tracker, emit } = harness();
@@ -144,6 +95,24 @@ test("C-ATTN-02 owning turn evidence must follow pending requests and their subm
   expect(tracker.acceptsEndingAt(earlier)).toBe(false);
   generation.submitted();
   expect(tracker.acceptsEndingAt(Date.now())).toBe(false);
+});
+
+test("C-ATTN-02 ledger-bound requests recheck ownership after arbitration", () => {
+  const { session, tracker, generation, emit } = harness();
+  let current = true;
+  const ownsInvocation = () => current;
+  const settle = tracker.begin("tool", { preTool: true, ownsInvocation });
+  generation.submitted();
+  current = false;
+  settle(true);
+  expect(emit).not.toHaveBeenCalled();
+  expect(tracker.holdsInput).toBe(true);
+
+  current = true; // A failed forwarding can return the same owner to the head of the ledger.
+  settle(true);
+  expect(session.status).toBe("blocked");
+  tracker.complete("tool", "transcript", Date.now());
+  expect(session.status).toBe("running");
 });
 
 test("C-ATTN-02 a verified tool completion cannot retire a superseded submission's hold", () => {

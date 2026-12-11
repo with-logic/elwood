@@ -1,0 +1,1 @@
+- Codex permission holds now belong to the submission that opened them. A late response from an interrupted or superseded turn can no longer block the current turn.

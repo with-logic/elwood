@@ -23,7 +23,7 @@ import { liveCodexClearance } from "../screen/live-clearance.ts";
 import { CodexStartupPromptResponder } from "../startup-prompts.ts";
 import { guardedCodexAutomationWrite } from "../update-prompt.ts";
 import { codexWorkspaceTrust } from "../workspace-trust/hooks.ts";
-import { bindCodexTurnObservers } from "./approval.ts";
+import { bindCodexTurnObservers } from "./approval/index.ts";
 import { currentCodexHookBridgeFactory } from "./bridge.ts";
 import type { BuildCodexSessionInput } from "./build-input.ts";
 import { reportCallerInput } from "./caller-input.ts";

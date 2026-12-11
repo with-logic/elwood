@@ -2,7 +2,8 @@
 import { expect, test, vi } from "vitest";
 import type { CodexHookEvent } from "../../src/codex/hooks/index.ts";
 import { isCodexHookEvent } from "../../src/codex/hooks/validate.ts";
-import { CodexApprovals } from "../../src/codex/session/approval.ts";
+import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
+import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 
 const base = { cwd: "/project", session_id: "native", turn_id: "turn" };
 const submit = { ...base, hook_event_name: "UserPromptSubmit", prompt: "inspect" } as const;
@@ -21,9 +22,20 @@ function assertableHooks() {
     begin: vi.fn(() => settle),
     complete: vi.fn(),
     end: vi.fn(),
+    discard: vi.fn<PermissionAttention["discard"]>(),
   };
-  const tracker = new CodexApprovals(attention, () => "native");
-  return { hook: tracker.hook.bind(tracker), settle, attention };
+  const owner = { generation: 1 };
+  let active = false;
+  const tracker = new CodexApprovals(
+    attention,
+    () => "native",
+    (turnId) => (active && turnId === submit.turn_id ? owner : undefined),
+  );
+  function hook(event: CodexHookEvent, inferredId?: string) {
+    if (event === submit) active = true;
+    return tracker.hook(event, inferredId);
+  }
+  return { hook, settle, attention };
 }
 
 test("C-ATTN-02 stale Stops cannot retire a newer submit with the same ID", () => {
@@ -34,7 +46,7 @@ test("C-ATTN-02 stale Stops cannot retire a newer submit with the same ID", () =
   h.hook(submit);
   expect(ending(undefined)).toBe(false);
   expect(h.hook(stop)?.(undefined)).toBe(true);
-  expect(h.attention.end).toHaveBeenCalledTimes(2);
+  expect(h.attention.end).toHaveBeenCalledTimes(1);
 });
 
 test("C-ATTN-01 question, foreign and unowned requests never raise permission attention", () => {
@@ -66,7 +78,10 @@ test("C-ATTN-02 duplicate invocation IDs cannot clear newer permissions", () => 
   );
   h.hook({ ...pre, tool_use_id });
   h.hook({ ...request, tool_use_id })!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, {
+    preTool: true,
+    ownsInvocation: expect.any(Function),
+  });
   h.hook({ ...post, tool_use_id });
   expect(h.attention.complete).toHaveBeenLastCalledWith(undefined, "hook", expect.any(Number));
   expect(h.hook(stop)?.(undefined)).toBe(true);
@@ -82,15 +97,25 @@ test("C-ATTN-02 untracked and reused IDs fall back to owning turn clearance", ()
     { ...request, tool_name: `mcp__${"x".repeat(257)}`, tool_use_id: "short" } as const,
   ]) {
     h.hook(untrackable)!(undefined);
-    expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
+    expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, {
+      preTool: true,
+      ownsInvocation: expect.any(Function),
+    });
   }
   for (let n = 0; n < 256; n++) h.hook({ ...pre, tool_use_id: String(n) });
   h.hook({ ...request, tool_use_id: "after-limit" })!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, {
+    preTool: true,
+    ownsInvocation: expect.any(Function),
+  });
   h.hook(request, "0")!(undefined);
   expect(h.attention.begin).toHaveBeenLastCalledWith(JSON.stringify(["Bash", "0"]), {
     preTool: true,
+    ownsInvocation: expect.any(Function),
   });
   h.hook(request, "0")!(undefined);
-  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, { preTool: true });
+  expect(h.attention.begin).toHaveBeenLastCalledWith(undefined, {
+    preTool: true,
+    ownsInvocation: expect.any(Function),
+  });
 });
