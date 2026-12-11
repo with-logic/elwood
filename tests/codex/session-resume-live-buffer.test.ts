@@ -1,6 +1,7 @@
 /** A resumed Codex preserves the live approval hold during scrollback (C-API-28). */
 import { afterEach, expect, test } from "vitest";
-import { resumeCodex, startCodex } from "../../src/index.ts";
+import { startCodex } from "../../src/codex/session/index.ts";
+import { resumeCodex } from "../../src/codex/session/resume.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { viewTerminalHistory } from "../helpers/live-buffer-fixture.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";

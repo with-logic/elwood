@@ -3,7 +3,8 @@
  * a test sets one, and the screens they paint (PRD §5.3, §5.4, C-API-76, C-ATTN-11).
  */
 import { afterEach, vi } from "vitest";
-import { type CodexSessionApi, type StartCodexOptions, startCodex } from "../../src/index.ts";
+import { startCodex } from "../../src/codex/session/index.ts";
+import type { CodexSessionApi, StartCodexOptions } from "../../src/index.ts";
 import { observeBackstopSession } from "../helpers/backstop-session.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";

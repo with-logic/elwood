@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, test } from "vitest";
-import { type StartCodexOptions, startCodex } from "../../src/index.ts";
+import { startCodex } from "../../src/codex/session/index.ts";
+import type { StartCodexOptions } from "../../src/index.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import {
   asScreen,

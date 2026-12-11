@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { startClaude } from "../../src/index.ts";
+import { startClaude } from "../../src/claude/session/index.ts";
 import { installFakes, ptys, resetFakes, showComposer, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);

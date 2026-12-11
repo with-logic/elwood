@@ -2,8 +2,10 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
+import { startCodex } from "../../src/codex/session/index.ts";
+import { resumeCodex } from "../../src/codex/session/resume.ts";
 import { isRecord } from "../../src/core/predicates.ts";
-import { type CodexSessionApi, resumeCodex, startCodex } from "../../src/index.ts";
+import type { CodexSessionApi } from "../../src/index.ts";
 import { codexCustomModelFooter175 } from "../fixtures/codex-footer-captures/0.175.ts";
 import { plainTurnRecord } from "../helpers/survey-record.ts";
 import { paint } from "./effort-footer.ts";

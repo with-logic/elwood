@@ -5,7 +5,7 @@
  */
 
 import { afterEach, expect, test } from "vitest";
-import { resumeClaude } from "../../src/index.ts";
+import { resumeClaude } from "../../src/claude/session/resume.ts";
 import { resumableStateDir } from "../helpers/session-state.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
