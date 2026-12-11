@@ -47,14 +47,20 @@ export abstract class CodexTurnSession extends CodexPromptSession {
     const renderedTurnId = this.fallback.renderedTurnId;
     this.retireTurn();
     this.inputConfirmation.turnEnded();
-    if (this.status === "blocked") {
+    const clearsTurnDialog = this.status === "blocked";
+    if (clearsTurnDialog) {
       // Retain trust, update, and any unknown or mixed human gate.
       if (this.inputBlocking && !matchesOnlyCodexTurnDialogs(this.turnObservers.blockingRuleIds()))
         return;
       this.inputBlocking = false;
     }
     confirmDeferredRender(this, renderedTurnId, () =>
-      super.submitEvidence("rollout_turn_ended", false, type),
+      this.statusEngine.submit("rollout_turn_ended", {
+        cause: type,
+        clearsTurnDialog,
+        // This path already requires first readiness and an open session. Startup automation can still hold input.
+        inputBlocked: this.automationInputBlocking,
+      }),
     );
   }
 
