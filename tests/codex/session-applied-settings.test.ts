@@ -11,7 +11,10 @@ import { restoreCodexHome, sandboxCodexHome } from "./session-models-helpers.ts"
 
 afterEach(restoreCodexHome);
 
-test("C-API-24 C-API-55 applied settings confirm a Codex switch without a notice and queued input waits for picker closure", async () => {
+test.each([
+  "Low",
+  "Balanced",
+])("C-API-24 C-API-55 recorded settings confirm a Codex switch whose highlighted effort reads %s", async (effortLabel) => {
   const cwd = tempDir();
   sandboxCodexHome(cwd);
   const { session, paint, writes } = await start({ cwd });
@@ -39,7 +42,7 @@ test("C-API-24 C-API-55 applied settings confirm a Codex switch without a notice
   const reasoning = capturedFrame("codex-0.164.0/model-picker/reasoning")
     .trim()
     .replace("GPT-6.1-Sol", "GPT-6-Astra")
-    .replace("  1. Low", "› 1. Low")
+    .replace("  1. Low", `› 1. ${effortLabel}`)
     .replace("› 2. Medium", "  2. Medium");
   await paint(tty(reasoning));
   await vi.advanceTimersByTimeAsync(250);
@@ -51,6 +54,7 @@ test("C-API-24 C-API-55 applied settings confirm a Codex switch without a notice
   expect(writes()).not.toContain(paste("after the switch"));
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(700);
+  expect(switched).toHaveBeenCalledOnce();
   expect(writes().slice(-2)).toEqual([paste("after the switch"), "\r"]);
   expect(await outcome).toEqual([
     { status: "fulfilled", value: undefined },

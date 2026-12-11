@@ -79,6 +79,15 @@ test.each([
   await result;
 });
 
+test("C-API-24 a matching rollout alone cannot confirm when the reasoning cursor was absent", async () => {
+  const level = reasoning.replace("› 2.", "  2.");
+  const failure = expect(
+    apply(level, "› ", () => ({ model: target, effort: "medium" })),
+  ).rejects.toMatchObject({ code: "model_automation_failed" });
+  await vi.advanceTimersByTimeAsync(550);
+  await failure;
+});
+
 test.each([
   ["an unchanged pre-switch notice", notice, notice, undefined],
   [
