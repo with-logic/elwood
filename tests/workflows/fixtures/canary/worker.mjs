@@ -8,7 +8,7 @@ const env = process.env;
 const id = env.ELWOOD_CANARY_CASE;
 const agent = id.split("/")[0];
 const mark = (name) => join(process.cwd(), name);
-test("fixture", { skip: existsSync(mark("skip")) }, async () => {
+test("fixture", { skip: existsSync(mark("skip")) }, async (t) => {
   assert.ok(existsSync(env.ELWOOD_CANARY_BINARY));
   assert.equal(env.ELWOOD_CANARY_VERSION, agent === "claude" ? "2.0.1" : "0.1.2");
   assert.equal(env.GITHUB_OUTPUT, undefined);
@@ -22,12 +22,24 @@ test("fixture", { skip: existsSync(mark("skip")) }, async () => {
   }
   writeFileSync(mark(id.replaceAll("/", "-")), String(process.pid));
   if (existsSync(mark("rendezvous"))) {
-    const deadline = Date.now() + 3000;
-    while (!(existsSync(mark("codex-one")) && existsSync(mark("claude-one-on")))) {
+    // The first failure frees a slot. Keep the five other workers busy until the seventh starts.
+    const waitingFor = id === "claude/one/on" ? "codex-one" : "codex-queued";
+    const deadline = Date.now() + 12000;
+    while (!existsSync(mark(waitingFor))) {
       assert.ok(Date.now() < deadline);
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
   console.log("private output marker");
-  if (existsSync(mark("fail")) && id === "claude/one/on") throw new Error("private output marker");
+  if (existsSync(mark("fail"))) {
+    const stage = {
+      "claude/one/on": "decision smoke",
+      "claude/two/off": "survey",
+      "codex/two": "private output marker",
+    }[id];
+    if (stage) {
+      t.diagnostic(stage);
+      throw new Error("private output marker");
+    }
+  }
 });

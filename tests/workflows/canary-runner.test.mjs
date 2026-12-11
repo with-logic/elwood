@@ -28,7 +28,9 @@ function fixture(t) {
     join(helpers, "cases.ts"),
     `export const canaryCases = [
     { id: "claude/one/on", agent: "claude" }, { id: "claude/two/off", agent: "claude" },
-    { id: "codex/one", agent: "codex" }, { id: "codex/two", agent: "codex" }
+    { id: "codex/one", agent: "codex" }, { id: "codex/two", agent: "codex" },
+    { id: "codex/three", agent: "codex" }, { id: "codex/four", agent: "codex" },
+    { id: "codex/queued", agent: "codex" }
   ];`,
   );
   cpSync(new URL("./fixtures/canary/worker.mjs", import.meta.url), join(helpers, "worker.ts"));
@@ -44,7 +46,7 @@ function fixture(t) {
     spawnSync(process.execPath, ["scripts/canary/run.mjs", ...args], {
       cwd: dir,
       encoding: "utf8",
-      timeout: 15000,
+      timeout: 45000,
       env: {
         HOME: dir,
         PATH: `${dir}:${process.env.PATH}`,
@@ -71,7 +73,10 @@ test("C-E2E-57 the canary runs cases in parallel, reports versions, and finishes
   assert.doesNotMatch(result.stdout + result.stderr, /private output marker/u);
   for (const id of ["claude-one-on", "claude-two-off", "codex-one", "codex-two"])
     assert.ok(existsSync(join(dir, id)), id);
-  assert.match(result.stdout + result.stderr, /FAIL claude\/one\/on/u);
+  assert.match(result.stdout + result.stderr, /FAIL claude\/one\/on \(decision smoke\)/u);
+  assert.match(result.stdout, /PASS codex\/queued/u);
+  assert.match(result.stdout, /FAIL claude\/two\/off \(survey\)/u);
+  assert.match(result.stdout, /FAIL codex\/two \(worker startup or teardown\)/u);
   assert.match(result.stdout + result.stderr, /PASS codex\/one/u);
 });
 
@@ -83,7 +88,9 @@ test("a selected canary case passes and an unknown or skipped case fails", (t) =
   assert.equal(existsSync(join(dir, "codex-two")), false);
   assert.equal(run("--case", "missing").status, 1);
   writeFileSync(join(dir, "skip"), "");
-  assert.equal(run("--case", "codex/one").status, 1);
+  const skipped = run("--case", "codex/one");
+  assert.equal(skipped.status, 1);
+  assert.match(skipped.stdout, /FAIL codex\/one \(skipped\)/u);
 });
 
 test("a candidate verification shard runs only its share of the selected CLI", (t) => {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { canaryCases } from "../../tests/e2e/canary/cases.ts";
 import { install } from "./install.mjs";
+import { failureStages } from "./stages.ts";
 
 function selection() {
   const str = { type: "string" };
@@ -52,8 +53,10 @@ function worker({ id, agent }, { version, binary }, empty) {
     { env, stdio: "ignore" },
   );
   return new Promise((resolve) => {
-    child.once("error", () => resolve(false));
-    child.once("close", (code) => resolve(code === 0));
+    child.once("error", () => resolve("worker startup or teardown"));
+    child.once("close", (code) =>
+      resolve(code === 0 ? undefined : (failureStages[code] ?? "worker startup or teardown")),
+    );
   });
 }
 
@@ -81,9 +84,13 @@ async function run(cases, root) {
   const pending = cases.filter(({ agent }) => installs.has(agent)).values();
   async function next() {
     for (const item of pending) {
-      const passed = await worker(item, installs.get(item.agent), empty);
-      process.stdout.write(`${passed ? "PASS" : "FAIL"} ${item.id}\n`);
-      if (!passed) failed = true;
+      const failure = await worker(item, installs.get(item.agent), empty);
+      if (failure) {
+        failed = true;
+        process.stdout.write(`FAIL ${item.id} (${failure})\n`);
+      } else {
+        process.stdout.write(`PASS ${item.id}\n`);
+      }
     }
   }
   await Promise.all(Array.from({ length: Math.min(cases.length, 6) }, next));
