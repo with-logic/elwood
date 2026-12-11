@@ -57,6 +57,7 @@ export class CodexStartupPromptResponder {
     });
     this.trust = new TrustPromptResponder("codex", clearance, autotrust, {
       onStateChange,
+      onUnverified: workspaceTrust?.onUnverified,
       numberedRetry: codexNumberedRetry,
       claimCallerOwnership: workspaceTrust?.prelude.consumePendingClaim,
       // Without the launch-folder check, no workspace prompt is answered (C-TRUST-02).

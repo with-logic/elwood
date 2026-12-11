@@ -5,7 +5,12 @@ import { AnsweredPrompt } from "./answered.ts";
 import type { TrustClearance } from "./clearance.ts";
 import { clearanceUnlessHidden } from "./clearance-seam.ts";
 import { GateDeadline, gateBudgetMs } from "./deadline.ts";
-import { automationWritesNothing, dropStaleAttempt, rearmsAfterExpiry } from "./episode-rules.ts";
+import {
+  automationWritesNothing,
+  dropStaleAttempt,
+  expireTrustEpisode,
+  rearmsAfterExpiry,
+} from "./episode-rules.ts";
 import type { TrustPromptId, TrustPromptIdFor } from "./prompts.ts";
 import type {
   Episode,
@@ -164,6 +169,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
       return admission;
     }
     if (this.episode?.candidate.key === view.key) {
+      this.episode.candidate = view;
       this.episode.lastIdentity = choiceIdentity(view);
       this.deadline.resume();
       return admission;
@@ -181,14 +187,9 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   }
   private arm(episode: Episode): void {
     episode.expired = false;
-    this.deadline.start(gateBudgetMs, () => {
-      episode.expired = true;
-      episode.expiredIdentity = episode.lastIdentity;
-      episode.blocked = true;
-      episode.attempt?.cancel();
-      episode.attempt = undefined;
-      runContained(() => this.hooks.onStateChange?.());
-    });
+    this.deadline.start(gateBudgetMs, () =>
+      expireTrustEpisode(episode, this.autotrust, this.hooks),
+    );
   }
   private release(cleared: boolean): void {
     this.deadline.cancel();

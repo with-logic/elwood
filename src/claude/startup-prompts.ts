@@ -11,7 +11,7 @@ import { type AutomationHolds, holdsFromBackstop } from "../core/trust/answered.
 import { trustGateVisible } from "../core/trust/blocking.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
 import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
-import type { TrustFrameEvidence } from "../core/trust/types.ts";
+import type { ReportUnverifiedTrust, TrustFrameEvidence } from "../core/trust/types.ts";
 import { type DeclineWriter, declineKey } from "./auto-mode/appearance.ts";
 import { ClaudeAutoModeOfferDecliner } from "./auto-mode/decline.ts";
 import { isClaudeAutoModeOfferMenu } from "./auto-mode/offer.ts";
@@ -31,6 +31,7 @@ export class ClaudeStartupPromptResponder {
     clearance: TrustClearance = claudeTrustClearance,
     onWorkspaceTrustTakeover?: () => void,
     probeTrust?: ProbeTrustOptions,
+    onUnverified?: ReportUnverifiedTrust,
   ) {
     this.onWorkspaceTrustTakeover = onWorkspaceTrustTakeover;
     const policy = probeTrust && probeTrustPolicy(probeTrust);
@@ -40,6 +41,7 @@ export class ClaudeStartupPromptResponder {
         onStateChange?.();
       },
       claimCallerOwnership: policy?.claim,
+      onUnverified,
     });
   }
 

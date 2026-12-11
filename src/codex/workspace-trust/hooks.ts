@@ -1,8 +1,11 @@
 /** The workspace trust hooks a Codex session hands its startup responder (C-TRUST-01, C-TRUST-02). */
-import type { TrustAdmission } from "../../core/trust/types.ts";
+import type { ReportUnverifiedTrust, TrustAdmission } from "../../core/trust/types.ts";
 import type { TrustCandidate } from "../../core/trust/view.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
-import { autotrustUnverifiedWarning } from "../../core/warnings/autotrust.ts";
+import {
+  autotrustUnverifiedWarning,
+  reportUnverifiedTrust,
+} from "../../core/warnings/autotrust.ts";
 import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexAutotrustAdmission } from "./autotrust-admission.ts";
@@ -14,6 +17,7 @@ export type CodexWorkspaceTrustHooks = {
   readonly prelude: ReturnType<typeof trackWorkspacePreludeInput>;
   /** Whether a workspace prompt names the launch target, for automatic answers (C-TRUST-02). */
   readonly admitAutomatic: (view: TrustCandidate) => TrustAdmission;
+  readonly onUnverified?: ReportUnverifiedTrust;
   readonly onTakeover: () => void;
   /** Codex shows its Agent Command Center, where Back on a workspace prompt leads (C-API-76). */
   readonly commandCenterShown: () => boolean;
@@ -29,6 +33,7 @@ export function codexWorkspaceTrust(
   const warn = () => warnings.emitWarnings([autotrustUnverifiedWarning(elwoodSessionId)]);
   return {
     prelude: trackWorkspacePreludeInput(terminal),
+    onUnverified: reportUnverifiedTrust(elwoodSessionId, warnings),
     admitAutomatic: codexAutotrustAdmission(terminal, launched.trustEvidence, warn),
     commandCenterShown: () => isCodexAgentCommandCenter(cachedLiveSnapshot(terminal())),
   };

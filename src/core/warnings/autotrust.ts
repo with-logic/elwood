@@ -1,17 +1,53 @@
 /**
- * The content-free diagnostic for a Codex workspace trust prompt that `autotrust` handed to a
- * person because Elwood could not verify the session's launch folder (PRD §5.4, §5.7, C-TRUST-02).
+ * Content-free diagnostics for failed trust checks (PRD §5.4, §5.7, C-TRUST-02, C-ATTN-15).
  */
 
-export type AutotrustUnverifiedWarning = {
+import type { ElwoodAgentKind } from "../activity/index.ts";
+import { agentDisplayName } from "../agent-display-name.ts";
+import type { TrustPromptId } from "../trust/prompts.ts";
+import type { ReportUnverifiedTrust, UnverifiedTrustCheck } from "../trust/types.ts";
+
+type WarningFields = {
   readonly elwoodSessionId: string;
-  readonly agent: "codex";
   readonly source: "lifecycle";
   readonly code: "autotrust_unverified";
   readonly severity: "warning";
   readonly message: string;
   readonly raw: "autotrust_unverified";
 };
+
+export type AutotrustUnverifiedWarning = WarningFields &
+  (
+    | { readonly agent: "codex"; readonly check?: never; readonly label?: never }
+    | {
+        readonly agent: ElwoodAgentKind;
+        readonly check: UnverifiedTrustCheck;
+        readonly label: TrustPromptId;
+      }
+  );
+
+export function reportUnverifiedTrust(
+  elwoodSessionId: string,
+  warnings: { emitWarnings(warnings: readonly AutotrustUnverifiedWarning[]): void },
+): ReportUnverifiedTrust {
+  return ({ agent, id }, check) => {
+    const missing =
+      check === "trust_prompt_wording" ? "the prompt wording" : "an affirmative option";
+    warnings.emitWarnings([
+      Object.freeze({
+        elwoodSessionId,
+        agent,
+        code: "autotrust_unverified",
+        check,
+        label: id,
+        source: "lifecycle",
+        severity: "warning",
+        message: `Elwood could not verify ${missing} for ${agentDisplayName(agent)}'s ${id} prompt before the trust deadline. The prompt is held for a person.`,
+        raw: "autotrust_unverified",
+      }),
+    ]);
+  };
+}
 
 export function autotrustUnverifiedWarning(elwoodSessionId: string): AutotrustUnverifiedWarning {
   return Object.freeze({

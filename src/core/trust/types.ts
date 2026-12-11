@@ -2,7 +2,7 @@
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import type { StartupWriteCompletion } from "../startup/write.ts";
 import { optionInput, type SelectableOption } from "../terminal-options.ts";
-import type { TrustPromptIdFor } from "./prompts.ts";
+import type { TrustPromptIdFor, TrustPromptSpec } from "./prompts.ts";
 import { freshPhase, type NumberedRetry, type TrustPhase } from "./step.ts";
 import { choiceIdentity, type TrustCandidate, type TrustView } from "./view.ts";
 import type { TrustAttempt } from "./write.ts";
@@ -13,8 +13,11 @@ export type TrustPromptAutomation<A extends ElwoodAgentKind = ElwoodAgentKind> =
 };
 /** Whether automatic trust answers a candidate now, waits for more of it, or hands it to a person. */
 export type TrustAdmission = "answer" | "wait" | "human";
+export type UnverifiedTrustCheck = "trust_prompt_wording" | "trust_affirmative_option";
+export type ReportUnverifiedTrust = (spec: TrustPromptSpec, check: UnverifiedTrustCheck) => void;
 /** What an adapter supplies beside its clearance grammar (C-TRUST-01). */
 export type TrustHooks = {
+  readonly onUnverified?: ReportUnverifiedTrust | undefined;
   /** Told when blocking state changes without a frame (expiry, settlement). */
   readonly onStateChange?: (() => void) | undefined;
   /** What a numbered retry writes; the default retypes only after a rendered frame. */
@@ -49,6 +52,7 @@ export type Episode = {
   lastIdentity: string | undefined;
   attemptedIdentity: string | undefined;
   reportedPending: boolean;
+  reportedUnverified: boolean;
   legacyAnswered: boolean;
   /** Raw caller input reached this gate; automation writes nothing more to it. */
   callerOwned: boolean;
@@ -67,6 +71,7 @@ export function newEpisode(candidate: TrustCandidate, blocked: boolean): Episode
     lastIdentity: choiceIdentity(candidate),
     attemptedIdentity: undefined,
     reportedPending: false,
+    reportedUnverified: false,
     legacyAnswered: false,
     callerOwned: false,
     phase: freshPhase(),
