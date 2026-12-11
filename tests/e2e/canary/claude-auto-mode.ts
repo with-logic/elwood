@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
+import { echoesClaudePaste } from "../../../src/claude/accepted-turn.ts";
 import {
   claudeAutoModeOfferRuleId,
   isClaudeAutoModeOffer,
@@ -30,6 +31,7 @@ export function withAutoModeResume(
       ? setup["dismissedAt"]
       : undefined;
   };
+  const seededAt = Date.now();
   const config = read();
   const starts = config["numStartups"];
   // In this worker's private home, make the first post-turn offer eligible again.
@@ -67,7 +69,7 @@ export function withAutoModeResume(
       const offHook = session.on("hook", (event) => {
         if (event.hook_event_name === "UserPromptSubmit") {
           firstSubmitted = true;
-          if (event.prompt === draft) draftSubmits++;
+          if (echoesClaudePaste(event.prompt, draft, event)) draftSubmits++;
         }
         if (event.hook_event_name === "Stop") stops++;
       });
@@ -89,7 +91,12 @@ export function withAutoModeResume(
           90_000,
         );
         const stamp = dismissedAt();
-        if (stamp === undefined || dismissals !== 1 || accepted)
+        if (
+          stamp === undefined ||
+          !(seededAt <= stamp && stamp <= Date.now()) ||
+          dismissals !== 1 ||
+          accepted
+        )
           throw new CanaryCheckFailure(
             "decision smoke: Claude Auto Mode offer or dismissal missing",
           );
