@@ -54,7 +54,7 @@ async function resumed(options: { readonly readinessBackstopMs?: number } = {}) 
   return { session, activities };
 }
 
-test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until a verified composer", async () => {
+test("C-ATTN-15 C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until a verified composer", async () => {
   const { session, activities } = await resumed();
   const sent = session.sendMessage("held behind the screen");
   void sent.catch(() => {});
@@ -71,6 +71,9 @@ test("C-ATTN-11 a resumed Claude session blocks on an unrecognized screen until 
     "attention claude-unrecognized-startup",
     "unrecognized_startup initial_ready_deadline",
   ]);
+  expect(activities.filter(({ kind }) => kind === "warning")).toContainEqual(
+    expect.objectContaining({ agent: "claude", label: "screen_unrecognized" }),
+  );
   expect(ptys[1]!.writes).toEqual([]);
   await paint(session, claudeTty(claudeComposer));
   await vi.advanceTimersByTimeAsync(500);

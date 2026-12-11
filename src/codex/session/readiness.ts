@@ -11,7 +11,7 @@ import { runContained } from "../../core/contained.ts";
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
 import { defaultWaitTimeoutMs } from "../../core/session-wait.ts";
 import { deadlineClock } from "../../core/timers.ts";
-import type { InitialReadinessWarning } from "../../core/warnings/lifecycle.ts";
+import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { configuredUnlessHidden } from "../../runtime/readiness/configured-composer-seam.ts";
@@ -132,7 +132,7 @@ export function codexConfiguredCheck(
 export function createCodexReadinessGate(
   onReady: () => void,
   launch: CodexReadinessLaunch,
-  warnings: { emitWarnings(warnings: readonly InitialReadinessWarning[]): void },
+  warnings: SessionWarningSink,
   events: Pick<TypedEmitter<CodexEventMap>, "emit">,
   { reportedCodexHome, startupProfile }: Pick<CodexLaunch, "reportedCodexHome" | "startupProfile">,
 ) {

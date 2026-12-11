@@ -10,7 +10,9 @@ import {
   unrecognizedStartupActivity,
 } from "../../core/activity/startup.ts";
 import { agentDisplayName } from "../../core/agent-display-name.ts";
-import type { InitialReadyBackstopWarning } from "../../core/warnings/lifecycle.ts";
+import { runEach } from "../../core/contained.ts";
+import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
+import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import {
   cachedLiveSnapshot,
   ptyColsBeforeResize,
@@ -38,8 +40,7 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
   /** The agent's sign-in screens: once one is shown, no report carries a screen (C-ATTN-06). */
   readonly signInScreen: (frame: string) => boolean;
-  readonly warnings: {
-    emitWarnings(warnings: readonly InitialReadyBackstopWarning[]): void;
+  readonly warnings: SessionWarningSink & {
     duringDelivery?(deliver: () => void): void;
   };
   readonly events: {
@@ -138,7 +139,16 @@ export function createStartupReadinessGate(
       completed: frameCompleted,
       ...releaseEvidence,
       // A listener that throws reaches the frame observer, which reports it (C-API-72).
-      report: (text) => report(text, "initial_ready_deadline"),
+      report: (text) =>
+        duringDelivery(() =>
+          runEach(
+            () => report(text, "initial_ready_deadline"),
+            () =>
+              warnings.emitWarnings([
+                screenUnrecognizedWarning(elwoodSessionId, agent, "startup_composer"),
+              ]),
+          ),
+        ),
       onBackstop: (recognizedHold) => {
         const backstopScreen = screen;
         const ownHold = releaseEvidence.ownStartupHold?.(backstopScreen, screenCols) === true;

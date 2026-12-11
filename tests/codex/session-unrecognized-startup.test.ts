@@ -58,11 +58,24 @@ test("C-ATTN-11 Codex's sign-in screen blocks at the readiness deadline until a 
   ]);
 });
 
-test("C-ATTN-11 an animated screen reports once, and a screen after a recognized frame again", async () => {
-  const { statuses, paint, reports } = await start();
+test("C-ATTN-15 C-ATTN-11 an animated screen reports once, and a screen after a recognized frame again", async () => {
+  const { session, statuses, warnings, paint, reports } = await start();
+  const expected = {
+    code: "screen_unrecognized",
+    check: "startup_composer",
+    agent: "codex",
+    elwoodSessionId: session.elwoodSessionId,
+    message: "Elwood could not recognize the configured composer or a known startup dialog.",
+    raw: "screen_unrecognized",
+    severity: "warning",
+    source: "terminal",
+  };
   await paint(tty(signIn));
-  await vi.advanceTimersByTimeAsync(10_000);
+  await vi.advanceTimersByTimeAsync(9_999);
+  expect(warnings).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
   await paint(tty(signInRedrawn));
+  expect(warnings).toEqual([expected]);
   expect(reports()).toEqual([
     "attention codex-unrecognized-startup",
     "unrecognized_startup initial_ready_deadline",
@@ -78,6 +91,7 @@ test("C-ATTN-11 an animated screen reports once, and a screen after a recognized
     "unrecognized_startup initial_ready_deadline",
   ]);
   expect(statuses).toEqual(["blocked"]);
+  expect(warnings).toEqual([expected, expected]);
 });
 
 test("C-ATTN-11 a recognized dialog keeps the session blocked under its own label", async () => {

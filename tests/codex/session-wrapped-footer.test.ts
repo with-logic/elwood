@@ -102,7 +102,10 @@ test.each(
   expect(statuses).toEqual(["blocked", "ready", "running"]);
   expect(reports).toEqual([...deadline, "unrecognized_startup initial_ready_backstop"]);
   expect(pty.writes).toEqual(["\u001b[200~queued prompt\u001b[201~", "\r"]);
-  expect(warnings.map((warning) => warning.code)).toEqual(["initial_ready_backstop"]);
+  expect(warnings.map((warning) => warning.code)).toEqual([
+    "screen_unrecognized",
+    "initial_ready_backstop",
+  ]);
 });
 
 test("C-CODEX-26 a resize before the deadline preserves the captured footer width", async () => {

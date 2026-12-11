@@ -79,6 +79,12 @@ export async function awaitStartupBlock(
     [expected.label],
   );
   assert.equal(report.label, "initial_ready_deadline");
+  assert.deepEqual(
+    observed.warnings.flatMap((event) =>
+      event.code === "screen_unrecognized" ? [event.check] : [],
+    ),
+    ["startup_composer"],
+  );
   const { firstOutputAt } = record;
   assert.ok(firstOutputAt !== undefined, "the recorder saw the CLI's first output");
   assert.ok(reportedAt - firstOutputAt <= reportWithinMs, "the screen was reported late");
