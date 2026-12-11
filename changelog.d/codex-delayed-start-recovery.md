@@ -1,0 +1,1 @@
+- A late confirmation for an earlier Codex prompt no longer suppresses retries or the unconfirmed warning for a later prompt.

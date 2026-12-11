@@ -1,5 +1,4 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
-import { runContained } from "../../core/contained.ts";
 import type {
   PasteConfirmation,
   PasteDispatch,
@@ -7,11 +6,12 @@ import type {
   RecoveryCheck,
 } from "../../core/input/paste-guard.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
-import { outsideStopInput } from "../../core/stop-input.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
+import { armPromptDeadline } from "./prompt-deadline.ts";
+import { RolloutStartAttribution, type RolloutStartSlot } from "./rollout-start-attribution.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 
-// Recorded starts arrive within 100 ms. Five seconds tolerates a busy CLI while surfacing a missed Enter.
+// Codex usually writes starts quickly. The warning allows five seconds for acceptance evidence.
 const confirmationMs = 5_000;
 
 type Session = SessionWarningSink & {
@@ -19,10 +19,9 @@ type Session = SessionWarningSink & {
   readonly closing: { readonly signal: AbortSignal };
 };
 
-type Submission = {
+type Submission = RolloutStartSlot & {
   readonly requiresNewStart: boolean;
   readonly priorTurnId: string | undefined;
-  /** Compared with the submit echo after Codex normalizes the pasted text. */
   readonly normalizedPromptDigest: string;
   timer?: NodeJS.Timeout;
 };
@@ -31,12 +30,12 @@ export class CodexInputConfirmation implements PasteConfirmation {
   private readonly session: Session;
   private readonly pending = new Set<Submission>();
   private readonly unmatchedStarts = new UnmatchedSubmitStarts();
+  private readonly rolloutStarts = new RolloutStartAttribution();
+  private current: RolloutStartSlot | undefined;
   private turnActive = false;
   private nativeTurnId: string | undefined;
   private lastEndedTurnId: string | undefined;
   private lastSubmittedTurnId: string | undefined;
-  private verifiedStarts = 0;
-  private distinctStarts = 0;
   constructor(session: Session) {
     this.session = session;
     session.closing.signal.addEventListener(
@@ -50,28 +49,41 @@ export class CodexInputConfirmation implements PasteConfirmation {
 
   /** Fresh working evidence confirms a single pending Enter when no turn is active. */
   observeWorking(): void {
-    if (!this.turnActive) this.confirmUnambiguous();
+    if (!this.turnActive) {
+      if (!this.current) {
+        this.current = {};
+        this.rolloutStarts.add(this.current);
+      }
+      this.confirmUnambiguous();
+    }
     this.turnActive = true;
   }
 
   /** Called only for a fresh, verified start admitted by the adapter's native turn observer. */
   observeVerifiedRootStart(rootTurnId: string): void {
-    if (this.unmatchedStarts.excludesStart(rootTurnId)) return;
-    if (rootTurnId === this.lastEndedTurnId || rootTurnId === this.nativeTurnId) return;
-    this.verifiedStarts++;
-    if (!this.turnActive || this.nativeTurnId !== undefined) {
-      this.distinctStarts++;
-      this.confirmUnambiguous();
-    }
-    // After a screen-only start, this ID could still belong to the rendered turn.
-    // Its submit echo can identify which physical Enter Codex accepted.
+    const fresh =
+      !this.unmatchedStarts.excludesStart(rootTurnId) &&
+      rootTurnId !== this.lastEndedTurnId &&
+      rootTurnId !== this.nativeTurnId;
+    const slot = this.rolloutStarts.observe(rootTurnId, fresh);
+    if (!fresh || slot === "ambiguous") return;
+    const confirmsOldestPending = slot !== undefined && slot === this.pending.values().next().value;
+    slot?.confirmStart?.();
+    if (slot && slot !== this.current) return;
+    const distinct = confirmsOldestPending || !this.turnActive || this.nativeTurnId !== undefined;
+    this.rolloutStarts.noteStart(distinct, !slot);
     this.turnActive = true;
     this.nativeTurnId = rootTurnId;
   }
 
   /** A fresh submit echo confirms the oldest matching Enter whose prior turn differs from this one. */
   observeSubmit(turnId: string, prompt: string): void {
-    if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
+    if (
+      turnId === this.lastEndedTurnId ||
+      turnId === this.lastSubmittedTurnId ||
+      turnId === this.rolloutStarts.lastVerifiedEnterTurnId
+    )
+      return;
     let match: Submission | undefined;
     if (this.pending.size) {
       const digest = acceptanceSignalForSession(this.session).submittedDigest({
@@ -82,8 +94,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
         entry.priorTurnId !== turnId && entry.normalizedPromptDigest === digest;
       match = this.pending.values().find(matches);
     }
-    if (match) this.remove(match);
-    else this.unmatchedStarts.remember(turnId);
+    if (match) {
+      match.turnId = turnId;
+      this.remove(match);
+    } else this.unmatchedStarts.remember(turnId);
     this.turnActive = true;
     this.lastSubmittedTurnId = this.nativeTurnId = turnId;
   }
@@ -95,10 +109,14 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;
     this.turnActive = false;
     this.nativeTurnId = undefined;
+    if (!this.isPending(this.current)) this.current = undefined;
+  }
+
+  private isPending(slot: RolloutStartSlot | undefined): boolean {
+    return this.pending.values().some((entry) => entry === slot);
   }
 
   private confirmUnambiguous(unpairedEnd = false): void {
-    // Only the native echo distinguishes overlapping physical submissions.
     if (this.pending.size > 1) return;
     const entry = this.pending.values().next().value;
     if (entry && !(unpairedEnd && entry.requiresNewStart)) this.remove(entry);
@@ -109,14 +127,17 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.pending.delete(entry);
   }
 
-  /** A new native turn revokes retries for a paste that was meant to start it. */
-  captureRecovery(recoveryCheck: RecoveryCheck, guidance: boolean): RecoveryCheck {
-    // The first native ID during a screen-only turn can be the predecessor's delayed
-    // start. Wait for a distinct start or submit echo before revoking this paste's retry.
-    const needsDistinctStart = this.turnActive && (guidance || this.nativeTurnId === undefined);
-    const generation = needsDistinctStart ? () => this.distinctStarts : () => this.verifiedStarts;
-    const atPaste = generation();
-    return { revoked: () => generation() !== atPaste || recoveryCheck.revoked() };
+  captureRecovery(
+    recoveryCheck: RecoveryCheck,
+    guidance: boolean,
+    prepared?: PreparedPaste,
+  ): RecoveryCheck {
+    const distinct = this.turnActive && (guidance || this.nativeTurnId === undefined);
+    return this.rolloutStarts.captureRecovery(
+      recoveryCheck,
+      distinct,
+      guidance ? undefined : prepared,
+    );
   }
   /** Each prompt's first physical Enter owns one deadline, including inside a prior turn's Stop. */
   observePaste(
@@ -147,33 +168,26 @@ export class CodexInputConfirmation implements PasteConfirmation {
         prepared?.normalizedPromptDigest ??
         acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
+    const pasteStart = this.rolloutStarts.pasteStart(prepared);
+    entry.confirmStart = () => {
+      if (pasteStart) pasteStart.confirmed = true;
+      this.remove(entry);
+    };
+    const previous = this.current;
+    this.current = entry;
+    this.rolloutStarts.add(entry);
     this.pending.add(entry);
     try {
       await dispatch();
     } catch (error) {
+      const withdrawn = this.rolloutStarts.withdraw(entry);
+      if (withdrawn && this.current === entry)
+        this.current = this.turnActive || this.isPending(previous) ? previous : undefined;
       this.remove(entry);
       throw error;
     }
     // The physical write can synchronously deliver the confirmation or close the session.
     if (!this.pending.has(entry)) return;
-    entry.timer = outsideStopInput(() =>
-      setTimeout(() => {
-        this.remove(entry);
-        runContained(() =>
-          this.session.emitWarnings([
-            {
-              elwoodSessionId: this.session.elwoodSessionId,
-              agent: "codex",
-              source: "lifecycle",
-              code: "prompt_start_unconfirmed",
-              raw: "prompt_start_unconfirmed",
-              severity: "warning",
-              message: `Elwood could not confirm whether Codex accepted the prompt within ${confirmationMs / 1_000} seconds of Enter. Check the composer before sending the prompt again.`,
-            },
-          ]),
-        );
-      }, confirmationMs),
-    );
-    entry.timer.unref();
+    entry.timer = armPromptDeadline(this.session, confirmationMs, () => this.remove(entry));
   }
 }

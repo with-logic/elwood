@@ -49,9 +49,17 @@ test("C-API-31 later native work cancels the deadline and guidance during a conf
   expect(emitWarnings).toHaveBeenCalledTimes(1);
 });
 
-test("C-API-31 failed writes, boundaries during Enter, and shutdown leave no deadline", async () => {
+test.each([
+  false,
+  true,
+])("C-API-31 failed writes leave no deadline when end races Enter (%s)", async (endDuringWrite) => {
   const { closing, emitWarnings, monitor, paste, write } = setup();
-  await expect(paste()("\r", () => Promise.reject(new Error("write")))).rejects.toThrow("write");
+  await expect(
+    paste()("\r", () => {
+      if (endDuringWrite) monitor.turnEnded();
+      return Promise.reject(new Error("write"));
+    }),
+  ).rejects.toThrow("write");
   const dispatch = Promise.withResolvers<void>();
   const pending = paste()("\r", () => dispatch.promise);
   monitor.observeVerifiedRootStart("accepted-during-Enter");
