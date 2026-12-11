@@ -35,9 +35,18 @@ import {
 } from "../readiness/unrecognized-startup.ts";
 import { createDeferredBackstop, createRenderWait, type DeferredBackstop } from "./render-wait.ts";
 
-/** Observe startup holds, release configured input targets and drive the readiness deadline.
- * Adapters supply their composer and refusal evidence; a missing adapter waits for a hook
- * or deadline and never releases through the backstop. */
+/**
+ * `adapter`, when supplied, carries `configured`, its readiness evidence for a rendered
+ * composer: for Codex, its status footer, with the requested effort's label once Codex applied
+ * one (§5.3). The initial deadline then marks only onto such a frame, and the resume composer
+ * marks on nothing else. Without `adapter`, a resume waits for a hook or the deadline, every
+ * write before readiness waits for a hook (C-API-28), no screen holds as a startup-denylist
+ * screen and nothing is released at the backstop. The latest frame is checked only when
+ * readiness or a held write asks, once the PTY output received so far has rendered: until then
+ * it can still be replaced. `adapter.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop`
+ * learns whether a recognized dialog or startup automation holds readiness then. From then on
+ * the first frame without a hold is the input target too (C-API-76).
+ */
 export function createReadinessGate(
   onReady: () => void,
   resumed: boolean,
@@ -74,13 +83,7 @@ export function createReadinessGate(
   // listener cannot escape the microtask, as at the deadline.
   const rejudge = () => queueMicrotask(() => runContained(() => rejudgeListener?.()));
   if (adapter) {
-    const startup = createUnrecognizedStartupWatch({
-      ...adapter,
-      inputLoopTarget: (frame, cols) =>
-        adapter.inputLoopTarget?.(frame, cols) === true &&
-        !hold.heldByRefusal() &&
-        !denylist.matches(frame),
-    });
+    const startup = createUnrecognizedStartupWatch(adapter);
     watch = startup;
     const backstopRelease = createBackstopRelease(
       { ...adapter, matchesStartupDenylist: denylist.matches },
@@ -159,7 +162,6 @@ export function createReadinessGate(
         ready.cancel();
       },
     },
-    protectInputLoopWrites: () => release?.protectInputLoopWrites(),
     bindTerminal: render.bind,
     holdsReadiness: () => hold.held() || backstopHold?.() === true,
     holdsWrites: (everReady) =>

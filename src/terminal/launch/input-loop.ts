@@ -8,8 +8,11 @@ import { type RenderCursor, renderCursorOf } from "../render-cursor.ts";
 import type { RenderQueue } from "../render-queue.ts";
 import { trackLaunchHandoff } from "./handoff.ts";
 
-const pasteEnabledByCli = new WeakSet<Terminal>();
+const cliPasteEnableSeen = new WeakSet<Terminal>();
 
+/** Feed one PTY into the render queue. Install paste-mode observation after the last
+ * shell write parses and before CLI output parses. The returned function unsubscribes
+ * the PTY listener; xterm owns its parser handlers through terminal disposal. */
 export function subscribeLaunchOutput(
   xterm: Terminal,
   pty: PtyProcess,
@@ -30,7 +33,7 @@ export function subscribeLaunchOutput(
     renders.afterPendingWrites(() => {
       const handler = xterm.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
         if (params.includes(2004)) {
-          pasteEnabledByCli.add(xterm);
+          cliPasteEnableSeen.add(xterm);
           handler.dispose();
         }
         return false;
@@ -43,7 +46,7 @@ export function subscribeLaunchOutput(
 /** A native CLI enable was parsed after the shell, and the mode still holds (C-API-28). */
 export function inputLoopPasteEnabled(xterm: Terminal): boolean {
   return (
-    pasteEnabledByCli.has(xterm) &&
+    cliPasteEnableSeen.has(xterm) &&
     renderCursorOf(xterm)?.nativeEvidence.nativeAtCurrentSize === true &&
     xterm.modes.bracketedPasteMode
   );

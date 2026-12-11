@@ -47,8 +47,8 @@ also sent `SessionStart` with source `startup` or `resume` in both Code Mode
 settings. In the cold-start recordings Codex's first rollout record and
 Claude's first conversation prompt follow submission. On resume, the old
 log is already present before the new CLI accepts input. C-API-28 therefore
-uses the live process's signals, a quiet interval and the current screen's
-startup holds. A loaded machine delayed Codex's first paste enable for up
+uses the live process's signals, 500 ms of quiet output and the current
+configured composer to release a queued prompt. A loaded machine delayed Codex's first paste enable for up
 to 12.1 seconds after launch in these recordings.
 
 **Codex 0.159.2 adds a warning counter to its shortcuts footer.** A bounded
@@ -217,12 +217,10 @@ Any experiment that waits for a boot-time Codex hook *without running a turn* is
 invalid and will conclude the hook "never fires". (This once produced a false
 "CODEX_HOME disables hooks" claim, since retracted — Codex hooks work fine under
 sandboxed homes, and user `config.toml` hooks merge additively with `-c` hooks.)
-Because `SessionStart` is Elwood's authoritative Codex readiness signal
-(`markInitialReadyFromHook`, `src/codex/session/hooks.ts`), cold-start readiness
-comes from that hook, with **timers that check readiness evidence** armed on the
-first render frame (`src/runtime/readiness/initial-ready.ts`): after 10 s
-(`initialDeadlineMs`) Codex readiness waits for a configured composer, described
-below, and after 60 s (`defaultReadinessBackstopMs`, or the host's
+A cold start can reach readiness when native paste mode is enabled on a quiet
+configured composer, or on an early `SessionStart` if the CLI emits one.
+Without either signal, the first rendered frame arms the existing timers:
+after 10 s (`initialDeadlineMs`) Codex checks for a configured composer, and after 60 s (`defaultReadinessBackstopMs`, or the host's
 `readinessBackstopMs`, C-API-75) it warns if that evidence is still missing. From
 then on, held input goes to the first completed screen that shows no hold (PRD §5.3),
 never one on the startup denylist (next paragraph): Codex 0.174.0's ruled composer
@@ -377,13 +375,10 @@ idle edge; after the normal quiet window it replays the same submission at the
 now-live composer at most twice, then raises `wait_timeout`. Verified by the
 compiled CLI smoke against Codex 0.153.3. C-API-48.
 
-**Claude re-fires `InstructionsLoaded`/`SessionStart` on resume; Codex does
-not.** So a resumed Claude session reaches ready fast via its hook, while a
-resumed Codex session would otherwise wait out the full 10 s deadline (the
-conversation already exists, so no `SessionStart` re-fires). To avoid that, on
-**resume only**, Elwood also accepts the rendered configured composer as a
-readiness signal (`createReadinessGate(onReady, resumed, composer)`,
-`src/runtime/session/readiness.ts`).
+**Claude re-fires its startup hooks on resume.** Both CLIs can use native
+bracketed paste on a quiet configured composer. A resumed session can also
+use its first configured composer directly while waiting for terminal or hook
+evidence. This matters for Codex versions whose `SessionStart` is lazy.
 
 **On resume the composer marker alone is not that signal (2026-11-24).** Until
 then a resume marked ready on its first frame with a line-leading marker and no

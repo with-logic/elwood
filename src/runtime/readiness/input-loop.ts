@@ -6,18 +6,13 @@ import {
   inputLoopPasteEnabled,
   settledInputLoopSnapshot,
 } from "../../terminal/launch/input-loop.ts";
-import type { BackstopReleaseEvidence } from "./backstop-release.ts";
 import { inputLoopSignalsEnabled } from "./input-loop-seam.ts";
 
 const quietMs = 500;
-type ScreenHolds = Pick<
-  BackstopReleaseEvidence,
-  "lateGate" | "preInputScreen" | "automatedPrompt" | "inputLoopHold"
->;
 
 /** The quiet timer wakes the ordinary frame observer so automation and refusal rules read
  * the current screen. A fresh render cancels the previous interval, even for identical rows. */
-export function createInputLoopWatch(rejudge: () => void, holds: ScreenHolds) {
+export function createInputLoopWatch(rejudge: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let quiet: ElwoodTerminal | undefined;
   let started = false;
@@ -42,17 +37,10 @@ export function createInputLoopWatch(rejudge: () => void, holds: ScreenHolds) {
       started = true;
       if (terminal) observe(terminal);
     },
-    accepts(frame: string, cols?: number) {
+    accepts(frame: string) {
+      if (!(quiet && signalled(quiet))) return false;
       return (
-        quiet !== undefined &&
-        signalled(quiet) &&
-        paintedAfterLaunchHandoff(quiet.xterm) &&
-        frame.trim() !== "" &&
-        !holds.preInputScreen(frame, cols) &&
-        !holds.lateGate?.screen(frame, cols) &&
-        !holds.automatedPrompt?.(frame, cols) &&
-        !holds.inputLoopHold?.(frame, cols) &&
-        settledInputLoopSnapshot(quiet)?.text === frame
+        paintedAfterLaunchHandoff(quiet.xterm) && settledInputLoopSnapshot(quiet)?.text === frame
       );
     },
     stop() {

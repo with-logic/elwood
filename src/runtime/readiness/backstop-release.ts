@@ -1,8 +1,13 @@
 /**
- * The initial-readiness backstop releases held input on an eligible frame after launch handoff.
- * After either that release or input-loop readiness on an unfamiliar composer, each later
- * frame can hold writes again until the CLI shows visible work or its configured composer
- * (PRD §5.3, §5.4, C-API-28, C-API-76).
+ * From the initial-readiness backstop, held input goes to the first frame with visible text, drawn
+ * after the launch shell handed off to the CLI (C-PTY-10), that shows no hold: a recognized
+ * dialog or trust prompt, startup automation, visible work, a screen the CLI draws before its
+ * input loop is live, a wait of the adapter's own, or a screen on the startup denylist. A
+ * screen a late startup gate can still replace takes it only once the late gate passes, and raw
+ * caller input re-arms it (`release-timers.ts`). Until the CLI shows work or its configured
+ * composer, every frame is judged again: one with a hold holds input, a listed screen blocks
+ * until a frame without one, and the first frame without a hold after a blocking or listed
+ * frame takes the release again. Implements PRD §5.3 and §5.4 (C-API-76).
  */
 import type { StatusEvidenceKind } from "../status-evidence.ts";
 import type { DenylistEvidence } from "./denylist-hold.ts";
@@ -18,16 +23,21 @@ const releaseKinds: ReadonlySet<StatusEvidenceKind> = new Set([
 const releaseCause = "the readiness backstop released held input" as const;
 type Frame = { readonly text: string; readonly cols?: number | undefined };
 
-/** A screen that can still give way to a late startup gate and its wait after handoff. */
+/**
+ * A screen a late startup gate can still replace, such as Codex's boot composer, and how long
+ * after the CLI's first frame after the launch handoff it waits before it can take the release.
+ * That time is fixed: a shorter host backstop does not shorten it.
+ */
 export type LateGate = { readonly screen: FrameTest; readonly delayMs: number };
 
 /** What an adapter knows about the screens the release must not fall on. */
 export type BackstopReleaseEvidence = DenylistEvidence & {
   /** A wait of the adapter's own, such as Codex's footer before its requested effort. */
   readonly ownStartupHold?: FrameTest;
-  /** Further adapter holds on input-loop readiness, including a requested Codex effort. */
-  readonly inputLoopHold?: FrameTest | undefined;
-  /** A startup automation menu that holds until it leaves the screen, even after its key. */
+  /**
+   * A menu the adapter's startup automation declines itself, such as Claude's browser-tools
+   * prompt: Enter there picks an option, so it holds while it is on screen, even after its key.
+   */
   readonly automatedPrompt?: FrameTest;
   /** A screen the CLI draws before its input loop is live: a boot frame or resume placeholder. */
   readonly preInputScreen: FrameTest;
@@ -48,8 +58,6 @@ export type BackstopReleaseGate = ReleaseTiming & {
 };
 
 export type BackstopRelease = {
-  /** Input-loop readiness on an unfamiliar composer starts the same per-frame write checks. */
-  readonly protectInputLoopWrites: () => void;
   /** The backstop judged its frame with the configured composer still missing. */
   readonly arm: () => void;
   /** The backstop fell, no raw input or `answerDialog` re-arm is pending, and it has not ended. */
@@ -61,7 +69,12 @@ export type BackstopRelease = {
   readonly released: () => boolean;
   /** From the release until the CLI shows work or its configured composer (C-API-77). */
   readonly ownsFrame: () => boolean;
-  /** Whether a settled frame newly releases held input, including clearance of a late hold. */
+  /**
+   * Judge a settled frame, once; it returns whether this frame takes held input. The first frame
+   * drawn after the launch handoff without a hold takes it. Until the CLI shows work or its
+   * configured composer, so does the first frame without a hold after a blocking or listed one.
+   * Neither is evidence the input was delivered.
+   */
   readonly judge: (
     facts: ComposerReadyFacts,
     automationInputBlocking: boolean,
@@ -71,7 +84,10 @@ export type BackstopRelease = {
   readonly holdsInput: () => boolean;
   /** From the release until the CLI shows work or its configured composer, a listed screen blocks. */
   readonly blocked: () => boolean;
-  /** Only a backstop release supplies this status cause. */
+  /**
+   * The cause a status decision carries in `statusDecisions()` while the release owns the
+   * frame: from the release until the CLI shows work or its configured composer.
+   */
   readonly statusCause: (kind: StatusEvidenceKind) => typeof releaseCause | undefined;
   readonly cancel: () => void;
 };
@@ -109,12 +125,12 @@ export function createBackstopRelease(
   const { lateGate } = evidence;
   const timers = createReleaseTimers(gate, lateGate?.delayMs);
   const after: AfterRelease = { lastFrameHeld: false, releaseOwed: false, listedBlock: false };
-  let source: "input-loop" | "backstop" | undefined;
+  let released = false;
   // After the CLI shows work or its configured composer, the release no longer owns the frame.
   let composerOrWorkSeen = false;
   // The composer frame that takes the release once more owes its status decision the cause.
   let causeOwedAtComposer = false;
-  const guarding = () => source !== undefined && !composerOrWorkSeen;
+  const owns = () => released && !composerOrWorkSeen;
   const holds = (facts: ComposerReadyFacts, automationInputBlocking: boolean, frame: Frame) => {
     const { text, cols } = frame;
     const answering =
@@ -130,35 +146,27 @@ export function createBackstopRelease(
     return answering || working || blank || cliStartupHold;
   };
   return {
-    protectInputLoopWrites: () => {
-      source = "input-loop";
-    },
     arm: timers.arm,
     armed: timers.armed,
     callerInput: () => {
-      if (source === undefined) timers.callerInput();
+      if (!released) timers.callerInput();
     },
     // The release's own readiness keeps the late gate, which its later frames still read.
     readied: () => {
-      if (source === "backstop") return;
+      if (released) return;
       timers.end();
       gate.stopPaintTracking();
     },
-    released: () => source === "backstop",
-    ownsFrame: () => source === "backstop" && !composerOrWorkSeen,
+    released: () => released,
+    ownsFrame: owns,
     judge: (facts, automationInputBlocking, frame) => {
       // Before the handoff, the screen is a startup file's, which can read the terminal: no frame
       // takes the release, so none is classified. After a readiness it did not bring, neither.
       if (!gate.paintedAfterHandoff()) return false;
       timers.paintedFrameAfterHandoff();
-      if ((source !== "input-loop" && !timers.armed()) || composerOrWorkSeen) return false;
+      if (!timers.armed() || composerOrWorkSeen) return false;
       const { text, cols } = frame;
-      const loopHold = source === "input-loop" && evidence.inputLoopHold?.(text, cols) === true;
-      if (
-        source !== undefined &&
-        !loopHold &&
-        (facts.working_visible === true || evidence.configured(text, cols))
-      ) {
+      if (released && (facts.working_visible === true || evidence.configured(text, cols))) {
         composerOrWorkSeen = true;
         gate.forgetStagedEcho();
         // A configured composer holding the draft ends a block the release raised, which the
@@ -171,26 +179,20 @@ export function createBackstopRelease(
       const listed =
         evidence.matchesStartupDenylist(text) &&
         evidence.matchesStartupDenylist(gate.withoutStagedEcho(text));
-      const held = loopHold || listed || holds(facts, automationInputBlocking, frame);
-      if (source !== undefined)
+      const held = listed || holds(facts, automationInputBlocking, frame);
+      if (released)
         return judgeAfterRelease(after, { held, blocking: facts.blocking_prompt_visible, listed });
-      if (!held) source = "backstop";
-      return !held;
+      released = !held;
+      return released;
     },
-    holdsInput: () => guarding() && after.lastFrameHeld,
-    blocked: () => guarding() && after.listedBlock,
+    holdsInput: () => owns() && after.lastFrameHeld,
+    blocked: () => owns() && after.listedBlock,
     statusCause: (kind) => {
-      if (
-        source !== "backstop" ||
-        !releaseKinds.has(kind) ||
-        (composerOrWorkSeen && !causeOwedAtComposer)
-      )
-        return undefined;
+      if (!(releaseKinds.has(kind) && (owns() || causeOwedAtComposer))) return undefined;
       causeOwedAtComposer = false;
       return releaseCause;
     },
     cancel: () => {
-      composerOrWorkSeen = true;
       timers.end();
       gate.forgetStagedEcho();
     },

@@ -160,9 +160,7 @@ export function createCodexReadinessGate(
       session: { agent: "codex", elwoodSessionId },
       backstopMs: launch.options.readinessBackstopMs,
       configured: check.configured,
-      inputLoopHold: (frame, cols) =>
-        codexDialogVisible(frame) ||
-        (codexFooterShowsEffort(requested.effort()) && !check.configured(frame, cols)),
+      inputLoopHold: codexDialogVisible,
       // A footer still waiting for the requested effort is Codex's own, not unrecognized.
       nativeStartupScreen: (frame, cols) =>
         isCodexBootFrame(frame) ||

@@ -72,10 +72,6 @@ test.each([
   gate.judge(idle, false, screen);
   gate.judge(idle, false, listed);
   expect(gate.judge(facts, false, frame)).toBe(takes);
-  expect(gate.statusCause("blocking_prompt_cleared")).toBe(
-    takes ? "the readiness backstop released held input" : undefined,
-  );
-  expect(gate.statusCause("blocking_prompt_cleared")).toBeUndefined();
   expect([gate.blocked(), gate.holdsInput()]).toEqual([false, false]);
   expect(gate.judge(idle, false, listed)).toBe(false);
   expect([gate.blocked(), gate.holdsInput()]).toEqual([false, false]);
@@ -162,20 +158,4 @@ test("C-API-76 after the release the configured composer is read once per frame"
   gate.ready.cancel();
   vi.useRealTimers();
   terminal.dispose();
-});
-
-test("C-API-28 an input-loop release keeps adapter holds without taking ownership of the backstop", () => {
-  const gate = unarmedRelease();
-  gate.protectInputLoopWrites();
-  gate.readied();
-  gate.callerInput();
-  // This frame looks configured, but the adapter identifies an open picker in front of it.
-  gate.judge(idle, false, { text: "configured picker" });
-  expect(gate.holdsInput()).toBe(true);
-  expect([gate.armed(), gate.released(), gate.ownsFrame()]).toEqual([false, false, false]);
-  expect(gate.statusCause("initial_ready")).toBeUndefined();
-  expect(gate.judge(idle, false, { text: "configured" })).toBe(false);
-  expect(gate.holdsInput()).toBe(false);
-  gate.judge(idle, false, listed);
-  expect(gate.holdsInput()).toBe(false);
 });

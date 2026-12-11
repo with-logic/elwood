@@ -44,7 +44,6 @@ export function unarmedRelease(
     {
       configured: (frame) => frame.includes("configured"),
       matchesStartupDenylist: (frame) => frame.includes("listed"),
-      inputLoopHold: (frame) => frame.includes("picker"),
       ownStartupHold: (frame, cols) => frame.includes("own") && cols === 80,
       preInputScreen: (frame) => frame.includes("banner"),
       // Codex's late gate, over a stand-in screen.

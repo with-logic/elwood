@@ -225,7 +225,10 @@ attention, and an `unrecognized_startup` activity labelled `initial_ready_deadli
 carries the screen's bounded text, or `[REDACTED: start showed a sign-in screen]` once the start has
 shown one of the agent's sign-in screens. Answer it with `sendKeys`, or stop the session.
 
-Before the backstop, queued input waits for a verified composer. A screen where a key is
+On launch and resume, a native bracketed-paste enable on a quiet, verified
+composer can release queued input. Claude's startup or resume `SessionStart`
+also supplies this signal. Without these signals the existing readiness hooks,
+resume-composer check and cold-start deadline still apply. A screen where a key is
 a choice, such as Claude's MCP server checklist or Codex's sign-in screen, holds it until
 the CLI's configured composer follows (the startup denylist, PRD §5.4, C-ATTN-14). On
 Claude and Codex, `initial_ready_backstop` warns that startup evidence is still missing

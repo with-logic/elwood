@@ -30,15 +30,11 @@ export function observeStartupScreen(
 ): StartupScreenReading {
   const startup = readiness.unrecognizedStartup;
   startup.classify(rendered.facts, automationInputBlocking, frame);
-  let releasedOnThisFrame = readiness.releaseAtBackstop(
+  const releasedOnThisFrame = readiness.releaseAtBackstop(
     rendered.facts,
     automationInputBlocking,
     frame,
   );
-  if (startup.releaseAtInputLoop(frame.text, frame.cols)) {
-    readiness.protectInputLoopWrites();
-    releasedOnThisFrame = true;
-  }
   const blocked =
     (startup.blocking() || readiness.listedBlockAfterRelease()) &&
     !rendered.facts.blocking_prompt_visible;
