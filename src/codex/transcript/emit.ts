@@ -17,6 +17,7 @@ export type CodexTranscriptDelivery = (
   event: CodexTranscriptEvent,
   isReplay: boolean,
   verified: boolean,
+  line: string,
 ) => void;
 
 /** Turns raw transcript text into parsed events for one watcher. */
@@ -68,6 +69,7 @@ export class CodexLineEmitter {
       },
       isReplay,
       verified,
+      line,
     );
   }
 }

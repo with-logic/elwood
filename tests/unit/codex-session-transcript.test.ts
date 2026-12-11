@@ -71,7 +71,9 @@ describe("createCodexTranscriptWatcher (§5.4/§5.7)", () => {
     const { watcher, emitter, path } = wired(() => undefined);
     emitter.on("codex:transcript", (event) => kinds.push(`transcript:${event.summary.kind}`));
     emitter.on("activity", (event) => kinds.push(`activity:${event.kind}`));
-    writeFileSync(path, `${record}\n`);
+    writeFileSync(path, '{"type":"session_meta","payload":{"id":"native"}}\n');
+    watcher.observe(path, "native");
+    appendFileSync(path, `${record}\n`);
     watcher.scan();
     expect(kinds).toEqual(["transcript:reasoning", "activity:reasoning"]);
   });

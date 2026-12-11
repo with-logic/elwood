@@ -9,6 +9,7 @@
  */
 
 import * as activity from "../../core/activity/index.ts";
+import { sessionActivityInputs } from "../../core/activity/session-observation.ts";
 import {
   createTranscriptWarningRouter,
   type TranscriptWarningSink,
@@ -62,9 +63,6 @@ export function createCodexTranscriptWatcher(
   getSink: () => TranscriptWarningSink | undefined,
   getSession?: () => { readonly turnCommit: CodexTurnCommit } | undefined,
 ): WiredCodexTranscriptWatcher {
-  // The shared router buffers diagnostics observed BEFORE the sink exists (the watcher
-  // is built first) and delivers each exactly once with clear-before-delivery + throw
-  // containment (see core/transcript/warning-router).
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
   function duringDelivery(work: () => void): void {
@@ -105,6 +103,8 @@ export function createCodexTranscriptWatcher(
       emitter.emit(channel, event);
     } catch {
       reportListenerError(channel);
+    } finally {
+      sessionActivityInputs.delete(event);
     }
   }
   const clipboardCopies = new CodexClipboardCopies();
@@ -122,12 +122,16 @@ export function createCodexTranscriptWatcher(
   const usageLimits = new CodexUsageLimitObserver();
   const watcher = new CodexTranscriptWatcher(
     elwoodSessionId,
-    (event, isReplay, verified) =>
+    (event, isReplay, verified, line) =>
       duringDelivery(() => {
         const live = verified && !isReplay;
         if (live) observeLive(event.item);
         const projected = activity.activityFromCodexTranscript(event);
         const failure = codexTurnFailureActivity(event);
+        const isolated =
+          live && activity.activityFromCodexTranscript({ ...event, item: JSON.parse(line) });
+        sessionActivityInputs.set(projected, isolated);
+        if (failure) sessionActivityInputs.set(failure, live && structuredClone(failure));
         const rejectedQuota = live ? usageLimits.observe(event.item) : undefined;
         const quotaWarning = rejectedQuota && codexUsageLimitWarning(event, rejectedQuota);
         deliver("codex:transcript", event);

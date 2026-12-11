@@ -1,5 +1,7 @@
 /** Subscribe passive native-turn observation (PRD §5.8, C-API-48/50). */
+
 import type { ElwoodActivityEvent } from "../activity/index.ts";
+import { onSessionActivity } from "../activity/session-observation.ts";
 import type { ElwoodSessionStatus, Unsubscribe } from "../types.ts";
 import { createBoundaryObserver } from "./boundary-observer.ts";
 import type { TurnBoundaryHook } from "./turn-types.ts";
@@ -23,7 +25,7 @@ export function observeTurnBoundary(session: BoundarySession, closing: AbortSign
   });
   if (!closing.aborted)
     subscriptions.push(
-      session.on("activity", observer.observeActivity),
+      onSessionActivity(session, observer.observeActivity),
       session.on("hook", (event) => observer.observeHook(event, session.status)),
       session.on("status", observer.observeStatus),
     );

@@ -8,7 +8,7 @@
  * `StopFailure` (C-API-59) or Codex's failed `task_complete` (C-API-60).
  * Whole-turn deadlines start after physical submission; catch-up deadlines start after idle.
  */
-
+import { onSessionActivity } from "../activity/session-observation.ts";
 import { toError } from "../errors.ts";
 import { cancellableSubmission } from "../input/submission-cancel.ts";
 import { terminalStatuses } from "../status-categories.ts";
@@ -90,7 +90,7 @@ export function runTurn(
   // (a consumer failure) does NOT reach it here; a post-failure `ready`/terminal does.
   acceptance.disarmOnSettle(gate.done(), () => boundary.reach());
 
-  const offActivity = session.on("activity", (event) => {
+  const offActivity = onSessionActivity(session, (event) => {
     const simple = toTurnEvent(event);
     if (identity && !identity.acceptsContent(event.turnId)) return;
     // Exact fallback on native text; adapter echo rules: acceptanceSignalForSession.

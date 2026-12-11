@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { CodexClipboardCopies } from "../../src/codex/images/clipboard-copies.ts";
 import type { CodexSessionImpl } from "../../src/codex/session/instance.ts";
+import { onSessionActivity } from "../../src/core/activity/session-observation.ts";
 import { onNativeBoundary } from "../../src/core/simple/native-boundary.ts";
 import { startCodex } from "../../src/index.ts";
 import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
@@ -32,7 +33,10 @@ test.each([
   const clipboard = vi.spyOn(CodexClipboardCopies.prototype, "observe");
   const release = vi.spyOn(session.turnCommit, "release");
   const boundary = vi.fn();
-  const off = onNativeBoundary(session, boundary);
+  const off = onNativeBoundary(session, (outcome) => {
+    boundary(outcome);
+    throw new Error("private observer failed");
+  });
   const observed: string[] = [];
   session.on("codex:transcript", ({ item }) => {
     observed.push("raw");
@@ -105,6 +109,55 @@ test("only the established root can switch the attached rollout", async () => {
     session.scanTranscript();
     expect(clipboard).toHaveBeenCalledTimes(2);
   } finally {
+    await session.teardown();
+  }
+});
+
+test.each([
+  true,
+  false,
+])("public listeners cannot alter private normalized activity (matched %s)", async (matched) => {
+  installFakes();
+  const cwd = tempDir();
+  const path = join(cwd, "rollout.jsonl");
+  writeFileSync(path, matched ? rolloutHeader() : rolloutHeader("other"));
+  const session = (await startCodex({ cwd })) as CodexSessionImpl;
+  const seen: string[] = [];
+  const privateItems: unknown[] = [];
+  session.on("codex:transcript", ({ item }) => {
+    seen.push("raw");
+    Object.assign(item as object, { payload: {} });
+  });
+  session.on("activity", (event) => {
+    if (event.source !== "transcript") return;
+    seen.push(event.label);
+    Object.assign(event, { label: "public edit", raw: null });
+  });
+  const off = onSessionActivity(session, (event) => {
+    if (event.source !== "transcript") return;
+    seen.push(`private ${event.label}`);
+    privateItems.push(event.raw);
+  });
+  try {
+    await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
+    appendFileSync(
+      path,
+      `${JSON.stringify({
+        type: "event_msg",
+        payload: { type: "token_count", rate_limits: { primary: { used_percent: 33 } } },
+      })}\n`,
+    );
+    session.scanTranscript();
+    expect(seen).toEqual(
+      matched ? ["raw", "token_count", "private token_count"] : ["raw", "token_count"],
+    );
+    if (matched) expect(privateItems).toMatchObject([{ payload: { type: "token_count" } }]);
+    else expect(privateItems).toEqual([]);
+    const { quota } = await session.getStats();
+    if (matched) expect(quota).toMatchObject({ windows: [{ usedPercent: 33 }] });
+    else expect(quota).toEqual({ state: "unavailable" });
+  } finally {
+    off();
     await session.teardown();
   }
 });
