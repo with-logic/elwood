@@ -21,7 +21,7 @@ import { attachPtyTerminal } from "../../terminal/headless.ts";
 import { spawnCodexPty } from "../pty.ts";
 import { liveCodexClearance } from "../screen/live-clearance.ts";
 import { CodexStartupPromptResponder } from "../startup-prompts.ts";
-import { guardedCodexAutomationWrite } from "../update-prompt.ts";
+import { guardedCodexAutomationWrite as guardedWrite } from "../update-prompt.ts";
 import { codexWorkspaceTrust } from "../workspace-trust/hooks.ts";
 import { bindCodexTurnObservers } from "./approval.ts";
 import { currentCodexHookBridgeFactory } from "./bridge.ts";
@@ -128,8 +128,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
       const { text } = readiness.observeStartupFrame(rendered, freshPaint);
       const frame = { text, cols: cursor.ptyDrawnCols(rendered), title: rendered.title };
       const read = () => cursor.cachedLiveSnapshot(rendered).text;
-      const { closingSignal } = promptResponder;
-      const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
+      const guard = guardedWrite(rendered, send, read, promptResponder.closingSignal);
       const trustRead = () => cursor.settledLiveSnapshot(rendered)?.text;
       const resizeGeneration = cursor.repaintGeneration(rendered);
       const paint = { drawn: freshPaint, resizeGeneration, printed };
@@ -137,6 +136,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
       warnGate.emitWarnings(result.warnings);
       emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);
       dialogs.trust.reconcileAfter(() => frameObserver.observe(frame));
+      if (freshPaint) session?.retryStartupComposer();
       dialogs.update.observe(result.outcomes);
       emitUpdateAttention(emitter, record.elwoodSessionId, result.updateGeneration);
       if (data !== undefined) emitter.emit("terminal:data", { elwoodSessionId, data });

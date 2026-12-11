@@ -12,6 +12,7 @@ type Ending = { readonly cause: End["type"]; finalize: (() => void) | undefined 
 type RootTurn = {
   readonly turnId: string;
   readonly owner: SubmissionIdentity;
+  readonly physicalEnter: boolean;
   verified: boolean;
   ended: boolean;
   ending: Ending | undefined;
@@ -72,7 +73,14 @@ export class CodexNativeTurns {
       current === prior?.owner || (authenticatedSubmit && current === this.unaliasedEndOwner);
     const owner = entered ?? (canAdmit ? this.ledger.admitNativeStart(current) : undefined);
     if (!(owner && this.ledger.owns(owner)) || prior?.owner === owner) return undefined;
-    const root: RootTurn = { turnId, owner, verified: false, ended: false, ending: undefined };
+    const root: RootTurn = {
+      turnId,
+      owner,
+      physicalEnter: entered !== undefined,
+      verified: false,
+      ended: false,
+      ending: undefined,
+    };
     if (owner === this.ledger.pendingEnter) this.provisional = root;
     else this.promote(root);
     return root;
@@ -124,6 +132,10 @@ export class CodexNativeTurns {
 
   get hasVerifiedOwner(): boolean {
     return this.resolveCurrentRoot()?.verified === true;
+  }
+
+  get hasPhysicalEnter(): boolean {
+    return this.resolveCurrentRoot()?.physicalEnter === true;
   }
 
   settleEnd({

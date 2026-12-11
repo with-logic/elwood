@@ -14,11 +14,16 @@ export type CodexStartupTurn =
 /** `kind` describes the prefix read and any remaining tail. `turn` describes its private
  * readiness evidence. A settled read with no complete header still holds startup. */
 export type CodexStartupPrefix =
-  | { readonly kind: "settled"; readonly turn: CodexStartupTurn }
+  | {
+      readonly kind: "settled";
+      readonly turn: CodexStartupTurn;
+      readonly boundaries?: readonly CodexRolloutBoundary[];
+    }
   | {
       readonly kind: "pending";
       readonly turn: Extract<CodexStartupTurn, { state: "hold" | "open" }>;
       readonly tail: CodexStartupTail;
+      readonly boundaries: readonly CodexRolloutBoundary[];
     }
   | {
       readonly kind: "dropped";
@@ -45,6 +50,7 @@ export function applyBoundary(
 
 // The recorded startup prefixes are under 82 KiB. Never synchronously read unbounded history.
 const maxFreshBytes = 1024 * 1024;
+const maxStartupRoots = 64;
 const hold = { state: "hold" } as const;
 export function readCodexStartupPrefix(
   fd: number,
@@ -69,12 +75,23 @@ export function readCodexStartupPrefix(
 
 function readVerifiedStartupPrefix(bytes: Buffer, committed: number): CodexStartupPrefix {
   let turn: CodexStartupTurn = { state: "clear" };
+  const starts = new Set<string>();
+  const boundaries: CodexRolloutBoundary[] = [];
   const records = bytes.toString("utf8", bytes.indexOf(10) + 1, committed);
   for (const line of records.split("\n")) {
     if (!line.trim()) continue;
     try {
       const boundary = codexRolloutBoundary(JSON.parse(line));
-      if (boundary) turn = applyBoundary(turn, boundary);
+      if (!boundary) continue;
+      if (boundary.phase === "start") {
+        if (starts.has(boundary.turnId)) continue;
+        if (starts.size === maxStartupRoots)
+          return { kind: "dropped", turn: hold, drop: "unread_backlog" };
+        starts.add(boundary.turnId);
+      }
+      const next = applyBoundary(turn, boundary);
+      if (next !== turn) boundaries.push(boundary);
+      turn = next;
     } catch {
       return { kind: "dropped", turn: hold, drop: "unparseable" };
     }
@@ -84,8 +101,9 @@ function readVerifiedStartupPrefix(bytes: Buffer, committed: number): CodexStart
       kind: "pending",
       turn: turn.state === "open" ? turn : hold,
       tail: new CodexStartupTail(committed, bytes.subarray(committed)),
+      boundaries,
     };
-  return { kind: "settled", turn };
+  return { kind: "settled", turn, boundaries };
 }
 
 /** One incomplete startup line can later become a private status boundary. The public

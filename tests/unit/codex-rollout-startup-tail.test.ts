@@ -46,6 +46,21 @@ test("C-CODEX-30 drops a split record exceeding the private prefix budget", () =
   ).toBeNull();
 });
 
+test("C-CODEX-30 bounds the roots a private prefix can replay into the ledger", () => {
+  const header = '{"type":"session_meta","payload":{"id":"root"}}\n';
+  const roots = Array.from({ length: 65 }, (_, index) => {
+    const payload = { type: "task_started", turn_id: `turn-${index}` };
+    return `${JSON.stringify({ type: "event_msg", payload })}\n`;
+  });
+  const bytes = header + roots.join("");
+  const { fd } = file(bytes);
+  expect(readCodexStartupPrefix(fd, Buffer.byteLength(bytes), "root")).toEqual({
+    kind: "dropped",
+    drop: "unread_backlog",
+    turn: { state: "hold" },
+  });
+});
+
 test("C-CODEX-30 provisional startup on a newly shortened descriptor cannot authorize its replay", () => {
   const header = '{"type":"session_meta","payload":{"id":"root"}}\n';
   const start = '{"type":"event_msg","payload":{"type":"task_started","turn_id":"current"}}\n';

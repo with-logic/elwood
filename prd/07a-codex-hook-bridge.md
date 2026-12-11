@@ -134,6 +134,13 @@ supply a turn ID. Completing a line that straddles attachment can supply private
 startup evidence without replaying that line as a public event. A saved resume
 keeps its existing pre-launch offset.
 
+The first `SessionStart` keeps queued messages held when that private read finds
+an open root or an unresolved prefix. A current root can release startup after
+its matching committed ending, an accepted `Stop`, or fresh rendered
+completion attributable to that root. An unresolved prefix with no caller
+input can fall back to a settled native idle composer after checking the
+rollout again. A visible dialog or a pending native repaint keeps input held.
+
 A bounded scan confirms catch-up only at a newline-terminated EOF on the same
 verified rollout, after delivering the scan's records. When a read fails, that
 poll reports one read warning and supplies no catch-up evidence. The next poll

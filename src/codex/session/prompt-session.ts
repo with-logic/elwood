@@ -14,6 +14,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
   protected abstract readonly renderedTurn: TurnStateWatcher;
+  protected abstract noteVerifiedRootStart(physicalEnter: boolean): void;
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
 
@@ -68,6 +69,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
         const admitted = this.nativeTurns.started(turnId, physicalEnter);
         this.inputConfirmation.observeVerifiedRootStart(turnId, admitted);
         if (admitted) {
+          this.noteVerifiedRootStart(this.nativeTurns.hasPhysicalEnter);
           this.renderedTurn.verifiedRootStarted(
             turnId,
             captureRenderProgress(this.terminal, "pty"),
@@ -80,12 +82,22 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   }
 
   settleVerifiedRollout(caughtUp: () => boolean): void {
-    if (this.everReady && !this.closing.signal.aborted)
-      this.nativeTurns.settleEnd({
-        isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
-        isInputBlocked: () => this.queuedInputBlocked(),
-        apply: (cause) => this.submitEvidence("rollout_turn_ended", false, cause),
-      });
+    if (this.everReady && !this.closing.signal.aborted) this.settleVerifiedEnd(caughtUp);
+  }
+
+  protected get hasVerifiedRoot(): boolean {
+    return this.nativeTurns.hasVerifiedOwner;
+  }
+
+  protected settleVerifiedEnd(
+    caughtUp: () => boolean,
+    isInputBlocked = () => this.queuedInputBlocked(),
+  ): void {
+    this.nativeTurns.settleEnd({
+      isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
+      isInputBlocked,
+      apply: (cause) => this.submitEvidence("rollout_turn_ended", false, cause),
+    });
   }
 
   override submitEvidence(

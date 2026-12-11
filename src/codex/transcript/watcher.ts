@@ -74,6 +74,7 @@ export class CodexTranscriptWatcher {
     nativeSessionId?: string,
     isFreshRootSession = false,
     onStartupBoundary?: (boundary: CodexRolloutBoundary) => void,
+    onStartupPrefix?: (boundaries: readonly CodexRolloutBoundary[]) => void,
   ): CodexStartupTurn | undefined {
     if (this.finished) return;
     const shouldReadStartupPrefix =
@@ -114,16 +115,14 @@ export class CodexTranscriptWatcher {
       prefix = cursor.startupPrefix;
     }
     if (!prefix) return undefined;
-    switch (prefix.kind) {
-      case "pending":
-        cursor.onStartupBoundary = onStartupBoundary;
-        return prefix.turn;
-      case "dropped":
-        this.drops.emitDrop(path, prefix.drop);
-        return prefix.turn;
-      case "settled":
-        return prefix.turn;
+    cursor.startupPrefix = undefined;
+    if (prefix.kind === "dropped") {
+      this.drops.emitDrop(path, prefix.drop);
+    } else {
+      if (prefix.boundaries) onStartupPrefix?.(prefix.boundaries);
+      if (prefix.kind === "pending") cursor.onStartupBoundary = onStartupBoundary;
     }
+    return prefix.turn;
   }
   private watch(cursor: CodexRolloutCursor): void {
     this.cursor = cursor;
