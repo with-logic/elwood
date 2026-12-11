@@ -90,11 +90,22 @@ test("C-TRUST-02 a Folder access naming no folder gets no key and is held at the
   );
 });
 
-test("C-ATTN-15 Codex warns once when familiar workspace choices change their numbers", async () => {
+test.each([
+  [
+    "changed option numbers",
+    (frame: string) => frame.replace("1. Yes", "3. Yes").replace("2. No", "4. No"),
+    "trust_prompt_wording",
+  ],
+  [
+    "missing affirmative option",
+    (frame: string) => frame.replace("› 1. Yes, continue\n", ""),
+    "trust_affirmative_option",
+  ],
+] as const)("C-ATTN-15 Codex warns once for a workspace gate with %s", async (_case, mutate, check) => {
   const { cwd, session, pty } = await launch();
   const warnings = vi.fn();
   session.on("warning", warnings);
-  const changed = directoryTrustFor(cwd).replace("1. Yes", "3. Yes").replace("2. No", "4. No");
+  const changed = mutate(directoryTrustFor(cwd));
   vi.useFakeTimers();
   pty.emitData(clear + tty(changed));
   await vi.advanceTimersByTimeAsync(gateBudgetMs - 100);
@@ -106,7 +117,7 @@ test("C-ATTN-15 Codex warns once when familiar workspace choices change their nu
   expect(warnings).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       code: "autotrust_unverified",
-      check: "trust_prompt_wording",
+      check,
       label: "workspace_trust",
     }),
   );

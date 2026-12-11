@@ -4,7 +4,7 @@ import type { TrustCandidate } from "../../core/trust/view.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import {
   autotrustUnverifiedWarning,
-  reportUnverifiedTrust,
+  createUnverifiedTrustReporter,
 } from "../../core/warnings/autotrust.ts";
 import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -33,7 +33,7 @@ export function codexWorkspaceTrust(
   const warn = () => warnings.emitWarnings([autotrustUnverifiedWarning(elwoodSessionId)]);
   return {
     prelude: trackWorkspacePreludeInput(terminal),
-    onUnverified: reportUnverifiedTrust(elwoodSessionId, warnings),
+    onUnverified: createUnverifiedTrustReporter(elwoodSessionId, warnings),
     admitAutomatic: codexAutotrustAdmission(terminal, launched.trustEvidence, warn),
     commandCenterShown: () => isCodexAgentCommandCenter(cachedLiveSnapshot(terminal())),
   };

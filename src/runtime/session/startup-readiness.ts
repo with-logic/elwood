@@ -1,9 +1,5 @@
-/**
- * Publish an unrecognized startup screen from the readiness deadline, and the
- * initial-readiness backstop, at the host's `readinessBackstopMs`, with its last settled
- * screen, and wire the backstop's release (PRD §5.3/§5.4, C-ATTN-06, C-ATTN-11, C-CODEX-26,
- * C-API-75, C-API-76).
- */
+/** Startup readiness, deadline diagnostics and backstop release from settled CLI frames
+ * (PRD §5.3/§5.4, C-ATTN-06, C-ATTN-11, C-ATTN-15, C-CODEX-26, C-API-75, C-API-76). */
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../../core/activity/index.ts";
 import {
   redactedSignInScreenText,
@@ -139,16 +135,11 @@ export function createStartupReadinessGate(
       completed: frameCompleted,
       ...releaseEvidence,
       // A listener that throws reaches the frame observer, which reports it (C-API-72).
-      report: (text) =>
-        duringDelivery(() =>
-          runEach(
-            () => report(text, "initial_ready_deadline"),
-            () =>
-              warnings.emitWarnings([
-                screenUnrecognizedWarning(elwoodSessionId, agent, "startup_composer"),
-              ]),
-          ),
-        ),
+      report: (text) => {
+        const warning = screenUnrecognizedWarning(elwoodSessionId, agent, "startup_composer");
+        const reportDeadline = () => report(text, "initial_ready_deadline");
+        duringDelivery(() => runEach(reportDeadline, () => warnings.emitWarnings([warning])));
+      },
       onBackstop: (recognizedHold) => {
         const backstopScreen = screen;
         const ownHold = releaseEvidence.ownStartupHold?.(backstopScreen, screenCols) === true;

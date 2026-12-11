@@ -12,6 +12,7 @@ import {
   readRenderedFrame,
 } from "../../core/rendered-observers.ts";
 import type { RenderedFrame, ScreenFacts } from "../../core/screen-facts.ts";
+import { unknownGateRuleId } from "../../core/trust/blocking.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import { createFrameObserverFailureReporter } from "../../core/warnings/frames.ts";
 import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
@@ -54,7 +55,7 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     lastRepaint = repaint;
   };
   let ruleIds: readonly string[] = [];
-  const unknownGateRule = `${observers.agent}-unknown_gate-prompt`;
+  const unknownGateRule = unknownGateRuleId(observers.agent);
   let reportedUnknownDialog = false;
   const enteredUnknownDialog = (
     active: FrameSession,

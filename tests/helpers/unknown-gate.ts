@@ -99,6 +99,8 @@ export function unknownGateTests(harness: Harness): void {
         elwoodSessionId: session.elwoodSessionId,
       };
       expect(warnings).toEqual([expected]);
+      await paint(rewordedGate);
+      expect(warnings).toEqual([expected]);
       await paint(harness.known);
       await paint(rewordedGate);
       expect(warnings).toEqual([expected, expected]);

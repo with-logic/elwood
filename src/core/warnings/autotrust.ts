@@ -4,7 +4,7 @@
 
 import type { ElwoodAgentKind } from "../activity/index.ts";
 import { agentDisplayName } from "../agent-display-name.ts";
-import type { TrustPromptIdFor } from "../trust/prompts.ts";
+import type { TrustPromptIdFor, TrustPromptSpec } from "../trust/prompts.ts";
 import type { ReportUnverifiedTrust, UnverifiedTrustCheck } from "../trust/types.ts";
 
 type WarningFields = {
@@ -26,16 +26,27 @@ export type AutotrustUnverifiedWarning = WarningFields &
     | (CheckedGate & { readonly check: UnverifiedTrustCheck })
   );
 
-export function reportUnverifiedTrust(
+const missingEvidence = {
+  trust_prompt_wording: "the prompt wording",
+  trust_affirmative_option: "an affirmative option",
+} satisfies Record<UnverifiedTrustCheck, string>;
+
+function checkedGate({ agent, id }: TrustPromptSpec): CheckedGate {
+  switch (agent) {
+    case "claude":
+      return { agent, label: id };
+    case "codex":
+      return { agent, label: id };
+  }
+}
+
+/** Creates a reporter. The returned callback emits the warning when the gate reaches its deadline. */
+export function createUnverifiedTrustReporter(
   elwoodSessionId: string,
   warnings: { emitWarnings(warnings: readonly AutotrustUnverifiedWarning[]): void },
 ): ReportUnverifiedTrust {
-  return ({ agent, id }, check) => {
-    const missing =
-      check === "trust_prompt_wording" ? "the prompt wording" : "an affirmative option";
-    // Retain the allowlist's agent/id discrimination when publishing id as label.
-    const gate: CheckedGate =
-      agent === "claude" ? { agent: "claude", label: id } : { agent: "codex", label: id };
+  return (spec, check) => {
+    const gate = checkedGate(spec);
     warnings.emitWarnings([
       Object.freeze({
         elwoodSessionId,
@@ -44,7 +55,7 @@ export function reportUnverifiedTrust(
         check,
         source: "lifecycle",
         severity: "warning",
-        message: `Elwood could not verify ${missing} for ${agentDisplayName(agent)}'s ${id} prompt before the trust deadline. The prompt is held for a person.`,
+        message: `Elwood could not verify ${missingEvidence[check]} for ${agentDisplayName(gate.agent)}'s ${gate.label} prompt before the trust deadline. The prompt is held for a person.`,
         raw: "autotrust_unverified",
       }),
     ]);

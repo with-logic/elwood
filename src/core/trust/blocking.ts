@@ -13,6 +13,11 @@ import type { ScreenFactRule, ScreenFactTable } from "../screen-facts.ts";
 import { parseTrustCandidates } from "./dialog.ts";
 import { blockingTrustSpecs, trustPromptAllowlist } from "./prompts.ts";
 
+/** Stable attention rule for a complete native option dialog outside the allowlist (C-ATTN-15). */
+export function unknownGateRuleId(agent: ElwoodAgentKind): string {
+  return `${agent}-unknown_gate-prompt`;
+}
+
 type TrustRegions = ReturnType<typeof parseTrustCandidates>;
 
 /**
@@ -41,7 +46,7 @@ export function withTrustBlockingRules(
     },
   }));
   rules.push({
-    id: `${agent}-unknown_gate-prompt`,
+    id: unknownGateRuleId(agent),
     fact: "blocking_prompt_visible",
     // Yields to ANY earlier rule that already set `blocking_prompt_visible` for this
     // frame — permission and approval dialogs, but also the update and model-switch

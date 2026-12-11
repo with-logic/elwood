@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { claudeTrustClearance } from "../../src/claude/screen-table.ts";
 import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
 import { TrustPromptResponder } from "../../src/core/trust/responder.ts";
-import { reportUnverifiedTrust } from "../../src/core/warnings/autotrust.ts";
+import { createUnverifiedTrustReporter } from "../../src/core/warnings/autotrust.ts";
 import { claudeComposer, claudeTrust } from "../fixtures/trust-composer.ts";
 
 beforeEach(() => vi.useFakeTimers());
@@ -16,7 +16,7 @@ const native = `${claudeTrust}\n1. Yes\n2. No`;
 test("C-ATTN-15 the deadline reports the latest failed trust check, once per gate episode", async () => {
   const emitWarnings = vi.fn();
   const responder = new TrustPromptResponder("claude", claudeTrustClearance, true, {
-    onUnverified: reportUnverifiedTrust("session", { emitWarnings }),
+    onUnverified: createUnverifiedTrustReporter("session", { emitWarnings }),
   });
   let frame = invalidFooter;
   const write = vi.fn();
