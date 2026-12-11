@@ -135,11 +135,16 @@ test("an answer started before paint waits for the matching frame and its input 
 test("expiring an idle question preserves a successor raised by a close listener", () => {
   const { gate, requests, holdChanged } = setup();
   const first = nativeHook("PermissionRequest");
+  const original = nativeHook("PermissionRequest", { tool_use_id: "successor" });
   const successor = nativeHook("PermissionRequest", { tool_use_id: "successor" });
-  gate.observe(first);
-  gate.resolveHookResult(first.raw, undefined);
+  for (const event of [first, original]) {
+    gate.observe(event);
+    gate.resolveHookResult(event.raw, undefined);
+  }
+  const [firstRequest] = requests.list();
   requests.onEvent((event) => {
-    if (event.phase === "closed") {
+    if (event.phase === "closed" && event.request === firstRequest) {
+      gate.observe(nativeHook("PostToolUse", { tool_use_id: "successor" }));
       gate.observe(successor);
       gate.resolveHookResult(successor.raw, undefined);
     }
