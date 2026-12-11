@@ -22,7 +22,7 @@ export function captureClaudeTurnEndBoundary(
   )
     return undefined;
   const promptId = claudePromptId(event["prompt_id"]);
-  const questionTurnEnd = session?.captureQuestionTurnEnd(event, promptId);
+  const questionTurnEnd = session?.captureQuestionTurnEnd(event.hook_event_name, promptId);
   const admitted = session?.canAcceptClaudeEnd(promptId) !== false;
   const current = session?.stopCompletion.captureSubmissionGeneration();
   const sameNativeTurn = session?.nativeTurns.captureEndOwner(promptId);

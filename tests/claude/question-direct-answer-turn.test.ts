@@ -1,5 +1,6 @@
 /** A permission dialog cannot release queued input owned by a directly answered turn (PRD §5.10). */
 import { afterEach, expect, test, vi } from "vitest";
+import { ClaudeQuestionsSession } from "../../src/claude/session/questions.ts";
 import { claudeWorking } from "../fixtures/owned-turn/composer.ts";
 import { delivery, heldMessage } from "./question-recovery-fixture.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
@@ -72,6 +73,11 @@ test.each([
   await idle;
   expect(h.pty.writes).toEqual([]);
   expect(h.session.status).toBe("running");
+  // Untagged lifecycle evidence has no question owner, even after the dialog clears.
+  if (!(h.session instanceof ClaudeQuestionsSession)) throw new Error("Missing Claude session");
+  expect(h.session.submitEvidence("hook_turn_ended").reason).toContain(
+    "Awaiting the directly answered Claude turn",
+  );
   await h.end("Stop", "another-turn");
   expect(h.session.status).toBe("running");
   expect(h.pty.writes).toEqual([]);
