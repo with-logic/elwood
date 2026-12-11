@@ -67,11 +67,21 @@ test("C-ATTN-09 Escape from a verified dialog releases the unchanged paste", asy
   }
 });
 
-test("C-API-56 a changed paste pill after modal Escape rejects the held Enter", async () => {
+test.each([
+  { title: "same-length replacement pill", frame: replacement },
+  {
+    title: "replacement text",
+    frame: nativeFrameOutput({
+      ...staged,
+      cursorX: 18,
+      text: staged.text.replace(pill, "replacement text"),
+    }),
+  },
+])("C-API-56 $title after modal Escape rejects the held Enter", async ({ frame }) => {
   const h = await coveredPaste();
   try {
     await h.facade.sendKeys(esc);
-    h.pty.emitData(replacement);
+    h.pty.emitData(frame);
     await vi.advanceTimersByTimeAsync(1_100);
     expect(h.pty.writes).toEqual([paste, esc]);
     expect(await h.sending).toMatchObject({ code: "wait_timeout" });
