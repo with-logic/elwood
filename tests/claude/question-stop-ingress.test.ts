@@ -3,12 +3,12 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
+import type { ClaudeSessionApi } from "../../src/index.ts";
 import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
-import { runningWithGuidance } from "./guidance-session-helpers.ts";
-import { ptys, tempDir } from "./helpers.ts";
+import { tempDir } from "./helpers.ts";
 import { delivery, heldMessage, idleFrame } from "./question-recovery-fixture.ts";
 import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
 
@@ -25,17 +25,23 @@ const escapeResult = readFileSync(
 
 type StopDecision = { decision: "block"; reason: string } | undefined;
 
-async function stopWithDismissedQuestion() {
+async function stopWithDismissedQuestion(onStop?: (session: ClaudeSessionApi) => Promise<void>) {
   const entered = Promise.withResolvers<void>();
   const decision = Promise.withResolvers<StopDecision>();
+  const abandon = Promise.withResolvers<void>();
   const watch = vi.spyOn(ClaudeTranscriptWatcher.prototype, "observe");
+  let active: ClaudeSessionApi | undefined;
   const h = await questionSession(singleQuestionToolInput, {
     Stop: (event) => {
       if (event["prompt_id"] !== "prompt-1") return undefined;
       entered.resolve();
-      return decision.promise;
+      const pendingSend = active && onStop?.(active);
+      return pendingSend
+        ? Promise.race([pendingSend, abandon.promise]).then(() => decision.promise)
+        : decision.promise;
     },
   });
+  active = h.session;
   const path = join(tempDir(), "transcript.jsonl");
   writeFileSync(path, "");
   const fields = { transcript_path: path, tool_use_id: "question-1", prompt_id: "prompt-1" };
@@ -47,6 +53,7 @@ async function stopWithDismissedQuestion() {
   const pending = h.hook("Stop", { ...fields, stop_hook_active: false });
   const finish = async (answer?: StopDecision) => {
     decision.resolve(answer);
+    abandon.resolve();
     await pending;
   };
   await entered.promise;
@@ -132,44 +139,29 @@ test("C-QUESTION-03 a successor Stop can drain the queue while the dismissed tur
   }
 });
 
-test("C-QUESTION-03 an owning Stop applies its queued guidance hold after scanning a dismissal", async () => {
-  const watch = vi.spyOn(ClaudeTranscriptWatcher.prototype, "observe");
-  const { session, submit, hook, stop } = await runningWithGuidance();
+test("C-QUESTION-03 a Stop callback can await an explicit prompt after the question closes", async () => {
+  const prompt = "from the active Stop callback";
+  const explicit = [`\x1b[200~${prompt}\x1b[201~`, "\r"];
+  const completed = Promise.withResolvers<void>();
+  const h = await stopWithDismissedQuestion(async (session) => {
+    await session.sendPrompt(prompt);
+    completed.resolve();
+  });
   try {
-    await submit("note");
-    const path = join(tempDir(), "claude.jsonl");
-    writeFileSync(path, "");
-    await hook("PermissionRequest", {
-      tool_name: "AskUserQuestion",
-      tool_input: singleQuestionToolInput,
-      tool_use_id: "question-1",
-      prompt_id: "p1",
-      transcript_path: path,
-    });
-    const pty = ptys[0]!;
-    const picker = fixture("freeform-questions");
-    pty.emitData(
-      `\x1b[2J\x1b[H${picker.lines.join("\r\n")}\x1b[${picker.cursorRow + 1};1H\x1b]0;✳ Claude Code\x07`,
-    );
-    await session.terminal.settled();
-    expect(await session.listQuestions()).toHaveLength(1);
-    const before = pty.writes.length;
-    const queued = session.sendMessage(heldMessage);
-    void queued.catch(() => undefined);
-    const watcher = watch.mock.contexts[0];
-    if (!(watcher instanceof ClaudeTranscriptWatcher)) throw new Error("Missing watcher");
-    watcher.stop();
-    appendFileSync(path, escapeResult.replace("prompt-1", "p1"));
-    await hook("Stop", { prompt_id: "p1", stop_hook_active: false, transcript_path: path });
-    pty.emitData(idleFrame);
-    await session.terminal.settled();
-    expect(await session.listQuestions()).toEqual([]);
-    expect(session.status).toBe("running");
-    expect(pty.writes.slice(before)).toEqual([]);
-    await stop("q1");
-    await queued;
-    expect(pty.writes.slice(before)).toEqual(delivery);
+    expect(h.pty.writes).toEqual(explicit);
+    await completed.promise;
+    // No UserPromptSubmit has arrived. The physical Enter alone supersedes the old hold.
+    h.pty.emitData(nativeFrameOutput(claudeWorkingComposer("working-empty")));
+    await vi.advanceTimersByTimeAsync(100);
+    await h.session.terminal.settled();
+    h.pty.emitData(`${idleFrame}\x1b]0;✳ Claude Code\x07`);
+    await vi.advanceTimersByTimeAsync(100);
+    await h.session.terminal.settled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.queued;
+    expect(h.pty.writes).toEqual([...explicit, ...delivery]);
   } finally {
-    await session.teardown();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await h.finish();
   }
 });

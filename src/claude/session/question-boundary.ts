@@ -11,12 +11,12 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
     event.hook_event_name === "Stop"
       ? session?.stopCompletion.captureSubmissionGeneration()
       : undefined;
-  const isCurrent = () =>
-    submissionGenerationUnchanged?.() !== false && questionTurnEnd?.isCurrent() === true;
-  const release =
-    event.hook_event_name === "Stop" && questionTurnEnd?.hasCandidates && isCurrent()
-      ? session?.holdQuestionStop(isCurrent)
-      : undefined;
+  const submissionIsCurrent = () => submissionGenerationUnchanged?.() !== false;
+  const questionTurnIsCurrent = () => questionTurnEnd?.isCurrent() === true;
+  const isCurrent = () => submissionIsCurrent() && questionTurnIsCurrent();
+  const shouldHoldQuestionStop =
+    event.hook_event_name === "Stop" && questionTurnEnd?.hasCandidates && isCurrent();
+  const release = shouldHoldQuestionStop ? session?.holdQuestionStop(isCurrent) : undefined;
   let committed = false;
   let scanScheduled = false;
   // A failure is terminal immediately. Stop can still be vetoed by the caller.

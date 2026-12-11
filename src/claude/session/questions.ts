@@ -27,6 +27,8 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     emitter: TypedEmitter<ClaudeEventMap>,
     readFacts: FrameFactReader,
   ): void {
+    // The message lane rechecks this before every physical write, including staged Enter.
+    this.controlQueue.captureMessageWriteGuard = () => () => !this.hasCurrentQuestionStopHold;
     const composer = liveClaudeIdleComposer(() => this.terminal, readFacts);
     const recovery = new ClaudeQuestionIdleRecovery(
       this.terminal,
@@ -102,6 +104,14 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       );
   }
   override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
+    if (this.hasCurrentQuestionStopHold) {
+      if (kind === "rendered_turn_ended")
+        return this.statusEngine.submit(kind, {
+          holdReason: "the owning question Stop is pending",
+        });
+      // Clear the dismissed dialog to running. The Stop's guidance decision owns readiness.
+      if (kind === "blocking_prompt_cleared") return super.submitEvidence(kind, true, cause);
+    }
     if (this.questionAdapter?.hooks.directAnswer.holdsInput) {
       if (kind === "blocking_prompt_cleared")
         return super.submitEvidence(kind, true, "Directly answered Claude turn continues");
@@ -130,22 +140,8 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       pending.delete(isCurrent);
     };
   }
-  private get questionStopPending(): boolean {
+  private get hasCurrentQuestionStopHold(): boolean {
     return this.pendingQuestionStops?.values().some((isCurrent) => isCurrent()) === true;
-  }
-  protected override queuedInputBlocked(): boolean {
-    return this.questionStopPending || super.queuedInputBlocked();
-  }
-  override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
-    if (this.questionStopPending) {
-      if (kind === "rendered_turn_ended")
-        return this.statusEngine.submit(kind, {
-          holdReason: "the owning question Stop is pending",
-        });
-      // Clear the dismissed dialog to running. The Stop's guidance decision owns readiness.
-      if (kind === "blocking_prompt_cleared") return super.submitEvidence(kind, true, cause);
-    }
-    return super.submitEvidence(kind, workingVisible, cause);
   }
   noteQuestionPromptSubmit(
     promptId: string | undefined,

@@ -282,10 +282,13 @@ session is ready for the next prompt. If a `Stop` handler blocks stopping and
 returns feedback to Claude, Elwood must not mark the session ready.
 
 A main `Stop` that owns a live question holds ordinary input from hook ingress
-through the caller's decision and the committed transcript scan. A matched tool
-result can close its question during that interval. The queue stays held until
-the Stop applies its readiness or guidance decision. A veto does not establish
-readiness. A newer physical or authenticated main submission supersedes the captured hold (C-QUESTION-03).
+through the caller's decision and the committed transcript scan. A correlated failed
+`tool_result` can close its question during that interval. The queue stays held until
+the Stop applies its readiness or guidance decision. Once the native dialog
+clears, explicit `sendPrompt()` calls can still advance the turn, including
+from its own Stop callback. A veto does not establish readiness. A newer
+physical or authenticated main submission supersedes the captured hold
+(C-QUESTION-03).
 
 An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at
