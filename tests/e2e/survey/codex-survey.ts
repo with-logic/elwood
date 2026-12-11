@@ -36,8 +36,8 @@ export type CodexScenarioContext = {
 
 export type CodexScenario = {
   readonly name: string;
-  /** Start options; the survey owns the folder, state dir and terminal size. */
-  readonly start?: Partial<Omit<StartCodexOptions, "cwd" | "stateDir" | "initialSize">>;
+  /** Start options; the survey owns the folder, state dir, terminal size and filesystem sandbox. */
+  readonly start?: Partial<Omit<StartCodexOptions, "cwd" | "stateDir" | "initialSize" | "sandbox">>;
   /** Runs before the launch, for a scenario that shapes the project. */
   readonly prepare?: (project: E2eProject) => void;
   run(context: CodexScenarioContext): Promise<void>;

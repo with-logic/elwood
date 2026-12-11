@@ -75,6 +75,20 @@ ${scriptAfter("id: versions")}`,
   assert.equal(readFileSync(output, "utf8"), "codex=0.175.0\n");
 });
 
+test("C-E2E-57 an early runner failure rechecks credentials before alerting", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "canary-alert-gate-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const configured of ["true", "false"]) {
+    const output = join(dir, configured);
+    const run = spawnSync("bash", ["-eu", "-c", scriptAfter("id: configured")], {
+      encoding: "utf8",
+      env: { CONFIGURED: configured, GITHUB_OUTPUT: output },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(readFileSync(output, "utf8"), `send=${configured}\n`);
+  }
+});
+
 test("C-E2E-57 the Slack payload identifies both versions and the Actions run", () => {
   const result = spawnSync(
     "bash",
