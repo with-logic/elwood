@@ -29,13 +29,13 @@ import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
 import type { CodexSessionDialogs } from "./dialogs.ts";
 import { observeCodexInitialReady } from "./initial-ready.ts";
+import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
 import { CodexTurnSession } from "./turn-status.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
-const cliExitWaitMs = 5_000;
 export class CodexSessionImpl extends CodexTurnSession implements CodexSessionApi {
   protected readonly picker: ModelPickerSpec = {
     ...codexModelPicker,
@@ -51,6 +51,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
   private readonly cliExit = new PtyExitLatch(this.pty);
   private readonly modelConfig: CodexModelConfig;
   private readonly dialogs: CodexSessionDialogs;
+  override readonly inputConfirmation = new CodexInputConfirmation(this);
   readonly turnCommit: CodexTurnCommit;
   constructor(
     record: SessionRecord,
@@ -116,7 +117,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
   }
   private waitForCliExit(): Promise<unknown> | undefined {
     if (!this.closing.signal.aborted) return undefined;
-    return this.cliExit.within(cliExitWaitMs, { unref: true }); // never holds the host open
+    return this.cliExit.within(5_000, { unref: true }); // never holds the host open
   }
   off<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>): void {
     this.emitter.off(event, handler);
@@ -181,7 +182,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
     return this.turnCommit.beforeShutdown(() => super.teardown());
   }
   /** One bounded per-pass scan of the committed transcript (an unblocked `Stop`, §7A.3). */
-  readonly scanTranscript = (): void => this.transcriptWatcher?.scan();
+  override readonly scanTranscript = (): void => this.transcriptWatcher?.scan();
   override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void {
     emitSessionWarningsWithRejectionHandling(warnings, this.emitter);
   }

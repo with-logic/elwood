@@ -8,6 +8,7 @@ import type { BackstopInputUnconfirmedWarning } from "./backstop-input.ts";
 import type { DeliveryObserverFailedWarning } from "./delivery.ts";
 import type { DialogObserverFailedWarning } from "./dialogs.ts";
 import type { ImageCopyRemovalFailedWarning } from "./images.ts";
+import type { InputNotDeliveredWarning } from "./input-not-delivered.ts";
 import type * as lifecycle from "./lifecycle.ts";
 import type * as questions from "./questions.ts";
 import type {
@@ -27,6 +28,7 @@ export type ElwoodWarningEvent =
   | questions.QuestionObserverFailedWarning
   | DialogObserverFailedWarning
   | DeliveryObserverFailedWarning
+  | InputNotDeliveredWarning
   | BackstopInputUnconfirmedWarning
   | AutotrustUnverifiedWarning
   | LoginExpiringWarning
