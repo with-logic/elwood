@@ -1,12 +1,13 @@
 /** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
 import type { InputTerminal } from "./abort.ts";
-import type { PasteDispatch, PasteGuard } from "./paste-guard.ts";
+import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 
 export function bindPasteDispatch(
   terminal: InputTerminal,
   observe: PasteDispatch | undefined,
   forwardFirstEnter: PasteGuard["forwardFirstEnter"],
   guidance: boolean,
+  prepared: PreparedPaste,
 ) {
   const sendEnter = () => terminal.sendInput("\r");
   const write = (data: string, dispatch = () => terminal.sendInput(data)) =>
@@ -17,6 +18,9 @@ export function bindPasteDispatch(
     writeRecoveryEnter: () => write("\r", sendEnter),
     /** Dispatch the submitting Enter through the session’s identity boundary. */
     writeFirstEnter: () =>
-      write("\r", forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance) : sendEnter),
+      write(
+        "\r",
+        forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance, prepared) : sendEnter,
+      ),
   };
 }

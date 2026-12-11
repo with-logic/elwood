@@ -6,7 +6,8 @@ import {
   readStagedComposerFrame,
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
-import { ptyDrawnCols } from "../../terminal/cursor.ts";
+import { readScreenFacts } from "../../core/screen-facts.ts";
+import { cachedLiveSnapshot, ptyDrawnCols } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
 import {
@@ -89,5 +90,10 @@ export function createCodexRecoveryComposer(terminal: ElwoodTerminal, warnFooter
     emptyFrame: () => codexEmptyInputFrame(terminal),
     workingEmptyFrame: () => emptyInputFrame(terminal, workingEmpty),
     stagedFrame: () => hasStagedComposer(terminal, liveDraft),
+    requiresFreshEmptyAfterGuidance: () =>
+      readScreenFacts(codexScreenFactTable, {
+        text: cachedLiveSnapshot(terminal).text,
+        title: terminal.title,
+      }).facts.working_visible,
   };
 }

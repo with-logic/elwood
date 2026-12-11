@@ -86,6 +86,7 @@ async function writePastedPrompt(
         observe,
         guard?.forwardFirstEnter,
         guidance,
+        prepared,
       );
       const rawInputSignal = stageComposer(terminal, payload);
       const nudgeSignal =

@@ -1,5 +1,5 @@
 /** Recognize the footer of a cursor-proven native input surface (C-API-37, C-API-76). */
-import { classifyCodexFooter, codexFooterText, codexInputFooterHint } from "../footer.ts";
+import { classifyCodexFooter, codexInputFooterHint, normalizeCodexFooterRow } from "../footer.ts";
 import { codexWorkingTitle } from "../working.ts";
 
 const titleItem = /^ {2}· (\S.*)$/;
@@ -14,7 +14,7 @@ export function liveInputFooter(
   staged: boolean,
   terminalTitle: string,
 ) {
-  const footer = rows.map(codexFooterText);
+  const footer = rows.map(normalizeCodexFooterRow);
   const hint = footer.findLastIndex((row) => codexInputFooterHint(row, staged));
   const working = codexWorkingTitle.test(terminalTitle);
   const threadTitle = terminalTitle.replace(codexWorkingTitle, "").match(/^(.+) \| /)?.[1];

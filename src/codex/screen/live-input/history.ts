@@ -1,6 +1,6 @@
 /** Disambiguate width-wrapped prompt history on Codex's live input surface (C-API-76). */
 import { hasNativeDialogEvidence } from "../clearance.ts";
-import { displayColumns } from "../display-columns.ts";
+import { nextWordExceedsWidth } from "../display-columns.ts";
 import { codexWorkingScreen } from "../working.ts";
 
 const wrappedText = /^ {2}\S/;
@@ -17,7 +17,7 @@ function wrappedPromptEnd(
   const next = rows[start + 1]!;
   if (!(/^[›»] \S/.test(first) && wrappedText.test(next)) || numberedPrompt.test(first)) return;
   const word = next.trimStart().split(/\s/, 1)[0]!;
-  if (displayColumns(first.trimEnd()) + 1 + displayColumns(word) <= cols) return;
+  if (!nextWordExceedsWidth(first.trimEnd(), word, cols)) return;
   let end = start + 2;
   while (wrappedText.test(rows[end] ?? "")) end++;
   return end;

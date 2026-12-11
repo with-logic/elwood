@@ -3,7 +3,11 @@ import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
-import type { BeforePasteEnter, PasteConfirmation } from "../../core/input/paste-guard.ts";
+import type {
+  BeforePasteEnter,
+  PasteConfirmation,
+  PasteGuard,
+} from "../../core/input/paste-guard.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { registerNativeIdle } from "../../core/simple/native-idle.ts";
@@ -121,10 +125,14 @@ export function bindSessionControl(
     {
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure,
-      forwardFirstEnter: (forward, guidance) => {
-        if (!(guidance && startedDuringTurn && session.status === "running"))
-          return session.submissionLedger.forwardEnter(forward);
-        return options.agent === "codex" ? target.forwardWorkingEnter(forward) : forward();
+      forwardFirstEnter: (forward, guidance, prepared) => {
+        const steersActiveTurn = guidance && startedDuringTurn && session.status === "running";
+        const dispatch = steersActiveTurn
+          ? forward
+          : () => session.submissionLedger.forwardEnter(forward);
+        return prepared.requireFreshEmptyAfterEnter
+          ? target.forwardWorkingEnter(dispatch)
+          : dispatch();
       },
     },
     () => session.inputConfirmation,
@@ -146,7 +154,12 @@ export function bindSessionControl(
     ...pasteGuard,
     blocked: target.blocked,
     blockedForPaste: target.blockedForPaste,
-  };
+    observePaste: (payload, empty, guidance, prepared) => {
+      if (prepared && guidance && options.composer().requiresFreshEmptyAfterGuidance?.())
+        prepared.requireFreshEmptyAfterEnter = true;
+      return pasteGuard.observePaste?.(payload, empty, guidance, prepared);
+    },
+  } satisfies PasteGuard;
   const write = queuedInputSubmitter(input.automated, guarded);
   const command = queuedInputSubmitter(input.automated, pasteGuard);
   const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);

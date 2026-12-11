@@ -8,7 +8,7 @@
 import { type CodexReasoningEffort, codexReasoningEfforts } from "../../core/reasoning-effort.ts";
 import { normalizedScreenText } from "../../core/screen-text.ts";
 import { codexServiceTierChoices } from "../../core/speed/types.ts";
-import { displayColumns } from "./display-columns.ts";
+import { nextWordExceedsWidth } from "./display-columns.ts";
 
 /**
  * The effort labels of Codex's status footer. Codex shows `default` both when no effort is set
@@ -131,7 +131,7 @@ function isComposerRule(row: string, cols: number): boolean {
  */
 function rowWasCut(row: string, next: string, cols: number): boolean {
   const firstWord = next.trim().replace(/^((?:· )?\S*).*$/s, "$1");
-  return displayColumns(row) + 1 + displayColumns(firstWord) > cols;
+  return nextWordExceedsWidth(row, firstWord, cols);
 }
 
 /** Native footer rows beneath a composer, with the effort label of their status row if any. */
@@ -149,7 +149,7 @@ export function codexStreamingHintRow(row: string): boolean {
   return matchesHint(row.replace(trailingBadges, ""), streamingHintRow);
 }
 
-export function codexFooterText(row: string): string {
+export function normalizeCodexFooterRow(row: string): string {
   return row.replace(trailingBadges, "").trimEnd();
 }
 
@@ -171,7 +171,7 @@ export function classifyCodexFooter(
   rowsBelow: readonly string[],
   cols: number,
 ): CodexFooter | undefined {
-  const below = rowsBelow.map(codexFooterText);
+  const below = rowsBelow.map(normalizeCodexFooterRow);
   const footerRows = isComposerRule(below[0] ?? "", cols) ? below.slice(1) : below;
   let effortLabel: CodexFooterEffortLabel | undefined;
   // The status row, or continuation, that the current row would continue.

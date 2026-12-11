@@ -11,6 +11,7 @@ export type PasteDispatch = (
 export type PreparedPaste = {
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
+  requireFreshEmptyAfterEnter?: true;
 };
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 
@@ -36,6 +37,8 @@ export type RecoveryComposer = {
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
+  /** Called at a verified physical guidance paste to reserve fresh empty input after its Enter. */
+  readonly requiresFreshEmptyAfterGuidance?: () => boolean;
 };
 
 /** Adapter view of "the paste is still staged in the composer". */
@@ -48,6 +51,7 @@ export type PasteGuard = {
   readonly forwardFirstEnter?: (
     forward: () => void | Promise<void>,
     guidance: boolean,
+    prepared: PreparedPaste,
   ) => void | Promise<void>;
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
