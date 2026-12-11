@@ -1,5 +1,11 @@
 /** Shared native observation/retry engine with background or awaited ownership (PRD §5.3). */
-import { type InputTerminal, resizeWriteGuard, throwIfInputAborted, writeUnsafe } from "./abort.ts";
+import {
+  captureWriteBlock,
+  type InputTerminal,
+  resizeWriteGuard,
+  throwIfInputAborted,
+  writeUnsafe,
+} from "./abort.ts";
 import type { EmptyComposerObserver } from "./clear-ack.ts";
 import { pasteNudgeAttempts, pasteObservationLimit } from "./constants.ts";
 import type { PasteGuard } from "./index.ts";
@@ -61,7 +67,12 @@ export function preparePasteNudges(
   };
   let attempts = 0;
   let observations = 0;
-  const retry = async (awaitInputConsumption: boolean): Promise<Observation> => {
+  const retry = async (
+    awaitInputConsumption: boolean,
+    writeBlocked: () => boolean,
+  ): Promise<Observation> => {
+    if (signal?.aborted) return "cancelled";
+    if (writeBlocked()) return "pending";
     if (awaitInputConsumption && Date.now() < retryAt) return "paced";
     if (attempts === pasteNudgeAttempts) return "exhausted";
     attempts += 1;
@@ -73,6 +84,7 @@ export function preparePasteNudges(
     const sameResize = resizeWriteGuard(terminal);
     const unsafe = await writeUnsafe(terminal, guard, signal, awaitInputConsumption);
     if (signal?.aborted) return "cancelled";
+    const writeBlocked = captureWriteBlock(terminal, guard.blocked);
     // Hook evidence stops retries, but cannot itself release an awaited image draft.
     const recoveryRevoked = revoked?.();
     if (!awaitInputConsumption && recoveryRevoked) return "revoked";
@@ -82,10 +94,13 @@ export function preparePasteNudges(
     if (recoveryRevoked) return "revoked";
     const fresh = checks.rendered(awaitInputConsumption);
     if (!(fresh && staged())) return guard.emptyFrame ? "pending" : "legacy_done";
-    return sameResize() ? retry(awaitInputConsumption) : "pending";
+    return sameResize() ? retry(awaitInputConsumption, writeBlocked) : "pending";
   };
   const schedule = () => {
-    const timer = setTimeout(nudge, delayMs);
+    const timer = setTimeout(() => {
+      // This is background recovery after the caller's Enter has already settled.
+      void nudge().catch(() => undefined);
+    }, delayMs);
     timer.unref?.();
   };
   const nudge = async () => {

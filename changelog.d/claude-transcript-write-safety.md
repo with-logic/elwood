@@ -1,0 +1,1 @@
+- Contain background paste recovery failures so a failed retry cannot crash the host process.
