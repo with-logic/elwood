@@ -151,7 +151,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
               code: "prompt_start_unconfirmed",
               raw: "prompt_start_unconfirmed",
               severity: "warning",
-              message: `Codex showed no turn within ${confirmationMs / 1_000} seconds of the prompt's Enter. Check the composer before sending the prompt again.`,
+              message: `Elwood could not confirm whether Codex accepted the prompt within ${confirmationMs / 1_000} seconds of Enter. Check the composer before sending the prompt again.`,
             },
           ]),
         );

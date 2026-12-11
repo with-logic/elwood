@@ -1,4 +1,4 @@
-/** Codex warns once when a submitted prompt has no observed turn (C-API-31). */
+/** Codex warns once when it cannot confirm a submitted prompt (C-API-31). */
 import { expect, test, vi } from "vitest";
 import { codexSmallComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -26,6 +26,8 @@ test("C-API-31 five seconds after the physical Enter, a warning for a lost promp
     code: "prompt_start_unconfirmed",
     raw: "prompt_start_unconfirmed",
     severity: "warning",
+    message:
+      "Elwood could not confirm whether Codex accepted the prompt within 5 seconds of Enter. Check the composer before sending the prompt again.",
   });
   expect(JSON.stringify(warning)).not.toMatch(/lost-draft|next-message/);
   await vi.advanceTimersByTimeAsync(10_000);
