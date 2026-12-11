@@ -1,4 +1,4 @@
-/** Match the first committed rollout record to the native ID supplied by its hook or resume locator. */
+/** Match the first committed rollout record to the native ID supplied by its hook or resume locator (§7A.3, C-CODEX-30). */
 import { readSync } from "node:fs";
 import { isRecord } from "../../core/predicates.ts";
 import { staleRollout } from "./owned-rollout.ts";

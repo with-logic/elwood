@@ -1,7 +1,9 @@
 /** Uncertain first-turn history holds queued input until a safe turn boundary (§7A.3). */
-import { chmodSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, unlinkSync, writeFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import * as cursorIo from "../../src/core/transcript/cursor-io.ts";
+import { tty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { ptys } from "./helpers.ts";
 import { boundaries, launch } from "./rollout-turns-harness.ts";
 
@@ -44,6 +46,50 @@ test.each([
   await vi.advanceTimersByTimeAsync(500);
   await sent;
   expect(ptys[0]!.writes).toEqual(["\x1b[200~queued after startup\x1b[201~", "\r"]);
+});
+
+test.each([
+  "rollout_turn_ended",
+  "rendered_turn_ended",
+] as const)("C-CODEX-30 %s releases a queued message after an unverified startup prefix", async (evidence) => {
+  const { session, path, attach, append, paint, poll } = await launch();
+  appendFileSync(path, "invalid-first-turn-record\n");
+  const queued = session.sendMessage("after recovery");
+  void queued.catch(() => {});
+  await attach();
+  await poll();
+  expect(session.statusDecisions()).toContainEqual(
+    expect.objectContaining({
+      evidence: "initial_ready",
+      reason: expect.stringContaining("unverified"),
+    }),
+  );
+  expect(ptys[0]!.writes).toEqual([]);
+
+  const { start, end } = boundaries("esc-interrupt");
+  if (evidence === "rollout_turn_ended") {
+    append(start);
+    await poll();
+  } else {
+    await paint(tty(capturedFrame("codex-0.174.0/composer/working-70")));
+  }
+  expect(ptys[0]!.writes).toEqual([]);
+  if (evidence === "rollout_turn_ended") {
+    append(end);
+    await poll();
+  } else {
+    await paint(tty(capturedFrame("codex-0.174.0/composer/interrupted-70")));
+  }
+  expect(session.statusDecisions()).toContainEqual(
+    expect.objectContaining({
+      evidence,
+      from: "running",
+      to: "ready",
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ptys[0]!.writes).toEqual(["\x1b[200~after recovery\x1b[201~", "\r"]);
+  await queued;
 });
 
 function firstPathHook(

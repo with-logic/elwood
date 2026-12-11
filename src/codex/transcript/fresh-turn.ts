@@ -37,7 +37,7 @@ type Baseline = {
 };
 
 type Prefix = {
-  readonly committed: number;
+  readonly committedPrefixBytes: number;
   readonly header: RolloutHeader | "unread_backlog";
   readonly drop?: "unparseable" | "session_mismatch" | "unread_backlog";
   readonly open?: CodexRolloutBoundary | undefined;
@@ -63,7 +63,7 @@ export function codexTranscriptBaseline(
           : { nativeSessionId, headerPending: prefix?.header === "pending" };
       const cursor = new CodexLiveCursor(
         path,
-        prefix?.committed ?? size,
+        prefix?.committedPrefixBytes ?? size,
         trusted ? stat : undefined,
         authority,
       );
@@ -90,19 +90,19 @@ function readPrefix(
   if (!recoverOpenTurn || size === 0) {
     const header = readCodexRolloutHeader(fd, size, nativeSessionId);
     return header === "match" || header === "pending"
-      ? { header, committed: header === "pending" ? 0 : size }
-      : { header, committed: size, drop: header };
+      ? { header, committedPrefixBytes: header === "pending" ? 0 : size }
+      : { header, committedPrefixBytes: size, drop: header };
   }
   if (size > maxFreshBytes)
-    return { committed: size, header: "unread_backlog", drop: "unread_backlog" };
+    return { committedPrefixBytes: size, header: "unread_backlog", drop: "unread_backlog" };
   const bytes = readTranscriptBytes(fd, 0, size);
   if (bytes.length !== size)
     throw Object.assign(new Error("Incomplete Codex rollout prefix."), { code: "ESTALE" });
-  const committed = bytes.lastIndexOf(0x0a) + 1;
-  if (committed === 0) return { committed, header: "pending" };
-  const lines = bytes.toString("utf8", 0, committed).split("\n");
+  const committedPrefixBytes = bytes.lastIndexOf(0x0a) + 1;
+  if (committedPrefixBytes === 0) return { committedPrefixBytes, header: "pending" };
+  const lines = bytes.toString("utf8", 0, committedPrefixBytes).split("\n");
   const header = classifyCodexSessionHeader(lines.shift() as string, nativeSessionId);
-  if (header !== "match") return { committed, header, drop: header };
+  if (header !== "match") return { committedPrefixBytes, header, drop: header };
 
   const turn = new CodexOpenTurn();
   let dropped = false;
@@ -114,7 +114,7 @@ function readPrefix(
   }
   return {
     open: turn.open,
-    committed,
+    committedPrefixBytes,
     header,
     ...(dropped && { drop: "unparseable" }),
   };
