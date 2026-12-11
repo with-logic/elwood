@@ -19,6 +19,9 @@ The complete survey and its decision smoke checks must pass on that version befo
 settings are part of Claude verification. To reproduce one reported failure, pass its case ID,
 for example `npm run canary -- --case codex/plain-turn`. A single case or shard is partial evidence.
 
+The `codex/startup-trust` case first opens the API key page in a signed-out session at 40 columns
+and checks that the field shows the entire dummy key supplied by its private zsh profile.
+
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
 and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon
 state and Claude transcripts, and a fresh project and Elwood state directory. Each session has

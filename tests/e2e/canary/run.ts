@@ -11,6 +11,7 @@ import { codexScenarios } from "../survey/codex-scenarios.ts";
 import { surveyCodex } from "../survey/codex-survey.ts";
 import { recordingReport } from "../survey/run.ts";
 import type { CanaryCase } from "./cases.ts";
+import { verifySignedOutCodexKeyPage } from "./codex-sign-in.ts";
 import { withLiveSmoke } from "./live-smoke.ts";
 import { verifyDecisions } from "./smoke.ts";
 
@@ -32,8 +33,13 @@ export async function runCanaryCase(
   };
   const restore = { claude: pinClaudeBinary, codex: pinCodexBinary }[item.agent](binary);
   try {
-    if (item.agent === "claude" && notZsh)
+    const checksSignedOutKeyPage = item.id === "codex/startup-trust";
+    if ((item.agent === "claude" || checksSignedOutKeyPage) && notZsh)
       throw new CanaryCheckFailure("survey: requires zsh login shell");
+    if (checksSignedOutKeyPage) {
+      mark("decision smoke: signed-out API key page");
+      await verifySignedOutCodexKeyPage();
+    }
     const record = () => {
       switch (item.agent) {
         case "claude": {

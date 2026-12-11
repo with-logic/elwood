@@ -17,6 +17,7 @@ export const failureStages = {
   36: "decision smoke: list alternative model",
   37: "decision smoke: apply model selection",
   38: "decision smoke: confirm current model",
+  39: "decision smoke: signed-out API key page",
   40: "decision smoke: missing status/ready",
   41: "decision smoke: missing step/send prompt",
   42: "decision smoke: missing status/running",

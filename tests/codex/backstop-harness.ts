@@ -32,8 +32,11 @@ export const backstopMs = 20_000;
  * Start a session in `cwd`, its launch folder. A workspace prompt that automation answers must
  * name it, or the repository root Codex trusts for it.
  */
-export async function start(options: Partial<StartCodexOptions> = {}) {
-  installFakes();
+export async function start(
+  options: Partial<StartCodexOptions> = {},
+  fakes: Parameters<typeof installFakes>[0] = {},
+) {
+  installFakes(fakes);
   const { cwd = tempDir() } = options;
   const session = await startCodex({ readinessBackstopMs: backstopMs, ...options, cwd });
   sessions.push(session);
