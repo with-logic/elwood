@@ -9,7 +9,7 @@ import { claudeEmptyInputFrame } from "./empty-input.ts";
 // Permission and offer menus place their dismissal hint within six rows of the options.
 const dismissalHintRows = 6;
 
-export function claudeModalEscapeCleanup(terminal: ElwoodTerminal): CaptureModalEscape {
+export function createClaudeModalEscapeCapture(terminal: ElwoodTerminal): CaptureModalEscape {
   return (input) => {
     const singleEscape =
       typeof input === "string" ? input === "\x1b" : input.length === 1 && input[0] === 27;
@@ -27,6 +27,9 @@ export function claudeModalEscapeCleanup(terminal: ElwoodTerminal): CaptureModal
       .some((row) => /\bEsc to cancel\b/i.test(row));
     if (!(facts.blocking_prompt_visible && inOptions && hasDismissalHint)) return undefined;
     const freshNativePaint = captureNativePaintGeneration(terminal);
-    return () => freshNativePaint() !== undefined && claudeEmptyInputFrame(terminal) !== undefined;
+    return {
+      isCleared: () =>
+        freshNativePaint() !== undefined && claudeEmptyInputFrame(terminal) !== undefined,
+    };
   };
 }

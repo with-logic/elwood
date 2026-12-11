@@ -4,7 +4,7 @@
  * with the offer rows blank (idle) or working, and another dialog in the offer's place.
  */
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { readNativeInputFrame } from "./native-input-frame.ts";
+import { permissionFrame } from "./claude-permission-declined.ts";
 import { tty } from "./trust-composer.ts";
 
 const offerRows = capturedFrame("claude-2.1.332/auto-mode-offer").trimEnd().split("\n");
@@ -27,9 +27,7 @@ export const workingText = idleText.replace(
 );
 
 /** The rows of the captured 2.1.310 permission dialog, cut to the offer frame's 140 columns. */
-const permissionRows = readNativeInputFrame(
-  new URL("claude-2.1.310/permission-declined/dialog.json", import.meta.url),
-)
+const permissionRows = permissionFrame("dialog")
   .text.trimEnd()
   .split("\n")
   .slice(-12)

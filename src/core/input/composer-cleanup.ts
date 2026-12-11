@@ -12,6 +12,7 @@ import {
 import {
   type CaptureModalEscape,
   type EmptyComposerObserver,
+  type ModalEscapeClearance,
   prepareComposerClear,
 } from "./clear-ack.ts";
 import { type ConsumedProof, composerOwners } from "./composer-owner.ts";
@@ -28,7 +29,7 @@ type Draft = {
   rawInputSignal: AbortSignal;
   pending: boolean;
   consumed?: ConsumedProof;
-  emptyAfterEscape?: ConsumedProof;
+  emptyAfterEscape?: ModalEscapeClearance;
 };
 
 export class ComposerCleanup {
@@ -93,13 +94,10 @@ export class ComposerCleanup {
 
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
     const draft = this.draft;
-    if (
-      this.staged === undefined ||
-      !draft ||
-      draft.rawInputSignal.aborted ||
-      draft.emptyAfterEscape
-    )
-      return;
+    if (!draft) return;
+    const canRetainModalEscapeCleanup =
+      this.staged !== undefined && !draft.rawInputSignal.aborted && !draft.emptyAfterEscape;
+    if (!canRetainModalEscapeCleanup) return;
     const emptyAfterEscape = this.captureModalEscape?.(input);
     if (!emptyAfterEscape) return;
     // Only the cleanup reservation survives. The staged Enter still sees raw revocation.
@@ -185,7 +183,7 @@ export class ComposerCleanup {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;
     if (draft.emptyAfterEscape) {
-      if (!draft.emptyAfterEscape())
+      if (!draft.emptyAfterEscape.isCleared())
         throw elwoodError("wait_timeout", "Cancelled draft still needs an empty composer.");
       this.baseline = draft.rawInputSignal;
     } else if (!draft.consumed?.()) {
