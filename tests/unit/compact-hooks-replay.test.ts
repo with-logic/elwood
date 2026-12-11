@@ -71,6 +71,7 @@ test.each(cases)("C-API-22 $file delivers compaction hooks after two completed t
       expect(event["prompt"]).toBe(`<text:${prompt.length}>`);
       submittedPrompt = prompt;
       const sent = session.sendMessage(prompt);
+      void sent.catch(() => undefined);
       await vi.advanceTimersByTimeAsync(600);
       expect(writes().at(-2)).toBe(`\x1b[200~${prompt}\x1b[201~`);
       await sent;
@@ -80,6 +81,7 @@ test.each(cases)("C-API-22 $file delivers compaction hooks after two completed t
       compacted = session.compact().then(() => {
         done = true;
       });
+      void compacted.catch(() => undefined);
       await vi.advanceTimersByTimeAsync(300);
       expect(writes().slice(-2)).toEqual(["/compact", "\r"]);
     }

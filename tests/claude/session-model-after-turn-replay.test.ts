@@ -55,6 +55,7 @@ test.each([
   await paint(composer);
   const prompt = "Reply with exactly OK again and nothing else.";
   const sent = session.sendMessage(prompt);
+  void sent.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(11_000);
   expect(writes()).toEqual([`\x1b[200~${prompt}\x1b[201~`, "\r"]);
   await sent;
@@ -101,6 +102,7 @@ test.each([
 
   const begin = writes().length;
   const switching = session.setModel("claude-opus-5-5", { timeoutMs: 5_000 });
+  void switching.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(800);
   expect(writes().slice(begin)).toEqual(["/model", "\r"]);
   await paint(frame("medium"));
