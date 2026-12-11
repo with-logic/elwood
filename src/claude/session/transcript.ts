@@ -93,6 +93,7 @@ export function createTranscriptWatcher(
       const projected = activity.activityFromClaudeTranscript(event);
       const deliver = () => emitter.emit("activity", projected);
       if (event.summary.kind === "user_message") promptActivity.deliver(deliver);
+      else if (event.summary.kind === "tool_result") turnObservation.deliver(deliver);
       else duringDelivery(deliver);
     },
     {

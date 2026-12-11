@@ -21,6 +21,21 @@ export const singleQuestionToolInput = {
     },
   ] satisfies AskUserQuestionInput["questions"],
 } satisfies AskUserQuestionInput;
+/** Published request for singleQuestionToolInput, excluding process-generated IDs. */
+export const expectedSingleQuestionRequest = {
+  agent: "claude",
+  delivery: "blocking",
+  questions: [
+    {
+      prompt: "Which test note?",
+      header: "Note",
+      options: singleQuestionToolInput.questions[0]!.options,
+      selection: "single",
+      textMode: "alternative",
+      supportsSecretInput: false,
+    },
+  ],
+} as const;
 export function nativeHook(name = "PreToolUse", extra: Readonly<Record<string, unknown>> = {}) {
   return {
     elwoodSessionId: "s",

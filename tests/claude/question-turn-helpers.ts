@@ -49,3 +49,27 @@ export async function questionTurnSession(hooks?: ClaudeHookHandlers) {
   };
   return { ...h, ask, end, idle };
 }
+
+export const directAnswer = {
+  permissionDecision: "allow",
+  updatedInput: { answers: { "Which test note?": "Brief (short)" } },
+} as const;
+
+export async function pendingPreToolSession(
+  decision: typeof directAnswer | { readonly permissionDecision: "deny" },
+) {
+  const entered = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const h = await questionTurnSession({
+    PreToolUse: {
+      AskUserQuestion: async () => {
+        entered.resolve();
+        await finish.promise;
+        return decision;
+      },
+    },
+  });
+  await h.idle();
+  await h.session.waitForStatus((status) => status === "ready");
+  return { ...h, entered: entered.promise, finish: finish.resolve };
+}

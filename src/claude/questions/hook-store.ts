@@ -12,20 +12,14 @@ import { bindQuestionHook, callerOwnsQuestion, type QuestionHookBinding } from "
 import { QuestionHookBudget, questionHookBytes } from "./hook-budget.ts";
 import { ClaudeQuestionPanels } from "./panels.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
-import { belongsToCurrentTurn } from "./turn-capture.ts";
+import { belongsToCurrentTurn, sameHookOwner } from "./turn-capture.ts";
 import {
   type QuestionHookOwner,
   QuestionTurnHistory,
   type QuestionTurnSource,
 } from "./turn-end.ts";
 
-function sameHookOwner(left: QuestionHookOwner, right: QuestionHookOwner): boolean {
-  return (
-    left.promptId !== null &&
-    left.promptId === right.promptId &&
-    left.isSubmissionGenerationCurrent === right.isSubmissionGenerationCurrent
-  );
-}
+type HookKind = "PreToolUse" | "PermissionRequest" | "turn_end";
 export class ClaudeQuestionHooks {
   readonly candidates = new Map<string, Candidate>();
   readonly toolIndex = new ClaudeQuestionToolIndex(this.candidates);
@@ -49,14 +43,17 @@ export class ClaudeQuestionHooks {
     this.registry = registry;
     this.notifications = notifications;
   }
+
   get overflowed(): boolean {
     return this.overflowEpoch !== undefined;
   }
   overflow(owner?: QuestionHookOwner): void {
     if (this.overflowed) return;
-    const complete =
-      owner && [...this.candidates.values()].every((candidate) => sameHookOwner(owner, candidate));
-    this.overflowEpoch = { owner: complete ? owner : undefined };
+    const completeOwner =
+      owner && [...this.candidates.values()].every((candidate) => sameHookOwner(owner, candidate))
+        ? owner
+        : undefined;
+    this.overflowEpoch = { owner: completeOwner };
     this.clearCandidates();
     this.onOverflow?.();
     this.notifications.capture(() => this.registry.clear("unavailable"));
@@ -66,9 +63,9 @@ export class ClaudeQuestionHooks {
     this.overflowEpoch = undefined;
   }
   noteOverflowOwner(owner: QuestionHookOwner): void {
-    // A call arriving after the ending was captured belongs to a newer overflow epoch.
     const epoch = this.overflowEpoch;
     if (!epoch) return;
+    // A call arriving after the ending was captured belongs to a newer overflow epoch.
     const prior = epoch.owner;
     this.overflowEpoch = { owner: prior && sameHookOwner(prior, owner) ? prior : undefined };
   }
@@ -155,7 +152,8 @@ export class ClaudeQuestionHooks {
         },
       );
       if (binding.targets.length === 1) this.turns.observeCandidate(binding.targets[0]!);
-      // Reserve before closing: observers can synchronously render or resolve a caller hook.
+      // Close observers can synchronously render or resolve a caller hook.
+      // Each original invocation reserves its bound targets until settleHook releases them.
       if (register) {
         for (const candidate of binding.targets) candidate.pendingHooks++;
         register(binding);
@@ -171,33 +169,33 @@ export class ClaudeQuestionHooks {
   settleHook(
     targets: readonly WeakRef<Candidate>[],
     result: ClaudeHookResult,
-    permission?: boolean,
+    hookKind: HookKind,
   ): void {
     this.notifications.run(() => {
+      const ownership = { hasUniqueTarget: targets.length === 1, hookKind };
       for (const target of targets) {
         const candidate = target.deref();
         if (!candidate || this.candidates.get(candidate.nativeKey) !== candidate) continue;
         candidate.pendingHooks--;
-        this.settleCandidate(candidate, result, targets.length === 1, permission);
+        this.settleCandidate(candidate, result, ownership);
       }
     });
   }
   private settleCandidate(
     candidate: Candidate,
     result: ClaudeHookResult,
-    unique: boolean,
-    permission: boolean | undefined,
+    { hasUniqueTarget, hookKind }: { hasUniqueTarget: boolean; hookKind: HookKind },
   ): void {
-    if (unique && callerOwnsQuestion(result, candidate)) {
+    if (hasUniqueTarget && callerOwnsQuestion(result, candidate)) {
       candidate.publishable = false;
       const request = this.registry.find(candidate.nativeKey);
       if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
       return;
     }
-    if (unique && permission) candidate.confirmedByPermission = true;
+    if (hasUniqueTarget && hookKind === "PermissionRequest") candidate.confirmedByPermission = true;
     if (!candidate.publishable) return;
     const mayPublishEarly =
-      permission !== undefined && belongsToCurrentTurn(candidate, this.turns.activePromptId());
+      hookKind !== "turn_end" && belongsToCurrentTurn(candidate, this.turns.activePromptId());
     this.panels.settleDecision(candidate, this.registry, this.notifications, mayPublishEarly);
   }
 }

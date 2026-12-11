@@ -129,13 +129,10 @@ export class ClaudeQuestionPanels {
     candidate.inputReadyAtMs ??= performance.now() + claudeDialogInputGraceMs;
   }
   private canPublishFromPermission(candidate: Candidate): boolean {
-    return (
-      candidate.confirmedByPermission &&
-      candidate.pendingHooks === 0 &&
-      !closingFromStop.has(candidate) &&
-      !this.ambiguous(candidate) &&
-      !this.disambiguatedOnOldPaint.has(candidate)
-    );
+    const permissionSettled = candidate.confirmedByPermission && candidate.pendingHooks === 0;
+    const stillOpen = !closingFromStop.has(candidate);
+    const needsFreshPaint = this.disambiguatedOnOldPaint.has(candidate);
+    return permissionSettled && stillOpen && !needsFreshPaint && !this.ambiguous(candidate);
   }
   private publish(
     candidate: Candidate,

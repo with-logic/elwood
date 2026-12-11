@@ -1,7 +1,7 @@
 /** Caller hook decisions precede native discovery, including matching stale panels (C-QUESTION-01). */
 import { afterEach, expect, test } from "vitest";
 import { type AskUserQuestionInput, startClaude } from "../../src/index.ts";
-import { fixture } from "../unit/questions/helpers.ts";
+import { definitions, fixture } from "../unit/questions/helpers.ts";
 import { nativeQuestions } from "../unit/questions/lifecycle-helpers.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import { idleFrame } from "./question-recovery-fixture.ts";
@@ -91,10 +91,14 @@ test.each([
     outcome = "unanswered";
     if (name === "PermissionRequest") await hook("unanswered", "PreToolUse");
     await hook("unanswered");
-    expect(await session.listQuestions()).toHaveLength(name === "PermissionRequest" ? 1 : 0);
+    const expected = [{ agent: "claude", delivery: "blocking", questions: definitions }];
+    expect(await session.listQuestions()).toMatchObject(
+      name === "PermissionRequest" ? expected : [],
+    );
     await show();
-    expect(await session.listQuestions()).toHaveLength(1);
-    expect(events).toHaveLength(1);
+    const requests = await session.listQuestions();
+    expect(requests).toMatchObject(expected);
+    expect(events).toMatchObject([{ phase: "raised", request: requests[0] }]);
   } finally {
     await session.kill();
   }

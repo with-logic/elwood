@@ -36,17 +36,17 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       terminal,
     );
   }
-  observe(event: ElwoodActivityEvent, onDismissed?: (candidate: Candidate) => void): boolean {
-    return this.notifications.run(() => this.observeHook(event, onDismissed));
+  observe(event: ElwoodActivityEvent, onNonSuccessClose?: (candidate: Candidate) => void): boolean {
+    return this.notifications.run(() => this.observeHook(event, onNonSuccessClose));
   }
   private observeHook(
     event: ElwoodActivityEvent,
-    onDismissed?: (candidate: Candidate) => void,
+    onNonSuccessClose?: (candidate: Candidate) => void,
   ): boolean {
     if (event.source !== "hook") {
       const candidate = dismissedQuestion(this.hooks.toolIndex, event);
       if (!candidate) return false;
-      onDismissed?.(candidate);
+      onNonSuccessClose?.(candidate);
       this.close(candidate, "cancelled");
       return true;
     }
@@ -71,7 +71,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       const match = completedQuestion(this.hooks.candidates, hook, questions, this.hooks.toolIndex);
       if (!match) return false;
       const reason = claudeCloseReason(hookEventName, hook, match.expectedAnswers);
-      if (hookEventName !== "PostToolUse") onDismissed?.(match);
+      if (hookEventName !== "PostToolUse") onNonSuccessClose?.(match);
       this.close(match, reason);
       return true;
     }

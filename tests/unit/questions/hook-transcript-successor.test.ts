@@ -93,3 +93,17 @@ test("C-QUESTION-03 a deferred Stop blocks the next answer key while the old pan
     vi.useRealTimers();
   }
 });
+
+test("C-QUESTION-06 a Stop scanning a caller-withdrawn question does not raise another hook hold", () => {
+  const { gate, requests } = ownershipHarness();
+  const request = nativeHook("PermissionRequest", { prompt_id: "turn" });
+  gate.observe(request);
+  gate.resolveHookResult(request.raw, { behavior: "deny" });
+  expect(gate.hasHookHold).toBe(false);
+  const ending = gate.captureTurnEnd("turn");
+  ending.startClosing();
+  expect(gate.observe(transcriptResult("native", "turn"))).toBe(true);
+  expect(gate.hasHookHold).toBe(false);
+  expect(requests.list()).toEqual([]);
+  ending.finish();
+});

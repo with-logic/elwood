@@ -2,10 +2,17 @@
 import { afterEach, expect, test } from "vitest";
 import type { ElwoodQuestionEvent } from "../../src/index.ts";
 import { fixture } from "../unit/questions/helpers.ts";
-import { singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
+import {
+  expectedSingleQuestionRequest,
+  singleQuestionToolInput,
+} from "../unit/questions/lifecycle-helpers.ts";
 import { delivery, heldMessage, idleFrame } from "./question-recovery-fixture.ts";
 import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
-import { questionTurnSession } from "./question-turn-helpers.ts";
+import {
+  directAnswer,
+  pendingPreToolSession,
+  questionTurnSession,
+} from "./question-turn-helpers.ts";
 
 afterEach(disposeQuestionSessions);
 
@@ -36,8 +43,9 @@ test("C-QUESTION-06 permission settlement publishes one question before paint an
     expect(h.pty.writes).toEqual([]);
     finish.resolve();
     await permission;
-    const [request] = await h.session.listQuestions();
-    expect(request?.questions[0]?.prompt).toBe(singleQuestionToolInput.questions[0]!.question);
+    const requests = await h.session.listQuestions();
+    expect(requests).toMatchObject([expectedSingleQuestionRequest]);
+    const [request] = requests;
     expect(h.session.status).toBe("blocked");
     await h.show(fixture("freeform-questions"));
     expect(events).toEqual([expect.objectContaining({ phase: "raised", request })]);
@@ -55,7 +63,7 @@ test("C-QUESTION-06 permission settlement publishes one question before paint an
 test("C-QUESTION-06 an interrupted question cannot release a held message into a second dialog", async () => {
   const h = await questionSession(singleQuestionToolInput, undefined, "owner");
   await h.hook("PermissionRequest");
-  expect(await h.session.listQuestions()).toHaveLength(1);
+  expect(await h.session.listQuestions()).toMatchObject([expectedSingleQuestionRequest]);
   const sent = h.session.sendMessage(heldMessage);
   void sent.catch(() => undefined);
   h.pty.emitData(
@@ -76,7 +84,7 @@ test("C-QUESTION-06 SessionEnd withdraws an unpainted question and shutdown reje
   const h = await questionSession(singleQuestionToolInput, undefined, "owner");
   await h.hook("PermissionRequest");
   expect(h.session.status).toBe("blocked");
-  expect(await h.session.listQuestions()).toHaveLength(1);
+  expect(await h.session.listQuestions()).toMatchObject([expectedSingleQuestionRequest]);
   const rejected = expect(h.session.sendMessage(heldMessage)).rejects.toMatchObject({
     code: "session_not_running",
   });
@@ -87,46 +95,49 @@ test("C-QUESTION-06 SessionEnd withdraws an unpainted question and shutdown reje
   expect(h.pty.writes.join("")).not.toContain(heldMessage);
 });
 
-test.each([
-  ["ready", "answer"],
-  ["ready", "deny"],
-  ["running", "answer"],
-  ["running", "deny"],
-] as const)("C-QUESTION-06 a pending pre-tool hook temporarily blocks a %s session and its direct %s raises no question", async (initial, decision) => {
-  const entered = Promise.withResolvers<void>();
-  const finish = Promise.withResolvers<void>();
-  const h = await questionTurnSession({
-    PreToolUse: {
-      AskUserQuestion: async () => {
-        entered.resolve();
-        await finish.promise;
-        return decision === "deny"
-          ? { permissionDecision: "deny" }
-          : {
-              permissionDecision: "allow",
-              updatedInput: { answers: { "Which test note?": "Brief (short)" } },
-            };
-      },
-    },
-  });
-  await h.idle();
-  await expect.poll(() => h.session.status).toBe("ready");
-  if (initial === "running") await h.session.sendMessage("start the question turn");
-  expect(h.session.status).toBe(initial);
+async function observeCallerDecision(h: Awaited<ReturnType<typeof pendingPreToolSession>>) {
   const events: ElwoodQuestionEvent[] = [];
   h.session.on("question", (event) => events.push(event));
   const pending = h.hook("PreToolUse", { tool_use_id: "owner", prompt_id: "turn" });
   try {
-    await entered.promise;
-    expect(h.session.status).toBe("blocked");
-    expect(await h.session.listQuestions()).toEqual([]);
-    finish.resolve();
+    await h.entered;
+    const before = { status: h.session.status, requests: await h.session.listQuestions() };
+    h.finish();
     await pending;
-    expect(h.session.status).not.toBe("blocked");
-    expect(await h.session.listQuestions()).toEqual([]);
-    expect(events).toEqual([]);
+    const after = { status: h.session.status, requests: await h.session.listQuestions() };
+    return { before, after, events };
   } finally {
-    finish.resolve();
+    h.finish();
     await pending;
   }
+}
+
+const expectedDecision = {
+  before: { status: "blocked", requests: [] },
+  after: { status: "running", requests: [] },
+  events: [],
+};
+
+test("C-QUESTION-06 a pending direct answer temporarily blocks a ready session without raising a question", async () => {
+  const h = await pendingPreToolSession(directAnswer);
+  expect(await observeCallerDecision(h)).toEqual(expectedDecision);
+});
+
+test("C-QUESTION-06 a pending denial temporarily blocks a ready session without raising a question", async () => {
+  const h = await pendingPreToolSession({ permissionDecision: "deny" });
+  expect(await observeCallerDecision(h)).toEqual(expectedDecision);
+});
+
+test("C-QUESTION-06 a pending direct answer temporarily blocks a running session without raising a question", async () => {
+  const h = await pendingPreToolSession(directAnswer);
+  await h.session.sendMessage("start the question turn");
+  expect(h.session.status).toBe("running");
+  expect(await observeCallerDecision(h)).toEqual(expectedDecision);
+});
+
+test("C-QUESTION-06 a pending denial temporarily blocks a running session without raising a question", async () => {
+  const h = await pendingPreToolSession({ permissionDecision: "deny" });
+  await h.session.sendMessage("start the question turn");
+  expect(h.session.status).toBe("running");
+  expect(await observeCallerDecision(h)).toEqual(expectedDecision);
 });

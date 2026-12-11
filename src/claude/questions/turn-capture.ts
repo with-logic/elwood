@@ -78,6 +78,16 @@ export function captureQuestionTurn(
   };
 }
 
+export function sameHookOwner(left: QuestionHookOwner, right: QuestionHookOwner): boolean {
+  return (
+    left.promptId !== null &&
+    left.promptId === right.promptId &&
+    left.isSubmissionGenerationCurrent === right.isSubmissionGenerationCurrent
+  );
+}
+
+/** A null owner ID (oversized) or a superseded submission always rules out ownership.
+ * A known active ID must match the owner's ID. An omitted active ID skips that comparison. */
 export function belongsToCurrentTurn(owner: QuestionHookOwner, activePromptId: string | undefined) {
   return (
     owner.promptId !== null &&

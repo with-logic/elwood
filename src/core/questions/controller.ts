@@ -54,13 +54,16 @@ export class SessionQuestions {
         (event.kind === "warning" && event.label === "question_observer_failed")
       )
         return;
+      let refreshNeeded = true;
       try {
-        if (!this.adapter?.observe(event)) return;
+        refreshNeeded = this.adapter?.observe(event) === true;
       } catch (error) {
         if (error instanceof QuestionObserverFailure) notifications.reportFailure();
-        /* Native state may already have changed before a public observer failed. */
+        else if (event.source === "transcript") throw error;
+      } finally {
+        // Native state may already have changed before a public observer failed.
+        if (refreshNeeded) refresh();
       }
-      refresh();
     });
     const offRender = subscribeRender(terminal, refresh);
     const shutdown = () => {
