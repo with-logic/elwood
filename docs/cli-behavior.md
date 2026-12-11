@@ -2656,7 +2656,8 @@ toggle · Esc to cancel`) in place of the composer
 reached `UserPromptSubmit` or the transcript, and Elwood stayed `running`. A space
 key on the first menu changed nothing. Now the offer is a blocking dialog: the
 session goes `ready` → `blocked`, the paste waits, and after Esc it submits as a
-turn about 250 ms later (`tests/e2e/auto-mode-offer-claude.e2e.ts`). Later steps
+turn about 250 ms later in the native probe. The fake-PTY replay is in
+`tests/claude/session-post-turn-offer-replay.test.ts`. Later steps
 after `Continue` (a background scan, then `Review proposed auto-mode setup`) use
 other titles and were not captured.
 
@@ -2711,13 +2712,13 @@ with its two-column indent, is 41 columns wide. At 46 and 60 columns, below the
 footer's elision, the offer painted with its title and hint on one row each,
 and the live at-ready run below passed at both (load averages 47 and 103).
 
-`tests/e2e/auto-mode-offer-prepaint-claude.e2e.ts` reproduces the case on
+The native prepaint probe reproduced the case on
 demand by holding Elwood's view of the PTY for 1.5 s from `Stop`. With the
 first hold it passed: exactly one submission, no `Yes ✔`, and Esc's
 `dismissedAt` recorded (21 s, load average 35). With the hold removed it failed:
 the queued message was never submitted (load average 31).
-`tests/e2e/auto-mode-offer-at-ready-claude.e2e.ts` sends from the status
-listener at the turn's `ready` instead, once with Elwood's view held back and
+A second probe sent from the status
+listener at the turn's `ready`, once with Elwood's view held back and
 once at live speed with a status listener that throws there. On `origin/main`
 both runs lost the message (load average 38). With the stable-frame hold both
 runs passed in each of nine runs of the file, at load averages 4–362. They passed
@@ -2744,13 +2745,11 @@ unreadable frames report nothing; only a rejected write among the failures
 reports a `startup_prompt_write_failed` warning.
 It never touches the setup step that `Yes` opens, and it leaves the offer alone
 once raw input has reached it.
-`tests/e2e/auto-mode-decline-claude.e2e.ts` covers this with a message held
-behind the offer. A human who presses Down on the menu before the decline owns
-the offer, so `tests/e2e/auto-mode-offer-claude.e2e.ts` still sees it held, with
-the caret on `2. Not now`, until its own Esc.
+The replay in `tests/claude/session-post-turn-offer-replay.test.ts` queues a message
+behind the offer. When a human presses Down first, the offer stays on
+`2. Not now` until the human sends Esc.
 
-A paste typed during the turn shows the same shape on demand
-(`tests/e2e/auto-mode-offer-draft-claude.e2e.ts`). Claude paints the offer
+The Claude resume canary pastes a draft during the turn and checks this shape after dismissal. Claude paints the offer
 above the composer that holds the pill, with the hardware cursor on the menu.
 Twice, an Esc sent as soon as the offer's title appeared was ignored: the offer
 was still there 15 s later. An Esc sent 1.5 s after the title closed it, leaving
@@ -2805,7 +2804,7 @@ while it stayed up: two runs on the human's offer, each through the turn-end mou
 human's Down, eight caret moves 1 s apart, 15 s idle and ten keys 30 ms apart (load
 averages 24–35). Claude repainted nothing while idle.
 
-`tests/e2e/auto-mode-offer-resize-claude.e2e.ts` drags the session from 140x40 to 28,
+The native resize probe dragged the session from 140x40 to 28,
 32, 28 and 30 rows, 100 ms apart. From the first chunk the drag brings, it holds
 Elwood's view of the CLI for 400 ms, as a loaded machine delays the repaint. Before
 this change, both of its tests failed: the human's offer went from `blocked` to
@@ -2851,7 +2850,7 @@ that evidence, the next `send()` wrote the keys, waited 1 s and failed with `wai
 ("Could not clear the staged composer draft."). In auto mode the hold first keeps the screen
 still, so nothing else repaints in that second either. With the auto-mode offer snoozed
 (`autoModeEnvSetup.dismissedAt` seeded), two auto-mode sends failed like this in 4 of 5 runs
-of `auto-mode-sends-claude.e2e.ts` and in 2 of 2 probe runs at load 20–47. C-E2E-14 failed
+of the original two-send test and in 2 of 2 probe runs at load 20–47. C-E2E-14 failed
 the same way; on this machine its session starts in auto mode without asking for it. With the
 evidence kept, the same e2e passed 5 of 5 times at load 9–17.
 

@@ -35,6 +35,10 @@ model and the private home's saved defaults. Claude also changes effort after a 
 settings. Both CLIs compact the same two-turn conversation and must deliver `PostCompact`. Claude
 must also deliver `PreCompact`.
 
+The Claude resume case starts in Auto Mode with the setup offer due. It checks that Escape
+snoozes the offer in Claude's private configuration, that Enter submits the draft that was
+visible under the offer, and that the snooze survives the resumed turn.
+
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
 and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon
 state and Claude transcripts, and a fresh project and Elwood state directory. Each session has
