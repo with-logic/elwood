@@ -12,9 +12,8 @@ const pendingPromptPrefix = "  ↳ > ";
 const pendingMessageRow = /^(?: {2}↳ | {4})/;
 const blank = (row: string) => row.trim() === "";
 
-/** The bullet belongs in column zero. The first line can end partway through the hint. */
+/** The fragment reader already verified the column-zero bullet and can see an incomplete hint. */
 function startsPendingHeader(line: string): boolean {
-  if (!line.startsWith("• ")) return false;
   const title = normalizedScreenText(line);
   return title === pendingHeader || title.startsWith(`${pendingHeader} `);
 }
