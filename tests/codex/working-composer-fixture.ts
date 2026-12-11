@@ -10,8 +10,19 @@ const working = capturedFrame("codex-0.175.0/composer/working-guidance").trimEnd
 const cursorY = working.findLastIndex((row) => row.startsWith("› "));
 const shortcuts = working.at(-1)!;
 const draftHint = "  tab to queue message · esc to interrupt";
-export const composer = (draft?: string, extra?: string, hint = draft ? draftHint : shortcuts) => {
-  const lines = [...working.slice(0, -1), ...(extra ? [extra] : []), hint];
+export function composer({
+  draft,
+  additionalFooterRow,
+}: {
+  draft?: string;
+  additionalFooterRow?: string;
+} = {}) {
+  const hint = draft ? draftHint : shortcuts;
+  const lines = [
+    ...working.slice(0, -1),
+    ...(additionalFooterRow ? [additionalFooterRow] : []),
+    hint,
+  ];
   if (draft) lines[cursorY] = `› ${draft}`;
   return nativeFrameOutput({
     text: lines.join("\n"),
@@ -20,7 +31,7 @@ export const composer = (draft?: string, extra?: string, hint = draft ? draftHin
     cursorY,
     visible: true,
   });
-};
+}
 
 export async function startWorkingSession() {
   const h = await start({ initialSize: size }, { version: "0.175.0" });

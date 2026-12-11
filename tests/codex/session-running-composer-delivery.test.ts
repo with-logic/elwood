@@ -22,21 +22,21 @@ test("C-API-37 submits three messages in order on a working Codex composer", asy
 
   await vi.advanceTimersByTimeAsync(1);
   expect(writes()).toEqual([paste("first")]);
-  await paint(composer("first"));
+  await paint(composer({ draft: "first" }));
   await vi.advanceTimersByTimeAsync(150);
   await first;
 
   await paint(composer());
   await vi.advanceTimersByTimeAsync(50);
   expect(writes()).toEqual([paste("first"), "\r", paste("second")]);
-  await paint(composer("second"));
+  await paint(composer({ draft: "second" }));
   await vi.advanceTimersByTimeAsync(150);
   await second;
 
   await paint(composer());
   await vi.advanceTimersByTimeAsync(50);
   expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r", paste("third")]);
-  await paint(composer("third"));
+  await paint(composer({ draft: "third" }));
   await vi.advanceTimersByTimeAsync(150);
   await third;
   expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r", paste("third"), "\r"]);
@@ -44,12 +44,14 @@ test("C-API-37 submits three messages in order on a working Codex composer", asy
 
 test("C-API-76 warns once for an unfamiliar informational footer row and delivers", async () => {
   const { session, paint, writes, warnings } = await startWorkingSession();
-  await paint(composer(undefined, "  Native context window at 22%"));
+  await paint(composer({ additionalFooterRow: "  Native context window at 22%" }));
   const sending = session.sendGuidance("message");
   void sending.catch(() => {});
   await vi.advanceTimersByTimeAsync(1);
   expect(writes()).toEqual([paste("message")]);
-  await paint(composer("message", "  Different informational footer"));
+  await paint(
+    composer({ draft: "message", additionalFooterRow: "  Different informational footer" }),
+  );
   await vi.advanceTimersByTimeAsync(150);
   await sending;
   expect(writes()).toEqual([paste("message"), "\r"]);
@@ -82,7 +84,10 @@ test.each([
       visible: true,
     }),
   ],
-  ["unknown key prompt under retained chrome", composer(undefined, "  Press Enter to continue")],
+  [
+    "unknown key prompt under retained chrome",
+    composer({ additionalFooterRow: "  Press Enter to continue" }),
+  ],
 ])("C-API-76 the working composer exception keeps writes out of a %s", async (_name, screen) => {
   const { session, paint, writes } = await startWorkingSession();
   await paint(composer());

@@ -93,6 +93,8 @@ export function bindLiveInputTarget({
     return held || !recognized || (beforePaste && precedingDraft);
   };
   const blockedForPaste = () => update(true);
+  // Commands keep their own target rules when no earlier guidance draft needs clearing.
+  const blockedForCommand = () => paintAfterWorkingEnter !== undefined && blockedForPaste();
   // Frame observers run after render listeners. Check after they publish modal ownership.
   const off = subscribeRender(terminal, () => {
     if (timeout.hasPendingInput())
@@ -116,11 +118,10 @@ export function bindLiveInputTarget({
       paintAfterWorkingEnter = nativePaint;
     },
     watch,
-    wait: (signal: AbortSignal) => {
+    wait: (signal: AbortSignal, requiresComposer: boolean) => {
       throwIfInputAborted(signal);
-      return blockedForPaste()
-        ? writeWhenSafe(terminal, { blocked: blockedForPaste }, signal, () => undefined)
-        : undefined;
+      const blocked = requiresComposer ? blockedForPaste : blockedForCommand;
+      return blocked() ? writeWhenSafe(terminal, { blocked }, signal, () => undefined) : undefined;
     },
   };
 }

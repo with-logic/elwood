@@ -4,7 +4,7 @@ import { codexWorkingTitle } from "../working.ts";
 
 const titleItem = /^ {2}· (\S.*)$/;
 const directory = /^(?:[~/]|[A-Z]:[\\/])/;
-const informationalRow = /^ {2}\p{L}.*[^?]$/u;
+const indentedLetterRow = /^ {2}\p{L}.*[^?]$/u;
 const keyPrompt = /^ {2}(?:press|enter|return|select|choose|confirm|cancel|tab|esc)\b/i;
 
 /** `core` supplies the composer geometry. `extended` asks the session to report unfamiliar rows. */
@@ -15,24 +15,31 @@ export function liveInputFooter(
   terminalTitle: string,
 ) {
   const footer = rows.map(normalizeCodexFooterRow);
-  const hint = footer.findLastIndex((row) => codexInputFooterHint(row, staged));
+  const shortcutIndex = footer.findLastIndex((row) => codexInputFooterHint(row, staged));
+  const hasNativeShortcut = shortcutIndex >= 0;
   const working = codexWorkingTitle.test(terminalTitle);
   const threadTitle = terminalTitle.replace(codexWorkingTitle, "").match(/^(.+) \| /)?.[1];
-  let hasTitle = false;
+  let hasCorroboratedTitle = false;
   let extended = false;
   // The configured status row anchors the footer. A carried title is one native field.
   // Other informational rows need native shortcut chrome as a second independent anchor.
   for (let end = footer.findLastIndex((row) => row !== "") + 1; end > 0; end--) {
     const core = footer.slice(0, end);
-    if (classifyCodexFooter(core, cols)?.hasStatus)
-      return !extended || working || hasTitle ? { core, extended } : undefined;
+    if (classifyCodexFooter(core, cols)?.hasStatus) {
+      const hasIndependentNativeEvidence = working || hasCorroboratedTitle;
+      const accepted = !extended || hasIndependentNativeEvidence;
+      return accepted ? { core, extended } : undefined;
+    }
     const row = footer[end - 1]!;
-    if (row === "" || end - 1 === hint) continue;
+    if (row === "" || end - 1 === shortcutIndex) continue;
     const candidateTitle = titleItem.exec(row)?.[1];
     const titlePreview = working && candidateTitle !== undefined && !directory.test(candidateTitle);
-    if (!hasTitle && threadTitle !== undefined && candidateTitle === threadTitle) hasTitle = true;
-    else if (hint >= 0 && (informationalRow.test(row) || titlePreview) && !keyPrompt.test(row))
-      extended = true;
+    const matchesLiveTitle =
+      !hasCorroboratedTitle && threadTitle !== undefined && candidateTitle === threadTitle;
+    const canExtend =
+      hasNativeShortcut && (indentedLetterRow.test(row) || titlePreview) && !keyPrompt.test(row);
+    if (matchesLiveTitle) hasCorroboratedTitle = true;
+    else if (canExtend) extended = true;
     else return undefined;
   }
   return undefined;

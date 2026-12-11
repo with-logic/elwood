@@ -1,6 +1,8 @@
 /** Preserve Codex guidance drafts across successor text and attachment dispatch (C-API-56). */
 import { fileURLToPath } from "node:url";
 import { expect, test, vi } from "vitest";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { codexPickerCurrentMarkerOnly } from "../helpers/model-pickers.ts";
 import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { composer, startWorkingSession } from "./working-composer-fixture.ts";
@@ -32,17 +34,17 @@ async function queueTwoGuidance(h: Awaited<ReturnType<typeof startWorkingSession
 async function finishSuccessor(h: Awaited<ReturnType<typeof queueTwoGuidance>>) {
   await h.paint(composer());
   await vi.advanceTimersByTimeAsync(50);
-  await h.paint(composer("second"));
+  await h.paint(composer({ draft: "second" }));
   await vi.advanceTimersByTimeAsync(150);
   await h.second;
 }
 
 test("C-API-56 a successor cannot paste over a still-staged working draft", async () => {
   const h = await queueTwoGuidance(await startWorkingSession());
-  await h.paint(composer("first"));
+  await h.paint(composer({ draft: "first" }));
   await vi.advanceTimersByTimeAsync(150);
   await h.first;
-  await h.paint(composer("first"));
+  await h.paint(composer({ draft: "first" }));
   await vi.advanceTimersByTimeAsync(100);
   expect(h.writes()).toEqual([paste("first"), "\r"]);
   expect(h.secondSettled).not.toHaveBeenCalled();
@@ -71,7 +73,7 @@ test("C-API-56 a Stop during paste settlement cannot bypass the working draft fe
     prompt: "Run shell probe",
   });
   const h = await queueTwoGuidance(running);
-  await h.paint(composer("first"));
+  await h.paint(composer({ draft: "first" }));
   expect(h.session.status).toBe("running");
   await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
     ...hook,
@@ -95,7 +97,7 @@ test("C-API-56 a successor attachment waits before touching the clipboard or PTY
   const write = pty.write.bind(pty);
   vi.spyOn(pty, "write").mockImplementation((data) => {
     write(data);
-    if (data === "\x16") pty.emitData(composer("[Image #1]"));
+    if (data === "\x16") pty.emitData(composer({ draft: "[Image #1]" }));
   });
   await h.paint(composer());
   const first = h.session.sendGuidance("first");
@@ -104,7 +106,7 @@ test("C-API-56 a successor attachment waits before touching the clipboard or PTY
   void first.catch(() => {});
   void second.then(settled, settled);
   await vi.advanceTimersByTimeAsync(1);
-  await h.paint(composer("first"));
+  await h.paint(composer({ draft: "first" }));
   await vi.advanceTimersByTimeAsync(150);
   await first;
   await vi.advanceTimersByTimeAsync(500);
@@ -122,4 +124,40 @@ test("C-API-56 a successor attachment waits before touching the clipboard or PTY
   expect(clipboard.snapshot).toHaveBeenCalledOnce();
   expect(clipboard.set).toHaveBeenCalledOnce();
   expect(clipboard.restore).toHaveBeenCalledExactlyOnceWith("prior");
+});
+
+test("C-API-56 a queued model picker waits for the guidance draft to clear", async () => {
+  const h = await startWorkingSession();
+  await h.paint(composer());
+  const first = h.session.sendGuidance("first");
+  void first.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "first" }));
+
+  const listing = h.session.listModels({ timeoutMs: 5_000 });
+  const settled = vi.fn();
+  void listing.then(settled, settled);
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("first"), "\r"]);
+  expect(settled).not.toHaveBeenCalled();
+
+  await h.paint(composer());
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("first"), "\r", "/model", "\r"]);
+  await h.paint(codexPickerCurrentMarkerOnly.replaceAll("\n", "\r\n"));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.writes()).toEqual([paste("first"), "\r", "/model", "\r", "\x1b"]);
+  await h.paint(
+    nativeFrameOutput({
+      text: "› Ask Codex to do anything\n\n  GPT-6-Luna low · /project",
+      title: "project",
+      cursorX: 2,
+      cursorY: 0,
+      visible: true,
+    }),
+  );
+  await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+  expect(await listing).toHaveLength(4);
 });

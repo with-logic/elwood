@@ -6,8 +6,11 @@ const status = "  GPT-6-Luna low · /project";
 const hint = "  ← for agents · ? for shortcuts";
 const title = "⠋ Run shell probe | project";
 
-test("the queue hint belongs to staged input", () => {
-  const rows = [status, "  tab to queue message · esc to interrupt"];
+test.each([
+  "  tab to queue message",
+  "  tab to queue message · esc to interrupt",
+])("%s belongs to staged input", (hint) => {
+  const rows = [status, hint];
   expect(liveInputFooter(rows, 100, false, title)).toBeUndefined();
   expect(liveInputFooter(rows, 100, true, title)).toEqual({ core: [status], extended: false });
 });

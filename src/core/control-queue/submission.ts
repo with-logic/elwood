@@ -58,14 +58,14 @@ export function combineInputTargetWatches(
   return (cancel, send) => next(cancel, (guard) => prior(guard, send));
 }
 
-/** Wait inside the queue slot before prompt, guidance or message input, including loops. */
+/** Wait inside the queue slot, using the native target requirements of this operation. */
 export function withInputTarget(
-  wait: ((signal: AbortSignal) => Promise<void> | undefined) | undefined,
+  wait: ((signal: AbortSignal, requiresComposer: boolean) => Promise<void> | undefined) | undefined,
   traits: ControlOperationTraits,
   signal: AbortSignal,
   submit: () => Promise<void>,
 ): Promise<void> {
-  const pending = traits.reportsCallerSubmission ? wait?.(signal) : undefined;
+  const pending = wait?.(signal, traits.reportsCallerSubmission);
   return pending ? pending.then(submit) : submit();
 }
 

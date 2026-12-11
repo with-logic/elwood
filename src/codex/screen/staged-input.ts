@@ -1,4 +1,4 @@
-/** Codex recovery matches sanitized text or images only within the live idle composer (PRD §5.3). */
+/** Codex draft recovery and settled native input targets (PRD §5.3, C-API-56, C-API-76). */
 import { imageChipCount } from "../../core/images/chip-wait.ts";
 import { emptyInputFrame } from "../../core/input/empty-frame.ts";
 import {
@@ -68,6 +68,8 @@ function hasStagedComposer(
   });
 }
 
+/** Keep draft recovery idle-only. The queued write checks can also prove a working composer
+ * and reserve a fresh empty frame after guidance pasted during native work. */
 export function createCodexRecoveryComposer(terminal: ElwoodTerminal, warnFooter: () => void) {
   const matchesLiveInput = (staged: boolean) => (rows: readonly string[], cursorRow: number) => {
     const cols = ptyDrawnCols(terminal);
