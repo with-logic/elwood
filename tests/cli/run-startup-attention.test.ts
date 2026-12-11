@@ -23,6 +23,7 @@ const gates = {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   claude.resetFakes();
   codex.resetFakes();
@@ -91,22 +92,27 @@ test("C-CODEX-12 a quietly exhausted update skip first seen while starting still
   const launch = createCliLaunch(request, id, defaultCliLaunchDependencies);
   const stderr = new MemoryWriter();
   const clock = new FakeClock();
+  vi.useFakeTimers();
   const running = executeRun(
     request,
     new HeadlessCliSession(request, id, launch),
     { stdout: new AsyncOutputSink(new MemoryWriter()), stderr: new AsyncOutputSink(stderr) },
     { signals: new FakeSignals(), clock },
   );
-  // The one bounded attempt exhausts after five REAL seconds without a warning, so only
-  // the startup `attention` (#37) can have armed the CLI's grace timer.
-  await new Promise((resolve) => setTimeout(resolve, 5_600));
+  // Startup attention arms the CLI grace timer while update automation is still pending.
+  await vi.waitFor(() => expect(clock.delays).toEqual([codexUpdateAttentionGraceMs]), {
+    timeout: 5_000,
+  });
+  // Pass the update skip’s five-second retry window while the separate CLI grace clock waits.
+  await vi.advanceTimersByTimeAsync(5_600);
   expect(clock.delays).toEqual([codexUpdateAttentionGraceMs]);
   // The unchanged screen got one key and no retype (C-CODEX-12).
-  const keys = codex.ptys[0]?.writes.length;
-  expect(keys).toBe(1);
-  codex.ptys[0]?.emitData(tty(update)); // a repaint of the same screen starts no new loop
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  expect(codex.ptys[0]?.writes).toHaveLength(keys ?? 0);
+  const pty = codex.ptys[0]!;
+  expect(pty.writes).toEqual(["2"]);
+  pty.emitData(tty(update)); // a repaint of the same screen starts no new loop
+  await vi.advanceTimersByTimeAsync(300);
+  expect(pty.writes).toEqual(["2"]);
+  vi.useRealTimers();
   clock.fire();
   await expect(running).resolves.toBe(1);
   expect(stderr.value).toContain("Blocked prompt: codex-update-prompt.");

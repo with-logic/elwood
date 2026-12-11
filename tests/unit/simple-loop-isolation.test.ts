@@ -6,6 +6,8 @@ import * as codex from "../codex/helpers.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, resetAdapters } from "../fixtures/owned-turn/session.ts";
 
+import { advanceUntil } from "../helpers/advance-until.ts";
+
 afterEach(() => {
   vi.useRealTimers();
   resetAdapters();
@@ -27,9 +29,9 @@ test.each([
   } = createFacadeFixture(agent, { initialSize: { cols: 200, rows: 32 } });
   const { ptys } = harness;
   const confirmInput = async (enters: number) => {
-    await vi.waitFor(() =>
-      expect(ptys[0]!.writes.filter((write) => write === "\r")).toHaveLength(enters),
-    );
+    await advanceUntil(() => ptys[0]!.writes.filter((write) => write === "\r").length === enters, {
+      timeoutMs: 3_000,
+    });
     // Awaited ergonomic writes need actual post-Enter empty-input evidence.
     ptys[0]!.emitData(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(1_000);
@@ -56,7 +58,7 @@ test.each([
         load_reason: "session_start",
       });
     }
-    await expect.poll(() => live.status).toBe("ready");
+    await live.waitForStatus((status) => status === "ready", 5_000);
     const send = vi.spyOn(live, "sendMessage");
     vi.useFakeTimers();
     // Hold a parser batch to reproduce a busy terminal without a wall-clock sleep.
@@ -87,14 +89,7 @@ test.each([
     await vi.advanceTimersByTimeAsync(70_000);
     expect(send).toHaveBeenCalledOnce();
     // A method call does not prove the initial Enter completed before native output.
-    let initialSubmitted = false;
-    void send.mock.results[0]!.value.then(
-      () => {
-        initialSubmitted = true;
-      },
-      () => undefined,
-    );
-    await vi.waitFor(() => expect(initialSubmitted).toBe(true), { timeout: 3000 });
+    await send.mock.results[0]!.value;
     const paint = async (text: string) => {
       const screen =
         agent === "codex"
@@ -102,25 +97,16 @@ test.each([
           : `❯ \r\n  ⏵⏵ bypass permissions · ${text.startsWith("• Working") ? "esc to interrupt · " : ""}← for agents`;
       ptys[0]!.emitData(`\u001b[2J\u001b[H${screen}`);
       // A later clear-screen frame must not overtake this frame's observation.
-      let rendered = false;
-      void live.terminal.settled().then(() => {
-        rendered = true;
-      });
-      await vi.waitFor(() => expect(rendered).toBe(true));
+      const rendered = live.terminal.settled();
+      await vi.advanceTimersByTimeAsync(parserBatchDelayMs + 1);
+      await rendered;
     };
     await paint("• Working (3s • esc to interrupt)");
     await paint("■ Conversation interrupted");
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await advanceUntil(() => send.mock.calls.length === 2, { timeoutMs: 3_000 });
     expect(fired).toBe(false);
-    let replaySubmitted = false;
-    void send.mock.results[1]!.value.then(
-      () => {
-        replaySubmitted = true;
-      },
-      () => undefined,
-    );
     await confirmInput(2);
-    await vi.waitFor(() => expect(replaySubmitted).toBe(true));
+    await send.mock.results[1]!.value;
     await ptys[0]!.dispatchHook(live.elwoodSessionId, {
       hook_event_name: "UserPromptSubmit",
       session_id: `${agent}-1`,
@@ -135,17 +121,10 @@ test.each([
     expect(firstSettled).toBe(true);
     await expect(pending).resolves.toBe("");
     if (queued) {
-      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+      await advanceUntil(() => send.mock.calls.length === 3, { timeoutMs: 3_000 });
       expect(fired).toBe(false);
-      let submitted = false;
-      void send.mock.results[2]!.value.then(
-        () => {
-          submitted = true;
-        },
-        () => undefined,
-      );
       await confirmInput(3);
-      await vi.waitFor(() => expect(submitted).toBe(true));
+      await send.mock.results[2]!.value;
       await ptys[0]!.dispatchHook(live.elwoodSessionId, {
         hook_event_name: "UserPromptSubmit",
         session_id: `${agent}-1`,
@@ -158,7 +137,7 @@ test.each([
       await vi.advanceTimersByTimeAsync(2100);
       await expect(successor).resolves.toBe("");
     }
-    await vi.waitFor(() => expect(fired).toBe(true));
+    await advanceUntil(() => fired, { timeoutMs: 3_000 });
     expect(send).toHaveBeenCalledTimes(queued ? 3 : 2);
   } finally {
     vi.useRealTimers();
