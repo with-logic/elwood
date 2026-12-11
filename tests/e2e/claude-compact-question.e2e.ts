@@ -22,6 +22,7 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
     try {
       session = await startClaude({
         ...project,
+        initialSize: { cols: mode === "1" ? 60 : 140, rows: 48 },
         model: "haiku",
         autotrust: true,
         permissionMode: "bypassPermissions",
@@ -37,7 +38,7 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
         if (hook.hook_event_name === "PostToolUse" && hook.tool_name === "AskUserQuestion")
           accepted.push(hook.tool_input.answers);
       });
-      for (const [index, answer] of ["Blue", "Violet"].entries()) {
+      for (const [index, answer] of ["Blue", "Violet\n"].entries()) {
         await active.waitForStatus((status) => status === "ready", 60_000);
         await active.sendMessage(
           'Call AskUserQuestion once with exactly one single-choice question "Which color?" and options Amber and Blue. After I answer, reply with only my answer.',
@@ -47,9 +48,9 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
           "compact native question",
           60_000,
         );
-        await waitFor(() => raised.length > index, "public compact question", 8_000);
-        const request = raised[index]!;
-        const question = request.questions[0]!;
+        const request = await waitFor(() => raised[index], "public compact question", 8_000);
+        const [question] = request.questions;
+        assert.ok(question);
         const blue = question.options.find((option) => option.label === "Blue");
         assert.ok(blue);
         const value = index === 0 ? { optionIds: [blue.id] } : { text: answer };

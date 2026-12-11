@@ -9,8 +9,6 @@ import { questionLayoutFailed, questionNavigation } from "./navigation.ts";
 import { claudeDrawnTextMatcher } from "./rows.ts";
 import { parseClaudeQuestionScreen } from "./screen.ts";
 
-/** The empty Other editor; a notice Claude replaced on its row leaves blank cells after it. */
-const EMPTY_OTHER_EDITOR = "Type something.";
 const usesCheckboxes = {
   single: false,
   multiple: true,
@@ -80,19 +78,19 @@ async function answerOne(
   }
   if (answer.text !== undefined) {
     const { text } = answer;
+    // A user can park the caret at the start of literal placeholder text. Only entry into
+    // compact Other proves Claude has restored the caret to the end of any existing draft.
+    if (navigation.read().otherPlaceholder === "compact") throw questionAnswerFailed();
     await navigation.move(otherCursorIndex);
     await io.write(`${bracketedPasteStart}${text}${bracketedPasteEnd}`, (frame) => {
       const screen = navigation.at(frame);
-      return (
-        screen?.cursor === otherCursorIndex &&
-        (screen.otherEmpty ?? screen.other.replace(/ +$/, "") === EMPTY_OTHER_EDITOR)
-      );
+      return screen?.cursor === otherCursorIndex && screen.otherPlaceholder !== undefined;
     });
     await io.wait((frame) => {
       const pasted = navigation.at(frame);
       return (
         pasted?.cursor === otherCursorIndex &&
-        !pasted.otherEmpty &&
+        pasted.otherPlaceholder !== "compact" &&
         answerTextIsAbsentOrDrawn(pasted.other)
       );
     });
@@ -105,7 +103,7 @@ async function answerOne(
       if (current?.cursor !== targetCursorIndex) return false;
       const matchesBySelection = {
         single: () =>
-          !(answer.text !== undefined && current.otherEmpty) &&
+          !(answer.text !== undefined && current.otherPlaceholder === "compact") &&
           answerTextIsAbsentOrDrawn(current.other),
         multiple: () =>
           current.checked.every(

@@ -11,6 +11,8 @@ import type {
   QuestionDefinition,
 } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
+import { claudeComposerInputColumn } from "../composer/cursor.ts";
+import { claudeEmptyInputRows } from "../composer/empty-input.ts";
 import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
 import { isBlock } from "../hooks/dispatch.ts";
 import type { AskUserQuestionInput } from "../hooks/tool-types.ts";
@@ -18,16 +20,10 @@ import { isQuestions } from "../validate/tool-values.ts";
 import { claudeCloseReason, claudeExpectedAnswers } from "./acceptance.ts";
 import { driveClaudeQuestions } from "./answer.ts";
 import { bindClaudeQuestionAnswers } from "./bind-answers.ts";
-import {
-  type Candidate,
-  candidatePanel,
-  createCandidate,
-  hasPendingHook,
-  liveEmptyComposer,
-  questionFrameHoldsInput,
-} from "./candidate.ts";
+import { type Candidate, candidatePanel, createCandidate, hasPendingHook } from "./candidate.ts";
 import { matchesCandidateHook, matchesNativeQuestions } from "./correlation.ts";
 import { waitForClaudeQuestionInput } from "./input-grace.ts";
+import { questionFrameHoldsInput } from "./screen.ts";
 
 export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly notifications = new QuestionNotificationErrors();
@@ -54,7 +50,8 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     if (event.kind !== "hook") return false;
     const hook = record(event.raw);
     if (hook["tool_name"] !== "AskUserQuestion") return false;
-    const questions = record(hook["tool_input"])["questions"];
+    const input = record(hook["tool_input"]);
+    const questions = input["questions"];
     if (!isQuestions(questions)) return false;
     const hookEventName = hook["hook_event_name"];
     if (
@@ -146,7 +143,10 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       }
       return;
     }
-    const hasLiveEmptyComposer = liveEmptyComposer(frame);
+    const hasLiveEmptyComposer =
+      frame.cursorVisible === true &&
+      frame.cursorX === claudeComposerInputColumn &&
+      claudeEmptyInputRows(frame.lines, frame.cursorRow);
     for (const { candidate, screen, matchesNativePanel } of panels) {
       if (this.candidates.get(candidate.nativeKey) !== candidate) continue;
       if (matchesNativePanel) candidate.seenChrome = true;

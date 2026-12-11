@@ -1,8 +1,11 @@
 /** Verify Claude's compact questionnaire against the live cursor and hook choices (C-QUESTION-03). */
 import { expect, test } from "vitest";
+import { answerClaudeQuestions } from "../../../src/claude/questions/answer.ts";
 import { ClaudeQuestionAdapter } from "../../../src/claude/questions/index.ts";
 import { parseClaudeQuestionScreen } from "../../../src/claude/questions/screen.ts";
 import { definitions, frame, registry } from "./helpers.ts";
+
+import { scriptedQuestionIo } from "./scripted-io-helpers.ts";
 
 // Dialog block from Claude 2.1.341 with the test's hook metadata, including the native indent.
 const text = [
@@ -72,14 +75,14 @@ function readEditor(screen: string, cursorRow: number, cursorLineBefore?: string
   );
 }
 test("C-QUESTION-03 distinguishes the empty compact editor from typed text equal to its placeholder", () => {
-  expect(readEditor(editor, 8, prefix)).toMatchObject({ cursor: 2, otherEmpty: true });
+  expect(readEditor(editor, 8, prefix)).toMatchObject({ cursor: 2, otherPlaceholder: "compact" });
   expect(readEditor(editor, 8, `${prefix}Type something else`)).toMatchObject({
-    otherEmpty: false,
+    otherPlaceholder: undefined,
   });
   const typed = editor.replace("Type something else", "Violet");
   expect(readEditor(typed, 8, `${prefix}Violet`)).toMatchObject({
     other: "Violet",
-    otherEmpty: false,
+    otherPlaceholder: undefined,
   });
   expect(readEditor(typed, 8, prefix)).toBeUndefined();
   expect(readEditor(editor, 8)).toBeUndefined();
@@ -108,4 +111,59 @@ test("C-QUESTION-03 a compact picker holds ordinary input without publishing a h
   expect(requests.list()).toEqual([]);
   adapter.render(frame(`${text}❯ later composer`));
   expect(adapter.blocksInput()).toBe(false);
+});
+
+test("C-QUESTION-03 reads heading-like question copy only as the prompt", () => {
+  const prompt = "Ask · Which test color?";
+  const input = { ...frame(text.replace("Which test color?", prompt)), cursorX: 2, cursorRow: 4 };
+  expect(parseClaudeQuestionScreen(input, [{ ...definitions[0]!, prompt }])).toMatchObject({
+    cursor: 0,
+  });
+  expect(parseClaudeQuestionScreen(input, definitions)).toBeUndefined();
+  expect(
+    parseClaudeQuestionScreen(input, [{ ...definitions[0]!, prompt, selection: "multiple" }]),
+  ).toBeUndefined();
+});
+
+test("C-QUESTION-03 recognizes the wrapped Other footer and preserves its final empty editor row", () => {
+  const wrapped = editor.replace("in Nvim · esc to cancel", "in Nvim ·\n  esc to cancel");
+  expect(readEditor(wrapped, 8, prefix)).toMatchObject({ otherPlaceholder: "compact" });
+  const multiline = wrapped.replace("Type something else", "Violet\n       ");
+  expect(readEditor(multiline, 9, "       ")).toMatchObject({
+    otherPlaceholder: undefined,
+    other: "Violet\n",
+  });
+});
+
+test("C-QUESTION-03 typing the literal placeholder requires a fresh editor and an acknowledged paste", async () => {
+  const request = registry().publish("color", "blocking", single)!;
+  const makeFrame = (body: string, cursorRow: number, before: string) => ({
+    ...frame(body),
+    cursorRow,
+    cursorX: before.length,
+    cursorLineBefore: before,
+  });
+  const initial = makeFrame(text, 4, "  ");
+  const blue = makeFrame(text.replace("  ❯ 1.", "    1.").replace("    2.", "  ❯ 2."), 6, "  ");
+  const empty = makeFrame(editor, 8, prefix);
+  const literal = makeFrame(editor, 8, `${prefix}Type something else`);
+  const answers = [{ optionIndexes: [], text: "Type something else" }];
+  const send = (h: ReturnType<typeof scriptedQuestionIo>) =>
+    answerClaudeQuestions(request, answers, h.io);
+  const entered = scriptedQuestionIo(initial, [blue, empty, literal]);
+  await send(entered);
+  expect(entered.writes).toEqual([
+    "\x1b[B",
+    "\x1b[B",
+    "\x1b[200~Type something else\x1b[201~",
+    "\r",
+  ]);
+  for (const preexisting of [empty, literal]) {
+    const h = scriptedQuestionIo(preexisting, []);
+    await expect(send(h)).rejects.toThrow();
+    expect(h.writes).toEqual([]);
+  }
+  const unacknowledged = scriptedQuestionIo(initial, [blue, empty, empty]);
+  await expect(send(unacknowledged)).rejects.toThrow();
+  expect(unacknowledged.submits).toEqual([]);
 });

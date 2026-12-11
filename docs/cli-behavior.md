@@ -5025,3 +5025,17 @@ Elwood reports it as attention but `listDialogs()` does not return it. A resume 
 0.9–1.05 s after it starts. The title shows `✳` while idle and no glyph while working. A
 `Notification` hook fires about 60 s after the last turn ends. Bash refuses a standalone
 `sleep 30` and points the model to background commands instead.
+
+## Claude compact question picker (2026-12-10)
+
+Claude Code 2.1.341 and 2.1.345 showed one single-select question under
+`Ask · <header>`. The selected option had the caret in column two (zero-based).
+Moving to `Type something else` opened the inline editor and changed the footer
+from `enter to select` to `enter to submit`. The completion hook acknowledged
+both a listed choice and a typed alternative with Code Mode off and on.
+
+At 60 columns on 2.1.345 the editor footer omitted the navigation hint. With a
+draft equal to the placeholder and its caret at the start, the visible row matched
+the empty editor. Moving to a listed choice and back put the caret at the end of
+the draft. A trailing line break left an empty row under the editor cursor.
+See `tests/e2e/claude-compact-question.e2e.ts` and `src/claude/questions/compact.ts`.
