@@ -21,7 +21,7 @@
  *   bypass-permissions dialog always renders for the e2e to answer, and a user session that
  *   died early does not change the renderer the suite's Claude starts with.
  * - `cache/model-catalog/`: the served model catalog, so the model picker lists it without
- *   racing its first fetch (`claude-compiled-fallback.ts`).
+ *   racing its first fetch.
  */
 
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

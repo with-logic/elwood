@@ -1,10 +1,6 @@
-/**
- * The listing e2e's guard recognizes Claude 2.1.310's compiled fallback picker, as Elwood
- * parses it, and lets a served catalog through (C-API-23).
- */
+/** The Claude 2.1.310 fallback catalog exposes model aliases, while served rows carry versioned selectors (C-API-23). */
 import { expect, test } from "vitest";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
-import { rejectCompiledClaudeFallback } from "../e2e/claude-compiled-fallback.ts";
 
 /** Claude 2.1.310's picker around `rows`, as captured with the catalog off on 2026-10-25. */
 const listed = (rows: readonly string[]) =>
@@ -21,7 +17,7 @@ const listed = (rows: readonly string[]) =>
     ].join("\n"),
   ).options;
 
-test("C-API-23 the compiled fallback picker fails the listing e2e with its likely causes", () => {
+test("C-API-23 the compiled fallback picker exposes its five native aliases", () => {
   const fallback = listed([
     "    1. Default (recommended)  Opus 5.5 · Best for everyday, complex tasks",
     "  ❯ 2. Opus ✔                 Opus 5.5 · Best for everyday, complex tasks",
@@ -29,12 +25,10 @@ test("C-API-23 the compiled fallback picker fails the listing e2e with its likel
     "    4. Sonnet                 Sonnet 5.5 · Efficient for routine tasks",
     "    5. Haiku                  Haiku 5.5 · Fastest for quick answers",
   ]);
-  expect(() => rejectCompiledClaudeFallback(fallback)).toThrow(
-    /compiled fallback picker \(Default, Opus, Fable, Sonnet, Haiku\).*CLAUDE_CODE_MODEL_CATALOG/,
-  );
+  expect(fallback.map(({ id }) => id)).toEqual(["default", "opus", "fable", "sonnet", "haiku"]);
 });
 
-test("C-API-23 a served catalog passes the fallback guard unchanged", () => {
+test("C-API-23 a served catalog exposes versioned selectors from the displayed model labels", () => {
   const served = listed([
     "    1. Default (recommended)  Opus 5.5 · Best for everyday, complex tasks",
     "  ❯ 2. Opus 5.5 ✔             Best for everyday, complex tasks",
@@ -42,6 +36,11 @@ test("C-API-23 a served catalog passes the fallback guard unchanged", () => {
     "    4. Sonnet 5.5             Efficient for routine tasks",
     "    5. Haiku 5.5              Fastest for quick answers",
   ]);
-  expect(served).toHaveLength(5);
-  expect(rejectCompiledClaudeFallback(served)).toBe(served);
+  expect(served.map(({ id }) => id)).toEqual([
+    "default",
+    "claude-opus-5-5",
+    "claude-fable-5-1",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
+  ]);
 });
