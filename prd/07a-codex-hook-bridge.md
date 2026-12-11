@@ -81,13 +81,19 @@ these shapes on the wire.
 
 ### 7A.3 Readiness
 
-For Codex, `Stop` is the canonical signal that a turn completed. If a `Stop`
-handler returns a continuation/blocking decision, Elwood must not mark the
-session ready. Before an unblocked Codex `Stop` marks the session ready, Elwood
-should read the committed live transcript data with one bounded per-pass scan
-(the same bounded read the poll timer performs, never the terminal-drain budget
-reserved for PTY exit) so parent applications receive transcript-derived turn
-activity before the ready transition whenever Codex has already written it.
+Codex records turn boundaries as committed rollout `event_msg` items. A live
+`task_started` identifies the active turn. Its `task_complete` or `turn_aborted`
+returns the session to ready, including from that turn's approval or question.
+Other turns, historical records, startup gates and shutdown retain their own
+state. A delayed initial-ready hook cannot release input into the active turn.
+Status decisions identify the record as `rollout_turn_started` or
+`rollout_turn_ended` (C-CODEX-30).
+
+If records are unavailable, the adapter uses the unblocked Stop hook and the
+working indicator, idle composer and interrupt banner in §5.3. A Stop handler
+can continue the turn. The adapter scans committed live records with the bounded
+per-pass budget before applying a fallback end. The terminal drain budget is
+reserved for PTY exit.
 
 A turn Codex rejects (for example an unknown model) fires no `Stop`. Its only
 evidence is the committed transcript's `event_msg` `task_complete` record whose

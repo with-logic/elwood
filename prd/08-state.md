@@ -230,6 +230,9 @@ a new path-bearing hook. Ordinary hook-based discovery remains available
 when there is no usable locator. An absent locator is quiet. An existing
 unusable locator or rollout emits one content-free
 `codex_rollout_locator_unavailable` warning and warning activity during resume.
+Fresh sessions may recover the live first turn boundary when their lazy native hook
+first identifies the rollout. This recovery does not republish pre-hook transcript
+activity or apply boundaries from resume history (C-CODEX-30).
 A launch writes a locator of at most 32 KiB through ordinary state ownership
 only after committing. If the hook arrives earlier, it retains the latest eligible report
 until commit. A locator write failure reports a content-free warning and
