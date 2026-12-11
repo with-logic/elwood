@@ -8,12 +8,13 @@ import { becomeReady, ptys } from "./helpers.ts";
 const working = tty(capturedFrame("codex-0.174.0/composer/working-70"));
 
 test.each([
-  { source: "owning", expected: "ready" },
-  { source: "foreign", expected: "running" },
-  { source: "other-turn", expected: "running" },
-  { source: "retired", expected: "running" },
+  { source: "owning", nativeSessionId: "codex-1", turnId: "active", expected: "ready" },
+  { source: "foreign", nativeSessionId: "other-session", turnId: "active", expected: "running" },
+  { source: "other-turn", nativeSessionId: "codex-1", turnId: "other-turn", expected: "running" },
+  { source: "retired", nativeSessionId: "codex-1", turnId: "retired", expected: "running" },
 ])("C-HOOK-15 rendered completion after physical input from the $source Stop leaves Codex $expected", async ({
-  source,
+  nativeSessionId,
+  turnId,
   expected,
 }) => {
   const { session, paint } = await start();
@@ -40,8 +41,8 @@ test.each([
   });
   const stopping = hook({
     hook_event_name: "Stop",
-    session_id: source === "foreign" ? "other-session" : "codex-1",
-    turn_id: source === "retired" || source === "other-turn" ? source : "active",
+    session_id: nativeSessionId,
+    turn_id: turnId,
     stop_hook_active: false,
   });
   await handler.promise;

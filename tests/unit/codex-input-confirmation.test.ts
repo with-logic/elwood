@@ -6,13 +6,14 @@ import {
   createAcceptanceSignal,
   registerAcceptanceSignal,
 } from "../../src/core/simple/acceptance-signal.ts";
+import type { SessionWarningSink } from "../../src/core/warnings/session.ts";
 
 afterEach(() => vi.useRealTimers());
 
 function setup() {
   vi.useFakeTimers();
   const closing = new AbortController();
-  const emitWarnings = vi.fn();
+  const emitWarnings = vi.fn<SessionWarningSink["emitWarnings"]>();
   const session = {
     elwoodSessionId: "s",
     closing,
@@ -136,15 +137,25 @@ test("the registered acceptance signal hashes only tracked physical pastes", asy
 });
 
 test.each([
-  "hook first",
-  "start first",
-])("a matching echo confirms a screen-only turn's successor (%s)", async (order) => {
+  {
+    order: "submit echo first",
+    observe(monitor: CodexInputConfirmation) {
+      monitor.observeSubmit("B", "next");
+      monitor.observeVerifiedStart("B");
+    },
+  },
+  {
+    order: "verified start first",
+    observe(monitor: CodexInputConfirmation) {
+      monitor.observeVerifiedStart("B");
+      monitor.observeSubmit("B", "next");
+    },
+  },
+])("a matching echo confirms a screen-only turn's successor ($order)", async ({ observe }) => {
   const { monitor, paste, write, emitWarnings } = setup();
   monitor.observeWorking();
   await paste(false, "next")("\r", write);
-  if (order === "start first") monitor.observeVerifiedStart("B");
-  monitor.observeSubmit("B", "next");
-  if (order === "hook first") monitor.observeVerifiedStart("B");
+  observe(monitor);
   expect(monitor.awaitsSuccessor).toBe(false);
   monitor.turnEnded();
   await vi.advanceTimersByTimeAsync(5_000);

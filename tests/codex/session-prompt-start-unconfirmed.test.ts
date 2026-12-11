@@ -2,17 +2,19 @@
 import { expect, test, vi } from "vitest";
 import { codexSmallComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { start } from "./backstop-harness.ts";
-import { becomeReady } from "./helpers.ts";
+import { paste, start } from "./backstop-harness.ts";
+import { becomeReady, ptys } from "./helpers.ts";
 
 test("C-API-31 five seconds after the physical Enter, a lost prompt warns and holds the next message", async () => {
   const { session, warnings, writes } = await start();
   await becomeReady(session.elwoodSessionId, session.cwd);
   const first = session.sendMessage("lost-draft");
-  void session.sendMessage("next-message").catch(() => undefined);
+  const next = session.sendMessage("next-message");
+  const settled = vi.fn<() => void>();
+  void next.then(settled, settled);
   await vi.advanceTimersByTimeAsync(150);
   await first;
-  expect(writes()).toEqual(["\u001b[200~lost-draft\u001b[201~", "\r"]);
+  expect(writes()).toEqual([paste("lost-draft"), "\r"]);
   await vi.advanceTimersByTimeAsync(4_999);
   expect(warnings.map((warning) => warning.code)).not.toContain("prompt_start_unconfirmed");
   await vi.advanceTimersByTimeAsync(1);
@@ -28,8 +30,19 @@ test("C-API-31 five seconds after the physical Enter, a lost prompt warns and ho
   expect(JSON.stringify(warning)).not.toMatch(/lost-draft|next-message/);
   await vi.advanceTimersByTimeAsync(10_000);
   expect(warnings.filter((warning) => warning.code === "prompt_start_unconfirmed")).toHaveLength(1);
+  expect(settled).not.toHaveBeenCalled();
   expect(writes()).toHaveLength(2);
   expect(session.status).toBe("running");
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "Stop",
+    session_id: "codex-1",
+    turn_id: "first-turn",
+    cwd: session.cwd,
+    stop_hook_active: false,
+  });
+  await vi.advanceTimersByTimeAsync(150);
+  expect(writes()).toEqual([paste("lost-draft"), "\r", paste("next-message"), "\r"]);
+  await expect(next).resolves.toBeUndefined();
 });
 
 test("C-API-31 a fresh working frame confirms Enter when rollout records are unavailable", async () => {

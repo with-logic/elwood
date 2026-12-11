@@ -44,11 +44,11 @@ async function launch() {
   const path = join(session.cwd, "rollout.jsonl");
   writeFileSync(path, '{"type":"session_meta","payload":{"id":"codex-1"}}\n', { mode: 0o600 });
   await becomeReady(session.elwoodSessionId, session.cwd, { transcript_path: path });
-  const hook = (prompt: string, id = turnId) =>
+  const hook = (prompt: string, submittedTurnId = turnId) =>
     ptys[0]!.dispatchHook(session.elwoodSessionId, {
       ...submit,
       prompt,
-      turn_id: id,
+      turn_id: submittedTurnId,
       session_id: "codex-1",
       transcript_path: path,
       cwd: session.cwd,
@@ -57,9 +57,23 @@ async function launch() {
 }
 
 test.each([
-  "start first",
-  "hook first",
-])("C-API-31 a rendered-only turn's successor releases queued input after rejection (%s)", async (order) => {
+  {
+    order: "verified start first",
+    async confirm(start: () => void, hook: () => Promise<unknown>) {
+      start();
+      await hook();
+    },
+  },
+  {
+    order: "submit echo first",
+    async confirm(start: () => void, hook: () => Promise<unknown>) {
+      await hook();
+      start();
+    },
+  },
+])("C-API-31 a rendered-only turn's successor releases queued input after rejection ($order)", async ({
+  confirm,
+}) => {
   const { session, paint, writes, hook, warnings, activities, path } = await launch();
   await paint(working);
   expect(session.status).toBe("running");
@@ -71,9 +85,10 @@ test.each([
   expect(writes()).toEqual([paste("successor"), "\r"]);
   expect(session.inputConfirmation.awaitsSuccessor).toBe(true);
 
-  if (order === "start first") session.inputConfirmation.observeVerifiedStart(turnId);
-  await hook("successor");
-  if (order === "hook first") session.inputConfirmation.observeVerifiedStart(turnId);
+  await confirm(
+    () => session.inputConfirmation.observeVerifiedStart(turnId),
+    () => hook("successor"),
+  );
   // The matching failed task has no Stop. The confirmation must clear the hold
   // so the rejected turn's own end can release the queue.
   expect(session.inputConfirmation.awaitsSuccessor).toBe(false);
@@ -91,15 +106,15 @@ test.each([
 });
 
 test.each([
-  { method: "sendPrompt", expectedEnters: 1, activeId: "older-turn" },
-  { method: "sendGuidance", expectedEnters: 2, activeId: turnId },
+  { method: "sendPrompt", expectedEnters: 1, activeTurnId: "older-turn" },
+  { method: "sendGuidance", expectedEnters: 2, activeTurnId: turnId },
 ] as const)("C-API-31 C-API-37 $method writes $expectedEnters Enter(s) when a verified start precedes the submit echo", async ({
   method,
   expectedEnters,
-  activeId,
+  activeTurnId,
 }) => {
   const { session, paint, writes, hook } = await launch();
-  await hook("older", activeId);
+  await hook("older", activeTurnId);
   const sent = session[method]("draft");
   await vi.advanceTimersByTimeAsync(150);
   await sent;
