@@ -1,5 +1,5 @@
 /** Replay changed folder access, directory consent and hooks review menus in Codex (C-TRUST-01/02, C-ATTN-15). */
-import { test } from "vitest";
+import { assertType, test } from "vitest";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { changedCopy, verifyDrift } from "../helpers/trust-screen-drift.ts";
@@ -36,4 +36,11 @@ test.each(cases)("C-TRUST-01 C-ATTN-15 a changed $name leaves the menu with the 
     label,
     backstopMs,
   );
+});
+
+test("C-TRUST-01 the Codex replay rejects Claude-only trust labels", () => {
+  assertType<(h: Awaited<ReturnType<typeof start>>) => Promise<void>>((h) => {
+    // @ts-expect-error Codex sessions cannot emit Claude skill-trust warnings.
+    return verifyDrift(h, "", "", "skill_trust", backstopMs);
+  });
 });
