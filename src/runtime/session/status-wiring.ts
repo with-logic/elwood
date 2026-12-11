@@ -65,10 +65,13 @@ export function createSessionStatusEngine(input: StatusWiringInput): SessionStat
     queueRunning: suspend,
     // Released internal work outlives Stop, as status observers do.
     queueReady: () =>
-      outsideStopInput(() => {
-        input.loops.ready();
-        input.queue.markReady();
-      }),
+      outsideStopInput(() =>
+        // Ready is already committed. Release the queue even if loop maintenance fails.
+        runEach(
+          () => input.loops.ready(),
+          () => input.queue.markReady(),
+        ),
+      ),
     queueBlocked: suspend,
     queueClose: () => {
       input.loops.pause();

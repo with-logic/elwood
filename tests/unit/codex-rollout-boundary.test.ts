@@ -27,10 +27,7 @@ function observe(prefix: string, fresh?: string) {
     "local",
     emitter,
     () => undefined,
-    (boundary) => {
-      boundaries.push(boundary);
-      throw new Error("observer failed");
-    },
+    (boundary) => boundaries.push(boundary),
   );
   const records: { path: string; item: unknown }[] = [];
   emitter.on("codex:transcript", ({ path, item }) => {

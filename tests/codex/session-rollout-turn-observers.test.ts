@@ -1,5 +1,7 @@
 /** Listener faults during asynchronous Codex turn transitions are contained (§7A.3, C-CODEX-30). */
 import { expect, test, vi } from "vitest";
+import { SessionLoops } from "../../src/runtime/session/loops.ts";
+import { ptys } from "./helpers.ts";
 import { boundaries, launch } from "./rollout-turns-harness.ts";
 
 test.each([
@@ -49,4 +51,26 @@ test("C-CODEX-30 a throwing status activity listener reports once across rollout
   expect(session.status).toBe("ready");
   expect(warnings).toEqual(["codex_turn_observer_failed"]);
   off();
+});
+
+test("C-CODEX-30 a loop maintenance error releases queued input and reaches poll recovery", async () => {
+  const { session, attach, append, poll } = await launch();
+  const { start, end } = boundaries("plain-turn");
+  await attach();
+  append(start);
+  await poll();
+  const warnings: string[] = [];
+  session.on("warning", (event) => warnings.push(event.code));
+  const sent = session.sendMessage("after the turn");
+  void sent.catch(() => undefined);
+  using ready = vi.spyOn(SessionLoops.prototype, "ready");
+  ready.mockImplementationOnce(() => {
+    throw new Error("loop maintenance failed");
+  });
+  append(end);
+  await poll();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ptys[0]!.writes).toEqual(["\x1b[200~after the turn\x1b[201~", "\r"]);
+  await sent;
+  expect(warnings).toEqual(["transcript_poll_stopped"]);
 });

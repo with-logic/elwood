@@ -3,7 +3,6 @@
  * notices (§7A, §5.4, C-API-12). Wait for absent files and warn on removal (§5.7).
  */
 
-import { runContained } from "../../core/contained.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { BoundedTranscriptCursor } from "../../core/transcript/cursor.ts";
 import {
@@ -131,7 +130,7 @@ export class CodexTranscriptWatcher {
   private observeBoundary(boundary: CodexRolloutBoundary | undefined): void {
     const observe = this.onBoundary;
     if (this.provisional) this.provisional.turn.observe(boundary);
-    else if (boundary && observe) runContained(() => observe(boundary));
+    else if (boundary && observe) observe(boundary);
   }
 
   private watch(cursor: BoundedTranscriptCursor): void {
