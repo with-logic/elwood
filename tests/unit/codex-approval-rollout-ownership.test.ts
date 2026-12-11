@@ -24,16 +24,25 @@ function harness(tracksTurnEnd = true) {
       vi.fn<ReturnType<PermissionAttention["begin"]>>(),
     ),
     complete: vi.fn<PermissionAttention["complete"]>(),
+    discard: vi.fn<PermissionAttention["discard"]>(),
     end: vi.fn<PermissionAttention["end"]>(),
     holdsInput: true,
     tracksTurnEnd,
     acceptsEndingAt: vi.fn<PermissionAttention["acceptsEndingAt"]>(() => true),
   } satisfies ConstructorParameters<typeof CodexApprovals>[0];
   let nativeSessionId = "native";
-  const approvals = new CodexApprovals(attention, () => nativeSessionId);
+  let current = { turnId: "turn", owner: { generation: 1 } };
+  const approvals = new CodexApprovals(
+    attention,
+    () => nativeSessionId,
+    (turnId) => (turnId === current.turnId ? current.owner : undefined),
+  );
   return {
     approvals,
     attention,
+    advance: (turnId: string) => {
+      current = { turnId, owner: { generation: current.owner.generation + 1 } };
+    },
     changeNativeOwner: () => {
       nativeSessionId = "foreign";
     },
@@ -59,23 +68,22 @@ test("C-ATTN-02 only a timestamped root turn ending from its own path may finali
   expect(approvals.record(path, row(ending))).toBeUndefined();
   changeNativeOwner();
   expect(approvals.record(path, row(ending))).toBeUndefined();
-  expect(attention.end).toHaveBeenCalledExactlyOnceWith("hook", false);
+  expect(attention.end).not.toHaveBeenCalled();
 });
 
 test("C-ATTN-02 a newer permission or prompt invalidates an ending during public delivery", () => {
-  const { approvals, attention } = harness();
+  const { approvals, attention, advance } = harness();
   approvals.hook(submit);
   approvals.hook(permission)?.(undefined);
   const old = approvals.record(path, row(ending))!;
   approvals.hook({ ...permission, tool_use_id: "fresh" });
   old();
   const sameTurn = approvals.record(path, row(ending))!;
+  advance("next");
   approvals.hook({ ...submit, turn_id: "next" });
   sameTurn();
-  expect(attention.end.mock.calls).toEqual([
-    ["hook", false],
-    ["hook", false],
-  ]);
+  expect(attention.discard).toHaveBeenCalledOnce();
+  expect(attention.end).not.toHaveBeenCalled();
 });
 
 test("C-ATTN-02 a pending ending rechecks path and request freshness", () => {
@@ -88,7 +96,16 @@ test("C-ATTN-02 a pending ending rechecks path and request freshness", () => {
   const previousTimestamp = approvals.record(replacement, row(ending))!;
   attention.acceptsEndingAt.mockReturnValueOnce(false);
   previousTimestamp();
-  expect(attention.end).toHaveBeenCalledExactlyOnceWith("hook", false);
+  expect(attention.end).not.toHaveBeenCalled();
+});
+
+test("C-ATTN-02 a Stop cannot clear a hold once the ledger has admitted another root", () => {
+  const { approvals, attention, advance } = harness();
+  approvals.hook(submit);
+  const finish = approvals.hook(stop)!;
+  advance("successor");
+  expect(finish(undefined)).toBe(false);
+  expect(attention.end).not.toHaveBeenCalled();
 });
 
 test("C-ATTN-02 the rollout ending preserves one already-owning Stop boundary", () => {

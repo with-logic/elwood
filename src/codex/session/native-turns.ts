@@ -126,6 +126,11 @@ export class CodexNativeTurns {
     return this.resolveCurrentRoot()?.verified === true;
   }
 
+  resolveLiveOwner(turnId: string): SubmissionIdentity | undefined {
+    const root = this.resolveCurrentRoot();
+    return root?.turnId === turnId && !root.ended ? root.owner : undefined;
+  }
+
   settleEnd({
     isCaughtUp,
     isInputBlocked,

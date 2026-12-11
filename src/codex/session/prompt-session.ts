@@ -31,6 +31,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     this.nativeTurns.submitted(turn_id, this.inputConfirmation.observeSubmit(turn_id, prompt));
   }
 
+  readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveLiveOwner(turnId);
+
   captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
     const ownsTurn = this.nativeTurns.captureStop(event.turn_id);
     const ownsWriteFence = this.stopCompletion.captureCallerWriteFence();
