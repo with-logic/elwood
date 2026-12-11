@@ -39,6 +39,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   private firstRead = true;
   private partialVerified = true;
   private chunkVerified = false;
+  private lastReadTerminated = false; // A terminal drain clears the buffered partial line.
 
   constructor(
     path: string,
@@ -135,8 +136,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
         !this.firstRead || start === 0 || readTranscriptBytes(fd, start - 1, 1)[0] === 10;
       const range = readRange(this.path, start, length, (path, from, bytes) => {
         const data = readBytes(path, from, bytes, undefined, fd);
-        // End a pre-promotion chunk at the first complete line on or after that boundary.
-        // A partial UTF-8 character or JSON record can finish in a later poll.
+        // End a pre-promotion chunk at the first complete line after the boundary.
         if (publicPrefix > 0 && publicPrefix <= data.length) {
           const newline = data.indexOf(10, publicPrefix - 1);
           if (newline !== -1) return data.subarray(0, newline + 1);
@@ -156,6 +156,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     }
     this.firstRead = false;
     this.chunkVerified = read.verified;
+    this.lastReadTerminated = read.range.text.endsWith("\n");
     return read.range;
   }
 
@@ -172,9 +173,8 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   }
 
   atCommittedEnd(): boolean {
-    return !this.retired && this.betweenRecords && this.remainingBytes() === 0;
+    return !this.retired && this.lastReadTerminated && this.remainingBytes() === 0;
   }
-
   override remainingBytes(): number {
     const size = this.readOrRetire(() => this.liveSize());
     return Math.max(0, (size ?? 0) - this.offset);

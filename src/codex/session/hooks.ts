@@ -157,7 +157,8 @@ async function observeAndRequest(
     ),
   );
   if (event.hook_event_name === "Stop" && !blocked) {
-    // Reserve the terminal drain budget for finish().
+    // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
+    // for finish(), so hundreds of turns never exhaust it into false backlog drops.
     observation.run("transcript", () => session?.scanTranscript());
     // Diagnostic callbacks may submit input; report before comparing physical generations.
     observation.report();

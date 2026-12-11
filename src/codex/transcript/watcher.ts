@@ -119,7 +119,6 @@ export class CodexTranscriptWatcher {
 
   private watch(cursor: CodexRolloutCursor): void {
     this.cursor = cursor;
-    // Poll recovery reports a throwing observer and stops the timer.
     this.interval = outsideStopInput(() =>
       setInterval(() => this.poll(), this.scanIntervalMs ?? defaultScanIntervalMs),
     );
@@ -131,11 +130,14 @@ export class CodexTranscriptWatcher {
     try {
       this.scan();
     } catch (error) {
-      recoverFromPollError(this, this.onPollError, error);
+      const finish = () => {
+        this.finish();
+        if (this.cursor) this.settleScan(this.cursor);
+      };
+      recoverFromPollError({ finish, stop: () => this.stop() }, this.onPollError, error);
     }
   }
 
-  // A bounded scan retains partial records and leaves any surplus for the next tick.
   scan(): void {
     const cursor = this.cursor;
     if (this.finished || !cursor || this.scanning) return;
@@ -165,11 +167,9 @@ export class CodexTranscriptWatcher {
     this.drops.flushPass(); // bounded drop delivery: one warning per (path, cause) per scan
   }
 
-  // Drain against the shared terminal budget, reporting remaining backlog content-free.
   flush(): void {
     if (this.finished || !this.cursor) return;
     drainToBudget(this.drainContext(), [this.cursor], this.terminalBudget);
-    this.settleScan(this.cursor);
   }
 
   // Flush trailing partials and permanently stop, even when the drain throws.

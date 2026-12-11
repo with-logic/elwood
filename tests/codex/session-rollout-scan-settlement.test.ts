@@ -56,10 +56,11 @@ test.each([
 });
 
 test.each([
-  false,
-  true,
-])("C-CODEX-30 a failed final fallback scan reports recovery and releases input (buffered end %s)", async (bufferedEnd) => {
-  const { session, attach, append, poll, stopHook } = await launch();
+  "no end",
+  "committed end",
+  "partial successor",
+] as const)("C-CODEX-30 a failed final fallback scan reports recovery (%s)", async (buffered) => {
+  const { session, path, attach, append, poll, stopHook } = await launch();
   const { start, end } = boundaries("plain-turn");
   await attach();
   append(start);
@@ -70,14 +71,34 @@ test.each([
   session.on("warning", ({ code }) => warnings.push(code));
   await stopHook(start.payload.turn_id);
   await vi.advanceTimersByTimeAsync(749);
-  if (bufferedEnd) append(end); // Poll recovery drains this record before stopping the watcher.
+  if (buffered !== "no end") append(end);
+  if (buffered === "partial successor")
+    appendFileSync(path, JSON.stringify(recordedSuccessor().start)); // A syntactically complete JSON value without its committing newline.
   using scan = vi.spyOn(CodexTranscriptWatcher.prototype, "scan");
   scan.mockImplementationOnce(() => {
     throw new Error("injected reader fault");
   });
   await vi.advanceTimersByTimeAsync(601);
   expect(warnings).toContain("transcript_poll_stopped");
+  if (buffered === "partial successor") {
+    expect(session.status).toBe("running");
+    expect(ptys[0]!.writes).toEqual([]);
+    return;
+  }
   expect(ptys[0]!.writes.length).toBeGreaterThan(0);
   await queued;
   expect(ptys[0]!.writes).toEqual(["\x1b[200~after scan failure\x1b[201~", "\r"]);
+});
+
+test("C-CODEX-30 an ordinary terminal drain publishes records without settling live readiness", async () => {
+  const { path, append } = await launch();
+  const record = vi.fn();
+  const onScan = vi.fn();
+  const watcher = new CodexTranscriptWatcher("exit", record, { onScan });
+  watcher.observe(path, "codex-1");
+  const { start, end } = boundaries("plain-turn");
+  append(start, end);
+  watcher.finish();
+  expect(record).toHaveBeenCalledTimes(2);
+  expect(onScan).not.toHaveBeenCalled();
 });
