@@ -26,6 +26,7 @@ export type CodexStartupPrefix =
       readonly drop: "unparseable" | "unread_backlog";
     };
 
+/** Keep duplicate starts, replace the open root on a different start, and close only the matching root. */
 export function applyBoundary(
   turn: CodexStartupTurn,
   boundary: CodexRolloutBoundary,
