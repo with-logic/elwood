@@ -5,6 +5,7 @@ import type { StartupPromptLabelFor } from "../startup/automation.ts";
 import type { LoginExpiredWarning, LoginExpiringWarning } from "./auth.ts";
 import type { AutotrustUnverifiedWarning } from "./autotrust.ts";
 import type { BackstopInputUnconfirmedWarning } from "./backstop-input.ts";
+import type { ClaudeTurnHistoryFullWarning } from "./claude-turns.ts";
 import type { DeliveryObserverFailedWarning } from "./delivery.ts";
 import type { DialogObserverFailedWarning } from "./dialogs.ts";
 import type { ImageCopyRemovalFailedWarning } from "./images.ts";
@@ -24,6 +25,7 @@ import type { TurnEndHoldExpiredWarning } from "./turn-end-hold.ts";
 import type * as version from "./version.ts";
 
 export type ElwoodWarningEvent =
+  | ClaudeTurnHistoryFullWarning
   | ScreenUnrecognizedWarning
   | TurnEndHoldExpiredWarning
   | questions.QuestionAutomationDisabledWarning

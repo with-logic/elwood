@@ -1,6 +1,7 @@
 /** Track ownership of Claude's live main-session prompt IDs (PRD §5.3). */
 import { maxIdentifierBytes } from "../../transcript/turn-identity.ts";
 
+// Keep every accepted ID for replay protection. At 1 KiB per ID, the text budget is 4 MiB.
 const maxNativeTurnIds = 4_096;
 
 export class ClaudeNativeTurns {
@@ -14,6 +15,11 @@ export class ClaudeNativeTurns {
   private ownerGeneration = 0;
   private reuseGeneration = 0;
 
+  private reportHistoryFull: (() => void) | undefined;
+  constructor(reportHistoryFull?: () => void) {
+    this.reportHistoryFull = reportHistoryFull;
+  }
+
   /** True accepts new work or an untagged start, which leaves the current ID unchanged.
    * False rejects an ineligible ID. Only an accepted submit after Enter can reclaim a retired ID. */
   start(turnId: string | undefined, followsEnter = false): boolean {
@@ -25,7 +31,7 @@ export class ClaudeNativeTurns {
     if (this.seen.has(turnId)) {
       if (!(followsEnter && this.canReclaim(turnId))) return false;
       this.reuseGeneration += 1;
-    } else if (!this.isUnseenTurnId(turnId)) {
+    } else if (!this.admitNewId(turnId)) {
       return false;
     }
     this.seen.add(turnId);
@@ -45,13 +51,13 @@ export class ClaudeNativeTurns {
     if (turnId === this.currentTurnId) return !this.ownsGuidanceHold;
     return (
       (this.currentTurnId === undefined || (this.ownsGuidanceHold && guidanceHeld)) &&
-      this.isUnseenTurnId(turnId)
+      this.admitNewId(turnId)
     );
   }
 
   /** Keep the outgoing ID for guidance correlation, but retire every Stop consumed by the hold. */
   holdEnd(turnId: string | undefined): void {
-    if (turnId !== undefined && this.isUnseenTurnId(turnId)) this.seen.add(turnId);
+    if (turnId !== undefined && this.admitNewId(turnId)) this.seen.add(turnId);
     this.advanceOwner();
     this.heldEndId = turnId;
   }
@@ -69,11 +75,13 @@ export class ClaudeNativeTurns {
   }
 
   /** Keep prior IDs for the session. At capacity, decline unknown IDs and rely on the TUI. */
-  isUnseenTurnId(turnId: string): boolean {
-    return (
-      !(this.historyFull || this.seen.has(turnId)) &&
-      Buffer.byteLength(turnId) <= maxIdentifierBytes
-    );
+  private admitNewId(turnId: string): boolean {
+    if (this.seen.has(turnId) || Buffer.byteLength(turnId) > maxIdentifierBytes) return false;
+    if (!this.historyFull) return true;
+    const report = this.reportHistoryFull;
+    this.reportHistoryFull = undefined;
+    report?.();
+    return false;
   }
 
   isRetired(turnId: string): boolean {
@@ -101,7 +109,7 @@ export class ClaudeNativeTurns {
 
   ended(turnId: string | undefined): void {
     const retired = turnId ?? this.heldEndId ?? this.currentTurnId;
-    if (retired !== undefined && (this.seen.has(retired) || this.isUnseenTurnId(retired))) {
+    if (retired !== undefined && (this.seen.has(retired) || this.admitNewId(retired))) {
       this.lastRetiredTurnId = retired;
       this.seen.add(retired);
     }

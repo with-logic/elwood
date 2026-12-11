@@ -39,11 +39,23 @@ function isNativeUserTurn(item: unknown, turnId: string): boolean {
 
 export abstract class ClaudeNativeTurnSession extends ClaudeTurnEndSession {
   protected abstract readonly runtimeParts: Pick<ClaudeRuntimeParts, "turn">;
-  readonly nativeTurns = new ClaudeNativeTurns();
-  private readonly pendingSubmits = new Map<
+  readonly nativeTurns = new ClaudeNativeTurns(() =>
+    this.emitWarningLater({
+      elwoodSessionId: this.elwoodSessionId,
+      agent: "claude",
+      source: "lifecycle",
+      code: "claude_turn_history_full",
+      severity: "warning",
+      message:
+        "Claude turn history is full. New turns rely on the terminal display or caller submission.",
+      raw: "",
+    }),
+  );
+  private readonly pendingSubmits = new WeakMap<
     ClaudeHookEvent,
     { readonly order: number; readonly followsEnter: boolean }
   >();
+  private readonly pendingByPromptId = new Map<string, number>();
   private readonly declinedSubmits = new Set<string>();
   private submitOrder = 0;
   private acceptedSubmitOrder = 0;
@@ -60,22 +72,22 @@ export abstract class ClaudeNativeTurnSession extends ClaudeTurnEndSession {
   }
 
   observeClaudeTurnRecord(item: unknown, turnId: string | undefined): void {
+    // Each pending callback can still deny its own prompt during a transcript scan.
     if (
       turnId === undefined ||
-      !this.nativeTurns.isUnseenTurnId(turnId) ||
+      this.pendingByPromptId.has(turnId) ||
       this.declinedSubmits.has(turnId)
     )
       return;
-    // Each caller decision can still deny its matching row during a concurrent transcript scan.
-    for (const submit of this.pendingSubmits.keys()) {
-      if (submit["prompt_id"] === turnId) return;
-    }
     if (isNativeUserTurn(item, turnId)) this.startClaudeTurn(turnId, "transcript_turn_started");
   }
 
   /** Register screening before transcript or public hook observations can call back into Elwood. */
   observeClaudeSubmit(event: ClaudeHookEventFor<"UserPromptSubmit">): void {
     if (event["agent_id"] !== undefined) return;
+    const turnId = claudePromptId(event["prompt_id"]);
+    if (turnId !== undefined && Buffer.byteLength(turnId) <= maxIdentifierBytes)
+      this.pendingByPromptId.set(turnId, (this.pendingByPromptId.get(turnId) ?? 0) + 1);
     this.submitOrder += 1;
     this.pendingSubmits.set(event, {
       order: this.submitOrder,
@@ -88,11 +100,10 @@ export abstract class ClaudeNativeTurnSession extends ClaudeTurnEndSession {
     const turnId = claudePromptId(event["prompt_id"]);
     if (turnId === undefined || !this.nativeTurns.isRetired(turnId)) return undefined;
     const submit = this.pendingSubmits.get(event);
-    return submit?.order === this.submitOrder &&
-      submit.followsEnter &&
-      this.nativeTurns.canReclaim(turnId)
-      ? "fresh"
-      : "stale";
+    const latestSubmit = submit?.order === this.submitOrder;
+    const followsNewEnter = submit?.followsEnter === true;
+    const canReclaimLastId = this.nativeTurns.canReclaim(turnId);
+    return latestSubmit && followsNewEnter && canReclaimLastId ? "fresh" : "stale";
   }
 
   observeClaudeTurnHook(event: ClaudeHookEvent): void {
@@ -116,6 +127,9 @@ export abstract class ClaudeNativeTurnSession extends ClaudeTurnEndSession {
     if (submit) {
       this.pendingSubmits.delete(event);
       if (turnId !== undefined && Buffer.byteLength(turnId) <= maxIdentifierBytes) {
+        const pending = this.pendingByPromptId.get(turnId)!;
+        if (pending === 1) this.pendingByPromptId.delete(turnId);
+        else this.pendingByPromptId.set(turnId, pending - 1);
         if (blocked) addBounded(this.declinedSubmits, turnId);
         else this.declinedSubmits.delete(turnId);
       }
