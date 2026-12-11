@@ -29,8 +29,8 @@ test("C-API-76 one unknown target warns once and expires every queued send", asy
   const second = expect(
     hold.watch({ signal: cancel.signal, error: () => new Error("caller") }, wait),
   ).rejects.toMatchObject({ code: "wait_timeout" });
-  hold.observe(true);
-  hold.observe(true);
+  hold.observe("screen");
+  hold.observe("screen");
   await vi.advanceTimersByTimeAsync(120_000);
   expect(report).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(479_999);
@@ -43,12 +43,12 @@ test("C-API-76 recognized evidence stops a hold and preserves caller cancellatio
   const hold = new InputTargetTimeout(report);
   const cancel = new AbortController();
   const error = new Error("caller cancelled");
-  hold.observe(true);
+  hold.observe("screen");
   const result = expect(
     hold.watch({ signal: cancel.signal, error: () => error }, wait),
   ).rejects.toBe(error);
   await vi.advanceTimersByTimeAsync(119_999);
-  hold.observe(false);
+  hold.observe();
   await vi.advanceTimersByTimeAsync(600_000);
   expect(report).not.toHaveBeenCalled();
   cancel.abort();
@@ -58,7 +58,7 @@ test("C-API-76 recognized evidence stops a hold and preserves caller cancellatio
 
 test("C-API-76 a rejected queue reservation never acquires target timers", async () => {
   const hold = new InputTargetTimeout(report);
-  hold.observe(true);
+  hold.observe("screen");
   const queue = new ControlQueue(
     () => Promise.resolve(),
     () => new Error("closed"),

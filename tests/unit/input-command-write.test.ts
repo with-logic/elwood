@@ -1,12 +1,13 @@
 /** Commands preserve dispatch errors and clear aborted staged input (C-API-56). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { InputTerminal } from "../../src/core/input/abort.ts";
 import { commandEnterDelayMs, writeQueuedInput } from "../../src/core/input/index.ts";
 
 afterEach(() => vi.useRealTimers());
 
 test("C-API-76 the command target is rechecked for text and excluded for its picker Enter", async () => {
   vi.useFakeTimers();
-  const sendInput = vi.fn();
+  const sendInput = vi.fn<InputTerminal["sendInput"]>();
   let blocked = true;
   const writing = writeQueuedInput({ sendInput }, "/model", "command", {
     prepareStaged: () => () => false,

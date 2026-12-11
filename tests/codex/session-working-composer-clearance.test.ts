@@ -1,6 +1,7 @@
 /** Preserve Codex guidance drafts across successor text and attachment dispatch (C-API-56). */
 import { fileURLToPath } from "node:url";
 import { expect, test, vi } from "vitest";
+import type { CodexHookEventFor } from "../../src/index.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { codexPickerCurrentMarkerOnly } from "../helpers/model-pickers.ts";
 import { paste } from "./backstop-harness.ts";
@@ -95,7 +96,7 @@ test("C-API-56 a Stop during paste settlement cannot bypass the working draft fe
     ...hook,
     hook_event_name: "UserPromptSubmit",
     prompt: "Run shell probe",
-  });
+  } satisfies CodexHookEventFor<"UserPromptSubmit">);
   const h = await queueTwoGuidance(running);
   await h.paint(composer({ draft: "first" }));
   expect(h.session.status).toBe("running");
@@ -103,7 +104,7 @@ test("C-API-56 a Stop during paste settlement cannot bypass the working draft fe
     ...hook,
     hook_event_name: "Stop",
     stop_hook_active: false,
-  });
+  } satisfies CodexHookEventFor<"Stop">);
   expect(h.session.status).toBe("ready");
   await vi.advanceTimersByTimeAsync(150);
   await h.first;

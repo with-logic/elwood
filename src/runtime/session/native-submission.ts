@@ -2,7 +2,7 @@
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
-import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
+import { type NativeComposerInput, queuedInputSubmitter } from "../../core/input/index.ts";
 import type {
   BeforePasteEnter,
   PasteConfirmation,
@@ -16,9 +16,8 @@ import { observeOwnedLoop } from "../../core/simple/owned-loop.ts";
 import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { pasteRecoveryFailedWarning } from "../../core/warnings/paste-recovery.ts";
-import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
-import { bindLiveInputTarget } from "./live-input-target.ts";
+import { bindLiveInputTarget, inputTargetWarning } from "./live-input-target.ts";
 import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
@@ -99,12 +98,14 @@ export function bindSessionControl(
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
     readonly blocked: () => boolean;
-    readonly composer: () => RecoveryComposer;
+    readonly composer: () => NativeComposerInput;
     readonly readEmpty: () => object | undefined;
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
   },
 ) {
   const closing = session.closing.signal;
+  const { agent, emitWarnings } = options;
+  const { elwoodSessionId } = session;
   const prompts = options.resumed
     ? undefined
     : new PromptSubmissions(input.caller, closing, options.promptNormalizer);
@@ -116,8 +117,7 @@ export function bindSessionControl(
     session.stopCompletion.prepareRenderedReset,
   );
   const onRecoveryFailure = () => {
-    if (!closing.aborted)
-      options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
+    if (!closing.aborted) emitWarnings([pasteRecoveryFailedWarning(elwoodSessionId, agent)]);
   };
   let startedDuringTurn = false;
   const pasteGuard = watchSessionPastes(
@@ -144,10 +144,7 @@ export function bindSessionControl(
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
     hasReachedReadiness: () => session.everReady,
-    warn: () =>
-      options.emitWarnings([
-        screenUnrecognizedWarning(session.elwoodSessionId, options.agent, "input_target"),
-      ]),
+    warn: (hold) => emitWarnings([inputTargetWarning(elwoodSessionId, agent, hold)]),
   });
   const commandGuard = {
     ...pasteGuard,

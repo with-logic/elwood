@@ -17,8 +17,11 @@ export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => vo
 
 /** A working guidance draft keeps its Enter authority until the native composer clears. */
 export type WorkingDraft = {
+  /** A completed native repaint shows the staged input. */
   readonly staged: () => boolean;
+  /** The bracketed paste was written and its first Enter is still pending. */
   awaitingEnter: boolean;
+  /** A fresh native repaint shows empty input after that Enter. */
   consumed: boolean;
 };
 
@@ -35,8 +38,8 @@ export type PasteConfirmation = {
   readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
 };
 
-/** Native adapters prepare one staged-input predicate for each recovery sequence. */
-export type RecoveryComposer = {
+/** Native composer evidence for initial writes, draft clearance, and recovery. */
+export type NativeComposerInput = {
   readonly prepareStaged: (payload: string) => () => boolean;
   readonly emptyFrame: EmptyComposerObserver;
   /** Current native geometry of a staged composer, including during work. */
@@ -87,7 +90,7 @@ export type PasteGuard = {
    */
   readonly blocked?: () => boolean;
 } & (
-  | Pick<RecoveryComposer, "prepareStaged">
+  | Pick<NativeComposerInput, "prepareStaged">
   | {
       readonly snapshot: () => string;
       /** Legacy write-only guards receive the sanitized payload on each observation. */

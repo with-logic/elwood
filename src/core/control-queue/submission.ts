@@ -65,8 +65,12 @@ export function withInputTarget(
   signal: AbortSignal,
   submit: () => Promise<void>,
 ): Promise<void> {
+  const start = () => {
+    signal.throwIfAborted();
+    return submit();
+  };
   const pending = wait?.(signal, traits.inputTarget);
-  return pending ? pending.then(submit) : submit();
+  return pending ? pending.then(start) : start();
 }
 
 /** Attachment completion and physical writes remain outside the caller's Stop scope. */

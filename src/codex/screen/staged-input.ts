@@ -6,8 +6,12 @@ import {
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
 import { readScreenFacts } from "../../core/screen-facts.ts";
-import { cachedLiveSnapshot, captureNativePaintGeneration } from "../../terminal/cursor.ts";
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import {
+  cachedLiveSnapshot,
+  captureNativePaintGeneration,
+  settledPtySnapshot,
+} from "../../terminal/cursor.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
 import { codexDefaultPlaceholder } from "./clearance.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
@@ -53,14 +57,14 @@ function readComposerDraft(terminal: ElwoodTerminal): string | undefined {
   const matcher = codexEmptyInputMatcherFor(terminal);
   for (const prefix of ["›", "»"]) {
     const empty = `${prefix} ${codexDefaultPlaceholder}`;
+    if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
     const draft = readStagedComposerFrame(current, matcher, empty);
     if (draft !== undefined) return draft;
-    if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
   }
   return undefined;
 }
 
-export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
+export function createCodexNativeComposerInput(terminal: ElwoodTerminal) {
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
@@ -75,13 +79,18 @@ export function createCodexRecoveryComposer(terminal: ElwoodTerminal) {
       const hasText = payload !== "";
       if (!hasText && before === undefined) return undefined;
       const nativePaint = captureNativePaintGeneration(terminal);
+      let evaluated: TerminalSnapshot | undefined;
+      let staged = false;
       return () => {
-        const draft = readComposerDraft(terminal);
-        // An image-only send has an already verified draft before its empty text paste.
-        return (
-          draft !== undefined &&
-          (hasText ? draft !== before && nativePaint() !== undefined : draft === before)
-        );
+        const frame = settledPtySnapshot(terminal);
+        if (!frame || (hasText && nativePaint() === undefined)) return false;
+        if (frame !== evaluated) {
+          evaluated = frame;
+          const draft = readComposerDraft(terminal);
+          // Image-only guidance starts with a verified chip before its empty text paste.
+          staged = draft !== undefined && (hasText ? draft !== before : draft === before);
+        }
+        return staged;
       };
     },
   };

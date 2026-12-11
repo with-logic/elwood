@@ -1,9 +1,14 @@
 /** Bounds queued input until the CLI draws a usable native composer (C-API-76). */
+import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { InputTargetPolicy } from "../../core/control-queue/traits.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
-import type { RecoveryComposer, WorkingDraft } from "../../core/input/paste-guard.ts";
+import type { NativeComposerInput, WorkingDraft } from "../../core/input/paste-guard.ts";
 import type { ScreenFactReading } from "../../core/screen-facts.ts";
+import {
+  composerDraftPendingWarning,
+  screenUnrecognizedWarning,
+} from "../../core/warnings/screen.ts";
 import {
   captureNativePaintGeneration,
   settledLiveSnapshot,
@@ -11,19 +16,29 @@ import {
   subscribeRender,
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
-import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
+import { type InputTargetHold, InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 
 type LiveInputTargetOptions = {
   readonly terminal: ElwoodTerminal;
   readonly closing: AbortSignal;
-  readonly composer: () => RecoveryComposer;
+  readonly composer: () => NativeComposerInput;
   readonly isInputBlocked: () => boolean;
   readonly hasOwnedHold: () => boolean;
   readonly hasReachedReadiness: () => boolean;
-  readonly warn: () => void;
+  readonly warn: (hold: InputTargetHold) => void;
 };
 
 const knownDialogFrames = new WeakMap<ElwoodTerminal["xterm"], string>();
+
+export function inputTargetWarning(
+  sessionId: string,
+  agent: ElwoodAgentKind,
+  hold: InputTargetHold,
+) {
+  return hold === "draft"
+    ? composerDraftPendingWarning(sessionId)
+    : screenUnrecognizedWarning(sessionId, agent, "input_target");
+}
 
 /** Keep the current recognized dialog separate from the latch for partial repaints. */
 export function bindFrameDialogObservation(unknownGateRule: string, genericDialogRule?: string) {
@@ -84,23 +99,31 @@ export function bindLiveInputTarget({
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
-    if (entered && !entered.draft.consumed && !held && empty && entered.paint() !== undefined)
-      entered.draft.consumed = true;
+    const pendingClearance = entered?.draft.consumed === false ? entered : undefined;
+    const emptyAfterEnter = empty && !held && pendingClearance?.paint() !== undefined;
+    if (pendingClearance && emptyAfterEnter) pendingClearance.draft.consumed = true;
     const recognized = empty || staged;
     const precedingDraft = entered?.draft.consumed === false;
     const awaitingDraft = preparing?.awaitingEnter === true && !preparing.staged();
     const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
-    timeout.observe(
-      hasReachedReadiness() &&
-        (!recognized || precedingDraft || awaitingDraft) &&
-        !knownDialog &&
-        !hasOwnedHold(),
-    );
+    const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
+    let missingEvidence: InputTargetHold | undefined;
+    if (!recognized) missingEvidence = "screen";
+    else if (precedingDraft || awaitingDraft) missingEvidence = "draft";
+    timeout.observe(mayTimeOut ? missingEvidence : undefined);
     return held || !recognized || (beforePaste && precedingDraft);
   };
   const blockedForPaste = () => update(true);
   // Retain the restriction until command text writes, even after its preflight succeeds.
   const blockedForCommand = () => entered !== undefined && (blockedForPaste() || !empty);
+  const targetCheck = (policy: InputTargetPolicy) => {
+    switch (policy) {
+      case "composer":
+        return blockedForPaste;
+      case "prior_draft":
+        return blockedForCommand;
+    }
+  };
   // Frame observers run after render listeners. Check after they publish modal ownership.
   const off = subscribeRender(terminal, () => {
     if (timeout.hasPendingInput())
@@ -139,7 +162,7 @@ export function bindLiveInputTarget({
     watch,
     wait: (signal: AbortSignal, policy: InputTargetPolicy) => {
       throwIfInputAborted(signal);
-      const blocked = policy === "composer" ? blockedForPaste : blockedForCommand;
+      const blocked = targetCheck(policy);
       return blocked() ? writeWhenSafe(terminal, { blocked }, signal, () => undefined) : undefined;
     },
   };

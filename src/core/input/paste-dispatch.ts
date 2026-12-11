@@ -3,13 +3,18 @@ import type { MessageWriteGuard } from "../control-queue/types.ts";
 import type { InputTerminal } from "./abort.ts";
 import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 
-export function firstEnterAllowed(prepared: PreparedPaste, guard: MessageWriteGuard | undefined) {
+/** Combine the draft and message ownership checks, if the write needs either one. */
+export function prepareFirstEnterCheck(
+  prepared: PreparedPaste,
+  guard: MessageWriteGuard | undefined,
+) {
   const draft = prepared.workingDraft;
   if (draft === undefined && guard === undefined) return undefined;
   return () => guard?.("enter") !== false && draft?.staged() !== false;
 }
 
-export function pasteRecoveryRevoked(
+/** A recovery attempt is revoked by native clearance or loss of submission authority. */
+export function preparePasteRecoveryRevocation(
   prepared: PreparedPaste,
   revoked: (() => boolean) | undefined,
   guard: MessageWriteGuard | undefined,

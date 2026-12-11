@@ -36,3 +36,17 @@ export function screenUnrecognizedWarning(
 }
 
 export type ScreenUnrecognizedWarning = ReturnType<typeof screenUnrecognizedWarning>;
+
+export function composerDraftPendingWarning(elwoodSessionId: string) {
+  return Object.freeze({
+    elwoodSessionId,
+    agent: "codex",
+    source: "terminal",
+    severity: "warning",
+    code: "composer_draft_pending",
+    raw: "composer_draft_pending",
+    message: "Queued input is waiting for Codex to repaint its draft or empty composer.",
+  } as const);
+}
+
+export type ComposerDraftPendingWarning = ReturnType<typeof composerDraftPendingWarning>;

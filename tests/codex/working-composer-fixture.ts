@@ -5,14 +5,22 @@ import { start } from "./backstop-harness.ts";
 import { becomeReady } from "./helpers.ts";
 
 const size = { cols: 100, rows: 40 };
-export function composer({ draft, working = true }: { draft?: string; working?: boolean } = {}) {
+export function composer({
+  draft,
+  working = true,
+  marker = "›",
+}: {
+  draft?: string;
+  working?: boolean;
+  marker?: "›" | "»";
+} = {}) {
   return nativeFrameOutput({
     text: [
       working ? "◦ Working (2s • esc to interrupt)" : "",
       "",
-      `› ${draft ?? "Ask Codex to do anything"}`,
+      `${marker} ${draft ?? "Ask Codex to do anything"}`,
       "",
-      "  GPT-6-Luna low · /project",
+      marker === "»" ? "  GPT-6.2-Sol ultra · /project" : "  GPT-6-Luna low · /project",
       "  ← for agents · ? for shortcuts",
     ].join("\n"),
     title: working ? "⠋ Run shell probe | project" : "project",

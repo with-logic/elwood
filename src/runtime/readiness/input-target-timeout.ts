@@ -1,4 +1,4 @@
-/** Bounds queued text waiting on an unfamiliar native target (C-API-76). */
+/** Bounds queued text waiting on native composer evidence (C-API-76). */
 import { runContained } from "../../core/contained.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
@@ -7,23 +7,30 @@ import { elwoodError } from "../../core/errors.ts";
 const warnAfterMs = 2 * 60_000;
 const expireAfterMs = 10 * 60_000;
 
-/** Each queued send is timed while a settled screen leaves its target unknown. */
-export class InputTargetTimeout {
-  private held = false;
-  private warned = false;
-  private readonly pending = new Set<(held: boolean) => void>();
-  private readonly warn: () => void;
+export type InputTargetHold = "screen" | "draft";
 
-  constructor(warn: () => void) {
+const timeoutMessage = {
+  screen: "Queued input expired while waiting for a recognized composer.",
+  draft: "Queued input expired while waiting for Codex to repaint its draft or empty composer.",
+} satisfies Record<InputTargetHold, string>;
+
+/** Each queued send is timed while the required native evidence is missing. */
+export class InputTargetTimeout {
+  private hold: InputTargetHold | undefined;
+  private warned = false;
+  private readonly pending = new Set<(hold?: InputTargetHold) => void>();
+  private readonly warn: (hold: InputTargetHold) => void;
+
+  constructor(warn: (hold: InputTargetHold) => void) {
     this.warn = warn;
   }
 
   /** Repeated observations of the same hold leave its running deadlines intact. */
-  observe(held: boolean): void {
-    if (held === this.held) return;
-    this.held = held;
+  observe(hold?: InputTargetHold): void {
+    if (hold === this.hold) return;
+    this.hold = hold;
     this.warned = false;
-    for (const update of this.pending) update(held);
+    for (const update of this.pending) update(hold);
   }
 
   hasPendingInput(): boolean {
@@ -32,37 +39,37 @@ export class InputTargetTimeout {
 
   readonly watch: WatchInputTarget = (cancel, send) => {
     const expiry = new AbortController();
-    const error = elwoodError(
-      "wait_timeout",
-      "Queued input expired while waiting for a recognized composer.",
-    );
     const signal = cancel ? AbortSignal.any([cancel.signal, expiry.signal]) : expiry.signal;
     let warning: ReturnType<typeof setTimeout> | undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
 
-    const update = (held: boolean) => {
+    const update = (hold?: InputTargetHold) => {
       clearTimeout(warning);
       clearTimeout(deadline);
-      if (!held) return;
+      if (hold === undefined) return;
       warning = setTimeout(() => {
         if (this.warned) return;
         this.warned = true;
-        runContained(this.warn);
+        runContained(() => this.warn(hold));
       }, warnAfterMs);
-      deadline = setTimeout(() => expiry.abort(error), expireAfterMs);
+      deadline = setTimeout(
+        () => expiry.abort(elwoodError("wait_timeout", timeoutMessage[hold])),
+        expireAfterMs,
+      );
       warning.unref?.();
       deadline.unref?.();
     };
     const cleanup = () => {
       this.pending.delete(update);
       if (this.pending.size === 0) this.warned = false;
-      update(false);
+      update();
     };
     this.pending.add(update);
-    update(this.held);
+    update(this.hold);
     const result = send({
       signal,
-      error: () => (cancel && signal.reason !== error ? cancel.error() : error),
+      error: () =>
+        cancel && signal.reason !== expiry.signal.reason ? cancel.error() : signal.reason,
     });
     void result.then(cleanup, cleanup);
     return result;

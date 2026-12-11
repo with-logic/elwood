@@ -134,6 +134,7 @@ export class ControlQueue extends ControlQueueState {
     let dispatched: Promise<void>;
     try {
       const workSignal = this.armAbort();
+      const preparation = this.prepareSignal(workSignal);
       const submit = () => {
         if (!operation.attach) this.beginSubmission(operation, traits);
         return operation.run
@@ -151,8 +152,8 @@ export class ControlQueue extends ControlQueueState {
                 : undefined,
             );
       };
-      const work = () => withInputTarget(this.waitForInputTarget, traits, workSignal, submit);
-      dispatched = around ? around(work, this.prepareSignal(workSignal), operation.origin) : work();
+      const work = () => withInputTarget(this.waitForInputTarget, traits, preparation, submit);
+      dispatched = around ? around(work, preparation, operation.origin) : work();
     } catch (error) {
       this.rollback(operation, priorReady, epoch, toError(error));
       return;

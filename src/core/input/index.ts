@@ -21,12 +21,16 @@ import {
   submittedComposer,
 } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
-import { bindPasteDispatch, firstEnterAllowed, pasteRecoveryRevoked } from "./paste-dispatch.ts";
+import {
+  bindPasteDispatch,
+  prepareFirstEnterCheck,
+  preparePasteRecoveryRevocation,
+} from "./paste-dispatch.ts";
 import type { BeforePasteEnter, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { preparePasteNudges } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
 
-export type { PasteGuard, RecoveryComposer } from "./paste-guard.ts";
+export type { NativeComposerInput, PasteGuard } from "./paste-guard.ts";
 export { sanitizePasteText } from "./sanitize.ts";
 
 export const commandEnterDelayMs = 150;
@@ -98,7 +102,7 @@ async function writePastedPrompt(
         nudgeSignal,
         nudgeDelayMs,
         priorEmptyFrame,
-        pasteRecoveryRevoked(prepared, recovery?.revoked, messageWriteGuard),
+        preparePasteRecoveryRevocation(prepared, recovery?.revoked, messageWriteGuard),
         writeRecoveryEnter,
       );
       await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
@@ -122,7 +126,7 @@ async function writePastedPrompt(
         beforeEnter?.(payload, prepared);
         return writeFirstEnter();
       },
-      firstEnterAllowed(prepared, messageWriteGuard),
+      prepareFirstEnterCheck(prepared, messageWriteGuard),
     );
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);

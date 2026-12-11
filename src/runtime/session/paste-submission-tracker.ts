@@ -1,5 +1,5 @@
 /** Revoke paste recovery on native submission (PRD §5.3, C-API-31). */
-import type { PasteGuard, RecoveryComposer } from "../../core/input/index.ts";
+import type { NativeComposerInput, PasteGuard } from "../../core/input/index.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -17,7 +17,7 @@ export class PasteSubmissionTracker {
   /** Share native-frame and ownership captures with every queued paste. */
   createGuard(
     terminal: ElwoodTerminal,
-    composer: () => RecoveryComposer,
+    composer: () => NativeComposerInput,
     blocked: () => boolean,
     beforeEnter: () => void,
   ): PasteGuard {

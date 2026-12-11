@@ -48,7 +48,7 @@ export function claudeStagedComposerClearance(readTerminal: () => ElwoodTerminal
   };
 }
 
-export function createClaudeRecoveryComposer(terminal: ElwoodTerminal) {
+export function createClaudeNativeComposerInput(terminal: ElwoodTerminal) {
   return {
     prepareStaged: () => () => claudeInputStaged(terminal),
     emptyFrame: () => claudeEmptyInputFrame(terminal),

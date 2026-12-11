@@ -18,6 +18,7 @@ export type ControlSubmitMode =
   | "guidance"
   | "awaited_input"
   | "command";
+/** Pasted input always verifies a composer. Commands wait only when prior guidance needs clearance. */
 export type InputTargetPolicy = "composer" | "prior_draft";
 export type TextSubmissionKind = "message" | "raw_message" | "guidance" | "prompt";
 export type ExclusiveControlKind = "compact" | "list_models" | "set_model" | "login";
@@ -82,6 +83,7 @@ export type ControlOperationTraits = {
   // caller submission), not for "starting" a turn.
   readonly reportsCallerSubmission: boolean;
   readonly consumesReadiness: boolean;
+  /** Selects the native target check before the queue leaves preparation. */
   readonly inputTarget: InputTargetPolicy;
   readonly readiness: ReadinessPolicy;
   readonly submitMode: ControlSubmitMode;
