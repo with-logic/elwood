@@ -7,6 +7,7 @@ import {
 } from "../../core/input/staged-composer.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
+import { codexDefaultPlaceholder } from "./clearance.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
@@ -22,7 +23,7 @@ function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => bo
     const prompt = current?.frame.lines.findLast(
       (row, index) => index <= current.cursorRow && /^[›»](?:[ \u00a0]|$)/.test(row),
     );
-    const placeholder = `${prompt?.charAt(0) ?? "›"} Ask Codex to do anything`;
+    const placeholder = `${prompt?.charAt(0) ?? "›"} ${codexDefaultPlaceholder}`;
     if (readStagedWhitespace(current, matchesEmptyInput, placeholder)) {
       whitespaceOnly ??= payload.length > 0 && payload.trim().length === 0;
       return whitespaceOnly;
@@ -48,7 +49,7 @@ function hasStagedComposer(terminal: ElwoodTerminal): boolean {
   const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true);
   const matcher = codexEmptyInputMatcherFor(terminal);
   return ["›", "»"].some((prefix) => {
-    const empty = `${prefix} Ask Codex to do anything`;
+    const empty = `${prefix} ${codexDefaultPlaceholder}`;
     return Boolean(
       readStagedComposerFrame(current, matcher, empty) ||
         readStagedWhitespace(current, matcher, empty),

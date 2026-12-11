@@ -210,18 +210,14 @@ before reading trust fields. See
 [Codex update offers](../prd/05-api/5.13-dialogs.md#codex-update-offers) and
 [answers](../prd/05-api/5.13-dialogs.md#codex-update-answers).
 
-`sendMessage` is the adapter-neutral chat-loop operation. If the session is
-ready it writes through the PTY immediately. If the session is alive but busy,
-Elwood queues it and submits it on the next `ready` transition.
+`sendMessage` is the adapter-neutral chat-loop operation. It can submit while
+ready once the native composer is verified. If the session is busy, Elwood
+queues it until the next `ready` transition.
 
 `sendPrompt` uses bracketed paste so multi-line text is submitted as one
-prompt. It does not wait for `ready`: it dispatches as soon as no other
-submission is in flight, like a human typing into the TUI. It may overtake
-readiness-waiting messages but never interleaves with an in-flight paste/Enter
-sequence. Before the session's first readiness, the write waits for a
-configured composer or readiness hook, with unfamiliar startup screens holding
-the queue. `listModels`, `setModel` and Claude's
-`login` wait the same way.
+prompt. It can overtake readiness-waiting messages and waits for any in-flight
+paste and Enter to finish. Before first readiness, the prompt waits for the
+configured native composer.
 
 At startup and resume, a native bracketed-paste enable, or Claude's startup
 or resume `SessionStart`, can release queued input on a verified composer after
@@ -237,9 +233,10 @@ at ten minutes the send rejects with `wait_timeout`. The host can use
 `sendKeys`, `terminal.sendInput` or `xterm.input` to clear the screen and can
 choose whether to retry an expired send.
 
-Queued prompt text requires a settled native composer before paste and again
-before Enter. An unfamiliar screen or a host repaint can hold the write even if
-the session is ready. A composer holding the draft can authorize its Enter. If
+`sendMessage`, `sendPrompt`, and `sendGuidance` require a settled native
+composer at each paste, Enter, and image write. An unfamiliar screen or a host
+repaint can hold the write even if the session is ready. A staged composer can
+supply target evidence for the Enter. If
 the target remains unfamiliar, `screen_unrecognized` with `check: "input_target"`
 warns at two minutes and the held send rejects with `wait_timeout` at ten
 minutes. Raw keys stay available, and the host can choose whether to send again.
@@ -247,8 +244,8 @@ minutes. Raw keys stay available, and the host can choose whether to send again.
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.
 After the session has been ready once, guidance sent while `running` bypasses
-readiness and enters the TUI immediately. It stays serialized with other queued
-operations, and its promise resolves after the text and its Enter are written.
+turn readiness as soon as the native composer is verified and the submission
+slot is available. It resolves after the text and its Enter are written.
 
 `sendKeys` is the immediate escape hatch and bypasses the control queue. A
 string flows through the headless xterm input pipeline, which applies terminal

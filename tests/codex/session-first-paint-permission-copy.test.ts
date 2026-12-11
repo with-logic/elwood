@@ -6,7 +6,10 @@ import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady } from "./helpers.ts";
 
-test("C-ATTN-02 changed Codex approval heading on the first paint must hold input until native clearance", async () => {
+test.each([
+  "sendMessage",
+  "sendPrompt",
+] as const)("C-ATTN-02 changed Codex approval heading holds %s until native clearance", async (send) => {
   const { session, cwd, draw, paint, writes } = await start({
     initialSize: { cols: 100, rows: 30 },
   });
@@ -19,7 +22,8 @@ test("C-ATTN-02 changed Codex approval heading on the first paint must hold inpu
   expect(drift).not.toBe(codexCommandApprovalRender);
   await draw(drift);
   const before = writes().length;
-  const queued = session.sendMessage("after approval");
+  expect(session.status).toBe("ready");
+  const queued = session[send]("after approval");
   void queued.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(writes().slice(before)).toEqual([]);
@@ -156,4 +160,24 @@ test("C-API-76 a fresh native repaint after host output authorizes the held send
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(h.writes()).toEqual([paste("after native repaint"), "\r"]);
+});
+
+test("C-API-76 a latched approval on an unfamiliar replacement warns and expires", async () => {
+  const h = await start({ initialSize: { cols: 100, rows: 30 } });
+  await h.paint(codexTty(codexComposer));
+  await becomeReady(h.session.elwoodSessionId, h.cwd);
+  await h.draw(codexCommandApprovalRender);
+  expect(h.session.status).toBe("blocked");
+  const sent = h.session.sendMessage("held across replacement");
+  const expired = expect(sent).rejects.toMatchObject({ code: "wait_timeout" });
+  await h.paint("Unfamiliar replacement");
+  expect(h.session.status).toBe("blocked");
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(h.warnings).toContainEqual(expect.objectContaining({ check: "input_target" }));
+  vi.advanceTimersByTime(480_000);
+  await vi.advanceTimersByTimeAsync(1);
+  await expired;
+  await h.paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([]);
 });

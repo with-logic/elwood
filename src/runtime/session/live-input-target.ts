@@ -2,7 +2,8 @@
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
 import type { RecoveryComposer } from "../../core/input/paste-guard.ts";
-import { settledPtySnapshot, subscribeRender } from "../../terminal/cursor.ts";
+import type { ScreenFactReading } from "../../core/screen-facts.ts";
+import { settledLiveSnapshot, settledPtySnapshot, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 
@@ -11,23 +12,58 @@ type LiveInputTargetOptions = {
   readonly closing: AbortSignal;
   readonly composer: () => RecoveryComposer;
   readonly isInputBlocked: () => boolean;
+  readonly hasOwnedHold: () => boolean;
   readonly hasLeftStarting: () => boolean;
   readonly warn: () => void;
 };
 
+const knownDialogFrames = new WeakMap<ElwoodTerminal["xterm"], string>();
+
+/** Keep the current recognized dialog separate from the latch for partial repaints. */
+export function bindFrameDialogObservation(unknownGateRule: string, genericDialogRule?: string) {
+  let reportedUnknownDialog = false;
+  return (
+    active: { readonly terminal: ElwoodTerminal; readonly inputBlocking: boolean },
+    text: string,
+    rendered: ScreenFactReading & { readonly retainedTrust?: true },
+  ) => {
+    const { terminal } = active;
+    const nativeGate = rendered.facts.blocking_prompt_visible && !rendered.retainedTrust;
+    const knownGate =
+      nativeGate &&
+      rendered.matched.some(
+        ({ id, fact }) =>
+          fact === "blocking_prompt_visible" && id !== unknownGateRule && id !== genericDialogRule,
+      );
+    if (knownGate) knownDialogFrames.set(terminal.xterm, text);
+    else knownDialogFrames.delete(terminal.xterm);
+    const unknown = rendered.matched.some(({ id }) => id === unknownGateRule);
+    // A retained trust hold on a blank or partial repaint cannot end the episode.
+    if (unknown === reportedUnknownDialog || (active.inputBlocking && !nativeGate)) return false;
+    if (settledLiveSnapshot(terminal)?.text !== text) return false;
+    reportedUnknownDialog = unknown;
+    return unknown;
+  };
+}
+
+/**
+ * `watch` binds each queued send to the two- and ten-minute unfamiliar-target deadlines.
+ * `wait` keeps the queue slot before submission, and `blocked` rechecks each physical write.
+ * A currently recognized modal or owned interaction keeps its own lifetime.
+ */
 export function bindLiveInputTarget({
   terminal,
   closing,
   composer,
   isInputBlocked,
+  hasOwnedHold,
   hasLeftStarting,
   warn,
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
   let classified: TerminalSnapshot | undefined;
   let recognized = false;
-  const isInputTargetRecognized = () => {
-    const frame = settledPtySnapshot(terminal);
+  const isInputTargetRecognized = (frame: TerminalSnapshot | undefined) => {
     if (!frame) return false;
     if (classified !== frame) {
       classified = frame;
@@ -39,10 +75,12 @@ export function bindLiveInputTarget({
     return recognized;
   };
   const update = () => {
-    const knownHold = isInputBlocked();
-    const unfamiliar = !(knownHold || isInputTargetRecognized());
-    timeout.observe(hasLeftStarting() && unfamiliar);
-    return knownHold || unfamiliar;
+    const held = isInputBlocked();
+    const frame = settledPtySnapshot(terminal);
+    const recognized = isInputTargetRecognized(frame);
+    const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
+    timeout.observe(hasLeftStarting() && !recognized && !knownDialog && !hasOwnedHold());
+    return held || !recognized;
   };
   // Frame observers run after render listeners. Check after they publish modal ownership.
   const off = subscribeRender(terminal, () => {

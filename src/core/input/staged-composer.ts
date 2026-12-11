@@ -1,4 +1,4 @@
-/** Read only a live idle native draft, excluding submitted history (PRD §5.3, C-API-31). */
+/** Native staged composer evidence and idle draft recovery (PRD §5.3, C-API-31). */
 import { settledCursorVisible, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { readScreenFacts, type ScreenFactTable } from "../screen-facts.ts";
@@ -55,7 +55,10 @@ export function readStagedWhitespace(
   return matchesEmptyInput(normalized, cursorRow);
 }
 
-/** Candidate live rows. The caller still verifies native composer geometry. */
+/**
+ * Recovery defaults to idle frames. A target check may read a working frame for
+ * native composer geometry, which by itself does not establish payload identity.
+ */
 export function readCandidateComposerFrame(
   terminal: ElwoodTerminal,
   table: ScreenFactTable,

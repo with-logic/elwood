@@ -125,6 +125,8 @@ export function bindSessionControl(
     closing,
     composer: options.composer,
     isInputBlocked: options.blocked,
+    hasOwnedHold: () =>
+      session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
     hasLeftStarting: () => session.status !== "starting",
     warn: () =>
       options.emitWarnings([

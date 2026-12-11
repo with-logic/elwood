@@ -1,5 +1,6 @@
 /** Recover a Claude AskUserQuestion with no ending only after verified native idle (PRD §5.10). */
 import { afterEach, expect, test, vi } from "vitest";
+import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
 import type { ElwoodActivityEvent, ElwoodWarningEvent } from "../../src/index.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { delivery, heldMessage, recoverySession } from "./question-recovery-fixture.ts";
@@ -172,4 +173,21 @@ test.each([
   );
   expect(h.pty.writes).toEqual([...answerWrites, ...delivery]);
   await sent;
+});
+
+test("C-QUESTION-03 verified idle expires the question while the render turn is still running", async () => {
+  const h = await recoverySession();
+  if (!(h.session instanceof ClaudeSessionImpl)) throw new Error("Expected live Claude session");
+  await h.hook("PermissionRequest");
+  h.startClock();
+  await h.paint();
+  // A running turn can still own the live session when the missing-ending deadline expires.
+  h.session.submitEvidence("caller_submitted");
+  expect(h.session.status).toBe("running");
+  await vi.advanceTimersByTimeAsync(30_100);
+  expect(h.session.statusDecisions().at(-1)).toMatchObject({
+    evidence: "rendered_turn_ended",
+    from: "running",
+    to: "ready",
+  });
 });

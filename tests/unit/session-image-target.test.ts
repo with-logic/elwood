@@ -1,7 +1,7 @@
 /** Image input waits for a native composer after asynchronous attachment preparation (C-API-76). */
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
-import { startClaude, startCodex } from "../../src/index.ts";
+import { type ElwoodWarningEvent, startClaude, startCodex } from "../../src/index.ts";
 import { imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { nativeHooks, prepareAdapter, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
@@ -11,7 +11,8 @@ const hooks = vi.hoisted(() => ({
   beforeSnapshot: undefined as (() => Promise<void>) | undefined,
   afterImage: undefined as (() => Promise<void>) | undefined,
   sets: vi.fn(),
-  restores: vi.fn(),
+  snapshots: vi.fn<() => string>(),
+  restores: vi.fn<(text: string) => boolean>(),
 }));
 vi.mock("../../src/claude/attach-images.ts", async (original) => {
   const actual = await original<typeof import("../../src/claude/attach-images.ts")>();
@@ -28,16 +29,13 @@ vi.mock("../../src/codex/images/clipboard.ts", async (original) => ({
   clipboardImageSupported: () => true,
   snapshotClipboardText: async () => {
     await hooks.beforeSnapshot?.();
-    return "prior";
+    return hooks.snapshots() ?? "prior";
   },
   setClipboardImage: async (path: string) => {
     hooks.sets(path);
     await hooks.afterImage?.();
   },
-  restoreClipboardText: (text: string) => {
-    hooks.restores(text);
-    return Promise.resolve(true);
-  },
+  restoreClipboardText: (text: string) => Promise.resolve(hooks.restores(text) ?? true),
 }));
 afterEach(() => {
   vi.useRealTimers();
@@ -46,6 +44,7 @@ afterEach(() => {
   hooks.beforeSnapshot = undefined;
   hooks.afterImage = undefined;
   hooks.sets.mockReset();
+  hooks.snapshots.mockReset();
   hooks.restores.mockReset();
 });
 
@@ -96,6 +95,67 @@ test.each([
     expect(pty.writes).toEqual([imageKey, paste("caption"), "\r"]);
   } finally {
     release.resolve();
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
+
+test.each([
+  "claude",
+  "codex",
+] as const)("C-API-76 %s holds the second image across an unfamiliar target", async (agent) => {
+  const { helper, cwd } = prepareAdapter(agent);
+  const session = await (agent === "claude" ? startClaude : startCodex)({
+    cwd,
+    initialSize: { cols: 200, rows: 35 },
+  });
+  const pty = helper.ptys[0]!;
+  const imageKey = agent === "claude" ? paste(path) : "\u0016";
+  const paint = (draft = "") => imageComposer(agent, draft, true, "");
+  const firstChip = "[Image #1]";
+  // An unfamiliar overlay leaves the first chip on screen, so it can still confirm.
+  const overlay = "\u001b7\u001b[20;1HUnfamiliar target\u001b8";
+  hooks.snapshots.mockReturnValueOnce("original").mockReturnValue("intermediate");
+  hooks.restores.mockReturnValueOnce(false).mockReturnValue(true);
+  const warning = vi.fn();
+  const events: { on(name: "warning", listener: (event: ElwoodWarningEvent) => void): unknown } =
+    session;
+  events.on("warning", warning);
+  const write = pty.write.bind(pty);
+  let images = 0;
+  vi.spyOn(pty, "write").mockImplementation((value) => {
+    write(value);
+    if (value !== imageKey) return;
+    images += 1;
+    pty.emitData(images === 1 ? paint(firstChip) + overlay : paint(`${firstChip} [Image #2]`));
+  });
+  try {
+    pty.emitData(paint());
+    await session.terminal.settled();
+    await nativeHooks(agent, session, cwd, pty).ready();
+    vi.useFakeTimers();
+    const sent = session.sendMessage("caption", { images: [{ path }, { path }] });
+    void sent.catch(() => undefined);
+    await vi.waitFor(() => expect(images).toBe(1));
+    await vi.advanceTimersByTimeAsync(700);
+    expect(session.terminal.snapshot().text).toContain("Unfamiliar target");
+    expect(pty.writes).toEqual([imageKey]);
+    if (agent === "codex") {
+      expect(hooks.sets).toHaveBeenCalledOnce();
+      expect(hooks.restores.mock.calls).toEqual([["original"]]);
+      expect(warning).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "clipboard_restore_failed" }),
+      );
+    }
+    await paintSettled(pty, session, paint(firstChip));
+    await vi.advanceTimersByTimeAsync(1_000);
+    await sent;
+    expect(pty.writes).toEqual([imageKey, imageKey, paste("caption"), "\r"]);
+    if (agent === "codex") {
+      expect(hooks.snapshots).toHaveBeenCalledOnce();
+      expect(hooks.restores.mock.calls).toEqual([["original"], ["original"]]);
+    }
+  } finally {
     vi.useRealTimers();
     await session.teardown();
   }

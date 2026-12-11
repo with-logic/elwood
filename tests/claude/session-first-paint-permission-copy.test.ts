@@ -9,7 +9,10 @@ const permission = (name: "dialog" | "declined") =>
     new URL(`../fixtures/claude-2.1.310/permission-declined/${name}.json`, import.meta.url),
   );
 
-test("C-ATTN-02 changed Claude approval heading on the first paint must hold input until native clearance", async () => {
+test.each([
+  "sendMessage",
+  "sendPrompt",
+] as const)("C-ATTN-02 changed Claude approval heading holds %s until native clearance", async (send) => {
   const dialog = permission("dialog");
   const { session, draw, writes } = await start({ initialSize: dialog });
   await ready(session.cwd, session);
@@ -18,7 +21,8 @@ test("C-ATTN-02 changed Claude approval heading on the first paint must hold inp
   expect(drift).not.toBe(dialog.text);
   await draw(nativeFrameOutput({ ...dialog, text: drift }));
   const before = writes().length;
-  const queued = session.sendMessage("after approval");
+  expect(session.status).toBe("ready");
+  const queued = session[send]("after approval");
   void queued.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(2_000);
   expect(writes().slice(before)).toEqual([]);

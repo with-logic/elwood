@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import type { CodexHookHandlers } from "../../src/codex/hooks/index.ts";
 import type { CodexSessionApi } from "../../src/codex/session/types.ts";
 import { startCodex } from "../../src/index.ts";
-import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { approvalRequest, beforeApproval } from "../helpers/codex-approval-survey.ts";
 import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
 
@@ -35,9 +35,7 @@ export async function permissionHookReplay(
         const send = session.sendPrompt(String(detail["prompt"]));
         await vi.advanceTimersByTimeAsync(500);
         await send;
-        pty.emitData(
-          `\u001b[2J\u001b[H${codexTty(`• Working (3s • esc to interrupt)\n${codexSmallComposer}`)}`,
-        );
+        pty.emitData(workingComposer("codex"));
         await vi.advanceTimersByTimeAsync(10);
         await session.terminal.settled();
       }

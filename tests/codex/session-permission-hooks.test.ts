@@ -1,3 +1,4 @@
+/** In-turn permission protection is independent of rollout location (C-ATTN-01/02). */
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodWarningEvent } from "../../src/core/types.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
@@ -159,10 +160,7 @@ test.each([
     ]);
     if (write)
       expect(warnings).toContainEqual(
-        expect.objectContaining({
-          code: "hook_observer_failed",
-          phase: "lifecycle",
-        }),
+        expect.objectContaining({ code: "hook_observer_failed", phase: "lifecycle" }),
       );
   } finally {
     finishStop.resolve(undefined);

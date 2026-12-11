@@ -2,7 +2,6 @@
  * Positive Codex composer evidence for trust clearance, staged recovery and empty input.
  * Implements PRD §5.3/§5.4, C-API-31/C-API-56/C-TRUST-01/C-ATTN-02.
  */
-
 import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
 import { cursorOptionRows } from "../../core/terminal-options.ts";
 import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
@@ -22,8 +21,9 @@ const approvalHeader = /^(?:Would you like to|Allow command\?)/i;
 const startsTranscriptCell = (row: string): boolean =>
   /^[•?] \S/.test(row) && !codexWorkingScreen.test(row);
 /** Codex 0.142.5's PLACEHOLDERS plus the captured 0.154.0 default. */
+export const codexDefaultPlaceholder = "Ask Codex to do anything";
 export const codexPlaceholders: ReadonlySet<string> = new Set([
-  "Ask Codex to do anything",
+  codexDefaultPlaceholder,
   "Explain this codebase",
   "Summarize recent commits",
   "Implement {feature}",

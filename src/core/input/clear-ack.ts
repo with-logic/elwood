@@ -22,7 +22,7 @@ export async function clearAndObserveComposer(
   observeEmpty: EmptyComposerObserver,
   signal: AbortSignal,
   captureRenderProgress: () => () => boolean,
-  writeBlocked = blocked,
+  writeBlocked: () => boolean,
 ): Promise<void> {
   const before = observeEmpty();
   throwIfInputAborted(signal);

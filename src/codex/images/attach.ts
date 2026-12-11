@@ -3,9 +3,9 @@
  * clipboard via Ctrl+V (it reads `public.tiff` off the macOS NSPasteboard), so
  * Elwood snapshots the clipboard TEXT once (only text is captured), then for each
  * image sets it + Ctrl+V + waits for the `[Image #N]` chip, then restores the text
- * snapshot. macOS-only, and
- * the whole transaction holds a process-wide clipboard lock so concurrent Codex
- * sessions cannot cross-attach. Implements PRD §5.3 (C-API-46).
+ * snapshot. A process-wide lock protects each uninterrupted segment. When the
+ * input target disappears, Elwood restores the original text before releasing
+ * the lock and waiting for a native composer. Implements PRD §5.3 (C-API-46).
  */
 
 import { elwoodError } from "../../core/errors.ts";
@@ -31,14 +31,13 @@ const CTRL_V = "\u0016"; // Ctrl+V triggers Codex clipboard-image paste
 const chipWait: ChipWaitOptions = { settleMs: 200, timeoutMs: 10_000, pollMs: 100 };
 
 /**
- * Attaches every image via the clipboard under a process-wide lock, restoring
- * the user's clipboard text afterward (best-effort). Rejects with
+ * Attaches images via the clipboard in safe segments under a process-wide lock,
+ * restoring the original text after each segment (best-effort). Rejects with
  * `unsupported_platform` on non-macOS BEFORE touching the clipboard, and with
  * `image_attach_failed`/`invalid_image` on a snapshot/set/confirm failure; the
  * caller then submits no text. A detected permanent render failure rejects with
  * `image_attach_failed` immediately, without awaiting the confirmation timeout.
- * The Ctrl+V is held while a blocking dialog is on
- * screen so it never confirms a dialog (C-API-37/46).
+ * Each Ctrl+V requires a safe input target (C-API-37/46/76).
  */
 export async function attachCodexImages(
   terminal: AttachTerminal,
@@ -49,7 +48,7 @@ export async function attachCodexImages(
 ): Promise<void> {
   if (!clipboardImageSupported())
     throw elwoodError("unsupported_platform", "Codex image attachment requires macOS.");
-  const progress = { next: 0, staged: false };
+  const progress: AttachProgress = { next: 0, staged: false };
   try {
     while (progress.next < paths.length) {
       await waitUntilAttachSafe(terminal, blocked, signal);
@@ -68,22 +67,25 @@ export async function attachCodexImages(
   }
 }
 
+type AttachProgress = { next: number; staged: boolean; originalClipboard?: string };
+
 async function attachUnderLock(
   terminal: AttachTerminal,
   paths: readonly string[],
-  progress: { next: number; staged: boolean },
+  progress: AttachProgress,
   signal: AbortSignal,
   blocked: BlockedGuard | undefined,
   onRestoreFailed: (() => void) | undefined,
 ): Promise<void> {
   // Snapshot BEFORE mutating; a snapshot failure rejects here so we never
   // overwrite then "restore" an empty string over the user's clipboard.
-  const priorClipboard = await snapshotClipboardText();
-  let changed = false;
+  const originalClipboard = progress.originalClipboard ?? (await snapshotClipboardText());
+  progress.originalClipboard = originalClipboard;
+  let clipboardMayHaveChanged = false;
   try {
     while (progress.next < paths.length) {
       if ((await attachUnsafe(terminal, blocked, signal)) || blocked?.()) return;
-      changed = true;
+      clipboardMayHaveChanged = true;
       await setClipboardImage(paths[progress.next]!);
       const before = await trySendObservedImage(terminal, CTRL_V, blocked, signal);
       if (before === undefined) return;
@@ -93,7 +95,7 @@ async function attachUnderLock(
     }
   } finally {
     // An unfamiliar target releases the lock after restoring any mutation.
-    if (changed) await restoreAfterAttach(priorClipboard, onRestoreFailed);
+    if (clipboardMayHaveChanged) await restoreAfterAttach(originalClipboard, onRestoreFailed);
   }
 }
 
