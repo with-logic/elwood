@@ -138,7 +138,10 @@ If another fragment lands before the release PR merges, update the release
 branch from `main`. Restore `CHANGELOG.md` and `changelog.d/` from the updated
 `origin/main`, then run `npm run changelog:release` again. This collects both
 sets of notes without changing the proposed version. If local assembly is
-interrupted, rerun `npm run changelog:release` before committing. For a direct
+interrupted, rerun `npm run changelog:release` before committing. If the
+command reports that the changelog changed mid-preparation, restore both inputs
+from the updated `origin/main` first, remove
+`changelog.d/.tmp-elwood-release-in-progress.json`, and rerun it. For a direct
 tag or manual dispatch, run `node scripts/release-changelog.mjs --check` on
 the prepared commit before pushing the tag or starting the workflow.
 

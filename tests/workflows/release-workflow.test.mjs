@@ -81,6 +81,10 @@ test("the npm lookup runs before the build and the tag push", () => {
     "Publish to npm",
   ]);
   assert.match(publishStep("Look up this version on npm"), /^ {8}id: npm_lookup$/mu);
+  assert.match(
+    publishStep("Verify the release commit contains its assembled changelog"),
+    /^ {8}run: node scripts\/release-changelog\.mjs --check$/mu,
+  );
 });
 
 for (const name of [
