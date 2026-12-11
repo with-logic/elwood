@@ -20,6 +20,7 @@ export type Candidate = {
   transcriptPath: string | undefined;
   sawPermissionRequest: boolean;
   sawPreToolUse: boolean;
+  /** Caller hook invocations bound to this generation and still awaiting their decision. */
   pendingHooks: number;
   retainedBytes: number;
   readonly questions: readonly QuestionDefinition[];
@@ -72,7 +73,7 @@ export function createCandidate(
 }
 /** Loose unsupported choice rows may establish chrome, while publication needs a complete parse. */
 export function candidatePanel(frame: QuestionFrame, candidate: Candidate, held: boolean) {
-  const screen = parseClaudeQuestionScreen(frame, candidate.questions);
+  const screen = held ? parseClaudeQuestionScreen(frame, candidate.questions) : undefined;
   const matchesCompleteQuestion = screen?.kind === "question";
   const matchesNativePanel =
     held &&

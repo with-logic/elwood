@@ -4,38 +4,37 @@ import { record } from "../../core/activity/meta.ts";
 import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/questions/adapter.ts";
 import { QuestionNotificationErrors } from "../../core/questions/notification-errors.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
-import type {
-  ElwoodQuestionRequest,
-  QuestionCloseReason,
-  QuestionDefinition,
-} from "../../core/questions/types.ts";
+import type { ElwoodQuestionRequest, QuestionCloseReason } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
-import { claudeDialogInputGraceMs } from "../dialog-input-grace.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isQuestions } from "../validate/tool-values.ts";
 import { claudeCloseReason } from "./acceptance.ts";
 import { answerCandidate } from "./answer-candidate.ts";
-import {
-  type Candidate,
-  candidatePanel,
-  composerClosesCandidate,
-  isLiveEmptyComposer,
-} from "./candidate.ts";
+import { type Candidate, isLiveEmptyComposer } from "./candidate.ts";
 import type { QuestionHookBinding } from "./hook-binding.ts";
 import { completedQuestion, dismissedQuestion } from "./hook-evidence.ts";
 import { ClaudeQuestionHooks } from "./hook-store.ts";
-import { questionFrameHoldsInput } from "./screen.ts";
 import { closingFromStop } from "./stop-closure.ts";
 import type { QuestionTurnSource } from "./turn-end.ts";
 
 export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly notifications = new QuestionNotificationErrors();
   readonly hooks: ClaudeQuestionHooks;
-  private held = false;
-  private lastNativeQuestions: readonly QuestionDefinition[] | undefined;
   private readonly registry: QuestionRegistry;
-  constructor(registry: QuestionRegistry, source?: QuestionTurnSource, onOverflow?: () => void) {
+  constructor(
+    registry: QuestionRegistry,
+    source?: QuestionTurnSource,
+    onOverflow?: () => void,
+    terminal?: ElwoodTerminal,
+  ) {
     this.registry = registry;
-    this.hooks = new ClaudeQuestionHooks(registry, this.notifications, onOverflow, source);
+    this.hooks = new ClaudeQuestionHooks(
+      registry,
+      this.notifications,
+      onOverflow,
+      source,
+      terminal,
+    );
   }
   observe(event: ElwoodActivityEvent): boolean {
     return this.notifications.run(() => this.observeHook(event));
@@ -51,7 +50,6 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     if (event.hookEventName === "SessionEnd") {
       const changed = this.blocksInput() || this.registry.hasPending();
       this.hooks.reset();
-      this.held = false;
       this.notifications.capture(() => this.registry.clear("unavailable"));
       return changed;
     }
@@ -75,7 +73,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     return this.beginHook(event.raw).created !== undefined;
   }
   beginHook(raw: unknown, register?: (binding: QuestionHookBinding) => void): QuestionHookBinding {
-    return this.hooks.beginHook(raw, this.lastNativeQuestions, register);
+    return this.hooks.beginHook(raw, this.hooks.panels.lastNativeQuestions, register);
   }
   get turns() {
     return this.hooks.turns;
@@ -116,58 +114,30 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     this.notifications.run(() => this.renderCandidates(frame));
   }
   private renderCandidates(frame: QuestionFrame): void {
-    this.held = questionFrameHoldsInput(frame);
-    const hasLiveEmptyComposer = isLiveEmptyComposer(frame);
-    if (this.hooks.overflowed && hasLiveEmptyComposer) this.hooks.reset();
-    const panels = [...this.hooks.candidates.values()].map((candidate) =>
-      candidatePanel(frame, candidate, this.held),
+    if (this.hooks.overflowed && isLiveEmptyComposer(frame)) this.hooks.reset();
+    this.hooks.panels.render(
+      frame,
+      this.hooks.candidates,
+      this.registry,
+      this.notifications,
+      (candidate) => this.close(candidate, "unavailable"),
     );
-    const matching = panels.filter((panel) => panel.matchesNativePanel);
-    if (matching.length > 1) {
-      // The UI has no native ID: ambiguity cannot grant or retain answer authority.
-      for (const { candidate } of matching) this.retireVisible(candidate);
-      return;
-    }
-    for (const { candidate, screen, matchesNativePanel } of panels) {
-      if (
-        candidate.pendingHooks ||
-        closingFromStop.has(candidate) ||
-        this.hooks.candidates.get(candidate.nativeKey) !== candidate
-      )
-        continue;
-      if (matchesNativePanel) candidate.seenChrome = true;
-      if (screen?.kind === "question") {
-        this.lastNativeQuestions = candidate.questions;
-        candidate.inputReadyAtMs ??= performance.now() + claudeDialogInputGraceMs;
-      }
-      if (hasLiveEmptyComposer && composerClosesCandidate(candidate)) {
-        this.close(candidate, "unavailable");
-        continue;
-      }
-      if (
-        this.held &&
-        candidate.publishable &&
-        screen?.kind === "question" &&
-        !this.registry.find(candidate.nativeKey)
-      )
-        this.notifications.capture(() =>
-          this.registry.publish(candidate.nativeKey, "blocking", candidate.questions),
-        );
-    }
-  }
-  private retireVisible(candidate: Candidate): void {
-    if (this.hooks.candidates.get(candidate.nativeKey) !== candidate) return;
-    const request = this.registry.find(candidate.nativeKey);
-    if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
   }
   blocksInput(): boolean {
-    return Boolean(this.hooks.overflowed || this.hooks.candidates.size || this.held);
+    return Boolean(this.hooks.overflowed || this.hooks.candidates.size || this.hooks.panels.held);
   }
   answer(
     request: ElwoodQuestionRequest,
     answers: readonly ValidatedQuestionAnswer[],
     io: QuestionIo,
   ): Promise<void> {
-    return answerCandidate(this.hooks.candidates, this.registry, request, answers, io);
+    return answerCandidate(
+      this.hooks.candidates,
+      this.registry,
+      this.hooks.panels,
+      request,
+      answers,
+      io,
+    );
   }
 }

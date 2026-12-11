@@ -1,9 +1,10 @@
 /** Reentrant successor questions survive earlier hook outcomes and deferred Stop (PRD §5.10). */
 
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fixture } from "./helpers.ts";
 import { ownershipHarness, transcriptResult } from "./hook-transcript-helpers.ts";
 import { nativeHook, singleQuestionToolInput } from "./lifecycle-helpers.ts";
+import { scriptedQuestionIo } from "./scripted-io-helpers.ts";
 
 test.each([
   false,
@@ -63,4 +64,31 @@ test("an identical successor that opens before a deferred Stop finishes survives
   const [successor] = requests.list();
   expect(successor?.questions[0]?.prompt).toBe("Which test color?");
   expect(successor?.id).not.toBe(original?.id);
+});
+
+test("C-QUESTION-03 a deferred Stop blocks the next answer key while the old panel remains visible", async () => {
+  const { gate, requests, allow } = ownershipHarness();
+  const initial = fixture("freeform-questions");
+  vi.useFakeTimers({ toFake: ["performance"] });
+  try {
+    allow(nativeHook("PreToolUse", { prompt_id: "turn", tool_input: singleQuestionToolInput }));
+    gate.render(initial);
+    vi.advanceTimersByTime(1_500);
+    const [request] = requests.list();
+    const ending = gate.captureTurnEnd("turn");
+    const { io, writes } = scriptedQuestionIo(initial, []);
+    await expect(
+      gate.answer(request!, [{ optionIndexes: [0] }], {
+        ...io,
+        write: (input, matches, onDispatch, effect) => {
+          ending.startClosing();
+          return io.write(input, matches, onDispatch, effect);
+        },
+      }),
+    ).rejects.toThrow("Native write was not authorized");
+    expect(writes).toEqual([]);
+    ending.finish();
+  } finally {
+    vi.useRealTimers();
+  }
 });

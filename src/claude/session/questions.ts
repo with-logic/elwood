@@ -69,6 +69,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
               "Claude question metadata exceeded its budget. Use the terminal until the question closes.",
             raw: "",
           }),
+        this.terminal,
       );
       this.questionHookGate = new ClaudeQuestionHookGate(this.questionAdapter, recovery);
       return this.questionHookGate;

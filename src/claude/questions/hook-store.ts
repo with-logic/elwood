@@ -4,10 +4,12 @@ import { record } from "../../core/activity/meta.ts";
 import type { QuestionNotificationErrors } from "../../core/questions/notification-errors.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest, QuestionDefinition } from "../../core/questions/types.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
 import { type Candidate, createCandidate } from "./candidate.ts";
 import { bindQuestionHook, callerOwnsQuestion, type QuestionHookBinding } from "./hook-binding.ts";
 import { QuestionHookBudget, questionHookBytes } from "./hook-budget.ts";
+import { ClaudeQuestionPanels } from "./panels.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
 import {
   type QuestionHookOwner,
@@ -27,6 +29,7 @@ export class ClaudeQuestionHooks {
   readonly candidates = new Map<string, Candidate>();
   readonly toolIndex = new ClaudeQuestionToolIndex(this.candidates);
   readonly turns: QuestionTurnHistory;
+  readonly panels: ClaudeQuestionPanels;
   private readonly budget = new QuestionHookBudget();
   private overflowEpoch: { readonly owner: QuestionHookOwner | undefined } | undefined;
   private readonly registry: QuestionRegistry;
@@ -37,7 +40,9 @@ export class ClaudeQuestionHooks {
     notifications: QuestionNotificationErrors,
     onOverflow?: () => void,
     turnSource?: QuestionTurnSource,
+    terminal?: ElwoodTerminal,
   ) {
+    this.panels = new ClaudeQuestionPanels(terminal);
     this.turns = new QuestionTurnHistory(turnSource);
     this.onOverflow = onOverflow;
     this.registry = registry;
@@ -79,12 +84,14 @@ export class ClaudeQuestionHooks {
   private clearCandidates(): void {
     for (const candidate of this.candidates.values()) this.toolIndex.retire(candidate);
     this.candidates.clear();
+    this.panels.clear();
     this.budget.clear();
   }
   remove(candidate: Candidate): void {
     if (this.candidates.get(candidate.nativeKey) !== candidate) return;
     this.toolIndex.retire(candidate);
     this.candidates.delete(candidate.nativeKey);
+    this.panels.remove(candidate);
     this.budget.release(candidate.retainedBytes);
   }
   beginHook(
@@ -109,8 +116,10 @@ export class ClaudeQuestionHooks {
           if (
             occupant &&
             (occupant.expectedAnswers !== undefined || this.registry.isRetired(occupant.nativeKey))
-          )
+          ) {
+            occupant.publishable = false;
             return undefined;
+          }
           const nativeKey =
             occupant?.nativeKey ??
             (toolUseId && !this.candidates.has(toolUseId) ? toolUseId : randomUUID());
@@ -126,12 +135,16 @@ export class ClaudeQuestionHooks {
             this.overflow(owner);
             return undefined;
           }
-          if (occupant) this.toolIndex.retire(occupant);
+          if (occupant) {
+            this.toolIndex.retire(occupant);
+            this.panels.remove(occupant);
+          }
           const candidate = createCandidate(nativeKey, questions, lastNativeQuestions, identity);
           candidate.retainedBytes = bytes;
           candidate.toolUseId = toolUseId;
           candidate.transcriptPath = transcriptPath;
           this.candidates.set(nativeKey, candidate);
+          this.panels.add(candidate);
           return candidate;
         },
         (candidate, addedBytes) => {
@@ -145,6 +158,7 @@ export class ClaudeQuestionHooks {
       );
       if (binding.targets.length === 1) this.turns.observeCandidate(binding.targets[0]!);
       // Close observers can synchronously render or resolve a caller hook.
+      // Each original invocation reserves its bound targets until settleHook releases them.
       if (register) {
         for (const candidate of binding.targets) candidate.pendingHooks++;
         register(binding);
@@ -161,10 +175,14 @@ export class ClaudeQuestionHooks {
         const candidate = target.deref();
         if (!candidate || this.candidates.get(candidate.nativeKey) !== candidate) continue;
         candidate.pendingHooks--;
-        if (targets.length !== 1 || !callerOwnsQuestion(result, candidate)) continue;
-        candidate.publishable = false;
-        const request = this.registry.find(candidate.nativeKey);
-        if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+        if (targets.length === 1 && callerOwnsQuestion(result, candidate)) {
+          candidate.publishable = false;
+          const request = this.registry.find(candidate.nativeKey);
+          if (request)
+            this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+        } else if (candidate.publishable) {
+          this.panels.settleDecision(candidate, this.registry, this.notifications);
+        }
       }
     });
   }
