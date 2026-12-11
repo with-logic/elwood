@@ -48,11 +48,11 @@ test("C-CODEX-30 foreign or retired submit and Stop hooks cannot replace live ro
   await attach();
   append(previous.start, previous.end, middle.start, middle.end, current.start);
   await poll();
-  const submit = (native: string, turn: string) =>
+  const submit = (nativeSessionId: string, turnId: string) =>
     ptys[0]!.dispatchHook(session.elwoodSessionId, {
       hook_event_name: "UserPromptSubmit",
-      session_id: native,
-      turn_id: turn,
+      session_id: nativeSessionId,
+      turn_id: turnId,
       prompt: "hello",
       cwd,
     });

@@ -1,6 +1,8 @@
 /** Arbitrate committed Codex boundaries and delayed screen/Stop fallbacks (PRD §7A.3, C-CODEX-30). */
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { codexTurnIdentity } from "../../src/codex/accepted-turn.ts";
 import { onNativeBoundary } from "../../src/core/simple/native-boundary.ts";
+import { TurnIdentity } from "../../src/core/simple/turn-identity.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
@@ -62,6 +64,30 @@ test.each([
   expect(session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: expected, from: "running", to: "ready" }),
   );
+});
+
+test("C-CODEX-30 only the matching accepted turn completes on a deferred rendered boundary", async () => {
+  const { session, start, fallback } = await activeTurn();
+  const acceptedTurn = (turnId: string) => {
+    const identity = new TurnIdentity(session, codexTurnIdentity);
+    identity.beforeEnter("hello");
+    const submit = { hook_event_name: "UserPromptSubmit", prompt: "hello", turn_id: turnId };
+    expect(identity.observe(submit)).toBe(true);
+    const done = vi.fn();
+    onTestFinished(identity.observeBoundary(vi.fn(), done));
+    return done;
+  };
+  const turnId = start.payload.turn_id;
+  const matching = acceptedTurn(turnId);
+  const stale = acceptedTurn(boundaries("startup-trust").start.payload.turn_id);
+  const observedAt = await fallback("screen");
+  const deferred = vi.fn();
+  onTestFinished(onNativeBoundary(session, deferred));
+  expect(matching).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(observedAt + 750 - Date.now());
+  expect(deferred.mock.calls).toEqual([[{ kind: "rendered", turnId }]]);
+  expect(matching).toHaveBeenCalledOnce();
+  expect(stale).not.toHaveBeenCalled();
 });
 
 test("C-CODEX-30 resumed work cancels a rendered idle fallback", async () => {

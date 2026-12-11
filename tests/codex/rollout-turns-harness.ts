@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
 import { type CodexSessionApi, startCodex } from "../../src/index.ts";
+import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
 
 const sessions: CodexSessionApi[] = [];
@@ -32,11 +33,8 @@ export function boundaries(scenario: RecordedScenario) {
     .split("\n")
     .map((line) => {
       const row: unknown = JSON.parse(line);
-      assert(
-        isRecord(row) && typeof row["source"] === "string" && typeof row["name"] === "string",
-        `Invalid signal in ${scenario}`,
-      );
-      return { source: row["source"], name: row["name"], detail: row["detail"] };
+      assert(isSurveyEntry(row), `Invalid signal in ${scenario}`);
+      return row;
     });
   const boundary = (names: readonly string[]) => {
     const row = records.find((row) => row.source === "log" && names.includes(row.name));

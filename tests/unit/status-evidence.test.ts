@@ -99,7 +99,7 @@ describe("decideStatus", () => {
     "rollout_turn_started",
   ] as const)("C-ATTN-02 %s must not reopen a blocked session", (evidence) => {
     // Late readiness and turn evidence must preserve a visible blocking prompt.
-    // Only `blocking_prompt_cleared` can return the session to ready.
+    // A verified end may clear its turn-owned dialog when clearsTurnDialog is set.
     const decision = decideStatus("blocked", evidence);
     expect(decision.to).toBeUndefined();
     expect(decision.reason).toContain("reopen a blocked session");
@@ -131,7 +131,6 @@ test.each([
   "hook_turn_ended",
   "rollout_turn_ended",
   "rendered_turn_ended",
-  "rollout_turn_ended",
   "blocking_prompt_cleared",
 ] as const)("C-TRUST-01 %s cannot release a trust-held input gate", (evidence) => {
   expect(decideStatus("blocked", evidence, { inputBlocked: true }).to).toBeUndefined();

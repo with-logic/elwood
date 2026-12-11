@@ -81,13 +81,19 @@ these shapes on the wire.
 
 ### 7A.3 Readiness
 
-After first readiness, a verified live root `task_started` suspends queued input
-before public transcript listeners run. Its matching `task_complete` or
-`turn_aborted` restores readiness after transcript and activity delivery.
+After first readiness, a verified live root `task_started` moves a ready session
+to running with `rollout_turn_started` and suspends queued input before public
+transcript and activity listeners receive the record. The matching `task_complete`
+or `turn_aborted` can restore readiness with `rollout_turn_ended` after listeners
+receive the end record and its activity.
 A matching end can clear an approval or question for the active turn. Workspace
 trust and other blocking screens continue to hold input. While the native turn
-is open, a fresh rendered idle edge or unblocked matching `Stop` allows a short
-grace for the end record, then restores ordinary readiness if it stays missing.
+is open, the first qualifying fallback signal starts a 750 ms deadline for
+its end record. A fresh rendered idle edge, an idle clearance of a turn-owned
+dialog, or an unblocked matching `Stop` can start the deadline. Duplicate
+evidence leaves the original deadline in place. At expiry, Elwood scans for
+committed records and applies ordinary readiness if the same turn still owns
+the fallback, its end is missing, and input holds permit.
 
 A failing public status or activity listener on these asynchronous transitions
 produces one live `codex_transcript_turn_observer_error` warning per session.
