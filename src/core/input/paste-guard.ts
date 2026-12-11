@@ -41,6 +41,11 @@ export type PasteGuard = {
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */
   readonly beforeEnter?: () => void;
+  /** Observe the submitting Enter only when the adapter forwards it to the terminal. */
+  readonly forwardFirstEnter?: (
+    forward: () => void | Promise<void>,
+    guidance: boolean,
+  ) => void | Promise<void>;
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
   /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */

@@ -5,6 +5,7 @@ import {
   pasteSettleDelayMs,
   writeQueuedInput,
 } from "../../src/core/input/index.ts";
+import type { PasteGuard } from "../../src/core/input/paste-guard.ts";
 import { callerInputIntervention } from "../../src/core/models/intervention.ts";
 import { attachPtyTerminal } from "../../src/terminal/headless.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
@@ -41,6 +42,9 @@ test("C-CLAUDE-31 a raw edit delivered during recovery checking cancels Enter", 
 test("C-API-56 a dialog delivered during recovery checking withholds Enter", async () => {
   vi.useFakeTimers();
   const terminal = { sendInput: vi.fn() };
+  const forwardFirstEnter = vi.fn<NonNullable<PasteGuard["forwardFirstEnter"]>>((forward) =>
+    forward(),
+  );
   let dialogOpen = false;
   const showDialog = vi.fn(() => {
     dialogOpen = true;
@@ -50,7 +54,7 @@ test("C-API-56 a dialog delivered during recovery checking withholds Enter", asy
     terminal,
     "held",
     "pasted_input",
-    { prepareStaged: () => () => true, blocked: () => dialogOpen },
+    { prepareStaged: () => () => true, blocked: () => dialogOpen, forwardFirstEnter },
     undefined,
     undefined,
     undefined,
@@ -69,6 +73,7 @@ test("C-API-56 a dialog delivered during recovery checking withholds Enter", asy
   dialogOpen = false;
   await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs);
   expect(terminal.sendInput.mock.calls).toEqual([[paste], ["\r"], ["\r"]]);
+  expect(forwardFirstEnter).toHaveBeenCalledOnce();
 });
 
 test("C-CLAUDE-31 a failing background recovery predicate cannot reject an unowned promise", async () => {

@@ -1,0 +1,20 @@
+/** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
+import type { InputTerminal } from "./abort.ts";
+import type { PasteDispatch, PasteGuard } from "./paste-guard.ts";
+
+export function bindPasteDispatch(
+  terminal: InputTerminal,
+  observe: PasteDispatch | undefined,
+  forwardFirstEnter: PasteGuard["forwardFirstEnter"],
+  guidance: boolean,
+) {
+  const sendEnter = () => terminal.sendInput("\r");
+  const write = (data: string, dispatch = () => terminal.sendInput(data)) =>
+    observe ? observe(data, dispatch) : dispatch();
+  return {
+    write,
+    writeEnter: () => write("\r", sendEnter),
+    writeFirstEnter: () =>
+      write("\r", forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance) : sendEnter),
+  };
+}

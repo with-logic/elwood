@@ -115,8 +115,16 @@ export function bindSessionControl(
     if (!closing.aborted)
       options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
   };
+  let startedDuringTurn = false;
   const pasteGuard = watchSessionPastes(
-    { ...(prompts?.guard(guard) ?? guard), onRecoveryFailure },
+    {
+      ...(prompts?.guard(guard) ?? guard),
+      onRecoveryFailure,
+      forwardFirstEnter: (forward, guidance) =>
+        guidance && startedDuringTurn && session.status === "running"
+          ? forward()
+          : session.submissionLedger.forwardEnter(forward),
+    },
     () => session.inputConfirmation,
   );
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
@@ -124,7 +132,11 @@ export function bindSessionControl(
   const controlQueue = new ControlQueue(
     native.submit,
     () => notRunningError(options.agent),
-    options.turnStarted,
+    (origin) => {
+      // Caller-start evidence can move an idle session to running before its Enter.
+      startedDuringTurn = session.status === "running";
+      options.turnStarted(origin);
+    },
     () => session.status === "running",
     session.stopCompletion.submitted,
     input.composerCleanup(options.blocked, closing, native.readEmpty, prompts?.cleared),
