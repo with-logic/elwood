@@ -28,7 +28,10 @@ import type { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 export type BackstopInputSession = {
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
-  readonly inputConfirmation?: { observePaste(forward: PasteDispatch): PasteDispatch };
+  readonly inputConfirmation?: {
+    observePaste(forward: PasteDispatch): PasteDispatch;
+    captureRecovery(hook: { revoked(): boolean }): { revoked(): boolean };
+  };
 };
 
 /** The session's hook stream, which is all the watch reads of its events. */
@@ -135,8 +138,15 @@ export function watchBackstopInput(
   options: BackstopInputOptions,
 ): PasteGuard {
   const watch = createConfirmationTracker(session, hooks, options);
+  const capture = guard.captureRecovery;
   return {
     ...guard,
+    ...(capture && {
+      captureRecovery: () => {
+        const hook = capture();
+        return session.inputConfirmation?.captureRecovery(hook) ?? hook;
+      },
+    }),
     observePaste: (payload, empty) => {
       const observe = guard.observePaste?.(payload, empty);
       if (!options.releaseOwnsFrame())

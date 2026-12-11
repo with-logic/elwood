@@ -15,13 +15,15 @@ export class CodexInputConfirmation {
   private readonly deadlines = new Set<NodeJS.Timeout>();
   private generation = 0;
   private active = false;
+  private rolloutStarts = 0;
 
   constructor(session: Session) {
     this.session = session;
     session.closing.signal.addEventListener("abort", () => this.clear(), { once: true });
   }
 
-  turnStarted(): void {
+  turnStarted(source?: "rollout"): void {
+    if (source === "rollout") this.rolloutStarts += 1;
     this.active = true;
     this.clear();
   }
@@ -29,6 +31,13 @@ export class CodexInputConfirmation {
   turnEnded(): void {
     this.active = false;
     this.clear();
+  }
+
+  /** A new native turn revokes retries for a paste that was meant to start it. */
+  captureRecovery(hook: { revoked(): boolean }): { revoked(): boolean } {
+    if (this.active) return hook;
+    const startsAtPaste = this.rolloutStarts;
+    return { revoked: () => this.rolloutStarts !== startsAtPaste || hook.revoked() };
   }
 
   private clear(): void {
