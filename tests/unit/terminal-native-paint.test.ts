@@ -96,3 +96,20 @@ test("C-QUESTION-03 a queued native erase cannot certify a later raw host write"
     terminal.dispose();
   }
 });
+
+test("C-QUESTION-03 a temporary alternate-screen paint cannot certify the restored composer", async () => {
+  const { terminal, emit, cursor, since } = setup();
+  try {
+    emit("idle composer");
+    await terminal.settled();
+    const beforeSwitch = cursor.arrival;
+    emit("\x1b[?1049halternate paint\x1b[?1049l");
+    await terminal.settled();
+    expect(since(beforeSwitch)).toBeUndefined();
+    emit("fresh composer");
+    await terminal.settled();
+    expect(since(beforeSwitch)).toBeGreaterThan(0);
+  } finally {
+    terminal.dispose();
+  }
+});

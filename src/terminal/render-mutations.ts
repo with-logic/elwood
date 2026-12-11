@@ -50,10 +50,14 @@ export class NativeRenderEvidence {
     };
   }
 
-  invalidate(reason?: "resize"): void {
+  private fencePaint(): void {
     this.hostGeneration++;
     this.invalidatedAt = this.arrival();
     this.printedAt = undefined;
+  }
+
+  invalidate(reason?: "resize"): void {
+    this.fencePaint();
     // Resizing a previously host-painted buffer can reflow its scrollback into the viewport.
     if (reason !== "resize" || this.frame === "invalid") this.needsViewportErase = true;
     if (this.frame !== "invalid") this.frame = reason === "resize" ? "reflowed" : "invalid";
@@ -95,7 +99,8 @@ export class NativeRenderEvidence {
 
   /** Switching buffers can restore rows from before the native erase. */
   bufferChanged(): void {
-    if (this.frame === "invalid") this.invalidate();
+    this.fencePaint();
+    if (this.frame === "invalid") this.needsViewportErase = true;
   }
 }
 
