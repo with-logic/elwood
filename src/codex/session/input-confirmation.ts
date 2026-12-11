@@ -9,6 +9,7 @@ import type { SessionWarningSink } from "../../core/warnings/session.ts";
 const confirmationMs = 5_000;
 
 type Session = SessionWarningSink & {
+  readonly stopCompletion: { readonly enteredFromLiveStop: boolean };
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
 };
@@ -19,6 +20,7 @@ type NativeStart =
 
 type Submission = {
   readonly requiresNewStart: boolean;
+  readonly enteredFromLiveStop: boolean;
   readonly digest: string;
   timer?: NodeJS.Timeout;
 };
@@ -77,6 +79,11 @@ export class CodexInputConfirmation {
     this.nativeTurnId = undefined;
   }
 
+  /** The render watcher proves fresh working-to-idle or a fresh interrupt after this Enter. */
+  confirmStopRender(): void {
+    if (this.successor?.enteredFromLiveStop) this.confirm(this.successor);
+  }
+
   private confirmOldest(unpairedEnd = false): void {
     const entry = this.pending.values().next().value ?? this.successor;
     if (entry && !(unpairedEnd && entry.requiresNewStart)) this.confirm(entry);
@@ -117,6 +124,7 @@ export class CodexInputConfirmation {
     if ((guidance && this.active) || this.session.closing.signal.aborted) return dispatch();
     const entry: Submission = {
       requiresNewStart: this.active || this.awaitsSuccessor,
+      enteredFromLiveStop: this.session.stopCompletion.enteredFromLiveStop,
       digest: acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
     const previous = this.successor;

@@ -3,8 +3,16 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ElwoodError } from "./errors.ts";
 
 type StopInputSession = { readonly elwoodSessionId: string };
-type StopScope = { readonly hookName: string; readonly session: StopInputSession };
-type StopInput = { readonly identity: object; closed: boolean };
+type StopScope = {
+  readonly hookName: string;
+  readonly session: StopInputSession;
+  readonly ownsRenderedInput?: () => boolean;
+};
+type StopInput = {
+  readonly identity: object;
+  readonly ownsRenderedInput: StopScope["ownsRenderedInput"];
+  closed: boolean;
+};
 const sessionIdentities = new WeakMap<StopInputSession, object>();
 const inputContext = new AsyncLocalStorage<StopInput>();
 
@@ -13,19 +21,19 @@ export function outsideStopInput<T>(work: () => T): T {
   return inputContext.exit(work);
 }
 
-function stopContext(session: StopInputSession): StopInput {
+function stopContext(session: StopInputSession, ownsRenderedInput?: () => boolean): StopInput {
   const identity = sessionIdentities.get(session) ?? {};
   sessionIdentities.set(session, identity);
-  return { identity, closed: false };
+  return { identity, closed: false, ownsRenderedInput };
 }
 
 /** Observers, handlers, and reply diagnostics share a lifetime until dispatch settles. */
 export async function withStopInput<T>(
-  { hookName, session }: StopScope,
+  { hookName, session, ownsRenderedInput }: StopScope,
   observeAndRequest: () => Promise<T>,
 ): Promise<T> {
   if (hookName !== "Stop") return observeAndRequest();
-  const context = stopContext(session);
+  const context = stopContext(session, ownsRenderedInput);
   try {
     return await inputContext.run(context, observeAndRequest);
   } finally {
@@ -47,8 +55,19 @@ export function withStopInputNotification<T>({ hookName, session }: StopScope, n
 /** An opaque token identifies the live instance without retaining its session graph.
  * This is an internal check; dispatch plumbing alone does not enforce public input admission.
  */
-export function assertStopInput(session: StopInputSession): void {
+function sessionStopInput(session: StopInputSession): StopInput | undefined {
   const context = inputContext.getStore();
-  if (context && context.identity === sessionIdentities.get(session) && context.closed)
+  return context?.identity === sessionIdentities.get(session) ? context : undefined;
+}
+
+/** Queue dispatch runs outside the handler. Check the captured scope again at physical Enter. */
+export function captureLiveStopInput(session: StopInputSession): (() => boolean) | undefined {
+  const context = sessionStopInput(session);
+  const ownsRenderedInput = context?.ownsRenderedInput;
+  return ownsRenderedInput && (() => !context.closed && ownsRenderedInput());
+}
+
+export function assertStopInput(session: StopInputSession): void {
+  if (sessionStopInput(session)?.closed)
     throw new ElwoodError("wait_timeout", "The Stop input boundary has already completed.");
 }

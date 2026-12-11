@@ -14,6 +14,13 @@ export class CodexRolloutOrder {
     return this.earlierTurnId !== undefined;
   }
 
+  acceptsStopTurn(turnId: string): boolean {
+    return (
+      turnId !== this.endedTurnId &&
+      (this.activeTurnId === undefined || turnId === this.activeTurnId)
+    );
+  }
+
   observeSubmit(turnId: string): void {
     if (this.rolloutStarted) {
       this.earlierTurnId = this.activeTurnId;

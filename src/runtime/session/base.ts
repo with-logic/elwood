@@ -166,7 +166,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
-
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }
@@ -183,7 +182,8 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       ? (ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt }) ??
         attempt)
       : attempt;
-    const control = { ...submissionControlOptions(options), ...(beforeEnter && { beforeEnter }) };
+    const enter = this.stopCompletion.callerEnter(this, beforeEnter);
+    const control = { ...submissionControlOptions(options), ...enter };
     const driver = (paths: readonly string[], signal: AbortSignal) => {
       ledger?.revoke();
       return this.attachImages(paths, signal);

@@ -3,7 +3,7 @@ import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
-import type { CodexHookEventFor } from "../hooks/index.ts";
+import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
 import { matchesOnlyCodexTurnDialogs } from "../screen-table.ts";
 import { type CodexRolloutBoundary, rolloutBoundaryPhase } from "../transcript/turn-end.ts";
 import type { CodexInputConfirmation } from "./input-confirmation.ts";
@@ -18,7 +18,7 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   protected abstract readonly emitter: Pick<TypedEmitter<CodexEventMap>, "observeErrors">;
   abstract readonly inputConfirmation: Pick<
     CodexInputConfirmation,
-    "turnStarted" | "turnEnded" | "awaitsSuccessor"
+    "turnStarted" | "turnEnded" | "awaitsSuccessor" | "confirmStopRender"
   >;
   abstract readonly scanTranscript: () => void;
   private stopOwner: { turnId: string; unchanged: () => boolean } | undefined;
@@ -61,6 +61,18 @@ export abstract class CodexTurnSession extends AgentSessionBase {
   private isForeignSession(nativeSessionId: string): boolean {
     const persistedNativeSessionId = this.record.codex.resumeId;
     return persistedNativeSessionId !== undefined && nativeSessionId !== persistedNativeSessionId;
+  }
+
+  /** Only a Stop for this session's current turn can hand its next rendered edge to a prompt. */
+  stopInputScope(event: CodexHookEvent) {
+    const scope = { hookName: event.hook_event_name, session: this };
+    if (event.hook_event_name !== "Stop") return scope;
+    const { session_id, turn_id } = event;
+    return {
+      ...scope,
+      ownsRenderedInput: () =>
+        !this.isForeignSession(session_id) && this.order.acceptsStopTurn(turn_id),
+    };
   }
 
   /** The matching rollout end inherits its unblocked Stop's physical submission guard. */
@@ -173,6 +185,8 @@ export abstract class CodexTurnSession extends AgentSessionBase {
     cause?: string,
   ): StatusDecision {
     const renderedTurnId = this.fallback.renderedTurnId;
+    if (kind === "rendered_turn_ended" && !this.order.rolloutStarted)
+      this.inputConfirmation.confirmStopRender();
     // Commit turn bookkeeping before ready observers can submit their next prompt.
     const superseded = this.inputConfirmation.awaitsSuccessor;
     if (this.status !== "blocked" || kind === "blocking_prompt_cleared")

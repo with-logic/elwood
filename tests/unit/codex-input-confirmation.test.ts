@@ -13,7 +13,12 @@ function setup() {
   vi.useFakeTimers();
   const closing = new AbortController();
   const emitWarnings = vi.fn();
-  const session = { elwoodSessionId: "s", closing, emitWarnings };
+  const session = {
+    elwoodSessionId: "s",
+    closing,
+    emitWarnings,
+    stopCompletion: { enteredFromLiveStop: false },
+  };
   registerCodexTurnReaders(session);
   const monitor = new CodexInputConfirmation(session);
   const paste = (guidance = false, payload = "default") =>

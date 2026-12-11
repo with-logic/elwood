@@ -73,9 +73,9 @@ export async function dispatchHook(
   session?: CodexSessionImpl,
 ) {
   const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
-  return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
-    observeAndRequest(event, emitter, options, record, session),
-  );
+  const fallback = { hookName: event.hook_event_name, session: record };
+  const run = () => observeAndRequest(event, emitter, options, record, session);
+  return await withStopInput(session?.stopInputScope(event) ?? fallback, run);
 }
 
 async function observeAndRequest(

@@ -7,6 +7,7 @@ import {
   withStopInput,
   withStopInputNotification,
 } from "../../src/core/stop-input.ts";
+import { StopCompletion } from "../../src/runtime/session/stop-completion.ts";
 
 test("C-HOOK-04 same-ID sessions retain separate Stop context identity", async () => {
   const first = { elwoodSessionId: "reused" };
@@ -100,4 +101,20 @@ test("C-HOOK-04 synchronous diagnostic contexts close even when a sink throws", 
     }),
   ).toThrow("sink failure");
   await late;
+});
+
+test("C-HOOK-15 a queued Enter cannot claim an expired Stop's rendered completion", async () => {
+  const session = { elwoodSessionId: "render" };
+  const completion = new StopCompletion({ status: "running", submitEvidence() {} });
+  expect(completion.callerEnter(session, undefined)).toEqual({});
+  let queued: ((payload: string) => void) | undefined;
+  await withStopInput({ hookName: "Stop", session, ownsRenderedInput: () => true }, () => {
+    queued = completion.callerEnter(session, undefined).beforeEnter;
+    queued!("current");
+    expect(completion.enteredFromLiveStop).toBe(true);
+    return Promise.resolve();
+  });
+  completion.prepareRenderedReset();
+  queued!("later");
+  expect(completion.enteredFromLiveStop).toBe(false);
 });
