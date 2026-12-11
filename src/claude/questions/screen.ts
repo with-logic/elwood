@@ -2,6 +2,7 @@
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudeNamedBorder } from "../composer/border.ts";
+import { compactClaudeQuestion } from "./compact.ts";
 import { claudeQuestionFooterEnd } from "./footer.ts";
 import {
   normalizeClaudeQuestionText,
@@ -24,6 +25,7 @@ export type ClaudeQuestionScreen =
        * keeps any blank cells a replaced notice left.
        */
       readonly other: string;
+      readonly otherEmpty?: boolean;
     }
   | {
       readonly kind: "review";
@@ -62,7 +64,7 @@ export function parseClaudeQuestionScreen(
   questions: readonly QuestionDefinition[],
 ): ClaudeQuestionScreen | undefined {
   const panel = readClaudeQuestionPanel(frame, questions);
-  if (!panel) return undefined;
+  if (!panel) return compactClaudeQuestion(frame, questions);
   const { start, body, first, prompt, hasSubmitTab } = panel;
   const questionIndex = questions.findIndex(
     (question) => normalizeClaudeQuestionText(question.prompt) === prompt,

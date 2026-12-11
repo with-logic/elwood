@@ -1,0 +1,63 @@
+/** Public answers on Claude's compact single-choice picker (PRD §5.10, C-QUESTION-03). */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { type ClaudeSessionApi, type ElwoodQuestionRequest, startClaude } from "../../src/index.ts";
+import { notZsh, useExportingZdotdir } from "./exporting-zdotdir.ts";
+import { cleanup, makeProject, skipIf, skipReason, skipTurns, waitFor } from "./helpers.ts";
+
+test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the compact picker", {
+  skip: skipIf(skipReason("claude"), skipTurns, notZsh),
+  timeout: 300_000,
+}, async (t) => {
+  for (const mode of ["0", "1"]) {
+    t.signal.throwIfAborted();
+    t.diagnostic(`Code Mode ${mode}`);
+    const project = makeProject("claude");
+    const env = { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: mode };
+    const restore = useExportingZdotdir(
+      project.cwd,
+      `export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=${mode}`,
+    );
+    let session: ClaudeSessionApi | undefined;
+    try {
+      session = await startClaude({
+        ...project,
+        model: "haiku",
+        autotrust: true,
+        permissionMode: "bypassPermissions",
+        env,
+      });
+      const active = session;
+      const raised: ElwoodQuestionRequest[] = [];
+      const accepted: unknown[] = [];
+      active.on("question", (event) => {
+        if (event.phase === "raised") raised.push(event.request);
+      });
+      active.on("hook", (hook) => {
+        if (hook.hook_event_name === "PostToolUse" && hook.tool_name === "AskUserQuestion")
+          accepted.push(hook.tool_input.answers);
+      });
+      for (const [index, answer] of ["Blue", "Violet"].entries()) {
+        await active.waitForStatus((status) => status === "ready", 60_000);
+        await active.sendMessage(
+          'Call AskUserQuestion once with exactly one single-choice question "Which color?" and options Amber and Blue. After I answer, reply with only my answer.',
+        );
+        await waitFor(
+          () => active.terminal.snapshot().lines.some((line) => line.startsWith("  Ask · ")),
+          "compact native question",
+          60_000,
+        );
+        await waitFor(() => raised.length > index, "public compact question", 8_000);
+        const request = raised[index]!;
+        const question = request.questions[0]!;
+        const blue = question.options.find((option) => option.label === "Blue");
+        assert.ok(blue);
+        const value = index === 0 ? { optionIds: [blue.id] } : { text: answer };
+        await active.answerQuestions(request.id, [{ questionId: question.id, ...value }]);
+        assert.deepEqual(accepted[index], { [question.prompt]: answer });
+      }
+    } finally {
+      assert.ok(await cleanup(session).finally(restore), "Claude shutdown was unconfirmed");
+    }
+  }
+});

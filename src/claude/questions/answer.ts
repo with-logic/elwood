@@ -81,13 +81,20 @@ async function answerOne(
   if (answer.text !== undefined) {
     const { text } = answer;
     await navigation.move(otherCursorIndex);
-    await io.write(
-      `${bracketedPasteStart}${text}${bracketedPasteEnd}`,
-      (frame) => navigation.at(frame)?.other.replace(/ +$/, "") === EMPTY_OTHER_EDITOR,
-    );
+    await io.write(`${bracketedPasteStart}${text}${bracketedPasteEnd}`, (frame) => {
+      const screen = navigation.at(frame);
+      return (
+        screen?.cursor === otherCursorIndex &&
+        (screen.otherEmpty ?? screen.other.replace(/ +$/, "") === EMPTY_OTHER_EDITOR)
+      );
+    });
     await io.wait((frame) => {
       const pasted = navigation.at(frame);
-      return pasted !== undefined && answerTextIsAbsentOrDrawn(pasted.other);
+      return (
+        pasted?.cursor === otherCursorIndex &&
+        !pasted.otherEmpty &&
+        answerTextIsAbsentOrDrawn(pasted.other)
+      );
     });
   }
   await navigation.move(targetCursorIndex);
@@ -97,7 +104,9 @@ async function answerOne(
       const current = navigation.at(frame);
       if (current?.cursor !== targetCursorIndex) return false;
       const matchesBySelection = {
-        single: () => answerTextIsAbsentOrDrawn(current.other),
+        single: () =>
+          !(answer.text !== undefined && current.otherEmpty) &&
+          answerTextIsAbsentOrDrawn(current.other),
         multiple: () =>
           current.checked.every(
             (checked, index) => checked === answer.optionIndexes.includes(index),
