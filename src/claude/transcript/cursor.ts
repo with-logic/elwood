@@ -45,13 +45,7 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   /** A write can only trust EOF from the registered file, including the opened chunks. */
   captureWriteBoundary() {
     const status = this.liveStatus();
-    const identity = status && fileIdentity(status);
-    if (
-      this.transcriptIdentityLost ||
-      (this.transcriptIdentity && this.transcriptIdentity !== identity)
-    )
-      return undefined;
-    this.transcriptIdentity ??= identity;
+    if (this.transcriptIdentityLost) return undefined;
     const end = status?.size ?? 0;
     const read = this.readThrough(end);
     return {
@@ -61,8 +55,7 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
       },
       result: (): "complete" | "backlog" | "failed" => {
         const current = this.liveStatus();
-        const currentIdentity = current && fileIdentity(current);
-        if (identity !== undefined && currentIdentity !== identity) return "failed";
+        if (this.transcriptIdentityLost) return "failed";
         return this.offset >= end && this.offset === (current?.size ?? 0) ? "complete" : "backlog";
       },
     };
@@ -104,11 +97,21 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   protected override readRange(start: number, length: number) {
     this.verifiedRead = false;
     return readRange(this.path, start, length, undefined, (status) => {
-      const observed = fileIdentity(status);
-      this.transcriptIdentity ??= observed;
-      this.transcriptIdentityLost ||= observed !== this.transcriptIdentity;
+      this.recordIdentity(status);
       this.verifiedRead = !this.transcriptIdentityLost;
     });
+  }
+
+  protected override liveStatus(): Stats | undefined {
+    const status = super.liveStatus();
+    if (status) this.recordIdentity(status);
+    return status;
+  }
+
+  private recordIdentity(status: Stats): void {
+    const observed = fileIdentity(status);
+    this.transcriptIdentity ??= observed;
+    this.transcriptIdentityLost ||= observed !== this.transcriptIdentity;
   }
 
   takeLatestInitialPrompt(pendingToken: object) {
@@ -158,7 +161,9 @@ export class TranscriptCursor extends BoundedTranscriptCursor {
   // existed, rejects so the fs guard reports it.
   async needsScan(): Promise<boolean> {
     try {
-      return this.sawSize((await stat(this.path)).size) !== this.offset;
+      const status = await stat(this.path);
+      this.recordIdentity(status);
+      return this.sawSize(status.size) !== this.offset;
     } catch (error) {
       this.rethrowUnlessUncreated(error);
       return false;

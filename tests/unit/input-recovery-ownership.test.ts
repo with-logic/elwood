@@ -78,11 +78,14 @@ test("C-CLAUDE-31 a failing background recovery predicate cannot reject an unown
     if (phase === "recovery") throw new Error("recovery predicate failed");
     return true;
   });
+  const onRecoveryFailure = vi.fn(() => {
+    throw new Error("warning sink failed");
+  });
   const sending = writeQueuedInput(
     terminal,
     "held",
     "pasted_input",
-    { prepareStaged: () => () => true },
+    { prepareStaged: () => () => true, onRecoveryFailure },
     undefined,
     undefined,
     undefined,
@@ -93,6 +96,7 @@ test("C-CLAUDE-31 a failing background recovery predicate cannot reject an unown
   await sending;
   await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs * 4);
   expect(guard.mock.calls).toEqual([["paste"], ["enter"], ["recovery"]]);
+  expect(onRecoveryFailure).toHaveBeenCalledOnce();
   expect(terminal.sendInput.mock.calls).toEqual([[paste], ["\r"]]);
 });
 

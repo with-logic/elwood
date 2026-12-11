@@ -12,7 +12,7 @@ import {
   newTerminalBudget,
 } from "../../core/transcript/drain.ts";
 import { DropReporter, ReadErrorReporter } from "../../core/transcript/drops.ts";
-import { recoverFromPollError } from "../../core/transcript/poll-recovery.ts";
+import { stopTranscriptAfterFailure } from "../../core/transcript/failure-recovery.ts";
 import { isValidCodexRolloutPath } from "../../state/codex-rollout.ts";
 import { CodexLineEmitter, type CodexTranscriptDelivery } from "./emit.ts";
 import type { CodexStartupPrefix, CodexStartupTurn } from "./fresh-turn.ts";
@@ -146,7 +146,7 @@ export class CodexTranscriptWatcher {
     try {
       this.scan();
     } catch (error) {
-      recoverFromPollError(this, this.onPollError, error);
+      stopTranscriptAfterFailure(this, this.onPollError, error);
     }
   }
 

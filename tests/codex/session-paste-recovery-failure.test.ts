@@ -20,7 +20,10 @@ test("C-API-31 a Codex recovery failure reports one content-free warning on the 
     const queue: unknown = Reflect.get(live, "controlQueue");
     if (!(queue instanceof ControlQueue)) throw new Error("Missing Codex control queue");
     const warnings: ElwoodWarningEvent[] = [];
-    live.on("warning", (warning) => warnings.push(warning));
+    live.on("warning", (warning) => {
+      warnings.push(warning);
+      if (warning.code === "paste_recovery_failed") throw new Error("warning listener failed");
+    });
     queue.captureMessageWriteGuard = () => (phase) => {
       if (phase === "recovery") throw new Error("private exception details");
       return true;

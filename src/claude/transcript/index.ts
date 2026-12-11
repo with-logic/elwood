@@ -6,7 +6,7 @@
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { ChunkBudget, DrainContext } from "../../core/transcript/drain.ts";
 import { drainToBudget, newTerminalBudget } from "../../core/transcript/drain.ts";
-import { recoverFromPollError as stopTranscriptAfterFailure } from "../../core/transcript/poll-recovery.ts";
+import { stopTranscriptAfterFailure } from "../../core/transcript/failure-recovery.ts";
 import { TranscriptCursor } from "./cursor.ts";
 import { buildDrainContext } from "./drain-context.ts";
 import {
