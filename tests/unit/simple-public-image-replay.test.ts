@@ -49,15 +49,17 @@ for (const agent of ["claude", "codex"] as const) {
       await rendered;
     };
     const submission = () => ({
-      image: Promise.withResolvers<void>(),
+      images: [Promise.withResolvers<void>(), Promise.withResolvers<void>()] as const,
       text: Promise.withResolvers<void>(),
     });
     let writes = submission();
     const finishSubmission = async () => {
       // Materialization and cleanup use real file I/O. Advance the chip and
       // paste settle timers only once the corresponding PTY write reaches us.
-      await writes.image.promise;
-      await vi.advanceTimersByTimeAsync(500);
+      for (const image of writes.images) {
+        await image.promise;
+        await vi.advanceTimersByTimeAsync(250);
+      }
       await writes.text.promise;
       await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
     };
@@ -67,9 +69,10 @@ for (const agent of ["claude", "codex"] as const) {
       const attachment = attachedImage(value, clipboard.path);
       if (attachment) {
         attached.push(attachment.bytes);
-        order.push(`image${((attached.length - 1) % 2) + 1}`);
-        void paint(((attached.length - 1) % 2) + 1);
-        writes.image.resolve();
+        const index = (attached.length - 1) % writes.images.length;
+        order.push(`image${index + 1}`);
+        void paint(index + 1);
+        writes.images[index]!.resolve();
       } else if (value === "\u001b[200~replay these images\u001b[201~") {
         order.push("text");
         writes.text.resolve();
