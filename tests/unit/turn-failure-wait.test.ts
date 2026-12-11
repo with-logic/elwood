@@ -15,7 +15,6 @@ test("a timed-out wait reports the session's status and observations and keeps i
     hooks: [],
     warnings: [],
     hookErrors: [],
-    transcripts: [],
     dispose: () => undefined,
   };
   const error = await waitWithEvidence(

@@ -8,19 +8,16 @@
 
 import { existsSync } from "node:fs";
 import type {
-  ClaudeHookEvent,
-  ClaudeSessionApi,
-  CodexHookEvent,
   CodexSessionApi,
   CodexTranscriptEvent,
   ElwoodActivityEvent,
   ElwoodCommonEventMap,
   ElwoodWarningEvent,
   HookErrorEvent,
-  Unsubscribe,
 } from "../../src/index.ts";
 import type { AgentName } from "./availability.ts";
 import { isNestedClaudeVariable } from "./claude-temp.ts";
+import { type E2eSession, eventSource, type HookEvent } from "./session-events.ts";
 import { waitFor } from "./wait-for.ts";
 
 export {
@@ -49,8 +46,7 @@ export const bogusCodexModel = "gpt-elwood-nonexistent-model";
 /** A model name real Claude refuses before any model quota is consumed. */
 export const bogusClaudeModel = "elwood-bogus-model";
 
-export type E2eSession = ClaudeSessionApi | CodexSessionApi;
-export type HookEvent = ClaudeHookEvent | CodexHookEvent;
+export type { E2eSession, HookEvent } from "./session-events.ts";
 
 // The suite emulates an agent launched from the user's own terminal. When the
 // suite itself runs nested inside a Claude Code session, claude >= 2.1.201
@@ -61,25 +57,6 @@ export type HookEvent = ClaudeHookEvent | CodexHookEvent;
 for (const key of Object.keys(process.env))
   if (isNestedClaudeVariable(key)) delete process.env[key];
 
-/** The events `observeSession` records, with the payload each adapter emits. */
-type ObservedEvents = Pick<
-  ElwoodCommonEventMap,
-  "terminal:data" | "status" | "activity" | "warning" | "hookError"
-> & {
-  readonly hook: HookEvent;
-  readonly "codex:transcript": CodexTranscriptEvent;
-};
-
-// Both session APIs expose `on` as a generic method over their own event map; a union
-// of two generic signatures is not callable, so subscribe through this per-event view.
-// It is the only place the e2e suite widens a session type.
-type EventSource = {
-  on<E extends keyof ObservedEvents>(
-    event: E,
-    handler: (event: ObservedEvents[E]) => void,
-  ): Unsubscribe;
-};
-
 export type ObservedSession = {
   readonly terminal: string[];
   readonly statuses: ElwoodCommonEventMap["status"][];
@@ -87,12 +64,16 @@ export type ObservedSession = {
   readonly hooks: HookEvent[];
   readonly warnings: ElwoodWarningEvent[];
   readonly hookErrors: HookErrorEvent[];
-  readonly transcripts: CodexTranscriptEvent[];
   dispose(): void;
 };
 
+/** What a Codex session emitted, its `codex:transcript` events included. */
+export type ObservedCodexSession = ObservedSession & {
+  readonly transcripts: CodexTranscriptEvent[];
+};
+
 export function observeSession(session: E2eSession): ObservedSession {
-  const source = session as unknown as EventSource;
+  const source = eventSource(session);
   const observed = {
     terminal: [] as string[],
     statuses: [] as ElwoodCommonEventMap["status"][],
@@ -100,7 +81,6 @@ export function observeSession(session: E2eSession): ObservedSession {
     hooks: [] as HookEvent[],
     warnings: [] as ElwoodWarningEvent[],
     hookErrors: [] as HookErrorEvent[],
-    transcripts: [] as CodexTranscriptEvent[],
   };
   const unsubscribers = [
     source.on("terminal:data", (event) => observed.terminal.push(event.data)),
@@ -109,12 +89,26 @@ export function observeSession(session: E2eSession): ObservedSession {
     source.on("hook", (event) => observed.hooks.push(event)),
     source.on("warning", (event) => observed.warnings.push(event)),
     source.on("hookError", (event) => observed.hookErrors.push(event)),
-    source.on("codex:transcript", (event) => observed.transcripts.push(event)),
   ];
   return {
     ...observed,
     dispose: () => {
       for (const unsubscribe of unsubscribers) unsubscribe();
+    },
+  };
+}
+
+/** Observes a Codex session like `observeSession`, also collecting its `codex:transcript`. */
+export function observeCodexSession(session: CodexSessionApi): ObservedCodexSession {
+  const observed = observeSession(session);
+  const transcripts: CodexTranscriptEvent[] = [];
+  const unsubscribe = session.on("codex:transcript", (event) => transcripts.push(event));
+  return {
+    ...observed,
+    transcripts,
+    dispose: () => {
+      observed.dispose();
+      unsubscribe();
     },
   };
 }

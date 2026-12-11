@@ -15,7 +15,7 @@ import {
   codexAuthMissing,
   e2eTimeoutMs,
   makeProject,
-  observeSession,
+  observeCodexSession,
   sandboxedCodexHome,
   skipIf,
   skipReason,
@@ -57,7 +57,7 @@ test("C-API-65 a rejected real Codex turn reaches a raw activity listener as tur
         autotrust: true,
       }),
     );
-    const observed = observeSession(session);
+    const observed = observeCodexSession(session);
     const { activities } = observed;
     const turnStartIndex = activities.length;
     await session.sendMessage("Reply with exactly OK.");
