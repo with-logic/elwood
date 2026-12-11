@@ -91,6 +91,13 @@ describe("ClaudeSessionApi interrupt", () => {
     // Drive a FULL interrupt to completion so the coalescing guard's `.finally`
     // resets the cached in-flight promise.
     await submitWithClock(session.sendMessage("write a long essay"));
+    await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "claude-1",
+      cwd,
+      prompt_id: "essay",
+      prompt: "write a long essay",
+    });
     const first = session.interrupt();
     await vi.advanceTimersByTimeAsync(0);
     expect(escapes(ptys[0]!.writes)).toBe(1);

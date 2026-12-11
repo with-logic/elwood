@@ -95,6 +95,13 @@ describe("ClaudeSessionApi narrow-width turn boundaries", () => {
     // The turn starts via submission; the elided footer never shows the token.
     ptys[0]!.emitData(narrowComposer);
     await session.sendMessage("long persona turn");
+    await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "claude-1",
+      cwd,
+      prompt_id: "narrow-turn",
+      prompt: "long persona turn",
+    });
     expect(session.status).toBe("running");
     ptys[0]!.emitData("  essay text streaming, no footer token\r\n❯ ");
     expect(session.status).toBe("running");

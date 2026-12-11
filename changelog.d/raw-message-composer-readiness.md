@@ -1,0 +1,1 @@
+- After startup, raw `sendMessage` submits to a verified native composer even while the session reports `running`. Elwood sends messages in order and waits for native confirmation or its deadline before dispatching the next one.

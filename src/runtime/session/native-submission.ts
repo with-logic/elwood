@@ -4,6 +4,7 @@ import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
 import type { BeforePasteEnter, PasteConfirmation } from "../../core/input/paste-guard.ts";
+import { personaBoundary } from "../../core/persona.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { registerNativeIdle } from "../../core/simple/native-idle.ts";
@@ -20,6 +21,7 @@ import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
+import { watchRawMessage } from "./raw-message-confirmation.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
@@ -37,7 +39,11 @@ export function bindNativeInput(
     on: events.on.bind(events),
   };
   registerNativeIdle(session, nativeIdleSource(session, readEmpty));
-  const admit: AdmitOperation = (origin, signal) => {
+  const admit: AdmitOperation = (origin, signal, kind) => {
+    if (kind === "raw_message") {
+      const ready = personaBoundary(session);
+      if (ready) return { ready, run: (work) => work() };
+    }
     if (origin.kind !== "loop") return undefined;
     const reader = nativeTurnReader(session);
     const reservation = reserveLoopSubmission(session, observed, {
@@ -169,6 +175,7 @@ export function bindSessionControl(
   );
   controlQueue.watchInputTarget = target.watch;
   controlQueue.waitForInputTarget = target.wait;
+  controlQueue.watchRawMessage = watchRawMessage(session, events, () => input.signal());
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
 }

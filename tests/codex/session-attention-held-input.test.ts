@@ -38,7 +38,7 @@ test("C-ATTN-02 a prompt held by a dialog reports running when its Enter finally
     await prompt;
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(session.status).toBe("running");
-    expect(ptys[0]!.writes).toEqual([paste("held first prompt"), "\r"]);
+    expect(ptys[0]!.writes.slice(0, 2)).toEqual([paste("held first prompt"), "\r"]);
     ptys[0]!.emitData(frame(working));
     await session.terminal.settled();
     ptys[0]!.emitData(frame(codexTty(codexComposer)));

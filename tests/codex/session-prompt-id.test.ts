@@ -135,7 +135,7 @@ test("C-API-70 a reused caller ID and duplicated native hook have separate ident
 
 test("C-API-70 two unresolved sends with the same text stay native", async () => {
   const { session, messages, trySubmit, paint } = await setup();
-  await session.sendMessage(" one ", { sendId: "first" });
+  await session.sendPrompt(" one ", { sendId: "first" });
   await paint();
   await session.sendGuidance("one", { sendId: "second" });
   await trySubmit("one");

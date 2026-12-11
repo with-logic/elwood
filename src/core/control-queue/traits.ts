@@ -15,6 +15,7 @@ export type ControlQueueError = () => Error;
 export type ControlSubmitMode = "pasted_input" | "guidance" | "awaited_input" | "command";
 export type ControlOperationKind =
   | "message"
+  | "raw_message"
   | "guidance"
   | "prompt"
   | "compact"
@@ -24,12 +25,13 @@ export type ControlOperationKind =
 
 /**
  * When an operation may leave the readiness queue's holding lane.
- * - `"ready"`: only once the session is ready (ordinary messages, compact).
+ * - `"ready"`: only once the session is ready (ergonomic input, loops, persona, compact).
+ * - `"after_startup"`: once ready has occurred, even while a turn runs (raw messages).
  * - `"always"`: immediately, even before readiness (prompts, picker commands).
  * - `"running_after_ready"`: once ready, OR — after the session has been ready
  *   at least once — during a live turn the caller is intervening in (guidance).
  */
-export type ReadinessPolicy = "ready" | "always" | "running_after_ready";
+export type ReadinessPolicy = "ready" | "always" | "running_after_ready" | "after_startup";
 
 /**
  * Whether an operation with this readiness policy may dispatch while the session
@@ -37,10 +39,16 @@ export type ReadinessPolicy = "ready" | "always" | "running_after_ready";
  * coverage holds): a new member leaves a return-less path, so `noImplicitReturns`
  * fails the build rather than letting it silently become non-bypassable.
  */
-function dispatchesWhileNotReady(policy: ReadinessPolicy, mayBypass: boolean): boolean {
+function dispatchesWhileNotReady(
+  policy: ReadinessPolicy,
+  mayBypass: boolean,
+  everReady: boolean,
+): boolean {
   switch (policy) {
     case "always":
       return true;
+    case "after_startup":
+      return everReady;
     case "running_after_ready":
       return mayBypass;
     case "ready":
@@ -55,8 +63,12 @@ export type OvertakeCandidate = {
 };
 
 /** Whether a queued operation may dispatch even though the session is not ready. */
-export function overtakesReadiness(op: OvertakeCandidate): boolean {
-  return dispatchesWhileNotReady(controlOperationTraits[op.kind].readiness, op.mayBypassReadiness);
+export function overtakesReadiness(op: OvertakeCandidate, everReady: boolean): boolean {
+  return dispatchesWhileNotReady(
+    controlOperationTraits[op.kind].readiness,
+    op.mayBypassReadiness,
+    everReady,
+  );
 }
 
 export type ControlOperationTraits = {
@@ -73,7 +85,7 @@ export type ControlOperationTraits = {
 /**
  * Slash-command operations do not start a user turn, so no completion hook
  * will re-arm readiness afterwards; consuming readiness would deadlock later
- * sends. `guidance` is the only conditional policy: see `ReadinessPolicy`.
+ * sends. See `ReadinessPolicy` for when submitted prompts can bypass a ready edge.
  */
 export const controlOperationTraits: Readonly<
   Record<ControlOperationKind, ControlOperationTraits>
@@ -82,6 +94,12 @@ export const controlOperationTraits: Readonly<
     reportsCallerSubmission: true,
     consumesReadiness: true,
     readiness: "ready",
+    submitMode: "pasted_input",
+  },
+  raw_message: {
+    reportsCallerSubmission: true,
+    consumesReadiness: true,
+    readiness: "after_startup",
     submitMode: "pasted_input",
   },
   guidance: {

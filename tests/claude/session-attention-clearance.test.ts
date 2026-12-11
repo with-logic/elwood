@@ -31,6 +31,13 @@ test.each([
     await expect.poll(() => session.status).toBe("ready");
     if (start === "caller") {
       await session.sendMessage("first turn");
+      await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+        hook_event_name: "UserPromptSubmit",
+        session_id: "claude-1",
+        cwd,
+        prompt_id: "first",
+        prompt: "first turn",
+      });
       expect(
         session.statusDecisions().filter((event) => event.evidence === "caller_submitted"),
       ).toHaveLength(1);

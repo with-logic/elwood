@@ -17,6 +17,7 @@ export class AdmissionScan extends QueueScanCursor {
     queue: readonly QueuedOperation[],
     admissions: ControlAdmissions,
     ready: boolean,
+    everReady: boolean,
     held: boolean,
   ): number {
     return this.findIndex(queue, (operation) => {
@@ -30,7 +31,7 @@ export class AdmissionScan extends QueueScanCursor {
           !controlOperationTraits[operation.kind].reportsCallerSubmission);
       const mayCrossHold =
         mayCrossReservation && (!held || operation.origin.kind !== "loop" || hasReservation);
-      const mayDispatch = mayCrossHold && (ready || overtakesReadiness(operation));
+      const mayDispatch = mayCrossHold && (ready || overtakesReadiness(operation, everReady));
       // The selected operation is excluded from the cursor's cached prefix.
       if (mayDispatch) this.reservedPrefix = reservedBefore;
       return mayDispatch;

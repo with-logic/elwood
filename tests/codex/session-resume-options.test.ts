@@ -71,7 +71,14 @@ describe("CodexSessionApi resume options", () => {
     ptys[1]!.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`); // configured composer
     await first;
     expect(resumed.status).toBe("running");
-    // Without Stop, distinct native busy/idle frames retain the end edge and reopen the queue.
+    await ptys[1]!.dispatchHook(resumed.elwoodSessionId, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "codex-session-1",
+      cwd,
+      turn_id: "resumed-turn",
+      prompt: "queued during resume",
+    });
+    // Native frames still project the end without a Stop.
     ptys[1]!.emitData("\u001b[2J\u001b[H• Working (3s • esc to interrupt)\r\n› ");
     await resumed.terminal.settled(); // The busy and idle states are distinct observed frames.
     expect(resumed.terminal.snapshot().lines[0]).toBe("• Working (3s • esc to interrupt)");

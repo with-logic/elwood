@@ -47,12 +47,21 @@ test("C-API-73 a send without a caller ID publishes no receipt", async () => {
 
 test("C-API-73 caller input ends tracking: the entered send is unattributed, a later one untracked", async () => {
   const { session, hook, paint, receipts } = await setupClaudeReceipt();
-  await session.sendMessage(" first ", { sendId: "first" });
-  await session.sendKeys("x");
-  // A queued send waits for the dispatched turn to end.
-  await hook({ hook_event_name: "Stop" });
-  await paint();
-  await session.sendMessage(" later ", { sendId: "later" });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  try {
+    const first = session.sendMessage(" first ", { sendId: "first" });
+    await vi.advanceTimersByTimeAsync(200);
+    await first;
+    await session.sendKeys("x");
+    await hook({ hook_event_name: "Stop" });
+    await paint();
+    // Losing attribution does not skip the raw message's confirmation deadline.
+    const next = session.sendMessage(" later ", { sendId: "later" });
+    await vi.advanceTimersByTimeAsync(15_200);
+    await next;
+  } finally {
+    vi.useRealTimers();
+  }
   await expect.poll(() => receipts).toHaveLength(2);
   expect(receipts).toMatchObject([
     { sendId: "first", outcome: "unconfirmed", reason: "unattributed" },

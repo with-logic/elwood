@@ -8,6 +8,7 @@ import type {
   MessageWriteGuard,
   QueuedOperation,
   WatchInputTarget,
+  WatchRawMessage,
 } from "./types.ts";
 
 export function submissionMode(
@@ -78,20 +79,38 @@ export async function submitControl(
   beginSubmission: () => void,
   onCallerInputSubmitted: (() => void) | undefined,
   onTurnStarted: (origin: ControlSubmissionOrigin) => void,
-  messageWriteGuard?: MessageWriteGuard,
+  captureMessageWriteGuard: () => MessageWriteGuard | undefined,
+  watchRawMessage?: WatchRawMessage,
 ): Promise<void> {
+  const rawMessage = operation.kind === "raw_message";
+  const guard = rawMessage || operation.kind === "message" ? captureMessageWriteGuard() : undefined;
   if (operation.attach) {
     await operation.attach(signal);
     if (signal.aborted) throw toError(signal.reason);
     beginSubmission();
   }
   const onSubmitted = submissionCallback(operation, traits, onCallerInputSubmitted, onTurnStarted);
-  await submit(
-    operation.input,
-    submissionMode(operation, traits),
-    signal,
-    onSubmitted,
-    operation.beforeEnter,
-    ...(messageWriteGuard ? [messageWriteGuard] : []),
-  );
+  const confirmation = rawMessage ? watchRawMessage?.(signal) : undefined;
+  try {
+    await submit(
+      operation.input,
+      submissionMode(operation, traits),
+      signal,
+      onSubmitted,
+      confirmation
+        ? (...args) => {
+            confirmation.beforeEnter(...args);
+            operation.beforeEnter?.(...args);
+          }
+        : operation.beforeEnter,
+      ...(guard ? [guard] : []),
+    );
+    if (confirmation && !signal.aborted) {
+      // The caller's Enter boundary is independent of the queue slot's confirmation hold.
+      operation.resolve();
+      await confirmation.wait();
+    }
+  } finally {
+    confirmation?.dispose();
+  }
 }

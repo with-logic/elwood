@@ -50,3 +50,25 @@ test("C-ATTN-02 a physical status observer failure cannot reject an already-subm
   await expect(queue.send("prompt", "prompt")).resolves.toBeUndefined();
   queue.close();
 });
+
+test("raw messages queued at startup drain in FIFO past a readiness-waiting compact", async () => {
+  const writes: string[] = [];
+  const queue = new ControlQueue(
+    async (input) => void writes.push(input),
+    () => new Error("closed"),
+    () => undefined,
+  );
+  const first = queue.send("first", "raw_message");
+  const compact = queue.send("/compact", "compact");
+  const second = queue.send("second", "raw_message");
+  expect(writes).toEqual([]);
+
+  queue.markReady();
+  await Promise.all([first, second]);
+  expect(writes).toEqual(["first", "second"]);
+
+  queue.markReady();
+  await compact;
+  expect(writes).toEqual(["first", "second", "/compact"]);
+  queue.close();
+});
