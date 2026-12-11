@@ -61,12 +61,12 @@ test("a matching hook with the native session ID keeps the privately verified pr
   expect(seen).toEqual([{ type: "after-launch" }]);
 });
 
-test("a new native session on the same path supersedes a pending resume baseline", () => {
+test("a conflicting native session preserves the pending resume file and public offset", () => {
   const { watcher, seen, path } = preparedWatcher();
   appendFileSync(path, '{"type":"earlier-session"}\n');
   watcher.observe(path, "successor");
   watcher.startSeededResume();
   appendFileSync(path, '{"type":"after-hook"}\n');
   watcher.finish();
-  expect(seen).toEqual([{ type: "after-hook" }]);
+  expect(seen).toEqual([{ type: "earlier-session" }, { type: "after-hook" }]);
 });

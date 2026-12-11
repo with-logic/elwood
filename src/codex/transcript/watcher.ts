@@ -84,12 +84,11 @@ export class CodexTranscriptWatcher {
       this.guard.rejectInvalidPath();
       return;
     }
-    if (this.cursor?.path === path && this.cursor.nativeSessionId === nativeSessionId) return;
-    if (
-      this.pendingResume?.path === path &&
-      (nativeSessionId === undefined || this.pendingResume.nativeSessionId === nativeSessionId)
-    )
+    const registered = this.pendingResume ?? this.cursor;
+    if (registered?.path === path) {
+      this.guard.read(path, () => registered.observeSession(nativeSessionId));
       return;
+    }
     this.pendingResume = undefined;
     this.stop();
     const cursor = this.guard.read(path, () => openCodexRolloutCursor(path, nativeSessionId));

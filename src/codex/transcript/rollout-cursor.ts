@@ -30,7 +30,9 @@ export function openCodexRolloutCursor(path: string, nativeSessionId?: string): 
 }
 
 export class CodexRolloutCursor extends BoundedTranscriptCursor {
-  readonly nativeSessionId: string | undefined;
+  // A conflicting explicit ID permanently withholds private evidence for this attachment.
+  private nativeSessionId: string | undefined | null;
+  private verifiedFrom = 0;
   private identity: FileIdentity | undefined;
   private readonly resumed: boolean;
   private retired = false;
@@ -48,6 +50,17 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
     this.identity = stat;
     this.nativeSessionId = nativeSessionId;
     this.resumed = resumed;
+  }
+
+  /** Promote the bound file in place. Bytes already present still belong to public observation. */
+  observeSession(nativeSessionId: string | undefined): void {
+    if (nativeSessionId === undefined || nativeSessionId === this.nativeSessionId) return;
+    if (this.nativeSessionId !== undefined) {
+      this.nativeSessionId = null;
+      return;
+    }
+    this.verifiedFrom = this.readOrRetire(() => this.liveSize()) ?? 0;
+    this.nativeSessionId = nativeSessionId;
   }
 
   override readLiveChunk(): ChunkRead {
@@ -75,7 +88,9 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
       const stat = lstatSync(this.path, { bigint: true });
       requireOwnedRollout(stat);
       this.checkFile(stat);
-      return this.sawSize(Number(stat.size));
+      const size = Number(stat.size);
+      this.verifiedFrom = Math.min(this.verifiedFrom, size);
+      return this.sawSize(size);
     } catch (error) {
       this.rethrowUnlessUncreated(error);
       return undefined;
@@ -85,14 +100,26 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   protected override readRange(start: number, length: number): RangeRead {
     const read = withOwnedRollout(this.path, (fd, stat) => {
       this.checkFile(stat);
+      // Truncation between lstat and open invalidates the offset and any buffered partial.
+      if (stat.size < start + length) throw staleRollout();
+      const publicPrefix = this.verifiedFrom - start;
       const verified =
-        !!this.nativeSessionId && matchesRolloutHeader(fd, Number(stat.size), this.nativeSessionId);
+        publicPrefix <= 0 &&
+        !!this.nativeSessionId &&
+        matchesRolloutHeader(fd, Number(stat.size), this.nativeSessionId);
       // The initial EOF may fall inside a record. Its suffix cannot establish a new native event.
       const startsLine =
         !this.firstRead || start === 0 || readTranscriptBytes(fd, start - 1, 1)[0] === 10;
-      const range = readRange(this.path, start, length, (path, from, bytes) =>
-        readBytes(path, from, bytes, undefined, fd),
-      );
+      const range = readRange(this.path, start, length, (path, from, bytes) => {
+        const data = readBytes(path, from, bytes, undefined, fd);
+        // End a pre-promotion chunk at the first complete line on or after that boundary.
+        // A partial UTF-8 character or JSON record can finish in a later poll.
+        if (publicPrefix > 0 && publicPrefix <= data.length) {
+          const newline = data.indexOf(10, publicPrefix - 1);
+          if (newline !== -1) return data.subarray(0, newline + 1);
+        }
+        return data;
+      });
       return { range, verified, startsLine };
     });
     // Commit authority only after successful descriptor cleanup, together with the caller's offset.
