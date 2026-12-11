@@ -139,6 +139,11 @@ answers. Avoid logging them if your host treats those answers as sensitive.
 
 Claude's `AskUserQuestion` can group tabbed questions into one request, including
 single choice, checkboxes and alternative text on single-select questions.
+On Claude Code 2.1.341 and 2.1.345 the compact picker uses an `Ask · <header>`
+heading. A host can select a listed option or send alternative text. Elwood checks the
+ordered choices and the terminal cursor against the current panel before writing.
+If Other already has focus and shows its placeholder, a text answer fails before
+the first write. To retry, clear any draft and move to a listed option.
 A standalone checkbox question can use a Submit tab and final review as well.
 Checkbox questions advertise `textMode: "none"`. Elwood submits through the
 review page when the CLI shows it. A caller's direct Claude hook answer keeps

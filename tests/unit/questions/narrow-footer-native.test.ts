@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { claudeQuestionFooterEnd } from "../../../src/claude/questions/footer.ts";
 import {
-  claudeQuestionCandidate,
+  hasTabbedClaudeQuestionChrome,
   parseClaudeQuestionScreen,
 } from "../../../src/claude/questions/screen.ts";
 import { definitions, fruits, nativeSnapshot332 as native } from "./helpers.ts";
@@ -33,9 +33,9 @@ test.each([
   const rows = frame.lines.filter((line) => line.trim());
   expect(rows.at(-2)).toMatch(/^Enter to select · /);
   expect(rows.at(-1)).toMatch(/Esc to cancel$/);
-  expect(claudeQuestionCandidate(frame.text)).toBe(true);
+  expect(hasTabbedClaudeQuestionChrome(frame.text)).toBe(true);
   // Only a composer after the wrapped footer's end retires the panel.
-  expect(claudeQuestionCandidate(`${frame.text}\n❯ `)).toBe(false);
+  expect(hasTabbedClaudeQuestionChrome(`${frame.text}\n❯ `)).toBe(false);
   expect(parseClaudeQuestionScreen(frame, questions)).toMatchObject({
     kind: "question",
     ...parsed,

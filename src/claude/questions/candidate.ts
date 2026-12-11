@@ -8,7 +8,7 @@ import { isQuestions } from "../validate/tool-values.ts";
 import type { ClaudeExpectedAnswers } from "./acceptance.ts";
 import { matchesCandidateHook, matchesNativeQuestions } from "./correlation.ts";
 import { normalizeClaudeQuestionText } from "./rows.ts";
-import { parseClaudeQuestionScreen, readClaudeQuestionPanel } from "./screen.ts";
+import { parseClaudeQuestionScreen, readTabbedClaudeQuestionPanel } from "./screen.ts";
 
 export type Candidate = {
   readonly nativeKey: string;
@@ -76,7 +76,7 @@ function matchesCandidateChrome(
   frame: QuestionFrame,
   questions: readonly QuestionDefinition[],
 ): boolean {
-  const panel = readClaudeQuestionPanel(frame, questions);
+  const panel = readTabbedClaudeQuestionPanel(frame, questions);
   return (
     panel !== undefined &&
     questions.some((question) => normalizeClaudeQuestionText(question.prompt) === panel.prompt)

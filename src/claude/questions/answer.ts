@@ -9,8 +9,6 @@ import { questionLayoutFailed, questionNavigation } from "./navigation.ts";
 import { claudeDrawnTextMatcher } from "./rows.ts";
 import { parseClaudeQuestionScreen } from "./screen.ts";
 
-/** The empty Other editor; a notice Claude replaced on its row leaves blank cells after it. */
-const EMPTY_OTHER_EDITOR = "Type something.";
 const usesCheckboxes = {
   single: false,
   multiple: true,
@@ -60,8 +58,10 @@ async function answerOne(
   const { question, questionIndex, answer, otherCursorIndex, targetCursorIndex } = bound;
   const navigation = questionNavigation(request, questionIndex, io, hasSubmitTab);
   // Validation requires text for a `none` question, so only `single` can lack it.
-  const answerTextIsAbsentOrDrawn =
-    answer.text === undefined ? () => true : claudeDrawnTextMatcher(answer.text);
+  const matchesDrawn = answer.text === undefined ? undefined : claudeDrawnTextMatcher(answer.text);
+  const answerTextIsAbsentOrDrawn = (screen: ReturnType<typeof navigation.read>) =>
+    matchesDrawn === undefined ||
+    (screen.otherPlaceholderEvidence !== "compact" && matchesDrawn(screen.other));
   if (usesCheckboxes[question.selection]) {
     if (navigation.read().checked[otherCursorIndex]) throw questionAnswerFailed();
     // Claude lists labels in the order they were checked. Only the answer's first box can already
@@ -80,14 +80,17 @@ async function answerOne(
   }
   if (answer.text !== undefined) {
     const { text } = answer;
+    // A user can park the caret at the start of literal placeholder text. Only entry into
+    // compact Other proves Claude has restored the caret to the end of any existing draft.
+    if (navigation.read().otherPlaceholderEvidence === "compact") throw questionAnswerFailed();
     await navigation.move(otherCursorIndex);
-    await io.write(
-      `${bracketedPasteStart}${text}${bracketedPasteEnd}`,
-      (frame) => navigation.at(frame)?.other.replace(/ +$/, "") === EMPTY_OTHER_EDITOR,
-    );
+    await io.write(`${bracketedPasteStart}${text}${bracketedPasteEnd}`, (frame) => {
+      const screen = navigation.at(frame);
+      return screen?.cursor === otherCursorIndex && screen.otherPlaceholderEvidence !== undefined;
+    });
     await io.wait((frame) => {
       const pasted = navigation.at(frame);
-      return pasted !== undefined && answerTextIsAbsentOrDrawn(pasted.other);
+      return pasted?.cursor === otherCursorIndex && answerTextIsAbsentOrDrawn(pasted);
     });
   }
   await navigation.move(targetCursorIndex);
@@ -97,12 +100,12 @@ async function answerOne(
       const current = navigation.at(frame);
       if (current?.cursor !== targetCursorIndex) return false;
       const matchesBySelection = {
-        single: () => answerTextIsAbsentOrDrawn(current.other),
+        single: () => answerTextIsAbsentOrDrawn(current),
         multiple: () =>
           current.checked.every(
             (checked, index) => checked === answer.optionIndexes.includes(index),
           ),
-        none: () => answerTextIsAbsentOrDrawn(current.other),
+        none: () => answerTextIsAbsentOrDrawn(current),
       } satisfies Readonly<Record<ElwoodQuestion["selection"], () => boolean>>;
       return matchesBySelection[question.selection]();
     },

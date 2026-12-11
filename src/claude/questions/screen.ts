@@ -2,6 +2,7 @@
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudeNamedBorder } from "../composer/border.ts";
+import { compactClaudeQuestion, compactQuestionStart } from "./compact.ts";
 import { claudeQuestionFooterEnd } from "./footer.ts";
 import {
   normalizeClaudeQuestionText,
@@ -19,11 +20,11 @@ export type ClaudeQuestionScreen =
       readonly cursor: number;
       readonly checked: readonly boolean[];
       /**
-       * Other editor text as drawn. When the cursor ends the value on the editor's last row, the
-       * blank cells after it are removed. The placeholder, or a value with the cursor elsewhere,
-       * keeps any blank cells a replaced notice left.
+       * Drawn Other text. Compact rows drop trailing blanks. Tabbed rows trim after a final live cursor.
        */
       readonly other: string;
+      /** A compact placeholder at the caret can also be a draft. Fresh entry and a caret before the placeholder establish an empty editor. */
+      readonly otherPlaceholderEvidence: "tabbed" | "compact" | undefined;
     }
   | {
       readonly kind: "review";
@@ -39,7 +40,7 @@ const header = /^(?:←\s+)?\s*[☐☒] /;
 const reviewCancelRow = /^(?:❯| )\s+2\. Cancel$/;
 
 /** Native chrome may be partial; a candidate alone grants no complete parse or answer authority. */
-export function claudeQuestionCandidate(text: string): boolean {
+export function hasTabbedClaudeQuestionChrome(text: string): boolean {
   if (!(text.includes("☐") || text.includes("☒"))) return false;
   const lines = text.split("\n");
   const start = questionPanelStart(lines);
@@ -61,8 +62,8 @@ export function parseClaudeQuestionScreen(
   frame: QuestionFrame,
   questions: readonly QuestionDefinition[],
 ): ClaudeQuestionScreen | undefined {
-  const panel = readClaudeQuestionPanel(frame, questions);
-  if (!panel) return undefined;
+  const panel = readTabbedClaudeQuestionPanel(frame, questions);
+  if (!panel) return compactClaudeQuestion(frame, questions);
   const { start, body, first, prompt, hasSubmitTab } = panel;
   const questionIndex = questions.findIndex(
     (question) => normalizeClaudeQuestionText(question.prompt) === prompt,
@@ -94,22 +95,19 @@ export function parseClaudeQuestionScreen(
     questionIndex,
     hasSubmitTab,
     ...parsed,
+    otherPlaceholderEvidence: /^Type something\. *$/.test(parsed.other) ? "tabbed" : undefined,
     other: parsed.other.slice(0, parsed.other.length - blankCells),
   };
 }
 
-/**
- * Blank cells from a cursor that ends the Other editor's last row: Claude's cursor cell, and the
- * indent of a notice Claude replaced on that row. xterm's exact prefix keeps wide glyphs and the
- * answer's own trailing spaces. Zero when the cursor is elsewhere or text follows it.
- */
+/** xterm’s exact prefix preserves the draft’s own blanks and wide glyphs. */
 function blankCellsFromCursor(frame: QuestionFrame, lastOtherRow: number): number {
   const row = frame.lines[lastOtherRow];
   const before = frame.cursorLineBefore;
   if (frame.cursorRow !== lastOtherRow || before === undefined || !row?.startsWith(before))
     return 0;
-  const after = row.slice(before.length);
-  return /^ *$/.test(after) ? after.length : 0;
+  const suffix = row.slice(before.length);
+  return /^ *$/.test(suffix) ? suffix.length : 0;
 }
 
 function parseReview(
@@ -135,11 +133,11 @@ function parseReview(
 }
 
 /** Match live tabs and extract the prompt; callers validate the prompt and complete choice rows. */
-export function readClaudeQuestionPanel(
+export function readTabbedClaudeQuestionPanel(
   frame: QuestionFrame,
   questions: readonly QuestionDefinition[],
 ) {
-  if (!claudeQuestionCandidate(frame.text)) return undefined;
+  if (!hasTabbedClaudeQuestionChrome(frame.text)) return undefined;
   const start = questionPanelStart(frame.lines);
   const hasSubmitTab = parseSubmitTabPresence(frame.lines[start], questions);
   if (hasSubmitTab === undefined) return undefined;
@@ -194,4 +192,9 @@ function questionCursor(frame: QuestionFrame): boolean {
     /^❯/.test(frame.lines[frame.cursorRow] ?? "") ||
     (frame.cursorX === 0 && frame.cursorRow === frame.rows - 1)
   );
+}
+
+/** Ordinary question input also waits on compact native chrome before hook metadata arrives. */
+export function questionFrameHoldsInput(frame: QuestionFrame): boolean {
+  return hasTabbedClaudeQuestionChrome(frame.text) || compactQuestionStart(frame) >= 0;
 }

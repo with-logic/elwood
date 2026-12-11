@@ -23,7 +23,7 @@ import { bindClaudeQuestionAnswers } from "./bind-answers.ts";
 import { type Candidate, candidatePanel, createCandidate, hasPendingHook } from "./candidate.ts";
 import { matchesCandidateHook, matchesNativeQuestions } from "./correlation.ts";
 import { waitForClaudeQuestionInput } from "./input-grace.ts";
-import { claudeQuestionCandidate } from "./screen.ts";
+import { questionFrameHoldsInput } from "./screen.ts";
 
 export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly notifications = new QuestionNotificationErrors();
@@ -129,7 +129,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     frame: QuestionFrame,
     pendingHooks: Iterable<ElwoodActivityEvent>,
   ): void {
-    this.held = claudeQuestionCandidate(frame.text);
+    this.held = questionFrameHoldsInput(frame);
     const pending = [...pendingHooks];
     const panels = [...this.candidates.values()]
       .filter((candidate) => !hasPendingHook(candidate, pending))
