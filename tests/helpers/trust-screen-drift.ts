@@ -2,6 +2,7 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Both adapter suites run the same public-session assertions.
 import { expect, vi } from "vitest";
 import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
+import type { TrustPromptId } from "../../src/core/trust/prompts.ts";
 import type { ElwoodAgentSession, ElwoodWarningEvent } from "../../src/index.ts";
 
 /** A checked substitution cannot silently turn a drift case into an unchanged fixture. */
@@ -19,7 +20,8 @@ export async function verifyDrift(
   },
   changed: string,
   composer: string,
-  label: string,
+  label: TrustPromptId,
+  backstopMs: number,
 ) {
   const queued = h.session.sendMessage("held through trust review");
   void queued.catch(() => {});
@@ -33,10 +35,11 @@ export async function verifyDrift(
   ]);
   // A repaint and the readiness backstop cannot take the menu away from the caller.
   await repaint(changed);
-  await vi.advanceTimersByTimeAsync(21_000);
+  await vi.advanceTimersByTimeAsync(backstopMs + 1_000);
   expect(h.session.status).toBe("blocked");
   expect(h.writes()).toEqual([]);
   expect(h.warnings.filter((w) => w.code === "autotrust_unverified")).toHaveLength(1);
+  expect(h.warnings.filter((w) => w.code === "initial_ready_backstop")).toHaveLength(1);
   await repaint(composer);
   await vi.advanceTimersByTimeAsync(1_000);
   expect(h.session.status, "after live composer clearance").toBe("running");

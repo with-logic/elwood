@@ -4,7 +4,7 @@ import { idleScreen, offerOnScreen } from "../fixtures/offer-frames.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
 import { claudeWorkspaceTrustScreen } from "../helpers/claude-workspace-trust-screen.ts";
 import { composer } from "../unit/questions/lifecycle-helpers.ts";
-import { paste, start } from "./backstop-harness.ts";
+import { backstopMs, paste, start } from "./backstop-harness.ts";
 
 test("C-ATTN-03 an unfamiliar Claude trust heading hands the decision to the caller", async () => {
   const h = await start({ autotrust: true, initialSize: { cols: 100, rows: 40 } });
@@ -17,7 +17,7 @@ test("C-ATTN-03 an unfamiliar Claude trust heading hands the decision to the cal
   await h.paint(changed);
   const sent = h.session.sendMessage("after workspace review");
   void sent.catch(() => undefined);
-  await vi.advanceTimersByTimeAsync(21_000);
+  await vi.advanceTimersByTimeAsync(backstopMs + 1_000);
   expect(h.reports()).toContain("attention claude-unknown_gate-prompt");
   expect(h.session.status).toBe("blocked");
   expect(h.writes()).toEqual([]);
@@ -34,7 +34,7 @@ test("C-ATTN-09 a reworded defer option leaves the auto-mode offer with the call
   await h.draw(changed);
   const sent = h.session.sendMessage("after setup");
   void sent.catch(() => undefined);
-  await vi.advanceTimersByTimeAsync(21_000);
+  await vi.advanceTimersByTimeAsync(backstopMs + 1_000);
   expect(h.reports()).toContain("attention claude-auto-mode-offer");
   expect(h.session.status).toBe("blocked");
   expect(h.writes()).toEqual([]);

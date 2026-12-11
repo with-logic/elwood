@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { claudeTrustClearance } from "../../src/claude/screen-table.ts";
 import { TrustPromptResponder, type TrustPromptResult } from "../../src/core/trust/responder.ts";
+import { pluginPrompt } from "../fixtures/claude-first-run-choices.ts";
 import { claudeComposer, claudeTrust } from "../fixtures/trust-composer.ts";
 
 const trust = `${claudeTrust}\n1. Yes\n2. No`;
@@ -153,11 +154,10 @@ test("C-TRUST-01 a native successor retains expired blocking until the successor
   const responder = new TrustPromptResponder("claude", claudeTrustClearance, true);
   responder.handle(unsupported, vi.fn());
   await vi.runAllTimersAsync();
-  const plugin = "Do you trust the plugin?\n1. Yes, trust it\n2. No";
-  let frame = plugin;
+  let frame = pluginPrompt;
   const attempt = settled(
     responder.handle(
-      plugin,
+      pluginPrompt,
       () => {
         frame = claudeComposer;
       },

@@ -5,8 +5,10 @@
  * bypass-permissions disclaimer, and refuses a painted workspace prompt that never verified
  * when its five-second trust budget runs out, but not one that verified or was still painting.
  */
+
 import { afterEach, expect, test, vi } from "vitest";
 import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
+import { pluginPrompt, skillPrompt } from "../fixtures/claude-first-run-choices.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { probeOutcome, probeResponder, refusedOutcome } from "../helpers/claude-probe-responder.ts";
 import {
@@ -47,13 +49,8 @@ test.each(
 
 const extensionPrompts = [
   ["the MCP server", claudeMcpServerPrompt, "mcp_server_prompt", "mcp_trust"],
-  [
-    "a plugin",
-    "Do you trust the plugin?\n1. Yes, trust it\n2. No",
-    "plugin_prompt",
-    "plugin_trust",
-  ],
-  ["a skill", "Load this skill?\n1. Yes, load this skill\n2. No", "skill_prompt", "skill_trust"],
+  ["a plugin", pluginPrompt, "plugin_prompt", "plugin_trust"],
+  ["a skill", skillPrompt, "skill_prompt", "skill_trust"],
 ] as const;
 
 test.each(

@@ -1,10 +1,12 @@
 /** Native candidate provenance and positive clear evidence (C-TRUST-01/C-ATTN-03). */
+
 import { expect, test, vi } from "vitest";
 import { claudeTrustClearance } from "../../src/claude/screen-table.ts";
 import { readScreenFacts } from "../../src/core/screen-facts.ts";
 import { withTrustBlockingRules } from "../../src/core/trust/blocking.ts";
 import * as trustDialog from "../../src/core/trust/dialog.ts";
 import { trustView } from "../../src/core/trust/view.ts";
+import { skillPrompt } from "../fixtures/claude-first-run-choices.ts";
 import {
   claudeBody,
   claudeComposer,
@@ -155,10 +157,6 @@ test.each([
 });
 
 test("C-CLAUDE-14 gates with no captured native body stay answerable from their header", () => {
-  const view = trustView(
-    "Load this skill?\n1. Yes, load this skill\n2. No",
-    "claude",
-    claudeTrustClearance,
-  );
+  const view = trustView(skillPrompt, "claude", claudeTrustClearance);
   expect(view).toMatchObject({ kind: "candidate", valid: true, option: { number: "1" } });
 });
