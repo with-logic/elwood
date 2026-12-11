@@ -1,20 +1,28 @@
 /** Read live queue submission evidence without retaining answer text (PRD §4, §5.10). */
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
+import { normalizedScreenText } from "../../core/screen-text.ts";
 import { codexWorkingScreen } from "../screen/working.ts";
 import { composerInputPrefix, questionHeader, queuedPanelHeader } from "./chrome.ts";
 
-const pendingHeader = "• Messages to be submitted after next tool call";
+const pendingHeader = "• messages to be submitted after next tool call";
 // The whole header, which a pane narrower than it wraps onto indented rows.
 const pendingHeaderText = `${pendingHeader} (press esc to interrupt and send immediately)`;
 const pendingPromptPrefix = "  ↳ > ";
 // A pending message's first row starts with `↳`; its later rows are indented four spaces.
 const pendingMessageRow = /^(?: {2}↳ | {4})/;
 
+/** The bullet belongs in column zero. The first line can end partway through the hint. */
+function startsPendingHeader(line: string): boolean {
+  if (!line.startsWith("• ")) return false;
+  const title = normalizedScreenText(line);
+  return title === pendingHeader || title.startsWith(`${pendingHeader} `);
+}
+
 /** Read pending titles only after the latest working row, stopping at queue/composer chrome. */
 export function nativePendingPrompts(frame: QuestionFrame): readonly string[] {
   const working = frame.lines.findLastIndex((line) => codexWorkingScreen.test(line));
   if (working < 0) return [];
-  const header = frame.lines.findLastIndex((line) => line.startsWith(pendingHeader));
+  const header = frame.lines.findLastIndex(startsPendingHeader);
   if (header < working) return [];
   const after = frame.lines.slice(header + 1);
   const end = after.findIndex(
@@ -31,7 +39,7 @@ export function nativeQuestionFragment(frame: QuestionFrame): boolean {
     (line) =>
       line.startsWith("• ") &&
       line !== queuedPanelHeader &&
-      !line.startsWith(pendingHeader) &&
+      !startsPendingHeader(line) &&
       !codexWorkingScreen.test(line),
   );
   // Match the composer's bounded assistant-quotation convention: only contiguous
@@ -57,9 +65,11 @@ export function blankOrPendingMessages(rows: readonly string[]): boolean {
   if (content.length === 0) return true;
   const firstPendingMessageRowIndex = content.findIndex((row) => row.startsWith("  ↳ "));
   if (firstPendingMessageRowIndex < 1) return false;
-  const header = content.slice(0, firstPendingMessageRowIndex).map((row) => row.trim());
+  const header = content.slice(0, firstPendingMessageRowIndex);
   return (
-    header.join(" ") === pendingHeaderText &&
+    header[0]!.startsWith("• ") &&
+    header.slice(1).every((row) => /^ {2}\S/.test(row)) &&
+    normalizedScreenText(header.join(" ")) === pendingHeaderText &&
     content.slice(firstPendingMessageRowIndex).every((row) => pendingMessageRow.test(row))
   );
 }

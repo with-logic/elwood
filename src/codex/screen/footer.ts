@@ -6,6 +6,7 @@
  */
 
 import { type CodexReasoningEffort, codexReasoningEfforts } from "../../core/reasoning-effort.ts";
+import { normalizedScreenText } from "../../core/screen-text.ts";
 import { codexServiceTierChoices } from "../../core/speed/types.ts";
 import { displayColumns } from "./display-columns.ts";
 
@@ -38,10 +39,7 @@ export function codexFooterShowsEffort(effort: CodexReasoningEffort | undefined)
   return effort !== undefined && codexFooterLabelsEffort[effort];
 }
 
-const tierBadges = codexServiceTierChoices
-  .filter((tier) => tier !== "default")
-  .map((tier) => tier.replace(/^./, (first) => `[${first.toUpperCase()}${first}]`))
-  .join("|");
+const tierBadges = codexServiceTierChoices.filter((tier) => tier !== "default").join("|");
 /** The status footer's directory item: an absolute path after its ` · ` separator. */
 const directoryItem = String.raw`· (?:~?\/|[A-Z]:[\\/])[^\n]*`;
 const directory = ` ${directoryItem}`;
@@ -51,9 +49,13 @@ const carriedDirectory = new RegExp(`^ {2}${directoryItem}$`);
 const gptModel = String.raw`(?:gpt|GPT)-[\w.-]+(?: Terra)?`;
 /** Any other model's name, as Codex shows it: a custom provider's `llama3.2` or `qwen2.5:7b`. */
 const otherModel = String.raw`[A-Za-z0-9][\w.:/@+-]*`;
-// Only a GPT name is captured: it alone proves the row without a directory (`statusEffortLabel`).
+const planMode = String.raw`plan[ \t]+mode`;
+const cycleHint = String.raw`[ \t]+\(⇧tab[ \t]+to[ \t]+cycle\)`;
+// Fold the CLI's labels only. The model and the directory still match in their own columns.
 const statusFooter = new RegExp(
-  String.raw`^ {2}(?:(?<gptModel>${gptModel}) |${otherModel} )?(?<effort>${codexFooterEffortLabels.join("|")})(?: (?:${tierBadges}))?(?<directory>${directory})?(?: {2,}Plan mode \(⇧tab to cycle\))?$`,
+  `^ {2}(?:(?<gptModel>${gptModel}) |${otherModel} )?` +
+    `(?<effort>(?i:${codexFooterEffortLabels.join("|")}))(?: (?i:${tierBadges}))?` +
+    `(?<directory>${directory})?(?: {2,}(?i:${planMode}${cycleHint}))?$`,
 );
 
 /**
@@ -67,33 +69,38 @@ function statusEffortLabel(
   row: string,
   next: string | undefined,
 ): CodexFooterEffortLabel | undefined {
-  const groups = statusFooter.exec(row)?.groups ?? {};
+  const groups = statusFooter.exec(row)?.groups;
+  if (!groups) return undefined;
   const anchored =
     groups["gptModel"] !== undefined ||
     groups["directory"] !== undefined ||
     (next !== undefined && carriedDirectory.test(next));
-  return anchored ? codexFooterEffortLabels.find((label) => label === groups["effort"]) : undefined;
+  const effort = normalizedScreenText(groups["effort"]!);
+  return anchored ? codexFooterEffortLabels.find((label) => label === effort) : undefined;
 }
 
 // While a reply streams, Codex 0.174 says `esc to interrupt` in its hint (C-CODEX-29). Where
 // even `⚠ 3 · f2` leaves that longer hint no room, Codex 0.174 shortens the badge beside it to
 // `⚠ 3`; no other row carries that bare form.
-const streamingHint = `${RegExp.escape("← for agents · esc to interrupt")}(?: +⚠ [1-9]\\d*)?`;
+const streamingHint = String.raw`← for agents · esc to interrupt(?: ⚠ [1-9]\d*)?`;
 // Beside a warnings badge that leaves no room, Codex drops `? for shortcuts` from the hint.
 const hintFooter = new RegExp(
-  `^(?: {2})?(?:← for agents(?: · \\? for shortcuts)?|\\? for shortcuts|${streamingHint})$`,
+  `^(?:← for agents(?: · \\? for shortcuts)?|\\? for shortcuts|${streamingHint})$`,
 );
-const streamingHintRow = new RegExp(`^(?: {2})?${streamingHint}$`);
+const streamingHintRow = new RegExp(`^${streamingHint}$`);
 // Native Codex right-aligns its warnings badge on any footer row, and shortens it to `⚠ 3 · f2`
 // when it does not fit; a wrapped status row that ends full has one space before it. In Plan
 // mode 0.172 draws `Plan mode (⇧tab to cycle)` in front of it, or `Plan mode` (at 60 columns
 // and below, and at times when the long form fits).
-const trailingBadges =
-  / +(?:Plan mode(?: \(⇧tab to cycle\))? · )?⚠ [1-9]\d*(?: warnings? · f2 to view| · f2)\s*$/;
+const trailingBadges = new RegExp(
+  String.raw` +(?:${planMode}(?:${cycleHint})?\s+·\s+)?` +
+    String.raw`⚠\s+[1-9]\d*(?:\s+warnings?\s+·\s+f2\s+to\s+view|\s+·\s+f2)\s*$`,
+  "i",
+);
 // The rest of a wrapped status footer: indented text that is not a caret, bullet or warning row.
 const continuation = /^ {2}[^\s›»❯>•⚠]/;
 // A badge of another shape or count is not the native one: it is not clearance.
-const unknownBadge = /⚠ .*f2(?: to view)?\s*$/;
+const unknownBadge = /⚠\s+.*f2(?:\s+to\s+view)?\s*$/i;
 
 /** A terminal of unknown width: no row can be proven cut, so no continuation is evidence. */
 export const unknownCols = Number.POSITIVE_INFINITY;
@@ -132,9 +139,14 @@ export type CodexFooter =
   | { readonly hasStatus: false }
   | { readonly hasStatus: true; readonly effortLabel: CodexFooterEffortLabel };
 
+/** Only the hint's own words can vary. Codex draws it at column zero or two. */
+function matchesHint(row: string, pattern: RegExp): boolean {
+  return /^(?: {2})?[←?]/.test(row) && pattern.test(normalizedScreenText(row));
+}
+
 /** Codex 0.174's streaming hint row, beside no badge or the native one (C-CODEX-29). */
 export function codexStreamingHintRow(row: string): boolean {
-  return streamingHintRow.test(row.replace(trailingBadges, "").trimEnd());
+  return matchesHint(row.replace(trailingBadges, ""), streamingHintRow);
 }
 
 /**
@@ -163,7 +175,7 @@ export function classifyCodexFooter(
     } else if (rowEffortLabel !== undefined) {
       effortLabel = rowEffortLabel;
       open = row;
-    } else if (hintFooter.test(row)) {
+    } else if (matchesHint(row, hintFooter)) {
       open = undefined;
     } else if (continuesOpenRow) {
       open = row;

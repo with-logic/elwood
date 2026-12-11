@@ -56,6 +56,18 @@ const [header, item] = between.filter((row) => row !== "");
 // (`codex-0.163.0/questions/editor/queued-long-typed-narrow.json`).
 const narrow = nativeFrame("editor/queued-long-typed-narrow.json").lines.slice(3, 6);
 
+test("C-QUESTION-04 a re-cased wrapped header preserves the original pending prompt", () => {
+  const lines = wrapped.lines.map((row) =>
+    row
+      .replace("Messages to be submitted", "MESSAGES  to be Submitted")
+      .replace("press esc to interrupt", "Press ESC  to interrupt")
+      .replace("  immediately)", "  IMMEDIATELY)"),
+  );
+  const changed = { ...wrapped, lines, text: lines.join("\n") };
+  expect(nativePendingPrompts(changed)).toEqual(["ELWOOD_ASYNC_LITERAL: Enter the literal"]);
+  expect(questionView(changed)?.kind).toBe("queued");
+});
+
 test.each([
   [140, pending, 3],
   [80, wrapped, 4],
@@ -77,6 +89,8 @@ test.each([
   ],
   ["the header alone", ["", header!, ""], false],
   ["the header's first words alone", [narrow[0]!, item!], false],
+  ["the header quoted inside a message", [`    ${header}`, item!], false],
+  ["a header ending in a separate cell", [narrow[0]!, narrow[1]!.trimStart(), item!], false],
   ["an item row first", [item!, header!], false],
   ["an unindented answer row", [header!, item!, "  Type your answer"], false],
   ["an unrelated row", ["", "unrelated dialog", ""], false],

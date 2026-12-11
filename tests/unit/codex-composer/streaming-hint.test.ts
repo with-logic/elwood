@@ -35,6 +35,16 @@ test.each([
   expect(reading.matched.map((rule) => rule.id)).toContain("codex-working-hint");
 });
 
+test("C-CODEX-29 a streaming hint and warnings badge keep their meaning across case and spacing changes", () => {
+  const text = capture("streaming-70")
+    .replace("for agents · esc to interrupt", "For Agents · ESC   TO Interrupt")
+    .replace("warnings · f2 to view", "WARNINGS · F2 TO   VIEW");
+  const rows = text.split("\n");
+  expect(facts(text).facts.working_visible).toBe(true);
+  expect(codexReadinessEvidence(text, 70)).toBe(true);
+  expect(codexComposerRowsClearance(rows, geometry(rows, 70))).toBe(false);
+});
+
 test("C-CODEX-29 the working row Codex 0.174.0 draws before the reply is still work", () => {
   const text = capture("working-70");
   const rows = text.split("\n");

@@ -132,6 +132,7 @@ test("C-CODEX-26 a status row followed by an unrelated row is not clearance", ()
 
 test.each([
   "⚠ 2 alerts · f2 to view",
+  "⚠ 2 alerts · F2 TO   VIEW",
   "⚠ 0 warnings · f2 to view",
   "⚠ 0 · f2",
   "⚠ two · f2",

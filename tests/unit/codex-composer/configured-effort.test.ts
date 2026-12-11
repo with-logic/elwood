@@ -17,6 +17,15 @@ test("C-API-28 a requested effort holds readiness until Codex 0.172 shows it on 
   expect(codexReadinessEvidence(effortLow, cols, "low")).toBe(true);
 });
 
+test("C-API-28 the applied effort keeps its canonical label across case changes", () => {
+  const frame = effortLow.replace("GPT-6-Luna low", "GPT-6-Luna LOW");
+  expect(codexReadinessEvidence(frame, cols, "low")).toBe(true);
+  expect(classifyCodexFooter(["  GPT-6-Luna LOW"], cols)).toEqual({
+    hasStatus: true,
+    effortLabel: "low",
+  });
+});
+
 test.each([
   ["a tier badge", "  GPT-6-Luna default fast"],
   ["no model", "  default · /tmp/elwood-boot-CAPTURE"],
