@@ -234,8 +234,9 @@ native empty input after the previous Enter. The empty cursor, configured status
 chrome establish the live write target. Additional informational footer rows can warn while that
 proof holds. A draft ending at column 99 can move the caret onto a blank continuation
 while the queue shortcut remains visible. After Escape dismisses an approval, the titled
-idle composer can prove clearance without a working frame returning first. An open approval
-holds all queued writes (C-API-37, C-API-76).
+idle composer can prove clearance without a working frame returning first. The native
+cancellation notice and adjacent shell result can bound the preceding wrapped prompt before
+any assistant reply. An open approval holds all queued writes (C-API-37, C-API-76).
 
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is

@@ -5,11 +5,12 @@ import { withoutLiveInputHistory } from "../../../src/codex/screen/live-input/hi
 const prompt = "› Use the shell to run the probe";
 const continuation = "  before replying";
 const working = "◦ Working (2s • esc to interrupt)";
+const cancelNotice = "✗ You canceled the request to run sleep 18";
 const width = prompt.length + 1;
 
 test("the next word must exceed the native width", () => {
   const rows = [prompt, continuation, working];
-  const exactWidth = prompt.length + 1 + "before".length;
+  const exactWidth = prompt.length + 1 + "before".length + 1;
   expect(withoutLiveInputHistory(rows, exactWidth)).toBe(rows);
   expect(withoutLiveInputHistory(rows, exactWidth - 1)).toEqual(["", "", working]);
 });
@@ -26,11 +27,17 @@ test.each([
 test.each([
   ["an incomplete final prompt", [prompt, continuation]],
   ["an unknown following row", [prompt, continuation, "", "Unknown interaction"]],
+  ["a cancellation without its shell result", [prompt, continuation, "", cancelNotice]],
   ["a numbered choice", [prompt, continuation, "  2. No", "", working]],
   ["an Enter instruction", [prompt, continuation, "  Press enter to confirm", "", working]],
   ["a selected numbered prompt", [`› 1. ${prompt.slice(2)}`, continuation, "", working]],
 ])("retains %s for dialog detection", (_name, rows) => {
   expect(withoutLiveInputHistory(rows, width)).toBe(rows);
+});
+
+test("a native cancellation paired with its shell result bounds previously wrapped input", () => {
+  const rows = [prompt, continuation, "", cancelNotice, "    ▸ Ran sleep 18 (exit 1)"];
+  expect(withoutLiveInputHistory(rows, width)).toEqual(["", "", "", ...rows.slice(3)]);
 });
 
 test("retains native activity rows between two completed wrapped prompts", () => {

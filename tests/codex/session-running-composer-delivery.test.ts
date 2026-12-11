@@ -1,6 +1,7 @@
 /** Replay the titled working composer and draft queue hint recorded on Codex 0.175.0 (C-API-37). */
 import { expect, test, vi } from "vitest";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, unknown } from "./backstop-harness.ts";
 import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
 
@@ -163,23 +164,13 @@ test("C-API-37 Escape followed by a titled idle composer releases held input", a
   expect(h.writes()).toEqual([]);
 
   await h.session.sendKeys("\x1b");
+  const dismissed = capturedFrame("codex-0.175.0/composer/approval-cancel-no-commentary").trimEnd();
   await h.paint(
     nativeFrameOutput({
-      text: [
-        "✗ You canceled the request to run printf hello > elwood-probe.txt",
-        "    ▸ Ran printf hello > elwood-probe.txt (exit 1)",
-        "",
-        "■ Conversation interrupted - use /feedback if something went wrong",
-        "",
-        "› Ask Codex to do anything",
-        "",
-        "  GPT-6-Luna low · /project",
-        "  · Create disposable probe file",
-        "  ← for agents · ? for shortcuts",
-      ].join("\n"),
+      text: dismissed,
       title: "Create disposable probe file | project",
       cursorX: 2,
-      cursorY: 5,
+      cursorY: dismissed.split("\n").findLastIndex((row) => row.startsWith("› ")),
       visible: true,
     }),
   );
