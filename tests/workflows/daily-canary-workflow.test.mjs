@@ -26,7 +26,7 @@ test("C-E2E-57 only trusted scheduled runs execute the same sharded local comman
   assert.match(workflow, /needs\.prepare\.outputs\.enabled == 'true'/u);
   assert.match(
     workflow,
-    /needs\.prepare\.result == 'failure' \|\| needs\.verify\.result == 'failure'/u,
+    /needs\.prepare\.result != 'success' \|\| needs\.verify\.result != 'success'/u,
   );
 });
 

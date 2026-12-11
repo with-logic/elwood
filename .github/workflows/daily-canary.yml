@@ -101,7 +101,7 @@ jobs:
     needs: [prepare, verify]
     if: >-
       always() && needs.prepare.outputs.enabled == 'true' &&
-      (needs.prepare.result == 'failure' || needs.verify.result == 'failure')
+      (needs.prepare.result != 'success' || needs.verify.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

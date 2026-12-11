@@ -28,8 +28,8 @@ its own hook socket. Workers can share an installed binary and read the source l
 
 GitHub Actions runs the canary daily at 08:17 UTC on the default branch. It resolves both versions
 once, then distributes the cases across four runner shards per CLI. Each shard runs its cases in
-parallel. Job output identifies failed case IDs. A failure sends the resolved versions and a run
-link to `#eng-alerts`. If version lookup fails, the alert identifies the unavailable version.
+parallel. Job output identifies failed case IDs. An unsuccessful or interrupted run sends the
+resolved versions and run link to `#eng-alerts`. If version lookup fails, the alert identifies the unavailable version.
 
 Add these three repository secrets under **Settings → Secrets and variables → Actions**. A run
 with missing secrets lists their names in the preparation job and skips verification.
