@@ -80,7 +80,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         // Raised requests are indexed before their observer runs.
         (id) => this.questionAdapter.hooks.candidates.get(registry.keyFor(id)!),
         emitter,
-        () => this.reportQuestionObserverFailure(),
+        () => this.reportQuestionStatusObserverFailure(),
       );
       this.questionHookGate = new ClaudeQuestionHookGate(this.questionAdapter, recovery);
       return this.questionHookGate;
@@ -160,7 +160,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure")
       return undefined;
     const ending = this.questionHookGate.captureTurnEnd(promptId);
-    const finishQuestionStatus = this.questionStatus?.captureStop(ending.ownsHookOwner);
+    const finishQuestionStatus = this.questionStatus?.captureTurnEnd(ending.ownsHookOwner);
     const release = this.questionAdapter.hooks.directAnswer.captureEnd(ending);
     return {
       ...ending,

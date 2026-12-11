@@ -45,8 +45,8 @@ export abstract class QuestionSessionBase extends SessionStatsReader {
   setQuestionRenderObserverFailureReporter(report: () => void): void {
     this.questions.setRenderObserverFailureReporter(report);
   }
-  protected reportQuestionObserverFailure(): void {
-    this.questions.reportObserverFailure();
+  protected reportQuestionStatusObserverFailure(): void {
+    this.questions.reportObserverFailure("status");
   }
   protected revokeQuestionAnswer(): void {
     this.questions.revoke();

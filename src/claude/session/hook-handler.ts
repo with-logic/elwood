@@ -150,11 +150,11 @@ export function buildClaudeHookHandler(
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
     // Claude can emit SessionStart before a conversation transcript exists.
     // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
-    if (event.hook_event_name === "UserPromptSubmit" && !blocked)
-      observation.run("lifecycle", () => {
-        deps.getSession()?.rememberClaudeSessionId(event.session_id);
-        deps.getSession()?.confirmQuestionTurnStart(event);
-      });
+    if (event.hook_event_name === "UserPromptSubmit" && !blocked) {
+      const session = deps.getSession();
+      observation.run("lifecycle", () => session?.rememberClaudeSessionId(event.session_id));
+      observation.run("lifecycle", () => session?.confirmQuestionTurnStart(event));
+    }
     if (completingStop) boundary.startClosing();
     const finishStop = completingStop
       ? afterCommittedQuestionResults(

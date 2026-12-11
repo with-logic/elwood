@@ -18,7 +18,7 @@ type Events = QuestionObservationEmitter & {
 };
 export class SessionQuestions {
   readonly registry: QuestionRegistry;
-  readonly reportObserverFailure: () => void;
+  readonly reportObserverFailure: ReturnType<typeof observeQuestionNotifications>["reportFailure"];
   private adapter: QuestionAdapter | undefined;
   private readonly transaction: QuestionTransaction;
   private reportRenderObserverFailure: (() => void) | undefined;

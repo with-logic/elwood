@@ -9,25 +9,15 @@ import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
 import { hasTabbedClaudeQuestionChrome } from "../questions/screen.ts";
 import type { QuestionHookOwner } from "../questions/turn-end.ts";
 
-type StatusTarget = Pick<
-  AgentSessionBase,
-  | "status"
-  | "terminal"
-  | "submitEvidence"
-  | "closing"
-  | "inputBlocking"
-  | "automationInputBlocking"
-  | "permissionAttention"
->;
-
 type QuestionBlock = {
   readonly requestId: string;
   readonly owner: QuestionHookOwner;
-  clearance?: "ready" | "running";
+  turnEnded?: true;
+  resumes?: true;
 };
 
 export class ClaudeQuestionStatus {
-  private readonly session: StatusTarget;
+  private readonly session: AgentSessionBase;
   private readonly emitter: Pick<TypedEmitter<ClaudeEventMap>, "observeErrors">;
   private readonly reportQuestionObserverFailure: () => void;
   private reportFrameObserverFailure?: () => void;
@@ -35,7 +25,7 @@ export class ClaudeQuestionStatus {
   private readonly turnStarts = new WeakMap<object, () => void>();
 
   constructor(
-    session: StatusTarget,
+    session: AgentSessionBase,
     registry: QuestionRegistry,
     ownerFor: (requestId: string) => QuestionHookOwner | undefined,
     emitter: Pick<TypedEmitter<ClaudeEventMap>, "observeErrors">,
@@ -50,12 +40,16 @@ export class ClaudeQuestionStatus {
       if (event.phase === "raised") {
         const wasLive = session.status === "ready" || session.status === "running";
         const owner = ownerFor(event.request.id);
+        const canProject = wasLive || block !== undefined;
+        const alreadyTrackedByScreen = hasTabbedClaudeQuestionChrome(
+          cachedLiveSnapshot(session.terminal).text,
+        );
         // The native frame observer already owns tabbed prompts and their clearance.
         if (
           typeof owner?.promptId !== "string" ||
           owner.isSubmissionGenerationCurrent?.() === false ||
-          !(wasLive || block) ||
-          hasTabbedClaudeQuestionChrome(cachedLiveSnapshot(session.terminal).text)
+          !canProject ||
+          alreadyTrackedByScreen
         )
           return;
         this.block = { requestId: event.request.id, owner };
@@ -71,9 +65,10 @@ export class ClaudeQuestionStatus {
     this.reportFrameObserverFailure = report;
   }
 
-  captureTurnStart(event: object, isCurrent: () => boolean): void {
+  /** Match the original hook event through its caller decision. Only an accepted submit confirms. */
+  captureTurnStart(event: object, isSubmissionGenerationCurrent: () => boolean): void {
     const block = this.block;
-    if (block) this.turnStarts.set(event, () => this.resume(block, isCurrent));
+    if (block) this.turnStarts.set(event, () => this.resume(block, isSubmissionGenerationCurrent));
   }
 
   confirmTurnStart(event: object): void {
@@ -82,11 +77,11 @@ export class ClaudeQuestionStatus {
     confirm?.();
   }
 
-  captureStop(owns: (owner: QuestionHookOwner) => boolean): (() => void) | undefined {
+  captureTurnEnd(owns: (owner: QuestionHookOwner) => boolean): (() => void) | undefined {
     const block = this.block;
     if (!(block && owns(block.owner))) return undefined;
     return () => {
-      block.clearance ??= "ready";
+      block.turnEnded = true;
     };
   }
 
@@ -95,14 +90,11 @@ export class ClaudeQuestionStatus {
     const block = this.block;
     if (!block || (kind !== "hook_turn_ended" && kind !== "blocking_prompt_cleared"))
       return undefined;
-    if (
-      !block.clearance ||
-      (block.clearance === "ready" && block.owner.isSubmissionGenerationCurrent?.() === false) ||
-      this.independentBlockActive
-    )
-      return "hold";
+    const owningTurnEnded =
+      block.turnEnded && block.owner.isSubmissionGenerationCurrent?.() !== false;
+    if (!(owningTurnEnded || block.resumes) || this.independentBlockActive) return "hold";
     this.block = undefined;
-    return block.clearance;
+    return owningTurnEnded ? "ready" : "running";
   }
 
   private get independentBlockActive(): boolean {
@@ -113,7 +105,7 @@ export class ClaudeQuestionStatus {
   private resume(block: QuestionBlock, isCurrent: (() => boolean) | undefined): void {
     if (this.block !== block || this.session.closing.signal.aborted || isCurrent?.() === false)
       return;
-    block.clearance = "running";
+    block.resumes = true;
     if (this.independentBlockActive) return;
     this.block = undefined;
     this.publish("blocking_prompt_cleared", true, "question");

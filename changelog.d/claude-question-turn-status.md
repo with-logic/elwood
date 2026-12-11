@@ -1,1 +1,1 @@
-- Claude sessions report `blocked` while a compact question with a native turn identity awaits input. Answering the question, its owning turn ending, or a newer turn starting clears the question’s block. After Escape, `blocked` may persist until the next turn event.
+- Claude sessions report `blocked` while a compact question with a native turn identity awaits input. Answering the question, its owning turn ending, or an accepted successor turn starting clears the question’s block. After Escape, `blocked` may persist until the next turn event.

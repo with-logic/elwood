@@ -1,5 +1,5 @@
 /** Status follows correlated Claude question and turn events (C-QUESTION-03). */
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
 import type { ClaudeHookHandlers } from "../../src/index.ts";
 import { compactFrame, compactQuestions } from "../unit/questions/compact-fixture.ts";
@@ -76,6 +76,7 @@ test("C-QUESTION-03 dismissal stays blocked until the successor hook is accepted
 test("C-QUESTION-03 a replacement compact question keeps the previous block until it is answered", async () => {
   const h = await setup();
   await showQuestion(h);
+  const [original] = await h.session.listQuestions();
   await h.hook("PostToolUseFailure", {
     prompt_id,
     tool_use_id,
@@ -83,28 +84,48 @@ test("C-QUESTION-03 a replacement compact question keeps the previous block unti
     is_interrupt: true,
   });
   await showQuestion(h, "replacement");
-  const [question] = await h.session.listQuestions();
-  expect(question).toBeDefined();
+  const questions = await h.session.listQuestions();
+  expect(questions).toHaveLength(1);
+  expect(questions[0]?.id).not.toBe(original?.id);
   expect(h.session.status).toBe("blocked");
   await h.hook("PostToolUse", { prompt_id, tool_use_id: "replacement", tool_response: {} });
   expect(h.session.status).toBe("running");
 });
 
-test("C-QUESTION-03 a question answer preserves an independent permission block", async () => {
+test.each([
+  false,
+  true,
+])("C-QUESTION-03 a question answer preserves an independent block (owning turn ended: %s)", async (ended) => {
   const h = await setup();
   await showQuestion(h);
   await h.show(frame("Do you want to run this?\n❯ 1. Yes\n  2. No\nEsc to cancel"));
   await h.hook("PostToolUse", { prompt_id, tool_use_id, tool_response: {} });
   expect(await h.session.listQuestions()).toEqual([]);
   expect(h.session.status).toBe("blocked");
+  if (ended) {
+    await h.hook("Stop", { prompt_id, stop_hook_active: false });
+    expect(h.session.status).toBe("blocked");
+  }
   await h.show(composer());
+  expect(h.session.status).toBe(ended ? "ready" : "running");
+});
+
+test("C-QUESTION-03 resume-ID persistence failure cannot suppress accepted successor status", async () => {
+  const h = await setup();
+  await showQuestion(h);
+  if (!(h.session instanceof ClaudeSessionImpl)) throw new Error("Missing live Claude session");
+  const persist = vi.spyOn(h.session, "rememberClaudeSessionId").mockImplementationOnce(() => {
+    throw new Error("cannot persist the resume ID");
+  });
+  await h.hook("UserPromptSubmit", { prompt_id: "successor", prompt: "continue" });
+  expect(persist).toHaveBeenCalledOnce();
   expect(h.session.status).toBe("running");
 });
 
 test("C-QUESTION-03 frame and answer status listener failures stay in their own diagnostics", async () => {
   const h = await setup();
-  const warnings: string[] = [];
-  h.session.on("warning", ({ code }) => warnings.push(code));
+  const warnings: Array<{ code: string; phase?: string }> = [];
+  h.session.on("warning", (warning) => warnings.push(warning));
   h.session.on("status", ({ status }) =>
     status === "blocked" || status === "running"
       ? Promise.reject(new Error("test observer"))
@@ -113,7 +134,10 @@ test("C-QUESTION-03 frame and answer status listener failures stay in their own 
   await showQuestion(h);
   await h.hook("PostToolUse", { prompt_id, tool_use_id, tool_response: {} });
   expect(h.session.status).toBe("running");
-  expect(warnings).toEqual(["frame_observer_failed", "question_observer_failed"]);
+  expect(warnings).toMatchObject([
+    { code: "frame_observer_failed" },
+    { code: "question_observer_failed", phase: "status" },
+  ]);
 });
 
 test("C-QUESTION-03 closing a session suppresses a late answer status listener rejection", async () => {

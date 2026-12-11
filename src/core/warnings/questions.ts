@@ -11,7 +11,7 @@ export type QuestionAutomationDisabledWarning = {
   readonly raw: string;
 };
 
-export type QuestionObserverFailurePhase = "question" | "activity";
+export type QuestionObserverFailurePhase = "question" | "activity" | "status";
 
 export type QuestionObserverFailedWarning = {
   readonly elwoodSessionId: string;
