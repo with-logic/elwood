@@ -22,10 +22,7 @@ afterEach(() => {
   restoreCodexHome();
 });
 
-/**
- * Start with a queued message once `edit` has replaced each launch's `CODEX_HOME` report,
- * given its path and what the launch shell would have written. Callers tear the session down.
- */
+/** Queue a message after editing the launch shell's home report. Callers tear down the session. */
 async function startWithReport(edit: (path: string, text: string) => void) {
   installFakes();
   const fake = currentPtyFactory();
@@ -49,6 +46,10 @@ async function startWithReport(edit: (path: string, text: string) => void) {
 }
 
 const bootFrame = paint(effortDefault.replace("elwood-boot-CAPTURE", sentinel));
+const unknownStartup = expect.objectContaining({
+  code: "screen_unrecognized",
+  check: "startup_composer",
+});
 const shellBanner = "Now using node v22.11.0 (npm v10.9.0)\r\n";
 
 async function startBeforeHomeReport() {
@@ -111,9 +112,7 @@ test("C-API-28 a home report at 49 seconds waits until the original deadline", a
   await withLateHomeReport(49_000, async ({ session, pty, warnings, queued, waited }) => {
     expect(session.status).not.toBe("ready");
     expect(pty.writes).not.toContain(paste);
-    expect(warnings).toEqual([
-      expect.objectContaining({ code: "screen_unrecognized", check: "startup_composer" }),
-    ]);
+    expect(warnings).toEqual([unknownStartup]);
     await vi.advanceTimersByTimeAsync(1_500);
     expect(pty.writes).toContain(paste);
     expect(await waited).toBe("ready");
@@ -127,7 +126,7 @@ test("C-API-28 a home report at 55 seconds releases readiness with one config-so
     expect(await waited).toBe("ready");
     await queued;
     expect(warnings).toEqual([
-      expect.objectContaining({ code: "screen_unrecognized", check: "startup_composer" }),
+      unknownStartup,
       expect.objectContaining({
         code: "codex_effort_unconfirmed",
         message: expect.stringContaining("the model_reasoning_effort key of config.toml"),
