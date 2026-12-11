@@ -29,18 +29,25 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       );
       this.closing.signal.addEventListener("abort", () => recovery.cancel(), { once: true });
       const gate = new ClaudeQuestionHookGate(
-        new ClaudeQuestionAdapter(registry, () => this.promptSubmissions?.activeNativeTurnId),
+        new ClaudeQuestionAdapter(registry, {
+          activePromptId: () => this.promptSubmissions?.activeNativeTurnId,
+          captureSubmission: () => this.stopCompletion.captureSubmissionGeneration(),
+        }),
         (held, ended) => {
           this.awaitingDismissalFrame = false;
           if (held) this.submitEvidence("blocking_prompt_shown", false, "AskUserQuestion hook");
           else if (!(this.inputBlocking || this.automationInputBlocking)) {
             const mayHaveReturnedToIdle = ended === "dismissed" || ended === "composer";
-            const idle =
-              ended === "failed" || ended === "expired" || (mayHaveReturnedToIdle && liveIdle());
-            this.awaitingDismissalFrame = mayHaveReturnedToIdle && !idle;
+            const hasVerifiedIdleComposer =
+              ended === "expired" || (mayHaveReturnedToIdle && liveIdle());
+            const hasTurnEndEvidence = ended === "failed";
+            const canReleaseToReady = hasTurnEndEvidence || hasVerifiedIdleComposer;
+            this.awaitingDismissalFrame = mayHaveReturnedToIdle && !canReleaseToReady;
             const evidence =
-              idle && this.status === "running" ? "rendered_turn_ended" : "blocking_prompt_cleared";
-            this.submitEvidence(evidence, !idle, "AskUserQuestion released");
+              canReleaseToReady && this.status === "running"
+                ? "rendered_turn_ended"
+                : "blocking_prompt_cleared";
+            this.submitEvidence(evidence, !canReleaseToReady, "AskUserQuestion released");
           }
         },
         recovery,
@@ -68,7 +75,11 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
     if (kind === "caller_submitted" || kind === "rendered_turn_started")
       this.awaitingDismissalFrame = false;
-    if (kind === "blocking_prompt_cleared" && this.questionHookGate?.hasHookHold)
+    const isTurnEnd = kind === "rendered_turn_ended" || kind === "hook_turn_ended";
+    if (
+      (isTurnEnd && this.questionHookGate?.hasCandidates) ||
+      (kind === "blocking_prompt_cleared" && this.questionHookGate?.hasHookHold)
+    )
       return this.statusEngine.submit(kind, {
         holdReason: "AskUserQuestion awaits a native result",
       });
@@ -79,10 +90,10 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     return super.submitEvidence(kind, workingVisible, cause);
   }
   onRenderedInterrupt(): void {
-    this.questionHookGate.interrupt();
+    this.questionHookGate.captureTurnEnd(undefined, true).finish();
   }
-  captureQuestionStop(promptId: string | undefined): () => void {
-    return this.questionHookGate.captureStop(promptId);
+  captureQuestionTurnEnd(promptId: string | undefined) {
+    return this.questionHookGate.captureTurnEnd(promptId);
   }
   resolveQuestionHook(event: ClaudeHookEvent, result: ClaudeHookResult): void {
     this.questionHookGate.resolveHookResult(event, result);

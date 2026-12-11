@@ -15,27 +15,35 @@ import { bindQuestionHook, type QuestionHookBinding, settleQuestionHook } from "
 import { completedQuestion, isFailedTranscriptToolResult } from "./hook-evidence.ts";
 import { ClaudeQuestionPanels } from "./panels.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
+import {
+  captureQuestionTurnEnd,
+  type QuestionTurnSource,
+  questionBelongsToCurrentTurn,
+  type TurnEndReason,
+} from "./turn-end.ts";
+
+type Cancelled = (candidate: Candidate) => void;
 export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly notifications = new QuestionNotificationErrors();
   private readonly candidates = new Map<string, Candidate>();
   private readonly toolIndex = new ClaudeQuestionToolIndex();
   private readonly panels = new ClaudeQuestionPanels();
-  private readonly activePrompt: (() => string | undefined) | undefined;
+  private readonly turns: QuestionTurnSource | undefined;
   private readonly registry: QuestionRegistry;
-  constructor(registry: QuestionRegistry, activePrompt?: () => string | undefined) {
-    this.activePrompt = activePrompt;
+  constructor(registry: QuestionRegistry, turns?: QuestionTurnSource) {
+    this.turns = turns;
     this.registry = registry;
   }
-  observe(event: ElwoodActivityEvent, onCancelled?: () => void): boolean {
+  observe(event: ElwoodActivityEvent, onCancelled?: Cancelled): boolean {
     return this.notifications.run(() => this.observeActivity(event, onCancelled));
   }
-  private observeActivity(event: ElwoodActivityEvent, onCancelled?: () => void): boolean {
+  private observeActivity(event: ElwoodActivityEvent, onCancelled?: Cancelled): boolean {
     if (event.source !== "hook") {
       if (event.source !== "transcript" || event.kind !== "tool_result" || !event.toolUseId)
         return false;
       const candidate = this.toolIndex.find(event.toolUseId, event.turnId);
       if (!(candidate && isFailedTranscriptToolResult(event))) return false;
-      onCancelled?.();
+      onCancelled?.(candidate);
       this.close(candidate, "cancelled");
       return true;
     }
@@ -48,16 +56,14 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       return changed;
     }
     if (event.kind === "turn_failure") {
-      for (const candidate of this.candidates.values())
-        if (event.turnId === undefined || event.turnId === candidate.promptId)
-          this.close(candidate, "unavailable");
+      this.captureTurnEnd(event.turnId).finish();
       return true;
     }
     return event.kind === "hook" && this.observeToolHook(record(event.raw), onCancelled);
   }
   private observeToolHook(
     hook: Readonly<Record<string, unknown>>,
-    onCancelled?: () => void,
+    onCancelled?: Cancelled,
   ): boolean {
     if (hook["tool_name"] !== "AskUserQuestion") return false;
     const questions = record(hook["tool_input"])["questions"];
@@ -71,7 +77,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       const candidate = completedQuestion(this.candidates, hook, questions, this.toolIndex);
       if (!candidate) return false;
       const reason = claudeCloseReason(hookEventName, hook, candidate.expectedAnswers);
-      if (reason === "cancelled") onCancelled?.();
+      if (reason === "cancelled") onCancelled?.(candidate);
       this.close(candidate, reason);
       return true;
     }
@@ -84,7 +90,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       const binding = bindQuestionHook(
         this.candidates,
         raw,
-        this.activePrompt?.(),
+        this.turns?.activePromptId(),
         (key, questions, promptId) => {
           const occupant = this.candidates.get(key);
           const nativeKey = availableCandidateKey(key, promptId, occupant, this.registry);
@@ -96,6 +102,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
             questions,
             this.panels.lastNativeQuestions,
             promptId,
+            this.turns?.captureSubmission(),
           );
           this.candidates.set(nativeKey, candidate);
           return candidate;
@@ -113,19 +120,12 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       return binding;
     });
   }
-  /** Capture identity before the Stop handler awaits the caller. An ensuing tool call may reuse its metadata. */
-  captureStop(
-    promptId: string | undefined,
-    reason: "cancelled" | "unavailable" = "unavailable",
-  ): () => void {
-    const held = [...this.candidates.values()].filter(
-      (candidate) => promptId === undefined || promptId === candidate.promptId,
-    );
-    return () =>
-      this.notifications.run(() => {
-        for (const candidate of held)
-          if (this.candidates.get(candidate.nativeKey) === candidate) this.close(candidate, reason);
-      });
+  ownsCurrentTurn(candidate: Candidate): boolean {
+    return questionBelongsToCurrentTurn(candidate, this.turns?.activePromptId());
+  }
+  captureTurnEnd(promptId: string | undefined, reason: TurnEndReason = "unavailable") {
+    const close = (candidate: Candidate) => this.close(candidate, reason);
+    return captureQuestionTurnEnd(this.candidates, this.turns, promptId, reason, close);
   }
   expireIdleQuestions(): void {
     this.notifications.run(() => {

@@ -130,9 +130,10 @@ export function buildClaudeHookHandler(
       event.hook_event_name === "Stop"
         ? deps.getSession()?.stopCompletion.captureSubmissionGeneration()
         : undefined;
-    const finishQuestions =
+    const promptId = claudePromptId(event["prompt_id"]);
+    const questions =
       event.hook_event_name === "Stop"
-        ? deps.getSession()?.captureQuestionStop(claudePromptId(event["prompt_id"]))
+        ? deps.getSession()?.captureQuestionTurnEnd(promptId)
         : undefined;
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const finishDeferred = publish(event, observation);
@@ -189,10 +190,10 @@ export function buildClaudeHookHandler(
       const superseded = !(submissionGenerationUnchanged?.() ?? true);
       if (!superseded) {
         deps.getTurnWatcher().arm();
-        observation.run("activity", () => finishQuestions?.());
+        observation.run("activity", () => questions?.finish());
       }
-      const promptId = claudePromptId(event["prompt_id"]);
-      observation.run("lifecycle", () => deps.getSession()?.submitStop(promptId, superseded));
+      const stale = superseded || questions?.isCurrent() === false;
+      observation.run("lifecycle", () => deps.getSession()?.submitStop(promptId, stale));
     }
     finishDeferred?.(blocked);
     observation.report();

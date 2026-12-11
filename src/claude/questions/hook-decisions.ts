@@ -6,12 +6,13 @@ import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/ques
 import type { ElwoodQuestionRequest } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
 import type { ClaudeHookResult } from "../hooks/index.ts";
+import type { Candidate } from "./candidate.ts";
 import type { QuestionHookBinding } from "./hook-binding.ts";
 import type { ClaudeQuestionIdleRecovery } from "./idle-recovery.ts";
 import type { ClaudeQuestionAdapter } from "./index.ts";
 
 type QuestionHoldEnd = "dismissed" | "failed" | "expired" | "composer";
-export type QuestionHoldChange = (held: boolean, ended?: QuestionHoldEnd) => void;
+type QuestionHoldChange = (held: boolean, ended?: QuestionHoldEnd) => void;
 
 export class ClaudeQuestionHookGate implements QuestionAdapter {
   private readonly pending = new Map<unknown, QuestionHookBinding>();
@@ -31,21 +32,32 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     this.adapter = adapter;
   }
 
+  get hasCandidates(): boolean {
+    return this.adapter.hasCandidates;
+  }
   get hasHookHold(): boolean {
     return this.adapter.hasHookHold;
   }
   observe(event: ElwoodActivityEvent): boolean {
-    return this.trackHold(
-      (cancelled) => this.observeActivity(event, cancelled),
-      event.kind === "turn_failure" ? "failed" : undefined,
-    );
+    if (event.source === "hook" && event.kind === "turn_failure") {
+      const turn = this.adapter.captureTurnEnd(event.turnId);
+      this.trackHold(turn.finish, "failed", turn.isCurrent);
+      return true;
+    }
+    return this.trackHold((cancelled) => this.observeActivity(event, cancelled));
   }
-  private trackHold<T>(operation: (onCancelled: () => void) => T, endReason?: QuestionHoldEnd): T {
+  private trackHold<T>(
+    operation: (onCancelled: (candidate: Candidate) => void) => T,
+    endReason?: QuestionHoldEnd,
+    isCurrent?: () => boolean,
+  ): T {
+    let ownsEnding = isCurrent;
     let ended = endReason;
     const heldBefore = this.hasHookHold;
     const hadCandidates = this.adapter.hasCandidates;
     try {
-      return operation(() => {
+      return operation((candidate) => {
+        ownsEnding = () => this.adapter.ownsCurrentTurn(candidate);
         ended = "dismissed";
       });
     } finally {
@@ -55,10 +67,16 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
         hadCandidates &&
         !this.adapter.hasCandidates;
       if (heldBefore !== this.hasHookHold || endedLastCandidate)
-        this.holdChanged(this.hasHookHold, ended);
+        this.holdChanged(
+          this.hasHookHold,
+          this.hasCandidates || ownsEnding?.() === false ? undefined : ended,
+        );
     }
   }
-  private observeActivity(event: ElwoodActivityEvent, onCancelled: () => void): boolean {
+  private observeActivity(
+    event: ElwoodActivityEvent,
+    onCancelled: (candidate: Candidate) => void,
+  ): boolean {
     const hook = record(event.raw);
     const isQuestionRequestHook =
       event.source === "hook" &&
@@ -85,13 +103,16 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     );
   }
 
-  captureStop(promptId: string | undefined): () => void {
-    const finish = this.adapter.captureStop(promptId);
-    return () =>
-      runEach(
-        () => this.trackHold(finish),
-        () => this.refreshRecovery(),
-      );
+  captureTurnEnd(promptId: string | undefined, interrupted = false) {
+    const turn = this.adapter.captureTurnEnd(promptId, interrupted ? "cancelled" : "unavailable");
+    return {
+      isCurrent: turn.isCurrent,
+      finish: () =>
+        runEach(
+          () => this.trackHold(turn.finish, interrupted ? "dismissed" : undefined, turn.isCurrent),
+          () => this.refreshRecovery(),
+        ),
+    };
   }
   private refreshRecovery(): void {
     this.recovery?.refresh(this.pending.size === 0 && this.adapter.hasCandidates);
@@ -104,12 +125,6 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
         if (!this.adapter.hasCandidates) this.holdChanged(false, "expired");
       },
       onExpired,
-    );
-  }
-  interrupt(): void {
-    runEach(
-      () => this.trackHold(this.adapter.captureStop(undefined, "cancelled"), "dismissed"),
-      () => this.refreshRecovery(),
     );
   }
   render(frame: QuestionFrame): void {

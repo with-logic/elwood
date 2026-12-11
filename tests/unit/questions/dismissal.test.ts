@@ -45,14 +45,14 @@ test("C-QUESTION-03 only a matching transcript error result cancels a pending Cl
 test("C-QUESTION-03 a delayed Stop can retire only its captured generation and prompt", () => {
   const { gate, requests, ask } = request();
   ask("first", "old");
-  const finish = gate.captureStop("old");
+  const finish = gate.captureTurnEnd("old").finish;
   gate.observe(nativeHook("PostToolUseFailure", { tool_use_id: "first" }));
   ask("first", "new");
   finish();
   expect(requests.list()).toHaveLength(1);
-  gate.captureStop("old")();
+  gate.captureTurnEnd("old").finish();
   expect(requests.list()).toHaveLength(1);
-  gate.captureStop("new")();
+  gate.captureTurnEnd("new").finish();
   expect(requests.list()).toEqual([]);
 });
 
@@ -97,7 +97,7 @@ test("C-QUESTION-03 a Stop disarms the idle deadline even if the question close 
   requests.onEvent(() => {
     throw new Error("close failed");
   });
-  expect(gate.captureStop(undefined)).toThrow();
+  expect(gate.captureTurnEnd(undefined).finish).toThrow();
   expect(requests.list()).toEqual([]);
   vi.advanceTimersByTime(30_000);
   expect(expire).not.toHaveBeenCalled();
@@ -111,7 +111,7 @@ test("C-QUESTION-03 a pending hook and an already closed question cannot produce
   gate.expireIdleQuestions(warned);
   gate.resolveHookResult(event.raw, undefined);
   expect(requests.list()).toHaveLength(1);
-  gate.captureStop(undefined)();
+  gate.captureTurnEnd(undefined).finish();
   gate.expireIdleQuestions(warned);
   expect(warned).not.toHaveBeenCalled();
 });

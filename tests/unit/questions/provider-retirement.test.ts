@@ -51,7 +51,7 @@ test.each([
     });
     expect(send).not.toHaveBeenCalled();
     if (closure === "hook") h.events.emit("activity", nativeHook("PostToolUse"));
-    if (closure === "Stop") adapter.captureStop(undefined)();
+    if (closure === "Stop") adapter.captureTurnEnd(undefined).finish();
     await paint(`${composer().text}\u001b[3;3H\u001b[?25h`);
     expect(h.questions.registry.find("native")).toBeUndefined();
     expect(h.questions.registry.hasPending()).toBe(false);

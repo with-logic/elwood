@@ -25,7 +25,7 @@ const paste = `\x1b[200~${held}\x1b[201~`;
 test.each([
   true,
   false,
-])("a failure hook flagged as an interrupt releases queued delivery, idle first=%s", async (idleFirst) => {
+])("C-QUESTION-03 a failure hook flagged as an interrupt releases queued delivery, idle first=%s", async (idleFirst) => {
   const h = await setup();
   await h.hook("PermissionRequest");
   const [request] = await h.session.listQuestions();
@@ -72,7 +72,7 @@ test.each([
   expect(warnings).not.toContain("question_end_unconfirmed");
 });
 
-test("a fresh interruption banner settles interrupt and releases a held message once", async () => {
+test("C-QUESTION-03 a fresh interruption banner settles interrupt and releases a held message once", async () => {
   const h = await setup();
   await h.hook("PermissionRequest");
   const [request] = await h.session.listQuestions();

@@ -130,7 +130,7 @@ export class TurnStateWatcher {
       this.running = true;
       return "started";
     }
-    // The end banner fires the ended edge at any width — including narrow
+    // The end banner fires the interrupted edge at any width — including narrow
     // screens where the elided footer means "started" was never observed.
     if (facts.interrupt_complete_visible && !this.bannerSeen) {
       this.bannerSeen = true;
