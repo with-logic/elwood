@@ -1,4 +1,4 @@
-/** Live-only checks on raw Stop hooks. The survey scrubber removes these synthetic markers. */
+/** C-E2E-14/15 and C-E2E-57 check unique values in native resume replies and file reads. */
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

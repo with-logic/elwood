@@ -1,4 +1,4 @@
-/** Content-free native rows; replay callers restore only the prompt, reply, and local file names. */
+/** Native hook and transcript rows for the public session replays (PRD §12, C-E2E-02/03/14/15). */
 import { readFileSync } from "node:fs";
 import { isRecord } from "../../src/core/predicates.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";

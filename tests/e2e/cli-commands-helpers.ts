@@ -1,4 +1,4 @@
-/** Run the compiled CLI for native adapter survey and rejection probes. */
+/** Run compiled CLI auto-mode and rejected-turn cases (PRD §12A.2, C-CLI-05/28). */
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { e2eTimeoutMs } from "./helpers.ts";

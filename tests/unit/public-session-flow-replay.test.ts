@@ -1,4 +1,4 @@
-/** Public start → turn → stop → resume → teardown, using native hooks from the resume surveys. */
+/** C-E2E-02/03 replay native resume hooks through the public session lifecycle (PRD §12). */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
