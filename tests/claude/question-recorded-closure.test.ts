@@ -6,13 +6,9 @@ import { ClaudeTranscriptWatcher } from "../../src/claude/transcript/index.ts";
 import { isQuestions } from "../../src/claude/validate/tool-values.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import type { ElwoodQuestionEvent } from "../../src/index.ts";
-import { text as compactQuestion } from "../unit/questions/compact-fixture.ts";
+import { compactFrame, compactQuestions } from "../unit/questions/compact-fixture.ts";
 import { fixture, frame } from "../unit/questions/helpers.ts";
-import {
-  composer,
-  nativeQuestions,
-  singleQuestionToolInput,
-} from "../unit/questions/lifecycle-helpers.ts";
+import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
 import { tempDir } from "./helpers.ts";
 import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
 
@@ -37,8 +33,6 @@ const result = readFileSync(
   new URL("../fixtures/claude-2.1.345/questions/escape-result.jsonl", import.meta.url),
   "utf8",
 );
-const compactQuestions = nativeQuestions.slice(0, 1);
-const compactFrame = { ...frame(compactQuestion), cursorRow: 4, cursorX: 2 };
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -48,6 +42,8 @@ afterEach(async () => {
 test("C-QUESTION-03 compact questions block twice in one turn and Escape clears without Stop", async () => {
   const observe = vi.spyOn(ClaudeTranscriptWatcher.prototype, "observe");
   const h = await questionSession({ questions: compactQuestions });
+  const statuses: string[] = [];
+  h.session.on("status", ({ status }) => statuses.push(status));
   const transcript = join(tempDir(), "transcript.jsonl");
   writeFileSync(transcript, "");
   const identity = { prompt_id: "prompt-1", transcript_path: transcript };
@@ -69,6 +65,7 @@ test("C-QUESTION-03 compact questions block twice in one turn and Escape clears 
   });
   expect(await h.session.listQuestions()).toEqual([]);
   expect(h.session.status).toBe("running");
+  expect(statuses).toEqual(["blocked", "running"]);
   await h.show({ ...frame("Working · esc to interrupt"), cursorRow: 0 });
   const second = await showQuestion("question-1");
   expect(second?.id).not.toBe(first?.id);

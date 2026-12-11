@@ -1,13 +1,11 @@
 /** Public status after a compact Claude question leaves the native screen (C-QUESTION-03). */
 import { afterEach, expect, test } from "vitest";
 import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
-import { text as compactQuestion } from "../unit/questions/compact-fixture.ts";
+import type { ElwoodQuestionRequest } from "../../src/index.ts";
+import { compactFrame, compactQuestions } from "../unit/questions/compact-fixture.ts";
 import { frame } from "../unit/questions/helpers.ts";
-import { composer, nativeQuestions } from "../unit/questions/lifecycle-helpers.ts";
+import { composer } from "../unit/questions/lifecycle-helpers.ts";
 import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
-
-const compactQuestions = nativeQuestions.slice(0, 1);
-const compactFrame = { ...frame(compactQuestion), cursorRow: 4, cursorX: 2 };
 
 afterEach(disposeQuestionSessions);
 
@@ -49,11 +47,12 @@ test("C-QUESTION-03 an unavailable compact question still blocks until the panel
   if (!(h.session instanceof ClaudeSessionImpl)) throw new Error("Missing live Claude session");
   h.session.submitEvidence("initial_ready");
   h.session.submitEvidence("blocking_prompt_cleared", true);
+  h.session.submitEvidence("hook_turn_ended");
   expect(h.session.status).toBe("blocked");
   await h.hook("PostToolUseFailure", { ...owner, error: "failed" });
   expect(await h.session.listQuestions()).toEqual([]);
   expect(h.session.status).toBe("blocked");
-  await h.show({ ...frame(""), cursorRow: 0 });
+  await h.show(frame("❯ a prompt echoed in the transcript"));
   expect(h.session.status).toBe("blocked");
   await h.show(composer());
   expect(h.session.status).toBe("ready");
@@ -79,24 +78,47 @@ test("C-QUESTION-03 an unavailable question followed by a working paint keeps qu
 test("C-QUESTION-03 a question status listener failure is reported as a frame failure", async () => {
   const h = await questionSession({ questions: compactQuestions }, undefined, "question");
   const warnings: string[] = [];
+  const raised: ElwoodQuestionRequest[] = [];
   h.session.on("warning", ({ code }) => warnings.push(code));
+  h.session.on("question", (event) => {
+    if (event.phase === "raised") raised.push(event.request);
+  });
   h.session.on("status", ({ status }) => {
     if (status === "blocked") throw new Error("status listener");
   });
   await h.hook("PermissionRequest", owner);
   await h.show(compactFrame);
-  expect(await h.session.listQuestions()).toHaveLength(1);
+  expect(raised).toHaveLength(1);
+  expect(await h.session.listQuestions()).toEqual(raised);
   expect(warnings).toEqual(["frame_observer_failed"]);
 });
 
-test("C-QUESTION-03 a status listener failure after a closing hook stays in the question diagnostic", async () => {
+test("C-QUESTION-03 a rejecting status listener after a closing hook uses the question diagnostic", async () => {
   const h = await openCompactQuestion();
   const warnings: string[] = [];
   h.session.on("warning", ({ code }) => warnings.push(code));
   h.session.on("status", ({ status }) => {
-    if (status === "running") throw new Error("status listener");
+    if (status === "running") return Promise.reject(new Error("status listener"));
+    return undefined;
   });
   await h.hook("PostToolUse", { ...owner, tool_response: {} });
   expect(h.session.status).toBe("running");
   expect(warnings).toEqual(["question_observer_failed"]);
+});
+
+test("C-QUESTION-03 a late status rejection after question closure stays quiet after shutdown", async () => {
+  const h = await openCompactQuestion();
+  const warnings: string[] = [];
+  const listener = Promise.withResolvers<void>();
+  h.session.on("warning", ({ code }) => warnings.push(code));
+  h.session.on("status", ({ status }) => {
+    if (status === "running") return listener.promise;
+    return undefined;
+  });
+  await h.hook("PostToolUse", { ...owner, tool_response: {} });
+  expect(h.session.status).toBe("running");
+  await h.session.kill();
+  listener.reject(new Error("late status listener"));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(warnings).toEqual([]);
 });

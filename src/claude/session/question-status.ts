@@ -1,8 +1,11 @@
 /** Project published Claude questions onto public status (PRD §5.10). */
+import { runContained } from "../../core/contained.ts";
 import { readQuestionFrame } from "../../core/questions/input.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
-import type { QuestionCloseReason } from "../../core/questions/types.ts";
+import type { ElwoodQuestionEvent, QuestionCloseReason } from "../../core/questions/types.ts";
 import type { FrameFactReader } from "../../core/screen-facts.ts";
+import type { ClaudeEventMap } from "../../core/types.ts";
+import type { TypedEmitter } from "../../events/emitter.ts";
 import type { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { subscribeRender } from "../../terminal/cursor.ts";
@@ -19,7 +22,7 @@ type QuestionStatusTarget = Pick<
   | "permissionAttention"
 >;
 
-const closeStatus = {
+const closeHandling = {
   answered: "running",
   cancelled: "ready",
   unavailable: "observe_frame",
@@ -29,6 +32,8 @@ export class ClaudeQuestionStatus {
   private readonly session: QuestionStatusTarget;
   private readonly registry: QuestionRegistry;
   private readonly readFacts: FrameFactReader;
+  private readonly isIdleComposer: (text: string) => boolean;
+  private readonly emitter: Pick<TypedEmitter<ClaudeEventMap>, "observeErrors">;
   private readonly reportQuestionFailure: () => void;
   private hasProjectedQuestionBlock = false;
   private awaitingPaint = false;
@@ -38,11 +43,15 @@ export class ClaudeQuestionStatus {
     session: QuestionStatusTarget,
     registry: QuestionRegistry,
     readFacts: FrameFactReader,
+    isIdleComposer: (text: string) => boolean,
+    emitter: Pick<TypedEmitter<ClaudeEventMap>, "observeErrors">,
     reportQuestionFailure: () => void,
   ) {
     this.session = session;
     this.registry = registry;
     this.readFacts = readFacts;
+    this.isIdleComposer = isIdleComposer;
+    this.emitter = emitter;
     this.reportQuestionFailure = reportQuestionFailure;
     registry.onEvent((event) => {
       if (session.closing.signal.aborted) return;
@@ -53,8 +62,9 @@ export class ClaudeQuestionStatus {
           this.publish("blocking_prompt_shown", false, "frame");
         }
       } else if (this.hasProjectedQuestionBlock) {
+        const closed: Extract<ElwoodQuestionEvent, { phase: "closed" }> = event;
         // Deliver the public question close before readiness, even if an observer throws.
-        queueMicrotask(() => this.close(event.reason, "question"));
+        queueMicrotask(() => this.close(closed.reason, "question"));
       }
     });
     const offRender = subscribeRender(session.terminal, () => {
@@ -67,11 +77,16 @@ export class ClaudeQuestionStatus {
     this.reportFrameFailure = report;
   }
 
-  /** Hold while the question may be visible. `ready` consumes the projection and asks the
-   * caller to submit clearance evidence. An ordinary clearance consumes it without translation. */
+  /** Hold while the question may still be visible or another prompt is blocking.
+   * `ready` asks the caller to submit clearance evidence. Ordinary clearance consumes the
+   * projection and forwards the original evidence, including whether Claude is still working. */
   clearance(kind: StatusEvidenceKind): "hold" | "ready" | undefined {
     if (!this.hasProjectedQuestionBlock) return undefined;
-    if (kind === "hook_turn_ended" && !this.independentStatusBlockActive) {
+    if (
+      kind === "hook_turn_ended" &&
+      !this.registry.hasPending() &&
+      !this.independentStatusBlockActive
+    ) {
       this.clear();
       return "ready";
     }
@@ -101,8 +116,8 @@ export class ClaudeQuestionStatus {
     const sessionIsClosing = this.session.closing.signal.aborted;
     const hasAnswerableRequests = this.registry.list().length > 0;
     if (!this.hasProjectedQuestionBlock || sessionIsClosing || hasAnswerableRequests) return;
-    const target = closeStatus[reason];
-    const status = target === "observe_frame" ? this.readClearance() : target;
+    const handling = closeHandling[reason];
+    const status = handling === "observe_frame" ? this.readClearance() : handling;
     this.awaitingPaint = status === undefined;
     if (status === undefined || this.independentStatusBlockActive) return;
     this.clear();
@@ -116,7 +131,9 @@ export class ClaudeQuestionStatus {
     const { facts } = this.readFacts({ text: frame.text, title: terminal.title });
     if (facts.blocking_prompt_visible) return undefined;
     if (facts.working_visible) return "running";
-    return facts.composer_visible || facts.interrupt_complete_visible ? "ready" : undefined;
+    return facts.interrupt_complete_visible || this.isIdleComposer(frame.text)
+      ? "ready"
+      : undefined;
   }
 
   private clear(): void {
@@ -129,11 +146,17 @@ export class ClaudeQuestionStatus {
     working: boolean,
     source: "frame" | "question",
   ): void {
-    try {
-      this.session.submitEvidence(kind, working);
-    } catch {
+    const reportFailure = () => {
+      if (this.session.closing.signal.aborted) return;
       if (source === "frame") this.reportFrameFailure?.();
       else this.reportQuestionFailure();
-    }
+    };
+    runContained(() =>
+      this.emitter.observeErrors(
+        () => queueMicrotask(reportFailure),
+        () => this.session.submitEvidence(kind, working),
+        true,
+      ),
+    );
   }
 }

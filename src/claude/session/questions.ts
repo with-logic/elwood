@@ -55,8 +55,13 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       { once: true },
     );
     this.configureQuestions((registry) => {
-      this.questionStatus = new ClaudeQuestionStatus(this, registry, readFacts, () =>
-        this.reportQuestionObserverFailure(),
+      this.questionStatus = new ClaudeQuestionStatus(
+        this,
+        registry,
+        readFacts,
+        composer,
+        emitter,
+        () => this.reportQuestionObserverFailure(),
       );
       this.questionAdapter = new ClaudeQuestionAdapter(
         registry,
@@ -122,7 +127,9 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     }
     const clearance = this.questionStatus?.clearance(kind);
     if (clearance === "hold")
-      return this.statusEngine.submit(kind, { holdReason: "Claude question may still be visible" });
+      return this.statusEngine.submit(kind, {
+        holdReason: "Claude question or another prompt is still blocking",
+      });
     if (clearance === "ready") return super.submitEvidence("blocking_prompt_cleared", false, cause);
     return super.submitEvidence(kind, workingVisible, cause);
   }
