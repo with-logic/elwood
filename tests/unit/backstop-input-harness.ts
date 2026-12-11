@@ -21,6 +21,7 @@ export function watched(
   inner: Partial<PasteGuard> = {},
   owns = true,
   inputConfirmation?: BackstopInputSession["inputConfirmation"],
+  submissionOrder?: BackstopInputSession["submissionOrder"],
 ) {
   const handlers = new Set<(hook: TurnBoundaryHook) => void>();
   const hooks = {
@@ -35,6 +36,7 @@ export function watched(
     elwoodSessionId: "s-1",
     closing: new AbortController(),
     ...(inputConfirmation && { inputConfirmation }),
+    ...(submissionOrder && { submissionOrder }),
   };
   const submissions = new PasteSubmissionTracker(events, session.closing.signal);
   const guard = watchSessionPastes(

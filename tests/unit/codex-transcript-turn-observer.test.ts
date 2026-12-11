@@ -2,7 +2,6 @@
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { CodexInputConfirmation } from "../../src/codex/session/input-confirmation.ts";
 import { createCodexTranscriptWatcher } from "../../src/codex/session/transcript.ts";
 import { CodexTurnCommit } from "../../src/codex/session/turn-commit.ts";
 import type { CodexEventMap } from "../../src/codex/session/types.ts";
@@ -50,7 +49,7 @@ function fixture() {
     },
   };
   const session = {
-    inputConfirmation: new CodexInputConfirmation(sink),
+    observeVerifiedRootStart: vi.fn<(turnId: string) => void>(),
     turnCommit: new CodexTurnCommit(() => {}, { within: () => Promise.resolve(false) }, sink),
   };
   const wired = createCodexTranscriptWatcher(
@@ -94,7 +93,7 @@ test.each([
   });
   emitter.on("status", fail);
   const status = () => emitter.emit("status", { elwoodSessionId: "elwood", status: "running" });
-  vi.spyOn(session.inputConfirmation, "observeVerifiedRootStart").mockImplementation(status);
+  session.observeVerifiedRootStart.mockImplementation(status);
   const commit = vi.spyOn(session.turnCommit, "observe");
   const off = onNativeBoundary(session, status);
   onTestFinished(off);

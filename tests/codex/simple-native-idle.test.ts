@@ -47,12 +47,8 @@ test.each([
     await vi.advanceTimersByTimeAsync(200);
     expect(pty.writes).toContain("\r");
     await hook({ hook_event_name: "UserPromptSubmit", turn_id: "owned", prompt: "own" });
-    if (priorStop) {
-      await stop("prior");
-      expect(live.status).toBe("ready");
-    } else {
-      expect(live.status).toBe("running");
-    }
+    if (priorStop) await stop("prior");
+    expect(live.status).toBe("running");
     if (idleBeforeStop) {
       paintIdle();
       await vi.advanceTimersByTimeAsync(50);
@@ -98,7 +94,10 @@ test("C-API-48 timeout and a no-op raw interrupt retain the unresolved current o
     expect(await first).toMatchObject({ code: "wait_timeout" });
     successor = facade.send("same").catch((error: unknown) => error);
     await stop("prior");
+    expect(live.status).toBe("running");
+    await stop("owned");
     expect(live.status).toBe("ready");
+    // The matching Stop releases raw readiness, but the owner still needs a fresh idle frame.
     await live.interrupt();
     expect(pty.writes).not.toContain("\u001b");
     await vi.advanceTimersByTimeAsync(3_000);
@@ -107,7 +106,6 @@ test("C-API-48 timeout and a no-op raw interrupt retain the unresolved current o
     const priorClears = clears();
     // Once the owner resolves, a fresh empty frame follows the cancelled draft's Enter, so
     // cleanup releases that draft without keys.
-    await stop("owned");
     pty.emitData(codexIdle);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(clears()).toBe(priorClears);

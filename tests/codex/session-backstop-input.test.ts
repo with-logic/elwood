@@ -9,6 +9,7 @@ import type { CodexHookEventFor, ElwoodDeliveryEvent } from "../../src/index.ts"
 import { tty } from "../fixtures/trust-composer.ts";
 import { paste, start, unknown } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
+import { ownershipHooks } from "./ownership-hooks.ts";
 
 /** A session whose backstop released a `sendPrompt` of `text` onto a screen it does not know. */
 async function released(text = "hello") {
@@ -94,4 +95,24 @@ test("C-API-77 Codex's Stop after input the backstop sent confirms it", async ()
   });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(unconfirmed()).toEqual([]);
+});
+
+test("C-API-77 two backstop Enters keep the queue held through the predecessor's delayed Stop", async () => {
+  const { session, writes } = await released("first");
+  const { submit, stop } = ownershipHooks(session);
+  const second = session.sendPrompt("second");
+  const third = session.sendMessage("held");
+  void third.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(150);
+  await second;
+  await submit("A", "first");
+  await stop("A");
+  await vi.advanceTimersByTimeAsync(150);
+  expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r"]);
+  expect(session.status).toBe("running");
+  await submit("B", "second");
+  await stop("B");
+  await vi.advanceTimersByTimeAsync(150);
+  expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r", paste("held"), "\r"]);
+  await third;
 });

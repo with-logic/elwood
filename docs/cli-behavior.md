@@ -3630,6 +3630,12 @@ input hooks on cancelled startup too: cancellation cannot rule out delayed prior
 UPS. Successors must retain predecessor boundaries, not claim unfamiliar IDs from
 matching text alone.
 
+On Codex 0.175.0 (2026-12-11), entering a second prompt inside the first prompt’s
+Stop callback produced a new `UserPromptSubmit` with the first prompt’s `turn_id`.
+With the second provider response withheld for 1.25 seconds, a third queued prompt
+stayed off the PTY. It reached the PTY after the second prompt completed. The three
+physical submissions produced three submit hooks, three Stops and two native turn IDs.
+
 Opt-in `tests/e2e/codex-native-response.e2e.ts` passed on Codex 0.159.2 / Node 24.7.0,
 `gpt-6-luna`, low effort: two valid model turns in private home/empty workspace,
 cold `CodexSession.send` then `HeadlessCliSession.stream` using persisted Elwood

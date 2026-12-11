@@ -1,46 +1,13 @@
 /** The first physical Enter can carry its live originating Stop's authority (C-HOOK-15). */
 import assert from "node:assert/strict";
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
+import { withSubmissionAttempt } from "../../src/core/simple/submission-context.ts";
 import { withStopInput } from "../../src/core/stop-input.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady } from "./helpers.ts";
 
-test.each([
-  {
-    reason: "current",
-    settleCallback: false,
-    supersedeTurn: false,
-    supersedeEnter: false,
-    ownsEnter: true,
-  },
-  {
-    reason: "callback returned",
-    settleCallback: true,
-    supersedeTurn: false,
-    supersedeEnter: false,
-    ownsEnter: undefined,
-  },
-  {
-    reason: "turn changed",
-    settleCallback: false,
-    supersedeTurn: true,
-    supersedeEnter: false,
-    ownsEnter: undefined,
-  },
-  {
-    reason: "Enter generation changed",
-    settleCallback: false,
-    supersedeTurn: false,
-    supersedeEnter: true,
-    ownsEnter: undefined,
-  },
-])("C-HOOK-15 carries Stop authority at physical Enter with $reason", async ({
-  settleCallback,
-  supersedeTurn,
-  supersedeEnter,
-  ownsEnter,
-}) => {
+async function stagedEnter() {
   const { session, writes } = await start();
   assert(session instanceof CodexSessionImpl);
   await becomeReady(session.elwoodSessionId, session.cwd);
@@ -49,27 +16,72 @@ test.each([
   let submitted: Promise<void> | undefined;
   let turnCurrent = true;
   const dispatch = withStopInput(
-    { hookName: "Stop", session, ownsPromptStop: () => turnCurrent },
+    { hookName: "Stop", session, isCapturedStopTurnCurrent: () => turnCurrent },
     async () => {
-      submitted = session.sendPrompt("next");
+      submitted = withSubmissionAttempt(
+        session,
+        {
+          beforeEnter: (_payload, prepared) => {
+            assert(prepared);
+            prepared.normalizedPromptDigest = "before-enter-was-called";
+          },
+        },
+        () => session.sendPrompt("next"),
+      );
+      void submitted.catch(() => {});
       await finish.promise;
     },
   );
-  // Let the bracketed paste reach the PTY before the normal settle timer fires.
-  await vi.advanceTimersByTimeAsync(0);
-  expect(writes()).toEqual([paste("next")]);
-  if (supersedeTurn) turnCurrent = false;
-  if (supersedeEnter) session.stopCompletion.submitted();
-  if (settleCallback) {
+  const finishCallback = () => {
     finish.resolve();
-    await dispatch;
-  }
-  await vi.advanceTimersByTimeAsync(150);
-  assert(submitted);
-  await submitted;
-  finish.resolve();
-  await dispatch;
+    return dispatch;
+  };
+  onTestFinished(finishCallback);
+  await vi.advanceTimersByTimeAsync(0);
+  const stagedWrites = writes();
+  const enter = async () => {
+    await vi.advanceTimersByTimeAsync(150);
+    assert(submitted);
+    await submitted;
+    await finishCallback();
+    return observe.mock.calls[0]?.[3];
+  };
+  return {
+    session,
+    enter,
+    writes,
+    stagedWrites,
+    finishCallback,
+    changeTurn: () => {
+      turnCurrent = false;
+    },
+  };
+}
+
+test("C-HOOK-15 the first Enter carries its current Stop's authority", async () => {
+  const { enter, writes, stagedWrites } = await stagedEnter();
+  expect(stagedWrites).toEqual([paste("next")]);
+  expect(await enter()).toMatchObject({
+    normalizedPromptDigest: "before-enter-was-called",
+    enteredFromOwningStop: true,
+  });
   expect(writes()).toEqual([paste("next"), "\r"]);
-  expect(observe).toHaveBeenCalledOnce();
-  expect(observe.mock.calls[0]?.[3]?.enteredFromOwningStop).toBe(ownsEnter);
+});
+
+test("C-HOOK-15 the first Enter loses authority when its callback returns", async () => {
+  const { finishCallback, enter } = await stagedEnter();
+  await finishCallback();
+  expect((await enter())?.enteredFromOwningStop).toBeUndefined();
+});
+
+test("C-HOOK-15 a different native owner invalidates authority before Enter", async () => {
+  const { changeTurn, enter } = await stagedEnter();
+  changeTurn();
+  expect((await enter())?.enteredFromOwningStop).toBeUndefined();
+});
+
+test("C-HOOK-15 a changed physical generation invalidates authority before Enter", async () => {
+  const { session, enter } = await stagedEnter();
+  session.stopCompletion.submitted();
+  expect((await enter())?.enteredFromOwningStop).toBeUndefined();
 });

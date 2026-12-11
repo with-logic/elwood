@@ -20,13 +20,13 @@ test.each([
     ptys[0]!.emitData(frame(text));
     await session.terminal.settled();
   };
-  const stopHook = () =>
+  const stopHook = (turnId: string) =>
     ptys[0]!.dispatchHook(session.elwoodSessionId, {
       hook_event_name: "Stop",
       session_id: "codex-hold",
       cwd,
       model: "fixture",
-      turn_id: "turn-hold",
+      turn_id: turnId,
       stop_hook_active: false,
     });
   try {
@@ -46,7 +46,7 @@ test.each([
     await paint("• Working (3s • esc to interrupt)\r\n› ");
     expect(session.status).toBe("running");
     await paint("");
-    if (source === "hook") await stopHook();
+    if (source === "hook") await stopHook("startup");
     else await paint("Conversation interrupted");
     expect(session.status).toBe("running");
     expect(statuses).not.toContain("ready");
@@ -55,7 +55,7 @@ test.each([
     await queued;
     expect(statuses.filter((status) => status === "ready")).toHaveLength(1);
     expect(ptys[0]!.writes).toEqual(["\u001b[200~after verified idle\u001b[201~", "\r"]);
-    await stopHook();
+    await stopHook("after-verified-idle");
     expect(session.status).toBe("ready");
   } finally {
     await session.stop();

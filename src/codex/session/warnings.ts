@@ -179,3 +179,18 @@ export function codexTranscriptTurnObserverWarning(
     raw: "codex_transcript_turn_observer_error",
   };
 }
+
+export function unconfirmedPromptWarning(
+  elwoodSessionId: string,
+  confirmationMs: number,
+): ElwoodWarningEvent {
+  return {
+    elwoodSessionId,
+    agent: "codex",
+    source: "lifecycle",
+    code: "prompt_start_unconfirmed",
+    raw: "prompt_start_unconfirmed",
+    severity: "warning",
+    message: `Elwood could not confirm whether Codex accepted the prompt within ${confirmationMs / 1_000} seconds of Enter. Check the composer before sending the prompt again.`,
+  };
+}

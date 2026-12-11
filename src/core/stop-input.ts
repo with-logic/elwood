@@ -4,16 +4,16 @@ import { ElwoodError } from "./errors.ts";
 import type { HookErrorEvent } from "./types.ts";
 
 type StopInputSession = { readonly elwoodSessionId: string };
-type StopScope = {
+export type StopScope = {
   readonly hookName: HookErrorEvent["hookEventName"];
   readonly session: StopInputSession;
   /** Adapter evidence that the turn captured at hook ingress still owns completion. */
-  readonly ownsPromptStop?: () => boolean;
+  readonly isCapturedStopTurnCurrent?: () => boolean;
 };
 type StopInput = {
   readonly identity: object;
   closed: boolean;
-  ownsPromptStop: StopScope["ownsPromptStop"];
+  isCapturedStopTurnCurrent: StopScope["isCapturedStopTurnCurrent"];
 };
 const sessionIdentities = new WeakMap<StopInputSession, object>();
 const inputContext = new AsyncLocalStorage<StopInput>();
@@ -23,25 +23,28 @@ export function outsideStopInput<T>(work: () => T): T {
   return inputContext.exit(work);
 }
 
-function stopContext(session: StopInputSession, ownsPromptStop?: () => boolean): StopInput {
+function stopContext(
+  session: StopInputSession,
+  isCapturedStopTurnCurrent?: () => boolean,
+): StopInput {
   const identity = sessionIdentities.get(session) ?? {};
   sessionIdentities.set(session, identity);
-  return { identity, closed: false, ownsPromptStop };
+  return { identity, closed: false, isCapturedStopTurnCurrent };
 }
 
 /** Observers, handlers, and reply diagnostics share a lifetime until dispatch settles. */
 export async function withStopInput<T>(
-  { hookName, session, ownsPromptStop }: StopScope,
+  { hookName, session, isCapturedStopTurnCurrent }: StopScope,
   observeAndRequest: () => Promise<T>,
 ): Promise<T> {
   if (hookName !== "Stop") return observeAndRequest();
-  const context = stopContext(session, ownsPromptStop);
+  const context = stopContext(session, isCapturedStopTurnCurrent);
   try {
     return await inputContext.run(context, observeAndRequest);
   } finally {
     context.closed = true;
     // Detached work can retain the scope after dispatch ends.
-    context.ownsPromptStop = undefined;
+    context.isCapturedStopTurnCurrent = undefined;
   }
 }
 
@@ -67,7 +70,9 @@ function sessionStopInput(session: StopInputSession): StopInput | undefined {
 /** Carry the check through queue dispatch without extending the callback's lifetime. */
 export function captureLiveStopInput(session: StopInputSession): (() => boolean) | undefined {
   const context = sessionStopInput(session);
-  return context?.ownsPromptStop ? () => context.ownsPromptStop?.() ?? false : undefined;
+  return context?.isCapturedStopTurnCurrent
+    ? () => context.isCapturedStopTurnCurrent?.() ?? false
+    : undefined;
 }
 
 export function assertStopInput(session: StopInputSession): void {

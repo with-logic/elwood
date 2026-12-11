@@ -11,8 +11,6 @@ import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { hookObservationBoundary } from "../../core/hook-observation.ts";
 import { isRecord } from "../../core/predicates.ts";
-import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
-import { recordNativeTurn } from "../../core/simple/submission-context.ts";
 import { subagentObservation } from "../../core/stats/subagents.ts";
 import { withStopInput, withStopInputNotification } from "../../core/stop-input.ts";
 import type { HookErrorEvent } from "../../core/types.ts";
@@ -76,7 +74,11 @@ export async function dispatchHook(
 ) {
   const event = freezeHookEvent(normalizeCodexHookEvent(input as CodexHookEvent));
   const permissionToolUseId = bashPermissionCalls?.observe(event);
-  return await withStopInput({ hookName: event.hook_event_name, session: session ?? record }, () =>
+  const scope = session?.promptStopScope(event) ?? {
+    hookName: event.hook_event_name,
+    session: record,
+  };
+  return await withStopInput(scope, () =>
     observeAndRequest(event, emitter, options, record, session, permissionToolUseId),
   );
 }
@@ -89,6 +91,7 @@ async function observeAndRequest(
   session?: CodexSessionImpl,
   permissionToolUseId?: string,
 ) {
+  const reusedTurnIdGeneration = session?.submissionOrder.reusedTurnIdGeneration;
   const submissionGenerationUnchanged =
     event.hook_event_name === "Stop"
       ? session?.stopCompletion.captureSubmissionGeneration()
@@ -107,10 +110,7 @@ async function observeAndRequest(
     // The readiness boundary retains C-API-42's synchronous fallback and catches rejections.
     session?.markInitialReadyFromHook(observation);
   }
-  if (session && event.hook_event_name === "UserPromptSubmit") {
-    recordNativeTurn(session, event.turn_id);
-    session.observePromptSubmit(event);
-  }
+  if (event.hook_event_name === "UserPromptSubmit") session?.observePromptSubmit(event);
   const prompt =
     event.hook_event_name === "UserPromptSubmit"
       ? session?.promptSubmissions?.observeNativeSubmit({
@@ -163,16 +163,11 @@ async function observeAndRequest(
     // Diagnostic callbacks may submit input; report before comparing physical generations.
     observation.report();
     // Guidance may steer the current turn; every physical submission supersedes this Stop.
-    if (submissionGenerationUnchanged?.() ?? true)
-      observation.run("lifecycle", () => {
-        if (session)
-          confirmNativeBoundary(session, {
-            kind: "stop",
-            turnId: event.turn_id,
-            signal: event.last_assistant_message ?? "",
-          });
-        session?.submitEvidence("hook_turn_ended");
-      });
+    if (
+      reusedTurnIdGeneration === session?.submissionOrder.reusedTurnIdGeneration &&
+      (submissionGenerationUnchanged?.() ?? true)
+    )
+      observation.run("lifecycle", () => session?.observePromptStop(event));
   }
   observation.report();
   return serialized;

@@ -11,16 +11,20 @@ import { FakeTurnSession } from "./simple-turn-fakes.ts";
 
 afterEach(() => vi.useRealTimers());
 
-test("C-API-48 custom native source without idle evidence cannot complete from ready or Stop", async () => {
+test.each([
+  "before",
+  "after",
+] as const)("C-API-48 native turn without idle evidence stays pending when ready arrives %s the submit echo", async (readyOrder) => {
   vi.useFakeTimers();
   const session = new FakeTurnSession();
   session.script = () => {
     submissionAttempt(session)?.beforeEnter("own");
     session.emit("status", { status: "running" });
     const accepted = { hook_event_name: "UserPromptSubmit", prompt: "own", turn_id: "owned" };
+    if (readyOrder === "before") session.emit("status", { status: "ready" });
     session.emit("hook", accepted);
     confirmNativeBoundary(session, { kind: "stop", turnId: "owned", signal: "" });
-    session.emit("status", { status: "ready" });
+    if (readyOrder === "after") session.emit("status", { status: "ready" });
   };
   const turn = runTurn(session, "own", {
     readNativeTurn: codexTurnIdentity,

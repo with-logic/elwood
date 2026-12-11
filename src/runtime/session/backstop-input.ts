@@ -7,7 +7,12 @@
  */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
-import type { PasteConfirmation, PasteDispatch, PasteGuard } from "../../core/input/paste-guard.ts";
+import type {
+  PasteConfirmation,
+  PasteDispatch,
+  PasteEnterOwner,
+  PasteGuard,
+} from "../../core/input/paste-guard.ts";
 import {
   acceptanceSignalForSession,
   isNativePromptSubmit,
@@ -29,6 +34,7 @@ export type BackstopInputSession = {
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
   readonly inputConfirmation?: PasteConfirmation;
+  readonly submissionOrder?: PasteEnterOwner;
 };
 
 /** The session's hook stream, which is all the watch reads of its events. */
@@ -168,7 +174,9 @@ export function watchSessionPastes(
           const digest =
             prepared?.normalizedPromptDigest ??
             acceptanceSignalForSession(session).pastedDigest(payload);
-          return watch(digest, nativeSubmissionCountAtPaste, write);
+          const owner = !dropped && session.submissionOrder;
+          const enter = owner ? () => owner.enter(digest, guidance, dispatch, prepared) : write;
+          return watch(digest, nativeSubmissionCountAtPaste, enter);
         });
       };
     },

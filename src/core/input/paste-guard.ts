@@ -10,9 +10,20 @@ export type PasteDispatch = (
 /** Evidence shared by the paste observer and the first physical Enter. */
 export type PreparedPaste = {
   normalizedPromptDigest?: string;
+  /** At first Enter the originating callback, its captured native turn, and
+   * its physical submission generation were still current. */
   enteredFromOwningStop?: true;
 };
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
+
+export type PasteEnterOwner = {
+  readonly enter: (
+    normalizedPromptDigest: string,
+    guidance: boolean,
+    dispatch: () => void | Promise<void>,
+    prepared?: PreparedPaste,
+  ) => Promise<void>;
+};
 
 export type RecoveryCheck = { readonly revoked: () => boolean };
 

@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { ownershipHooks } from "../codex/ownership-hooks.ts";
 import {
   claudeComposer,
   claudeTty,
@@ -101,6 +102,7 @@ for (const agent of ["claude", "codex"] as const) {
       const first = session.sendPrompt("first");
       await vi.advanceTimersByTimeAsync(200);
       await settled("first physical input", first);
+      if (agent === "codex") await ownershipHooks(session).submit("first", "first");
       await paint(working);
       expect(session.status).toBe("running");
       const retainsBanner = mode === "retained-banner" || mode === "scrolled-retained-banner";

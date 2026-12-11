@@ -20,7 +20,12 @@ function setup() {
     emitWarnings,
   };
   registerCodexTurnReaders(session);
-  const monitor = new CodexInputConfirmation(session);
+  const monitor = new CodexInputConfirmation(session, {
+    enter: async (_digest, _guidance, dispatch) => dispatch(),
+    hasUntrackedPredecessor: false,
+    claimReusedTurnId: () => false,
+    observeSubmit: () => true,
+  });
   const paste = (guidance = false, payload = "default") =>
     monitor.observePaste((_data, write) => write(), payload, guidance);
   const write = vi.fn<() => void>();
@@ -71,11 +76,11 @@ test("C-API-31 a physical Enter has its own deadline across duplicate hook, rend
   await paste()("\r", write);
   await paste()("\r", write);
   monitor.observeWorking();
-  monitor.observeSubmit("old", "default");
+  monitor.observeSubmit({ turnId: "old", prompt: "default" });
   monitor.observeVerifiedRootStart("old");
   await paste()("\r", write);
   monitor.observeVerifiedRootStart("new");
-  monitor.observeSubmit("new", "default");
+  monitor.observeSubmit({ turnId: "new", prompt: "default" });
   monitor.observeWorking();
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledTimes(1);
@@ -86,8 +91,8 @@ test("C-API-31 an authenticated prompt echo confirms the matching physical Enter
   await paste(false, "lost")("\r", write);
   await vi.advanceTimersByTimeAsync(1_000);
   await paste(false, " delivered ")("\r", write);
-  monitor.observeSubmit("external", "elsewhere");
-  monitor.observeSubmit("second", "delivered");
+  monitor.observeSubmit({ turnId: "external", prompt: "elsewhere" });
+  monitor.observeSubmit({ turnId: "second", prompt: "delivered" });
   await vi.advanceTimersByTimeAsync(4_000);
   expect(emitWarnings).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(1_000);
@@ -110,7 +115,7 @@ test("C-API-31 the registered acceptance signal hashes only tracked physical pas
   await first("\r", write);
   await paste(false, "second")("\r", write);
   monitor.observeVerifiedRootStart("first");
-  monitor.observeSubmit("second", "native echo");
+  monitor.observeSubmit({ turnId: "second", prompt: "native echo" });
   expect(pastedDigest.mock.calls).toEqual([["first"], ["second"]]);
   expect(submittedDigest).toHaveBeenCalledOnce();
 });
@@ -119,7 +124,7 @@ test.each([
   {
     order: "submit echo first",
     observe(monitor: CodexInputConfirmation) {
-      monitor.observeSubmit("B", "next");
+      monitor.observeSubmit({ turnId: "B", prompt: "next" });
       monitor.observeVerifiedRootStart("B");
     },
   },
@@ -127,10 +132,10 @@ test.each([
     order: "verified start first",
     observe(monitor: CodexInputConfirmation) {
       monitor.observeVerifiedRootStart("B");
-      monitor.observeSubmit("B", "next");
+      monitor.observeSubmit({ turnId: "B", prompt: "next" });
     },
   },
-])("C-API-31 a matching echo confirms a screen-only turn's successor ($order)", async ({
+])("C-API-31 an echo identified by submission ordering confirms a rendered turn's successor ($order)", async ({
   observe,
 }) => {
   const { monitor, paste, write, emitWarnings } = setup();
@@ -151,21 +156,21 @@ test("C-API-31 a distinct native start revokes an ordinary successor's retry", (
 
 test("C-API-31 a repeated submit hook cannot acknowledge an additional Enter", async () => {
   const { monitor, paste, write, emitWarnings } = setup();
-  monitor.observeSubmit("A", "same");
+  monitor.observeSubmit({ turnId: "A", prompt: "same" });
   await paste(false, "same")("\r", write);
-  monitor.observeSubmit("A", "same");
+  monitor.observeSubmit({ turnId: "A", prompt: "same" });
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledOnce();
 });
 
 test("C-API-31 a working frame followed by a submit echo confirms the delivered successor among two Enters", async () => {
   const { monitor, paste, write, emitWarnings } = setup();
-  monitor.observeSubmit("A", "first");
+  monitor.observeSubmit({ turnId: "A", prompt: "first" });
   await paste(false, "missed")("\r", write);
   await paste(false, "delivered")("\r", write);
   monitor.turnEnded();
   monitor.observeWorking();
-  monitor.observeSubmit("C", "delivered");
+  monitor.observeSubmit({ turnId: "C", prompt: "delivered" });
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledTimes(1);
 });

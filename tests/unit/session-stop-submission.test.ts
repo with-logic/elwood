@@ -4,6 +4,7 @@ import { composerClearKeys } from "../../src/core/input/constants.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { ownershipHooks } from "../codex/ownership-hooks.ts";
 import {
   claudeComposer,
   claudeTty,
@@ -42,12 +43,12 @@ for (const agent of ["claude", "codex"] as const) {
       hooks: { Stop: () => handleStop() },
     });
     const pty = helper.ptys[0]!;
-    const stop = () =>
+    const stop = (turnId = "turn-1") =>
       pty.dispatchHook(session.elwoodSessionId, {
         hook_event_name: "Stop",
         session_id: `${agent}-1`,
         cwd,
-        turn_id: "turn-1",
+        turn_id: turnId,
         stop_hook_active: false,
       });
     let callbackEntered = false;
@@ -64,6 +65,7 @@ for (const agent of ["claude", "codex"] as const) {
       const first = session.sendPrompt("first");
       await vi.advanceTimersByTimeAsync(200);
       await first;
+      if (agent === "codex") await ownershipHooks(session).submit("turn-1", "first");
       if (method !== "sendPrompt") {
         // Queued message and guidance input can submit inside Stop only once ready.
         const initialStop = stop();
@@ -123,7 +125,8 @@ for (const agent of ["claude", "codex"] as const) {
         await vi.advanceTimersByTimeAsync(200);
         expect(pty.writes.some((value) => value.includes("later"))).toBe(false);
         handleStop = async () => undefined;
-        await stop();
+        if (agent === "codex") await ownershipHooks(session).submit("turn-2", "next");
+        await stop("turn-2");
         await vi.advanceTimersByTimeAsync(200);
         await later;
         expect(pty.writes.some((value) => value.includes("later"))).toBe(true);

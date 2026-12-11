@@ -59,10 +59,13 @@ async function launch(headerSessionId = "codex-1") {
 test.each([
   { order: "verified start first", steps: ["start", "submit"] },
   { order: "submit echo first", steps: ["submit", "start"] },
-] as const)("C-API-31 a matching echo confirms a prompt entered during a rendered-only turn ($order)", async ({
+] as const)("C-API-31 a distinct echo confirms a successor after the first prompt paints working ($order)", async ({
   steps,
 }) => {
   const { session, paint, writes, hook, warnings, appendStart } = await launch();
+  const first = session.sendPrompt("first");
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
   await paint(working);
   expect(session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: "rendered_turn_started" }),
@@ -70,8 +73,6 @@ test.each([
   const sent = session.sendPrompt("successor");
   await vi.advanceTimersByTimeAsync(150);
   await sent;
-  expect(writes()).toEqual([paste("successor"), "\r"]);
-
   const signals = {
     start: () => {
       appendStart();
@@ -82,7 +83,7 @@ test.each([
   for (const step of steps) await signals[step]();
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.map(({ code }) => code)).not.toContain("prompt_start_unconfirmed");
-  expect(writes()).toEqual([paste("successor"), "\r"]);
+  expect(writes()).toEqual([paste("first"), "\r", paste("successor"), "\r"]);
 });
 
 test.each([

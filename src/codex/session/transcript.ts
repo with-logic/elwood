@@ -55,7 +55,7 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () => Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> | undefined,
+  getSession?: () => Pick<CodexSessionImpl, "turnCommit" | "observeVerifiedRootStart"> | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -115,7 +115,7 @@ export function createCodexTranscriptWatcher(
     if (!session) return;
     const rootTurnId = rootTurnStartId(item);
     if (rootTurnId !== undefined)
-      turnObservation.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
+      turnObservation.deliver(() => session.observeVerifiedRootStart(rootTurnId));
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
   }

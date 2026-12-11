@@ -3,12 +3,15 @@ import { runContained } from "../../core/contained.ts";
 import type {
   PasteConfirmation,
   PasteDispatch,
+  PasteEnterOwner,
   PreparedPaste,
   RecoveryCheck,
 } from "../../core/input/paste-guard.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
+import type { CodexSubmissionOrder } from "./submission-order.ts";
+import { unconfirmedPromptWarning } from "./warnings.ts";
 
 // Recorded starts arrive within 100 ms. Five seconds tolerates a busy CLI while surfacing a missed Enter.
 const confirmationMs = 5_000;
@@ -17,6 +20,9 @@ type Session = SessionWarningSink & {
   readonly elwoodSessionId: string;
   readonly closing: { readonly signal: AbortSignal };
 };
+
+type SubmissionOrder = PasteEnterOwner &
+  Pick<CodexSubmissionOrder, "observeSubmit" | "claimReusedTurnId" | "hasUntrackedPredecessor">;
 
 type Submission = {
   readonly requiresNewStart: boolean;
@@ -28,15 +34,19 @@ type Submission = {
 
 export class CodexInputConfirmation implements PasteConfirmation {
   private readonly session: Session;
+  private readonly order: SubmissionOrder;
   private readonly pending = new Set<Submission>();
+  private latestPending: Submission | undefined;
   private turnActive = false;
   private nativeTurnId: string | undefined;
   private lastEndedTurnId: string | undefined;
   private lastSubmittedTurnId: string | undefined;
+  private lastRejectedSubmitEchoTurnId: string | undefined;
   private verifiedStarts = 0;
   private distinctStarts = 0;
-  constructor(session: Session) {
+  constructor(session: Session, order: SubmissionOrder) {
     this.session = session;
+    this.order = order;
     session.closing.signal.addEventListener(
       "abort",
       () => {
@@ -60,27 +70,45 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.distinctStarts++;
       this.confirmUnambiguous();
     }
-    // After a screen-only start, this ID could still belong to the rendered turn.
-    // Its submit echo can identify which physical Enter Codex accepted.
+    // The first native ID after screen-only work can still belong to the predecessor.
     this.turnActive = true;
     this.nativeTurnId = rootTurnId;
   }
 
-  /** A fresh submit echo confirms the oldest matching Enter whose prior turn differs from this one. */
-  observeSubmit(turnId: string, prompt: string): void {
-    if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
-    if (this.pending.size) {
-      const digest = acceptanceSignalForSession(this.session).submittedDigest({
+  /** True when the echo establishes current ownership. An older echo can confirm its Enter. */
+  observeSubmit({ turnId, prompt }: { turnId: string; prompt: string }): boolean {
+    let digest: string | undefined;
+    const readDigest = () =>
+      (digest ??= acceptanceSignalForSession(this.session).submittedDigest({
         hook_event_name: "UserPromptSubmit",
         prompt,
-      });
+      }));
+    const fromStop = this.order.claimReusedTurnId(turnId, readDigest);
+    if (!fromStop && (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId))
+      return false;
+    const ownsTurn = fromStop || this.order.observeSubmit(turnId, readDigest);
+    const mayConfirmEarlier =
+      !this.order.hasUntrackedPredecessor && turnId !== this.lastRejectedSubmitEchoTurnId;
+    if ((ownsTurn || mayConfirmEarlier) && this.pending.size) {
+      const normalizedPromptDigest = readDigest();
       const matches = (entry: Submission) =>
-        entry.priorTurnId !== turnId && entry.normalizedPromptDigest === digest;
-      const match = this.pending.values().find(matches);
+        (fromStop || entry.priorTurnId !== turnId) &&
+        entry.normalizedPromptDigest === normalizedPromptDigest;
+      const latest = this.latestPending;
+      // A rejected echo can settle an earlier physical Enter while the successor keeps its timer.
+      const match =
+        ownsTurn && latest && matches(latest)
+          ? latest
+          : this.pending.values().find((entry) => entry !== latest && matches(entry));
       if (match) this.remove(match);
+    }
+    if (!ownsTurn) {
+      this.lastRejectedSubmitEchoTurnId = turnId;
+      return false;
     }
     this.turnActive = true;
     this.lastSubmittedTurnId = this.nativeTurnId = turnId;
+    return true;
   }
 
   turnEnded(): void {
@@ -100,6 +128,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   private remove(entry: Submission): void {
+    if (this.latestPending === entry) this.latestPending = undefined;
     clearTimeout(entry.timer);
     this.pending.delete(entry);
   }
@@ -142,10 +171,14 @@ export class CodexInputConfirmation implements PasteConfirmation {
         prepared?.normalizedPromptDigest ??
         acceptanceSignalForSession(this.session).pastedDigest(payload),
     };
+    const previous = this.latestPending;
+    this.latestPending = entry;
     this.pending.add(entry);
     try {
-      await dispatch();
+      await this.order.enter(entry.normalizedPromptDigest, guidance, dispatch, prepared);
     } catch (error) {
+      if (this.latestPending === entry && previous && this.pending.has(previous))
+        this.latestPending = previous;
       this.remove(entry);
       throw error;
     }
@@ -156,15 +189,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
         this.remove(entry);
         runContained(() =>
           this.session.emitWarnings([
-            {
-              elwoodSessionId: this.session.elwoodSessionId,
-              agent: "codex",
-              source: "lifecycle",
-              code: "prompt_start_unconfirmed",
-              raw: "prompt_start_unconfirmed",
-              severity: "warning",
-              message: `Elwood could not confirm whether Codex accepted the prompt within ${confirmationMs / 1_000} seconds of Enter. Check the composer before sending the prompt again.`,
-            },
+            unconfirmedPromptWarning(this.session.elwoodSessionId, confirmationMs),
           ]),
         );
       }, confirmationMs),

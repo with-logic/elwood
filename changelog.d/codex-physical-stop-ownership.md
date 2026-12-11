@@ -1,0 +1,1 @@
+- Codex keeps queued messages held for a successor prompt until that turn ends. A delayed Stop or submit hook for the earlier turn cannot release the queue (PRD §5.3, C-HOOK-15).

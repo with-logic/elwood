@@ -1,8 +1,8 @@
 /** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
+import { isTrackableNativeTurnId } from "../../../core/input/native-turn-id.ts";
 import { digestPrompt } from "../../../core/input/prompt-digest.ts";
 
 const maxNativeTurnIds = 1_024;
-const maxNativeTurnIdCodeUnits = 128;
 const maxRetiredPrompts = 64;
 
 type ObservedTurn = "new" | "live" | "replay";
@@ -46,8 +46,7 @@ export class PromptSubmissionHistory {
   recordTurnId(turnId: string, replayed = false): TurnIdRecordResult {
     const prior = this.turnIds.get(turnId);
     if (prior === undefined) {
-      const validId = turnId.length > 0 && turnId.length <= maxNativeTurnIdCodeUnits;
-      if (!validId || this.turnIds.size >= maxNativeTurnIds)
+      if (!isTrackableNativeTurnId(turnId) || this.turnIds.size >= maxNativeTurnIds)
         return replayed ? undefined : "untrackable";
       if (replayed) this.turnIds.set(turnId, "replay");
     }
