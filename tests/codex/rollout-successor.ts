@@ -2,12 +2,11 @@
 import { isRecord } from "../../src/core/predicates.ts";
 import { boundaries } from "./rollout-turns-harness.ts";
 
-export function recordedSuccessor() {
+export function recordedSuccessor(id = "second-root") {
   const { start, end } = boundaries("esc-interrupt");
   const rekey = (record: typeof start) => {
     const payload: Readonly<Record<string, unknown>> = record.payload;
     const attribution = payload["turn_attribution"];
-    const id = "second-root";
     return {
       ...record,
       payload: {

@@ -45,6 +45,8 @@ test("C-CODEX-30 a thrown fallback scan retries for the same live turn", async (
   const queued = h.session.sendMessage("after Stop");
   void queued.catch(() => {});
   await h.stopHook(start.payload.turn_id);
+  await vi.advanceTimersByTimeAsync(150);
+  await h.stopHook(start.payload.turn_id);
   expect(h.session).toBeInstanceOf(CodexSessionImpl);
   const scan = vi
     .spyOn(h.session as CodexSessionImpl, "scanTranscript")
@@ -52,7 +54,7 @@ test("C-CODEX-30 a thrown fallback scan retries for the same live turn", async (
       throw new Error("one failed final scan");
     });
 
-  await vi.advanceTimersByTimeAsync(750);
+  await vi.advanceTimersByTimeAsync(600);
   expect(scan).toHaveBeenCalledOnce();
   expect(h.session.status).toBe("running");
   expect(ptys[0]!.writes).toEqual([]);
