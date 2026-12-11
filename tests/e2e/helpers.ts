@@ -124,14 +124,6 @@ export async function prepareInteractivePrompt(
   }, `${agent} interactive prompt`);
 }
 
-export function hookNamed(events: readonly HookEvent[], name: string): HookEvent | undefined {
-  return events.find((event) => event.hook_event_name === name);
-}
-
-export function hasActivity(events: readonly ElwoodActivityEvent[]): boolean {
-  return events.length > 0;
-}
-
 /**
  * Tears the session down, falling back to kill. Resolves whether either confirmed the
  * session stopped: when neither did, its CLI may still run and use its private home.
