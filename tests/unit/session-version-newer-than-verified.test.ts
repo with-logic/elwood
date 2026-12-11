@@ -152,7 +152,7 @@ describe.each(adapters)("C-LIFE-15 $agent", ({ agent, helper, installed, start, 
     await resumed.stop();
   });
 
-  test("the native resume canary checks both launches against the installer’s version", async () => {
+  test("C-E2E-54 the native resume canary checks both launches against the installer’s version", async () => {
     helper.installFakes({ version: installed });
     const canary = resumeVersionWarnings(agent, installed);
     const cwd = helper.tempDir();
