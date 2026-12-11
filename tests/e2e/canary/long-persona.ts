@@ -7,9 +7,9 @@ import { type ClaudeSessionApi, resumeClaude, startClaude } from "../../../src/i
 import { readSessionRecord } from "../../../src/state/store.ts";
 import { longPersona } from "../../fixtures/long-persona.ts";
 import { useExportingZdotdir } from "../exporting-zdotdir.ts";
-import { cleanup, makeProject, waitFor } from "../helpers.ts";
 import type { CodeMode } from "../survey/claude-survey.ts";
 import type { CodexScenario } from "../survey/codex-survey.ts";
+import { waitFor } from "../wait-for.ts";
 
 const persona = longPersona("For this first turn only, reply exactly: ELWOOD_PERSONA_OK.");
 
@@ -43,6 +43,7 @@ export function withCodexPersona(scenario: CodexScenario): CodexScenario {
 
 /** Run in a separate scratch project, outside the auto-mode scenario's draft and resume. */
 export async function verifyClaudePersonaResume(mode: CodeMode): Promise<void> {
+  const { cleanup, makeProject } = await import("../helpers.ts");
   const project = makeProject("claude");
   const codeMode = mode === "on" ? "1" : "0";
   const restore = useExportingZdotdir(
