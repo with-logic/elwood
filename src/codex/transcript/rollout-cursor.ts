@@ -17,8 +17,8 @@ import {
 } from "../../core/transcript/owned-cursor.ts";
 import type { CodexStartupPrefix, CodexStartupTail } from "./fresh-turn.ts";
 import { readCodexStartupPrefix } from "./fresh-turn.ts";
+import type { CodexRolloutBoundary } from "./rollout-boundary.ts";
 import { CodexRolloutHeader } from "./rollout-header.ts";
-import type { CodexRolloutBoundary } from "./turn-end.ts";
 
 export class CodexRolloutCursor extends BoundedTranscriptCursor {
   private nativeSessionId: string | undefined | null;

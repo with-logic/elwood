@@ -1,11 +1,12 @@
 /** Recorded Codex root boundaries and their re-keyed successor fixtures (C-CODEX-31). */
 import assert from "node:assert/strict";
+import type { CodexRolloutBoundary } from "../../src/codex/transcript/rollout-boundary.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { surveyTurn } from "../helpers/survey-turn.ts";
 
 export function boundaries(scenario: "plain-turn" | "esc-interrupt") {
   const row = surveyTurn(`codex-0.175.0/signals/${scenario}`);
-  const boundary = (kind: string) => {
+  const boundary = (kind: CodexRolloutBoundary["type"]) => {
     const detail = row("log", `event_msg/${kind}`);
     const { type, timestamp, payload } = detail;
     assert(type === "event_msg" && typeof timestamp === "string", `Invalid signal in ${scenario}`);
@@ -26,7 +27,7 @@ export function boundaries(scenario: "plain-turn" | "esc-interrupt") {
   };
 }
 
-export function recordedSuccessor(id = "second-root") {
+export function recordedSuccessor(rootTurnId = "second-root") {
   const { start, end } = boundaries("esc-interrupt");
   const rekey = (record: typeof start) => {
     const payload: Readonly<Record<string, unknown>> = record.payload;
@@ -35,10 +36,10 @@ export function recordedSuccessor(id = "second-root") {
       ...record,
       payload: {
         ...payload,
-        root_turn_id: id,
-        turn_id: id,
+        root_turn_id: rootTurnId,
+        turn_id: rootTurnId,
         ...(isRecord(attribution) && {
-          turn_attribution: { ...attribution, root_turn_id: id, turn_id: id },
+          turn_attribution: { ...attribution, root_turn_id: rootTurnId, turn_id: rootTurnId },
         }),
       },
     };

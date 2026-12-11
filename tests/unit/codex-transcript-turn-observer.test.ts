@@ -49,7 +49,7 @@ function fixture() {
     },
   };
   const session = {
-    observeVerifiedBoundary: () => undefined,
+    observeVerifiedBoundary: (): (() => void) | undefined => undefined,
     settleVerifiedRollout: () => {},
     turnCommit: new CodexTurnCommit(() => {}, { within: () => Promise.resolve(false) }, sink),
   };
@@ -149,4 +149,12 @@ test("C-LIFE-10 a directly returned observer promise rejecting after exit stays 
   await vi.advanceTimersByTimeAsync(0);
   expect(order).toEqual(["raw", "other", "turn_failure", "exit"]);
   expect(warnings).toEqual([]);
+});
+
+test("C-CODEX-20 legacy finalizers still run after public record delivery", () => {
+  const { watcher, session, append, order } = fixture();
+  vi.spyOn(session, "observeVerifiedBoundary").mockReturnValue(() => order.push("finalize"));
+  append(failed);
+  watcher.scan();
+  expect(order).toEqual(["raw", "other", "turn_failure", "finalize"]);
 });

@@ -1,8 +1,9 @@
 /** Submission fences at the root start and Stop boundaries (C-CODEX-31). */
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { registerCodexTurnReaders } from "../../src/codex/accepted-turn.ts";
 import { CodexInputConfirmation } from "../../src/codex/session/input-confirmation.ts";
 import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
+import type { CodexRolloutBoundary } from "../../src/codex/transcript/rollout-boundary.ts";
 import { maxNativeTurnIdCodeUnits } from "../../src/runtime/session/prompt-submissions/history.ts";
 import {
   type SubmissionIdentity,
@@ -67,7 +68,7 @@ test("a verified start can adopt the hook alias reserved during its Enter", asyn
 
 test("an end waiting behind a hold runs its finalizer once and keeps the end for release", () => {
   const turns = new CodexNativeTurns(new SubmissionLedger());
-  const applied: string[] = [];
+  const applied: Extract<CodexRolloutBoundary, { phase: "end" }>["type"][] = [];
   let finalizations = 0;
   turns.started("first", undefined);
   turns.observeEnd({ phase: "end", type: "task_complete", turnId: "first" }, () => finalizations++);
@@ -135,28 +136,40 @@ test.each([
   expect(ledger.current).toBe(current);
 });
 
-test.each([
-  "echo",
-  "verified root",
-  "turn end",
-  "deadline",
-] as const)("working-frame ownership lasts until the %s", async (ending) => {
+afterEach(() => vi.useRealTimers());
+
+async function workingBeforeEcho() {
   vi.useFakeTimers();
-  try {
-    const { ledger, monitor, write, emitWarnings } = monitorFixture();
-    await write("\r", () => ledger.forwardEnter(() => {}));
-    monitor.observeWorking();
-    expect(monitor.identifyEnterFromStart("native-id")).toBe(ledger.current);
-    if (ending === "echo") {
-      expect(monitor.observeSubmit("native-id", "entered")).toBe(ledger.current);
-    } else if (ending === "verified root") monitor.observeVerifiedRootStart("native-id", true);
-    else if (ending === "turn end") monitor.turnEnded();
-    else await vi.advanceTimersByTimeAsync(5_000);
-    expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
-    expect(emitWarnings).not.toHaveBeenCalled();
-  } finally {
-    vi.useRealTimers();
-  }
+  const fixture = monitorFixture();
+  await fixture.write("\r", () => fixture.ledger.forwardEnter(() => {}));
+  fixture.monitor.observeWorking();
+  return fixture;
+}
+
+test("a submit echo can still identify the Enter after anonymous working evidence", async () => {
+  const { ledger, monitor } = await workingBeforeEcho();
+  expect(monitor.identifyEnterFromStart("native-id")).toBe(ledger.current);
+  expect(monitor.observeSubmit("native-id", "entered")).toBe(ledger.current);
+  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+});
+
+test("a verified binding retires the anonymous working evidence", async () => {
+  const { monitor } = await workingBeforeEcho();
+  monitor.observeVerifiedRootStart("native-id", true);
+  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+});
+
+test("a turn ending retires the anonymous working evidence", async () => {
+  const { monitor } = await workingBeforeEcho();
+  monitor.turnEnded();
+  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+});
+
+test("anonymous working evidence expires without a missing-Enter warning", async () => {
+  const { monitor, emitWarnings } = await workingBeforeEcho();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+  expect(emitWarnings).not.toHaveBeenCalled();
 });
 
 test("a completed physical Enter without an alias does not own the next raw submit", async () => {

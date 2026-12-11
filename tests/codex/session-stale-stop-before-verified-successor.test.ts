@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { onNativeBoundary } from "../../src/core/simple/native-boundary.ts";
+import type { ElwoodSessionStatus } from "../../src/core/types.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { ptys } from "./helpers.ts";
@@ -37,13 +38,20 @@ test("C-CODEX-31 a stale Stop between B's submit and its verified start cannot r
     prompt: "successor",
     cwd: h.cwd,
   } satisfies CodexHookEventFor<"UserPromptSubmit">);
-  const states: string[] = [];
+  const states: ElwoodSessionStatus[] = [];
   h.session.on("status", ({ status }) => states.push(status));
   const queued = h.session.sendMessage("after B");
   void queued.catch(() => {});
   h.append(a.start);
   await h.poll();
   await h.stopHook(a.start.payload.turn_id);
+  expect(h.session.statusDecisions()).toContainEqual(
+    expect.objectContaining({
+      evidence: "hook_turn_ended",
+      to: undefined,
+      reason: "ignored: the Stop no longer owns the current Codex submission",
+    }),
+  );
   await vi.advanceTimersByTimeAsync(850);
   expect(states).not.toContain("ready");
   expect(ptys[0]!.writes).toEqual(["\x1b[200~first\x1b[201~", "\r", "successor\r"]);
@@ -76,9 +84,16 @@ test("C-CODEX-31 a successor in the same scan holds queued input until its end c
   h.append(a.start);
   await h.poll();
   expect(h.session.status).toBe("running");
+  expect(h.session.statusDecisions()).toContainEqual(
+    expect.objectContaining({
+      evidence: "rollout_turn_started",
+      from: "ready",
+      to: "running",
+    }),
+  );
   const queued = h.session.sendMessage("after both");
   void queued.catch(() => {});
-  const states: string[] = [];
+  const states: ElwoodSessionStatus[] = [];
   h.session.on("status", ({ status }) => states.push(status));
 
   h.append(a.end);

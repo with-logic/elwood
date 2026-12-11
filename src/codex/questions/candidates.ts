@@ -5,7 +5,7 @@ import { questionAnswerFailed } from "../../core/questions/errors.ts";
 import type { QuestionCloseReason } from "../../core/questions/types.ts";
 import type { ValidatedQuestionAnswer } from "../../core/questions/validate.ts";
 import { payloadOf } from "../transcript/payload.ts";
-import { isTurnEndPayload } from "../transcript/turn-end.ts";
+import { isTurnEndPayload } from "../transcript/rollout-boundary.ts";
 import { type Candidate, CandidateStore } from "./candidate-store.ts";
 import { jsonRecord, questionCall, questionEnvelope, questionReplies } from "./records.ts";
 

@@ -58,9 +58,8 @@ export class CodexInputConfirmation implements PasteConfirmation {
   observeWorking(): void {
     // Work from an already active turn cannot corroborate its successor.
     if (!this.turnActive && this.pending.size === 1) {
-      const entry = this.pending.values().next().value!;
-      this.workingEnter = entry;
-      this.pending.delete(entry);
+      this.workingEnter = this.pending.values().next().value!;
+      this.pending.delete(this.workingEnter);
     }
     this.turnActive = true;
   }
@@ -88,6 +87,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.nativeTurnId = rootTurnId;
   }
 
+  /** Return the matching physical submission owner, if the echo identifies one. */
   observeSubmit(turnId: string, prompt: string): SubmissionIdentity | undefined {
     if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
     let match: Submission | undefined;

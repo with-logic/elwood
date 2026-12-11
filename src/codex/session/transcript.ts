@@ -18,7 +18,7 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
-import { codexRolloutBoundary } from "../transcript/turn-end.ts";
+import { codexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 import type { CodexTranscriptEvent } from "../transcript/types.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";

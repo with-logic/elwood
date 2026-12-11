@@ -14,7 +14,7 @@ import { outsideStopInput } from "../../core/stop-input.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import type { PtyExitLatch } from "../../pty/exit-latch.ts";
 import { payloadOf } from "../transcript/payload.ts";
-import { isTurnEndPayload } from "../transcript/turn-end.ts";
+import { isTurnEndPayload } from "../transcript/rollout-boundary.ts";
 import { turnCommitWaitExpiredWarning } from "./warnings.ts";
 
 /** The longest `stop`/`teardown` wait for the record before signaling anyway. */

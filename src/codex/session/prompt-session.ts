@@ -6,7 +6,7 @@ import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { captureRenderProgress } from "../../terminal/cursor.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
-import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
 
@@ -37,6 +37,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     return () => this.acceptsRolloutSession(event.session_id) && ownsWriteFence() && ownsTurn();
   }
 
+  ignoreStaleStop(): void {
+    this.statusEngine.submit("hook_turn_ended", {
+      holdReason: "the Stop no longer owns the current Codex submission",
+    });
+  }
+
   settleOwnedStop(ownsStop: () => boolean): void {
     try {
       this.submitEvidence("hook_turn_ended");
@@ -50,7 +56,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     finalize?: () => void,
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
-    switch (boundary.phase) {
+    const phase = boundary.phase;
+    phase satisfies "start" | "end";
+    switch (phase) {
       case "end":
         return this.nativeTurns.observeEnd(boundary, finalize);
       case "start": {

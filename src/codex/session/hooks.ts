@@ -158,8 +158,9 @@ async function observeAndRequest(
     observation.run("transcript", () => session?.scanTranscript());
     // Diagnostic callbacks may submit input before the Stop checks its owner.
     observation.report();
-    if (session && ownsStop?.())
+    if (session && ownsStop)
       observation.run("lifecycle", () => {
+        if (!ownsStop()) return session.ignoreStaleStop();
         if (settle?.(outcome.result) === false) return;
         confirmNativeBoundary(session, {
           kind: "stop",
@@ -167,6 +168,7 @@ async function observeAndRequest(
           signal: event.last_assistant_message ?? "",
         });
         if (ownsStop()) session.settleOwnedStop(ownsStop);
+        else session.ignoreStaleStop();
       });
   }
   observation.report();

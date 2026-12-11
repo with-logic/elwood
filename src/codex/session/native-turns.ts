@@ -4,7 +4,7 @@ import type {
   SubmissionIdentity,
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
-import type { CodexRolloutBoundary } from "../transcript/turn-end.ts";
+import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 
 const recentTurnLimit = 64;
 type End = Extract<CodexRolloutBoundary, { phase: "end" }>;
@@ -20,7 +20,7 @@ type RootTurn = {
 export class CodexNativeTurns {
   private root: RootTurn | undefined;
   private provisional: RootTurn | undefined;
-  private unaliasedEnd: SubmissionIdentity | undefined;
+  private unaliasedEndOwner: SubmissionIdentity | undefined;
   private readonly retired = new Set<string>();
   private readonly ledger: SubmissionLedger;
 
@@ -28,7 +28,7 @@ export class CodexNativeTurns {
     this.ledger = ledger;
   }
 
-  private get currentRoot(): RootTurn | undefined {
+  private resolveCurrentRoot(): RootTurn | undefined {
     const provisional = this.provisional;
     if (provisional && provisional.owner === this.ledger.pendingEnter) return provisional;
     this.provisional = undefined;
@@ -44,11 +44,11 @@ export class CodexNativeTurns {
   }
 
   submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
-    if (this.currentRoot?.turnId !== turnId) this.bind(turnId, entered, true);
+    if (this.resolveCurrentRoot()?.turnId !== turnId) this.bind(turnId, entered, true);
   }
 
   started(turnId: string, entered: SubmissionIdentity | undefined): boolean {
-    let root = this.currentRoot;
+    let root = this.resolveCurrentRoot();
     if (root?.turnId !== turnId) {
       // A different rollout start may precede the still-unverified submitted hook owner.
       if (root && !root.verified && !root.ended) return false;
@@ -67,9 +67,9 @@ export class CodexNativeTurns {
     const prior = this.root;
     if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId) return undefined;
     const current = this.ledger.current;
-    // An unaliased physical Enter needs corroboration specific to that Enter.
+    // A physical Enter without a native root ID needs evidence identifying that Enter.
     const canAdmit =
-      current === prior?.owner || (authenticatedSubmit && current === this.unaliasedEnd);
+      current === prior?.owner || (authenticatedSubmit && current === this.unaliasedEndOwner);
     const owner = entered ?? (canAdmit ? this.ledger.admitNativeStart(current) : undefined);
     if (!(owner && this.ledger.owns(owner)) || prior?.owner === owner) return undefined;
     const root: RootTurn = { turnId, owner, verified: false, ended: false, ending: undefined };
@@ -88,7 +88,7 @@ export class CodexNativeTurns {
   }
 
   captureStop(turnId: string): () => boolean {
-    const currentAtReceipt = this.currentRoot;
+    const currentAtReceipt = this.resolveCurrentRoot();
     const root = currentAtReceipt ?? this.root;
     const owner = this.ledger.pendingEnter ?? this.ledger.current;
     if (
@@ -97,7 +97,7 @@ export class CodexNativeTurns {
     )
       return () => false;
     return () => {
-      const current = this.currentRoot;
+      const current = this.resolveCurrentRoot();
       if (current)
         return current.turnId === turnId && (owner === undefined || current.owner === owner);
       return (
@@ -110,20 +110,20 @@ export class CodexNativeTurns {
   }
 
   /** Defer a matching root’s finalizer until the scan settles. Return it directly
-   * for legacy sessions without an alias and discard it for a mismatched owner. */
+   * before a root ID is bound to a submission, and discard it for a mismatched owner. */
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
-    const root = this.currentRoot;
+    const root = this.resolveCurrentRoot();
     if (root?.turnId === end.turnId && !root.ended) root.ending = { cause: end.type, finalize };
     else if (!(this.root || this.provisional)) return finalize;
     return undefined;
   }
 
   get hasPendingEnd(): boolean {
-    return this.currentRoot?.ending !== undefined;
+    return this.resolveCurrentRoot()?.ending !== undefined;
   }
 
   get hasVerifiedOwner(): boolean {
-    return this.currentRoot?.verified === true;
+    return this.resolveCurrentRoot()?.verified === true;
   }
 
   settleEnd({
@@ -135,21 +135,21 @@ export class CodexNativeTurns {
     readonly isInputBlocked: () => boolean;
     readonly apply: (cause: End["type"]) => void;
   }): void {
-    const root = this.currentRoot;
+    const root = this.resolveCurrentRoot();
     const end = root?.ending;
-    if (!(end && isCaughtUp()) || this.currentRoot !== root) return;
+    if (!(end && isCaughtUp()) || this.resolveCurrentRoot() !== root) return;
     const finalize = end.finalize;
     end.finalize = undefined;
     finalize?.();
-    if (this.currentRoot !== root || root.ending !== end || isInputBlocked()) return;
+    if (this.resolveCurrentRoot() !== root || root.ending !== end || isInputBlocked()) return;
     this.markEnded();
     apply(end.cause);
   }
 
   markEnded(): void {
-    const root = this.currentRoot;
+    const root = this.resolveCurrentRoot();
     if (!root) {
-      this.unaliasedEnd = this.ledger.pendingEnter ?? this.ledger.current;
+      this.unaliasedEndOwner = this.ledger.pendingEnter ?? this.ledger.current;
       return;
     }
     root.ended = true;
