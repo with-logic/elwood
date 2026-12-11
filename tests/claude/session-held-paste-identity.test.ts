@@ -3,7 +3,14 @@ import { afterEach, expect, test, vi } from "vitest";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { resetAdapters } from "../fixtures/owned-turn/session.ts";
-import { coveredPaste, esc, paste, replacement, staged } from "./session-held-paste-fixture.ts";
+import {
+  coveredPaste,
+  esc,
+  paste,
+  pill,
+  replacement,
+  staged,
+} from "./session-held-paste-fixture.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -32,7 +39,7 @@ test.each([
     frame: nativeFrameOutput({
       ...staged,
       cursorX: 18,
-      text: staged.text.replace("[Pasted text #1 +3 lines]", "replacement text"),
+      text: staged.text.replace(pill, "replacement text"),
     }),
   },
 ])("C-API-56 $title after modal Escape rejects the held Enter", async ({ frame }) => {

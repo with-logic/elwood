@@ -10,7 +10,7 @@ import {
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeScreenFactTable } from "../screen-table.ts";
 import { claudeEmptyInputFrame } from "./empty-input.ts";
-import { captureClaudeModalDismissal } from "./modal-escape.ts";
+import { captureClaudeModalEscapeRepaint } from "./modal-escape.ts";
 
 const imageChips = /^\[Image #\d+\](?: *\[Image #\d+\])*$/u;
 const pastePill = /^\[Pasted text #[1-9]\d* \+(\d+) lines?\]$/u;
@@ -19,7 +19,7 @@ const digest = (text: string) => createHash("sha256").update(text).digest("hex")
 export function captureClaudePasteDraft(
   terminal: ElwoodTerminal,
   payload: string,
-  attachedImages: boolean,
+  hasOwnedStagedImages: boolean,
   readStaged: (frame: NonNullable<ReturnType<typeof settledPtySnapshot>>) => string | undefined,
 ): NativeDraftReader {
   const freshPaint = captureNativePaintGeneration(terminal);
@@ -27,7 +27,7 @@ export function captureClaudePasteDraft(
   const beganEmpty = priorFrame !== undefined && claudeEmptyInputFrame(terminal) !== undefined;
   const priorDraft = priorFrame && readStaged(priorFrame);
   const ownedChips =
-    attachedImages && priorDraft && imageChips.test(priorDraft) ? priorDraft : undefined;
+    hasOwnedStagedImages && priorDraft && imageChips.test(priorDraft) ? priorDraft : undefined;
   const beganWithOwnedInput = beganEmpty || ownedChips !== undefined;
   const whitespaceOnly = payload.trim().length === 0;
   const priorDigest = priorDraft === undefined ? undefined : digest(priorDraft);
@@ -37,6 +37,7 @@ export function captureClaudePasteDraft(
     unhashedPayload = "";
   };
   const pasteLength = payload.length;
+  // Claude labels a four-line paste +3 lines because it counts newline separators.
   let lineBreaks = 0;
   for (let index = 0; index < payload.length; index += 1)
     if (payload[index] === "\n") lineBreaks += 1;
@@ -85,6 +86,6 @@ export function captureClaudePasteDraft(
       return { blocked: false, draft: identifyDraft(draft, allowInitialPillBinding) };
     },
     discardPayload,
-    captureDismissal: (input) => captureClaudeModalDismissal(terminal, input),
+    captureDismissal: (input) => captureClaudeModalEscapeRepaint(terminal, input),
   };
 }

@@ -10,7 +10,7 @@ export const staged = readNativeInputFrame(
 );
 export const prompt = "Check: line one.\nLine two.\nLine three.\nReply with exactly OK.";
 export const paste = `\x1b[200~${prompt}\x1b[201~`;
-const pill = "[Pasted text #1 +3 lines]";
+export const pill = "[Pasted text #1 +3 lines]";
 export const idle = nativeFrameOutput({
   ...staged,
   cursorX: 2,

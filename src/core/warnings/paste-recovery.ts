@@ -8,7 +8,7 @@ export function pasteRecoveryFailedWarning(elwoodSessionId: string, agent: Elwoo
     source: "lifecycle",
     code: "paste_recovery_failed",
     severity: "warning",
-    message: "Elwood stopped attempting to recover the staged paste after an unexpected error.",
+    message: "Elwood stopped attempting to recover the staged paste.",
     raw: "paste_recovery_failed",
   } as const;
 }

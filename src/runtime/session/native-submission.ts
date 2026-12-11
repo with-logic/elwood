@@ -129,8 +129,8 @@ export function bindSessionControl(
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure,
       captureDraft: (payload) => {
-        const attachedImages = ownsStagedAttachment(input.automated);
-        const draft = options.composer().captureDraft?.(payload, attachedImages);
+        const hasOwnedStagedImages = ownsStagedAttachment(input.automated);
+        const draft = options.composer().captureDraft?.(payload, hasOwnedStagedImages);
         if (!draft) return undefined;
         latestDraft?.supersede();
         latestDraft = capturePasteDraftLease(input.caller, draft, options.blocked, closing);

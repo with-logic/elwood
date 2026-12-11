@@ -9,7 +9,8 @@ import { claudeEmptyInputFrame } from "./empty-input.ts";
 // Permission and offer menus place their dismissal hint within six rows of the options.
 const dismissalHintRows = 6;
 
-export function captureClaudeModalDismissal(
+/** Verify the Escape target and capture a predicate for a later native repaint. */
+export function captureClaudeModalEscapeRepaint(
   terminal: ElwoodTerminal,
   input: string | Uint8Array,
 ): (() => boolean) | undefined {
@@ -32,11 +33,12 @@ export function captureClaudeModalDismissal(
   return () => freshNativePaint() !== undefined;
 }
 
+/** Cleanup needs a native repaint that proves the composer is empty. */
 export function createClaudeModalEscapeClearanceCapture(
   terminal: ElwoodTerminal,
 ): CaptureModalEscape {
   return (input) => {
-    const repainted = captureClaudeModalDismissal(terminal, input);
+    const repainted = captureClaudeModalEscapeRepaint(terminal, input);
     return repainted && (() => repainted() && claudeEmptyInputFrame(terminal) !== undefined);
   };
 }

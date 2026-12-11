@@ -5,7 +5,7 @@ import { pasteNudgeDelayMs, pasteSettleDelayMs } from "../../src/core/input/inde
 import type { ElwoodWarningEvent } from "../../src/core/types.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { resetFakes } from "./helpers.ts";
-import { staged } from "./session-held-paste-fixture.ts";
+import { pill, staged } from "./session-held-paste-fixture.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
 afterEach(() => {
@@ -35,7 +35,7 @@ test("C-TURN-01 the Claude session keeps a staged ordinary message while a nativ
       nativeFrameOutput({
         ...staged,
         cursorX: 17,
-        text: staged.text.replace("[Pasted text #1 +3 lines]", "after successor"),
+        text: staged.text.replace(pill, "after successor"),
       }),
     );
     successor = false;

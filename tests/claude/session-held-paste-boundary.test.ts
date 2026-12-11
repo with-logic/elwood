@@ -62,7 +62,11 @@ test("C-API-56 changed recovery draft is refused and warns once", async () => {
     ]);
     expect(h.pty.writes).toEqual([paste, "\r"]);
     expect(warnings.filter(({ code }) => code === "paste_recovery_failed")).toEqual([
-      expect.objectContaining({ agent: "claude", elwoodSessionId: h.live.elwoodSessionId }),
+      expect.objectContaining({
+        agent: "claude",
+        elwoodSessionId: h.live.elwoodSessionId,
+        message: "Elwood stopped attempting to recover the staged paste.",
+      }),
     ]);
   } finally {
     vi.useRealTimers();

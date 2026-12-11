@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { createClaudeRecoveryComposer } from "../../src/claude/composer/staged-input.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
-import { idle, prompt, staged } from "./session-held-paste-fixture.ts";
+import { idle, pill, prompt, staged } from "./session-held-paste-fixture.ts";
 
 afterEach(resetAdapters);
 
@@ -25,7 +25,7 @@ test("C-API-56 only a new native paint identifies a staged literal or compressed
     const literal = nativeFrameOutput({
       ...staged,
       cursorX: 10,
-      text: staged.text.replace("[Pasted text #1 +3 lines]", "one line"),
+      text: staged.text.replace(pill, "one line"),
     });
     await paint(literal);
     expect(reader.observe(true).draft).toBe("same");
@@ -63,7 +63,7 @@ test("C-API-56 an image-and-text draft needs its originally attached native chip
       nativeFrameOutput({
         ...staged,
         cursorX: 2 + draft.length,
-        text: staged.text.replace("[Pasted text #1 +3 lines]", draft),
+        text: staged.text.replace(pill, draft),
       }),
     );
     await live.terminal.settled();
