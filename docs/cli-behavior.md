@@ -1023,6 +1023,22 @@ only their raw observation. C-CODEX-16, C-CODEX-22.
   effort in its command result. Both behaviors were observed with Code Mode off and on.
   `src/claude/model-switch-confirmation.ts` recognizes the warning.
   `tests/e2e/claude-model-switch-after-turn.e2e.ts` verifies C-API-24 on the live CLI.
+- **Claude writes its session-only model selection to the main transcript.** The
+  2.1.341 survey recorded two local user records with the same prompt ID about
+  20 ms after accepting a switch in both Code Mode settings. On 2.1.345, the
+  first record contained the native `/model` command. The second named the
+  first record as its parent and reported
+  ``Set model to `Haiku 5.5` for this session only`` inside a
+  `<local-command-stdout>` element. Changing only Sonnet's effort from low to
+  medium appended ``with `medium` effort`` to that result. Both Code Mode
+  settings produced these results before another turn, without changing the
+  settings file. Canceling the picker wrote a system `local_command` record
+  with `commandRun.command` set to `model` and stdout beginning `Kept model as`.
+  With Code Mode off, both linked records were timestamped 1 ms after the
+  session-only effort key and 3 ms after the affirmative cache-warning Enter
+  for a model change. The cancellation result was timestamped 51 ms after Escape.
+  The assistant record's `message.model` and a Stop hook's `effort.level`
+  describe a later turn. C-API-24.
 
 ## Startup screens that show an API key (2026-11-26)
 
@@ -4853,6 +4869,14 @@ won. Elwood forwards the verified rollout model only as a fallback. A newer
 rollback or compaction makes the older context insufficient evidence, so Elwood
 leaves model selection to Codex in that case. C-CODEX-21.
 
+**A switch after the last turn survives native resume on 0.175.0.** With three distinct
+models in an isolated loopback provider, a completed turn recorded the first model in
+`turn_context`. Selecting the second model wrote `thread_settings_applied`, and stopping
+the session left the third model as the default in `config.toml`. With no subsequent
+turn, native resume showed the second model at its selected effort. The effort-only
+Elwood resume previously restored the first model from the stale turn context.
+C-CODEX-21 uses whichever model record is newer for that thread.
+
 **Codex bounds its own wait for the network, so the label is late, not missing.** With every
 connection held 90 s by the delaying proxy, the footer appeared 14.0 s after `start()` and
 the configuration landed 7.4 s later (`GPT-6-Luna low`) with no tunnel opened, and a bogus
@@ -4983,7 +5007,12 @@ lazy `SessionStart`.
 **Model and effort.** `/model <model> --reasoning=<level>` writes `thread_settings_applied` with
 the new model and effort about 10 ms after its Enter, with no turn; the next turn's
 `turn_context` names the new model and effort. 0.175.0 refuses the older form
-`/model <model> <level>` ("Unexpected argument").
+`/model <model> <level>` ("Unexpected argument"). In a separate Codex 0.175.0 picker run, the rollout
+showed `gpt-6-luna`/`low` on launch and `gpt-6-astra`/`medium` after
+`setModel` accepted its highlighted reasoning row. The model and effort are
+`thread_settings.model` and `thread_settings.reasoning_effort` in the
+`event_msg` payload. `thread_id` ties them to the native thread. A subsequent
+resume with explicit Luna/high displayed that pair before any picker opened.
 
 ## Claude 2.1.341 signals, from the survey (2026-12-10)
 

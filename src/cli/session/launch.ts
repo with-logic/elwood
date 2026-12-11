@@ -3,9 +3,11 @@
  * Implements PRD §12A.2/§12A.5 and C-CLI-05/C-CLI-06/C-CLI-08/C-CLI-15/C-API-61.
  */
 
+import { claudeModelSelector } from "../../claude/models/selector.ts";
 import { startClaudeWithId } from "../../claude/session/index.ts";
 import type { ClaudeSessionApi } from "../../claude/session/interface.ts";
 import { resumeClaude } from "../../claude/session/resume.ts";
+import { codexModelOverride } from "../../codex/command.ts";
 import { startCodexWithId } from "../../codex/session/index.ts";
 import { resumeCodex } from "../../codex/session/resume.ts";
 import type { CodexSessionApi } from "../../codex/session/types.ts";
@@ -69,8 +71,16 @@ function claudeLaunch(
     ...optional(request.initialSize, "initialSize"),
     ...optional(request.reasoningEffort, "reasoningEffort"),
   };
-  if (request.resume !== undefined)
-    return () => dependencies.resumeClaude({ ...common, elwoodSessionId: id });
+  if (request.resume !== undefined) {
+    const model = request.model;
+    return () =>
+      dependencies.resumeClaude({
+        ...common,
+        elwoodSessionId: id,
+        // Preserve the recognized display labels accepted by the former picker path.
+        ...(model === undefined ? {} : { model: claudeModelSelector(model) ?? model }),
+      });
+  }
   return async () => {
     const directory = await prepareStateRoot(request, dependencies);
     return await dependencies.startClaude(
@@ -96,7 +106,14 @@ function codexLaunch(
     ...optional(request.reasoningEffort, "reasoningEffort"),
   };
   if (request.resume !== undefined)
-    return () => dependencies.resumeCodex({ ...common, elwoodSessionId: id });
+    return () =>
+      dependencies.resumeCodex({
+        ...common,
+        elwoodSessionId: id,
+        ...(request.model === undefined
+          ? {}
+          : { configOverrides: [codexModelOverride(request.model)] }),
+      });
   return async () => {
     const directory = await prepareStateRoot(request, dependencies);
     return await dependencies.startCodex(

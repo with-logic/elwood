@@ -77,7 +77,13 @@ The built-in non-interactive launch posture is Claude `dontAsk`, and Codex
 `workspace-write` with approval policy `never`. Flags and global configuration
 may select the adapter, model, reasoning effort, persona, state directory,
 Claude permission mode, Codex sandbox, and Codex approval policy. An
-adapter-specific option is a usage error for an incompatible adapter.
+adapter-specific option is a usage error for an incompatible adapter. New and
+resumed headless sessions receive the effective model and reasoning effort in
+their native launch arguments before any turn. Claude accepts model selectors
+and recognized legacy model labels on resume. Codex receives a session-scoped
+model override on resume that takes precedence over the recovered thread model.
+With no model requested, the CLI leaves the resumed thread's model selection to
+the adapter (§5.2, §5.6).
 
 `--high-trust` is the agent-neutral "never ask for permissions" switch (§5.1,
 §5.5): for whichever adapter runs, it expands to Claude `bypassPermissions` or

@@ -47,6 +47,12 @@ export function codexEffortArguments(
   return [["-c", `model_reasoning_effort="${reasoningEffort}"`]];
 }
 
+/** Encode a native model ID as a single TOML string in a Codex launch override. */
+export function codexModelOverride(model: string): string {
+  const value = JSON.stringify(model).replaceAll("\u007f", "\\u007f");
+  return `model=${value}`;
+}
+
 /** Codex's command line as shell words, which the launch's handoff runs (C-PTY-10). */
 export function buildCodexShellCommand(
   record: SessionRecord,
@@ -70,10 +76,7 @@ export function buildCodexShellCommand(
   for (const override of hookOverrides(bridgeScriptPath, options))
     parts.push("-c", shellQuote(override));
   // A verified resume model only fills in when the caller did not choose a model.
-  if (resumeModel !== undefined) {
-    const model = JSON.stringify(resumeModel).replaceAll("\u007f", "\\u007f");
-    parts.push("-c", shellQuote(`model=${model}`));
-  }
+  if (resumeModel !== undefined) parts.push("-c", shellQuote(codexModelOverride(resumeModel)));
   for (const override of options.configOverrides ?? []) parts.push("-c", shellQuote(override));
   // Reasoning effort is applied AFTER caller overrides so it wins over a hand-rolled
   // `model_reasoning_effort` duplicate; readiness reads the effort in this order

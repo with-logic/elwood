@@ -3,9 +3,15 @@
  * Implements PRD §5.3, C-API-23, and C-API-24.
  */
 
+import { elwoodError } from "../core/errors.ts";
 import { arrowDown, arrowUp } from "../core/input/constants.ts";
 import { sendPickerInput } from "../core/models/input.ts";
-import { isOwnCompletePicker, type ModelPickerSpec } from "../core/models/picker.ts";
+import {
+  isOwnCompletePicker,
+  type ModelChangeConfirmation,
+  type ModelPickerIo,
+  type ModelPickerSpec,
+} from "../core/models/picker.ts";
 import {
   bottomDialogCandidate,
   bottomDialogRow,
@@ -17,16 +23,28 @@ import {
   isVouchedModelViewportCandidate,
 } from "../core/models/viewport/candidate.ts";
 import { parseModelViewport } from "../core/models/viewport/parse.ts";
+import type { ClaudeReasoningEffort } from "../core/reasoning-effort.ts";
+import type { ClaudeEventMap } from "../core/types.ts";
+import type { TypedEmitter } from "../events/emitter.ts";
+import type { ElwoodTerminal } from "../terminal/headless.ts";
 import { claudeLastComposerClearance } from "./composer/last.ts";
 import {
+  affirmativeCacheEffort,
+  type ClaudeSwitchConfirmation,
   isClaudeIdleComposer,
   isClaudeSwitchConfirmation,
   isClaudeSwitchShell,
   parseClaudeSwitchConfirmation,
 } from "./model-switch-confirmation.ts";
-import { claudeCleanupGrammar, claudeViewportGrammar as pickerGrammar } from "./models/grammar.ts";
+import { ClaudeModelCommands, type ReadModelCommand } from "./models/command-reader.ts";
+import {
+  claudeCleanupGrammar,
+  pickerEffort,
+  claudeViewportGrammar as pickerGrammar,
+} from "./models/grammar.ts";
 import { parseClaudeModelPicker } from "./models/parse.ts";
 import { claudeModelTarget } from "./models/selector.ts";
+import { liveClaudeClearance } from "./screen-table.ts";
 
 const enterKey = "\r";
 
@@ -62,57 +80,109 @@ export const claudeModelPicker: ModelPickerSpec = {
   },
   parse: (text) =>
     parseModelViewport(text, pickerGrammar) ?? parseClaudeModelPicker(text, pickerGrammar.scroll),
-  // "s" applies for this session only. Enter or a number key would save the
-  // selection as the user's default for new sessions, which §4.5 forbids.
-  apply: async (io, timeoutMs) => {
-    // The `s` key applies a model, so it is revalidated against the OPERATION'S OWN picker
-    // rather than a bare header: transcript or agent output can print `Select model`, and
-    // this key would then select whatever that screen is showing (C-API-24).
-    await sendPickerInput(io, "s", isOwnCompletePicker(claudeModelPicker));
-    const next = await waitForScreen(
-      io.terminal,
-      (text) => cacheConfirmationWithCursor(text) || switchSettled(text),
-      timeoutMs,
-      "claude model switch confirmation or idle composer",
-      io.signal,
-    );
-    const confirmation = parseClaudeSwitchConfirmation(next);
-    if (confirmation?.isCacheWarning === true) {
-      const delta = confirmation.affirmativeIndex - confirmation.selectedIndex;
-      const key = delta > 0 ? arrowDown : arrowUp;
-      for (let step = 0; step < Math.abs(delta); step += 1)
-        await sendPickerInput(io, key, cacheConfirmationWithCursor, true);
-      await waitForScreen(
-        io.terminal,
-        affirmativeCacheConfirmation,
-        timeoutMs,
-        "active Claude cache confirmation before apply",
-        io.signal,
-      );
-      await sendPickerInput(io, enterKey, affirmativeCacheConfirmation, true);
-    }
-    await waitForScreen(
-      io.terminal,
-      (text) => switchSettled(text) && !claudeModelPickerHeader.test(text),
-      timeoutMs,
-      "claude idle composer after model switch",
-      io.signal,
-    );
-  },
+  apply: (io, timeoutMs, id) => applyClaudeModel(io, timeoutMs, id),
 };
 
-/**
- * The idle composer with no switch dialog on screen: complete, still painting, or a hook's.
- *
- * A `PreModelSwitch` confirmation is deliberately NOT a "shell" — it is the human's dialog,
- * so Elwood must not hold input on it or answer it. But it is equally not a settled switch:
- * the model has not changed until the human answers. Resolving here would report a change
- * that may never happen and release queued input into the open prompt, so a complete
- * confirmation of ANY kind keeps `setModel` waiting.
- */
-function switchSettled(text: string): boolean {
-  if (!isClaudeIdleComposer(text)) return false;
-  return !(isClaudeSwitchShell(text) || isClaudeSwitchConfirmation(text));
+/** Scope command evidence and live screen checks to this session. */
+export function claudeSessionModelPicker(
+  emitter: TypedEmitter<ClaudeEventMap>,
+  readTerminal: () => ElwoodTerminal,
+  nativeSessionId: () => string | null | undefined,
+): ModelPickerSpec {
+  const commands = new ClaudeModelCommands(nativeSessionId);
+  emitter.on("hook", (event) => commands.observeHook(event));
+  return {
+    ...claudeModelPicker,
+    apply: (io, timeout, id) => applyClaudeModel(io, timeout, id, commands),
+    isClear: liveClaudeClearance(readTerminal, claudeLastComposerClearance),
+  };
+}
+
+/** Apply the native session-only selection, rebaselining after any built-in cache confirmation. */
+async function applyClaudeModel(
+  io: ModelPickerIo,
+  timeoutMs: number,
+  id: string,
+  commands?: ClaudeModelCommands,
+): Promise<ModelChangeConfirmation> {
+  const { baselineAtWrite, complete } = observeClaudeSelection(id, commands);
+  // Enter or a number key on the picker would change the user's default.
+  await sendPickerInput(
+    io,
+    "s",
+    baselineAtWrite(isOwnCompletePicker(claudeModelPicker), pickerEffort),
+  );
+  const next = await waitForScreen(
+    io.terminal,
+    (text) => cacheConfirmationWithCursor(text) || complete(text),
+    timeoutMs,
+    "claude model switch confirmation or idle composer",
+    io.signal,
+  );
+  const confirmation = parseClaudeSwitchConfirmation(next);
+  const label = "Claude model command result or idle composer";
+  if (confirmation?.isCacheWarning === true) {
+    await confirmCacheWarning(
+      io,
+      timeoutMs,
+      confirmation,
+      baselineAtWrite(affirmativeCacheConfirmation, affirmativeCacheEffort),
+    );
+    await waitForScreen(io.terminal, complete, timeoutMs, label, io.signal);
+  }
+  return { label, matches: complete };
+}
+
+async function confirmCacheWarning(
+  io: ModelPickerIo,
+  timeoutMs: number,
+  confirmation: ClaudeSwitchConfirmation,
+  baselineAtWrite: (text: string) => boolean,
+) {
+  const delta = confirmation.affirmativeIndex - confirmation.selectedIndex;
+  const key = delta > 0 ? arrowDown : arrowUp;
+  for (let step = 0; step < Math.abs(delta); step += 1)
+    await sendPickerInput(io, key, cacheConfirmationWithCursor, true);
+  await waitForScreen(
+    io.terminal,
+    affirmativeCacheConfirmation,
+    timeoutMs,
+    "active Claude cache confirmation before apply",
+    io.signal,
+  );
+  await sendPickerInput(io, enterKey, baselineAtWrite, true);
+}
+
+function observeClaudeSelection(id: string, commands?: ClaudeModelCommands) {
+  let read: ReadModelCommand | undefined;
+  let sawIdleComposer = false;
+  let effort: ClaudeReasoningEffort | undefined;
+  const baselineAtWrite =
+    (
+      expected: (text: string) => boolean,
+      effortOnScreen: (text: string) => ClaudeReasoningEffort | undefined,
+    ) =>
+    (text: string) => {
+      if (!expected(text)) return false;
+      effort = effortOnScreen(text) ?? effort;
+      read = commands?.begin(id, effort);
+      sawIdleComposer = false;
+      return true;
+    };
+  const complete = (text: string) => {
+    if (isClaudeSwitchShell(text) || isClaudeSwitchConfirmation(text)) return false;
+    const result = read?.();
+    if (result === "rejected")
+      throw elwoodError(
+        "model_automation_failed",
+        "Claude did not apply the requested model or effort.",
+      );
+    if (result === "pending") return false;
+    if (result === "applied") return !claudeModelPicker.isCandidate(text);
+    sawIdleComposer ||= isClaudeIdleComposer(text) && !claudeModelPickerHeader.test(text);
+    return sawIdleComposer;
+  };
+  return { baselineAtWrite, complete };
 }
 
 function cacheConfirmationWithCursor(text: string): boolean {

@@ -7,7 +7,7 @@ import { delay } from "../delay.ts";
 import { elwoodError } from "../errors.ts";
 import { writeUnsafe } from "../input/abort.ts";
 import { clearReadingGapMs, clearReadings } from "./clearance.ts";
-import type { ModelPickerIo, ModelPickerSpec } from "./picker.ts";
+import type { ModelChangeConfirmation, ModelPickerIo, ModelPickerSpec } from "./picker.ts";
 import { ownOperation } from "./rows.ts";
 
 /**
@@ -33,6 +33,7 @@ export async function waitUntilClosed(
   io: Pick<ModelPickerIo, "terminal" | "signal">,
   spec: ModelPickerSpec,
   timeoutMs: number,
+  confirmation?: ModelChangeConfirmation,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   for (let streak = 0; ; await delay(clearReadingGapMs)) {
@@ -46,12 +47,14 @@ export async function waitUntilClosed(
         `Could not confirm the ${spec.agent} model picker closed: its received output could not be rendered.`,
       );
     }
-    streak = closing(spec, io.terminal.snapshot().text) ? 0 : streak + 1;
-    if (streak >= clearReadings) return;
+    const text = io.terminal.snapshot().text;
+    streak = closing(spec, text) ? 0 : streak + 1;
+    const waitingFor = confirmation && !confirmation.matches(text) ? confirmation.label : undefined;
+    if (streak >= clearReadings && waitingFor === undefined) return;
     if (Date.now() >= deadline)
       throw elwoodError(
         "model_automation_failed",
-        `Timed out waiting for ${spec.agent} model picker to close.`,
+        `Timed out waiting for ${waitingFor ?? `${spec.agent} model picker to close`}.`,
       );
   }
 }

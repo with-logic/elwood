@@ -11,6 +11,15 @@ export function payloadOf(item: unknown): Record<string, unknown> | undefined {
   return isRecord(item) && isRecord(item["payload"]) ? item["payload"] : undefined;
 }
 
+/** A settings change belongs to this native thread and carries its own applied model (§5.3, §5.6). */
+export function appliedSettingsPayload(item: unknown, nativeSessionId: string) {
+  if (!isRecord(item) || item["type"] !== "event_msg") return undefined;
+  const payload = payloadOf(item);
+  return payload?.["type"] === "thread_settings_applied" && payload["thread_id"] === nativeSessionId
+    ? payload
+    : undefined;
+}
+
 /** Native `RateLimitReachedType` tokens in Codex 0.171 and 0.172. */
 export const rateLimitReachedTypes = [
   "rate_limit_reached",

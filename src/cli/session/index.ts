@@ -166,7 +166,6 @@ export class HeadlessCliSession
 
   private async performSetup(): Promise<void> {
     await this.start();
-    if (this.resumed && this.request.model !== undefined) await this.setModel(this.request.model);
     if (!this.resumed && this.request.persona !== undefined) {
       await this.send(this.request.persona);
     }
