@@ -173,9 +173,10 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
       this.hookReadyObservation = previous;
     }
   }
+  readonly acceptsRolloutSession = (id: string) => (this.record.codex.resumeId || id) === id;
   observeTranscript({ session_id, hook_event_name, transcript_path }: CodexHookEvent): void {
     const root = this.record.codex.resumeId;
-    if (!transcript_path || (root && root !== session_id)) return;
+    if (!(transcript_path && this.acceptsRolloutSession(session_id))) return;
     const expected = root ?? (hook_event_name === "SessionStart" ? session_id : undefined);
     this.transcriptWatcher?.observe(transcript_path, expected);
   }

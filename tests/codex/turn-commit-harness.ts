@@ -75,8 +75,12 @@ export function stopHook(
   session: CodexSessionApi,
   cwd: string,
   transcriptPath: string | null,
+  identity: { readonly session_id?: string; readonly turn_id?: string } = {},
 ): Promise<unknown> {
-  return ptys[0]!.dispatchHook(session.elwoodSessionId, stopInput(cwd, transcriptPath));
+  return ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    ...stopInput(cwd, transcriptPath),
+    ...identity,
+  });
 }
 
 /**

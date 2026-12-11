@@ -124,35 +124,45 @@ test.each([
   const session = (await startCodex({ cwd })) as CodexSessionImpl;
   const seen: string[] = [];
   const privateItems: unknown[] = [];
-  session.on("codex:transcript", ({ item }) => {
+  const privateQuota: number[] = [];
+  session.on("codex:transcript", ({ item, summary }) => {
     seen.push("raw");
-    Object.assign(item as object, { payload: {} });
+    Object.assign(summary, { label: "public summary edit" });
+    if (item !== null && typeof item === "object") Object.assign(item, { payload: {} });
   });
   session.on("activity", (event) => {
     if (event.source !== "transcript") return;
     seen.push(event.label);
+    if (event.rateLimits?.primary) Object.assign(event.rateLimits.primary, { usedPercent: 88 });
     Object.assign(event, { label: "public edit", raw: null });
   });
   const off = onSessionActivity(session, (event) => {
     if (event.source !== "transcript") return;
     seen.push(`private ${event.label}`);
     privateItems.push(event.raw);
+    if (event.rateLimits?.primary) privateQuota.push(event.rateLimits.primary.usedPercent);
   });
   try {
     await becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
-    appendFileSync(
-      path,
-      `${JSON.stringify({
+    const records = [
+      null,
+      false,
+      0,
+      "plain text",
+      ["array", { nested: [1] }],
+      {
         type: "event_msg",
         payload: { type: "token_count", rate_limits: { primary: { used_percent: 33 } } },
-      })}\n`,
-    );
+      },
+    ];
+    appendFileSync(path, records.map((record) => `${JSON.stringify(record)}\n`).join(""));
     session.scanTranscript();
+    const labels = ["unknown", "unknown", "unknown", "unknown", "unknown", "token_count"];
     expect(seen).toEqual(
-      matched ? ["raw", "token_count", "private token_count"] : ["raw", "token_count"],
+      labels.flatMap((label) => (matched ? ["raw", label, `private ${label}`] : ["raw", label])),
     );
-    if (matched) expect(privateItems).toMatchObject([{ payload: { type: "token_count" } }]);
-    else expect(privateItems).toEqual([]);
+    expect(privateItems).toEqual(matched ? records : []);
+    expect(privateQuota).toEqual(matched ? [33] : []);
     const { quota } = await session.getStats();
     if (matched) expect(quota).toMatchObject({ windows: [{ usedPercent: 33 }] });
     else expect(quota).toEqual({ state: "unavailable" });
