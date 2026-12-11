@@ -31,7 +31,7 @@ import { observeCodexInitialReady } from "./initial-ready.ts";
 import { sessionModelPicker } from "./model-picker.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
-import { CodexTurnSession } from "./turn-status.ts";
+import { type CodexTurnObservers, CodexTurnSession } from "./turn-status.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
 import { clipboardRestoreFailedWarning } from "./warnings.ts";
 
@@ -55,7 +55,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
   private readonly rootNativeSessionId = () => this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
   readonly turnCommit: CodexTurnCommit;
-  protected readonly deliverRolloutStatus: (work: () => void) => void;
+  protected readonly turnObservers: CodexTurnObservers;
   constructor(
     record: SessionRecord,
     stateDir: string,
@@ -69,7 +69,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
     loopDefinitions: readonly PersistedLoopDefinition[],
     modelConfig: CodexModelConfig,
     dialogs: CodexSessionDialogs,
-    deliverRolloutStatus: (work: () => void) => void,
+    turnObservers: CodexTurnObservers,
   ) {
     super(
       "codex",
@@ -97,7 +97,7 @@ export class CodexSessionImpl extends CodexTurnSession implements CodexSessionAp
     this.modelConfig = modelConfig;
     this.picker = sessionModelPicker(terminal, modelConfig, runtime, this.rootNativeSessionId);
     this.dialogs = dialogs;
-    this.deliverRolloutStatus = deliverRolloutStatus;
+    this.turnObservers = turnObservers;
   }
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>) {
     const added = this.emitter.listen(event, handler);

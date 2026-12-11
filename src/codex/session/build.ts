@@ -155,9 +155,8 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     loops,
     modelConfig,
     dialogs,
-    wired.deliverTurn,
+    { deliver: wired.deliverTurn, blockingRuleIds: frameObserver.blockingRuleIds },
   );
-  session.blockingRuleIds = frameObserver.blockingRuleIds;
   session.setQuestionRenderObserverFailureReporter(frameObserver.reportFailure);
   bindCodexQuotaStats(session, emitter);
   const activeSession = bindTurnSubmission(session, observers);

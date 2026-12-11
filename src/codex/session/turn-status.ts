@@ -7,10 +7,14 @@ import { CodexPromptSession } from "./prompt-session.ts";
 import { CodexRolloutOrder } from "./rollout-order.ts";
 import { CodexTurnFallback, confirmDeferredRender } from "./turn-fallback.ts";
 
+export type CodexTurnObservers = {
+  readonly deliver: (work: () => void) => void;
+  readonly blockingRuleIds: () => readonly string[];
+};
+
 export abstract class CodexTurnSession extends CodexPromptSession {
-  protected abstract readonly deliverRolloutStatus: (work: () => void) => void;
+  protected abstract readonly turnObservers: CodexTurnObservers;
   abstract readonly scanTranscript: () => void;
-  blockingRuleIds: () => readonly string[] = () => [];
   private readonly order = new CodexRolloutOrder();
   private sawVerifiedBoundary = false;
   private readonly fallback = new CodexTurnFallback();
@@ -45,7 +49,8 @@ export abstract class CodexTurnSession extends CodexPromptSession {
     this.inputConfirmation.turnEnded();
     if (this.status === "blocked") {
       // Retain trust, update, and any unknown or mixed human gate.
-      if (this.inputBlocking && !matchesOnlyCodexTurnDialogs(this.blockingRuleIds())) return;
+      if (this.inputBlocking && !matchesOnlyCodexTurnDialogs(this.turnObservers.blockingRuleIds()))
+        return;
       this.inputBlocking = false;
     }
     confirmDeferredRender(this, renderedTurnId, () =>
@@ -96,7 +101,7 @@ export abstract class CodexTurnSession extends CodexPromptSession {
       this.scanTranscript();
       if (this.order.activeTurnId !== turnId || !sameSubmission()) return;
       if (this.status !== "blocked" || kind === "blocking_prompt_cleared") this.retireTurn();
-      this.deliverRolloutStatus(() =>
+      this.turnObservers.deliver(() =>
         confirmDeferredRender(this, renderedTurnId, () => super.submitEvidence(kind, false, cause)),
       );
     });
