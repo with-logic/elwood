@@ -78,7 +78,7 @@ export function captureQuestionTurn(
   };
 }
 
-function belongsToCurrentTurn(owner: QuestionHookOwner, activePromptId: string | undefined) {
+export function belongsToCurrentTurn(owner: QuestionHookOwner, activePromptId: string | undefined) {
   return (
     owner.promptId !== null &&
     owner.isSubmissionGenerationCurrent?.() !== false &&

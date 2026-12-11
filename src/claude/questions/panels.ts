@@ -29,6 +29,7 @@ export class ClaudeQuestionPanels {
     this.terminal = terminal;
   }
   private readonly retiredForAmbiguity = new WeakSet<ElwoodQuestionRequest>();
+  private readonly disambiguatedOnOldPaint = new WeakSet<Candidate>();
   held = false;
   lastNativeQuestions: readonly QuestionDefinition[] | undefined;
 
@@ -59,8 +60,7 @@ export class ClaudeQuestionPanels {
         continue;
       if (matchesNativePanel) candidate.seenChrome = true;
       if (screen?.kind === "question") {
-        this.lastNativeQuestions = candidate.questions;
-        candidate.inputReadyAtMs ??= performance.now() + claudeDialogInputGraceMs;
+        this.noteCompletePicker(candidate);
         if (candidate.publishable) this.publish(candidate, registry, notifications);
       } else if (composer && composerClosesCandidate(candidate)) {
         close(candidate);
@@ -93,32 +93,50 @@ export class ClaudeQuestionPanels {
     notifications.capture(() => registry.retireUnconfirmed(request.id));
   }
 
-  /** A native repaint can arrive while a previously published owner awaits a permission mirror. */
+  /** Reconcile any repaint received while the caller decided, or publish from permission alone. */
   settleDecision(
     candidate: Candidate,
     registry: QuestionRegistry,
     notifications: QuestionNotificationErrors,
+    mayPublishEarly: boolean,
   ): void {
     const prior = registry.find(candidate.nativeKey);
     if (!prior) {
       this.requireNextPaint(candidate);
+      if (mayPublishEarly && this.canPublishFromPermission(candidate))
+        this.publish(candidate, registry, notifications);
       return;
     }
-    if (
-      !this.retiredForAmbiguity.has(prior) ||
-      candidate.pendingHooks ||
-      closingFromStop.has(candidate)
-    )
+    if (!this.retiredForAmbiguity.has(prior)) {
+      if (candidate.inputReadyAtMs === undefined) this.requireNextPaint(candidate);
       return;
+    }
+    if (candidate.pendingHooks || closingFromStop.has(candidate)) return;
     const frame = this.terminal ? readQuestionFrame(this.terminal) : this.frame;
     if (
       frame &&
       this.owns(frame, candidate) &&
       candidatePanel(frame, candidate, this.held).screen?.kind === "question"
-    )
+    ) {
+      this.noteCompletePicker(candidate);
       this.publish(candidate, registry, notifications);
+    }
   }
 
+  private noteCompletePicker(candidate: Candidate): void {
+    candidate.seenChrome = true;
+    this.lastNativeQuestions = candidate.questions;
+    candidate.inputReadyAtMs ??= performance.now() + claudeDialogInputGraceMs;
+  }
+  private canPublishFromPermission(candidate: Candidate): boolean {
+    return (
+      candidate.confirmedByPermission &&
+      candidate.pendingHooks === 0 &&
+      !closingFromStop.has(candidate) &&
+      !this.ambiguous(candidate) &&
+      !this.disambiguatedOnOldPaint.has(candidate)
+    );
+  }
   private publish(
     candidate: Candidate,
     registry: QuestionRegistry,
@@ -159,7 +177,10 @@ export class ClaudeQuestionPanels {
   remove(candidate: Candidate): void {
     // The last visible picker may belong to the removed rival. The survivor needs a new paint.
     if (this.owners.delete(candidate) && this.owners.size === 1) {
-      for (const remaining of this.owners) this.requireNextPaint(remaining);
+      for (const remaining of this.owners) {
+        this.requireNextPaint(remaining);
+        this.disambiguatedOnOldPaint.add(remaining);
+      }
     }
   }
   /** Capture PTY receipt at the ownership change, including output still queued for rendering. */

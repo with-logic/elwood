@@ -76,6 +76,10 @@ test.each([
   });
   await hook("PreToolUse", first);
   await hook("PermissionRequest", first);
+  expect(await session.listQuestions()).toMatchObject(
+    unchanged ? [{ questions: definitions }] : [],
+  );
+  if (!unchanged) expect(session.status).not.toBe("blocked");
   await show(panel);
   expect(await session.listQuestions()).toMatchObject(
     unchanged ? [{ questions: definitions }] : [],
@@ -109,7 +113,7 @@ test.each([
   };
   await show(frame("Waiting for Claude"));
   await replay(permissionFirst ? permission : pre);
-  expect(await session.listQuestions()).toEqual([]);
+  expect(await session.listQuestions()).toHaveLength(permissionFirst ? 1 : 0);
   await show(panel);
   const [original] = await session.listQuestions();
   expect(original).toBeDefined();

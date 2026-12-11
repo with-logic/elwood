@@ -14,7 +14,9 @@ afterEach(disposeQuestionSessions);
 
 test("C-QUESTION-03 StopFailure reaches every observer before the question closes and ready drains input", async () => {
   const h = await questionTurnSession();
-  await h.ask("native", "own");
+  await h.hook("PermissionRequest", { tool_use_id: "native", prompt_id: "own" });
+  expect(h.session.status).toBe("blocked");
+  expect(await h.session.listQuestions()).toHaveLength(1);
   const order: string[] = [];
   const warnings: string[] = [];
   h.session.on("warning", ({ code }) => warnings.push(code));

@@ -4,6 +4,7 @@ import { type AskUserQuestionInput, startClaude } from "../../src/index.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { nativeQuestions } from "../unit/questions/lifecycle-helpers.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { idleFrame } from "./question-recovery-fixture.ts";
 
 afterEach(resetFakes);
 test.each([
@@ -67,8 +68,12 @@ test.each([
     };
     for (const decision of ["answered", "denied"] as const) {
       outcome = decision;
+      pty.emitData(idleFrame);
+      await session.terminal.settled();
       if (name === "PermissionRequest") await hook(decision, "PreToolUse");
       await hook(decision);
+      expect(session.status).not.toBe("blocked");
+      expect(await session.listQuestions()).toEqual([]);
       await show();
       expect(await session.listQuestions()).toEqual([]);
       expect(events).toEqual([]);
@@ -86,7 +91,7 @@ test.each([
     outcome = "unanswered";
     if (name === "PermissionRequest") await hook("unanswered", "PreToolUse");
     await hook("unanswered");
-    expect(await session.listQuestions()).toEqual([]);
+    expect(await session.listQuestions()).toHaveLength(name === "PermissionRequest" ? 1 : 0);
     await show();
     expect(await session.listQuestions()).toHaveLength(1);
     expect(events).toHaveLength(1);

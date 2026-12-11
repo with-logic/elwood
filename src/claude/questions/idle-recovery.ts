@@ -45,6 +45,9 @@ export class ClaudeQuestionIdleRecovery {
     const frame = settledLiveSnapshot(this.terminal);
     return frame && this.idle(frame.text) ? generation : undefined;
   }
+  get hasVerifiedIdlePaint(): boolean {
+    return this.idleGeneration() !== undefined;
+  }
   private releaseIfIdle(): void {
     if (this.releasing === "awaiting_idle" && this.idleGeneration() !== undefined) {
       this.releasing = undefined;

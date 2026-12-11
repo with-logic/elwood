@@ -29,6 +29,7 @@ export type Candidate = {
    * repaints cannot release the questionnaire, and its completion must report these values.
    */
   expectedAnswers: ClaudeExpectedAnswers | undefined;
+  confirmedByPermission: boolean;
   publishable: boolean;
   seenChrome: boolean;
   /** Absolute monotonic milliseconds from `performance.now()` when input becomes ready. */
@@ -53,6 +54,7 @@ export function createCandidate(
     pendingHooks: 0,
     retainedBytes: 0,
     expectedAnswers: undefined,
+    confirmedByPermission: false,
     publishable: true,
     seenChrome: false,
     inputReadyAtMs: undefined,

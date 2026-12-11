@@ -30,6 +30,11 @@ export async function answerCandidate(
     !closingFromStop.has(candidate) &&
     candidates.get(candidate.nativeKey) === candidate &&
     registry.get(request.id) === request;
+  if (candidate.confirmedByPermission && candidate.inputReadyAtMs === undefined)
+    await io.wait(
+      (frame) =>
+        ownsInput() && candidate.inputReadyAtMs !== undefined && panels.owns(frame, candidate),
+    );
   if (candidate.inputReadyAtMs === undefined) throw questionAnswerFailed();
   await waitForClaudeQuestionInput(candidate.inputReadyAtMs, io.signal);
   if (!ownsInput()) throw questionAnswerFailed();

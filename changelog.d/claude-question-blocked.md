@@ -1,0 +1,1 @@
+- Claude reports `blocked` and lists an unanswered question as soon as its permission hook confirms it, even before the picker appears. Messages wait until the question closes and Claude can accept input.

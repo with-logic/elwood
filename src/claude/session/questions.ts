@@ -6,10 +6,12 @@ import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts"
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import { onCallerInput } from "../../runtime/session/session-input.ts";
+import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { liveClaudeIdleComposer } from "../composer/idle.ts";
 import type { ClaudeHookEvent } from "../hooks/index.ts";
 import {
   ClaudeQuestionHookGate,
+  type QuestionHoldEnd,
   type QuestionHookSettlement,
 } from "../questions/hook-decisions.ts";
 import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
@@ -20,6 +22,8 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   private questionHookGate!: ClaudeQuestionHookGate;
   private questionAdapter!: ClaudeQuestionAdapter;
   private questionRecovery?: ClaudeQuestionIdleRecovery;
+  private awaitingQuestionIdle = false;
+  private otherPromptBlocks = false;
 
   protected configureClaudeQuestions(
     emitter: TypedEmitter<ClaudeEventMap>,
@@ -71,9 +75,65 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
           }),
         this.terminal,
       );
-      this.questionHookGate = new ClaudeQuestionHookGate(this.questionAdapter, recovery);
+      this.questionHookGate = new ClaudeQuestionHookGate(
+        this.questionAdapter,
+        recovery,
+        (held, end) => this.questionHoldChanged(held, end),
+        () => this.checkDismissalFrame(),
+      );
       return this.questionHookGate;
     });
+  }
+  private questionHoldChanged(held: boolean, end?: QuestionHoldEnd): void {
+    this.awaitingQuestionIdle = false;
+    if (held) {
+      super.submitEvidence("blocking_prompt_shown", false, "AskUserQuestion hook");
+      return;
+    }
+    if (end === "session_end" || this.closing.signal.aborted) return;
+    const needsIdle = end === "dismissed" || end === "composer";
+    const ready = end === "failed" || (needsIdle && this.questionRecovery!.hasVerifiedIdlePaint);
+    this.awaitingQuestionIdle = needsIdle && !ready;
+    if (this.otherPromptBlocks || this.inputBlocking || this.automationInputBlocking) return;
+    // An answer resumes the turn. Stop applies its own authenticated readiness after closure.
+    if (ready && this.status === "blocked")
+      this.clearDialogAtTurnEnd(end === "failed" ? "hook_turn_ended" : "rendered_turn_ended");
+    else if (ready) this.submitEvidence("rendered_turn_ended", false, "AskUserQuestion released");
+    else this.submitEvidence("blocking_prompt_cleared", true, "AskUserQuestion released");
+  }
+  protected abstract clearDialogAtTurnEnd(
+    evidence: "hook_turn_ended" | "rendered_turn_ended",
+  ): void;
+  private checkDismissalFrame(): void {
+    if (
+      this.awaitingQuestionIdle &&
+      !this.otherPromptBlocks &&
+      !this.inputBlocking &&
+      !this.automationInputBlocking &&
+      this.questionRecovery!.hasVerifiedIdlePaint
+    ) {
+      this.awaitingQuestionIdle = false;
+      this.submitEvidence("rendered_turn_ended", false, "Idle composer after question dismissal");
+    }
+  }
+  override submitEvidence(kind: StatusEvidenceKind, workingVisible?: boolean, cause?: string) {
+    if (kind === "blocking_prompt_shown") this.otherPromptBlocks = true;
+    if (kind === "blocking_prompt_cleared") this.otherPromptBlocks = false;
+    if (kind === "caller_submitted" || kind === "rendered_turn_started")
+      this.awaitingQuestionIdle = false;
+    if (
+      (kind === "blocking_prompt_cleared" && this.questionHookGate?.hasHookHold) ||
+      ((kind === "rendered_turn_ended" || kind === "hook_turn_ended") &&
+        this.questionAdapter?.hasCandidates) ||
+      (kind === "rendered_turn_ended" && this.awaitingQuestionIdle)
+    )
+      return this.statusEngine.submit(kind, {
+        holdReason: "AskUserQuestion awaits native clearance",
+      });
+    const decision = super.submitEvidence(kind, workingVisible, cause);
+    if (kind === "startup_usable" && decision.to && this.questionHookGate?.hasHookHold)
+      this.questionHoldChanged(true);
+    return decision;
   }
   private expireIdleQuestions(stillIdle: () => boolean): boolean {
     let expired = false;
@@ -90,6 +150,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     // physical input independently of the native turn's readiness.
     const turnIsRunning = this.status === "running";
     const holdsCleared = !(
+      this.otherPromptBlocks ||
       this.inputBlocking ||
       this.automationInputBlocking ||
       this.questionHookGate.blocksInput()
@@ -111,7 +172,10 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   captureQuestionTurnEnd(event: ClaudeHookEvent, promptId: string | undefined) {
     if (event["agent_id"] !== undefined) return undefined;
     if (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure")
-      return this.questionHookGate.captureTurnEnd(promptId);
+      return this.questionHookGate.captureTurnEnd(
+        promptId,
+        event.hook_event_name === "StopFailure" ? "failed" : "turn_end",
+      );
     return undefined;
   }
   /** Delivers a warning once the code that found it has returned, so no listener reenters it. */

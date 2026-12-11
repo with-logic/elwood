@@ -120,6 +120,9 @@ describe("C-QUESTION public Claude session", () => {
     await h.hook("PostToolUse", { tool_use_id: "unrelated", tool_response: {} });
     expect(h.pty.writes).toEqual(["\x1b[B", "human"]);
     await h.hook("PostToolUse", { tool_response: {} });
+    expect(h.session.status).toBe("running");
+    expect(h.pty.writes).toEqual(["\x1b[B", "human"]);
+    await h.hook("Stop", { stop_hook_active: false });
     await writer;
     expect(h.pty.writes).toEqual([
       "\x1b[B",

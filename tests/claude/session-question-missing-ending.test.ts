@@ -13,6 +13,8 @@ afterEach(async () => {
 test("C-QUESTION-03 a missing ending warns once after 30 seconds of verified idle and delivers held input", async () => {
   const h = await recoverySession();
   await h.hook("PermissionRequest");
+  expect(h.session.status).toBe("blocked");
+  expect(await h.session.listQuestions()).toHaveLength(1);
   const sent = h.queue();
   h.startClock();
   await h.paint();
@@ -47,6 +49,8 @@ test("C-QUESTION-03 a missing ending warns once after 30 seconds of verified idl
     } satisfies ElwoodActivityEvent,
   ]);
   expect(h.pty.writes).toEqual(delivery);
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect(h.session.status).not.toBe("blocked");
   await sent;
   await h.paint();
   await vi.advanceTimersByTimeAsync(31_000);
@@ -154,7 +158,7 @@ test.each([
   });
   await h.paint();
   expect(await h.session.listQuestions()).toEqual([request]);
-  expect(h.session.status).toBe("running");
+  expect(h.session.status).toBe("blocked");
   const beforeExpiry = h.session.statusDecisions().length;
   await vi.advanceTimersByTimeAsync(30_100);
   await rejected;

@@ -12,6 +12,7 @@ import { bindQuestionHook, callerOwnsQuestion, type QuestionHookBinding } from "
 import { QuestionHookBudget, questionHookBytes } from "./hook-budget.ts";
 import { ClaudeQuestionPanels } from "./panels.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
+import { belongsToCurrentTurn } from "./turn-capture.ts";
 import {
   type QuestionHookOwner,
   QuestionTurnHistory,
@@ -25,7 +26,6 @@ function sameHookOwner(left: QuestionHookOwner, right: QuestionHookOwner): boole
     left.isSubmissionGenerationCurrent === right.isSubmissionGenerationCurrent
   );
 }
-
 export class ClaudeQuestionHooks {
   readonly candidates = new Map<string, Candidate>();
   readonly toolIndex = new ClaudeQuestionToolIndex(this.candidates);
@@ -49,17 +49,14 @@ export class ClaudeQuestionHooks {
     this.registry = registry;
     this.notifications = notifications;
   }
-
   get overflowed(): boolean {
     return this.overflowEpoch !== undefined;
   }
   overflow(owner?: QuestionHookOwner): void {
     if (this.overflowed) return;
-    const completeOwner =
-      owner && [...this.candidates.values()].every((candidate) => sameHookOwner(owner, candidate))
-        ? owner
-        : undefined;
-    this.overflowEpoch = { owner: completeOwner };
+    const complete =
+      owner && [...this.candidates.values()].every((candidate) => sameHookOwner(owner, candidate));
+    this.overflowEpoch = { owner: complete ? owner : undefined };
     this.clearCandidates();
     this.onOverflow?.();
     this.notifications.capture(() => this.registry.clear("unavailable"));
@@ -69,9 +66,9 @@ export class ClaudeQuestionHooks {
     this.overflowEpoch = undefined;
   }
   noteOverflowOwner(owner: QuestionHookOwner): void {
+    // A call arriving after the ending was captured belongs to a newer overflow epoch.
     const epoch = this.overflowEpoch;
     if (!epoch) return;
-    // A call arriving after the ending was captured belongs to a newer overflow epoch.
     const prior = epoch.owner;
     this.overflowEpoch = { owner: prior && sameHookOwner(prior, owner) ? prior : undefined };
   }
@@ -158,8 +155,7 @@ export class ClaudeQuestionHooks {
         },
       );
       if (binding.targets.length === 1) this.turns.observeCandidate(binding.targets[0]!);
-      // Close observers can synchronously render or resolve a caller hook.
-      // Each original invocation reserves its bound targets until settleHook releases them.
+      // Reserve before closing: observers can synchronously render or resolve a caller hook.
       if (register) {
         for (const candidate of binding.targets) candidate.pendingHooks++;
         register(binding);
@@ -172,21 +168,36 @@ export class ClaudeQuestionHooks {
       return binding;
     });
   }
-  settleHook(targets: readonly WeakRef<Candidate>[], result: ClaudeHookResult): void {
+  settleHook(
+    targets: readonly WeakRef<Candidate>[],
+    result: ClaudeHookResult,
+    permission?: boolean,
+  ): void {
     this.notifications.run(() => {
       for (const target of targets) {
         const candidate = target.deref();
         if (!candidate || this.candidates.get(candidate.nativeKey) !== candidate) continue;
         candidate.pendingHooks--;
-        if (targets.length === 1 && callerOwnsQuestion(result, candidate)) {
-          candidate.publishable = false;
-          const request = this.registry.find(candidate.nativeKey);
-          if (request)
-            this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
-        } else if (candidate.publishable) {
-          this.panels.settleDecision(candidate, this.registry, this.notifications);
-        }
+        this.settleCandidate(candidate, result, targets.length === 1, permission);
       }
     });
+  }
+  private settleCandidate(
+    candidate: Candidate,
+    result: ClaudeHookResult,
+    unique: boolean,
+    permission: boolean | undefined,
+  ): void {
+    if (unique && callerOwnsQuestion(result, candidate)) {
+      candidate.publishable = false;
+      const request = this.registry.find(candidate.nativeKey);
+      if (request) this.notifications.capture(() => this.registry.retireUnconfirmed(request.id));
+      return;
+    }
+    if (unique && permission) candidate.confirmedByPermission = true;
+    if (!candidate.publishable) return;
+    const mayPublishEarly =
+      permission !== undefined && belongsToCurrentTurn(candidate, this.turns.activePromptId());
+    this.panels.settleDecision(candidate, this.registry, this.notifications, mayPublishEarly);
   }
 }

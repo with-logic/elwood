@@ -9,6 +9,7 @@ import type { ElwoodQuestionEvent } from "../../src/index.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
 import { tempDir } from "./helpers.ts";
+import { delivery, heldMessage, idleFrame } from "./question-recovery-fixture.ts";
 import { disposeQuestionSessions, questionSession } from "./question-session-helpers.ts";
 
 const readFixture = (path: string): unknown =>
@@ -57,9 +58,14 @@ test.each([
   try {
     await h.hook("PreToolUse", { ...ask, ...identity });
     await h.hook("PermissionRequest", identity);
-    await h.show(fixture("freeform-questions"));
     const [request] = await h.session.listQuestions();
-    expect(request).toBeDefined();
+    expect(request?.questions[0]?.prompt).toBe(singleQuestionToolInput.questions[0]!.question);
+    expect(h.session.status).toBe("blocked");
+    await h.show(fixture("freeform-questions"));
+    expect(await h.session.listQuestions()).toEqual([request]);
+    const sent = h.session.sendMessage(heldMessage);
+    void sent.catch(() => undefined);
+    expect(h.pty.writes).toEqual([]);
     if (ending === "answer") await h.hook("PostToolUse", { ...answer, ...identity });
     else {
       if (ending === "composer") {
@@ -76,7 +82,14 @@ test.each([
     const stop = { prompt_id: "prompt-1", stop_hook_active: false, transcript_path: transcript };
     if (ending === "Stop") await h.hook("Stop", stop);
     expect(await h.session.listQuestions()).toEqual([]);
-    await h.hook("Stop", stop);
+    // Escape has no Stop in the poll case. Its failed transcript result and native idle repaint
+    // suffice to release queued input. A successful answer may resume work until Claude stops.
+    if (ending === "answer") await h.hook("Stop", stop);
+    h.pty.emitData(idleFrame);
+    await h.session.terminal.settled();
+    await sent;
+    expect(h.session.status).not.toBe("blocked");
+    expect(h.pty.writes).toEqual(delivery);
     expect(events).toEqual([
       expect.objectContaining({ phase: "raised", request }),
       expect.objectContaining({

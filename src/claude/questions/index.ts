@@ -36,13 +36,17 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       terminal,
     );
   }
-  observe(event: ElwoodActivityEvent): boolean {
-    return this.notifications.run(() => this.observeHook(event));
+  observe(event: ElwoodActivityEvent, onDismissed?: (candidate: Candidate) => void): boolean {
+    return this.notifications.run(() => this.observeHook(event, onDismissed));
   }
-  private observeHook(event: ElwoodActivityEvent): boolean {
+  private observeHook(
+    event: ElwoodActivityEvent,
+    onDismissed?: (candidate: Candidate) => void,
+  ): boolean {
     if (event.source !== "hook") {
       const candidate = dismissedQuestion(this.hooks.toolIndex, event);
       if (!candidate) return false;
+      onDismissed?.(candidate);
       this.close(candidate, "cancelled");
       return true;
     }
@@ -66,7 +70,9 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
     ) {
       const match = completedQuestion(this.hooks.candidates, hook, questions, this.hooks.toolIndex);
       if (!match) return false;
-      this.close(match, claudeCloseReason(hookEventName, hook, match.expectedAnswers));
+      const reason = claudeCloseReason(hookEventName, hook, match.expectedAnswers);
+      if (hookEventName !== "PostToolUse") onDismissed?.(match);
+      this.close(match, reason);
       return true;
     }
     if (hookEventName !== "PreToolUse" && hookEventName !== "PermissionRequest") return false;
@@ -74,6 +80,11 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
   }
   beginHook(raw: unknown, register?: (binding: QuestionHookBinding) => void): QuestionHookBinding {
     return this.hooks.beginHook(raw, this.hooks.panels.lastNativeQuestions, register);
+  }
+  get hasHookHold(): boolean {
+    if (this.hooks.overflowed) return true;
+    for (const candidate of this.hooks.candidates.values()) if (candidate.publishable) return true;
+    return false;
   }
   get turns() {
     return this.hooks.turns;
