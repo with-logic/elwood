@@ -39,6 +39,11 @@ The Claude resume case starts in Auto Mode with the setup offer due. It checks t
 snoozes the offer in Claude's private configuration, that Enter submits the draft that was
 visible under the offer, and that the snooze survives the resumed turn.
 
+The Claude startup-trust case checks that the session name appears in the composer after trust clears.
+The resume cases ask each adapter to remember a unique value. After the session restarts, the
+assistant must return that value without seeing it in the second prompt. The Codex tool-call case
+reads a unique value from a file in its private workspace and checks the tool events and reply.
+
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
 and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon
 state and Claude transcripts, and a fresh project and Elwood state directory. Each session has
