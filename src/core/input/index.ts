@@ -81,7 +81,7 @@ async function writePastedPrompt(
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
       const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance, prepared);
-      const { write, writeEnter, writeFirstEnter } = bindPasteDispatch(
+      const { write, writeRecoveryEnter, writeFirstEnter } = bindPasteDispatch(
         terminal,
         observe,
         guard?.forwardFirstEnter,
@@ -102,7 +102,7 @@ async function writePastedPrompt(
         messageWriteGuard
           ? () => recovery?.revoked() === true || !messageWriteGuard("recovery")
           : recovery?.revoked,
-        writeEnter,
+        writeRecoveryEnter,
       );
       await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
       return { payload, nudges, nudgeSignal, writeFirstEnter };

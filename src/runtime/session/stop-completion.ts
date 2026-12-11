@@ -39,7 +39,7 @@ export class StopCompletion {
   ): BeforePasteEnter | undefined {
     const ownsStop = captureLiveStopInput(session);
     if (!ownsStop) return beforeEnter;
-    const isCurrent = this.captureSubmissionGeneration();
+    const isCurrent = this.captureCallerWriteFence();
     return (payload, prepared) => {
       beforeEnter?.(payload, prepared);
       if (prepared && isCurrent() && ownsStop()) prepared.enteredFromOwningStop = true;
@@ -56,8 +56,13 @@ export class StopCompletion {
     this.prepareReset = prepare;
   }
 
-  /** Capture before Stop observers: a callback can physically submit newer input. */
+  /** True until a later caller write commits, even if guidance keeps its submission identity. */
+  captureCallerWriteFence(): () => boolean {
+    return this.submissionLedger.captureCallerWriteFence();
+  }
+
+  /** Compatibility for adapters using the pre-ledger fence name. */
   captureSubmissionGeneration(): () => boolean {
-    return this.submissionLedger.captureCallerWrite();
+    return this.captureCallerWriteFence();
   }
 }

@@ -1,4 +1,7 @@
 /** Shared physical submission identities and existing caller-write fences (C-HOOK-11/15). */
+/** Internal, session-local identity. Claude prompt IDs and Codex turn IDs are
+ * separate native evidence. A recovery Enter for the same paste and guidance
+ * within a running turn keep the original identity. */
 export type SubmissionIdentity = Readonly<{ generation: number }>;
 type EnterWrite = () => void | Promise<void>;
 
@@ -36,7 +39,8 @@ export class SubmissionLedger {
     this.callerWrite = Symbol();
   }
 
-  captureCallerWrite(): () => boolean {
+  /** Remains true until the next caller write commits to this ledger. */
+  captureCallerWriteFence(): () => boolean {
     const write = this.callerWrite;
     return () => this.callerWrite === write;
   }
