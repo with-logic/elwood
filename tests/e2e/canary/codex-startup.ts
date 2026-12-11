@@ -1,13 +1,15 @@
 /** Observe the real Codex configuration before exercising Plan mode (PRD §5.3, C-E2E-34). */
 import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
 import { startDelayingProxy } from "../delaying-proxy.ts";
+import { runInterruptedQuestion } from "../survey/codex-scenarios.ts";
 import type { CodexScenario, CodexScenarioContext } from "../survey/codex-survey.ts";
-import { until } from "../survey/waits.ts";
+import { settle, until } from "../survey/waits.ts";
 
 const connectionHoldMs = 12_000;
 const startupTimeoutMs = 70_000;
 const requestedEffort = "low";
 const model = "gpt-6-luna";
+const commandTimeoutMs = 10_000;
 
 /** Use the native footer, independently of Elwood's own readiness matcher. */
 function effortLabel({ terminal }: CodexScenarioContext["session"]) {
@@ -15,6 +17,26 @@ function effortLabel({ terminal }: CodexScenarioContext["session"]) {
     .snapshot()
     .text.match(/^ {2}gpt-6-luna (default|low)\b/im)?.[1]
     ?.toLowerCase();
+}
+
+async function enterPlanMode(
+  { session, recording }: CodexScenarioContext,
+  mark: (stage: RunningStage) => void,
+) {
+  mark("decision smoke: enter Codex Plan mode");
+  recording.step("enter /plan");
+  const screen = () => session.terminal.snapshot().text;
+  await session.sendKeys("/plan");
+  if (!(await until(() => /^ {0,2}›\s*\/plan\s*$/m.test(screen()), commandTimeoutMs)))
+    throw new CanaryCheckFailure("decision smoke: enter Codex Plan mode");
+  await session.sendKeys("\r");
+  const badge = /(?:^| {2,})Plan mode(?: \([^\n)]*\))?(?: {2,}| ·|$)/m;
+  if (!(await until(() => badge.test(screen()), commandTimeoutMs)))
+    throw new CanaryCheckFailure("decision smoke: enter Codex Plan mode");
+  // Outlast the connection delay so a late native configuration can still reset the mode.
+  await settle(connectionHoldMs + 1_000);
+  if (!badge.test(screen())) throw new CanaryCheckFailure("decision smoke: enter Codex Plan mode");
+  mark("survey");
 }
 
 export async function withConfiguredStartup<T>(
@@ -43,12 +65,14 @@ export async function withConfiguredStartup<T>(
         let ready = false;
         let configured = false;
         let proxied = false;
-        const unsubscribe = session.on("status", ({ status }) => {
-          if (status !== "ready" || ready) return;
+        const captureReady = () => {
+          if (session.status !== "ready" || ready) return;
           configured = effortLabel(session) === requestedEffort;
           proxied = proxy.openedTunnelCount() > 0;
           ready = true;
-        });
+        };
+        const unsubscribe = session.on("status", captureReady);
+        captureReady();
         try {
           const observed = await until(() => {
             if (!ready && effortLabel(session) === "default") sawDefault = true;
@@ -61,7 +85,7 @@ export async function withConfiguredStartup<T>(
         }
         recording.step("configured Codex startup", { sawDefault });
         mark("survey");
-        await scenario.run(context);
+        await runInterruptedQuestion(context, (context) => enterPlanMode(context, mark));
       },
     });
   } finally {

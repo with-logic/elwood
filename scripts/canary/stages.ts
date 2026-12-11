@@ -42,6 +42,8 @@ export const failureStages = {
   61: "decision smoke: missing MCP login challenge",
   62: "decision smoke: missing native Codex warning composer",
   66: "decision smoke: configured Codex startup",
+  63: "decision smoke: enter Codex Plan mode",
+  64: "decision smoke: missing native MCP diagnostics",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

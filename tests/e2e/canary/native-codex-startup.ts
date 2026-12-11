@@ -3,8 +3,10 @@ import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { CanaryCheckFailure } from "../../../scripts/canary/stages.ts";
 import { codexTrustClearance } from "../../../src/codex/screen-table.ts";
+import { codexWarningsFromText } from "../../../src/codex/startup-prompts.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../../src/runtime/seams.ts";
 import { type CodexScenario, surveyCodex } from "../survey/codex-survey.ts";
+import { until } from "../survey/waits.ts";
 import { codexFolderTrust } from "../trust-screens.ts";
 
 /** Remove just the hook-trust bypass in this isolated PTY. Keep the pinned binary and its permissions. */
@@ -13,6 +15,22 @@ function withoutHookTrustBypass(args: readonly string[]) {
     arg
       .replace(" --dangerously-bypass-hook-trust ", " ")
       .replace(" -c 'hookTrust=\"trust-all\"'", ""),
+  );
+}
+
+/** Older releases expose exact MCP diagnostics, either immediately or in a Ctrl+T overlay. */
+function hasProbeDiagnostics(text: string): boolean {
+  const warnings = codexWarningsFromText(text, "native-startup");
+  return (
+    warnings.some(
+      (w) =>
+        w.code === "mcp_server_not_logged_in" &&
+        w.mcpServerName === "elwood_probe" &&
+        w.recoveryCommand === "codex mcp login elwood_probe",
+    ) &&
+    warnings.some(
+      (w) => w.code === "mcp_startup_incomplete" && w.failedServers.includes("elwood_probe"),
+    )
   );
 }
 
@@ -57,21 +75,24 @@ startup_timeout_sec = 2
         async run(context) {
           const { session } = context;
           let reviewed = false;
-          let warningComposer = false;
+          let warningSurface: "badge" | "collapsed" | "details" | undefined;
+          let sawDiagnostics = false;
           const observe = () => {
             const { text } = session.terminal.snapshot();
             if (text.includes("Hooks need review") && text.includes("Trust all and continue"))
               reviewed = true;
             if (
-              reviewed &&
-              !text.includes("Hooks need review") &&
-              !codexFolderTrust.question.test(text) &&
-              /⚠ [1-9]\d* warnings? · f2 to view|MCP startup issue|MCP startup incomplete/.test(
-                text,
-              ) &&
-              codexTrustClearance(text, { cols: session.terminal.size.cols })
+              !reviewed ||
+              text.includes("Hooks need review") ||
+              codexFolderTrust.question.test(text)
             )
-              warningComposer = true;
+              return;
+            if (/MCP startup incomplete/.test(text) && hasProbeDiagnostics(text))
+              sawDiagnostics = true;
+            if (!codexTrustClearance(text, { cols: session.terminal.size.cols })) return;
+            if (/⚠ [1-9]\d* warnings? · f2 to view/.test(text)) warningSurface ??= "badge";
+            else if (/MCP startup issue/.test(text)) warningSurface ??= "collapsed";
+            else if (sawDiagnostics) warningSurface ??= "details";
           };
           const off = session.on("terminal:data", observe);
           try {
@@ -81,8 +102,14 @@ startup_timeout_sec = 2
               throw new CanaryCheckFailure("decision smoke: missing native Codex hook review");
             if (!challenged)
               throw new CanaryCheckFailure("decision smoke: missing MCP login challenge");
-            if (!warningComposer)
+            if (!warningSurface)
               throw new CanaryCheckFailure("decision smoke: missing native Codex warning composer");
+            // The 0.164+ badge contains only a count. Older layouts expose semantic details.
+            if (warningSurface === "collapsed" && !sawDiagnostics) {
+              await session.sendKeys("\u0014");
+              if (!(await until(() => sawDiagnostics, 15_000)))
+                throw new CanaryCheckFailure("decision smoke: missing native MCP diagnostics");
+            }
           } finally {
             off();
           }

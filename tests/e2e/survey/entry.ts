@@ -29,6 +29,7 @@ export const surveySteps = [
   "prompt sent",
   "press Escape",
   "configured Codex startup",
+  "enter /plan",
   "press Shift+Tab (Plan mode)",
   "type /model with an argument",
   "accept model switch",

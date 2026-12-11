@@ -86,7 +86,8 @@ function requireModelEffort(entries: readonly SurveyEntry[], agent: CanaryCase["
 /** The first turn after entering Plan mode must run in that mode in the native rollout. */
 function requirePlanTurn(entries: readonly SurveyEntry[]): void {
   const plan = entries.findIndex(
-    (e) => `${e.source}/${e.name}` === "step/press Shift+Tab (Plan mode)",
+    (e) =>
+      e.source === "step" && (e.name === "press Shift+Tab (Plan mode)" || e.name === "enter /plan"),
   );
   const prompt = entries.findIndex((e, i) => i > plan && `${e.source}/${e.name}` === send);
   const turn = entries.find(
@@ -121,9 +122,9 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
     case "ask-user-question":
     case "interrupted-question": {
       const answer = item.agent === "claude" ? "step/answer by keys" : pressEscape;
+      if (scenario === "interrupted-question") requirePlanTurn(entries);
       requireBlockingQuestion(entries, item, answer);
       requireSequence(entries, send, "status/blocked", answer, ready);
-      if (scenario === "interrupted-question") requirePlanTurn(entries);
       break;
     }
     case "permission":
