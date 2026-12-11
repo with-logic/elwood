@@ -1,11 +1,11 @@
 /** Shared native-question session bootstrap and committed hook barrier (PRD §5.10). */
 
+import { startClaude } from "../../src/claude/session/index.ts";
 import type { QuestionFrame } from "../../src/core/questions/adapter.ts";
-import {
-  type AskUserQuestionInput,
-  type ClaudeHookHandlers,
-  type ClaudeSessionApi,
-  startClaude,
+import type {
+  AskUserQuestionInput,
+  ClaudeHookHandlers,
+  ClaudeSessionApi,
 } from "../../src/index.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 

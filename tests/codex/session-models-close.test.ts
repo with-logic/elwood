@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
-import { startCodex } from "../../src/index.ts";
+import { startCodex } from "../../src/codex/session/index.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 import {
   driveUntilConfigWritten,

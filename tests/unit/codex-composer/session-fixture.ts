@@ -2,7 +2,7 @@
 import { vi } from "vitest";
 import { codexEmptyInputFrame } from "../../../src/codex/screen/empty-input.ts";
 import { codexInputStaged } from "../../../src/codex/screen/staged-input.ts";
-import { startCodex } from "../../../src/index.ts";
+import { startCodex } from "../../../src/codex/session/index.ts";
 import * as codex from "../../codex/helpers.ts";
 import { codexSmallComposer, codexTty } from "../../fixtures/trust-composer.ts";
 

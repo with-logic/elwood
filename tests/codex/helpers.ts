@@ -7,9 +7,9 @@
 
 import { afterEach } from "vitest";
 import { resetCodexPreflightCacheForTests } from "../../src/codex/preflight.ts";
-import { resetCodexSessionSeamsForTests } from "../../src/codex/session/index.ts";
+import { resetCodexSessionSeamsForTests, startCodex } from "../../src/codex/session/index.ts";
 import { unsafeWriteRetryMs } from "../../src/core/input/constants.ts";
-import { type CodexHookEventFor, startCodex } from "../../src/index.ts";
+import type { CodexHookEventFor } from "../../src/index.ts";
 import {
   resetRuntimeSeamsForTests,
   setCommandRunnerForTests,

@@ -1,9 +1,14 @@
 /** Initial-ready Promise observers remain contained without changing sync fallback (C-HOOK-22). */
 import { afterEach, expect, test, vi } from "vitest";
+import { startCodex } from "../../src/codex/session/index.ts";
 import type { CodexSessionImpl } from "../../src/codex/session/instance.ts";
-import { startCodex } from "../../src/index.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { dispatchReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+
+// A Codex-only fixture must not pull in both session graphs through the package entry.
+vi.mock("../../src/claude/session/index.ts", () => {
+  throw new Error("Codex startup tests loaded the Claude session runtime");
+});
 
 afterEach(resetFakes);
 

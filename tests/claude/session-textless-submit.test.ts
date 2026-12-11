@@ -1,6 +1,7 @@
 /** Public delivery of textless Claude submissions through the authenticated bridge (C-API-62). */
 import { afterEach, expect, test } from "vitest";
-import { type ClaudeHookEvent, type ElwoodActivityEvent, startClaude } from "../../src/index.ts";
+import { startClaude } from "../../src/claude/session/index.ts";
+import type { ClaudeHookEvent, ElwoodActivityEvent } from "../../src/index.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);

@@ -4,14 +4,14 @@
  * chosen time after launch on the fake clock (PRD §5.3, C-API-28).
  */
 import { vi } from "vitest";
+import { startCodex } from "../../src/codex/session/index.ts";
+import { resumeCodex } from "../../src/codex/session/resume.ts";
 import { deadlineClock } from "../../src/core/timers.ts";
-import {
-  type ElwoodActivityEvent,
-  type ElwoodWarningEvent,
-  type ResumeCodexOptions,
-  resumeCodex,
-  type StartCodexOptions,
-  startCodex,
+import type {
+  ElwoodActivityEvent,
+  ElwoodWarningEvent,
+  ResumeCodexOptions,
+  StartCodexOptions,
 } from "../../src/index.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";

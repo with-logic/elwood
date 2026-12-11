@@ -4,7 +4,7 @@
  */
 
 import { afterEach, expect, test } from "vitest";
-import { startClaude } from "../../src/index.ts";
+import { startClaude } from "../../src/claude/session/index.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
 import { asScreen, claudePicker } from "../helpers/model-pickers.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
