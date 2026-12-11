@@ -56,7 +56,6 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     (deliver) => wired.duringDelivery(deliver),
   );
   const wired = wireTranscript(elwoodSessionId, emitter, () => warnGate, getSession);
-  const { watcher: transcriptWatcher, flushPendingWarnings, finishSafely } = wired;
   const bashPermissionCalls = new BashPermissionCalls("codex");
   const bridge = currentCodexHookBridgeFactory()(
     runtime.socketPath,
@@ -152,11 +151,11 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     bridge,
     emitter,
     terminalReplay,
-    transcriptWatcher,
+    wired.watcher,
     loops,
     modelConfig,
     dialogs,
-    wired.deliverTurnObserver,
+    wired.deliverTurn,
   );
   session.blockingRuleIds = frameObserver.blockingRuleIds;
   session.setQuestionRenderObserverFailureReporter(frameObserver.reportFailure);
@@ -169,7 +168,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   await guardStartupRegion(
     async () => {
       activeSession.startLoops();
-      flushPendingWarnings(); // inside the guard: a throwing sink tears down, not leaks (§5.4/§9.4)
+      wired.flushPendingWarnings(); // inside the guard: a throwing sink tears down, not leaks (§5.4/§9.4)
       activeSession.setInitialReadyHook(() => readiness.ready.mark());
       readiness.ready.replay();
       pty.onExit((exit) => {
@@ -183,16 +182,16 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
           emitter.emit("activity", terminalExitActivity("codex", elwoodSessionId, exit.exitCode));
         };
         const finalize = () => finishSessionExit(emitExit, () => activeSession.submitExit());
-        finishSafely(() => warnGate.afterDelivery(finalize));
+        wired.finishSafely(() => warnGate.afterDelivery(finalize));
       });
       await assertStartupThenRelease("codex", startupOutput, () => observedExit);
       activeSession.submitEvidence("startup_usable");
       frameObserver.blockOnceLive(activeSession);
       input.activate();
-      transcriptWatcher.startSeededResume();
+      wired.watcher.startSeededResume();
       warnGate.emitWarnings(activeSession.rolloutLocator.onLaunchCommitted());
     },
-    { ...sessionCleanup, bridge, terminal, after: () => transcriptWatcher.stop() },
+    { ...sessionCleanup, bridge, terminal, after: () => wired.watcher.stop() },
   );
   warnGate.emitWarnings(preflightWarnings);
   warnGate.openAfterReturn();

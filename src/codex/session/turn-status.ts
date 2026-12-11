@@ -97,9 +97,7 @@ export abstract class CodexTurnSession extends CodexPromptSession {
       if (this.order.activeTurnId !== turnId || !sameSubmission()) return;
       if (this.status !== "blocked" || kind === "blocking_prompt_cleared") this.retireTurn();
       this.deliverRolloutStatus(() =>
-        confirmDeferredRender(this, renderedTurnId, () =>
-          super.submitEvidence(kind, false, cause),
-        ),
+        confirmDeferredRender(this, renderedTurnId, () => super.submitEvidence(kind, false, cause)),
       );
     });
     return this.statusEngine.submit(kind, { holdReason: "awaiting the active Codex rollout end" });

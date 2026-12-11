@@ -18,7 +18,6 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
-import { rootTurnStartId } from "../transcript/root-turn-start.ts";
 import { codexRolloutBoundary } from "../transcript/turn-end.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
 import type { CodexSessionImpl } from "./instance.ts";
@@ -40,10 +39,9 @@ type WiredCodexTranscriptWatcher = {
   ) => string | undefined;
   /** Include deferred startup-warning fan-out in the exit-order barrier. */
   readonly duringDelivery: (work: () => void) => void;
-  readonly deliverTurnObserver: (work: () => void) => void;
+  readonly deliverTurn: (work: () => void) => void;
   readonly flushPendingWarnings: () => void;
-  /** Drive `watcher.finish()` behind an error boundary, then run `afterFlush` in a
-   * `finally` so an internal final-flush error never skips terminal:exit (C-LIFE-10). */
+  /** C-LIFE-10 guarantees terminal:exit even when final flushing fails. */
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
 
@@ -52,7 +50,10 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () => (Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> & Partial<Pick<CodexSessionImpl, "observeRolloutBoundary">>) | undefined,
+  getSession?: () =>
+    | (Pick<CodexSessionImpl, "turnCommit" | "inputConfirmation"> &
+        Partial<Pick<CodexSessionImpl, "observeRolloutBoundary">>)
+    | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -71,8 +72,7 @@ export function createCodexTranscriptWatcher(
   const reportListenerError = (channel: "codex:transcript" | "activity") => {
     if (reported.has(channel)) return;
     reported.add(channel);
-    // Run warning callbacks after the current scan/flush. A callback may stop
-    // the session synchronously, so it must not interrupt paired record delivery.
+    // Delay warning callbacks that could stop the PTY during paired record delivery.
     queueMicrotask(() =>
       route({
         elwoodSessionId,
@@ -87,8 +87,7 @@ export function createCodexTranscriptWatcher(
     );
   };
   const reportFailureRejection = () => reportListenerError("activity");
-  // TypedEmitter fans out to all listeners before rethrowing. Contain each channel
-  // separately so one consumer cannot suppress the projection or stop later polls.
+  // Contain each channel separately so its listeners cannot suppress later delivery.
   function deliver<K extends "codex:transcript" | "activity">(channel: K, event: CodexEventMap[K]) {
     try {
       emitter.emit(channel, event);
@@ -106,11 +105,10 @@ export function createCodexTranscriptWatcher(
     () => finished,
     () => route(codexTranscriptTurnObserverWarning(elwoodSessionId)),
   );
-  function observeLive(item: unknown): void {
+  function observeLive(item: unknown, rootTurnId: string | undefined): void {
     clipboardCopies.observe(item);
     const session = getSession?.();
     if (!session) return;
-    const rootTurnId = rootTurnStartId(item);
     if (rootTurnId !== undefined)
       turnObservation.deliver(() => session.inputConfirmation.observeVerifiedRootStart(rootTurnId));
     turnObservation.deliver(() => session.turnCommit.observe(item));
@@ -136,10 +134,11 @@ export function createCodexTranscriptWatcher(
     (event, isReplay, matchesNativeSession) =>
       duringDelivery(() => {
         const authorizesSessionActions = matchesNativeSession && !isReplay;
-        const boundary = authorizesSessionActions && codexRolloutBoundary(event.item);
+        const boundary = authorizesSessionActions ? codexRolloutBoundary(event.item) : undefined;
+        if (authorizesSessionActions)
+          observeLive(event.item, boundary?.type === "task_started" ? boundary.turnId : undefined);
         if (boundary && boundary.type === "task_started")
           turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
-        if (authorizesSessionActions) observeLive(event.item);
         publishRecord(event, authorizesSessionActions);
         if (boundary && boundary.type !== "task_started")
           turnObservation.deliver(() => getSession?.()?.observeRolloutBoundary?.(boundary));
@@ -153,8 +152,7 @@ export function createCodexTranscriptWatcher(
   // C-LIFE-10: drain final records and report pending lifecycle warnings before terminal:exit.
   const finishSafely = (afterFlush: () => void = () => undefined) => {
     if (deliveryDepth > 0) {
-      // A listener can synchronously stop the PTY. Let the bounded scan deliver
-      // every record it already read before finalizing the watcher and session.
+      // A listener stopping the PTY must let this scan finish delivering its records.
       queueMicrotask(() => finishSafely(afterFlush));
       return;
     }
@@ -196,5 +194,6 @@ export function createCodexTranscriptWatcher(
     route(codexRolloutLocatorUnavailableWarning(elwoodSessionId));
     return undefined;
   };
-  return { watcher, duringDelivery, flushPendingWarnings, finishSafely, seedResume, deliverTurnObserver: turnObservation.deliver };
+  const deliverTurn = turnObservation.deliver;
+  return { watcher, duringDelivery, flushPendingWarnings, finishSafely, seedResume, deliverTurn };
 }

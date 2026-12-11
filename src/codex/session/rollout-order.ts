@@ -16,8 +16,7 @@ export class CodexRolloutOrder {
 
   acceptsStopTurn(turnId: string): boolean {
     return (
-      !this.hasRetired(turnId) &&
-      (this.activeTurnId === undefined || turnId === this.activeTurnId)
+      !this.hasRetired(turnId) && (this.activeTurnId === undefined || turnId === this.activeTurnId)
     );
   }
 

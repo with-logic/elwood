@@ -125,7 +125,8 @@ test("C-CODEX-30 a rejected turn releases input after raw and failure delivery, 
   session.on("status", ({ status }) => order.push(status));
   session.on("codex:transcript", ({ item }) => {
     order.push(`raw:${session.status}`);
-    if (isRecord(item) && isRecord(item["payload"])) item["payload"]["turn_id"] = "other";
+    if (isRecord(item) && isRecord(item["payload"]))
+      Reflect.set(item["payload"], "turn_id", "other");
   });
   session.on("activity", ({ kind }) => {
     if (kind === "turn_failure") order.push(`failure:${session.status}`);

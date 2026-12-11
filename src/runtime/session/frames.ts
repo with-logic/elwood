@@ -125,7 +125,6 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
     if (currentRuleIds.length > 0 || !active.inputBlocking) ruleIds = currentRuleIds;
     const warnUnknownDialog = enteredUnknownDialog(active, current, rendered);
     if (automationReleased && active.status === "blocked") pendingAutomationClearance = true;
-    // Settle automation against this frame before evidence/readiness releases input.
     live.observeClearance?.(current.text);
     // Publish this frame's hold before evidence listeners can submit readiness.
     // From the backstop, an answered trust hold gone with a recognized dialog left in its

@@ -29,7 +29,9 @@ test.each([
   expect(session.status).toBe("ready");
   late.reject(new Error("private listener failure"));
   await vi.advanceTimersByTimeAsync(0);
-  expect(warnings).toEqual([expect.objectContaining({ code: "codex_transcript_turn_observer_error" })]);
+  expect(warnings).toEqual([
+    expect.objectContaining({ code: "codex_transcript_turn_observer_error" }),
+  ]);
   expect(JSON.stringify(warnings)).not.toContain("private listener failure");
   off();
 });
