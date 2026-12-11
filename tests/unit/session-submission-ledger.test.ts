@@ -1,15 +1,12 @@
 /** Replay physical Enter, forwarding failure and guidance on both adapters (C-HOOK-11/15). */
-import assert from "node:assert/strict";
 import { afterEach, expect, test, vi } from "vitest";
-import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
-import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { composerClearKeys } from "../../src/core/input/constants.ts";
-import { startClaude, startCodex } from "../../src/index.ts";
 import type { SubmissionIdentity } from "../../src/runtime/session/submission-ledger.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { submissionLedgerFixture } from "../helpers/submission-ledger-fixture.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -18,30 +15,13 @@ afterEach(() => {
   codex.resetFakes();
 });
 
-async function fixture(agent: "claude" | "codex") {
-  const helper = agent === "claude" ? claude : codex;
-  helper.installFakes();
-  const cwd = helper.tempDir();
-  const session = await (agent === "claude" ? startClaude : startCodex)({ cwd });
-  assert(session instanceof ClaudeSessionImpl || session instanceof CodexSessionImpl);
-  const pty = helper.ptys[0]!;
-  const hook = (event: Record<string, unknown>) =>
-    pty.dispatchHook(session.elwoodSessionId, { session_id: `${agent}-1`, cwd, ...event });
-  const nativeId = (id: string) => (agent === "claude" ? { prompt_id: id } : { turn_id: id });
-  const stop = (id: string) =>
-    hook({ hook_event_name: "Stop", stop_hook_active: false, ...nativeId(id) });
-  const echo = (prompt: string, id: string) =>
-    hook({ hook_event_name: "UserPromptSubmit", prompt, ...nativeId(id) });
-  return { helper, session, pty, hook, stop, echo };
-}
-
 test.each([
   "claude",
   "codex",
 ] as const)("C-HOOK-11 C-HOOK-15 %s records only actual first Enter writes", async (agent) => {
-  const { helper, session, pty, hook, stop, echo } = await fixture(agent);
+  const { helper, session, pty, start, stop, echo } = await submissionLedgerFixture(agent);
   try {
-    await hook({ hook_event_name: "SessionStart", source: "startup" });
+    await start();
     vi.useFakeTimers();
     helper.showComposer(pty);
     const ledger = session.submissionLedger;
@@ -141,7 +121,7 @@ test.each([
   "claude",
   "codex",
 ] as const)("C-HOOK-11 C-HOOK-15 %s Stop before guidance Enter gives the new prompt an identity", async (agent) => {
-  const { helper, session, pty, stop, echo } = await fixture(agent);
+  const { helper, session, pty, stop, echo } = await submissionLedgerFixture(agent);
   try {
     vi.useFakeTimers();
     helper.showComposer(pty);
@@ -169,6 +149,7 @@ test.each([
     const ended = stop("first-turn");
     await vi.advanceTimersByTimeAsync(0);
     await ended;
+    expect(fence()).toBe(true);
     expect(session.status).toBe("ready");
     expect(pty.writes.filter((data) => data === "\r")).toHaveLength(1);
     const write = pty.write.bind(pty);

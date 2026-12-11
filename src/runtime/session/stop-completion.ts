@@ -32,7 +32,7 @@ export class StopCompletion {
     else this.session.noteMidTurnSubmission?.();
   };
 
-  /** Recheck the originating Stop and physical generation at the first Enter. */
+  /** Recheck the originating Stop and caller-write fence at the first Enter. */
   captureCallerEnter(
     session: { readonly elwoodSessionId: string },
     beforeEnter: BeforePasteEnter | undefined,

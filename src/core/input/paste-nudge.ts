@@ -52,7 +52,7 @@ export function preparePasteNudges(
   delayMs: number,
   priorEmptyFrame: ReturnType<EmptyComposerObserver>,
   revoked?: () => boolean,
-  writeEnter = () => terminal.sendInput("\r"),
+  writeRecoveryEnter = () => terminal.sendInput("\r"),
 ) {
   if (!guard) return undefined;
   const staged =
@@ -78,7 +78,7 @@ export function preparePasteNudges(
     if (attempts === pasteNudgeAttempts) return "exhausted";
     attempts += 1;
     beforeEnter();
-    await tryRecoveryEnter(writeEnter);
+    await tryRecoveryEnter(writeRecoveryEnter);
     return "pending";
   };
   const observe = async (awaitInputConsumption: boolean): Promise<Observation> => {
@@ -133,9 +133,9 @@ export function preparePasteNudges(
   return { beforeEnter, start: schedule, awaitEmptyInput, enteredInputConsumed: checks.entered };
 }
 
-async function tryRecoveryEnter(writeEnter: () => void | Promise<void>): Promise<void> {
+async function tryRecoveryEnter(writeRecoveryEnter: () => void | Promise<void>): Promise<void> {
   try {
-    await writeEnter();
+    await writeRecoveryEnter();
   } catch {
     // Recovery is best-effort after the initial Enter has dispatched.
   }
