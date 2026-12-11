@@ -5,20 +5,30 @@ const questionFooter = /^Enter to select · .+ · Esc to cancel$/i;
 /** At 60 columns Claude 2.1.332 wraps the footer over two rows; allow one more for narrower panes. */
 const maxFooterRows = 3;
 
-/** The row the footer ends on, joining rows Claude wrapped it over; -1 when no row ends one. */
+/** Index of the longest recognized footer ending on this row, or -1. */
+export function questionFooterStart(
+  lines: readonly string[],
+  end: number,
+  indent: string,
+  pattern: RegExp,
+): number {
+  let joined = "";
+  let match = -1;
+  for (let start = end; start > end - maxFooterRows && start >= 0; start--) {
+    const line = lines[start]!;
+    if (!line.startsWith(indent)) break;
+    const row = line.slice(indent.length);
+    if (/^\s/.test(row)) break;
+    joined = start === end ? row.trimEnd() : `${row.trimEnd()} ${joined}`;
+    if (pattern.test(joined)) match = start;
+  }
+  return match;
+}
+
+/** Tabbed footers start in column zero; blank residue can follow the last word. */
 export function claudeQuestionFooterEnd(lines: readonly string[]): number {
-  return lines.findLastIndex((line, end) => {
-    // Claude wraps at spaces, so a wrapped footer's last row still ends with `cancel`. A shorter
-    // question can draw that row on a replaced notice's row, which keeps blank cells after it.
-    if (!/cancel *$/i.test(line)) return false;
-    let joined = "";
-    for (let start = end; start > end - maxFooterRows && start >= 0; start -= 1) {
-      const row = lines[start]!;
-      // Claude draws every footer row from column 0; an indented row is question copy.
-      if (/^\s/.test(row)) return false;
-      joined = start < end ? `${row.trimEnd()} ${joined}` : row.trimEnd();
-      if (questionFooter.test(joined)) return true;
-    }
-    return false;
-  });
+  return lines.findLastIndex(
+    (line, end) =>
+      /cancel *$/i.test(line) && questionFooterStart(lines, end, "", questionFooter) >= 0,
+  );
 }

@@ -74,7 +74,7 @@ function readEditor(screen: string, cursorRow: number, cursorLineBefore?: string
     single,
   );
 }
-test("C-QUESTION-03 distinguishes the empty compact editor from typed text equal to its placeholder", () => {
+test("C-QUESTION-03 reads a placeholder-shaped frame and literal text with its caret at the end", () => {
   expect(readEditor(editor, 8, prefix)).toMatchObject({ cursor: 2, otherPlaceholder: "compact" });
   expect(readEditor(editor, 8, `${prefix}Type something else`)).toMatchObject({
     otherPlaceholder: undefined,
@@ -109,6 +109,12 @@ test("C-QUESTION-03 a compact picker holds ordinary input without publishing a h
   adapter.render({ ...frame(text), cursorX: 2, cursorRow: 4 });
   expect(adapter.blocksInput()).toBe(true);
   expect(requests.list()).toEqual([]);
+  adapter.render({
+    ...frame(text.replace("enter to select", "unknown action")),
+    cursorX: 2,
+    cursorRow: 4,
+  });
+  expect(adapter.blocksInput()).toBe(true);
   adapter.render(frame(`${text}❯ later composer`));
   expect(adapter.blocksInput()).toBe(false);
 });
@@ -127,6 +133,9 @@ test("C-QUESTION-03 reads heading-like question copy only as the prompt", () => 
 
 test("C-QUESTION-03 recognizes the wrapped Other footer and preserves its final empty editor row", () => {
   const wrapped = editor.replace("in Nvim · esc to cancel", "in Nvim ·\n  esc to cancel");
+  expect(readEditor(editor.replace("↑/↓ to navigate · ", ""), 8, prefix)).toMatchObject({
+    otherPlaceholder: "compact",
+  });
   expect(readEditor(wrapped, 8, prefix)).toMatchObject({ otherPlaceholder: "compact" });
   const multiline = wrapped.replace("Type something else", "Violet\n       ");
   expect(readEditor(multiline, 9, "       ")).toMatchObject({
@@ -164,6 +173,26 @@ test("C-QUESTION-03 typing the literal placeholder requires a fresh editor and a
     expect(h.writes).toEqual([]);
   }
   const unacknowledged = scriptedQuestionIo(initial, [blue, empty, empty]);
-  await expect(send(unacknowledged)).rejects.toThrow();
+  await expect(send(unacknowledged)).rejects.toThrow("Unexpected native wait stage");
+  expect(unacknowledged.writes).toEqual(entered.writes.slice(0, -1));
   expect(unacknowledged.submits).toEqual([]);
+  const changed = scriptedQuestionIo(initial, [blue, empty, literal]);
+  const write = changed.io.write;
+  changed.io.write = (key, matches, own, effect) =>
+    write(key, (frame) => matches(key === "\r" ? empty : frame), own, effect);
+  await expect(send(changed)).rejects.toThrow("Native write was not authorized");
+  expect(changed.writes).toEqual(entered.writes.slice(0, -1));
+});
+
+test("C-QUESTION-03 reads editor text beginning with a blank row or a literal checkbox marker", () => {
+  const leading = editor.replace("  ❯ 3. Type something else", "  ❯ 3.\n       Violet");
+  expect(readEditor(leading, 9, "       Violet")).toMatchObject({
+    other: "\nViolet",
+    otherPlaceholder: undefined,
+  });
+  const box = editor.replace("Type something else", "[ ] Done");
+  expect(readEditor(box, 8, `${prefix}[ ] Done`)).toMatchObject({
+    other: "[ ] Done",
+    otherPlaceholder: undefined,
+  });
 });

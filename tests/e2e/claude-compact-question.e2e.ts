@@ -19,6 +19,7 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
       `export CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=${mode}`,
     );
     let session: ClaudeSessionApi | undefined;
+    let stopped = false;
     try {
       session = await startClaude({
         ...project,
@@ -38,7 +39,7 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
         if (hook.hook_event_name === "PostToolUse" && hook.tool_name === "AskUserQuestion")
           accepted.push(hook.tool_input.answers);
       });
-      for (const [index, answer] of ["Blue", "Violet\n"].entries()) {
+      for (const [index, answer] of ["Blue", "\n[ ] Violet\n"].entries()) {
         await active.waitForStatus((status) => status === "ready", 60_000);
         await active.sendMessage(
           'Call AskUserQuestion once with exactly one single-choice question "Which color?" and options Amber and Blue. After I answer, reply with only my answer.',
@@ -58,7 +59,11 @@ test("C-QUESTION-03 Claude accepts a listed choice and alternative text from the
         assert.deepEqual(accepted[index], { [question.prompt]: answer });
       }
     } finally {
-      assert.ok(await cleanup(session).finally(restore), "Claude shutdown was unconfirmed");
+      stopped = await cleanup(session).finally(restore);
+      if (!stopped) {
+        t.after(() => assert.fail("Claude shutdown was unconfirmed"));
+      }
     }
+    if (!stopped) break;
   }
 });

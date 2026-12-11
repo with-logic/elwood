@@ -1,5 +1,4 @@
 /** Parse Claude question rows, their checkbox state and drawn text (PRD §5.10, C-QUESTION-03). */
-import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 
 export const claudeQuestionRow =
@@ -43,9 +42,10 @@ export function parseClaudeQuestionRows(
   question: QuestionDefinition,
   questionRows: readonly string[],
   grouped: boolean,
+  pattern = claudeQuestionRow,
 ): ClaudeQuestionRows | undefined {
   const parsed = questionRows
-    .map((line, index) => ({ index, match: claudeQuestionRow.exec(line) }))
+    .map((line, index) => ({ index, match: pattern.exec(line) }))
     .filter((item) => item.match);
   if (parsed.length !== question.options.length + 1) return undefined;
   if (questionRows.filter((line) => line.startsWith("❯ ")).length > 1) return undefined;
@@ -118,18 +118,4 @@ function matchesQuestionRow(
   const hasCheckbox = checkbox !== undefined;
   const checkboxMatches = needsCheckbox === hasCheckbox;
   return numberMatches && labelMatches && checkboxMatches;
-}
-
-/**
- * Blank cells from a cursor that ends the Other editor's last row: Claude's cursor cell, and the
- * indent of a notice Claude replaced on that row. xterm's exact prefix keeps wide glyphs and the
- * answer's own trailing spaces. Zero when the cursor is elsewhere or text follows it.
- */
-export function blankCellsFromCursor(frame: QuestionFrame, lastOtherRow: number): number {
-  const row = frame.lines[lastOtherRow];
-  const before = frame.cursorLineBefore;
-  if (frame.cursorRow !== lastOtherRow || before === undefined || !row?.startsWith(before))
-    return 0;
-  const after = row.slice(before.length);
-  return /^ *$/.test(after) ? after.length : 0;
 }

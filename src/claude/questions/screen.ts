@@ -2,10 +2,9 @@
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { claudeNamedBorder } from "../composer/border.ts";
-import { compactClaudeQuestion, compactQuestionPanel } from "./compact.ts";
+import { compactClaudeQuestion, compactQuestionStart } from "./compact.ts";
 import { claudeQuestionFooterEnd } from "./footer.ts";
 import {
-  blankCellsFromCursor,
   normalizeClaudeQuestionText,
   OTHER_CONTINUATION_INDENT_COLUMNS,
   parseClaudeQuestionRows,
@@ -21,12 +20,10 @@ export type ClaudeQuestionScreen =
       readonly cursor: number;
       readonly checked: readonly boolean[];
       /**
-       * Other editor text as drawn. When the cursor ends the value on the editor's last row, the
-       * blank cells after it are removed. The placeholder, or a value with the cursor elsewhere,
-       * keeps any blank cells a replaced notice left.
+       * Drawn Other text. Compact rows drop trailing blanks. Tabbed rows trim after a final live cursor.
        */
       readonly other: string;
-      /** A compact placeholder must be seen after entering Other, when Claude puts the caret at the end of a draft. */
+      /** A compact placeholder at the caret can also be a draft. Only a fresh move to Other proves it is empty. */
       readonly otherPlaceholder: "tabbed" | "compact" | undefined;
     }
   | {
@@ -98,9 +95,19 @@ export function parseClaudeQuestionScreen(
     questionIndex,
     hasSubmitTab,
     ...parsed,
-    otherPlaceholder: parsed.other.replace(/ +$/, "") === "Type something." ? "tabbed" : undefined,
+    otherPlaceholder: /^Type something\. *$/.test(parsed.other) ? "tabbed" : undefined,
     other: parsed.other.slice(0, parsed.other.length - blankCells),
   };
+}
+
+/** xterm’s exact prefix preserves the draft’s own blanks and wide glyphs. */
+function blankCellsFromCursor(frame: QuestionFrame, lastOtherRow: number): number {
+  const row = frame.lines[lastOtherRow];
+  const before = frame.cursorLineBefore;
+  if (frame.cursorRow !== lastOtherRow || before === undefined || !row?.startsWith(before))
+    return 0;
+  const suffix = row.slice(before.length);
+  return /^ *$/.test(suffix) ? suffix.length : 0;
 }
 
 function parseReview(
@@ -189,5 +196,5 @@ function questionCursor(frame: QuestionFrame): boolean {
 
 /** Ordinary question input also waits on compact native chrome before hook metadata arrives. */
 export function questionFrameHoldsInput(frame: QuestionFrame): boolean {
-  return claudeQuestionCandidate(frame.text) || compactQuestionPanel(frame) !== undefined;
+  return claudeQuestionCandidate(frame.text) || compactQuestionStart(frame) >= 0;
 }

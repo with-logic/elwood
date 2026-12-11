@@ -80,8 +80,9 @@ export type LaunchWarning =
  *   set in a shell startup file), Claude starts a turn by itself when a background command ends,
  *   and Elwood does not see that turn start. The session stays `ready` while the turn runs
  *   (docs/cli-behavior.md).
- * - The opt-in proofs pinned to older releases skip on these versions, so native question
- *   dialogs, task origin and the usage-limit notice have no real-CLI proof on them.
+ * - The opt-in proofs pinned to older releases skip on these versions, so those runs did not verify grouped and
+ *   checkbox questions, task origin or the usage-limit notice. A later focused test verified
+ *   Claude’s compact single-choice picker on 2.1.341 and 2.1.345.
  */
 export const newestVerifiedVersions = {
   claude: "2.1.341",
