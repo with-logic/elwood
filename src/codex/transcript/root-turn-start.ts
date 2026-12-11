@@ -7,6 +7,11 @@ export function rootTurnStartId(item: unknown): string | undefined {
   if (!isRecord(item) || item["type"] !== "event_msg") return undefined;
   const payload = payloadOf(item);
   if (payload?.["type"] !== "task_started") return undefined;
+  return rootTurnId(payload);
+}
+
+/** Accept a turn ID only when the available native attribution agrees that it belongs to the root. */
+export function rootTurnId(payload: Readonly<Record<string, unknown>>): string | undefined {
   const turnId = payload["turn_id"];
   if (typeof turnId !== "string" || !turnId.trim()) return undefined;
   if (payload["root_turn_id"] !== undefined && payload["root_turn_id"] !== turnId) return undefined;

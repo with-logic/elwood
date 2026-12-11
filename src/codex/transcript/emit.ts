@@ -40,6 +40,7 @@ export class CodexLineEmitter {
     if (startedOversizedDrop) this.drops.drop(path, "oversized");
     const isReplay = cursor.lastReadWasReplay;
     const authority = cursor instanceof CodexRolloutCursor ? cursor.lineAuthority(text) : undefined;
+    if (authority?.malformed) this.drops.record(path);
     let matchesNativeSession = authority?.first === true;
     for (const line of lines) {
       this.publishLine(path, line, isReplay, matchesNativeSession);
