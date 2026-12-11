@@ -46,6 +46,10 @@ compare Elwood’s version warning with the pinned CLI version. The initial laun
 version as its threshold and stays quiet. Resume uses a lower threshold and must emit one warning. The Codex tool-call case
 reads a unique value from a file in its private workspace and checks the tool events and reply.
 
+The Codex resume case begins with an 18-line startup persona. The Claude permission case
+checks the same first-turn submission in a separate project, then resumes that conversation
+with its saved tool restrictions. Both must see the whole persona before the first Stop.
+
 Each case runs in a separate process. This isolates the environment changes used to pin binaries
 and switch Code Mode. The real-CLI helpers allocate private CLI homes, including Codex daemon
 state and Claude transcripts, and a fresh project and Elwood state directory. Each session has
