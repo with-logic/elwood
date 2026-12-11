@@ -19,14 +19,14 @@ test("C-CODEX-30 a verified descriptor shorter than the observed prefix or split
   expect(() => readCodexStartupPrefix(fd, 5, "root")).toThrow(
     expect.objectContaining({ code: "ESTALE" }),
   );
-  expect(() => new CodexStartupTail(1, 3).resolve(fd, 5, "\n", () => true)).toThrow(
+  expect(() => new CodexStartupTail(1, Buffer.from("ab")).resolve(fd, 5, "\n", () => true)).toThrow(
     expect.objectContaining({ code: "ESTALE" }),
   );
 });
 
 test("C-CODEX-30 waits beyond the survey EOF and requires the original line boundary", () => {
   const { fd, path } = file("\nab");
-  const tail = new CodexStartupTail(1, 3);
+  const tail = new CodexStartupTail(1, Buffer.from("ab"));
   const matches = vi.fn(() => true);
   expect(tail.resolve(fd, 2, "\n", matches)).toBeUndefined(); // Earlier provisional public row
   appendFileSync(path, "c");
@@ -41,7 +41,9 @@ test("C-CODEX-30 waits beyond the survey EOF and requires the original line boun
 
 test("C-CODEX-30 drops a split record exceeding the private prefix budget", () => {
   const { fd } = file(`\n${"a".repeat(1024 * 1024)}\n`);
-  expect(new CodexStartupTail(1, 2).resolve(fd, 1024 * 1024 + 2, "\n", () => true)).toBeNull();
+  expect(
+    new CodexStartupTail(1, Buffer.from("a")).resolve(fd, 1024 * 1024 + 2, "\n", () => true),
+  ).toBeNull();
 });
 
 test("C-CODEX-30 provisional startup on a newly shortened descriptor cannot authorize its replay", () => {

@@ -139,3 +139,34 @@ test("C-CODEX-30 revoked header and unrelated split records cannot establish pri
     expect(deliver).not.toHaveBeenCalled();
   }
 });
+
+test("C-CODEX-30 replacing an observed partial row in place cannot supply a startup boundary", () => {
+  const original = meta + row("task_started", "one").slice(0, -2);
+  const { path, watcher, observe, split } = setup(original);
+  expect(observe()).toEqual({ state: "hold" });
+  writeFileSync(path, `${original.replace("one", "two")}}\n`, { flag: "r+" });
+  watcher.scan();
+  expect(split).not.toHaveBeenCalled();
+});
+
+test("C-CODEX-30 an observed truncation invalidates a provisional tail even if its bytes reappear", () => {
+  const { path, watcher, observe, split } = setup(meta);
+  watcher.observe(path);
+  const partial = row("task_started").slice(0, -2);
+  appendFileSync(path, partial);
+  expect(observe()).toEqual({ state: "hold" });
+  writeFileSync(path, meta);
+  watcher.scan();
+  appendFileSync(path, `${partial}}\n`);
+  watcher.scan();
+  expect(split).not.toHaveBeenCalled();
+});
+
+test("C-CODEX-30 a malformed startup row reports one drop when its appended suffix is valid JSON", () => {
+  const { watcher, path, observe, split, onDrop } = setup(`${meta}invalid-`);
+  expect(observe()).toEqual({ state: "hold" });
+  appendFileSync(path, "null\n");
+  watcher.scan();
+  expect(split).not.toHaveBeenCalled();
+  expect(onDrop.mock.calls).toEqual([[{ path, cause: "unparseable", elwoodSessionId: "local" }]]);
+});

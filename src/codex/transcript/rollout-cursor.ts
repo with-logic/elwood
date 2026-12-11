@@ -31,7 +31,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   startupPrefix: CodexStartupPrefix | undefined;
   private startupTail: CodexStartupTail | undefined;
   onStartupBoundary: ((boundary: CodexRolloutBoundary) => void) | undefined;
-  private completedTail: CodexRolloutBoundary | undefined;
+  private completedTail: CodexRolloutBoundary | "unparseable" | undefined;
   private rewound = false;
   private readonly resumed: boolean;
   private header: CodexRolloutHeader | undefined;
@@ -160,14 +160,15 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   }
 
   /** A buffered line may start in replay or in a chunk with an unverified header. */
-  lineAuthority(text: string): { first: boolean; following: boolean } {
+  lineAuthority(text: string) {
     const boundary = this.completedTail;
     this.completedTail = undefined;
     const following = this.chunkVerified && !this.lastReadWasReplay;
     const first = this.partialVerified && following;
     this.partialVerified = text.endsWith("\n") || (text.includes("\n") ? following : first);
-    if (boundary) this.onStartupBoundary?.(boundary);
-    return { first, following };
+    const malformed = boundary === "unparseable";
+    if (boundary && !malformed) this.onStartupBoundary?.(boundary);
+    return { first, following, malformed };
   }
 
   override remainingBytes(): number {
@@ -182,6 +183,7 @@ export class CodexRolloutCursor extends BoundedTranscriptCursor {
   }
 
   private checkFile(stat: BigIntStats): void {
+    if (this.startupTail && stat.size < this.startupTail.eof) this.startupTail = undefined;
     this.identity ??= stat;
     requireTranscriptIdentity(stat, this.identity);
     // A saved locator authorizes only appends beyond the pre-launch EOF. Rewinding would replay history.

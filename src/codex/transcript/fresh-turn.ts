@@ -1,4 +1,5 @@
 /** Observe the root turn before Codex's lazy startup hook, without publishing committed history (§7A.3). */
+import { hash } from "node:crypto";
 import { readTranscriptBytes } from "../../core/transcript/cursor-io.ts";
 import { staleTranscript } from "../../core/transcript/owned-cursor.ts";
 import { matchesCodexPrefixHeader } from "./rollout-header.ts";
@@ -41,7 +42,7 @@ export function readCodexStartupPrefix(fd: number, size: number, id: string): Co
   if (committed < size)
     return {
       turn: turn.state === "open" ? turn : hold,
-      tail: new CodexStartupTail(committed, size),
+      tail: new CodexStartupTail(committed, bytes.subarray(committed)),
     };
   return { turn };
 }
@@ -50,10 +51,12 @@ export function readCodexStartupPrefix(fd: number, size: number, id: string): Co
  * cursor keeps its original EOF, including its ordinary handling of a partial suffix. */
 export class CodexStartupTail {
   private readonly from: number;
-  private readonly eof: number;
-  constructor(from: number, eof: number) {
+  readonly eof: number;
+  private readonly originalDigest: string;
+  constructor(from: number, original: Buffer) {
     this.from = from;
-    this.eof = eof;
+    this.eof = from + original.length;
+    this.originalDigest = hash("sha256", original);
   }
 
   resolve(
@@ -61,7 +64,7 @@ export class CodexStartupTail {
     end: number,
     text: string,
     matchesHeader: () => boolean,
-  ): CodexRolloutBoundary | null | undefined {
+  ): CodexRolloutBoundary | "unparseable" | null | undefined {
     if (end <= this.eof || !text.includes("\n")) return undefined;
     const length = Math.min(maxFreshBytes, end - this.from) + 1;
     const bytes = readTranscriptBytes(fd, this.from - 1, length);
@@ -70,10 +73,12 @@ export class CodexStartupTail {
     const newline = bytes.indexOf(10, 1);
     if (newline < 0) return length - 1 === maxFreshBytes ? null : undefined;
     if (newline - 1 < this.eof - this.from || !matchesHeader()) return null;
+    const original = bytes.subarray(1, 1 + this.eof - this.from);
+    if (hash("sha256", original) !== this.originalDigest) return null;
     try {
       return codexRolloutBoundary(JSON.parse(bytes.toString("utf8", 1, newline))) ?? null;
     } catch {
-      return null;
+      return "unparseable";
     }
   }
 }
