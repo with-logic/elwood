@@ -2,12 +2,13 @@
 import { expect, test, vi } from "vitest";
 import { normalizeClaudeHookEvent } from "../../src/claude/normalize.ts";
 import { ClaudePermissionTools } from "../../src/claude/session/permission-tools.ts";
-import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 
 function harness() {
-  const settle = vi.fn();
-  const attention = { begin: vi.fn(() => settle), complete: vi.fn() };
-  const tools = new ClaudePermissionTools(attention as unknown as PermissionAttention);
+  const attention = {
+    begin: vi.fn(() => vi.fn<(requiresHuman: boolean) => void>()),
+    complete: vi.fn(),
+  } satisfies ConstructorParameters<typeof ClaudePermissionTools>[0];
+  const tools = new ClaudePermissionTools(attention);
   const matched = vi.fn();
   function hook(name: string, tool: string, input: unknown, id?: string) {
     return tools.observe(
@@ -21,7 +22,7 @@ function harness() {
       matched,
     );
   }
-  return { hook, attention, settle, matched };
+  return { hook, attention, matched };
 }
 test("only actual permission hooks for extensible tools can hold input; end hooks must own the tool name and id", () => {
   const h = harness();
@@ -32,11 +33,11 @@ test("only actual permission hooks for extensible tools can hold input; end hook
   expect(h.hook("PermissionRequest", "AskUserQuestion", input)).toBeUndefined();
   h.hook("PermissionRequest", "FutureTool", input)!(undefined);
   expect(h.attention.begin).toHaveBeenCalledWith(undefined);
-  expect(h.settle).toHaveBeenLastCalledWith(true);
+  expect(h.attention.begin.mock.results[0]?.value).toHaveBeenCalledExactlyOnceWith(true);
   h.hook("PostToolUse", "FutureTool", input, "a");
   expect(h.attention.complete).not.toHaveBeenCalled();
   h.hook("PermissionRequest", "FutureTool", input, "b")!({ behavior: "allow" });
-  expect(h.settle).toHaveBeenLastCalledWith(false);
+  expect(h.attention.begin.mock.results[1]?.value).toHaveBeenCalledExactlyOnceWith(false);
   h.hook("PostToolUse", "Read", input, "b");
   expect(h.attention.complete).not.toHaveBeenCalled();
   h.hook("PermissionDenied", "FutureTool", input, "b");
@@ -60,9 +61,22 @@ test("file inference requires every input field and exactly one outstanding matc
   h.hook("PreToolUse", "Edit", edit);
   h.hook("PermissionRequest", "Edit", edit)!(undefined);
   expect(h.matched).toHaveBeenCalledTimes(2);
-  h.hook("PreToolUse", "Write", { file_path: "f", content: "a" }, "one");
-  h.hook("PermissionRequest", "Write", { file_path: "f", content: "a" })!(undefined);
-  expect(h.matched).toHaveBeenCalledTimes(2);
+});
+test.each([
+  ["Write", { file_path: "f", content: "original" }, "content"],
+  ["Edit", edit, "old_string"],
+  ["Edit", edit, "new_string"],
+  ["Edit", edit, "file_path"],
+] as const)("%s correlates ID-less requests using %s and field %s", (tool, input, field) => {
+  const h = harness();
+  const alternate = { ...input, [field]: "alternative" };
+  h.hook("PreToolUse", tool, input, "original");
+  h.hook("PreToolUse", tool, alternate, "alternate");
+  h.hook("PermissionRequest", tool, { ...input, [field]: "unmatched" })!(undefined);
+  expect(h.matched).not.toHaveBeenCalled();
+  h.hook("PermissionRequest", tool, input)!(undefined);
+  h.hook("PermissionRequest", tool, alternate)!(undefined);
+  expect(h.matched.mock.calls).toEqual([["original"], ["alternate"]]);
 });
 test.each([
   ["Edit", null],
@@ -76,7 +90,7 @@ test.each([
   h.hook("PermissionRequest", String(tool), input)!(undefined);
   expect(h.matched).not.toHaveBeenCalled();
   expect(h.attention.begin).toHaveBeenLastCalledWith(undefined);
-  expect(h.settle).toHaveBeenLastCalledWith(true);
+  expect(h.attention.begin.mock.results[1]?.value).toHaveBeenCalledExactlyOnceWith(true);
 });
 
 test("completed invocations free capacity throughout long turns", () => {
@@ -102,10 +116,13 @@ test("a pre-tool veto retires only its own invocation without waiting for a tool
   h.hook("PermissionRequest", "Edit", edit)!(undefined);
   expect(h.matched).toHaveBeenCalledExactlyOnceWith("one");
   next(deny);
-  h.hook("PreToolUse", "Edit", edit)!(deny);
+  expect(h.attention.begin.mock.results[1]?.value).toHaveBeenLastCalledWith(false);
+  h.hook("PreToolUse", "Edit", edit, "replacement");
   h.hook("PermissionRequest", "Edit", edit)!(undefined);
-  expect(h.matched).toHaveBeenCalledTimes(1);
-  expect(h.settle).toHaveBeenCalledWith(false);
+  expect(h.matched.mock.calls).toEqual([["one"], ["replacement"]]);
+
+  h.hook("PreToolUse", "Edit", edit)!(deny);
+  expect(h.attention.begin.mock.results[3]?.value).toHaveBeenCalledExactlyOnceWith(false);
 });
 
 test("large concurrent batches keep explicit completions and defer file inference", () => {

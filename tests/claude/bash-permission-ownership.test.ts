@@ -2,13 +2,16 @@
 import { expect, test, vi } from "vitest";
 import { normalizeClaudeHookEvent } from "../../src/claude/normalize.ts";
 import { ClaudeApprovals } from "../../src/claude/session/approval.ts";
-import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 
 function harness() {
   const settle = vi.fn();
-  const attention = { begin: vi.fn(() => settle), complete: vi.fn(), end: vi.fn() };
+  const attention = {
+    begin: vi.fn(() => settle),
+    complete: vi.fn(),
+    end: vi.fn(),
+  } satisfies ConstructorParameters<typeof ClaudeApprovals>[0];
   let nativeId: string | undefined = "s";
-  const owner = new ClaudeApprovals(attention as unknown as PermissionAttention, () => nativeId);
+  const owner = new ClaudeApprovals(attention, () => nativeId);
   const hook = (name: string, fields: Record<string, unknown> = {}, inferred?: string) =>
     owner.hook(
       normalizeClaudeHookEvent({
@@ -103,6 +106,22 @@ test("C-ATTN-02 an obsolete Stop or repeated tool ID cannot clear a successor", 
   );
   h.hook("Stop", { prompt_id: "new" })!(undefined);
   expect(h.attention.end).toHaveBeenLastCalledWith("hook", false);
+});
+
+test.each([
+  "PostToolUseFailure",
+  "PermissionDenied",
+] as const)("C-ATTN-02 %s completes a uniquely identified invocation", (event) => {
+  const h = harness();
+  h.hook("UserPromptSubmit")!(undefined);
+  h.hook("PreToolUse", { tool_use_id: "tool" })!(undefined);
+  h.hook("PermissionRequest", {}, "tool")!(undefined);
+  h.hook(event, { tool_use_id: "tool" });
+  expect(h.attention.complete).toHaveBeenCalledExactlyOnceWith(
+    "tool",
+    "hook",
+    Number.POSITIVE_INFINITY,
+  );
 });
 test("C-ATTN-01 a standalone and an uncorrelated permission respect caller arbitration", () => {
   const h = harness();

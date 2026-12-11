@@ -5,6 +5,10 @@ import type { PermissionAttention } from "../../runtime/session/permission-atten
 import type { ClaudeHookEvent, ClaudeHookResult } from "../hooks/index.ts";
 import { claudePromptId } from "../hooks/prompt-id.ts";
 
+// Limit digest work per string and per set of outstanding candidates. Explicit IDs still work.
+const maxFileFieldCodeUnits = 256 * 1024;
+const maxFileInferenceCalls = 64;
+
 export function preToolHold(tool: unknown): boolean {
   return tool === "Write" || tool === "Edit" || tool === "Bash";
 }
@@ -24,7 +28,7 @@ function fileDigest(tool: string, input: unknown): string | undefined {
   const chunks = [flag ? String(input["replace_all"]) : ""];
   for (const key of fields) {
     const value = input[key];
-    if (typeof value !== "string" || value.length > 256 * 1024) return;
+    if (typeof value !== "string" || value.length > maxFileFieldCodeUnits) return;
     chunks.push(String(value.length), ":", value);
   }
   return digestPromptChunks(chunks);
@@ -34,14 +38,14 @@ type Call = {
   tool: string;
   settle: ReturnType<PermissionAttention["begin"]>;
   digest?: string | undefined;
-  since: number;
+  startedAtMs: number;
 };
 
 export class ClaudePermissionTools {
   private readonly calls = new Map<string, Call | undefined>();
-  private readonly ambiguousFiles = new Set<string>();
-  private readonly attention: PermissionAttention;
-  constructor(attention: PermissionAttention) {
+  private readonly ambiguousToolNames = new Set<string>();
+  private readonly attention: Pick<PermissionAttention, "begin" | "complete">;
+  constructor(attention: Pick<PermissionAttention, "begin" | "complete">) {
     this.attention = attention;
   }
 
@@ -49,30 +53,33 @@ export class ClaudePermissionTools {
     if (id) this.calls.set(id, this.calls.has(id) ? undefined : call);
   }
 
+  /** For a tool start or permission request, settle with the hook result after arbitration. */
   observe(event: ClaudeHookEvent, inferred?: string, matched?: (id: string) => void) {
     const { hook_event_name: name, tool_name: tool } = event;
     if (typeof tool !== "string" || !tool || tool === "AskUserQuestion") return;
-    const id = claudePromptId(event.tool_use_id);
-    if (name === "PreToolUse" && preToolHold(tool)) return this.pre(tool, id, event.tool_input);
+    const nativeToolUseId = claudePromptId(event.tool_use_id);
+    if (name === "PreToolUse" && preToolHold(tool))
+      return this.pre(tool, nativeToolUseId, event.tool_input);
+    // Completion hooks carry a native invocation ID but no timestamp.
     if (name === "PostToolUse" || name === "PostToolUseFailure" || name === "PermissionDenied")
-      this.complete(id, "hook", Number.POSITIVE_INFINITY, tool);
+      this.complete(nativeToolUseId, "hook", Number.POSITIVE_INFINITY, tool);
     if (name !== "PermissionRequest") return;
     const toolId =
       event["tool_use_id"] === undefined
         ? (inferred ?? this.matchFile(tool, event.tool_input))
-        : id;
-    if (!id && toolId) matched?.(toolId);
+        : nativeToolUseId;
+    if (!nativeToolUseId && toolId) matched?.(toolId);
     return this.request(tool, toolId);
   }
 
   private pre(tool: string, id: string | undefined, input: unknown) {
     const settle = this.attention.begin(id, { preTool: true });
     if (!id || this.calls.has(id)) {
-      this.ambiguousFiles.add(tool);
+      this.ambiguousToolNames.add(tool);
       const previous = id && this.calls.get(id);
-      if (previous) this.ambiguousFiles.add(previous.tool);
+      if (previous) this.ambiguousToolNames.add(previous.tool);
     }
-    const call = { tool, settle, since: Date.now(), digest: fileDigest(tool, input) };
+    const call = { tool, settle, startedAtMs: Date.now(), digest: fileDigest(tool, input) };
     this.remember(id, call);
     return (result: ClaudeHookResult) => {
       if (result && "permissionDecision" in result && result.permissionDecision === "deny") {
@@ -87,7 +94,7 @@ export class ClaudePermissionTools {
     const pre = entry?.tool === tool ? entry.settle : undefined;
     const ownId = toolId && !this.calls.has(toolId) ? toolId : undefined;
     const settle = pre ?? this.attention.begin(ownId);
-    const call = { tool, settle, since: Date.now() };
+    const call = { tool, settle, startedAtMs: Date.now() };
     this.remember(ownId, call);
     return (result: ClaudeHookResult) => {
       const decided = !!result && "behavior" in result;
@@ -97,7 +104,7 @@ export class ClaudePermissionTools {
   }
 
   private matchFile(tool: string, input: unknown): string | undefined {
-    if (this.calls.size > 64 || this.ambiguousFiles.has(tool)) return;
+    if (this.calls.size > maxFileInferenceCalls || this.ambiguousToolNames.has(tool)) return;
     const digest = fileDigest(tool, input);
     if (!digest) return;
     let match: string | undefined;
@@ -109,11 +116,16 @@ export class ClaudePermissionTools {
     return match;
   }
 
-  complete(id: string | undefined, source: "hook" | "transcript", time: number, tool?: string) {
+  complete(
+    id: string | undefined,
+    source: "hook" | "transcript",
+    evidenceTimeMs: number,
+    tool?: string,
+  ) {
     if (!id) return;
     const call = this.calls.get(id);
     if (!call || (tool !== undefined && tool !== call.tool)) return;
-    if (time >= call.since) this.calls.delete(id);
-    this.attention.complete(id, source, time);
+    if (evidenceTimeMs >= call.startedAtMs) this.calls.delete(id);
+    this.attention.complete(id, source, evidenceTimeMs);
   }
 }

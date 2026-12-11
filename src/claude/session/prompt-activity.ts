@@ -15,8 +15,12 @@ import type { FinishTaskPromptHook } from "../transcript/task-prompt-origins.ts"
 import type { ClaudeSessionImpl } from "./instance.ts";
 
 /** Preserve the raw hook while projecting its native invocation ID or displayed prompt. */
-export function projectClaudeHook(sessionId: string, event: ClaudeHookEvent, toolUseId?: string) {
-  const native = activityFromClaudeHook(sessionId, event, toolUseId);
+export function projectClaudeHook(
+  elwoodSessionId: string,
+  event: ClaudeHookEvent,
+  toolUseId?: string,
+) {
+  const native = activityFromClaudeHook(elwoodSessionId, event, toolUseId);
   const pasteEnvelopeId =
     event.hook_event_name === "UserPromptSubmit"
       ? claudePasteEnvelopeId(event.session_id)

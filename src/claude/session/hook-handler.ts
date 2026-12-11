@@ -118,9 +118,9 @@ export function buildClaudeHookHandler(
     const boundary = captureQuestionBoundary(event, session);
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
-    const bashId = bashPermissionCalls.observe(event);
-    const permission = captureClaudePermission(session, event, bashId, observation);
-    const finishDeferred = publish(event, observation, question.publish, permission.permissionId);
+    const inferredBashToolUseId = bashPermissionCalls.observe(event);
+    const permission = captureClaudePermission(session, event, inferredBashToolUseId, observation);
+    const finishDeferred = publish(event, observation, question.publish, permission.toolUseId);
     if (event.hook_event_name === "StopFailure") {
       observation.run("activity", () =>
         emitter.emit("activity", claudeTurnFailureActivity(record.elwoodSessionId, event)),

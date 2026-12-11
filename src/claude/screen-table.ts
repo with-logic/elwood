@@ -26,7 +26,7 @@ import { isClaudeLoginSuccessDialog } from "./login/screens.ts";
 import { isClaudeSwitchConfirmation } from "./model-switch-confirmation.ts";
 import { hasTabbedClaudeQuestionChrome } from "./questions/screen.ts";
 
-export const claudePermissionRule = "claude-permission-dialog";
+export const claudePermissionRuleId = "claude-permission-dialog";
 
 // Claude's working title: a braille spinner, or the half circles 2.1.310 alternates between
 // (`◐`, `◑`); the idle title is `✳`. Reading `◑` as idle reported `ready` mid-turn (C-TURN-05).
@@ -137,7 +137,7 @@ export const claudeScreenFactTable: ScreenFactTable = {
     },
     { id: "claude-interrupt-banner", fact: "interrupt_complete_visible", all: [/⎿\s*Interrupted/] },
     {
-      id: claudePermissionRule,
+      id: claudePermissionRuleId,
       fact: "blocking_prompt_visible",
       all: [/Do you want to [^?]+\?/i, /^\s*(?:❯\s*)?1\.\s*Yes/im, /Esc to cancel/i],
     },

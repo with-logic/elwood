@@ -5055,7 +5055,10 @@ for its background command, so the self-started turn without `UserPromptSubmit` 
 "Claude Code Mode runs tools in the background" was not observed here.
 
 **Blocked.** A permission prompt fires `PreToolUse` then `PermissionRequest` and offers four
-choices, the third "Yes, and switch to auto mode", with Code Mode off and on. An AskUserQuestion
+choices, the third "Yes, and switch to auto mode", with Code Mode off and on.
+On Claude 2.1.345, the permission menu was already visible 50 ms before
+`PermissionRequest` in both modes. The pre-tool hook is therefore the earlier
+input-hold signal for Bash. An AskUserQuestion
 prompt fires the same two hooks, but Elwood reported `ready` and raised no question while it
 showed. After a turn, `/model` shows the "Switch model?" cache warning, whose copy now ends "…means
 the full history gets re-read." In 0.9.3, `setModel` timed out waiting for the older ending

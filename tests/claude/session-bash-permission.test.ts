@@ -1,5 +1,6 @@
 /** Native Bash pre-tool input hold and permission lifecycle on the fake PTY (C-ATTN-01/02). */
 import { afterEach, expect, test, vi } from "vitest";
+import { claudeNarrowPermission } from "../fixtures/claude-narrow-permission.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetFakes } from "./helpers.ts";
 import { replay } from "./permission-replay.ts";
@@ -72,11 +73,24 @@ test.each([
 ] as const)("C-ATTN-01 a caller %s decision remains authoritative", async (behavior) => {
   const h = await replay("off", async () => ({ behavior }));
   try {
+    const before = [...h.pty.writes];
+    const queued = h.session.sendGuidance("after the permission decision");
+    void queued.catch(() => {});
+    await h.draw(claudeNarrowPermission);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.pty.writes).toEqual(before);
+
     const reply = await h.request();
     expect(JSON.parse(reply.stdout).hookSpecificOutput.decision.behavior).toBe(behavior);
     expect(h.labels).toEqual([]);
-    expect(h.session.status).toBe("running");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.pty.writes).toEqual(before);
+
     await h.dispatch({ ...h.pre, hook_event_name: "PostToolUse", tool_response: "done" });
+    await h.draw(emptyComposer("claude"));
+    await vi.advanceTimersByTimeAsync(1000);
+    await queued;
+    expect(h.pty.writes.some((data) => data.includes("after the permission decision"))).toBe(true);
   } finally {
     vi.useRealTimers();
     await h.session.teardown();
