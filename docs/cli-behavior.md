@@ -2833,6 +2833,15 @@ the first turn's prompt id and ran as its own turn with its own `Stop`. So a
 reused prompt id after a turn has ended does not mean guidance for that turn;
 the guidance hold (§6.5) treats any submit after an unheld `Stop` as a new turn.
 
+### A raw submit can overlap a predecessor Stop handler (Claude 2.1.345, 2026-12-11)
+
+With Code Mode off and on, a raw successor Enter fired an authenticated
+`UserPromptSubmit` while Elwood was still waiting for the predecessor's `Stop`
+handler. The live probe saw zero `ready` events while the successor's submit was
+unresolved and one after it completed. C-HOOK-11 captures this ordering in
+[the Claude hook bridge PRD](../prd/06-claude-hook-bridge.md#65-readiness) and
+[the fake PTY replays](../tests/claude/session-pending-raw-screening.test.ts).
+
 ### An ergonomic send can finish before Claude draws its empty composer (2.1.332, 2026-11-26)
 
 Claude fires Elwood's `Stop` hook while it still draws the turn as working (`running Stop

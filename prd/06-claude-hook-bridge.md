@@ -282,11 +282,12 @@ session is ready for the next prompt. If a `Stop` handler blocks stopping and
 returns feedback to Claude, Elwood must not mark the session ready.
 
 A raw Enter after readiness, while Claude has no blocking prompt, reserves a
-possible successor. Further
-typing does not revoke that reservation. If a predecessor ends while the
-successor's authenticated `UserPromptSubmit` is still unresolved, Elwood holds
-readiness and queued input. An allowed submit commits the successor. A denied
-submit restores the still-owned predecessor ending. A newer submission
+possible successor. Further typing does not revoke that reservation. If a
+predecessor ends while the successor's authenticated `UserPromptSubmit` is
+unresolved, Elwood holds readiness and queued input. A failure that names the
+still-open predecessor can reject its collector while readiness remains held.
+An allowed submit commits the successor. A denied submit restores the still-owned
+predecessor ending. A newer submission
 supersedes the earlier reservation, and ending the session discards it. A fresh
 native model picker can confirm the Enter opened a command rather than a turn.
 If Claude sends no confirmation within two seconds, Elwood releases the unheard

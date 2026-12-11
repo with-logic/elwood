@@ -5,7 +5,8 @@
  * next `Stop`, the idle composer once nothing is undecided, guidance that is all blocked or
  * unheard, or the hang limit ends the turn. The last two name their cause on the decision that
  * marks the session ready, unless a prompt has blocked it, and the hang limit also reports
- * `queued_turn_unconfirmed`.
+ * `queued_turn_unconfirmed`. A pending raw Enter also holds ready and queued writes until
+ * Claude confirms the successor or Elwood retires the reservation (C-HOOK-11).
  */
 import { runContained } from "../../../core/contained.ts";
 import { isVouchedModelViewportCandidate } from "../../../core/models/viewport/candidate.ts";
@@ -54,12 +55,16 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
-  readonly rawStarts = new ClaudeRawStarts(this.submissionLedger);
+  private reportFrameFailure: () => void = () => undefined;
+  readonly rawStarts = new ClaudeRawStarts(this.submissionLedger, () => this.reportFrameFailure());
 
-  protected watchRawStarts(): void {
+  configureClaudeFrameObservers(reportFrameFailure: () => void): void {
+    this.setQuestionRenderObserverFailureReporter(reportFrameFailure);
+    this.reportFrameFailure = reportFrameFailure;
     let paintAfterEnter: (() => number | undefined) | undefined;
     const off = onCallerInput(this.terminal, (input) => {
-      if (!(isRawEnter(input) && this.everReady) || this.isInputBlocked()) return;
+      const readyRawEnter = this.everReady && isRawEnter(input);
+      if (!readyRawEnter || this.isInputBlocked()) return;
       paintAfterEnter = captureNativePaintGeneration(this.terminal);
       this.rawStarts.reserve(() =>
         this.emitWarningLater(rawStartUnconfirmedWarning(this.elwoodSessionId)),
@@ -105,7 +110,12 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     const reservation = this.rawStarts.captureSubmit();
     if (reservation)
       return (blocked) => {
-        if (!this.rawStarts.settle(reservation, blocked, promptId)) return;
+        const outcome = this.rawStarts.settle(
+          reservation,
+          blocked ? "cancelled" : "accepted",
+          promptId,
+        );
+        if (outcome !== "accepted") return;
         this.guidance.startRawTurn(promptId);
         this.submitEvidence("caller_submitted");
       };

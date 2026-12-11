@@ -39,8 +39,8 @@ export function liveClaudeIdleComposer(
 export function liveClaudeAttentionClearance(
   idle: TrustClearance,
   readTerminal: () => ElwoodTerminal,
-  awaitsSubmission: (terminal: ElwoodTerminal) => boolean,
+  hasDraftReservation: (terminal: ElwoodTerminal) => boolean,
 ): TrustClearance {
   const staged = claudeStagedComposerClearance(readTerminal);
-  return (text) => idle(text) || (awaitsSubmission(readTerminal()) && staged(text));
+  return (text) => idle(text) || (hasDraftReservation(readTerminal()) && staged(text));
 }

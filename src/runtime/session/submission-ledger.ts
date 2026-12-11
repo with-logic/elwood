@@ -37,7 +37,7 @@ export class SubmissionLedger {
   }
 
   owns(identity: SubmissionIdentity): boolean {
-    return this.liveInput === identity;
+    return this.latestSubmission === identity;
   }
 
   get pendingRawStart(): PendingRawStart | undefined {
@@ -46,7 +46,7 @@ export class SubmissionLedger {
 
   reserveRawStart(): PendingRawStart {
     const identity = Object.freeze({ generation: ++this.nextGeneration });
-    this.raw = Object.freeze({ identity, predecessor: this.liveInput });
+    this.raw = Object.freeze({ identity, predecessor: this.latestSubmission });
     return this.raw;
   }
 
@@ -55,13 +55,14 @@ export class SubmissionLedger {
     if (this.raw !== reservation) return false;
     this.raw = undefined;
     if (outcome === "accepted") {
-      if (reservation.predecessor !== this.liveInput) return false;
+      if (reservation.predecessor !== this.latestSubmission) return false;
       this.committed = reservation.identity;
     }
     return true;
   }
 
-  private get liveInput(): SubmissionIdentity | undefined {
+  // A late physical write cannot replace an already accepted successor.
+  private get latestSubmission(): SubmissionIdentity | undefined {
     if (this.forwarding && this.forwarding.generation > (this.committed?.generation ?? 0))
       return this.forwarding;
     return this.committed;
@@ -74,7 +75,8 @@ export class SubmissionLedger {
     this.forwarding = identity;
     try {
       await dispatch();
-      if (this.liveInput === identity) this.committed = identity;
+      if (this.latestSubmission === identity) this.committed = identity;
+      // Preserve a raw Enter received while this predecessor was still forwarding.
       if (this.raw === priorRaw) this.raw = undefined;
     } finally {
       this.forwarding = undefined;

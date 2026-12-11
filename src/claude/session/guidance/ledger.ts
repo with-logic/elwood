@@ -39,7 +39,8 @@ export class ClaudeGuidanceLedger {
   private held = false;
   private disposed = false;
   private screening = 0;
-  private rawTurn = 0;
+  // Answers captured before an accepted raw successor cannot update its guidance.
+  private turnGeneration = 0;
   /** Allowed guidance that neither a tool boundary nor a queued turn has delivered yet. */
   private undelivered = false;
   /** Allowed guidance starts the held `Stop`'s queued turn; later allows wait behind it. */
@@ -63,7 +64,7 @@ export class ClaudeGuidanceLedger {
   }
 
   startRawTurn(promptId: string | undefined): void {
-    this.rawTurn += 1;
+    this.turnGeneration += 1;
     this.screening = 0;
     this.reset();
     this.unheardWriteTimesMs.length = 0;
@@ -82,9 +83,9 @@ export class ClaudeGuidanceLedger {
       return undefined;
     }
     this.screening += 1;
-    const rawTurn = this.rawTurn;
+    const generation = this.turnGeneration;
     return (blocked) => {
-      if (this.rawTurn !== rawTurn) return;
+      if (this.turnGeneration !== generation) return;
       this.screening -= 1;
       if (blocked) return this.settle("blocked");
       if (this.held && !this.queuedTurnAllowed) this.queuedTurnAllowed = true;

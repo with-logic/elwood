@@ -9,7 +9,7 @@ import { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyExit } from "../../pty/types.ts";
 import { loadRuntimeLoopDefinitions as loadLoops } from "../../runtime/loop-restore.ts";
 import { createSessionFrameObserver } from "../../runtime/session/frames.ts";
-import { stagedInputPending } from "../../runtime/session/session-input.ts";
+import { hasDraftReservation } from "../../runtime/session/session-input.ts";
 import { bindStartupLifetime } from "../../runtime/session/startup-lifetime.ts";
 import { bindTurnSubmission } from "../../runtime/session/turn-submission.ts";
 import { assertStartupThenRelease, createStartupBuffer } from "../../runtime/startup/buffer.ts";
@@ -115,7 +115,7 @@ export async function buildClaudeSession(
     () => session,
     () => promptResponder,
     readiness,
-    liveClaudeAttentionClearance(idleComposerClearance, () => terminal, stagedInputPending),
+    liveClaudeAttentionClearance(idleComposerClearance, () => terminal, hasDraftReservation),
   );
   const promptResponder = new ClaudeStartupPromptResponder(
     autotrust,
@@ -161,7 +161,7 @@ export async function buildClaudeSession(
     dialogs,
     observers.readFacts,
   );
-  session.setQuestionRenderObserverFailureReporter(frameObserver.reportFailure);
+  session.configureClaudeFrameObservers(frameObserver.reportFailure);
   const active = bindTurnSubmission(session, observers);
   dialogs.discovery.bind(terminal, active.closing.signal);
   bindStartupLifetime(active, promptResponder, readiness);

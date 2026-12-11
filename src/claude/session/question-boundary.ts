@@ -10,15 +10,18 @@ export function captureQuestionBoundary(event: ClaudeHookEvent, session?: Claude
   const main = event["agent_id"] === undefined;
   const stop = main && event.hook_event_name === "Stop";
   const failure = main && event.hook_event_name === "StopFailure";
-  const ambiguous = (stop || failure) && session?.rawStarts.ambiguousEnd(promptId);
-  if (ambiguous || ((stop || failure) && session?.submissionLedger.pendingRawStart))
-    unownedClaudeEndings.add(event);
+  const pendingRaw = session?.submissionLedger.pendingRawStart !== undefined;
+  // A predecessor's failure can settle its collector while the pending successor holds readiness.
+  const unnamedFailure = failure && pendingRaw && !session?.rawStarts.namesOpenTurn(promptId);
+  const ambiguous =
+    unnamedFailure || ((stop || failure) && session?.rawStarts.ambiguousEnd(promptId));
+  if (ambiguous || (stop && pendingRaw)) unownedClaudeEndings.add(event);
   const questionTurnEnd = ambiguous ? undefined : session?.captureQuestionTurnEnd(event, promptId);
   const rawStartUnchanged = session?.rawStarts.captureAcceptedRawStart();
   const generation = stop ? session?.stopCompletion.captureSubmissionGeneration() : undefined;
   const current = () => !ambiguous && generation?.() !== false && rawStartUnchanged?.() !== false;
   let committed = false;
-  // A failure is terminal immediately. Stop can still be vetoed by the caller.
+  // An unambiguous failure is terminal immediately. Stop can still be vetoed by the caller.
   if (failure && !ambiguous) {
     session?.rawStarts.end(promptId);
     questionTurnEnd?.startClosing();

@@ -18,7 +18,7 @@ test.each([
 test("a replacement rejects a late handler reply and withdrawn expiry", async () => {
   vi.useFakeTimers();
   const ledger = new SubmissionLedger();
-  const starts = new ClaudeRawStarts(ledger);
+  const starts = new ClaudeRawStarts(ledger, () => undefined);
   const expired = vi.fn();
   starts.reserve(expired);
   const first = starts.captureSubmit()!;
@@ -26,7 +26,7 @@ test("a replacement rejects a late handler reply and withdrawn expiry", async ()
   starts.reserve(expired);
   const later = ledger.pendingRawStart;
   expect(later).not.toBe(first);
-  expect(starts.settle(first, true)).toBe(false);
+  expect(starts.settle(first, "cancelled")).toBe("stale");
   expect(ledger.pendingRawStart).toBe(later);
   await ledger.forwardEnter(() => undefined);
   await vi.advanceTimersByTimeAsync(unheardInputLimitMs + 10);
@@ -35,11 +35,11 @@ test("a replacement rejects a late handler reply and withdrawn expiry", async ()
 
 test("an outstanding anonymous predecessor cannot resolve the raw successor", () => {
   const ledger = new SubmissionLedger();
-  const starts = new ClaudeRawStarts(ledger);
+  const starts = new ClaudeRawStarts(ledger, () => undefined);
   starts.open(undefined);
   starts.reserve(() => undefined);
   const pending = starts.captureSubmit()!;
-  expect(starts.settle(pending, false, "successor")).toBe(true);
+  expect(starts.settle(pending, "accepted", "successor")).toBe("accepted");
   expect(starts.ambiguousEnd(undefined)).toBe(true);
   expect(starts.ambiguousEnd("successor")).toBe(true);
 });
@@ -47,7 +47,7 @@ test("an outstanding anonymous predecessor cannot resolve the raw successor", ()
 test("a non-submit command acknowledgement cannot cancel an authenticated callback", () => {
   vi.useFakeTimers();
   const ledger = new SubmissionLedger();
-  const starts = new ClaudeRawStarts(ledger);
+  const starts = new ClaudeRawStarts(ledger, () => undefined);
   const expired = vi.fn();
   starts.reserve(expired);
   const pending = starts.captureSubmit();

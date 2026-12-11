@@ -27,8 +27,8 @@ const composerOwners = new WeakMap<object, ComposerCleanup>();
 /**
  * A native dialog may close over a pending paste or its retained cleanup reservation.
  */
-export function stagedInputPending(terminal: { readonly xterm: object }): boolean {
-  return composerOwners.get(terminal.xterm)?.hasStagedInput === true;
+export function hasDraftReservation(terminal: { readonly xterm: object }): boolean {
+  return composerOwners.get(terminal.xterm)?.hasStagedDraftReservation === true;
 }
 /** The text of that staged input, which the CLI echoes in its composer until it is submitted. */
 export function stagedInputText(terminal: { readonly xterm: object }): string | undefined {

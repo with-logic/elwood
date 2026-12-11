@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { claudeBoundarySignal } from "../../src/claude/hooks/stop-failure.ts";
 import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
 import { acceptanceSignalForSession } from "../../src/core/simple/acceptance-signal.ts";
-import type { TurnBoundaryHook } from "../../src/core/simple/turn-types.ts";
+import type { ClaudeEventMap, ElwoodWarningEvent } from "../../src/core/types.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
@@ -29,73 +29,6 @@ async function startFirst() {
 }
 
 test.each([
-  { label: "accepted", denied: false },
-  { label: "denied", denied: true },
-])("C-HOOK-11 a predecessor Stop waits for the unresolved $label raw successor", async ({
-  denied,
-}) => {
-  const h = await startFirst();
-  const enteredStop = Promise.withResolvers<void>();
-  const finishStop = Promise.withResolvers<void>();
-  const enteredSubmit = Promise.withResolvers<void>();
-  const finishSubmit = Promise.withResolvers<void>();
-  const ready = vi.fn();
-  let end: Promise<unknown> | undefined;
-  let start: Promise<unknown> | undefined;
-  h.session.on("status", ({ status }) => {
-    if (status === "ready") ready();
-  });
-  const offStop = h.session.on("hook:Stop", async () => {
-    enteredStop.resolve();
-    await finishStop.promise;
-    return undefined;
-  });
-  h.session.on("hook:UserPromptSubmit", async (event) => {
-    if (event.prompt !== rawPrompt) return undefined;
-    enteredSubmit.resolve();
-    await finishSubmit.promise;
-    return denied ? { decision: "block", reason: "Test rejection" } : undefined;
-  });
-
-  try {
-    end = h.hook({ hook_event_name: "Stop", prompt_id: reused });
-    await enteredStop.promise;
-    await h.session.sendKeys(rawEnter);
-    start = h.submit(rawPrompt, "next");
-    await enteredSubmit.promise;
-    const held = h.session.sendMessage("held");
-    void held.catch(() => undefined);
-
-    finishStop.resolve();
-    await end;
-    await vi.advanceTimersByTimeAsync(2_100);
-    expect(ready).not.toHaveBeenCalled();
-    expect(h.session.status).toBe("running");
-    expect(h.pty.writes).toEqual([...initialWrites, rawEnter]);
-
-    finishSubmit.resolve();
-    await start;
-    if (!denied) {
-      await vi.advanceTimersByTimeAsync(200);
-      expect(ready).not.toHaveBeenCalled();
-      expect(h.pty.writes).toEqual([...initialWrites, rawEnter]);
-      offStop();
-      await h.hook({ hook_event_name: "Stop", prompt_id: "next" });
-    }
-    await vi.advanceTimersByTimeAsync(200);
-    expect(ready).toHaveBeenCalledOnce();
-    expect(h.pty.writes).toEqual([...initialWrites, rawEnter, paste("held"), "\r"]);
-    await held;
-  } finally {
-    finishStop.resolve();
-    finishSubmit.resolve();
-    await Promise.all([end, start]);
-    vi.useRealTimers();
-    await h.session.kill();
-  }
-});
-
-test.each([
   "Stop",
   "StopFailure",
 ] as const)("C-HOOK-11 typing after raw Enter retains the reused-ID witness against late %s", async (hook_event_name) => {
@@ -104,8 +37,8 @@ test.each([
   h.session.on("hook", (event) => {
     if (event.hook_event_name === "Stop" || event.hook_event_name === "StopFailure")
       boundaries(
-        claudeBoundarySignal(event as TurnBoundaryHook),
-        acceptanceSignalForSession(h.session)(event as TurnBoundaryHook, rawPrompt),
+        claudeBoundarySignal(event),
+        acceptanceSignalForSession(h.session)(event, rawPrompt),
       );
   });
   try {
@@ -129,7 +62,7 @@ test.each([
 
 test("C-HOOK-11 unheard raw Enter expires with a warning and releases its deferred Stop", async () => {
   const h = await startFirst();
-  const warnings = vi.fn();
+  const warnings = vi.fn<(event: ElwoodWarningEvent) => void>();
   h.session.on("warning", warnings);
   try {
     await h.session.sendKeys(rawEnter);
@@ -144,7 +77,15 @@ test("C-HOOK-11 unheard raw Enter expires with a warning and releases its deferr
     await held;
     expect(h.pty.writes).toEqual([...initialWrites, rawEnter, paste("held"), "\r"]);
     expect(warnings).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ code: "raw_start_unconfirmed" }),
+      expect.objectContaining({
+        elwoodSessionId: h.session.elwoodSessionId,
+        agent: "claude",
+        source: "lifecycle",
+        severity: "warning",
+        code: "raw_start_unconfirmed",
+        raw: "raw_start_unconfirmed",
+        message: expect.not.stringContaining(rawPrompt),
+      }),
     );
   } finally {
     vi.useRealTimers();
@@ -154,7 +95,7 @@ test("C-HOOK-11 unheard raw Enter expires with a warning and releases its deferr
 
 test("C-HOOK-11 shutdown discards pending raw input without resuming a deferred Stop", async () => {
   const h = await startFirst();
-  const status = vi.fn();
+  const status = vi.fn<(event: ClaudeEventMap["status"]) => void>();
   h.session.on("status", status);
   try {
     await h.session.sendKeys(rawEnter);

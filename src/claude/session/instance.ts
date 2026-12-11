@@ -86,7 +86,6 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     );
     registerAcceptanceSignal(this, claudeAcceptanceSignal);
     this.configureClaudeQuestions(emitter, readFacts);
-    this.watchRawStarts();
     this.runtimeParts = runtimeParts;
     this.emitter = emitter;
     this.picker = claudeSessionModelPicker(

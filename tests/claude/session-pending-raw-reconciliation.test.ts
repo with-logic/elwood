@@ -1,5 +1,6 @@
 /** Pending raw-start holds compose with existing input and guidance ownership (C-HOOK-11). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ElwoodWarningEvent } from "../../src/core/types.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetFakes } from "./helpers.ts";
@@ -126,6 +127,35 @@ test("C-HOOK-11 an unresolved raw start defers a rendered predecessor ending", a
     expect(h.session.status).toBe("running");
     await vi.advanceTimersByTimeAsync(2_100);
     expect(h.session.status).toBe("ready");
+  } finally {
+    vi.useRealTimers();
+    await h.session.kill();
+  }
+});
+
+test("C-API-72 a throwing listener cannot escape the raw-start expiry timer", async () => {
+  const h = await startPromptActivitySession();
+  const warnings = vi.fn<(event: ElwoodWarningEvent) => void>();
+  h.session.on("warning", warnings);
+  h.session.on("status", ({ status }) => {
+    if (status === "ready") throw new Error("Private callback detail");
+  });
+  try {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    h.pty.emitData(workingComposer("claude"));
+    await vi.advanceTimersByTimeAsync(25);
+    await h.session.sendKeys("raw\r");
+    h.pty.emitData(emptyComposer("claude"));
+    await vi.advanceTimersByTimeAsync(25);
+    expect(h.session.status).toBe("running");
+
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(h.session.status).toBe("ready");
+    expect(warnings.mock.calls.map(([event]) => event.code)).toEqual([
+      "raw_start_unconfirmed",
+      "frame_observer_failed",
+    ]);
+    expect(JSON.stringify(warnings.mock.calls)).not.toContain("Private callback detail");
   } finally {
     vi.useRealTimers();
     await h.session.kill();

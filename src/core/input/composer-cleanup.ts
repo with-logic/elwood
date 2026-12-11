@@ -83,7 +83,7 @@ export class ComposerCleanup {
   }
 
   /** A cancelled paste can still be in the native composer after a dialog closes. */
-  get hasStagedInput(): boolean {
+  get hasStagedDraftReservation(): boolean {
     const draft = this.draft;
     return (
       this.staged !== undefined ||

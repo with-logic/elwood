@@ -19,7 +19,7 @@ import type { NativeTurnReader } from "./turn-identity.ts";
  */
 export type TurnBoundaryHook = {
   readonly hook_event_name?: string;
-  readonly last_assistant_message?: string | null;
+  readonly last_assistant_message?: unknown;
   readonly prompt?: string;
 };
 
@@ -65,8 +65,11 @@ export type AcceptanceSignalReader = (hookEvent: TurnBoundaryHook, prompt: strin
  * The default reader: a `Stop` hook is the turn boundary and its `last_assistant_message` the
  * completeness signal (`""` when null/absent → no oracle); any other hook is not a boundary.
  */
-export const defaultBoundarySignal: BoundarySignalReader = (event) =>
-  event.hook_event_name === "Stop" ? (event.last_assistant_message ?? "") : undefined;
+export const defaultBoundarySignal: BoundarySignalReader = (event) => {
+  if (event.hook_event_name !== "Stop") return undefined;
+  const text = event.last_assistant_message;
+  return typeof text === "string" ? text : "";
+};
 
 /** A submit hook's identity without its prompt, which can be large and is not read again. */
 export function submitIdentity({
