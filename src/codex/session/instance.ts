@@ -1,4 +1,3 @@
-/** Live Codex session API (PRD §5.7, §7A, §8, and §9). */
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
