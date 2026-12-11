@@ -68,3 +68,49 @@ test("C-QUESTION-03 an ambiguous rendered interruption cannot mark withdrawn req
   await h.boundary("banner");
   expect(h.session.status).toBe("running");
 });
+
+test.each([
+  "Stop",
+  "StopFailure",
+] as const)("C-QUESTION-03 a delayed anonymous %s preserves the successor's sole question and held input", async (ending) => {
+  const h = await setup();
+  await h.hook("UserPromptSubmit", { prompt_id: "prior", prompt: "prior" });
+  await h.hook("PermissionRequest", { tool_use_id: "old" });
+  await h.hook("PostToolUseFailure", { prompt_id: "prior", tool_use_id: "old", error: "rejected" });
+  expect(await h.session.listQuestions()).toEqual([]);
+  await h.hook("UserPromptSubmit", { prompt_id: "next", prompt: "next" });
+  await h.hook("PermissionRequest", { tool_use_id: "new" });
+  const questions = await h.session.listQuestions();
+  expect(questions).toHaveLength(1);
+  const send = h.session.sendMessage("held for next");
+  void send.catch(() => undefined);
+  await h.boundary(ending);
+  expect(await h.session.listQuestions()).toEqual(questions);
+  expect(h.session.status).toBe("blocked");
+  expect(h.pty.writes).toEqual([]);
+  await h.boundary(ending, "next");
+  expect(await h.session.listQuestions()).toEqual([]);
+});
+
+test("C-QUESTION-03 a completed anonymous turn cannot claim the next question", async () => {
+  const h = await setup();
+  await h.hook("PermissionRequest", { tool_use_id: "old" });
+  await h.boundary("Stop");
+  expect(await h.session.listQuestions()).toEqual([]);
+  await h.hook("PermissionRequest", { tool_use_id: "new" });
+  const next = await h.session.listQuestions();
+  expect(next).toHaveLength(1);
+  await h.boundary("StopFailure");
+  expect(await h.session.listQuestions()).toEqual(next);
+});
+
+test("C-QUESTION-03 an anonymous ending from a turn without questions cannot claim its successor", async () => {
+  const h = await setup();
+  await h.hook("UserPromptSubmit", { prompt_id: "prior", prompt: "first" });
+  await h.hook("UserPromptSubmit", { prompt_id: "next", prompt: "second" });
+  await h.hook("PermissionRequest", { tool_use_id: "question" });
+  const next = await h.session.listQuestions();
+  expect(next).toHaveLength(1);
+  await h.boundary("StopFailure");
+  expect(await h.session.listQuestions()).toEqual(next);
+});

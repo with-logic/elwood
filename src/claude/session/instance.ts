@@ -90,7 +90,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
       loopDefinitions,
     );
     registerAcceptanceSignal(this, claudeAcceptanceSignal);
-    this.configureClaudeQuestions();
+    this.configureClaudeQuestions(emitter);
     this.runtimeParts = runtimeParts;
     this.emitter = emitter;
     this.dialogs = dialogs;

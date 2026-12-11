@@ -63,3 +63,19 @@ test("C-QUESTION-03 multiple anonymous question owners cannot be inferred from t
   h.gate.captureTurnEnd(undefined, "dismissed").finish();
   expect(h.requests.list()).toEqual(both);
 });
+
+test("C-QUESTION-03 an anonymous ending retains the new physical generation after a prompt ID is reused", () => {
+  const h = setup();
+  h.submit("reused");
+  h.ask("earlier");
+  h.gate.observe(nativeHook("PostToolUseFailure", { prompt_id: "reused", tool_use_id: "earlier" }));
+  expect(h.requests.list()).toEqual([]);
+  h.submit("reused");
+  h.ask("later");
+  const [later] = h.requests.list();
+  expect(later).toBeDefined();
+  h.gate.captureTurnEnd(undefined).finish();
+  expect(h.requests.list()).toEqual([later]);
+  h.gate.captureTurnEnd(undefined, true).finish();
+  expect(h.requests.list()).toEqual([]);
+});

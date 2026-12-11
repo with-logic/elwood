@@ -52,7 +52,7 @@ export class ClaudeQuestionHookGate implements QuestionAdapter {
     const hadCandidates = this.adapter.hasCandidates;
     try {
       return operation((candidate) => {
-        ownsEnding = () => this.adapter.ownsCurrentTurn(candidate);
+        ownsEnding = () => this.adapter.turns.ownsCurrentTurn(candidate);
         ended = "dismissed";
       });
     } finally {

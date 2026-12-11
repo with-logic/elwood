@@ -1,11 +1,14 @@
 /** Correlated Claude hook decisions gate live discovery (PRD §5.10). */
 
 import { runContained } from "../../core/contained.ts";
+import type { ClaudeEventMap } from "../../core/types.ts";
 import { questionEndUnconfirmedWarning } from "../../core/warnings/questions.ts";
+import type { TypedEmitter } from "../../events/emitter.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ClaudeHookEvent, ClaudeHookResult } from "../hooks/index.ts";
+import { claudePromptId } from "../hooks/prompt-id.ts";
 import { ClaudeQuestionHookGate } from "../questions/hook-decisions.ts";
 import { ClaudeQuestionIdleRecovery } from "../questions/idle-recovery.ts";
 import { ClaudeQuestionAdapter } from "../questions/index.ts";
@@ -14,7 +17,7 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
   // ClaudeSessionImpl configures synchronously before the bridge can obtain the instance.
   private questionHookGate!: ClaudeQuestionHookGate;
   private awaitingDismissalFrame = false;
-  protected configureClaudeQuestions(): void {
+  protected configureClaudeQuestions(emitter: TypedEmitter<ClaudeEventMap>): void {
     this.configureQuestions((registry) => {
       // The question observer sees this completed frame before inputBlocking is updated.
       const liveIdle = () =>
@@ -28,11 +31,17 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
         ),
       );
       this.closing.signal.addEventListener("abort", () => recovery.cancel(), { once: true });
+      const adapter = new ClaudeQuestionAdapter(registry, {
+        activePromptId: () => this.promptSubmissions?.activeNativeTurnId,
+        captureSubmission: () => this.stopCompletion.captureSubmissionGeneration(),
+      });
+      const off = emitter.on("hook", (event) => {
+        if (event.hook_event_name === "UserPromptSubmit")
+          adapter.turns.notePromptSubmit(claudePromptId(event["prompt_id"]));
+      });
+      this.closing.signal.addEventListener("abort", off, { once: true });
       const gate = new ClaudeQuestionHookGate(
-        new ClaudeQuestionAdapter(registry, {
-          activePromptId: () => this.promptSubmissions?.activeNativeTurnId,
-          captureSubmission: () => this.stopCompletion.captureSubmissionGeneration(),
-        }),
+        adapter,
         (held, ended) => {
           this.awaitingDismissalFrame = false;
           if (held) this.submitEvidence("blocking_prompt_shown", false, "AskUserQuestion hook");

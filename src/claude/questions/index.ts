@@ -16,10 +16,9 @@ import { completedQuestion, isFailedTranscriptToolResult } from "./hook-evidence
 import { ClaudeQuestionPanels } from "./panels.ts";
 import { ClaudeQuestionToolIndex } from "./tool-index.ts";
 import {
-  captureQuestionTurnEnd,
+  type QuestionTurnClosureReason,
+  QuestionTurnHistory,
   type QuestionTurnSource,
-  questionBelongsToCurrentTurn,
-  type TurnEndReason,
 } from "./turn-end.ts";
 
 type Cancelled = (candidate: Candidate) => void;
@@ -28,10 +27,10 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
   private readonly candidates = new Map<string, Candidate>();
   private readonly toolIndex = new ClaudeQuestionToolIndex();
   private readonly panels = new ClaudeQuestionPanels();
-  private readonly turns: QuestionTurnSource | undefined;
+  readonly turns: QuestionTurnHistory;
   private readonly registry: QuestionRegistry;
   constructor(registry: QuestionRegistry, turns?: QuestionTurnSource) {
-    this.turns = turns;
+    this.turns = new QuestionTurnHistory(turns);
     this.registry = registry;
   }
   observe(event: ElwoodActivityEvent, onCancelled?: Cancelled): boolean {
@@ -86,7 +85,7 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       const binding = bindQuestionHook(
         this.candidates,
         raw,
-        this.turns?.activePromptId(),
+        this.turns.source?.activePromptId(),
         (key, questions, promptId) => {
           const occupant = this.candidates.get(key);
           const nativeKey = availableCandidateKey(key, promptId, occupant, this.registry);
@@ -98,13 +97,16 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
             questions,
             this.panels.lastNativeQuestions,
             promptId,
-            this.turns?.captureSubmission(),
+            this.turns.source?.captureSubmission(),
           );
           this.candidates.set(nativeKey, candidate);
           return candidate;
         },
       );
-      if (binding.candidate) this.toolIndex.record(binding.candidate);
+      if (binding.candidate) {
+        this.turns.observe(binding.candidate.promptId, binding.candidate.sameSubmission);
+        this.toolIndex.record(binding.candidate);
+      }
       // Close observers can render immediately or throw. Latch the new hook first.
       if (register) {
         for (const candidate of binding.targets) candidate.pendingHooks++;
@@ -116,12 +118,9 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
       return binding;
     });
   }
-  ownsCurrentTurn(candidate: Candidate): boolean {
-    return questionBelongsToCurrentTurn(candidate, this.turns?.activePromptId());
-  }
-  captureTurnEnd(promptId: string | undefined, reason: TurnEndReason = "unavailable") {
+  captureTurnEnd(promptId: string | undefined, reason: QuestionTurnClosureReason = "unavailable") {
     const close = (candidate: Candidate) => this.close(candidate, reason);
-    return captureQuestionTurnEnd(this.candidates, this.turns, promptId, reason, close);
+    return this.turns.capture(this.candidates, promptId, reason, close);
   }
   expireIdleQuestions(): void {
     this.notifications.run(() => {
