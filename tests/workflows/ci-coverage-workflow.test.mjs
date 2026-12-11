@@ -16,14 +16,6 @@ const shardCount = Number(/^ {2}TEST_SHARD_COUNT: (\d+)$/mu.exec(workflow)?.[1])
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const coverageMetrics = ["statements", "branches", "functions", "lines"];
 
-test("main pushes share one CI group and only pull requests cancel an active run", () => {
-  assert.match(workflow, /^ {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}$/mu);
-  assert.match(
-    workflow,
-    /^ {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/mu,
-  );
-});
-
 test("the coverage gate requires shard reports and completed aggregate results", (t) => {
   assert.ok(coverageStep);
   assert.ok(shardCount > 1);

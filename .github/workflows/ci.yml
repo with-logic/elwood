@@ -7,7 +7,8 @@ on:
     branches: [main]
 
 concurrency:
-  # Let the active main run finish while each new push replaces the pending run.
+  # Keep the active main run and one pending run. GitHub replaces the pending
+  # run when another is queued, and can queue pushes out of order.
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 

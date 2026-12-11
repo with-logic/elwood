@@ -457,7 +457,8 @@ jobs:
         if: steps.npm_lookup.outputs.should_publish == 'true'
         run: node scripts/release-changelog.mjs --check
 
-      # A version bump already runs the complete CI suite on this source.
+      # Require successful CI on this exact release commit. If its pending CI
+      # run was superseded, rerun that commit's CI before retrying the release.
       - name: Require CI coverage for the release commit
         if: steps.npm_lookup.outputs.should_publish == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
