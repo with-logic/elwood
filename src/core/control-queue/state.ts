@@ -51,6 +51,11 @@ export abstract class ControlQueueState {
     };
   }
 
+  /** The dispatched message owns the composer through its physical Enter. */
+  get ordinaryMessageOwnsComposer(): boolean {
+    return this.inFlight?.kind === "message";
+  }
+
   protected nextDispatchIndex(): number {
     if (this.admissions.size > 0)
       return this.scan.select(this.queue, this.admissions, this.ready, this.loopHolds.size > 0);

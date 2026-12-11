@@ -7,7 +7,11 @@
  * marks the session ready, unless a prompt has blocked it, and the hang limit also reports
  * `queued_turn_unconfirmed`.
  */
+
 import { runContained } from "../../../core/contained.ts";
+import { elwoodError } from "../../../core/errors.ts";
+import type { SendOptions } from "../../../core/images/types.ts";
+import { captureLiveStopInput } from "../../../core/stop-input.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
@@ -44,7 +48,27 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
-  readonly suspendGuidanceTurn = claudePromptStopBoundary(this.promptSubmissions);
+  private readonly stopBoundary = claudePromptStopBoundary(this.promptSubmissions);
+  readonly suspendGuidanceTurn = this.stopBoundary.suspend;
+  private readonly reusedExplicitSubmits = new WeakSet<ClaudeHookEvent>();
+
+  /** A matched explicit paste can reuse the ID of a Stop already in its callback. */
+  noteReusedExplicitSubmit(event: ClaudeHookEvent): void {
+    const id = claudePromptId(event["prompt_id"]);
+    if (id !== undefined && this.stopBoundary.ownsEndingTurn(id))
+      this.reusedExplicitSubmits.add(event);
+  }
+
+  override sendPrompt(prompt: string, options?: SendOptions): Promise<void> {
+    if (this.controlQueue.ordinaryMessageOwnsComposer && captureLiveStopInput(this)?.())
+      return this.inSession(() => {
+        throw elwoodError(
+          "wait_timeout",
+          "An ordinary message already owns the composer during Stop. Retry after it is delivered.",
+        );
+      });
+    return super.sendPrompt(prompt, options);
+  }
 
   /**
    * Built on first use, because the base constructor wires callbacks into methods this class
@@ -59,7 +83,10 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   recordGuidanceHook(event: ClaudeHookEvent): GuidanceAnswer | undefined {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit") return undefined;
-    return this.guidance.heard(claudePromptId(event["prompt_id"]));
+    return this.guidance.heard(
+      claudePromptId(event["prompt_id"]),
+      this.reusedExplicitSubmits.delete(event),
+    );
   }
 
   /** `StopCompletion` reports each physical submission Elwood makes inside a Claude turn. */

@@ -13,6 +13,7 @@ import {
 } from "./guidance-session-helpers.ts";
 import { ptys, resetFakes, tempDir } from "./helpers.ts";
 import { delivery, heldMessage, idleFrame, recoverySession } from "./question-recovery-fixture.ts";
+import { disposeQuestionSessions } from "./question-session-helpers.ts";
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -20,8 +21,6 @@ afterEach(async () => {
   await disposeQuestionSessions();
   resetFakes();
 });
-
-import { disposeQuestionSessions } from "./question-session-helpers.ts";
 
 const escapeResult = readFileSync(
   new URL("../fixtures/claude-2.1.345/questions/escape-result.jsonl", import.meta.url),
@@ -43,7 +42,8 @@ test("C-QUESTION-03 an owning Stop applies its queued guidance hold after scanni
       prompt_id: "p1",
       transcript_path: path,
     });
-    const pty = ptys[0]!;
+    const pty = ptys[0];
+    if (!pty) throw new Error("Missing Claude test PTY");
     const picker = fixture("freeform-questions");
     pty.emitData(
       `\x1b[2J\x1b[H${picker.lines.join("\r\n")}\x1b[${picker.cursorRow + 1};1H\x1b]0;✳ Claude Code\x07`,

@@ -68,7 +68,9 @@ async function writePastedPrompt(
 ): Promise<void> {
   const prepared: PreparedPaste = {};
   const awaitInputConsumption = mode === "awaited_input";
-  const trackRawInput = awaitInputConsumption || messageWriteGuard !== undefined;
+  const trackRawInput =
+    awaitInputConsumption ||
+    (messageWriteGuard !== undefined && messageWriteGuard.abortOnRawInput !== false);
   const { payload, nudges, nudgeSignal, writeEnter } = await writeWhenSafe(
     terminal,
     guard,

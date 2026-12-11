@@ -51,6 +51,7 @@ export class QuestionTurnHistory {
     | { promptId: string | undefined; isSubmissionGenerationCurrent: Generation | undefined }
     | undefined;
   private anonymousEndingAmbiguous = false;
+  private logicalSubmission = 0;
   private currentGeneration: (() => boolean) | undefined;
   private readonly promptGenerations = new Map<string, PromptOwner>();
   private authenticatedPrompt: { id: string | undefined; generation: Generation } | undefined;
@@ -77,6 +78,12 @@ export class QuestionTurnHistory {
     return this.currentGeneration;
   }
 
+  /** Logical submissions can replace each other without a queue-backed Enter. */
+  captureLogicalSubmission(): () => boolean {
+    const generation = this.logicalSubmission;
+    return () => generation === this.logicalSubmission;
+  }
+
   observeCandidate(candidate: Candidate): void {
     this.observe(candidate.promptId, candidate.isSubmissionGenerationCurrent, "question");
   }
@@ -94,7 +101,10 @@ export class QuestionTurnHistory {
     promptId: string | undefined,
     kind: "main" | "same_turn_guidance" = "main",
   ): void {
-    if (kind === "main") this.currentGeneration = undefined;
+    if (kind === "main") {
+      this.logicalSubmission += 1;
+      this.currentGeneration = undefined;
+    }
     const generation = this.captureSubmissionGeneration();
     const id = boundedQuestionPromptId(promptId);
     if (generation) this.authenticatedPrompt = { id: id ?? undefined, generation };

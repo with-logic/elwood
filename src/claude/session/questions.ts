@@ -1,4 +1,5 @@
 /** Correlated Claude hook decisions and verified-idle question recovery (PRD §5.10). */
+
 import { runContained } from "../../core/contained.ts";
 import type { FrameFactReader } from "../../core/screen-facts.ts";
 import type { ClaudeEventMap, ElwoodWarningEvent } from "../../core/types.ts";
@@ -28,7 +29,8 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     readFacts: FrameFactReader,
   ): void {
     // The message lane rechecks this before every physical write, including staged Enter.
-    this.controlQueue.captureMessageWriteGuard = () => () => !this.hasCurrentQuestionStopHold;
+    this.controlQueue.captureMessageWriteGuard = () =>
+      Object.assign(() => !this.hasCurrentQuestionStopHold, { abortOnRawInput: false as const });
     const composer = liveClaudeIdleComposer(() => this.terminal, readFacts);
     const recovery = new ClaudeQuestionIdleRecovery(
       this.terminal,
@@ -79,6 +81,10 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
       return this.questionHookGate;
     });
   }
+  captureLogicalSubmission(): () => boolean {
+    return this.questionAdapter.turns.captureLogicalSubmission();
+  }
+
   private expireIdleQuestions(stillIdle: () => boolean): boolean {
     let expired = false;
     runContained(() =>
@@ -153,10 +159,13 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     if (event["agent_id"] !== undefined) return undefined;
     if (event.hook_event_name !== "Stop" && event.hook_event_name !== "StopFailure")
       return undefined;
+    const activePromptId = this.questionAdapter.turns.activePromptId();
     const ending = this.questionHookGate.captureTurnEnd(promptId);
     const release = this.questionAdapter.hooks.directAnswer.captureEnd(ending);
     return {
       ...ending,
+      namesCurrentTurn:
+        promptId === undefined || activePromptId === undefined || activePromptId === promptId,
       finish: () => {
         const releasedOwnerIsCurrent = release();
         try {

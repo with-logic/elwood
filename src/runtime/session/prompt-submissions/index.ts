@@ -125,11 +125,13 @@ export class PromptSubmissions {
     nativePrompt,
     displayedNativeText,
     replayed,
+    onReusedExplicitPrompt,
   }: {
     readonly turnId: string;
     readonly nativePrompt: string | undefined;
     readonly displayedNativeText?: string | undefined;
     readonly replayed?: boolean;
+    readonly onReusedExplicitPrompt?: () => void;
   }): ApiPromptPresentation | undefined {
     if (!this.track) return undefined;
     const prior = this.history.recordTurnId(turnId, replayed);
@@ -140,7 +142,9 @@ export class PromptSubmissions {
     const draft = this.draft;
     if (prior === undefined || !draft?.entered) return undefined;
     const { api, expectedNormalizedPrompt } = draft;
-    const reusedOrdinary = reusedTurnId[prior] && !this.ownsGuidanceTurn(draft, turnId);
+    const ownsGuidance =
+      api?.kind === "guidance" && this.history.ownsGuidanceTurn(turnId, draft.guidanceTurnId);
+    const reusedOrdinary = reusedTurnId[prior] && !ownsGuidance;
     // A visible Claude queue hook can retire an ordinary send under a previously live ID.
     const canRetireOrdinarySend =
       prior === "live" && displayedNativeText !== undefined && api !== undefined;
@@ -158,14 +162,16 @@ export class PromptSubmissions {
       if (!reusedOrdinary) this.revoke();
       return undefined;
     }
-    // A new-ID hook can replay retired text while a later identical send is pending.
-    const missingPresentation = api === undefined;
-    const replaysRetiredPrompt =
-      !(reusedOrdinary || missingPresentation) &&
-      this.history.hasRetiredPrompt(expectedNormalizedPrompt);
-    if (reusedOrdinary || missingPresentation || replaysRetiredPrompt) {
+    const reportReused = api?.kind === "prompt" ? onReusedExplicitPrompt : undefined;
+    if (reusedOrdinary) {
       this.discardDraft();
-      if (reusedOrdinary && !this.history.retirePrompt(expectedNormalizedPrompt)) this.revoke();
+      if (!this.history.retirePrompt(expectedNormalizedPrompt)) this.revoke();
+      reportReused?.();
+      return undefined;
+    }
+    // A new-ID hook can replay retired text while a later identical send is pending.
+    if (!api || this.history.hasRetiredPrompt(expectedNormalizedPrompt)) {
+      this.discardDraft();
       return undefined;
     }
     this.draft = undefined;
@@ -177,12 +183,6 @@ export class PromptSubmissions {
       promptProvenance: { origin: "api", input: "pasted" },
       turnId,
     };
-  }
-
-  private ownsGuidanceTurn(draft: PromptSubmissionDraft, turnId: string): boolean {
-    return (
-      draft.api?.kind === "guidance" && this.history.ownsGuidanceTurn(turnId, draft.guidanceTurnId)
-    );
   }
 
   private discardDraft(): void {

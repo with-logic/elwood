@@ -15,7 +15,12 @@ import type { ClaudeSessionImpl } from "./instance.ts";
 
 /** Observe native submits and enrich a visible message only when the API send matches. */
 export function associateClaudePrompt(
-  session: Pick<ClaudeSessionImpl, "promptSubmissions" | "noteQuestionPromptSubmit"> | undefined,
+  session:
+    | Pick<
+        ClaudeSessionImpl,
+        "promptSubmissions" | "noteQuestionPromptSubmit" | "noteReusedExplicitSubmit"
+      >
+    | undefined,
   event: ClaudeHookEventFor<"UserPromptSubmit">,
   displayed: ReturnType<typeof activityFromClaudeHook>,
   visible: boolean,
@@ -25,11 +30,15 @@ export function associateClaudePrompt(
   const turnId = displayed.turnId ?? "";
   const ledger = session?.promptSubmissions;
   const guidanceTurnAtEnter = ledger?.pendingGuidanceTurnId;
+  let reusedExplicit = false;
   const prompt = ledger?.observeNativeSubmit({
     turnId,
     nativePrompt: body === undefined ? undefined : event.prompt,
     displayedNativeText: body,
     replayed: !visible,
+    onReusedExplicitPrompt: () => {
+      reusedExplicit = true;
+    },
   });
   if (event["agent_id"] === undefined) {
     // The ledger has just verified whether this submit is guidance on the running turn.
@@ -38,6 +47,7 @@ export function associateClaudePrompt(
       claudePromptId(event["prompt_id"]),
       prompt !== undefined && guidanceTurnAtEnter === turnId ? "same_turn_guidance" : "main",
     );
+    if (reusedExplicit) session?.noteReusedExplicitSubmit(event);
   }
   // An idle paint can end the active turn before Claude re-screens queued guidance.
   if (
@@ -51,20 +61,21 @@ export function associateClaudePrompt(
 
 /** Claude may reuse an ending ID while its authenticated Stop callbacks are still running. */
 export function claudePromptStopBoundary(ledger: PromptSubmissions | undefined) {
-  if (ledger === undefined) return undefined;
-  const stoppingTurns = new Set<{ readonly turnId: string | undefined }>();
-  ledger.bindGuidanceTurnEligibility((turnId) => {
-    for (const stop of stoppingTurns) {
-      if (stop.turnId === turnId) return false;
-    }
-    return true;
-  });
-  return (turnId: string | undefined): (() => void) => {
-    const stopping = { turnId: turnId ?? ledger.activeNativeTurnId };
-    stoppingTurns.add(stopping);
-    return () => {
-      stoppingTurns.delete(stopping);
-    };
+  const stoppingTurns = new Set<{ readonly turnId: string | undefined; readonly owned: boolean }>();
+  ledger?.bindGuidanceTurnEligibility(
+    (turnId) => !stoppingTurns.values().some((stop) => stop.turnId === turnId),
+  );
+  return {
+    suspend(turnId: string | undefined, owned: boolean): () => void {
+      const stopping = { turnId: turnId ?? ledger?.activeNativeTurnId, owned };
+      stoppingTurns.add(stopping);
+      return () => {
+        stoppingTurns.delete(stopping);
+      };
+    },
+    ownsEndingTurn(turnId: string): boolean {
+      return stoppingTurns.values().some((stop) => stop.owned && stop.turnId === turnId);
+    },
   };
 }
 
@@ -73,16 +84,25 @@ export async function withClaudeStopBoundary<T>(
   event: ClaudeHookEvent,
   session: {
     readonly elwoodSessionId: string;
-    readonly suspendGuidanceTurn?: ((turnId: string | undefined) => () => void) | undefined;
+    readonly suspendGuidanceTurn?:
+      | ((turnId: string | undefined, owned: boolean) => () => void)
+      | undefined;
   },
   dispatch: () => Promise<T>,
+  ownsPromptStop?: () => boolean,
 ): Promise<T> {
   const resume =
     event.hook_event_name === "Stop"
-      ? session.suspendGuidanceTurn?.(claudePromptId(event["prompt_id"]))
+      ? session.suspendGuidanceTurn?.(
+          claudePromptId(event["prompt_id"]),
+          ownsPromptStop?.() === true,
+        )
       : undefined;
   try {
-    return await withStopInput({ hookName: event.hook_event_name, session }, dispatch);
+    return await withStopInput(
+      { hookName: event.hook_event_name, session, ...(ownsPromptStop && { ownsPromptStop }) },
+      dispatch,
+    );
   } finally {
     resume?.();
   }

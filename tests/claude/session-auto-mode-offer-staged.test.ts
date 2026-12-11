@@ -5,7 +5,7 @@
  * Elwood declines the offer itself unless raw input reached it first
  * (C-ATTN-09, C-ATTN-02, C-API-56, C-CLAUDE-27, PRD §5.3, §5.1).
  */
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { nativeFrameOutput, readNativeInputFrame } from "../fixtures/native-input-frame.ts";
 import { offerOnScreen, permissionScreen } from "../fixtures/offer-frames.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
@@ -87,23 +87,26 @@ test("C-ATTN-09 C-CLAUDE-27 an Enter held behind the offer submits the paste it 
   }
 });
 
-test("C-ATTN-09 an Enter held behind another Claude dialog submits the paste it closed over", async () => {
+test("C-ATTN-09 Escape from another Claude dialog releases the original guarded Enter", async () => {
   const { facade, live, pty } = await withOfferOn(paste, permissionScreen);
   try {
     await expect.poll(() => live.status).toBe("ready");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const sending = live.sendMessage(prompt);
     void sending.catch(() => undefined);
-    await expect.poll(() => live.status).toBe("blocked");
-    await wait(heldMs);
+    await vi.advanceTimersByTimeAsync(heldMs);
+    expect(live.status).toBe("blocked");
     expect(pty.writes).toEqual([paste]);
 
     // The human dismisses the dialog; the composer it closes over still holds the paste.
     await facade.sendKeys(esc);
     pty.emitData(closed);
-    await expect.poll(() => pty.writes).toEqual([paste, esc, "\r"]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pty.writes).toEqual([paste, esc, "\r"]);
     await sending;
     expect(live.status).toBe("running");
   } finally {
+    vi.useRealTimers();
     await facade.teardown();
   }
 });

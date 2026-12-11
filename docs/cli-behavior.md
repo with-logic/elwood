@@ -3761,6 +3761,14 @@ The public request closed once as `cancelled` when Elwood observed that result.
 [Sanitized transcript row](../tests/fixtures/claude-2.1.345/questions/escape-result.jsonl)
 and [fixture replay](../tests/claude/question-recorded-closure.test.ts).
 
+In a separate run in each Code Mode, the failed result arrived with the original
+question’s tool ID. No main `Stop` for that question’s prompt ID appeared during six
+seconds of verified idle. A control prompt then produced a `Stop` with its own ID.
+Successful question answers produced a matching result followed by the owning Stop
+in both Code Modes. The replay where a failed result lands during a pending Stop
+exercises asynchronous delivery and possible future CLI orderings.
+
+
 ### Claude 2.1.310 question chip and named-session border (2026-10-24)
 
 Claude Code 2.1.310 renders a single question's header chip as ` ☐ Test pick `:

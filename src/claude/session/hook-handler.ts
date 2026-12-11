@@ -54,8 +54,11 @@ export function buildClaudeHookHandler(
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
     const session = deps.getSession();
     const boundary = captureQuestionBoundary(event, session);
-    return await withClaudeStopBoundary(event, session ?? record, () =>
-      observeAndRequest(event, boundary),
+    return await withClaudeStopBoundary(
+      event,
+      session ?? record,
+      () => observeAndRequest(event, boundary),
+      boundary.ownsStop,
     ).finally(boundary.finishCallback);
   };
   function publish(
@@ -186,11 +189,8 @@ export function buildClaudeHookHandler(
       (event.source === "startup" || event.source === "resume")
     )
       observation.run("lifecycle", deps.sessionStarted);
-    if (finishStop) {
-      // Diagnostic callbacks may submit input; report before comparing physical generations.
-      observation.report();
-      boundary.completeStop(finishStop);
-    }
+    observation.report();
+    if (finishStop) boundary.completeStop(finishStop);
     finishDeferred?.(blocked);
     observation.report();
     return serialized;

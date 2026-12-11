@@ -286,7 +286,10 @@ through the caller's decision and the committed transcript scan. A correlated fa
 `tool_result` can close its question during that interval. The queue stays held until
 the Stop applies its readiness or guidance decision. Once the native dialog
 clears, explicit `sendPrompt()` calls can still advance the turn, including
-from its own Stop callback. A veto does not establish readiness. A newer
+from its own Stop callback. When an ordinary paste already owns the composer,
+that callback’s `sendPrompt()` immediately rejects with `wait_timeout` (C-HOOK-11).
+Elwood leaves the paste in place and the Stop can finish. A veto does not
+establish readiness. A newer
 physical or authenticated main submission supersedes the captured hold
 (C-QUESTION-03).
 
@@ -301,7 +304,11 @@ and from the `prompt_id` on Claude's hooks, never from the transcript:
   guidance never runs, and allowed guidance is queued.
 - A `Stop` that is not held, and any release of a held one, ends the turn. A later
   `UserPromptSubmit` starts a new turn even under the ended turn's prompt ID,
-  which Claude reuses for a send made while a user `Stop` hook still runs.
+  which Claude reuses for a send made while a user `Stop` hook still runs. A verified
+  explicit paste accepted under the ID of a pending owning Stop starts a
+  successor turn. The earlier Stop cannot update that successor’s guidance
+  or readiness. A newer authenticated main submission also supersedes an
+  earlier Stop when there was no queue-backed Enter.
 - A tool boundary delivers allowed guidance inside the running turn: a
   `PostToolUse`, `PostToolUseFailure`, or `PostToolBatch` hook after the answer.
 - A `Stop` is held when allowed guidance is still queued, a handler is still

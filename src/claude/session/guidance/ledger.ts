@@ -62,9 +62,14 @@ export class ClaudeGuidanceLedger {
   }
 
   /** Records a `UserPromptSubmit`; returns the answer callback when it carries guidance. */
-  heard(promptId: string | undefined): GuidanceAnswer | undefined {
+  heard(promptId: string | undefined, explicitSuccessor = false): GuidanceAnswer | undefined {
     this.unheardWriteTimesMs.shift();
     if (promptId === undefined) return undefined;
+    if (explicitSuccessor) {
+      this.reset();
+      this.runningTurnPromptId = promptId;
+      return undefined;
+    }
     // Outside a hold, a new ID is a turn's own prompt. An interrupt re-fires a queued message
     // this way as it runs it, so that message is no longer queued.
     if (!this.held && promptId !== this.runningTurnPromptId) {
