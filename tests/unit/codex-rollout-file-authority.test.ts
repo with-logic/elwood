@@ -13,22 +13,23 @@ function line(type: string) {
 
 function watch(path: string) {
   const records: unknown[] = [];
+  const errors: string[] = [];
   const boundaries: CodexRolloutBoundary[] = [];
   const watcher = new CodexTranscriptWatcher(
     "local",
     ({ item }) => records.push(item),
-    {},
+    { onReadError: ({ lastErrorCode }) => errors.push(lastErrorCode) },
     (b) => boundaries.push(b),
   );
   watcher.observe(path, "native");
   onTestFinished(() => watcher.finish());
-  return { watcher, records, boundaries };
+  return { watcher, records, boundaries, errors };
 }
 
 test("C-CODEX-30 a file made writable by others keeps its public activity only", () => {
   const path = join(tempDirForUnit(), "rollout.jsonl");
   writeFileSync(path, `${header}\n`, { mode: 0o600 });
-  const { watcher, records, boundaries } = watch(path);
+  const { watcher, records, boundaries, errors } = watch(path);
   const start = line("task_started");
   const end = line("turn_aborted");
   appendFileSync(path, `${start}\n${end.slice(0, 20)}`);
@@ -40,6 +41,7 @@ test("C-CODEX-30 a file made writable by others keeps its public activity only",
   appendFileSync(path, `${line("task_complete")}\n`);
   watcher.scan();
   expect(records).toEqual([JSON.parse(start), JSON.parse(end), JSON.parse(line("task_complete"))]);
+  expect(errors).toEqual(["ESTALE"]);
   expect(boundaries).toEqual([{ type: "task_started", turnId: "first" }]);
 });
 

@@ -1,20 +1,34 @@
 /** Keep live turn evidence bound to bytes read from the same private rollout file (§7A.3). */
-import type { BigIntStats } from "node:fs";
+import { type BigIntStats, lstatSync } from "node:fs";
 import { errnoCode } from "../../core/errors.ts";
 import { BoundedTranscriptCursor, type ChunkRead } from "../../core/transcript/cursor.ts";
 import { type RangeRead, readBytes, readRange } from "../../core/transcript/cursor-io.ts";
-import { withOwnedRollout } from "./resume-cursor.ts";
-
-type FileIdentity = Pick<BigIntStats, "dev" | "ino">;
+import {
+  type FileIdentity,
+  requireOwnedRollout,
+  requireRolloutIdentity,
+  withOwnedRollout,
+} from "./owned-rollout.ts";
+import { readCodexRolloutHeader } from "./session-header.ts";
 
 export class CodexLiveCursor extends BoundedTranscriptCursor {
   private identity: FileIdentity | undefined;
   private publicOnly: boolean;
-  private descriptor: number | undefined;
+  private pendingNativeSessionId: string | undefined;
+  private readonly nativeSessionId: string | undefined;
+  onReadError?: (error: unknown) => void;
+  onHeaderDrop?: (cause: "unparseable" | "session_mismatch") => void;
 
-  constructor(path: string, size: number | undefined, identity: FileIdentity | undefined) {
+  constructor(
+    path: string,
+    size: number | undefined,
+    identity: FileIdentity | undefined,
+    session?: { nativeSessionId: string; headerPending: boolean },
+  ) {
     super(path, { size });
     this.identity = identity;
+    this.pendingNativeSessionId = session?.headerPending ? session.nativeSessionId : undefined;
+    this.nativeSessionId = session?.nativeSessionId;
     this.publicOnly = size !== undefined && !identity;
   }
 
@@ -24,42 +38,64 @@ export class CodexLiveCursor extends BoundedTranscriptCursor {
   }
 
   get verified(): boolean {
-    return !this.publicOnly && this.identity !== undefined;
+    return (
+      !this.publicOnly &&
+      this.identity !== undefined &&
+      this.nativeSessionId !== undefined &&
+      this.pendingNativeSessionId === undefined
+    );
   }
 
   override readLiveChunk(): ChunkRead {
-    if (!this.publicOnly) {
-      try {
-        const chunk = withOwnedRollout(this.path, (fd, stat) => {
-          this.identity ??= stat;
-          if (this.identity.dev !== stat.dev || this.identity.ino !== stat.ino) return undefined;
-          this.descriptor = fd;
-          try {
-            return this.readChunk(this.sawSize(Number(stat.size)));
-          } finally {
-            this.descriptor = undefined;
-          }
-        });
-        if (chunk) return chunk;
-      } catch (error) {
-        const code = errnoCode(error);
-        if (code !== "ESTALE" && code !== "ELOOP") {
-          this.rethrowUnlessUncreated(error);
-          return { text: "", canContinueNow: false };
-        }
-      }
-      // A changed file or one writable by others remains observable as public activity.
-      // Permanently retire its boundary authority, including any buffered partial record.
+    try {
+      return super.readLiveChunk();
+    } catch (error) {
+      const code = errnoCode(error);
+      if (this.publicOnly || (code !== "ESTALE" && code !== "ELOOP")) throw error;
+      // Retire authority before reporting: a warning listener can synchronously poll or finish.
       this.publicOnly = true;
+      this.onReadError?.(error);
+      return super.readLiveChunk();
     }
-    return super.readLiveChunk();
+  }
+
+  protected override liveSize(): number | undefined {
+    if (this.publicOnly) return super.liveSize();
+    try {
+      // A no-follow metadata check detects replacement even at unchanged EOF.
+      // Bytes always come from a descriptor checked again in readRange.
+      const stat = lstatSync(this.path, { bigint: true });
+      requireOwnedRollout(stat);
+      this.bindFile(stat);
+      if (stat.size < this.offset) this.pendingNativeSessionId = this.nativeSessionId;
+      return this.sawSize(Number(stat.size));
+    } catch (error) {
+      this.rethrowUnlessUncreated(error);
+      return undefined;
+    }
   }
 
   protected override readRange(start: number, length: number): RangeRead {
-    const fd = this.descriptor;
-    if (fd === undefined) return super.readRange(start, length);
-    return readRange(this.path, start, length, (path, from, bytes) =>
-      readBytes(path, from, bytes, undefined, fd),
-    );
+    if (this.publicOnly) return super.readRange(start, length);
+    // The parent commits its offset only once the descriptor closes and this call returns.
+    return withOwnedRollout(this.path, (fd, stat) => {
+      this.bindFile(stat);
+      if (this.pendingNativeSessionId !== undefined) {
+        const header = readCodexRolloutHeader(fd, Number(stat.size), this.pendingNativeSessionId);
+        if (header === "match") this.pendingNativeSessionId = undefined;
+        else if (header !== "pending") {
+          this.publicOnly = true;
+          this.onHeaderDrop?.(header);
+        }
+      }
+      return readRange(this.path, start, length, (path, from, bytes) =>
+        readBytes(path, from, bytes, undefined, fd),
+      );
+    });
+  }
+
+  private bindFile(stat: BigIntStats): void {
+    this.identity ??= stat;
+    requireRolloutIdentity(stat, this.identity);
   }
 }
