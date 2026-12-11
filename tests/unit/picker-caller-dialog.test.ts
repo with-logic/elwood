@@ -5,10 +5,15 @@
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
+import { setPickerModel } from "../../src/core/models/picker.ts";
 import type { ModelDialogAuthority } from "../../src/core/models/rows.ts";
 import { claudePickerViewport } from "../helpers/model-dialog-viewports.ts";
-import { claudeHookSwitchConfirmation } from "../helpers/model-pickers.ts";
+import {
+  claudeHookSwitchConfirmation,
+  claudePickerCursorOnHaiku,
+} from "../helpers/model-pickers.ts";
 import { cleanupHarness, failure } from "../helpers/picker-harness.ts";
+import { scripted } from "./scripted-terminal.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -63,4 +68,28 @@ test("C-API-55 a survivor is forgotten once the hook confirmation finishes paint
   screen.text = claudeHookSwitchConfirmation;
   expect(picker.blocksInput()).toBe(false);
   expect(writes).toEqual(["/model"]);
+});
+
+test("C-API-24 a late hook confirmation blocks screen-only success until the caller answers", async () => {
+  const terminal = scripted(claudePickerCursorOnHaiku);
+  terminal.onInput = () => {
+    terminal.text = "❯ ";
+    setTimeout(() => {
+      terminal.text = claudeHookSwitchConfirmation;
+    }, 20);
+  };
+  const accepted = vi.fn();
+  const operation = setPickerModel(
+    { terminal, submit: async () => {} },
+    claudeModelPicker,
+    "haiku",
+    1500,
+  ).then(accepted);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(accepted).not.toHaveBeenCalled();
+  expect(terminal.inputs).toEqual(["s"]);
+  terminal.text = "❯ ";
+  await vi.advanceTimersByTimeAsync(500);
+  await operation;
+  expect(accepted).toHaveBeenCalledOnce();
 });

@@ -16,14 +16,12 @@ import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { registerCodexTurnReaders } from "../accepted-turn.ts";
-import { type CodexModelConfig, enrichCodexModels } from "../config/default-model.ts";
+import type { CodexModelConfig } from "../config/default-model.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
-import { codexModelPicker } from "../model-picker.ts";
 import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
-import { liveCodexClearance } from "../screen/live-clearance.ts";
 import { createCodexRecoveryComposer } from "../screen/staged-input.ts";
 import type { CodexTranscriptWatcher } from "../transcript/index.ts";
 import { confirmCodexRejection } from "../transcript/rejection.ts";
@@ -32,6 +30,7 @@ import { stopCodexRuntime } from "./cleanup.ts";
 import { switchCodexModel } from "./config-switch.ts";
 import type { CodexSessionDialogs } from "./dialogs.ts";
 import { observeCodexInitialReady } from "./initial-ready.ts";
+import { sessionModelPicker } from "./model-picker.ts";
 import { bindCodexRolloutLocator } from "./rollout-locator.ts";
 import { CodexTurnCommit } from "./turn-commit.ts";
 import type { CodexEventHandler, CodexEventMap, CodexEventName, CodexSessionApi } from "./types.ts";
@@ -45,11 +44,7 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
   override async listModels(options?: { readonly timeoutMs?: number }) {
     return codexModelOptions(await super.listModels(options));
   }
-  protected readonly picker: ModelPickerSpec = {
-    ...codexModelPicker,
-    isClear: liveCodexClearance(() => this.terminal),
-    enrichOptions: (options, signal) => enrichCodexModels(options, signal, this.modelConfig),
-  };
+  protected readonly picker: ModelPickerSpec;
   private readonly bridge: CodexHookBridge;
   private readonly emitter: TypedEmitter<CodexEventMap>;
   private readonly transcriptWatcher: CodexTranscriptWatcher | undefined;
@@ -98,6 +93,12 @@ export class CodexSessionImpl extends AgentSessionBase implements CodexSessionAp
     );
     this.turnCommit = new CodexTurnCommit(() => transcriptWatcher?.poll(), this.cliExit, this);
     this.modelConfig = modelConfig;
+    this.picker = sessionModelPicker(
+      this.terminal,
+      modelConfig,
+      runtime,
+      () => this.record.codex.resumeId,
+    );
     this.dialogs = dialogs;
     emitter.on("codex:transcript", ({ item }) => confirmCodexRejection(this, item));
     emitter.on("codex:transcript", (event) => this.turnCommit.observe(event.item));

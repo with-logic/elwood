@@ -105,7 +105,7 @@ describe("model picker automation", () => {
       enters += 1;
       terminal.text = enters === 1 ? codexReasoningScreen : "• Model changed to gpt-5.4 medium\n› ";
     };
-    await codexModelPicker.apply({ terminal, submit: submitOk }, 2_000);
+    await codexModelPicker.apply({ terminal, submit: submitOk }, 2_000, "gpt-5.4", "");
     expect(terminal.inputs).toEqual(["\r", "\r"]);
   });
 

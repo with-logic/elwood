@@ -5,11 +5,12 @@ import { afterEach, expect, test } from "vitest";
 import { type CodexHookEventFor, resumeCodex, startCodex } from "../../src/index.ts";
 import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { setStartupWaitMsForTests } from "../../src/runtime/startup/index.ts";
+import { codexSettingsFixture } from "../helpers/codex-applied-settings-fixture.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
-const nativeSessionId = "native-session";
+const nativeSessionId = codexSettingsFixture.nativeSessionId;
 
 function line(item: unknown): string {
   return `${JSON.stringify(item)}\n`;
@@ -110,6 +111,22 @@ test("C-CODEX-21 a resume effort keeps the latest verified thread model as a fal
     const launch = ptys[1]!.options.args.join(" ");
     expect(launch).toContain(`-c 'model="gpt-thread"' -c 'model="gpt-explicit"'`);
     expect(launch).not.toContain("gpt-older");
+  } finally {
+    await session.teardown();
+  }
+});
+
+test("C-CODEX-21 an effort-only resume preserves a recorded model change after the last turn", async () => {
+  const { rollout, ...resume } = await saveRollout();
+  appendFileSync(rollout, line({ type: "turn_context", payload: { model: "gpt-6-luna" } }));
+  const { applied, original } = codexSettingsFixture;
+  appendFileSync(rollout, `${applied}\n${original.replaceAll(nativeSessionId, "other-thread")}\n`);
+  const session = await resumeCodex({ ...resume, reasoningEffort: "medium" });
+  try {
+    const launch = ptys[1]!.options.args.join(" ");
+    expect(launch).toContain('model="gpt-6-astra"');
+    expect(launch).toContain('model_reasoning_effort="medium"');
+    expect(launch).not.toContain("gpt-6-luna");
   } finally {
     await session.teardown();
   }

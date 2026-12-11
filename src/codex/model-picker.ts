@@ -19,13 +19,15 @@ import {
   isVouchedModelViewportCandidate,
 } from "../core/models/viewport/candidate.ts";
 import { parseModelViewport } from "../core/models/viewport/parse.ts";
+import { codexReasoningEfforts, knownReasoningEffort } from "../core/reasoning-effort.ts";
+import { codexChangeNotice } from "./models/change-notice.ts";
 import {
   codexModelFooter,
   isCodexHintClause,
   codexViewportGrammar as pickerGrammar,
 } from "./models/grammar.ts";
-
 import { codexComposerClearance } from "./screen/clearance.ts";
+import type { observeCodexAppliedSettings } from "./transcript/applied-settings.ts";
 
 const reasoningHeader = /Select Reasoning Level/;
 // Both screens close with `Press enter to confirm or esc to go back` on 0.154.0 and with
@@ -36,7 +38,6 @@ const reasoningGrammar: DialogGrammar = {
   footer,
   isFooterClause: isCodexHintClause,
 };
-const changeConfirmed = /Model changed to/;
 
 export const codexModelPicker: ModelPickerSpec = {
   agent: "codex",
@@ -69,7 +70,13 @@ export const codexModelPicker: ModelPickerSpec = {
   // binds it (`CodexSessionImpl.picker`, PRD §5.3).
   // Enter confirms the model, then Codex asks for a reasoning level with the
   // cursor pre-set on that model's default; a second Enter keeps it.
-  apply: async (io, timeoutMs) => {
+  apply: codexModelApply(),
+};
+
+export function codexModelApply(
+  observe?: () => ReturnType<typeof observeCodexAppliedSettings>,
+): ModelPickerSpec["apply"] {
+  return async (io, timeoutMs, id, beforeOpen) => {
     // Enter CONFIRMS a model, so it is revalidated against the operation's own picker
     // rather than a bare header a transcript could print (C-API-24).
     await sendPickerInput(io, "\r", isOwnCompletePicker(codexModelPicker));
@@ -81,17 +88,37 @@ export const codexModelPicker: ModelPickerSpec = {
       io.signal,
     );
     // Same for the reasoning stage: only our own follow-up may receive this Enter.
-    await sendPickerInput(
-      io,
-      "\r",
-      (text) => codexModelPicker.activeDialog(text, ownOperation) === "follow-up",
-    );
-    await waitForScreen(
-      io.terminal,
-      (text) => changeConfirmed.test(text) && !reasoningHeader.test(text),
-      timeoutMs,
-      "codex model change confirmation",
-      io.signal,
-    );
-  },
-};
+    let read: ReturnType<typeof observeCodexAppliedSettings>;
+    let effort: string | undefined;
+    let beforeEnter = "";
+    await sendPickerInput(io, "\r", (text) => {
+      if (codexModelPicker.activeDialog(text, ownOperation) !== "follow-up") return false;
+      // Capture the chosen row and the rollout's EOF at the final, guarded write.
+      // The CLI can commit its record before sendInput's promise settles.
+      const region = text.slice(text.lastIndexOf("Select Reasoning Level"));
+      const label = /^\s*›\s*(?:\d+\.\s+)?(extra high|\w+)\b/im.exec(region)?.[1]?.toLowerCase();
+      effort = knownReasoningEffort(
+        label === "extra high" ? "xhigh" : label,
+        codexReasoningEfforts,
+      );
+      beforeEnter = text;
+      read = observe?.();
+      return true;
+    });
+    const model = id.toLowerCase();
+    const matchesNotice = codexChangeNotice(model, effort, beforeOpen, beforeEnter);
+    return {
+      label: "codex model change confirmation",
+      matches(text) {
+        const applied = read?.();
+        if (applied === "pending") return false;
+        if (applied) {
+          if (applied.model !== model) return false;
+          if (effort !== undefined && applied.effort !== undefined)
+            return applied.effort === effort;
+        }
+        return !reasoningHeader.test(text) && matchesNotice(text);
+      },
+    };
+  };
+}
