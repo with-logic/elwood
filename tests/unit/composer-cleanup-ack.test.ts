@@ -1,5 +1,7 @@
 /** Native draft consumption, not PTY dispatch, releases a cancelled composer (C-API-56). */
 import { afterEach, expect, test, vi } from "vitest";
+import { elwoodError } from "../../src/core/errors.ts";
+import { finishParkCleanup } from "../../src/core/input/clear-ack.ts";
 import { ComposerCleanup, stageComposer } from "../../src/core/input/composer-cleanup.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -171,4 +173,19 @@ test("C-API-56 an exclusive preparation deadline cancels native acknowledgement"
   expect(work).not.toHaveBeenCalled();
   expect(terminal.sendInput).toHaveBeenCalledTimes(2);
   lifetime.abort();
+});
+
+test("C-HOOK-11 a clear timeout cannot mask expired ownership", async () => {
+  const closing = new AbortController();
+  const stopped = elwoodError("session_not_running", "Session stopped");
+  closing.abort(stopped);
+  const wait = elwoodError("wait_timeout", "Clear not observed");
+  await expect(finishParkCleanup(Promise.reject(wait), [closing.signal])).rejects.toBe(stopped);
+});
+
+test("C-HOOK-11 parking preserves unexpected cleanup errors", async () => {
+  const failure = new Error("write broke");
+  await expect(finishParkCleanup(Promise.reject(failure), [])).rejects.toBe(failure);
+  const cancelled = elwoodError("session_not_running", "Session stopped");
+  await expect(finishParkCleanup(Promise.reject(cancelled), [])).rejects.toBe(cancelled);
 });

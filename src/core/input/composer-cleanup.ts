@@ -10,15 +10,17 @@ import {
   waitForInput,
   writeUnsafe,
 } from "./abort.ts";
-
-import { clearAndObserveComposer, type EmptyComposerObserver } from "./clear-ack.ts";
+import {
+  clearAndObserveComposer,
+  type EmptyComposerObserver,
+  finishParkCleanup,
+} from "./clear-ack.ts";
 import { unsafeWriteRetryMs } from "./constants.ts";
 
 const owners = new WeakMap<InputTerminal, ComposerCleanup>();
 type ConsumedProof = () => boolean;
 type Draft = { readonly rawInputSignal: AbortSignal; pending: boolean; consumed?: ConsumedProof };
 
-/** Register ComposerCleanup before staging `text`; unregistered terminals record no ownership. */
 export function ownsStagedComposer(terminal: InputTerminal): boolean {
   return owners.get(terminal)?.ownsStagedDraft === true;
 }
@@ -29,14 +31,12 @@ export function stageComposer(terminal: InputTerminal, text = ""): AbortSignal |
 export function submittedComposer(terminal: InputTerminal): void {
   owners.get(terminal)?.submitted();
 }
-/**
- * Mark awaited input's physical Enter; its draft stays owned until consumption is verified.
- * `consumed` lets later cleanup release that draft without clear keys once it holds.
- */
+/** An awaited draft remains owned until consumption is observed. */
 export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProof): void {
   owners.get(terminal)?.entered(consumed);
 }
 
+/** Defer an owned cleanup. A direct best-effort clear has no acknowledgment. */
 export async function requestComposerCleanup(
   terminal: InputTerminal,
   blocked?: () => boolean,
@@ -90,7 +90,6 @@ export class ComposerCleanup {
   get ownsStagedDraft(): boolean {
     return this.staged !== undefined && this.draft?.rawInputSignal.aborted === false;
   }
-  /** Input waiting for Enter or abandonment (C-ATTN-09), including an empty image draft. */
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
@@ -118,7 +117,6 @@ export class ComposerCleanup {
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
 
-  /** Preparation can cancel before work starts. Active work owns its task lifetime. */
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
     await this.flush(preparationSignal);
     throwIfInputAborted(preparationSignal);
@@ -127,9 +125,11 @@ export class ComposerCleanup {
     } catch (error) {
       this.defer();
       if (error === parkStagedMessage) {
-        const draftOwner = this.stagedGeneration;
-        await this.flush(preparationSignal);
-        throwIfInputAborted(draftOwner);
+        await finishParkCleanup(this.flush(preparationSignal), [
+          preparationSignal,
+          this.closing,
+          this.stagedGeneration,
+        ]);
       } else if (this.reconcileDraftOwnership()) {
         const sameResize = resizeWriteGuard(this.terminal);
         if (

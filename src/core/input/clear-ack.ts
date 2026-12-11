@@ -1,4 +1,6 @@
 /** Observe native consumption of owned clear keys before releasing input (C-API-56). */
+
+import { ElwoodError } from "../errors.ts";
 import {
   type InputTerminal,
   observeBudgetMs,
@@ -44,4 +46,15 @@ export async function clearAndObserveComposer(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Leave an unconfirmed clear pending for the next writer to retry during admission. */
+export async function finishParkCleanup(
+  clear: Promise<void>,
+  ownership: readonly (AbortSignal | undefined)[],
+): Promise<void> {
+  await clear.catch((error: unknown) => {
+    if (!(error instanceof ElwoodError && error.code === "wait_timeout")) throw error;
+  });
+  for (const signal of ownership) throwIfInputAborted(signal);
 }

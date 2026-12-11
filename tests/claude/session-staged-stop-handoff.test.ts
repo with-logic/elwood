@@ -24,7 +24,6 @@ afterEach(() => {
   vi.useRealTimers();
   resetAdapters();
 });
-
 async function stageHeldMessage() {
   const { helper, cwd, facade } = createFacadeFixture("claude", {
     initialSize: { cols: 140, rows: 40 },
@@ -69,6 +68,8 @@ test("C-HOOK-11 an owning Stop prompt can precede a held staged message without 
   const { live, facade, pty, sending, release } = await stageHeldMessage();
   try {
     expect(pty.writes).toEqual([paste(first)]);
+    const submitted = vi.fn();
+    void sending.then(submitted, () => undefined);
     const later = live.sendMessage("later ordinary message");
     void later.catch(() => undefined);
     const stop = withStopInput(
@@ -86,10 +87,12 @@ test("C-HOOK-11 an owning Stop prompt can precede a held staged message without 
     const firstTurnWrites = [paste(first), composerClearKeys, paste("from Stop"), "\r"];
     expect(pty.writes).toEqual(firstTurnWrites);
     await stop;
+    expect(submitted).not.toHaveBeenCalled();
 
     live.submitEvidence("hook_turn_ended");
     await vi.advanceTimersByTimeAsync(700);
     await sending;
+    expect(submitted).toHaveBeenCalledOnce();
     expect(pty.writes).toEqual([...firstTurnWrites, paste(first), "\r"]);
     live.submitEvidence("hook_turn_ended");
     await vi.advanceTimersByTimeAsync(700);
@@ -150,6 +153,45 @@ test("C-HOOK-11 handoff priority expires if the Stop owner changes during cleanu
       paste(first),
       "\r",
       paste("from expired Stop"),
+      "\r",
+    ]);
+  } finally {
+    await facade.teardown();
+  }
+});
+
+test("C-HOOK-11 a Stop can retry an unconfirmed clear without losing the held message", async () => {
+  const { live, facade, pty, sending, release } = await stageHeldMessage();
+  try {
+    const stop = withStopInput(
+      { hookName: "Stop", session: live, ownsPromptStop: () => true },
+      async () => {
+        await live.sendPrompt("from Stop");
+        release();
+      },
+    );
+    void stop.catch(() => undefined);
+    const completed = vi.fn();
+    void sending.then(completed, completed);
+    await vi.advanceTimersByTimeAsync(1_300);
+    expect(pty.writes).toEqual([paste(first), composerClearKeys, composerClearKeys]);
+    expect(completed).not.toHaveBeenCalled();
+
+    pty.emitData(idle);
+    await vi.advanceTimersByTimeAsync(700);
+    await stop;
+    expect(completed).not.toHaveBeenCalled();
+
+    live.submitEvidence("hook_turn_ended");
+    await vi.advanceTimersByTimeAsync(700);
+    await sending;
+    expect(pty.writes).toEqual([
+      paste(first),
+      composerClearKeys,
+      composerClearKeys,
+      paste("from Stop"),
+      "\r",
+      paste(first),
       "\r",
     ]);
   } finally {

@@ -1,1 +1,0 @@
-- Let an owning Claude Stop callback send its explicit prompt when a held ordinary message has already staged text. The ordinary message keeps its place in the queue.

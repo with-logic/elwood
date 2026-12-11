@@ -3758,6 +3758,11 @@ The public request closed once as `cancelled` when Elwood observed that result.
 [Sanitized transcript row](../tests/fixtures/claude-2.1.345/questions/escape-result.jsonl)
 and [fixture replay](../tests/claude/question-recorded-closure.test.ts).
 
+A second probe on 2.1.345 saw the matching failed result in each Code Mode.
+The question was gone and the composer remained idle for six seconds with no
+Stop for its prompt ID. A subsequent control prompt fired its own matching Stop
+in both runs.
+
 ### Claude 2.1.310 question chip and named-session border (2026-10-24)
 
 Claude Code 2.1.310 renders a single question's header chip as ` ☐ Test pick `:

@@ -115,14 +115,18 @@ export function preparePasteNudges(
       wakeup.dispose();
     }
   };
+  function canParkStagedMessage(): boolean {
+    // A fresh staged paint after a known-empty frame ties this draft to the current write.
+    const pastedIntoEmptyComposer = priorEmptyFrame !== undefined && pastePaint?.() === true;
+    return pastedIntoEmptyComposer && ownsStagedComposer(terminal) && staged();
+  }
   // Cleanup reads the same evidence after the wait ends.
   return {
     beforeEnter,
     start: schedule,
     awaitEmptyInput,
     enteredInputConsumed: checks.entered,
-    canPark: () =>
-      !!priorEmptyFrame && pastePaint?.() === true && ownsStagedComposer(terminal) && staged(),
+    canPark: canParkStagedMessage,
   };
 }
 
