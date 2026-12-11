@@ -69,11 +69,11 @@ async function writesAroundOffer(live: ClaudeSessionApi, pty: FakePty) {
   const before = [...pty.writes];
   pty.emitData(offerOnScreen);
   await advanceUntil(() => live.status === "blocked");
-  await advanceUntil(() => pty.writes.length > 0, 3_000);
+  await advanceUntil(() => pty.writes.length > 0, { timeoutMs: 3_000 });
   await vi.advanceTimersByTimeAsync(100);
   const behind = [...pty.writes];
   pty.emitData(idleScreen);
-  await advanceUntil(() => pty.writes.length >= 3, 3_000);
+  await advanceUntil(() => pty.writes.length >= 3, { timeoutMs: 3_000 });
   return { before, behind, after: [...pty.writes] };
 }
 

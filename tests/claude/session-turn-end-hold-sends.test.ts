@@ -35,9 +35,9 @@ test.each([
   const live = await facade.start();
   const pty = helper.ptys[0]!;
   const hooks = nativeHooks("claude", live, cwd, pty);
-  const submitWorking = async (turn: string, prompt: string) => {
+  const submitWorking = async ({ turnId, prompt }: { turnId: string; prompt: string }) => {
     pty.emitData(offerScreen(workingText));
-    await hooks.submit(turn, prompt);
+    await hooks.submit(turnId, prompt);
     // The Stop below arrives while Claude is still visibly working.
     const working = live.terminal.settled();
     await vi.advanceTimersByTimeAsync(1);
@@ -55,7 +55,7 @@ test.each([
     replies = firstReply.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
     expect(pty.writes).toContain("\r");
-    await submitWorking("turn-1", first);
+    await submitWorking({ turnId: "turn-1", prompt: first });
     expect(live.status).toBe("running");
     // Claude fires Elwood's `Stop` while it still draws the turn as working.
     await hooks.stop("turn-1");
@@ -67,9 +67,9 @@ test.each([
     // Only the two pastes and their Enters: no clear keys went to the empty composer.
     const secondReply = facade.send(second);
     replies = secondReply.catch(() => undefined);
-    await advanceUntil(() => pty.writes.length >= 4, 3_000);
+    await advanceUntil(() => pty.writes.length >= 4, { timeoutMs: 3_000 });
     expect(pty.writes).toEqual([paste(first), "\r", paste(second), "\r"]);
-    await submitWorking("turn-2", second);
+    await submitWorking({ turnId: "turn-2", prompt: second });
     await hooks.stop("turn-2");
     pty.emitData(idleScreen);
     await vi.advanceTimersByTimeAsync(FALLBACK_QUIET_MS);

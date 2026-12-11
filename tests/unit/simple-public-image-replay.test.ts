@@ -61,6 +61,7 @@ for (const agent of ["claude", "codex"] as const) {
         vi.waitFor(() => written, { interval: 0, timeout: 5_000 });
       for (const image of writes.images) {
         await waitForWrite(image.promise);
+        // Both chip settle windows have elapsed after 250 ms (Claude 150 ms, Codex 200 ms).
         await vi.advanceTimersByTimeAsync(250);
       }
       await waitForWrite(writes.text.promise);

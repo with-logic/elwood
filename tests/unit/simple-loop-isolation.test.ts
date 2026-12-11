@@ -29,10 +29,9 @@ test.each([
   } = createFacadeFixture(agent, { initialSize: { cols: 200, rows: 32 } });
   const { ptys } = harness;
   const confirmInput = async (enters: number) => {
-    await advanceUntil(
-      () => ptys[0]!.writes.filter((write) => write === "\r").length === enters,
-      3_000,
-    );
+    await advanceUntil(() => ptys[0]!.writes.filter((write) => write === "\r").length === enters, {
+      timeoutMs: 3_000,
+    });
     // Awaited ergonomic writes need actual post-Enter empty-input evidence.
     ptys[0]!.emitData(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(1_000);
@@ -104,7 +103,7 @@ test.each([
     };
     await paint("• Working (3s • esc to interrupt)");
     await paint("■ Conversation interrupted");
-    await advanceUntil(() => send.mock.calls.length === 2, 3_000);
+    await advanceUntil(() => send.mock.calls.length === 2, { timeoutMs: 3_000 });
     expect(fired).toBe(false);
     await confirmInput(2);
     await send.mock.results[1]!.value;
@@ -122,7 +121,7 @@ test.each([
     expect(firstSettled).toBe(true);
     await expect(pending).resolves.toBe("");
     if (queued) {
-      await advanceUntil(() => send.mock.calls.length === 3, 3_000);
+      await advanceUntil(() => send.mock.calls.length === 3, { timeoutMs: 3_000 });
       expect(fired).toBe(false);
       await confirmInput(3);
       await send.mock.results[2]!.value;
@@ -138,7 +137,7 @@ test.each([
       await vi.advanceTimersByTimeAsync(2100);
       await expect(successor).resolves.toBe("");
     }
-    await advanceUntil(() => fired, 3_000);
+    await advanceUntil(() => fired, { timeoutMs: 3_000 });
     expect(send).toHaveBeenCalledTimes(queued ? 3 : 2);
   } finally {
     vi.useRealTimers();

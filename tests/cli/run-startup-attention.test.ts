@@ -103,6 +103,7 @@ test("C-CODEX-12 a quietly exhausted update skip first seen while starting still
   await vi.waitFor(() => expect(clock.delays).toEqual([codexUpdateAttentionGraceMs]), {
     timeout: 5_000,
   });
+  // Pass the update skip’s five-second retry window while the separate CLI grace clock waits.
   await vi.advanceTimersByTimeAsync(5_600);
   expect(clock.delays).toEqual([codexUpdateAttentionGraceMs]);
   // The unchanged screen got one key and no retype (C-CODEX-12).
