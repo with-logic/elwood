@@ -3,6 +3,7 @@
  * Claude's hook bridge and transcript watcher.
  */
 
+import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { PtyProcess } from "../../pty/types.ts";
 import { stopSessionRuntime } from "../../runtime/session/runtime-cleanup.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -14,6 +15,7 @@ export type HookBridge = {
 
 /** The runtime a Claude session owns beyond its PTY and terminal. */
 export type ClaudeRuntimeParts = {
+  readonly turn: TurnStateWatcher;
   readonly bridge: HookBridge;
   /** Flushes the transcript watcher behind its error boundary, then stops it for good. */
   readonly finishTranscriptWatcher: () => void;

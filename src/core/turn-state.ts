@@ -56,8 +56,8 @@ export class TurnStateWatcher {
    * So `arm(true)` enters a settling state that swallows rendered turn edges until the
    * replay has finished painting and the screen is genuinely idle (see
    * `observeSettlingFrame`); detection then behaves exactly like a cold start's
-   * post-ready watcher. Evidence-based turns (`caller_submitted`, hooks) are
-   * unaffected throughout.
+   * post-ready watcher. Caller submissions and native hook or transcript starts
+   * remain active throughout.
    */
   arm(resumed = false): void {
     this.armed = true;
@@ -69,6 +69,12 @@ export class TurnStateWatcher {
   interruptReplayQuietRun(): void {
     this.quietStreak = 0;
     this.quietAfterResumeLoadBeforeArm = false;
+  }
+
+  /** A native successor needs its own working frame before an idle frame can end it. */
+  resetRenderedWorkForNativeStart(afterPreviousOwner?: () => boolean): void {
+    this.running = false;
+    if (afterPreviousOwner) this.hasFreshRenderedFrame = afterPreviousOwner;
   }
 
   /** Retire earlier rendered work when a queue-backed physical input is submitted. */
@@ -100,8 +106,8 @@ export class TurnStateWatcher {
   }
 
   /** Consumes facts already classified from the frame (see observeRenderedFrame).
-   * `evidenceRunning` — the session is running from EVIDENCE (a caller
-   * submission or hook), not from rendered detection — also releases
+   * `evidenceRunning` — a caller submission, hook or transcript already identified the
+   * running turn — also releases
    * settling: a real turn began, so the replay is over by definition, and
    * holding settling through it would swallow that turn's rendered end-edge
    * (a message drained at resume-readiness can start its spinner before any

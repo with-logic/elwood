@@ -19,13 +19,13 @@ import { captureQuestionHook, type PublishQuestionHook } from "../questions/hook
 import { serializeHookResult } from "../serialize.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
+import { captureClaudeTurnEndBoundary } from "./native-turns/end-boundary.ts";
 import {
   afterCommittedQuestionResults,
   associateClaudePrompt,
   publishClaudeHookActivity,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
-import { captureQuestionBoundary } from "./question-boundary.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
@@ -52,9 +52,9 @@ export function buildClaudeHookHandler(
   const bashPermissionCalls = new BashPermissionCalls("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
-    return await withClaudeStopBoundary(event, deps.getSession() ?? record, () =>
-      observeAndRequest(event),
-    );
+    const session = deps.getSession();
+    if (event.hook_event_name === "UserPromptSubmit") session?.observeClaudeSubmit(event);
+    return await withClaudeStopBoundary(event, session ?? record, () => observeAndRequest(event));
   };
   function publish(
     event: ClaudeHookEvent,
@@ -118,7 +118,7 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureQuestionBoundary(event, deps.getSession());
+    const boundary = captureClaudeTurnEndBoundary(event, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
     const finishDeferred = publish(event, observation, question.publish);
@@ -126,7 +126,7 @@ export function buildClaudeHookHandler(
       observation.run("activity", () =>
         emitter.emit("activity", claudeTurnFailureActivity(record.elwoodSessionId, event)),
       );
-      observation.run("activity", () => boundary.questionTurnEnd?.finish());
+      observation.run("activity", () => boundary?.questionTurnEnd?.finish());
     }
     // Only the dispatcher, which fails open rather than throw, runs before the answer is recorded.
     const answerGuidance = deps.getSession()?.recordGuidanceHook(event);
@@ -145,23 +145,23 @@ export function buildClaudeHookHandler(
     );
     const blocked = isBlock(outcome.result);
     observation.run("lifecycle", () => answerGuidance?.(blocked));
-    const completingStop =
-      event.hook_event_name === "Stop" && event["agent_id"] === undefined && !blocked;
+    const completingStop = boundary && event.hook_event_name === "Stop" && !blocked;
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
-    // Claude can emit SessionStart before a conversation transcript exists.
-    // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
+    // SessionStart can precede the transcript. Persist the resume ID on accepted submit (C-CLAUDE-08).
     if (event.hook_event_name === "UserPromptSubmit" && !blocked)
       observation.run("lifecycle", () =>
         deps.getSession()?.rememberClaudeSessionId(event.session_id),
       );
-    if (completingStop) boundary.startClosing();
-    const finishStop = completingStop
-      ? afterCommittedQuestionResults(
-          transcriptWatcher,
-          observation,
-          boundary.questionTurnEnd?.hasCandidates === true,
-          () => boundary.finishStop(() => deps.getTurnWatcher().arm(), observation),
-        )
+    const pendingStop = completingStop
+      ? {
+          renderReceived: boundary.renderReceived,
+          finish: afterCommittedQuestionResults(
+            transcriptWatcher,
+            observation,
+            boundary.startClosingQuestions(),
+            () => boundary.finishStop(() => deps.getTurnWatcher().arm(), observation),
+          ),
+        }
       : undefined;
     observation.run("activity", () => {
       const result = activity.activityFromHookResult(
@@ -174,6 +174,9 @@ export function buildClaudeHookHandler(
       );
       emitter.emit("activity", result);
     });
+    observation.run("lifecycle", () =>
+      deps.getSession()?.observeClaudeTurnOutcome(event, outcome.result),
+    );
     observation.run("activity", () => question.settle(outcome.result));
     if (event.hook_event_name === "InstructionsLoaded")
       observation.run("lifecycle", () => ready.mark());
@@ -182,11 +185,13 @@ export function buildClaudeHookHandler(
       (event.source === "startup" || event.source === "resume")
     )
       observation.run("lifecycle", deps.sessionStarted);
-    if (finishStop) {
+    if (pendingStop) {
+      await pendingStop.renderReceived();
       // Diagnostic callbacks may submit input; report before comparing physical generations.
       observation.report();
-      finishStop();
+      pendingStop.finish();
     }
+    if (event.hook_event_name === "StopFailure") await boundary?.afterFailure(observation);
     finishDeferred?.(blocked);
     observation.report();
     return serialized;

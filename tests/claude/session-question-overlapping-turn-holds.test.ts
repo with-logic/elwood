@@ -74,6 +74,10 @@ test.each([
     await second;
     await paintIdle();
     await vi.advanceTimersByTimeAsync(1_000);
+    // Completing the question leaves its enclosing native turn running.
+    expect(h.pty.writes).toEqual([]);
+    await h.end(ending, "new");
+    await vi.advanceTimersByTimeAsync(1_000);
     expect(h.pty.writes).toEqual(delivery);
     await send;
   } finally {

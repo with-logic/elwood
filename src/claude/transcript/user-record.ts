@@ -17,18 +17,29 @@ export type UserPromptRecord = {
   readonly isSingleTextContent: boolean;
 };
 
-/** Read nonblank string content or newline-joined text blocks from a genuine user record.
- * Metadata, malformed blocks, and records containing a tool result are ineligible. */
+/** Validate the whole content, optionally collecting its text for prompt recovery. */
+export function hasUserPromptContent(content: unknown, parts?: string[]): boolean {
+  if (typeof content === "string") return hasPromptText(content);
+  if (!Array.isArray(content)) return false;
+  let hasText = false;
+  for (const block of content) {
+    if (!isRecord(block) || block["type"] === "tool_result") return false;
+    if (block["type"] === "text" && typeof block["text"] === "string") {
+      hasText ||= hasPromptText(block["text"]);
+      parts?.push(block["text"]);
+    }
+  }
+  return hasText;
+}
+
+/** Read nonblank string content or newline-joined text blocks from a genuine user record. */
 export function userPromptRecord(item: unknown): UserPromptRecord | undefined {
   const content = userContent(item);
   if (typeof content === "string")
     return hasPromptText(content) ? { text: content, isSingleTextContent: true } : undefined;
   if (!Array.isArray(content)) return undefined;
   const parts: string[] = [];
-  for (const block of content) {
-    if (!isRecord(block) || block["type"] === "tool_result") return undefined;
-    if (block["type"] === "text" && typeof block["text"] === "string") parts.push(block["text"]);
-  }
-  const text = parts.join("\n");
-  return hasPromptText(text) ? { text, isSingleTextContent: content.length === 1 } : undefined;
+  return hasUserPromptContent(content, parts)
+    ? { text: parts.join("\n"), isSingleTextContent: content.length === 1 }
+    : undefined;
 }

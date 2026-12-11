@@ -12,6 +12,9 @@ import { decideStatus, type StatusEvidenceKind } from "../../src/runtime/status-
 const evidenceTargets = {
   startup_usable: "running",
   initial_ready: "ready",
+  hook_turn_started: "running",
+  transcript_turn_started: "running",
+  transcript_turn_ended: "ready",
   hook_turn_ended: "ready",
   rollout_turn_ended: "ready",
   rendered_turn_started: "running",
@@ -27,6 +30,9 @@ const evidenceTargets = {
 
 /** Turn/blocking evidence that only applies once the session is live. */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
+  "hook_turn_started",
+  "transcript_turn_started",
+  "transcript_turn_ended",
   "hook_turn_ended",
   "rollout_turn_ended",
   "rendered_turn_started",
@@ -42,6 +48,9 @@ describe("decideStatus", () => {
     const validSource: Record<StatusEvidenceKind, ElwoodSessionStatus> = {
       startup_usable: "starting",
       initial_ready: "running",
+      hook_turn_started: "ready",
+      transcript_turn_started: "ready",
+      transcript_turn_ended: "running",
       hook_turn_ended: "running",
       rollout_turn_ended: "running",
       rendered_turn_started: "ready",
@@ -88,6 +97,9 @@ describe("decideStatus", () => {
 
   test.each([
     "initial_ready",
+    "hook_turn_started",
+    "transcript_turn_started",
+    "transcript_turn_ended",
     "hook_turn_ended",
     "rollout_turn_ended",
     "rendered_turn_ended",
@@ -124,6 +136,7 @@ describe("decideStatus", () => {
 
 test.each([
   "initial_ready",
+  "transcript_turn_ended",
   "hook_turn_ended",
   "rollout_turn_ended",
   "rendered_turn_ended",

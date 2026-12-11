@@ -51,6 +51,7 @@ async function endedWithQueued() {
   live.on("activity", ({ kind, label }) => {
     if (kind === "warning" && label !== undefined) labels.push(label);
   });
+  await live.terminal.settled();
   vi.useFakeTimers({ toFake: ["Date", "performance", "setTimeout", "clearTimeout"] });
   const sending = live.sendMessage("queued");
   void sending.catch(() => undefined);

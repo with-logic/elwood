@@ -81,9 +81,10 @@ export class ClaudeTurnEndHold {
   }
 }
 
-/** What ends a turn: its `Stop`, or its rendered end, which an interrupted turn has too. */
+/** Each native hook, transcript interrupt or rendered ending arms the same hold. */
 const turnEndEvidence: ReadonlySet<StatusEvidenceKind> = new Set([
   "hook_turn_ended",
+  "transcript_turn_ended",
   "rendered_turn_ended",
 ]);
 
@@ -97,13 +98,23 @@ export abstract class ClaudeTurnEndSession extends ClaudeQuestionsSession {
     );
     return this.turnEndHold;
   }
+  protected clearDialogAtTurnEnd(evidence: "hook_turn_ended" | "transcript_turn_ended"): void {
+    // Status clearance reopens the queue before Claude can paint a post-turn auto-mode offer.
+    if (this.isAutoModeAtTurnEnd()) this.turnEnd.arm();
+    this.submitEvidence("blocking_prompt_cleared", false, evidence);
+  }
   override submitEvidence(
     kind: StatusEvidenceKind,
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
     // Resumed work ends the last turn's hold, so input for the running turn is not held.
-    if (kind === "rendered_turn_started" || (kind === "blocking_prompt_cleared" && workingVisible))
+    if (
+      kind === "rendered_turn_started" ||
+      kind === "hook_turn_started" ||
+      kind === "transcript_turn_started" ||
+      (kind === "blocking_prompt_cleared" && workingVisible)
+    )
       this.turnEnd.release();
     // Reaching `ready` reopens the queue even when a status observer throws, so the hold is
     // armed first. A turn end seen twice, by its `Stop` and by its rendered end, keeps the

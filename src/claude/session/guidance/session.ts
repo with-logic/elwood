@@ -5,16 +5,18 @@
  * next `Stop`, the idle composer once nothing is undecided, guidance that is all blocked or
  * unheard, or the hang limit ends the turn. The last two name their cause on the decision that
  * marks the session ready, unless a prompt has blocked it, and the hang limit also reports
- * `queued_turn_unconfirmed`.
+ * `queued_turn_unconfirmed`. A matching StopFailure or transcript interrupt also ends the turn.
  */
+import type { ElwoodActivityEvent } from "../../../core/activity/index.ts";
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
+import { isClaudeInterruptRecord } from "../../transcript/interrupt.ts";
+import { ClaudeNativeTurnSession } from "../native-turns/session.ts";
 import { claudePromptStopBoundary } from "../prompt-activity.ts";
-import { ClaudeTurnEndSession } from "../turn-end-hold.ts";
 import {
   type ClaudeGuidanceLedger,
   type GuidanceAnswer,
@@ -42,7 +44,7 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
   "PostToolBatch",
 ]);
 
-export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
+export abstract class ClaudeGuidanceSession extends ClaudeNativeTurnSession {
   private ledger: ClaudeGuidanceLedger | undefined;
   readonly suspendGuidanceTurn = claudePromptStopBoundary(this.promptSubmissions);
 
@@ -59,7 +61,9 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   recordGuidanceHook(event: ClaudeHookEvent): GuidanceAnswer | undefined {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit") return undefined;
-    return this.guidance.heard(claudePromptId(event["prompt_id"]));
+    const retired = this.retiredClaudeSubmit(event);
+    if (retired === "stale") return undefined;
+    return this.guidance.heard(claudePromptId(event["prompt_id"]), retired === "fresh");
   }
 
   /** `StopCompletion` reports each physical submission Elwood makes inside a Claude turn. */
@@ -67,12 +71,67 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     this.guidance.written();
   }
 
-  /** An unblocked `Stop`. One that a newer submission superseded only updates the ledger. */
-  submitStop(promptId: string | undefined, superseded: boolean): void {
-    const hold = this.guidance.holdStop(promptId);
-    if (superseded) return;
-    if (hold === undefined) this.submitEvidence("hook_turn_ended");
+  /** A matching native ending can clear the turn’s question or permission dialog. */
+  private permissionOrQuestionVisible = false;
+  readonly observeNativeTurnAttention = (event: ElwoodActivityEvent): void => {
+    if (event.kind === "attention")
+      this.permissionOrQuestionVisible =
+        event.label === "claude-permission-dialog" || event.label === "claude-question-dialog";
+  };
+
+  canAcceptClaudeEnd(turnId: string | undefined): boolean {
+    return this.nativeTurns.canAcceptEnd(turnId, this.guidance.isHoldingStop);
+  }
+
+  /** A Stop superseded during its callback still settles the old guidance ledger. */
+  submitStop(
+    turnId: string | undefined,
+    boundary: { readonly submissionSuperseded: boolean; readonly wasReadyAtBoundary: boolean },
+  ): void {
+    if (boundary.submissionSuperseded) {
+      this.holdClaudeEnd(turnId);
+      return;
+    }
+    if (boundary.wasReadyAtBoundary) this.observeUnseenClaudeStop(turnId);
+    const hold = this.holdClaudeEnd(turnId);
+    if (hold === undefined) this.finishClaudeTurn(turnId, "hook_turn_ended");
     else this.statusEngine.submit("hook_turn_ended", { holdReason: holdReasons[hold] });
+  }
+
+  private holdClaudeEnd(turnId: string | undefined): GuidanceHold | undefined {
+    const hold = this.guidance.holdStop(turnId);
+    if (hold !== undefined) this.nativeTurns.holdEnd(turnId);
+    return hold;
+  }
+
+  submitStopFailure(turnId: string | undefined): void {
+    if (!(this.everReady && this.nativeTurns.canAcceptEnd(turnId))) return;
+    this.guidance.holdStop(undefined);
+    this.finishClaudeTurn(turnId, "hook_turn_ended");
+  }
+
+  override observeClaudeTurnRecord(item: unknown, turnId: string | undefined): void {
+    if (!isClaudeInterruptRecord(item)) {
+      super.observeClaudeTurnRecord(item, turnId);
+      return;
+    }
+    if (turnId === undefined || !this.nativeTurns.ownsActiveTurn(turnId)) return;
+    this.guidance.holdStop(undefined);
+    this.finishClaudeTurn(turnId, "transcript_turn_ended");
+  }
+
+  private finishClaudeTurn(
+    turnId: string | undefined,
+    evidence: "hook_turn_ended" | "transcript_turn_ended",
+  ): void {
+    const clears =
+      this.status === "blocked" &&
+      this.permissionOrQuestionVisible &&
+      turnId !== undefined &&
+      turnId === this.nativeTurns.currentTurnId;
+    this.nativeTurns.ended(turnId);
+    if (clears) this.clearDialogAtTurnEnd(evidence);
+    else this.submitEvidence(evidence);
   }
 
   override submitEvidence(
@@ -80,6 +139,9 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
+    if (kind === "blocking_prompt_cleared") this.permissionOrQuestionVisible = false;
+    if (kind === "rendered_turn_started" && this.status === "ready")
+      this.nativeTurns.advanceOwner();
     const hold = kind === "rendered_turn_ended" ? this.guidance.holdRenderedEnd() : undefined;
     if (hold !== undefined)
       return this.statusEngine.submit(kind, { holdReason: holdReasons[hold] });
@@ -88,6 +150,7 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
 
   /** Runs from the ledger's timers and hook answers, so a throwing observer stays contained. */
   private releaseHeldStop(cause: GuidanceRelease): void {
+    if (!this.nativeTurns.ownsGuidanceHold) return;
     if (cause === "hung") this.emitWarningLater(queuedTurnUnconfirmedWarning(this.elwoodSessionId));
     runContained(() => void this.submitEvidence("hook_turn_ended", false, releaseReasons[cause]));
   }

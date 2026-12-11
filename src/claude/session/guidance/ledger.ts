@@ -62,7 +62,9 @@ export class ClaudeGuidanceLedger {
   }
 
   /** Records a `UserPromptSubmit`; returns the answer callback when it carries guidance. */
-  heard(promptId: string | undefined): GuidanceAnswer | undefined {
+  heard(promptId: string | undefined, startsNewTurn = false): GuidanceAnswer | undefined {
+    // A reused ID can belong to a new Enter while the previous Stop callback is still pending.
+    if (startsNewTurn) this.reset();
     this.unheardWriteTimesMs.shift();
     if (promptId === undefined) return undefined;
     // Outside a hold, a new ID is a turn's own prompt. An interrupt re-fires a queued message
@@ -104,6 +106,10 @@ export class ClaudeGuidanceLedger {
     this.hangTimer = this.clock.setTimer(() => this.end("hung"), queuedTurnHangLimitMs);
     this.expireUnheard();
     return hold;
+  }
+
+  get isHoldingStop(): boolean {
+    return this.held;
   }
 
   /** Claude's idle composer ends a hold unless guidance is undecided; returns what it waits on. */

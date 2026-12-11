@@ -119,3 +119,26 @@ test("C-API-56 a settle pass that found nothing still observes the NEXT write", 
   expect(observed).toBe(true);
   expect(settledEarly).toBe(false);
 });
+
+test("a captured PTY render includes staged bytes and completes even with a later render pending", async () => {
+  const draws: ReturnType<typeof Promise.withResolvers<void>>[] = [];
+  const output = new PtyOutput(() => {
+    const draw = Promise.withResolvers<void>();
+    draws.push(draw);
+    return draw.promise;
+  }, undefined);
+  expect(output.renderReceived()).toBeUndefined();
+  output.push("working");
+  const first = output.renderReceived();
+  expect(first).toBeDefined();
+  output.push("after Stop");
+  const second = output.renderReceived();
+  expect(second).not.toBe(first);
+  draws[0]!.resolve();
+  await first;
+  expect(output.renderReceived()).toBe(second);
+  draws[1]!.resolve();
+  await second;
+  expect(output.renderReceived()).toBeUndefined();
+  output.dispose();
+});

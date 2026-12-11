@@ -90,6 +90,11 @@ export function ptyOutputPending(terminal: ElwoodTerminal): boolean {
   return renderCursorOf(terminal.xterm)?.ptyPending === true;
 }
 
+/** Flush the received PTY prefix and wait for its render observers, independently of later output. */
+export function renderReceivedPty(terminal: ElwoodTerminal): Promise<void> | undefined {
+  return renderCursorOf(terminal.xterm)?.renderReceivedPty();
+}
+
 /** True for unknown tracking or received output; this does not attest banner visibility. */
 export function hasUnknownOrNonPristineOutput(terminal: ElwoodTerminal): boolean {
   return renderCursorOf(terminal.xterm)?.arrival !== 0;

@@ -98,3 +98,38 @@ test("C-HOOK-04 malformed Stop arriving before the live instance uses the startu
   expect(late).toBeDefined();
   await late;
 });
+
+test("C-API-65 a StopFailure arriving before session construction still publishes the failure", async () => {
+  const emitter = new TypedEmitter<ClaudeEventMap>();
+  const activities = vi.fn();
+  const status = vi.fn();
+  emitter.on("activity", activities);
+  emitter.on("status", status);
+  const handler = buildClaudeHookHandler({
+    record: createSessionRecord({ id: "early", cwd: "/tmp" }),
+    options: { cwd: "/tmp" },
+    emitter,
+    ready: initialReady(() => {}),
+    sessionStarted: () => {},
+    transcriptWatcher: {
+      scan: () => {},
+      observeUserPromptHook: ({ hasText }) => hasText,
+      deferTaskPrompt: () => undefined,
+    },
+    getSession: () => undefined,
+    getTurnWatcher: () => new TurnStateWatcher(),
+    observeHookTranscript: () => {},
+  });
+  const result = await handler({
+    hook_event_name: "StopFailure",
+    session_id: "early",
+    cwd: "/tmp",
+    prompt_id: "rejected",
+    error: "model_not_found",
+  });
+  expect(result.exitCode).toBe(0);
+  expect(activities).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: "turn_failure", turnId: "rejected" }),
+  );
+  expect(status).not.toHaveBeenCalled();
+});

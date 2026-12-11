@@ -51,7 +51,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
   protected override composerIsEmpty(text: string): boolean {
     return liveClaudeIdleComposer(() => this.terminal)(text);
   }
-  private readonly runtimeParts: ClaudeRuntimeParts;
+  protected readonly runtimeParts: ClaudeRuntimeParts;
   private readonly emitter: TypedEmitter<ClaudeEventMap>;
   private readonly dialogs: ClaudeWorkspaceTrustEvents;
   private requestedSize: TerminalSize;

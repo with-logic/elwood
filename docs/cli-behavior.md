@@ -4939,9 +4939,12 @@ line in the launch shell does. In Code Mode the model calls tools through one `R
 
 - The REPL dispatches its code and returns at once (`(dispatched #1)`), so the turn can end with
   `Stop` while the commands still run. When they settle, Claude starts a turn by itself: the
-  transcript gets a new `promptId` whose user record carries a `poll_events` attachment, and the
-  hooks show only `SubagentStop` and `Stop` with that id. No `UserPromptSubmit` fires, so Elwood
-  does not see the turn start and the session stays `ready` while it runs.
+  transcript gets a new `promptId` on an empty user row followed by a `poll_events` attachment. The
+  hooks show only `SubagentStop` and `Stop` with that id. No `UserPromptSubmit` fires.
+  Claude 2.1.341 and 2.1.345 mark this empty user row as harness metadata outside a text turn. Both
+  `promptSource` and `turnOrigin` are `system`, and `turnPromptId` matches the new
+  `promptId`. Elwood recognizes that live main-session row as the start so queued input
+  waits for the turn to finish.
 - Guidance sent while a REPL eval is pending reaches the transcript as a `queued_command`
   attachment; there are no Bash calls inside the turn to deliver it between.
 - Tool hooks still see each command: `PreToolUse` and `PostToolUse` fire once for the `REPL`

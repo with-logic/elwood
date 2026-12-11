@@ -21,7 +21,7 @@ test("C-QUESTION-01 an overflowed hook cannot release another caller's queued me
     },
   });
   const paintIdle = async () => {
-    h.pty.emitData(`\x1b[2J\x1b[H${claudeTty(composer().text)}`);
+    h.pty.emitData(`\x1b]0;Claude Code\x07\x1b[2J\x1b[H${claudeTty(composer().text)}`);
     await h.session.terminal.settled();
   };
   await paintIdle();
@@ -37,7 +37,13 @@ test("C-QUESTION-01 an overflowed hook cannot release another caller's queued me
   const second = h.hook("PreToolUse", { tool_use_id: "after-overflow" });
   try {
     await started[1].promise;
+    h.pty.emitData("\x1b]0;◐ Claude Code\x07");
+    await h.session.terminal.settled();
     await paintIdle();
+    expect(h.session.statusDecisions().at(-1)).toMatchObject({
+      evidence: "rendered_turn_ended",
+      to: "ready",
+    });
     finish[0].resolve();
     await first;
     await paintIdle();

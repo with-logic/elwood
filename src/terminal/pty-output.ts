@@ -39,6 +39,7 @@ export class PtyOutput {
   /** Code units of the chunk `push()` is splitting that no batch holds yet. */
   private unstagedUnits = 0;
   private pendingBytes = 0;
+  private lastRender: Promise<void> | undefined;
   private scheduled: NodeJS.Timeout | undefined;
   private disposed = false;
   /** Cleared at child exit: a pause after that could never be lifted by a producer. */
@@ -116,10 +117,22 @@ export class PtyOutput {
     this.bufferedBytes = 0;
     // Rendering and public observer failures have no caller on the PTY path.
     // Own both outcomes, and always release their byte reservation.
-    void this.write(data, paintedResizeGeneration, printArrival !== undefined, printArrival).then(
+    this.lastRender = this.write(
+      data,
+      paintedResizeGeneration,
+      printArrival !== undefined,
+      printArrival,
+    ).then(
       () => this.release(bytes),
       () => this.release(bytes),
     );
+  }
+
+  /** Wait only through bytes already received when a native boundary arrived. */
+  renderReceived(): Promise<void> | undefined {
+    if (this.pendingBytes === 0) return undefined;
+    this.flush();
+    return this.lastRender;
   }
 
   /**
@@ -145,6 +158,7 @@ export class PtyOutput {
   private release(bytes: number): void {
     if (this.disposed) return;
     this.pendingBytes -= bytes;
+    if (this.pendingBytes === 0) this.lastRender = undefined;
     if (this.pendingBytes < renderLowWaterBytes) this.resume();
   }
 

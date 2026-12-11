@@ -1,7 +1,5 @@
-/**
- * Tracks received, queued and drawn renders, cursor mode, cached frames and post-resize repaint.
- * Implements PRD §4.1, §5.3, C-TRUST-01, C-CODEX-26 and C-PTY-09.
- */
+/** Track received, queued and drawn renders, cursor mode, cached frames and post-resize repaint.
+ * Implements PRD §4.1, §5.3, C-TRUST-01, C-CODEX-26 and C-PTY-09. */
 import type { Terminal } from "@xterm/headless";
 import { runContained } from "../core/contained.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "./headless.ts";
@@ -60,8 +58,8 @@ export class RenderCursor {
   private cachedFrame: CachedFrame | undefined;
 
   constructor(terminal: Terminal, ptyOutput: () => PtyOutput | undefined) {
-    this.terminal = terminal;
     this.ptyOutput = ptyOutput;
+    this.terminal = terminal;
     this.drawnCols = terminal.cols; // the CLI draws its first frame at the width it starts at
     this.receiptCols = terminal.cols;
     tracked.set(terminal, this);
@@ -161,6 +159,9 @@ export class RenderCursor {
       !this.hasStagedOutput() &&
       !this.repaint.pending
     );
+  }
+  renderReceivedPty(): Promise<void> | undefined {
+    return this.ptyOutput()?.renderReceived();
   }
   get ptyPending(): boolean {
     return this.hasStagedOutput() || this.renderedRevision < this.queuedPtyRevision;

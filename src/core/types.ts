@@ -1,7 +1,4 @@
-/**
- * Public library types shared across Elwood adapters.
- * Implements PRD §5 and §9.
- */
+/** Public library types shared across Elwood adapters (PRD §5 and §9). */
 
 import type {
   ClaudeHookCommonResultFor,
@@ -32,6 +29,9 @@ export type TerminalSize = {
 export type ElwoodStatusEvidence =
   | "startup_usable"
   | "initial_ready"
+  | "hook_turn_started"
+  | "transcript_turn_started"
+  | "transcript_turn_ended"
   | "hook_turn_ended"
   | "rollout_turn_ended"
   | "rendered_turn_started"

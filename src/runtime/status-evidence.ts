@@ -20,6 +20,9 @@ export type StatusDecision = ElwoodStatusDecision;
 const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>> = {
   startup_usable: "running",
   initial_ready: "ready",
+  hook_turn_started: "running",
+  transcript_turn_started: "running",
+  transcript_turn_ended: "ready",
   hook_turn_ended: "ready",
   rollout_turn_ended: "ready",
   rendered_turn_started: "running",
@@ -40,6 +43,9 @@ const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>>
  * excluded — those are the transitions that establish liveness.
  */
 const requiresLiveSession = new Set<StatusEvidenceKind>([
+  "hook_turn_started",
+  "transcript_turn_started",
+  "transcript_turn_ended",
   "hook_turn_ended",
   "rollout_turn_ended",
   "rendered_turn_started",

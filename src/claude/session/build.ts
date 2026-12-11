@@ -25,6 +25,7 @@ import { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
 import { startClaudeHookBridge } from "./bridge.ts";
 import { buildClaudeHookErrorHandler, buildClaudeHookHandler } from "./hook-handler.ts";
 import { ClaudeSessionImpl } from "./instance.ts";
+import { wireClaudeNativeTurns } from "./native-turns/observers.ts";
 import { answerClaudeFramePrompts } from "./prompt-writers.ts";
 import { createClaudeReadinessGate } from "./readiness.ts";
 import {
@@ -36,7 +37,6 @@ import {
   writeRuntimeFiles,
 } from "./runtime.ts";
 import { createClaudeStartupWarningGate } from "./startup-warnings.ts";
-import { createTranscriptWatcher, observeTranscript } from "./transcript.ts";
 export async function buildClaudeSession(
   input: BuildClaudeSessionInput,
 ): Promise<ClaudeSessionImpl> {
@@ -50,14 +50,15 @@ export async function buildClaudeSession(
   const emitter = new TypedEmitter<ClaudeEventMap>();
   registerInitialHooks(emitter, options.hooks);
   let session: ClaudeSessionImpl | undefined;
+  const getSession = () => session;
   const warnGate = createClaudeStartupWarningGate(
-    () => session,
+    getSession,
     () => promptResponder.closing,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const wired = createTranscriptWatcher(elwoodSessionId, emitter, () => warnGate);
   const autotrust = options.autotrust ?? false;
   const observers = buildClaudeObservers(elwoodSessionId, autotrust, emitter);
+  const wired = wireClaudeNativeTurns(elwoodSessionId, emitter, getSession, () => warnGate);
   const idleComposerClearance = liveClaudeIdleComposer(() => terminal);
   const dialogs: ClaudeWorkspaceTrustEvents = new ClaudeWorkspaceTrustEvents(emitter, {
     elwoodSessionId,
@@ -72,7 +73,7 @@ export async function buildClaudeSession(
   const readiness = createClaudeReadinessGate(
     () => {
       dialogs.discovery.endStartup();
-      observers.turn.arm(resumed); // resume arms in settling mode (no phantom replay turn)
+      observers.turn.arm(resumed);
       void session?.completeInitialReady();
     },
     resumed,
@@ -89,13 +90,13 @@ export async function buildClaudeSession(
       transcriptWatcher: wired.watcher,
       ready: readiness.ready,
       sessionStarted: readiness.sessionStarted,
-      getSession: () => session,
+      getSession,
       getTurnWatcher: () => observers.turn,
-      observeHookTranscript: (event) => observeTranscript(wired.watcher, event),
+      observeHookTranscript: wired.observeHookTranscript,
       withQuestionHook: (event, register, publish) =>
         session ? session.withQuestionHook(event, register, publish) : publish(),
     }),
-    buildClaudeHookErrorHandler(record, emitter, () => session),
+    buildClaudeHookErrorHandler(record, emitter, getSession),
   );
   const requestedSize = options.initialSize ?? defaultTerminalSize;
   const startupSize = claudeStartupSize(requestedSize);
@@ -112,7 +113,7 @@ export async function buildClaudeSession(
   terminalReplay.captureStartupAttention(emitter);
   const frameObserver = createSessionFrameObserver(
     { ...observers, warnings: warnGate },
-    () => session,
+    getSession,
     () => promptResponder,
     readiness,
     liveClaudeAttentionClearance(idleComposerClearance, () => terminal, stagedInputPending),
@@ -132,12 +133,11 @@ export async function buildClaudeSession(
     if (data !== undefined) terminalReplay.push(data); // A resize rereads the frame (C-PTY-09).
     const snapshot = readiness.observeStartupFrame(renderedTerminal);
     latestRenderedText = snapshot.text;
-    const read = () => latestRenderedText;
     const autos = answerClaudeFramePrompts(
       promptResponder,
       renderedTerminal,
       snapshot.text,
-      read,
+      () => latestRenderedText,
       freshPaint,
     );
     dialogs.reconcile();
@@ -153,7 +153,7 @@ export async function buildClaudeSession(
     runtime,
     pty,
     terminal,
-    { bridge, finishTranscriptWatcher: wired.finishSafely },
+    { bridge, finishTranscriptWatcher: wired.finishSafely, turn: observers.turn },
     emitter,
     terminalReplay,
     requestedSize,

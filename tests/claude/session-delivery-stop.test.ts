@@ -42,6 +42,8 @@ test("C-API-73 guidance after an unheld Stop cannot deliver under the ended turn
   await submit(" next", "re-screened-after-end");
   expect(receipts).toHaveLength(1);
   await hook({ hook_event_name: "Stop" });
+  expect(session.status).toBe("running");
+  await hook({ hook_event_name: "Stop", prompt_id: "re-screened-after-end" });
   await paint();
   await session.sendMessage(" distinct ", { sendId: "next" });
   await submit(" distinct", "new-turn");
