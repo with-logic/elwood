@@ -101,6 +101,7 @@ export async function runCanaryCase(
             version,
             setup.name === "plain-turn" ? withClaudeFidelity(setup, mark) : setup,
             item.mode,
+            true,
           );
         }
         case "codex": {

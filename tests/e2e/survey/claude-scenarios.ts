@@ -11,6 +11,7 @@ import { isRecord } from "../../../src/core/predicates.ts";
 import { bogusClaudeModel } from "../bogus-models.ts";
 import { parseGlobalConfig } from "../claude-global-config.ts";
 import type { ClaudeScenario, ClaudeScenarioContext } from "./claude-survey.ts";
+import { recallPrompt, rememberMarker, requireMarkerReply } from "./marker-reply.ts";
 import { claudeRejectedPaste } from "./rejected-prompt.ts";
 import {
   answerTrust,
@@ -77,9 +78,11 @@ function assistantModel(record: unknown): unknown {
 }
 
 /** Resume the same native session and record its next turn. */
-export async function finishClaudeResume(context: ClaudeScenarioContext): Promise<void> {
+export async function finishClaudeResume(context: ClaudeScenarioContext, marker: string) {
   await context.resume();
-  await claudeTurn(context, "Reply with exactly AGAIN and nothing else.");
+  const offset = context.recording.raw().length;
+  await claudeTurn(context, recallPrompt);
+  if (context.canary) requireMarkerReply(context.recording.raw().slice(offset), marker);
 }
 
 export const claudeScenarios: readonly ClaudeScenario[] = [
@@ -171,8 +174,9 @@ export const claudeScenarios: readonly ClaudeScenario[] = [
     name: "resume",
     start: { permissionMode: "default", tools: ["Read", "Grep"], disallowedTools: ["Bash"] },
     run: async (c) => {
-      await claudeTurn(c, "Reply with exactly OK and nothing else.");
-      await finishClaudeResume(c);
+      const { marker, prompt } = rememberMarker();
+      await claudeTurn(c, prompt);
+      await finishClaudeResume(c, marker);
     },
   },
   {

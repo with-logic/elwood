@@ -28,6 +28,7 @@ export type ClaudeScenarioContext = {
   readonly session: ClaudeSessionApi;
   readonly recording: SignalRecording;
   readonly project: E2eProject;
+  readonly canary: boolean;
   /** Stops the session, keeping its record, and resumes it; both are recorded. */
   resume(): Promise<ClaudeSessionApi>;
 };
@@ -55,6 +56,7 @@ export async function surveyClaude(
   version: string,
   scenario: ClaudeScenario,
   mode: CodeMode,
+  canary = false,
 ): Promise<readonly SurveyEntry[]> {
   if (claudeMayStillRun)
     throw new Error("An earlier scenario's Claude was not confirmed stopped; refusing to run.");
@@ -122,6 +124,7 @@ export async function surveyClaude(
             },
             recording,
             project,
+            canary,
             resume: () => resume(current ?? first),
           });
         },

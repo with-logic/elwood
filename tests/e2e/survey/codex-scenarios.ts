@@ -12,6 +12,12 @@ import { join, resolve } from "node:path";
 import { isRecord } from "../../../src/core/predicates.ts";
 import { bogusCodexModel } from "../bogus-models.ts";
 import type { CodexScenario, CodexScenarioContext } from "./codex-survey.ts";
+import {
+  readToolMarker,
+  recallPrompt,
+  rememberMarker,
+  requireMarkerReply,
+} from "./marker-reply.ts";
 import { paddedPrompt } from "./rejected-prompt.ts";
 import {
   answerTrust,
@@ -81,8 +87,7 @@ export const codexScenarios: readonly CodexScenario[] = [
   },
   {
     name: "tool-call",
-    run: (context) =>
-      codexTurn(context, "Run the shell command `sleep 5`, then reply with exactly DONE.", 120_000),
+    run: (context) => readToolMarker(context, turnEnd),
   },
   {
     name: "esc-interrupt",
@@ -165,14 +170,16 @@ export const codexScenarios: readonly CodexScenario[] = [
     name: "resume",
     start: { model: resumeModel, reasoningEffort: "medium" },
     run: async (context) => {
-      await codexTurn(context, "Reply with exactly OK and nothing else.");
+      const { marker, prompt } = rememberMarker();
+      await codexTurn(context, prompt);
       requireResumeSettings(context, 0, "medium");
       await context.resume("high");
       // Give the restored screen time to replay before another prompt can account for a turn.
       await context.session.waitForStatus((status) => status === "ready", 60_000);
       await settle(2_000);
       const offset = context.recording.raw().length;
-      await codexTurn(context, "Reply with exactly AGAIN and nothing else.");
+      await codexTurn(context, recallPrompt);
+      if (context.canary) requireMarkerReply(context.recording.raw().slice(offset), marker);
       requireResumeSettings(context, offset, "high");
     },
   },
