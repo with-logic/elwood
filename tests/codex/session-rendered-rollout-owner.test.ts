@@ -85,9 +85,12 @@ test.each([
   append(successor); // A duplicate start cannot invalidate this root's working frame.
   await vi.advanceTimersByTimeAsync(250);
   await paint(idle);
-  await vi.advanceTimersByTimeAsync(550);
-  await queued;
+  await vi.advanceTimersByTimeAsync(1_300);
+  expect(session.statusDecisions()).toContainEqual(
+    expect.objectContaining({ evidence: "rendered_turn_ended", to: "ready" }),
+  );
   expect(writes()).toEqual([paste("after successor"), "\r"]);
+  await queued;
 });
 
 test("C-TURN-04 predecessor output received before the successor cannot establish its work", async () => {
@@ -115,7 +118,10 @@ test("C-TURN-04 predecessor output received before the successor cannot establis
 
   await paint(working);
   await paint(idle);
-  await vi.advanceTimersByTimeAsync(550);
-  await queued;
+  await vi.advanceTimersByTimeAsync(1_300);
+  expect(session.statusDecisions()).toContainEqual(
+    expect.objectContaining({ evidence: "rendered_turn_ended", to: "ready" }),
+  );
   expect(writes()).toEqual([paste("after successor"), "\r"]);
+  await queued;
 });

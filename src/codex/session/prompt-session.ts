@@ -39,8 +39,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     const cleared = kind === "blocking_prompt_cleared" && this.status === "blocked";
     // Startup can clear a gate onto a boot spinner before the first prompt is writable.
     if (cleared && workingVisible && this.everReady) confirmation.observeWorking();
-    const renderedEnd = kind === "rendered_turn_ended";
-    const ended = renderedEnd || kind === "hook_turn_ended";
+    const ended =
+      kind === "rendered_turn_ended" || kind === "hook_turn_ended" || kind === "rollout_turn_ended";
     if ((ended && this.status !== "blocked") || (cleared && !workingVisible))
       confirmation.turnEnded();
     return super.submitEvidence(kind, workingVisible, cause);

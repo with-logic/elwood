@@ -1,6 +1,6 @@
 /** Root start records can confirm a physical Enter. Child and malformed records cannot (§5.7). */
 import { expect, test } from "vitest";
-import { rootTurnStartId } from "../../src/codex/transcript/root-turn-start.ts";
+import { codexRolloutBoundary } from "../../src/codex/transcript/turn-end.ts";
 
 const payload = { type: "task_started", turn_id: "root" };
 const event = (fields: object) => ({
@@ -46,5 +46,6 @@ test.each([
     expected: undefined,
   },
 ])("$name yields $expected", ({ item, expected }) => {
-  expect(rootTurnStartId(item)).toBe(expected);
+  const boundary = codexRolloutBoundary(item);
+  expect(boundary?.phase === "start" ? boundary.turnId : undefined).toBe(expected);
 });

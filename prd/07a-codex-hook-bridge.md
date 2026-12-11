@@ -91,13 +91,16 @@ these shapes on the wire.
 
 ### 7A.3 Readiness
 
-For Codex, `Stop` is the canonical signal that a turn completed. If a `Stop`
-handler returns a continuation/blocking decision, Elwood must not mark the
-session ready. Before an unblocked Codex `Stop` marks the session ready, Elwood
-should read the committed live transcript data with one bounded per-pass scan
-(the same bounded read the poll timer performs, never the terminal-drain budget
-reserved for PTY exit) so parent applications receive transcript-derived turn
-activity before the ready transition whenever Codex has already written it.
+After first readiness, a verified live root start records `rollout_turn_started`
+before transcript observers run. A matching completion or abort can record
+`rollout_turn_ended` after the scan delivers activity and reaches committed EOF.
+A successor start read before settlement replaces the earlier completion.
+
+An unblocked `Stop` remains fallback evidence. If a verified start owns the turn,
+Stop or rendered ending gives the rollout 750 ms to record the matching end.
+Duplicate ending evidence keeps the first deadline. A failed fallback scan
+retains that ending and retries after 250 ms. Input holds and session closure
+still govern readiness.
 
 A verified live root turn start retires earlier rendered completion evidence.
 The new root's rendered fallback requires a working frame from PTY output

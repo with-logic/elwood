@@ -55,6 +55,7 @@ export class TurnIdentity {
     let offIdle: () => void = () => undefined;
     const offStop = onNativeBoundary(this.session, (boundary) => {
       if (boundary.kind === "rendered") {
+        if (boundary.turnId !== undefined && !this.accepts(boundary.turnId)) return;
         if (this.accepted !== undefined && this.idleEvidence?.isReady()) {
           this.rendered = true;
           idle();

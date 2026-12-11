@@ -156,8 +156,7 @@ async function observeAndRequest(
   if (event.hook_event_name !== "Stop")
     observation.run("lifecycle", () => settle?.(outcome.result));
   if (event.hook_event_name === "Stop" && !blocked) {
-    // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
-    // for finish(), so hundreds of turns never exhaust it into false backlog drops.
+    // Scan without spending the exit drain budget.
     observation.run("transcript", () => session?.scanTranscript());
     // Diagnostic callbacks may submit input; report before comparing physical generations.
     observation.report();
@@ -165,6 +164,7 @@ async function observeAndRequest(
     if (submissionGenerationUnchanged?.() ?? true)
       observation.run("lifecycle", () => {
         if (settle?.(outcome.result) === false) return;
+        if (session && !session.acceptsLiveStop(event)) return;
         if (session)
           confirmNativeBoundary(session, {
             kind: "stop",
