@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
 import { CodexSession, type TurnEvent } from "../../src/index.ts";
+import { initialDeadlineMs } from "../../src/runtime/readiness/initial-ready.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { surveyTurn } from "../helpers/survey-turn.ts";
 import { installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
@@ -37,15 +38,20 @@ test("C-E2E-15 Codex stream yields the recorded tool pair and final reply, then 
       expect(result.exitCode).toBe(0);
     };
     vi.useFakeTimers();
-    await hook("SessionStart");
     const events: TurnEvent[] = [];
     const ended = (async () => {
       for await (const event of owner.stream(prompt)) events.push(event);
     })();
     void ended.catch(() => undefined);
+    // The recording reaches ready before its prompt. Its first SessionStart arrives after Enter.
+    pty.emitData("\x1b[2J\x1b[H");
+    await vi.advanceTimersByTimeAsync(initialDeadlineMs + 500); // Still below the 60-second backstop.
+    expect(pty.writes).toEqual([]);
     pty.emitData(emptyComposer("codex"));
     await vi.waitFor(() => expect(pty.writes).toContain("\r"));
     expect(pty.writes.at(-2)).toBe(`\x1b[200~${prompt}\x1b[201~`);
+    appendFileSync(path, `${JSON.stringify(row("log", "event_msg/task_started"))}\n`);
+    await hook("SessionStart");
     await hook("UserPromptSubmit", { prompt });
     // The scrubber preserves native payloads but anonymizes call_id as a key and content as lengths.
     let toolCallId: string | undefined;
@@ -67,15 +73,14 @@ test("C-E2E-15 Codex stream yields the recorded tool pair and final reply, then 
         })}\n`,
       );
     };
-    appendFileSync(path, `${JSON.stringify(row("log", "event_msg/task_started"))}\n`);
     record("custom_tool_call", { input: 'text(await tools.exec_command({cmd:"cat MARKER.txt"}))' });
     record("custom_tool_call_output", { output: [{ type: "input_text", text: marker }] });
     const final = row("log", "response_item/message", -1)["payload"];
     if (!isRecord(final) || final["phase"] !== "final_answer")
       throw new Error("Expected final_answer");
     record("message", { content: [{ type: "output_text", text: marker }] }, -1);
-    appendFileSync(path, `${JSON.stringify(row("log", "event_msg/task_complete"))}\n`);
     await hook("Stop", { last_assistant_message: marker });
+    appendFileSync(path, `${JSON.stringify(row("log", "event_msg/task_complete"))}\n`);
     pty.emitData(emptyComposer("codex"));
     await vi.advanceTimersByTimeAsync(3_000);
     await ended;

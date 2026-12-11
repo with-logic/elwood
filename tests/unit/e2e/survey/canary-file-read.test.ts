@@ -4,18 +4,6 @@ import type { SurveyEntry } from "../../../e2e/survey/entry.ts";
 import { verifyToolMarker } from "../../../e2e/survey/marker-reply.ts";
 
 const marker = "test-file-contents";
-const call: SurveyEntry = {
-  atMs: 1,
-  source: "log",
-  name: "response_item/custom_tool_call",
-  detail: { payload: { call_id: "read" } },
-};
-const result: SurveyEntry = {
-  atMs: 2,
-  source: "log",
-  name: "response_item/custom_tool_call_output",
-  detail: { payload: { call_id: "read", output: [{ type: "input_text", text: marker }] } },
-};
 const stop: SurveyEntry = {
   atMs: 3,
   source: "hook",
@@ -23,7 +11,26 @@ const stop: SurveyEntry = {
   detail: { last_assistant_message: marker },
 };
 
-test("workspace read requires the result of a preceding call and the returned file value", () => {
+test.each([
+  { format: "custom_tool_call", output: [{ type: "input_text", text: marker }] },
+  { format: "function_call", output: marker },
+])("C-E2E-15 C-E2E-57 verifies a linked $format result and the returned file value", ({
+  format,
+  output,
+}) => {
+  const call: SurveyEntry = {
+    atMs: 1,
+    source: "log",
+    name: `response_item/${format}`,
+    detail: { payload: { call_id: "read" } },
+  };
+  const result: SurveyEntry = {
+    atMs: 2,
+    source: "log",
+    name: `response_item/${format}_output`,
+    detail: { payload: { call_id: "read", output } },
+  };
+
   expect(() => verifyToolMarker([call, result, stop], marker)).not.toThrow();
   for (const entries of [
     [result, call, stop],
