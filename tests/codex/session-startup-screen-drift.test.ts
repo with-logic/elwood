@@ -1,6 +1,6 @@
 /** Codex readiness under changed composer, boot, effort and sign-in text (PRD §5.3, §5.4). */
 import { expect, test, vi } from "vitest";
-import { codexTty, tty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { startupPasteModes } from "../helpers/startup-paste-mode.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
@@ -15,6 +15,7 @@ test.each([
   {
     group: "configured composer",
     frame: idle.replace("? for shortcuts", "Help with keyboard shortcuts"),
+    configured: idle,
     size: { cols: 70, rows: 30 },
   },
   {
@@ -24,15 +25,17 @@ test.each([
       .split("\n", 3)
       .join("\n")
       .replace(">_ OpenAI Codex", ">_ Codex Terminal"),
+    configured: codexComposer,
     size: { cols: 189, rows: 48 },
   },
   {
     group: "requested effort",
     frame: effortLow.trimEnd().replace("Luna low", "Luna light"),
+    configured: effortLow,
     size: initialSize,
     reasoningEffort: "low",
   },
-] as const)("C-API-28 C-API-76 C-ATTN-15 a changed $group reaches a visible deadline and bounded release", async (item) => {
+] as const)("C-API-28 C-API-76 C-ATTN-15 a changed $group warns and holds input until composer recognition", async (item) => {
   const h = await start({
     initialSize: item.size,
     ...("reasoningEffort" in item && { reasoningEffort: item.reasoningEffort }),
@@ -49,8 +52,11 @@ test.each([
   );
 
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(h.writes()).toEqual([paste(message), "\r"]);
+  expect(h.writes()).toEqual([]);
   expect(h.warnings.map(({ code }) => code)).toContain("initial_ready_backstop");
+  await h.paint(codexTty(item.configured));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([paste(message), "\r"]);
   await queued;
 });
 

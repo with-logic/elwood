@@ -1,11 +1,4 @@
-/**
- * Startup automation and the backstop's release in a real session (PRD §5.3, §5.4, C-API-76,
- * C-TRUST-01): with autotrust answering Codex's trust prompt and the composer repainted with its
- * input cursor hidden, so the answer is never verified, and a test seam hiding the configured
- * composer evidence, the answered prompt holds input until the backstop and no longer from it.
- * A trust prompt drawn again, before the release or after it, gets nothing queued; without it, a
- * prompt sent while the hold lasts waits for the release, and one sent after it is written.
- */
+/** Automatic trust waits for composer evidence beyond the readiness backstop (PRD §5.3). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Every test's shared launch checks the trust answer it relies on.
 import { afterEach, expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
@@ -33,12 +26,16 @@ async function answeredThenUnverified() {
   return { ...launched, sent };
 }
 
-test("C-API-76 C-TRUST-01 an answered trust prompt holds input until the backstop, and not from it", async () => {
-  const { sent, statuses, writes } = await answeredThenUnverified();
+test("C-API-76 C-TRUST-01 an answered trust prompt holds input past the backstop until its composer paints", async () => {
+  const { sent, paint, statuses, writes } = await answeredThenUnverified();
   await vi.advanceTimersByTimeAsync(backstopMs - 1_000);
   expect(writes()).toEqual(["1\r"]);
   expect(statuses).not.toContain("ready");
   await vi.advanceTimersByTimeAsync(5_000);
+  expect(writes()).toEqual(["1\r"]);
+  setConfiguredComposerHiddenForTests(false);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(writes()).toEqual(["1\r", paste(held), "\r"]);
   expect(statuses).toContain("ready");
@@ -56,12 +53,16 @@ test("C-API-76 C-TRUST-01 a trust prompt drawn again after its answer gets nothi
 const second = "not into the trust prompt";
 const wroteSecond = (writes: readonly string[]) => writes.some((data) => data.includes(second));
 
-test("C-API-76 a prompt sent while the answered trust prompt holds input waits for the release", async () => {
-  const { session, writes } = await answeredThenUnverified();
+test("C-API-76 a prompt sent while the answered trust prompt holds input waits for a verified composer", async () => {
+  const { session, paint, writes } = await answeredThenUnverified();
   session.sendPrompt(second).catch(() => {});
   await vi.advanceTimersByTimeAsync(backstopMs - 1_000);
   expect(writes()).toEqual(["1\r"]);
   await vi.advanceTimersByTimeAsync(5_000);
+  expect(writes()).toEqual(["1\r"]);
+  setConfiguredComposerHiddenForTests(false);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   // The prompt bypasses the readiness queue and starts a turn (§5.3). The message
   // queued earlier goes out on that turn's Stop, which this fake never sends.
   expect(writes()).toEqual(["1\r", paste(second), "\r"]);
@@ -71,6 +72,10 @@ test("C-API-76 a prompt sent while the answered trust prompt holds input waits f
 async function released() {
   const launched = await answeredThenUnverified();
   await vi.advanceTimersByTimeAsync(backstopMs + 5_000);
+  expect(launched.writes()).toEqual(["1\r"]);
+  setConfiguredComposerHiddenForTests(false);
+  await launched.paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await launched.sent;
   expect(launched.writes()).toEqual(["1\r", paste(held), "\r"]);
   return launched;

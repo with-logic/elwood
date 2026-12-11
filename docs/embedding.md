@@ -235,46 +235,15 @@ Claude and Codex, `initial_ready_backstop` warns that startup evidence is still 
 60 seconds after the first frame, or after the start's or resume's `readinessBackstopMs`
 (C-API-75).
 
-From the backstop, queued text no longer waits for a composer. It goes to the first
-screen without a hold drawn once visible text has followed the launch shell's handoff
-marker (C-PTY-10). A question your login shell's startup files ask on the terminal before
-the handoff never receives it. Text a process your startup files left in the background
-writes after the marker counts as visible text, and its screen is judged by the same
-holds. A launch shell that cannot write its handoff marker turns off only this release:
-queued text still goes once Elwood recognizes the CLI's configured composer or a
-readiness hook fires, as without a backstop. A screen on the startup denylist keeps it
-held while it is up: Claude's text-style picker, terminal-setup offer, trust question,
-MCP server prompt or checklist, API key question and login method choice, and Codex's
-sign-in screens, update offer and trust prompt. When `autotrust` is enabled, Elwood
-answers trust prompts it can read automatically. Any other screen Elwood does not
-recognize receives the text, Claude's first-launch `Security notes:` included.
+An unfamiliar startup screen keeps queued text held until a recognized composer
+appears. Use `sendKeys` to answer an unfamiliar screen or `answerDialog` for a
+recognized dialog. An unresolved unfamiliar target warns with
+`screen_unrecognized` after two minutes and rejects the affected send with
+`wait_timeout` after ten minutes. The host can decide whether to retry (C-API-76).
+When no recognized startup hold is active, `unrecognized_startup` activity
+carries bounded live screen text for display.
 
-An answered trust prompt holds queued text until Elwood sees the CLI's composer, or, from
-the backstop, until no frame draws the prompt. Elwood's own answer, your raw input
-(`sendKeys`, `terminal.sendInput` or `xterm.input`) while the prompt is on screen, or an
-`answerDialog` call that accepts trust counts as answering the prompt, so a CLI whose
-composer Elwood cannot read still gets the text. Raw input to another screen answers
-nothing. An `answerDialog` call that declines trust answers nothing, and Codex's Agent
-Command Center, where its Back leads, keeps the text held while it is on screen. A trust
-prompt drawn again holds the text again until it is answered again: no earlier answer,
-yours or Elwood's, counts for it.
-
-Text sent this way went to a screen Elwood did not recognize, so Elwood waits for the
-CLI's hooks after Enter. A `UserPromptSubmit` carrying the paste confirms it. A
-`Stop` also confirms it if no competing submission was observed since the paste
-write and the `Stop` does not close an earlier observed submission. Each hook
-confirms at most one pending paste, in submission order. If neither confirmation comes within
-30 seconds of Enter, `backstop_input_unconfirmed` warns that the CLI may have lost the input. Elwood does not resend it and the status does not
-change, so look at the screen and send again if the text was lost (C-API-77).
-
-Answer a screen Elwood does not recognize with `sendKeys`, and a dialog it recognizes
-with `answerDialog`, before the backstop. From the backstop, raw input (`sendKeys`,
-`terminal.sendInput` or `xterm.input`) and `answerDialog` calls move the release to a
-full backstop after your last one (C-API-76). If no recognized dialog or other recognized
-startup hold, such as trust automation or Codex's repaint after an update skip, is
-active, the matching `unrecognized_startup` activity carries bounded live screen text
-for display. At the backstop, an answered trust prompt no frame draws is no such hold,
-unless your raw input or `answerDialog` call has moved the release past it. Once a start has shown one of the agent's sign-in screens (any page of
+Once a start has shown one of the agent's sign-in screens (any page of
 Codex's sign-in flow, or Claude's API key question or login method choice), every
 `unrecognized_startup` report of that start, including its deadline and backstop reports,
 carries `[REDACTED: start showed a sign-in screen]` in place of the screen, since Codex's API

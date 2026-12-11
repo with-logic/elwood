@@ -3,7 +3,7 @@ import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
-import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
+import type { BeforePasteEnter, PasteConfirmation } from "../../core/input/paste-guard.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { type IdleSource, registerNativeIdle } from "../../core/simple/native-idle.ts";
@@ -12,9 +12,9 @@ import { nativeTurnReader } from "../../core/simple/submission-context.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { pasteRecoveryFailedWarning } from "../../core/warnings/paste-recovery.ts";
 import { captureRenderProgress, subscribeRender } from "../../terminal/cursor.ts";
-import { watchSessionPastes } from "./backstop-input.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 import { notRunningError } from "./not-running.ts";
+import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
 import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
 import { PromptSubmissions } from "./prompt-submissions/index.ts";
@@ -86,12 +86,11 @@ export function bindNativeInput(
 
 /** Create the queue and its input observers before installing any session listeners. */
 export function bindSessionControl(
-  session: SessionLifecycle,
+  session: SessionLifecycle & { readonly inputConfirmation?: PasteConfirmation },
   input: SessionInputOwnership,
   events: SessionStatusEmitter,
   options: {
     readonly agent: ElwoodAgentKind;
-    readonly releaseOwnsFrame: () => boolean;
     readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
@@ -118,9 +117,7 @@ export function bindSessionControl(
   };
   const pasteGuard = watchSessionPastes(
     { ...(prompts?.guard(guard) ?? guard), onRecoveryFailure },
-    session,
-    events,
-    { ...options, submissionOrder: submissions },
+    () => session.inputConfirmation,
   );
   const submit = queuedInputSubmitter(input.automated, pasteGuard);
   const native = bindNativeInput(session, events, options.readEmpty, submit);

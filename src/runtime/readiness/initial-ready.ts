@@ -19,12 +19,8 @@ export type InitialReady = {
   /** Request initial readiness once the active holds clear. */
   readonly mark: () => void;
   /**
-   * Per rendered frame: re-attempt a hook/deadline mark the composite readiness hold
-   * deferred, once it releases (a dialog must clear, before the backstop's release to a
-   * nonblocking idle composer and from it to a frame without a hold, and received PTY output
-   * must render), or a deadline mark still waiting for its input target:
-   * before the backstop's release the configured composer, and from it a frame without a
-   * hold, which no configured composer need confirm (C-API-28, C-API-76).
+   * Retry a deferred readiness mark once holds clear and the received PTY output settles.
+   * A deadline mark still waits for the configured composer (C-API-28, C-API-76).
    */
   readonly retryWhenReleased: (readinessHeld: boolean) => void;
 };
@@ -37,21 +33,7 @@ export type ComposerReadyFacts = {
   readonly blocking_prompt_visible: boolean;
 };
 
-/**
- * On RESUME, mark readiness on the first input-target frame: a composer is
- * visible, no blocking dialog is on screen, AND the frame is an input target
- * (`inputTargetShown`): before the backstop's release, a composer the adapter verified as a
- * configured session's (the deadline's evidence); from the release, also a frame the release
- * fell on, which no configured composer need confirm (C-API-76). Ordinary Codex `›` and
- * Claude `❯` composers share their dialog's option caret; Codex `ultra` uses the
- * distinct `»`. A dialog frame must NOT latch readiness, or a queued message's Enter
- * could approve it; readiness waits for the composite hold owned by
- * `createReadinessGate` to release on verified idle. An unrecognized screen is no
- * dialog to the fact table, so before the release only the configured composer keeps input
- * off it, and a caller without that evidence passes a predicate that never confirms.
- * Cold start (`resumed: false`) never fires here, so the
- * composer stays an unsafe signal there (C-API-28).
- */
+/** A resumed session can mark readiness on its first verified configured composer (C-API-76). */
 export function markReadyOnResumeInputTarget(
   ready: Pick<InitialReady, "mark">,
   resumed: boolean,
@@ -74,10 +56,7 @@ export const initialDeadlineMs = 10_000;
 /** `readinessBackstopMs` when a start or resume omits it (C-API-75). */
 export const defaultReadinessBackstopMs = 60_000;
 
-/**
- * Where held input can go. Before the backstop's release that is only the configured composer;
- * the release adds its frames without a hold, so `shown` is no proof of a configured composer.
- */
+/** The configured composer evidence and its startup timers (C-API-76). */
 export type InputTargetEvidence = {
   /** The latest frame is an input target outside any blocking dialog. */
   readonly shown: () => boolean;
@@ -88,9 +67,8 @@ export type InputTargetEvidence = {
 };
 
 /**
- * Deadline marks require input-target evidence when supplied. The backstop warns once if it is
- * missing; `target.shown` then also accepts the frames the gate's backstop release falls on
- * (C-API-76). Elapsed time alone never writes into a dialog.
+ * Deadline marks require configured-composer evidence when supplied. The backstop warns
+ * once about its absence (C-API-76).
  */
 export function initialReady(
   callback: () => void,

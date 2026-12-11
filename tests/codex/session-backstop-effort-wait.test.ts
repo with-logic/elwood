@@ -61,7 +61,7 @@ test("C-ATTN-06 a backstop inside the effort wait still reports a screen that is
   }
 });
 
-test("C-API-76 after a release on another screen, Codex's default footer holds the Enter only until the effort wait ends", async () => {
+test("C-API-76 Codex's default footer supplies a composer after the effort wait ends", async () => {
   const { session, warnings, queued, pty } = await deadlineOnDefaultFooter(
     { reasoningEffort: "low", readinessBackstopMs: 15_000 },
     { afterFrameMs: 1_000 },
@@ -69,15 +69,14 @@ test("C-API-76 after a release on another screen, Codex's default footer holds t
   try {
     pty.emitData(paint("Welcome to a Codex Elwood has never seen\n\n› Ask anything"));
     await vi.advanceTimersByTimeAsync(14_100);
-    expect(pty.writes).toEqual([paste]);
-    // Codex echoes the message above the `default` footer, 15.1 s after launch.
-    pty.emitData(paint(effortDefault.replace("Ask Codex to do anything", "after configuration")));
+    expect(pty.writes).toEqual([]);
+    pty.emitData(paint(effortDefault));
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(pty.writes).toEqual([paste]);
-    // The effort wait ends 50 s after launch: the footer no longer holds the Enter.
-    await vi.advanceTimersByTimeAsync(5_000);
-    await queued;
+    expect(pty.writes).toEqual([]);
+    // The effort wait ends 50 s after launch. The status footer proves the composer.
+    await vi.advanceTimersByTimeAsync(5_500);
     expect(pty.writes).toEqual([paste, "\r"]);
+    await queued;
     expect(warnings.map(({ code }) => code)).toEqual([
       "screen_unrecognized",
       "initial_ready_backstop",

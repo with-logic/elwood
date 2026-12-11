@@ -28,6 +28,12 @@ export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 /** Cancels queue wait and pre-operation cleanup; active exclusive tasks own their deadline. */
 export type Cancel = { readonly signal: AbortSignal; readonly error: () => Error };
 
+/** Attach an input-target deadline to a submission already admitted to the queue budget. */
+export type WatchInputTarget = (
+  cancel: Cancel | undefined,
+  send: (cancel: Cancel) => Promise<void>,
+) => Promise<void>;
+
 /** Internal provenance for activity and recurring-loop scheduling decisions. */
 export type ControlSubmissionOrigin =
   | { readonly kind: "caller"; readonly awaitInputConsumption?: true }

@@ -7,13 +7,14 @@
  * dialog clears to a positive idle composer, or once a configured composer follows a listed
  * screen Elwood does not recognize as a dialog — and marks resume-composer readiness. Before the
  * first readiness it also holds physical writes until a configured composer is seen; the first
- * readiness, from a hook or otherwise, ends that hold too, as does the backstop's release onto
- * the first screen without a hold. No readiness source judges a frame that received PTY output
+ * readiness, from a hook or otherwise, ends that hold too. Backstop recovery needs a
+ * verified configured composer. No readiness source judges a frame that received PTY output
  * can still replace (`render-wait.ts`). From the deadline until that readiness it classifies
  * unrecognized startup screens (§5.4, C-ATTN-11). PRD §5.3, C-API-28, C-API-75, C-API-76.
  */
 
 import { runContained } from "../../core/contained.ts";
+import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import {
   type BackstopRelease,
   type BackstopReleaseEvidence,
@@ -45,7 +46,7 @@ import { createDeferredBackstop, createRenderWait, type DeferredBackstop } from 
  * readiness or a held write asks, once the PTY output received so far has rendered: until then
  * it can still be replaced. `adapter.backstopMs` defaults to 60 seconds (C-API-75); `onBackstop`
  * learns whether a recognized dialog or startup automation holds readiness then. From then on
- * the first frame without a hold is the input target too (C-API-76).
+ * a configured composer free of holds can recover readiness (C-API-76).
  */
 export function createReadinessGate(
   onReady: () => void,
@@ -53,6 +54,7 @@ export function createReadinessGate(
   adapter?: StartupScreenEvidence &
     BackstopReleaseEvidence & {
       readonly backstopMs?: number;
+      readonly watchInputTarget?: WatchInputTarget;
       readonly onBackstop: (recognizedHold: boolean) => void;
     },
 ): ReadinessGate {
@@ -94,16 +96,15 @@ export function createReadinessGate(
       },
     );
     release = backstopRelease;
-    // The input target: the configured composer, or from the release a frame with no hold.
+    // Read the configured composer only from settled terminal output.
     const inputTargetShown = () => {
       const latest = hold.latest();
       return (
         !render.rendering() &&
         latest !== undefined &&
         !latest.facts.blocking_prompt_visible &&
-        (backstopRelease.released()
-          ? !backstopRelease.holdsInput()
-          : latest.facts.composer_visible && adapter.configured(latest.frame, latest.cols))
+        latest.facts.composer_visible &&
+        adapter.configured(latest.frame, latest.cols)
       );
     };
     const deferred = createDeferredBackstop(render, () => {
@@ -163,11 +164,11 @@ export function createReadinessGate(
       },
     },
     bindTerminal: render.bind,
+    watchInputTarget: adapter?.watchInputTarget,
     holdsReadiness: () => hold.held() || backstopHold?.() === true,
     holdsWrites: (everReady) =>
       (!everReady && (hold.blocking() || !sawInputTarget())) || release?.holdsInput() === true,
     statusCause: (kind) => release?.statusCause(kind),
-    releaseOwnsFrame: () => release?.ownsFrame() === true,
     observeFrameHold,
     observeAnsweredTrustHoldGone: hold.observeAnsweredTrustHoldGone,
     callerInput: () => release?.callerInput(),

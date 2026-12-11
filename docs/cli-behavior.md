@@ -222,18 +222,16 @@ A cold start can reach readiness when native paste mode is enabled on a quiet
 configured composer, or on an early `SessionStart` if the CLI emits one.
 Without either signal, the first rendered frame arms the existing timers:
 after 10 s (`initialDeadlineMs`) Codex checks for a configured composer, and after 60 s (`defaultReadinessBackstopMs`, or the host's
-`readinessBackstopMs`, C-API-75) it warns if that evidence is still missing. From
-then on, held input goes to the first completed screen that shows no hold (PRD §5.3),
-never one on the startup denylist (next paragraph): Codex 0.174.0's ruled composer
-showed what holding costs, since a composer Elwood could no longer read held every
-queued message for good. C-API-28, C-API-76.
+`readinessBackstopMs`, C-API-75) it warns if that evidence is still missing. Queued input still needs a recognized configured composer. Codex 0.174.0's
+ruled composer initially lacked a matching recognizer. That version now supplies
+positive evidence when the rule and status footer match its paint width
+(C-CODEX-29). C-API-28, C-API-76.
 
 **The startup denylist holds the screens where a key is a choice (2026-12-08).**
-Before the readiness backstop, a screen on it that Elwood neither recognizes as a dialog
+A screen on it that Elwood neither recognizes as a dialog
 nor answers itself holds readiness until a configured composer follows it, so a readiness
-hook that fires while one is up waits for that composer (PRD §5.4). From the backstop's
-release, it holds input only while it is on screen: the first frame without a hold after
-it takes the input (C-API-76). A recognized one, such as Codex's trust
+hook that fires while one is up waits for that composer (PRD §5.4, C-API-76).
+A recognized one, such as Codex's trust
 prompt under autotrust, keeps its dialog's release: its first frame reaches the gate
 owned by autotrust before it reads as a blocking dialog, and the C-TRUST-01 clearance
 after it can precede Codex's status footer. It covers Claude's
@@ -251,8 +249,7 @@ have no reliable transcript boundary. After the readiness deadline, Elwood's own
 unrecognized-startup block reaches the readiness gate as a blocking prompt; the gate does
 not count it as recognition, so a listed screen first drawn then holds the same way. The
 list holds readiness only: before readiness, writes that bypass the queue already wait
-for a configured composer, and from the backstop's release for a frame without a hold;
-Claude's `login` must answer the `Select login method:` list it opens. Codex's passive boxed `Update available!` notice is
+for a configured composer. Claude's `login` must answer the `Select login method:` list it opens. Codex's passive boxed `Update available!` notice is
 deliberately not an entry: it sits above a working composer. Real Claude 2.1.339 fired no
 hook while its MCP server checklist was up (20 s) or while its first-launch picker was up
 (27 s); the other Claude screens were not timed. Codex fires `SessionStart` only with the

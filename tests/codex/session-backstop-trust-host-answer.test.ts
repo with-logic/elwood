@@ -10,7 +10,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
-import { startupScreenReports } from "../helpers/backstop-session.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
 import { legacyTrustFor } from "./launch-trust-frames.ts";
 import { menu } from "./workspace-trust-discovery-fixture.ts";
@@ -48,17 +47,16 @@ async function expectReleaseAfterAnswer(
   await sinceAnswer(backstopMs - 1);
   expect(pasted()).toBe(false);
   await sinceAnswer(backstopMs + releaseSettleMs);
-  expect(pasted()).toBe(true);
-  // The Enter follows once the paste has settled.
+  expect(pasted()).toBe(false);
+  setConfiguredComposerHiddenForTests(false);
+  await launched.paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(enterWithinMs);
   await launched.sent;
   expect(launched.writes().slice(-2)).toEqual([paste(held), "\r"]);
   expect(launched.statuses).toContain("ready");
-  // The answer re-armed the release, so its prompt still held when the backstop fell.
-  expect(startupScreenReports(launched.activities)).toEqual([]);
 }
 
-test("C-API-76 C-TRUST-01 a trust prompt the host answered with raw keys stops holding a backstop after them", async () => {
+test("C-API-76 C-TRUST-01 a trust prompt the host answered with raw keys waits for a verified composer", async () => {
   const launched = await awaitingTheHost((cwd) => tty(legacyTrustFor(cwd)));
   const answeredAt = Date.now();
   await launched.session.sendKeys("1\r");
@@ -66,7 +64,7 @@ test("C-API-76 C-TRUST-01 a trust prompt the host answered with raw keys stops h
   await expectReleaseAfterAnswer(launched, answeredAt);
 });
 
-test("C-API-76 C-TRUST-01 a trust prompt the host answered with answerDialog stops holding a backstop after it", async () => {
+test("C-API-76 C-TRUST-01 a trust prompt the host answered with answerDialog waits for a verified composer", async () => {
   const launched = await awaitingTheHost(menu);
   const [request] = await launched.session.listDialogs();
   if (request?.kind !== "trust") throw new Error("Expected a verified workspace trust request");

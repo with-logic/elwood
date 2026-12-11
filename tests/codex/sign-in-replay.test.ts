@@ -1,7 +1,7 @@
 /** Replay the native sign-in menu through the readiness deadline and backstop (C-E2E-31). */
 import { expect, test, vi } from "vitest";
 import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
-import { tty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, signIn, start, unknown } from "./backstop-harness.ts";
 
@@ -63,8 +63,12 @@ test.each([
   expect(statuses).toEqual(["blocked"]);
   expect(settled).not.toHaveBeenCalled();
   expect(writes()).toEqual([]);
-  // A person answers sign-in in the terminal; the next screen is not refused.
+  // A changed screen still leaves the queue held until the configured composer paints.
   await paint(tty(unknown));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes()).toEqual([]);
+  expect(settled).not.toHaveBeenCalled();
+  await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(statuses).toEqual(["blocked", "ready", "running"]);

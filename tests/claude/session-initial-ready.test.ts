@@ -2,8 +2,7 @@
  * Conformance for Claude bounded initial-readiness (PRD §5.3, C-API-19, C-API-28):
  * readiness is hook-backed. The fallback deadline requires the verified composer. From
  * the deadline an unfamiliar screen blocks the session (C-ATTN-11), and the backstop
- * diagnoses it. Queued input is held on a screen on the startup denylist, and from the backstop
- * goes to the first screen without a hold, never a startup-denylist screen (C-API-76).
+ * diagnoses it. Queued input stays held until Claude paints a verified composer (C-API-76).
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
@@ -78,7 +77,7 @@ async function startObservedSession() {
 
 const paint = (session: ClaudeSessionApi, bytes: string) => paintSettled(ptys[0]!, session, bytes);
 
-/** No readiness hook arrives, so only the backstop's release lets the message go. */
+/** No readiness hook arrives. The composer must supply the readiness evidence. */
 const noHook = async (_session: ClaudeSessionApi) => undefined;
 
 test.each([
@@ -122,7 +121,7 @@ test.each([
     code: "initial_ready_backstop",
     severity: "warning",
     message:
-      "No configured Claude composer was recognized within 60 seconds of the first frame. From now on, held input goes to the first screen without a hold once visible text has followed the launch's handoff marker; a launch without the marker keeps this release off, though a configured composer or readiness hook still makes the session ready. It never goes to a startup-denylist screen. Raw input (sendKeys, terminal.sendInput or xterm.input) or an answerDialog call before the release moves it to one full backstop after the last of them.",
+      "No configured Claude composer was recognized within 60 seconds of the first frame. Held input waits for a recognized composer. Raw keys remain available.",
     raw: "initial_ready_backstop",
   };
   expect(warnings).toEqual([deadlineWarning, warning]);
@@ -144,13 +143,14 @@ test.each([
   ]);
   const sent = session[method]("hello");
   void sent.catch(() => undefined);
-  // The picker is on the startup denylist: neither a readiness hook nor the backstop types on it.
   await hook(session);
   await vi.advanceTimersByTimeAsync(500);
   expect(session.status).toBe("blocked");
   expect(ptys[0]!.writes).toEqual([]);
-  // The hidden caret no longer holds the input after the backstop.
   await paint(session, claudeTty(claudeComposer, false));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ptys[0]!.writes).toEqual([]);
+  await paint(session, claudeTty(claudeComposer));
   await vi.advanceTimersByTimeAsync(500);
   expect(activities).toContainEqual(expect.objectContaining({ kind: "status", status: "ready" }));
   expect(ptys[0]!.writes).toEqual([PASTE, "\r"]);

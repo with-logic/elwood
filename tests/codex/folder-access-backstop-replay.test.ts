@@ -103,7 +103,7 @@ afterEach(() => {
   setConfiguredComposerHiddenForTests(false);
 });
 
-test("C-E2E-50 an answered Folder access releases one queued turn at the backstop and accepts the next", async () => {
+test("C-E2E-50 an answered Folder access holds the first queued turn until composer evidence returns", async () => {
   setTrustClearanceHiddenForTests(true);
   setConfiguredComposerHiddenForTests(true);
   const {
@@ -128,7 +128,12 @@ test("C-E2E-50 an answered Folder access releases one queued turn at the backsto
   expect(warnings.map(({ code }) => code)).not.toContain("initial_ready_backstop");
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writesAtBackstop).toEqual([["1\r"]]);
-  expect(queuedState.settled).toBe(true);
+  expect(queuedState.settled).toBe(false);
+  expect(writes()).toEqual(["1\r"]);
+  setTrustClearanceHiddenForTests(false);
+  setConfiguredComposerHiddenForTests(false);
+  await paint(codexTty(composer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await queued;
   expect(statuses).toContain("ready");
   expect(warnings.map(({ code }) => code)).toContain("initial_ready_backstop");

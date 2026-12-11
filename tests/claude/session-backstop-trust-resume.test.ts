@@ -50,7 +50,7 @@ async function resumedUnderAutotrust() {
   return { session, ...(await observeBackstopSession(session, () => ptys[1]!)) };
 }
 
-test("C-API-76 C-TRUST-01 a resumed Claude session's answered trust question holds input until the backstop, and not from it", async () => {
+test("C-API-76 C-TRUST-01 a resumed Claude session's answered trust question holds input past the backstop until a verified composer", async () => {
   const { session, paint, draw, statuses, writes } = await resumedUnderAutotrust();
   const sent = session.sendMessage(held);
   sent.catch(() => {});
@@ -62,6 +62,11 @@ test("C-API-76 C-TRUST-01 a resumed Claude session's answered trust question hol
   expect(writes()).toEqual(["1\r"]);
   expect(statuses).not.toContain("ready");
   await vi.advanceTimersByTimeAsync(5_000);
+  expect(writes()).toEqual(["1\r"]);
+  setTrustClearanceHiddenForTests(false);
+  setConfiguredComposerHiddenForTests(false);
+  await draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
   expect(writes()).toEqual(["1\r", paste(held), "\r"]);
   expect(statuses).toContain("ready");

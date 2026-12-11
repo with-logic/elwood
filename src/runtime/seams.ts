@@ -12,7 +12,6 @@ import type { ProbeCleanup } from "./probe/cleanup.ts";
 import { resetProbeTimeoutsForTests, runProbe } from "./probe/index.ts";
 import { resetConfiguredComposerSeamForTests } from "./readiness/configured-composer-seam.ts";
 import { resetSignInScreenSeamForTests } from "./readiness/sign-in-screen-seam.ts";
-import { resetBackstopInputSeamForTests } from "./session/backstop-input-seam.ts";
 
 export type CommandResult = {
   /** A private lookup marker and status 127 conclusively identified a missing command. */
@@ -89,6 +88,5 @@ export function resetRuntimeSeamsForTests(): void {
   resetConfiguredComposerSeamForTests();
   resetSignInScreenSeamForTests();
   resetTrustClearanceSeamForTests();
-  resetBackstopInputSeamForTests();
   resetNewestVerifiedVersionsForTests();
 }

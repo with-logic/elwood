@@ -1,4 +1,4 @@
-/** Session lifetime, input blocking, persistence and cleanup (PRD §5/§8/§9). */
+/** Session lifetime, input holds and cleanup (PRD §5/§8/§9). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
 import type { PasteGuard, RecoveryComposer } from "../../core/input/index.ts";
@@ -44,7 +44,7 @@ export abstract class SessionLifecycle {
   private readonly shutdown: SessionShutdownBinding;
   protected readonly statusEngine: ReturnType<typeof createSessionStatusEngine>;
   protected readonly pasteGuard: PasteGuard;
-  protected abstract promptNormalizer(): PromptNormalizer; // Called before adapter fields initialize.
+  protected abstract promptNormalizer(): PromptNormalizer; // Called before subclass initialization.
   protected constructor(
     agent: ElwoodAgentKind,
     record: SessionRecord,
@@ -60,7 +60,7 @@ export abstract class SessionLifecycle {
     this.record = record;
     this.persist = (next) => {
       writeSessionRecord(next, runtime.sessionDir, runtime.stateOwnership.persistFile);
-      this.record = next; // Expose metadata only after durable persistence succeeds.
+      this.record = next; // Publish only after persistence.
     };
     this.pty = pty;
     this.terminal = input.caller;
@@ -69,7 +69,6 @@ export abstract class SessionLifecycle {
     this.reapPolicy = new SessionReapPolicy(agent, record.elwoodSessionId, pty.pid);
     const controls = bindSessionControl(this, input, statusEvents, {
       agent,
-      releaseOwnsFrame: () => this.initialReadinessHold?.releaseOwnsFrame() === true,
       emitWarnings: (warnings) => this.emitWarnings(warnings),
       resumed: record[agent].resumeId !== undefined,
       promptNormalizer: this.promptNormalizer(),
@@ -152,6 +151,7 @@ export abstract class SessionLifecycle {
   }
   bindInitialReadinessHold(hold: import("../readiness/gate.ts").InitialReadinessHold): void {
     this.initialReadinessHold = hold;
+    this.controlQueue.watchInputTarget = hold.watchInputTarget;
   }
   submitEvidence(kind: StatusEvidenceKind, workingVisible = false, cause?: string): StatusDecision {
     const hold = this.everReady ? undefined : this.initialReadinessHold;

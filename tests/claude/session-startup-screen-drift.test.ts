@@ -29,8 +29,11 @@ test.each([
   );
 
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(h.writes()).toEqual([paste(message), "\r"]);
+  expect(h.writes()).toEqual([]);
   expect(h.warnings.map(({ code }) => code)).toContain("initial_ready_backstop");
+  await h.draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([paste(message), "\r"]);
   await queued;
 });
 

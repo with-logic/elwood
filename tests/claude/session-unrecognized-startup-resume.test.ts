@@ -98,30 +98,15 @@ test("C-API-76 C-ATTN-14 a resumed Claude transcript quoting listed phrases abov
   expect(ptys[1]!.writes).toEqual([]);
 });
 
-test.each([
-  ["sent on a resumed screen", 0],
-  ["another message", 1],
-])("C-API-76 C-API-77 a resumed Claude backstop send followed by hook prompt %j leaves the warning count at %i", async (nativePrompt, warningCount) => {
-  const { session, activities } = await resumed({ readinessBackstopMs: 20_000 });
-  const sent = session.sendMessage("sent on a resumed screen");
-  await paint(session, tty("⏺ Picked up where we left off.\n\n > "));
-  await vi.advanceTimersByTimeAsync(19_000);
+test("C-API-76 a resumed Claude send waits for the verified composer past its backstop", async () => {
+  const { session } = await resumed({ readinessBackstopMs: 20_000 });
+  const sent = session.sendMessage("sent after resume");
+  void sent.catch(() => {});
+  await paint(session, tty("Picked up where we left off."));
+  await vi.advanceTimersByTimeAsync(21_000);
   expect(ptys[1]!.writes).toEqual([]);
-  await vi.advanceTimersByTimeAsync(2_000);
+  await paint(session, claudeTty(claudeComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
-  expect(ptys[1]!.writes).toEqual(["\u001b[200~sent on a resumed screen\u001b[201~", "\r"]);
-  expect(session.status).not.toBe("blocked");
-  await ptys[1]!.dispatchHook(session.elwoodSessionId, {
-    hook_event_name: "UserPromptSubmit",
-    session_id: "claude-resume",
-    cwd: session.cwd,
-    model: "fixture",
-    prompt: nativePrompt,
-  });
-  await vi.advanceTimersByTimeAsync(30_000);
-  expect(
-    activities.filter(
-      (event) => event.kind === "warning" && event.label === "backstop_input_unconfirmed",
-    ),
-  ).toHaveLength(warningCount);
+  expect(ptys[1]!.writes).toEqual(["\u001b[200~sent after resume\u001b[201~", "\r"]);
 });

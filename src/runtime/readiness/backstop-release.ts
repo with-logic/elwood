@@ -1,14 +1,4 @@
-/**
- * From the initial-readiness backstop, held input goes to the first frame with visible text, drawn
- * after the launch shell handed off to the CLI (C-PTY-10), that shows no hold: a recognized
- * dialog or trust prompt, startup automation, visible work, a screen the CLI draws before its
- * input loop is live, a wait of the adapter's own, or a screen on the startup denylist. A
- * screen a late startup gate can still replace takes it only once the late gate passes, and raw
- * caller input re-arms it (`release-timers.ts`). Until the CLI shows work or its configured
- * composer, every frame is judged again: one with a hold holds input, a listed screen blocks
- * until a frame without one, and the first frame without a hold after a blocking or listed
- * frame takes the release again. Implements PRD §5.3 and §5.4 (C-API-76).
- */
+/** Recovers readiness on a configured composer after the startup backstop (C-API-76). */
 import type { StatusEvidenceKind } from "../status-evidence.ts";
 import type { DenylistEvidence } from "./denylist-hold.ts";
 import type { ComposerReadyFacts } from "./initial-ready.ts";
@@ -20,7 +10,7 @@ const releaseKinds: ReadonlySet<StatusEvidenceKind> = new Set([
   "initial_ready",
   "blocking_prompt_cleared",
 ]);
-const releaseCause = "the readiness backstop released held input" as const;
+const releaseCause = "a verified composer appeared after the readiness backstop" as const;
 type Frame = { readonly text: string; readonly cols?: number | undefined };
 
 /**
@@ -67,13 +57,9 @@ export type BackstopRelease = {
   /** Readiness fired. Unless the release brought it, the release can no longer fall. */
   readonly readied: () => void;
   readonly released: () => boolean;
-  /** From the release until the CLI shows work or its configured composer (C-API-77). */
-  readonly ownsFrame: () => boolean;
   /**
-   * Judge a settled frame, once; it returns whether this frame takes held input. The first frame
-   * drawn after the launch handoff without a hold takes it. Until the CLI shows work or its
-   * configured composer, so does the first frame without a hold after a blocking or listed one.
-   * Neither is evidence the input was delivered.
+   * Judge a settled frame for readiness recovery. The first frame needs a configured composer
+   * after launch handoff, with no pending startup hold.
    */
   readonly judge: (
     facts: ComposerReadyFacts,
@@ -158,7 +144,6 @@ export function createBackstopRelease(
       gate.stopPaintTracking();
     },
     released: () => released,
-    ownsFrame: owns,
     judge: (facts, automationInputBlocking, frame) => {
       // Before the handoff, the screen is a startup file's, which can read the terminal: no frame
       // takes the release, so none is classified. After a readiness it did not bring, neither.
@@ -182,7 +167,7 @@ export function createBackstopRelease(
       const held = listed || holds(facts, automationInputBlocking, frame);
       if (released)
         return judgeAfterRelease(after, { held, blocking: facts.blocking_prompt_visible, listed });
-      released = !held;
+      released = !held && evidence.configured(text, cols);
       return released;
     },
     holdsInput: () => owns() && after.lastFrameHeld,

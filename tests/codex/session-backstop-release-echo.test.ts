@@ -1,12 +1,6 @@
-/**
- * After the backstop's release, the CLI echoes Elwood's own staged paste in its composer. A
- * message that quotes a startup-denylist phrase is no listed screen, so its Enter still goes;
- * a listed screen drawn above the echo, or one whose only listed phrase is the message without
- * its echo right before a visible cursor, still holds it. A host's `answerDialog` call before
- * the release re-arms it, as raw caller input does (PRD §5.3, §5.4, C-API-76).
- */
+/** A quoted startup label supplies no composer evidence (C-API-76). */
 import { expect, test, vi } from "vitest";
-import { codexTty, tty } from "../fixtures/trust-composer.ts";
+import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, signIn, start } from "./backstop-harness.ts";
 
@@ -23,31 +17,17 @@ const signInOptions = signIn
   .split("\n")
   .filter((row) => !row.includes("Welcome to Codex"))
   .join("\n");
-/** A screen no rule recognizes, its composer echoing `draft`. */
-const echoing = (draft: string) => `Welcome to a Codex Elwood has never seen\n\n› ${draft}`;
 
-test("C-API-76 Codex's echo of a held message quoting a listed phrase does not hold its Enter", async () => {
+test("C-API-76 a listed screen above an apparent input echo keeps startup input held", async () => {
   const { session, paint, writes } = await start();
   const sent = session.sendMessage(message);
-  await paint(tty(echoing("Ask anything")));
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(writes()).toEqual([paste(message)]);
-  await paint(tty(echoing(message)));
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(writes()).toEqual([paste(message), "\r"]);
-  await sent;
-  expect(session.status).not.toBe("blocked");
-});
-
-test("C-API-76 a listed screen above Codex's echo of the held message still holds its Enter", async () => {
-  const { session, paint, writes } = await start();
-  void session.sendMessage(message).catch(() => {});
-  await paint(tty(echoing("Ask anything")));
-  await vi.advanceTimersByTimeAsync(20_000);
   await paint(tty(`Codex 9.0 is here\n\n  [ Update now ]    [ Later ]\n\n› ${message}`));
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(writes()).toEqual([paste(message)]);
-  expect(session.status).toBe("blocked");
+  expect(writes()).toEqual([]);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(writes()).toEqual([paste(message), "\r"]);
 });
 
 test.each([
@@ -56,35 +36,34 @@ test.each([
     "Update now",
     (frame: string) => codexTty(frame, false),
     offer,
+    ["2"],
   ],
   [
     "sign-in options, a visible cursor before the phrase",
     "Sign in with ChatGPT",
     cursorOnPhrase,
     signInOptions,
+    [],
   ],
-] as const)("C-API-76 Codex's %s still holds the Enter when the held message is its only listed phrase", async (_, text, draw, screen) => {
+] as const)("C-API-76 Codex's %s still holds the queued write when the held message is its only listed phrase", async (_, text, draw, screen, automationKeys) => {
   const { session, paint, writes } = await start();
   void session.sendMessage(text).catch(() => {});
-  await paint(tty(echoing("Ask anything")));
-  await vi.advanceTimersByTimeAsync(20_000);
-  expect(writes()).toEqual([paste(text)]);
-  // The screen replaces the composer: no echo of the message ends right before the cursor.
   await paint(draw(screen));
   await vi.advanceTimersByTimeAsync(30_000);
-  expect(writes()).not.toContain("\r");
-  expect(session.status).toBe("blocked");
+  expect(writes()).toEqual(automationKeys);
 });
 
-test("C-API-76 a host's answerDialog call re-arms Codex's release a full backstop after it", async () => {
+test("C-API-76 an answerDialog call gives no write authority on an unfamiliar screen", async () => {
   const { session, paint, writes } = await start();
   const sent = session.sendMessage("after the host's answer");
-  await paint(tty(echoing("Ask anything")));
+  void sent.catch(() => {});
+  await paint(tty("A screen Elwood does not know"));
   await vi.advanceTimersByTimeAsync(15_000);
   void session.answerDialog("unlisted", "unknown").catch(() => {});
-  await vi.advanceTimersByTimeAsync(19_000);
+  await vi.advanceTimersByTimeAsync(25_000);
   expect(writes()).toEqual([]);
-  await vi.advanceTimersByTimeAsync(1_500);
-  expect(writes()).toEqual([paste("after the host's answer"), "\r"]);
+  await paint(codexTty(codexComposer));
+  await vi.advanceTimersByTimeAsync(1_000);
   await sent;
+  expect(writes()).toEqual([paste("after the host's answer"), "\r"]);
 });

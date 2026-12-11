@@ -1,6 +1,6 @@
 /**
  * One frame's startup-screen reading: an unrecognized startup screen's block from the readiness
- * deadline (§5.4, C-ATTN-11), the backstop's release onto the first screen without a hold,
+ * deadline (§5.4, C-ATTN-11), the backstop's recovery on a configured composer,
  * and a listed screen's block after that release (§5.3, C-API-76).
  */
 

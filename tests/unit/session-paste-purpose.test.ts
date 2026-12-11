@@ -1,4 +1,4 @@
-/** Propagate the caller's paste purpose through Enter recovery (PRD §5.7, C-API-31/77). */
+/** Propagate the caller's paste purpose through Enter recovery (PRD §5.7, C-API-31). */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import {
@@ -7,7 +7,7 @@ import {
   queuedInputSubmitter,
 } from "../../src/core/input/index.ts";
 import type { PasteConfirmation } from "../../src/core/input/paste-guard.ts";
-import { watched } from "./backstop-input-harness.ts";
+import { watchSessionPastes } from "../../src/runtime/session/paste-confirmation.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -24,10 +24,9 @@ test.each([
     })),
     observePaste: vi.fn<PasteConfirmation["observePaste"]>((forward) => forward),
   };
-  const { guard } = watched(
-    { staged: () => true, captureRecovery: () => recoveryCheck },
-    false,
-    confirmation,
+  const guard = watchSessionPastes(
+    { snapshot: () => "draft", staged: () => true, captureRecovery: () => recoveryCheck },
+    () => confirmation,
   );
   const sendInput = vi.fn();
   const queue = new ControlQueue(
@@ -54,18 +53,4 @@ test.each([
   } finally {
     queue.close();
   }
-});
-
-test("C-API-77 the startup backstop keeps its own confirmation deadline", async () => {
-  const confirmation = {
-    captureRecovery: vi.fn<PasteConfirmation["captureRecovery"]>((check) => check),
-    observePaste: vi.fn<PasteConfirmation["observePaste"]>((forward) => forward),
-  };
-  const { send, emitWarnings } = watched({}, true, confirmation);
-  await send();
-  vi.advanceTimersByTime(5_000);
-  expect(confirmation.observePaste).not.toHaveBeenCalled();
-  expect(emitWarnings).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(25_000);
-  expect(emitWarnings.mock.calls[0]?.[0][0]?.code).toBe("backstop_input_unconfirmed");
 });
