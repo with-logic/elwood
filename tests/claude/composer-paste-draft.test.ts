@@ -37,6 +37,8 @@ test("C-API-56 only a new native paint identifies a staged literal or compressed
     expect(priorDraft.observe(true).draft).toBe("changed");
 
     const compressed = createClaudeRecoveryComposer(live.terminal).captureDraft(prompt);
+    await paint(nativeFrameOutput({ ...staged, cursorX: 1 }));
+    expect(compressed.observe(true).draft).toBe("unknown");
     await paint(nativeFrameOutput({ ...staged, visible: false }));
     expect(compressed.observe(true).draft).toBe("unknown");
     await paint(nativeFrameOutput(staged));

@@ -149,3 +149,27 @@ test("C-API-56 PTY output received inside a recovery check is rendered before En
     terminal.dispose();
   }
 });
+
+test("C-API-56 a rejected paste releases its Enter authority without an Enter", async () => {
+  const sendInput = vi.fn(() => {
+    throw new Error("paste rejected");
+  });
+  const dispose = vi.fn();
+  const verify = vi.fn();
+  await expect(
+    writeQueuedInput({ sendInput }, "draft", "pasted_input", {
+      prepareStaged: () => () => false,
+      captureDraft: () => ({
+        signal: new AbortController().signal,
+        verify,
+        dispose,
+        hold: () => undefined,
+        cleared: () => false,
+        supersede: () => undefined,
+      }),
+    }),
+  ).rejects.toThrow("paste rejected");
+  expect(sendInput).toHaveBeenCalledExactlyOnceWith("\x1b[200~draft\x1b[201~");
+  expect(verify).not.toHaveBeenCalled();
+  expect(dispose).toHaveBeenCalledOnce();
+});

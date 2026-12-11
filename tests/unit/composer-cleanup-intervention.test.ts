@@ -69,3 +69,28 @@ test("C-API-56 raw intervention releases a pending cleanup wait without clearing
   expect(work).toHaveBeenCalledOnce();
   expect(terminal.sendInput).not.toHaveBeenCalled();
 });
+
+test("C-API-56 rejected draft evidence cannot reserve a caller-owned composer", async () => {
+  const terminal = { sendInput: vi.fn() };
+  const closing = new AbortController().signal;
+  let raw = new AbortController();
+  const owner = new ComposerCleanup(
+    terminal,
+    () => false,
+    closing,
+    () => raw.signal,
+    () => undefined,
+    () => () => true,
+  );
+  raw.abort();
+  raw = new AbortController();
+  stageComposer(terminal, "caller draft");
+  const cleared = vi.fn(() => false);
+  owner.retainUnverifiedDraft(cleared);
+  owner.defer();
+  const successor = vi.fn(async () => undefined);
+  await owner.run(successor, closing);
+  expect(cleared).not.toHaveBeenCalled();
+  expect(terminal.sendInput).not.toHaveBeenCalled();
+  expect(successor).toHaveBeenCalledOnce();
+});
