@@ -125,6 +125,7 @@ test("C-API-28 a message queued on resume and a second turn reach their hooks ex
     // The 0.175 survey records UserPromptSubmit then Stop for each native turn.
     // Only deliver a hook once the resumed PTY actually receives its full paste and Enter.
     for (const [index, message] of messages.entries()) {
+      if (index > 0) await paint("resume-skipped-composer");
       await (index === 0 ? queued : session.sendMessage(message));
       const paste = `\u001b[200~${message}\u001b[201~`;
       expect(pty.writes.slice(index * 2)).toEqual([paste, "\r"]);

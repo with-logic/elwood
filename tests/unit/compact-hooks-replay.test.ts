@@ -7,6 +7,7 @@ import { start as startClaude } from "../claude/backstop-harness.ts";
 import { ptys as claudePtys, showComposer as showClaude } from "../claude/helpers.ts";
 import { start as startCodex } from "../codex/backstop-harness.ts";
 import { ptys as codexPtys, showComposer as showCodex } from "../codex/helpers.ts";
+import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 
 const prompts = [
   "Write a 300-word summary of how terminals, PTYs, and shells interact. Do not use tools.",
@@ -99,6 +100,10 @@ test.each(cases)("C-API-22 $file delivers compaction hooks after two completed t
       ...(event["file_path"] !== undefined && { file_path: join(session.cwd, "CLAUDE.md") }),
     });
     expect(reply.exitCode).toBe(0);
+    if (event["hook_event_name"] === "Stop") {
+      pty.emitData(emptyComposer(agent === "Claude" ? "claude" : "codex"));
+      await vi.advanceTimersByTimeAsync(0);
+    }
   }
   expect(compacted).toBeDefined();
   expect(done).toBe(true);
