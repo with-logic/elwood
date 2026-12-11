@@ -66,7 +66,7 @@ test.each([
     expect(ptys[0]!.writes.filter((input) => input !== retry)).toEqual([answer, answer]);
     expect(ptys[0]!.writes.includes("\r")).toBe(retry !== undefined);
     expect(answered).toEqual([]);
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual(["screen_unrecognized"]);
     expect(session.status).not.toBe("ready");
     expect(session.status).toBe("blocked");
     expect(attention).toContain(`codex-${autotrust ? "workspace_trust" : "hook_trust"}-prompt`);

@@ -111,7 +111,9 @@ test("C-API-28 a home report at 49 seconds waits until the original deadline", a
   await withLateHomeReport(49_000, async ({ session, pty, warnings, queued, waited }) => {
     expect(session.status).not.toBe("ready");
     expect(pty.writes).not.toContain(paste);
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual([
+      expect.objectContaining({ code: "screen_unrecognized", check: "startup_composer" }),
+    ]);
     await vi.advanceTimersByTimeAsync(1_500);
     expect(pty.writes).toContain(paste);
     expect(await waited).toBe("ready");
@@ -125,6 +127,7 @@ test("C-API-28 a home report at 55 seconds releases readiness with one config-so
     expect(await waited).toBe("ready");
     await queued;
     expect(warnings).toEqual([
+      expect.objectContaining({ code: "screen_unrecognized", check: "startup_composer" }),
       expect.objectContaining({
         code: "codex_effort_unconfirmed",
         message: expect.stringContaining("the model_reasoning_effort key of config.toml"),
