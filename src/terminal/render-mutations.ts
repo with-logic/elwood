@@ -7,6 +7,24 @@ export class NativeRenderEvidence {
   private readonly listeners = new Set<InvalidationListener>();
   private nextWriteFromPty = false;
   private valid = true;
+  private hostGeneration = 0;
+  private invalidatedAt = -1;
+  private printedAt: number | undefined;
+  private needsViewportErase = false;
+  private pendingHostWrites = 0;
+  private readonly arrival: () => number;
+
+  constructor(arrival: () => number) {
+    this.arrival = arrival;
+  }
+
+  /** Generation of a rendered, native viewport with printable PTY data received after the fence. */
+  paintGenerationAfter(arrival: number): number | undefined {
+    return this.printedAt !== undefined && this.printedAt > arrival
+      ? this.hostGeneration
+      : undefined;
+  }
+
   private frame: "native" | "reflowed" | "invalid" = "native";
 
   /** A startup frame can be judged again after the CLI repaints a resize (C-API-28). */
@@ -14,7 +32,9 @@ export class NativeRenderEvidence {
     return this.frame === "native";
   }
 
-  paintedAtCurrentSize(): void {
+  paintedAtCurrentSize(printArrival: number | undefined): void {
+    if (!this.needsViewportErase && printArrival !== undefined && printArrival > this.invalidatedAt)
+      this.printedAt = printArrival;
     if (this.frame === "reflowed") this.frame = "native";
   }
 
@@ -31,6 +51,11 @@ export class NativeRenderEvidence {
   }
 
   invalidate(reason?: "resize"): void {
+    this.hostGeneration++;
+    this.invalidatedAt = this.arrival();
+    this.printedAt = undefined;
+    // Resizing a previously host-painted buffer can reflow its scrollback into the viewport.
+    if (reason !== "resize" || this.frame === "invalid") this.needsViewportErase = true;
     if (this.frame !== "invalid") this.frame = reason === "resize" ? "reflowed" : "invalid";
     if (!this.valid) return;
     this.valid = false;
@@ -54,9 +79,23 @@ export class NativeRenderEvidence {
     }
   }
 
-  observeMutation(): void {
-    if (!this.nextWriteFromPty) this.invalidate();
+  /** Raw writes bypass the render queue. Their own ED2 must never authorize their following text. */
+  beginWrite(): (() => void) | undefined {
+    const host = !this.nextWriteFromPty;
     this.nextWriteFromPty = false;
+    if (!host) return undefined;
+    this.pendingHostWrites++;
+    this.invalidate();
+    return () => this.pendingHostWrites--;
+  }
+
+  viewportErased(): void {
+    if (!this.pendingHostWrites) this.needsViewportErase = false;
+  }
+
+  /** Switching buffers can restore rows from before the native erase. */
+  bufferChanged(): void {
+    if (this.frame === "invalid") this.invalidate();
   }
 }
 
@@ -64,9 +103,14 @@ export class NativeRenderEvidence {
 export function trackRenderMutations(
   terminal: Terminal,
   invalidate: () => void,
-  mutation: () => void,
+  evidence: NativeRenderEvidence,
 ): () => void {
-  const restore: Array<() => void> = [];
+  const erase = terminal.parser.registerCsiHandler({ final: "J" }, (params) => {
+    if (params[0] === 2) evidence.viewportErased();
+    return false;
+  });
+  const buffer = terminal.buffer.onBufferChange(() => evidence.bufferChanged());
+  const restore: Array<() => void> = [() => erase.dispose(), () => buffer.dispose()];
   const writes: readonly ("write" | "writeln")[] = ["write", "writeln"];
   for (const method of writes) {
     const original = terminal[method];
@@ -74,8 +118,9 @@ export function trackRenderMutations(
     terminal[method] = (data, callback) => {
       // writeln can parse its first internal write synchronously after user input.
       invalidate();
-      mutation();
+      const finish = evidence.beginWrite();
       write(data, () => {
+        finish?.();
         invalidate();
         callback?.();
       });
@@ -87,7 +132,7 @@ export function trackRenderMutations(
   for (const method of ["clear", "reset", "dispose"] as const) {
     const original = terminal[method];
     terminal[method] = () => {
-      mutation();
+      evidence.invalidate();
       original.call(terminal);
       invalidate();
     };

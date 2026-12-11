@@ -23,7 +23,7 @@ export function subscribeLaunchOutput(
   const handoff = trackLaunchHandoff(xterm, pty);
   const draw = (data: string) => {
     if (data.length > 0) cursor.receivedPty();
-    output.push(data, cursor.repaint.generation);
+    output.push(data, cursor.repaint.generation, cursor.arrival);
   };
   const atMarker = (preMarkerOutput: string) => {
     draw(preMarkerOutput);

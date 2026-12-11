@@ -61,9 +61,9 @@ class HeadlessTerminal implements ElwoodTerminal {
 
   static fromPty(size: TerminalSize, pty: PtyProcess, onRendered: PtyRenderObserver) {
     const terminal = new HeadlessTerminal(size, (input) => pty.write(input));
-    const output = new PtyOutput((data, paintedResizeGeneration, printed) => {
+    const output = new PtyOutput((data, paintedResizeGeneration, printed, printArrival) => {
       const notify = (freshPaint: boolean) => onRendered(data, terminal, freshPaint, printed);
-      return terminal.#enqueueOutput(data, paintedResizeGeneration, notify);
+      return terminal.#enqueueOutput(data, paintedResizeGeneration, notify, printArrival);
     }, pty.flowControl);
     terminal.#ptyOutput = output;
     terminal.#cursor.ptyRenderObserver = () => {
@@ -117,6 +117,7 @@ class HeadlessTerminal implements ElwoodTerminal {
     data: string | Uint8Array,
     paintedResizeGeneration?: number,
     onPtyRendered?: (freshPaint: boolean) => void,
+    printArrival?: number,
   ): Promise<void> {
     if (this.disposed) return Promise.resolve();
     this.#ptyOutput?.flush(); // keep a direct write ordered after PTY output already received
@@ -130,6 +131,7 @@ class HeadlessTerminal implements ElwoodTerminal {
         this.#cursor.rendered({
           revision,
           arrival,
+          printArrival,
           drawnCols: freshPaint() ? drawnCols : undefined,
         });
         // Render listeners can resize synchronously before the adapter observes the frame.

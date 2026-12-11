@@ -22,6 +22,8 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Hosts can list and answer Claude Code’s compact single-choice picker, including its alternative-text editor (PRD §5.10, C-QUESTION-03).
 
+- Claude releases an abandoned question after 30 seconds at its verified idle composer and emits `question_end_unconfirmed` (PRD §5.10, C-QUESTION-03).
+
 - On Claude Code 2.1.341, `setModel` can switch models after a completed turn. Elwood now recognizes the shorter cache warning and waits for the composer to return (PRD §5.3, C-API-24).
 
 ## [0.9.3] - 2026-12-10

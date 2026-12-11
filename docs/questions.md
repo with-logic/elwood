@@ -140,6 +140,11 @@ Requests and answers are live-only and are not added to Elwood's persisted state
 Existing raw hooks and transcripts retain their normal contents and can include
 answers. Avoid logging them if your host treats those answers as sensitive.
 
+If Claude omits the native ending for a question that still holds input, Elwood releases
+it as unavailable after 30 seconds at the verified idle composer. The terminal warning
+`question_end_unconfirmed` and its activity contain no question or answer text. A main
+prompt submission or raw caller input restarts verification at the next native idle paint.
+
 ## Native differences
 
 Claude's `AskUserQuestion` can group tabbed questions into one request, including

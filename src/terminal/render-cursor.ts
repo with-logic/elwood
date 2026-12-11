@@ -16,6 +16,7 @@ type RenderedOutput = {
   readonly revision: number;
   readonly arrival: number;
   readonly drawnCols: number | undefined;
+  readonly printArrival?: number | undefined;
 };
 /** `freshPaint` tracks current geometry. `printed` means this PTY batch contained visible
  * text outside terminal control sequences. A resize-window reread marks both false. */
@@ -35,7 +36,7 @@ export function renderCursorOf(terminal: Terminal): RenderCursor | undefined {
 
 export class RenderCursor {
   private readonly listeners = new Set<() => void>();
-  readonly nativeEvidence = new NativeRenderEvidence();
+  readonly nativeEvidence = new NativeRenderEvidence(() => this.arrival);
   readonly repaint: ResizeRepaint;
   /** Reads the screen at the repaint window's end, after the render listeners, with no new output. */
   ptyRenderObserver: (() => void) | undefined;
@@ -102,9 +103,7 @@ export class RenderCursor {
         }
       }),
       {
-        dispose: trackRenderMutations(terminal, invalidate, () =>
-          this.nativeEvidence.observeMutation(),
-        ),
+        dispose: trackRenderMutations(terminal, invalidate, this.nativeEvidence),
       },
       this.repaint,
     ];
@@ -132,11 +131,11 @@ export class RenderCursor {
     return this.arrivals;
   }
   /** Only a current native paint advances width or native progress after a resize. */
-  rendered({ revision, arrival, drawnCols }: RenderedOutput): void {
+  rendered({ revision, arrival, drawnCols, printArrival }: RenderedOutput): void {
     this.renderedRevision = revision;
     this.renderedArrivals = arrival;
     if (drawnCols !== undefined) {
-      this.nativeEvidence.paintedAtCurrentSize();
+      this.nativeEvidence.paintedAtCurrentSize(printArrival);
       this.renderedPtyArrival = arrival;
       this.drawnCols = drawnCols;
     }
