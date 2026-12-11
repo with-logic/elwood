@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
+import { codexReadinessEvidence } from "../../src/codex/screen/clearance.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { resumeCodex, startCodex } from "../../src/index.ts";
 import { resizeRepaintMs } from "../../src/terminal/resize-repaint.ts";
@@ -17,16 +18,16 @@ import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 afterEach(resetFakes);
 
 /** The captured PTY chunks, in delivery order; throws on a fixture of any other shape. */
-function capturedChunks(name: string): readonly string[] {
+function capturedChunks(name: string) {
   const url = new URL(`../fixtures/codex-0.164.0/resume/${name}.json`, import.meta.url);
   const parsed: unknown = JSON.parse(readFileSync(url, "utf8"));
   const chunks = isRecord(parsed) ? parsed["chunks"] : undefined;
   if (!Array.isArray(chunks) || chunks.length === 0)
     throw new Error(`${name}: expected non-empty chunks`);
   return chunks.map((chunk: unknown, index) => {
-    const data = isRecord(chunk) ? chunk["data"] : undefined;
-    if (typeof data !== "string") throw new Error(`${name}: chunk ${index} has no string data`);
-    return data;
+    if (!isRecord(chunk) || typeof chunk["data"] !== "string" || typeof chunk["atMs"] !== "number")
+      throw new Error(`${name}: invalid timed PTY chunk ${index}`);
+    return { data: chunk["data"], atMs: chunk["atMs"] };
   });
 }
 
@@ -45,25 +46,49 @@ async function resume() {
   } finally {
     await original.stop();
   }
-  return resumeCodex({ cwd, elwoodSessionId: original.elwoodSessionId });
+  return resumeCodex({
+    cwd,
+    elwoodSessionId: original.elwoodSessionId,
+    initialSize: { cols: 189, rows: 48 },
+  });
 }
 
 test.each([
   "completed-turn",
   "uncommitted-turn",
-])("C-TURN-03 a replayed Codex 0.164.0 resume (%s) emits no status after ready", async (name) => {
+])("C-API-28 C-TURN-03 Codex 0.164.0 resume (%s) reaches ready promptly without a phantom turn", async (name) => {
   const session = await resume();
   const statuses: string[] = [];
-  session.on("status", (event) => statuses.push(event.status));
+  vi.useFakeTimers();
+  const start = Date.now();
+  let composerAt: number | undefined;
+  let readyAt: number | undefined;
+  session.on("status", ({ status }) => {
+    statuses.push(status);
+    if (status === "ready") readyAt = Date.now();
+  });
+  session.on("terminal:data", () => {
+    const frame = session.terminal.snapshot();
+    if (codexReadinessEvidence(frame.text, frame.cols)) composerAt ??= Date.now();
+  });
   try {
     // One captured PTY chunk per rendered frame, as the real CLI delivered them.
-    for (const chunk of capturedChunks(name)) {
-      ptys[1]!.emitData(chunk);
-      await session.terminal.settled();
+    for (const { data, atMs } of capturedChunks(name)) {
+      await vi.advanceTimersByTimeAsync(Math.max(0, start + atMs - Date.now()));
+      ptys[1]!.emitData(data);
+      const drawn = session.terminal.settled();
+      await vi.advanceTimersByTimeAsync(10);
+      await drawn;
     }
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(composerAt).toBeDefined();
+    expect(readyAt).toBeDefined();
+    expect(readyAt! - composerAt!).toBeGreaterThanOrEqual(0);
+    expect(readyAt! - composerAt!).toBeLessThan(2_000);
     expect(statuses).toEqual(["ready"]);
     expect(session.terminal.snapshot().text).not.toContain("Resuming session…");
   } finally {
+    vi.useRealTimers();
     await session.stop();
   }
 });

@@ -3,13 +3,15 @@
 import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import type { RunningStage } from "../../../scripts/canary/stages.ts";
-import type { E2eSession } from "../session-events.ts";
+import { CanaryCheckFailure, type RunningStage } from "../../../scripts/canary/stages.ts";
+import { type E2eSession, eventSource } from "../session-events.ts";
+import { expectedPromptEcho } from "../survey/rejected-prompt.ts";
 
 /** Check outcomes that need the survey session or its scratch project before cleanup (§12). */
 export function withLiveSmoke<
   C extends { readonly session: E2eSession; readonly project: { readonly cwd: string } },
 >(
+  agent: keyof typeof expectedPromptEcho,
   scenario: {
     readonly name: string;
     run(context: C): Promise<void>;
@@ -17,6 +19,42 @@ export function withLiveSmoke<
   mark: (stage: RunningStage) => void,
 ) {
   return async (context: C) => {
+    if (scenario.name === "rejected-turn") {
+      let submits = 0;
+      let matched = false;
+      let stopped = false;
+      let rejected = false;
+      const source = eventSource(context.session);
+      const offHook = source.on("hook", (event) => {
+        if (event.hook_event_name === "UserPromptSubmit") {
+          submits++;
+          matched = event.prompt === expectedPromptEcho[agent];
+        }
+        if (event.hook_event_name === "Stop") stopped = true;
+      });
+      const offActivity = source.on("activity", (event) => {
+        if (event.kind === "turn_failure" && event.label === "model_unavailable") rejected = true;
+      });
+      try {
+        await scenario.run(context);
+        if (submits !== 1)
+          throw new CanaryCheckFailure(
+            "decision smoke: rejected turn expected one UserPromptSubmit",
+          );
+        if (!matched)
+          throw new CanaryCheckFailure("decision smoke: rejected prompt echo unconfirmed");
+        if (stopped)
+          throw new CanaryCheckFailure("decision smoke: rejected turn unexpectedly fired Stop");
+        if (!rejected)
+          throw new CanaryCheckFailure(
+            "decision smoke: rejected turn missing model_unavailable failure",
+          );
+      } finally {
+        offHook();
+        offActivity();
+      }
+      return;
+    }
     await scenario.run(context);
     if (scenario.name === "permission" || scenario.name === "approval") {
       mark("decision smoke: cancelled write check");

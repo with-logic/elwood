@@ -16,7 +16,5 @@ external MCP service was contacted. Codex initially collapses these warnings to
 “1 MCP startup issue”; Ctrl+T exposes the canonical diagnostics in its transcript
 view.
 
-`tests/e2e/codex-native-startup.e2e.ts` reproduces directory trust, hook trust,
-and the login warning through real PTY writes, then checks that both trust gates
-have cleared. Its screen-presence checks are independent of the production
-recognizer.
+Directory trust, hook trust and login diagnostics are replayed in the default suite
+(C-E2E-09, C-CODEX-15). The startup-trust canary checks the installed CLI.

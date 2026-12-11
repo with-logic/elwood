@@ -88,7 +88,11 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
           throw new Error("no CLI needed");
         },
       };
-      const run = withLiveSmoke({ name, run: () => Promise.resolve() }, () => {});
+      const run = withLiveSmoke(
+        name === "permission" ? "claude" : "codex",
+        { name, run: () => Promise.resolve() },
+        () => {},
+      );
       await expect(run(context)).resolves.toBeUndefined();
       writeFileSync(join(cwd, "survey.txt"), "hello");
       await expect(run(context)).rejects.toThrow("cancelled write");
@@ -122,11 +126,7 @@ describe("C-E2E-57 daily compatibility smoke set", () => {
     "missing identity",
     "closed early",
   ])("Codex rejects %s as proof that the blocking question closed", (mutation) => {
-    const item = {
-      id: "codex/interrupted-question",
-      scenario: "interrupted-question",
-      agent: "codex",
-    } as const;
+    const item = canaryCases.find(({ id }) => id === "codex/interrupted-question")!;
     const entries = fixture(item);
     const close = entries.findIndex((e) => e.source === "question" && e.name === "closed");
     const event = entries[close];

@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { isRecord } from "../../../src/core/predicates.ts";
 import { bogusCodexModel } from "../bogus-models.ts";
 import type { CodexScenario, CodexScenarioContext } from "./codex-survey.ts";
+import { paddedPrompt } from "./rejected-prompt.ts";
 import {
   answerTrust,
   escapeKey,
@@ -107,7 +108,7 @@ export const codexScenarios: readonly CodexScenario[] = [
   {
     name: "rejected-turn",
     start: { model: bogusCodexModel },
-    run: (context) => codexTurn(context, "Reply with exactly OK.", 60_000),
+    run: (context) => codexTurn(context, paddedPrompt, 60_000),
   },
   {
     name: "model-and-effort",
@@ -142,6 +143,9 @@ export const codexScenarios: readonly CodexScenario[] = [
     run: async (context) => {
       await codexTurn(context, "Reply with exactly OK and nothing else.");
       await context.resume();
+      // Give the restored screen time to replay before another prompt can account for a turn.
+      await context.session.waitForStatus((status) => status === "ready", 60_000);
+      await settle(2_000);
       await codexTurn(context, "Reply with exactly AGAIN and nothing else.");
     },
   },

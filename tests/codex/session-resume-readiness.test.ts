@@ -5,8 +5,14 @@
  */
 
 import { afterEach, expect, test, vi } from "vitest";
-import { type ElwoodSessionStatus, resumeCodex, startCodex } from "../../src/index.ts";
+import {
+  type CodexHookEventFor,
+  type ElwoodSessionStatus,
+  resumeCodex,
+  startCodex,
+} from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
@@ -76,4 +82,77 @@ test("C-API-28 resume does not mark on a configured composer that received PTY o
   await resumed.terminal.settled();
   await queued;
   expect(ptys[1]!.writes.join("")).toContain("queued at resume");
+});
+
+test("C-API-28 a message queued on resume and a second turn reach their hooks exactly once", async () => {
+  const cwd = tempDir();
+  installFakes();
+  const original = await startCodex({ cwd });
+  const elwoodSessionId = original.elwoodSessionId;
+  await becomeReady(elwoodSessionId, cwd);
+  await original.stop();
+  const prompts: string[] = [];
+  const stops: string[] = [];
+  const session = await resumeCodex({
+    cwd,
+    elwoodSessionId,
+    hooks: {
+      UserPromptSubmit: (event) => {
+        prompts.push(event.prompt);
+      },
+      Stop: (event) => {
+        stops.push(event.turn_id);
+      },
+    },
+  });
+  const pty = ptys[1]!;
+  const messages = [
+    "Reply exactly: ONE. Do not use tools.",
+    "Reply exactly: TWO. Do not use tools.",
+  ];
+  const queued = session.sendMessage(messages[0]!);
+  void queued.catch(() => undefined);
+  const paint = async (file: string) => {
+    const frame = capturedFrame(`codex-0.172.0/update/${file}`);
+    pty.emitData(`\u001b[2J\u001b[H${codexTty(frame)}`);
+    await session.terminal.settled();
+  };
+  try {
+    await paint("resume-placeholder");
+    expect(session.status).not.toBe("ready");
+    expect(pty.writes).toEqual([]);
+    await paint("resume-skipped-composer");
+    // The 0.175 survey records UserPromptSubmit then Stop for each native turn.
+    // Only deliver a hook once the resumed PTY actually receives its full paste and Enter.
+    for (const [index, message] of messages.entries()) {
+      await (index === 0 ? queued : session.sendMessage(message));
+      const paste = `\u001b[200~${message}\u001b[201~`;
+      expect(pty.writes.slice(index * 2)).toEqual([paste, "\r"]);
+      expect(session.status).toBe("running");
+      const turn = { cwd, model: "gpt-6-luna", session_id: "codex-1", turn_id: `turn-${index}` };
+      expect(
+        (
+          await pty.dispatchHook(elwoodSessionId, {
+            ...turn,
+            hook_event_name: "UserPromptSubmit",
+            prompt: message,
+          } satisfies CodexHookEventFor<"UserPromptSubmit">)
+        ).exitCode,
+      ).toBe(0);
+      expect(
+        (
+          await pty.dispatchHook(elwoodSessionId, {
+            ...turn,
+            hook_event_name: "Stop",
+            stop_hook_active: false,
+          } satisfies CodexHookEventFor<"Stop">)
+        ).exitCode,
+      ).toBe(0);
+      expect(session.status).toBe("ready");
+    }
+    expect(prompts).toEqual(messages);
+    expect(stops).toEqual(["turn-0", "turn-1"]);
+  } finally {
+    await session.teardown();
+  }
 });

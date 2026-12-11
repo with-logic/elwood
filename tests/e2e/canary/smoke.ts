@@ -83,6 +83,39 @@ function requireModelEffort(entries: readonly SurveyEntry[], agent: CanaryCase["
   }
 }
 
+/** Confirm the startup race and that the real plain turn starts in restored Default mode. */
+export function verifyDefaultTurn(entries: readonly SurveyEntry[]): void {
+  const prompt = entries.findIndex((e) => `${e.source}/${e.name}` === send);
+  const startup = entries
+    .slice(0, prompt)
+    .find((e) => e.source === "step" && e.name === "configured Codex startup");
+  if (!isRecord(startup?.detail) || startup.detail["sawDefault"] !== true)
+    throw new CanaryCheckFailure("decision smoke: configured Codex startup");
+  const turn = entries.find(
+    (e, i) => i > prompt && `${e.source}/${e.name}` === "log/event_msg/task_started",
+  );
+  const payload = isRecord(turn?.detail) ? turn.detail["payload"] : undefined;
+  if (prompt < 0 || !isRecord(payload) || payload["collaboration_mode_kind"] !== "default")
+    throw new CanaryCheckFailure("decision smoke: Codex turn did not start in Default mode");
+}
+
+/** Before the next prompt, resume can leave startup exactly once and cannot open a turn. */
+function requireQuietCodexResume(entries: readonly SurveyEntry[]): void {
+  const prompt = entries.findIndex((e) => `${e.source}/${e.name}` === send);
+  const statuses = entries
+    .slice(0, prompt)
+    .filter((e) => e.source === "status" && (e.name === "running" || e.name === "ready"));
+  const first = statuses[0];
+  const resumedAtRunning =
+    first?.name === "running" &&
+    isRecord(first.detail) &&
+    first.detail["evidence"] === "startup_usable" &&
+    first.detail["replayed"] === true;
+  const expectedIndex = resumedAtRunning ? 1 : 0;
+  if (statuses.length !== expectedIndex + 1 || statuses[expectedIndex]?.name !== "ready")
+    throw new CanaryCheckFailure("decision smoke: phantom turn on Codex resume");
+}
+
 /**
  * The record-only survey accepts soft timeouts. Its certification subset must actually show
  * the expected host decisions. An interrupted Claude turn need not fire Stop. Dialog and status
@@ -98,7 +131,9 @@ export function verifyDecisions(item: CanaryCase, entries: readonly SurveyEntry[
       const resumed = entries.findIndex((e) => e.source === "step" && e.name === "resume");
       if (resumed < 0) throw new CanaryCheckFailure("decision smoke: missing step/resume");
       completedTurn(item.agent, entries.slice(0, resumed));
-      completedTurn(item.agent, entries.slice(resumed + 1));
+      const afterResume = entries.slice(resumed + 1);
+      completedTurn(item.agent, afterResume);
+      if (item.agent === "codex") requireQuietCodexResume(afterResume);
       break;
     }
     case "esc-interrupt":

@@ -36,6 +36,19 @@ export const failureStages = {
   55: "decision smoke: missing dialog/raised",
   56: "decision smoke: missing step/answer trust",
   57: "decision smoke: missing dialog/closed",
+  58: "decision smoke: Codex turn did not start in Default mode",
+  59: "decision smoke: rejected prompt echo unconfirmed",
+  60: "decision smoke: missing native Codex hook review",
+  61: "decision smoke: missing MCP login challenge",
+  62: "decision smoke: missing native Codex warning composer",
+  63: "decision smoke: enter Codex Plan mode",
+  64: "decision smoke: missing native MCP diagnostics",
+  65: "decision smoke: restore Codex Default mode",
+  66: "decision smoke: configured Codex startup",
+  67: "decision smoke: rejected turn expected one UserPromptSubmit",
+  68: "decision smoke: rejected turn missing model_unavailable failure",
+  69: "decision smoke: rejected turn unexpectedly fired Stop",
+  70: "decision smoke: phantom turn on Codex resume",
 } as const;
 
 export type RunningStage = Exclude<(typeof failureStages)[keyof typeof failureStages], "skipped">;

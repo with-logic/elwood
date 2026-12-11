@@ -31,20 +31,23 @@ const lowRoutes = [
 
 test.each(
   lowRoutes,
-)("C-API-28 holds ready for the effort requested via $route until Codex shows it", async ({
+)("C-E2E-34 C-API-28 holds ready for the effort requested via $route until Codex shows it", async ({
   options,
 }) => {
-  const { session, warnings, activities, queued, waited, pty } =
+  const { session, warnings, activities, queued, waited, readyScreens, pty } =
     await deadlineOnDefaultFooter(options);
   try {
     // Past the deadline, the footer waiting for the effort is Codex's own startup screen.
     expect(session.status).not.toBe("blocked");
     expect(session.status).not.toBe("ready");
     expect(activities.some(({ kind }) => kind === "unrecognized_startup")).toBe(false);
+    expect(session.terminal.snapshot().text).toMatch(/GPT-6-Luna default/);
+    expect(readyScreens).toEqual([]);
     expect(pty.writes).not.toContain(paste);
     pty.emitData(paint(effortLow));
     await vi.advanceTimersByTimeAsync(500);
     expect(await waited).toBe("ready");
+    expect(readyScreens).toEqual([expect.stringMatching(/GPT-6-Luna low/)]);
     await queued;
     expect(pty.writes).toContain(paste);
     expect(warnings).toEqual([]);
