@@ -47,3 +47,24 @@ test("C-PTY-10 C-API-28 a shell's paste mode and a CLI's reset leave the configu
   expect(session.status).toBe("ready");
   expect(writes()).toEqual([]);
 });
+
+test("C-API-28 a quiet Codex input loop waits for requested effort on an unknown or default footer", async () => {
+  const { session, paint, statuses, writes } = await start({
+    reasoningEffort: "low",
+    initialSize: { cols: 70, rows: 40 },
+  });
+  const queued = session.sendMessage("hello");
+  void queued.catch(() => {});
+  // The hint is new copy, so the 0.174 capture no longer proves a configured footer.
+  await paint(enabled + idle.replace("? for shortcuts", "new shortcut hint"));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(statuses).not.toContain("ready");
+  await paint(idle);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(statuses).not.toContain("ready");
+  expect(writes()).toEqual([]);
+  await paint(idle.replace(" default · ", " low · "));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(writes()).toEqual([paste("hello"), "\r"]);
+  await queued;
+});
