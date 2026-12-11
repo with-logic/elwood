@@ -2,18 +2,22 @@
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: The canary worker runs this check inside its test.
 import assert from "node:assert/strict";
 import type { RunningStage } from "../../../scripts/canary/stages.ts";
-import { rootModelKeys } from "../codex-default.ts";
+import { rootModelAssignmentLines } from "../codex-default.ts";
 import type { CodexScenarioContext } from "../survey/codex-survey.ts";
 import { verifyCompaction } from "./compact.ts";
 import { verifyModelPicker } from "./live-smoke.ts";
 
-/** Check the private home's defaults before listing and after switching and relisting. */
-export async function verifyCodexModelPicker(
+/** Verify the private home’s defaults through listing and switching, then compact the conversation. */
+export async function verifyCodexModelAndCompaction(
   { session, sandbox }: CodexScenarioContext,
   mark: (stage: RunningStage) => void,
 ): Promise<void> {
-  const before = rootModelKeys(sandbox.configPath);
+  const before = rootModelAssignmentLines(sandbox.configPath);
   await verifyModelPicker(session, mark);
-  assert.deepEqual(rootModelKeys(sandbox.configPath), before, "Codex changed its saved defaults");
+  assert.deepEqual(
+    rootModelAssignmentLines(sandbox.configPath),
+    before,
+    "Codex changed its saved defaults",
+  );
   await verifyCompaction(session, "codex", mark);
 }

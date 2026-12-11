@@ -19,7 +19,7 @@ export function withLiveSmoke<
   mark: (stage: RunningStage) => void,
   workspaceTrusted: (context: C) => boolean,
   checkComposer: (context: C) => Promise<void>,
-  verifyPicker: (context: C, mark: (stage: RunningStage) => void) => Promise<void> = (
+  verifyModelCase: (context: C, mark: (stage: RunningStage) => void) => Promise<void> = (
     context,
     mark,
   ) => verifyModelPicker(context.session, mark),
@@ -81,7 +81,7 @@ export function withLiveSmoke<
       return;
     }
     if (scenario.name !== "model-and-effort") return;
-    await verifyPicker(context, mark);
+    await verifyModelCase(context, mark);
     mark("survey");
   };
 }

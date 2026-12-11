@@ -47,6 +47,7 @@ test.each([
   };
 
   const listing = session.listModels();
+  void listing.catch(() => undefined);
   await down(walk.steps.length);
   await afterKeys(["\u001b"], codexComposer);
   await vi.advanceTimersByTimeAsync(500);
@@ -68,6 +69,7 @@ test.each([
   writeFileSync(config, configuredDefault);
 
   const switching = session.setModel(target);
+  void switching.catch(() => undefined);
   await down(downCount);
   const reasoning = capturedFrame("codex-0.164.0/model-picker/reasoning").replace(
     "GPT-6.1-Sol",
@@ -83,6 +85,7 @@ test.each([
 
   const reopened = capturedWalk(`codex-0.175.0/model-picker/reopened-${target}`);
   const relisting = session.listModels();
+  void relisting.catch(() => undefined);
   await afterKeys(["/model", "\r"], reopened.opening);
   for (const step of reopened.steps) await afterKeys([step.key], step.frame);
   await afterKeys(["\u001b"], codexComposer);
@@ -97,6 +100,7 @@ test("C-API-23 C-API-24 an 80-column picker preserves wrapped descriptions and r
   const { session, afterKeys, config } = await pickerReplay("0.175.0", { cols: 80, rows: 30 });
   const frame = (name: string) => capturedFrame(`codex-0.175.0/model-picker/narrow-${name}`);
   const listing = session.listModels();
+  void listing.catch(() => undefined);
   await afterKeys(["/model", "\r"], frame("open"));
   await afterKeys(["\u001b"], codexComposer);
   await vi.advanceTimersByTimeAsync(500);
@@ -112,6 +116,7 @@ test("C-API-23 C-API-24 an 80-column picker preserves wrapped descriptions and r
   expect(initial.filter(({ isCurrent }) => isCurrent).map(({ id }) => id)).toEqual(["gpt-6-astra"]);
   writeFileSync(config, configuredDefault);
   const switching = session.setModel("gpt-6-luna");
+  void switching.catch(() => undefined);
   await afterKeys(["/model", "\r"], frame("open"));
   await afterKeys(["\u001b[B"], frame("highlight"));
   await afterKeys(["\r"], frame("effort"));
@@ -119,6 +124,7 @@ test("C-API-23 C-API-24 an 80-column picker preserves wrapped descriptions and r
   await vi.advanceTimersByTimeAsync(500);
   await switching;
   const relisting = session.listModels();
+  void relisting.catch(() => undefined);
   await afterKeys(["/model", "\r"], frame("reopened"));
   await afterKeys(["\u001b"], frame("confirmed"));
   await vi.advanceTimersByTimeAsync(500);

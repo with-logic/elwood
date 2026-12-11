@@ -9,8 +9,8 @@ import { waitFor } from "../wait-for.ts";
 import { verifyCompaction } from "./compact.ts";
 import { verifyModelPicker } from "./live-smoke.ts";
 
-/** List and switch models after the survey's second turn, preserving the saved private-home default. */
-export async function verifyClaudeModelPicker(
+/** Check model, effort and the private-home default after two turns, then compact that conversation. */
+export async function verifyClaudeModelAndCompaction(
   { session }: { readonly session: ClaudeSessionApi },
   mark: (stage: RunningStage) => void,
 ): Promise<void> {

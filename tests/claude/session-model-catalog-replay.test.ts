@@ -18,6 +18,7 @@ import { tallCatalogWalk } from "./tall-catalog-walk.ts";
 // The list closes after reaching row 13; the capture includes one subsequent manual Up.
 const topListing = { ...fromTop, steps: fromTop.steps.slice(0, 12) };
 const expanded = tallCatalogWalk.steps.at(-1)!.frame;
+const nativeSessionId = "claude-1";
 const sessions: ClaudeSessionApi[] = [];
 afterEach(async () => {
   vi.useRealTimers();
@@ -26,12 +27,12 @@ afterEach(async () => {
   resetFakes();
 });
 
-function ready(pty: FakePty, id: string, cwd: string, stateDir?: string) {
+function ready(pty: FakePty, elwoodSessionId: string, cwd: string, stateDir?: string) {
   return pty.dispatchHook(
-    id,
+    elwoodSessionId,
     {
       hook_event_name: "InstructionsLoaded",
-      session_id: "claude-1",
+      session_id: nativeSessionId,
       cwd,
       file_path: "/tmp/CLAUDE.md",
       memory_type: "Project",
@@ -73,9 +74,10 @@ async function probe(cwd: string, parent: string, walk: CapturedWalk = tallCatal
     return ptys.push(pty);
   });
   const listing = listClaudeModels({ cwd, stateDir: parent });
+  void listing.catch(spawned.reject);
   const pty = await spawned.promise;
   const stateDir = join(parent, readdirSync(parent)[0]!);
-  const id = readdirSync(join(stateDir, "sessions"))[0]!;
+  const elwoodSessionId = readdirSync(join(stateDir, "sessions"))[0]!;
   // The probe finishes asynchronous filesystem and socket startup before it opens the picker.
   const opened = Promise.withResolvers<void>();
   const write = pty.write.bind(pty);
@@ -84,8 +86,8 @@ async function probe(cwd: string, parent: string, walk: CapturedWalk = tallCatal
     write(data);
     opened.resolve();
   });
-  await ready(pty, id, cwd, stateDir);
-  await opened.promise;
+  void listing.catch(opened.reject);
+  await Promise.all([ready(pty, elwoodSessionId, cwd, stateDir), opened.promise]);
   await replayPicker(pty, 0, walk);
   return listing;
 }
@@ -112,6 +114,7 @@ test("C-API-41 repeated standalone probes return every model in Claude's capture
   expect(pty.options.args.join(" ")).toContain("--model 'default'");
   await ready(pty, startup.elwoodSessionId, cwd);
   const listing = startup.listModels();
+  void listing.catch(() => undefined);
   await replayPicker(pty, 0, tallCatalogWalk);
   expect(await listing).toEqual(models);
 });
@@ -132,6 +135,7 @@ test("C-API-23 C-API-24 round-trip launch selectors and walk a catalog opened on
   const list = async (walk: CapturedWalk) => {
     const offset = pty.writes.length;
     const listing = session.listModels();
+    void listing.catch(() => undefined);
     await replayPicker(pty, offset, walk);
     return listing;
   };
@@ -143,6 +147,7 @@ test("C-API-23 C-API-24 round-trip launch selectors and walk a catalog opened on
   const last = current.at(-1)!;
   const offset = pty.writes.length;
   const setting = session.setModel(last.id!);
+  void setting.catch(() => undefined);
   await replayPicker(
     pty,
     offset,
@@ -160,12 +165,14 @@ test("C-API-23 C-API-24 an uppercase model label selects the captured legacy row
   const pty = ptys[0]!;
   await ready(pty, session.elwoodSessionId, cwd);
   const listing = session.listModels();
+  void listing.catch(() => undefined);
   await replayPicker(pty, 0, topListing);
   const initial = await listing;
   const target = initial.find(({ label }) => label === "Opus 4.6")!;
   expect(target.id).toBe("claude-opus-4-6");
   const offset = pty.writes.length;
   const setting = session.setModel(target.label.toUpperCase());
+  void setting.catch(() => undefined);
   await replayPicker(
     pty,
     offset,
@@ -175,6 +182,7 @@ test("C-API-23 C-API-24 an uppercase model label selects the captured legacy row
   await setting;
   const after = pty.writes.length;
   const relisted = session.listModels();
+  void relisted.catch(() => undefined);
   await replayPicker(pty, after, openedScrolled);
   const result = await relisted;
   expect(result.map(({ id }) => id)).toEqual(initial.map(({ id }) => id));

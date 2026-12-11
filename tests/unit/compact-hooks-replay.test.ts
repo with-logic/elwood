@@ -70,10 +70,11 @@ test.each(cases)("C-API-22 $file delivers compaction hooks after two completed t
       if (prompt === undefined) throw new Error("Unexpected prompt submission");
       expect(event["prompt"]).toBe(`<text:${prompt.length}>`);
       submittedPrompt = prompt;
+      const writeCount = writes().length;
       const sent = session.sendMessage(prompt);
       void sent.catch(() => undefined);
       await vi.advanceTimersByTimeAsync(600);
-      expect(writes().at(-2)).toBe(`\x1b[200~${prompt}\x1b[201~`);
+      expect(writes().slice(writeCount)).toEqual([`\x1b[200~${prompt}\x1b[201~`, "\r"]);
       await sent;
     }
     if (event["hook_event_name"] === "PreCompact") {
@@ -99,6 +100,7 @@ test.each(cases)("C-API-22 $file delivers compaction hooks after two completed t
   }
   expect(compacted).toBeDefined();
   expect(done).toBe(true);
+  expect(sentPrompts).toBe(prompts.length);
   await compacted;
   expect(hookNames.filter((name) => name.endsWith("Compact"))).toEqual([
     "PreCompact",

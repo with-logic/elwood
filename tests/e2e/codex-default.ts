@@ -37,7 +37,7 @@ export function defaultIds(models: readonly ListedRow[]): readonly string[] {
 }
 
 /** The private test home's root model and effort settings, excluding table-scoped values. */
-export function rootModelKeys(configPath: string): readonly string[] {
+export function rootModelAssignmentLines(configPath: string): readonly string[] {
   const root = readFileSync(configPath, "utf8").split(/^\s*\[/m, 1)[0]!;
   return root.split("\n").filter((line) => /^\s*(model|model_reasoning_effort)\s*=/.test(line));
 }
