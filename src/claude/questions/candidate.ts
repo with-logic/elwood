@@ -14,7 +14,8 @@ import { parseClaudeQuestionScreen, readTabbedClaudeQuestionPanel } from "./scre
 
 export type Candidate = {
   readonly nativeKey: string;
-  readonly sameSubmission: (() => boolean) | undefined;
+  /** Captures the physical submission at first observation. False after a later submission. */
+  readonly isSubmissionGenerationCurrent: (() => boolean) | undefined;
   promptId: string | undefined;
   /** PreToolUse identifies the transcript call even when permission arrived first. */
   preToolUseId: string | undefined;
@@ -51,11 +52,11 @@ export function createCandidate(
   questions: AskUserQuestionInput["questions"],
   lastNativeQuestions: readonly QuestionDefinition[] | undefined,
   promptId?: unknown,
-  sameSubmission?: () => boolean,
+  isSubmissionGenerationCurrent?: () => boolean,
 ): Candidate {
   return {
     nativeKey,
-    sameSubmission,
+    isSubmissionGenerationCurrent,
     promptId: claudePromptId(promptId),
     preToolUseId: undefined,
     permissionRequestToolUseId: undefined,

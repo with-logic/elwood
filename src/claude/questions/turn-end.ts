@@ -10,33 +10,54 @@ export type QuestionTurnSource = {
 };
 type CapturedQuestionTurn = { finish(): void; isCurrent(): boolean };
 
-/** Retain the first observed generation after its questions close. A later ID-less hook
- * could still belong to it, even when only a successor's candidate remains. */
+const maxPromptIds = 1_024;
+const maxPromptIdLength = 1_024;
+
+/** Keep ownership evidence after questions retire, when their ending hooks can still arrive. */
 export class QuestionTurnHistory {
   private first:
-    | { promptId: string | undefined; sameSubmission: (() => boolean) | undefined }
+    | { promptId: string | undefined; isSubmissionGenerationCurrent: (() => boolean) | undefined }
     | undefined;
   private anonymousEndingAmbiguous = false;
+  private currentGeneration: (() => boolean) | undefined;
+  private readonly promptGenerations = new Map<string, (() => boolean) | "reused">();
 
   readonly source: QuestionTurnSource | undefined;
   constructor(source?: QuestionTurnSource) {
     this.source = source;
   }
 
+  /** Share a single identity among all hooks and candidates born in one physical generation. */
+  captureSubmission(): (() => boolean) | undefined {
+    if (!this.currentGeneration?.()) this.currentGeneration = this.source?.captureSubmission();
+    return this.currentGeneration;
+  }
+
   observe(
     promptId: string | undefined,
-    sameSubmission: (() => boolean) | undefined,
+    isSubmissionGenerationCurrent: (() => boolean) | undefined,
     submitted = false,
   ): void {
+    if (promptId !== undefined && promptId.length > maxPromptIdLength) {
+      this.anonymousEndingAmbiguous = true;
+      return;
+    }
+    if (promptId !== undefined && isSubmissionGenerationCurrent) {
+      const previous = this.promptGenerations.get(promptId);
+      if (previous !== undefined && previous !== isSubmissionGenerationCurrent)
+        this.promptGenerations.set(promptId, "reused");
+      else if (this.promptGenerations.size < maxPromptIds)
+        this.promptGenerations.set(promptId, isSubmissionGenerationCurrent);
+    }
     if (this.first) {
       this.anonymousEndingAmbiguous ||=
         submitted || !claudePromptIdsCompatible(this.first.promptId, promptId);
       this.first.promptId ??= promptId;
-    } else this.first = { promptId, sameSubmission };
+    } else this.first = { promptId, isSubmissionGenerationCurrent };
   }
 
   notePromptSubmit(promptId: string | undefined): void {
-    this.observe(promptId, this.source?.captureSubmission(), true);
+    this.observe(promptId, this.captureSubmission(), true);
   }
 
   /** Capture exact question identities before caller callbacks. Recheck the native turn before
@@ -68,14 +89,21 @@ export class QuestionTurnHistory {
     return questionBelongsToCurrentTurn(candidate, this.source?.activePromptId());
   }
 
+  canOwnIdentifiedEnding(promptId: string): boolean {
+    // Never evict old owners. New IDs beyond the history bound need tool or idle evidence.
+    return !this.source || typeof this.promptGenerations.get(promptId) === "function";
+  }
+
   canOwnAnonymousEnding(): boolean {
-    return !this.anonymousEndingAmbiguous && this.first?.sameSubmission?.() !== false;
+    return (
+      !this.anonymousEndingAmbiguous && this.first?.isSubmissionGenerationCurrent?.() !== false
+    );
   }
 }
 
 function questionBelongsToCurrentTurn(candidate: Candidate, activePromptId: string | undefined) {
   return (
-    candidate.sameSubmission?.() !== false &&
+    candidate.isSubmissionGenerationCurrent?.() !== false &&
     (activePromptId === undefined || activePromptId === candidate.promptId)
   );
 }
@@ -88,11 +116,8 @@ function candidatesForTurnEnd(
   history: QuestionTurnHistory,
 ): readonly Candidate[] {
   if (promptId !== undefined) {
-    const matches = candidates.filter((candidate) => candidate.promptId === promptId);
-    // A prompt ID reused across physical submissions cannot identify which generation ended.
-    if (matches.length > 1 && matches.some((candidate) => candidate.sameSubmission?.() === false))
-      return [];
-    return matches;
+    if (!history.canOwnIdentifiedEnding(promptId)) return [];
+    return candidates.filter((candidate) => candidate.promptId === promptId);
   }
   const current = candidates.filter((candidate) =>
     questionBelongsToCurrentTurn(candidate, activePromptId),

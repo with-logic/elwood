@@ -97,15 +97,16 @@ export class ClaudeQuestionAdapter implements QuestionAdapter {
             questions,
             this.panels.lastNativeQuestions,
             promptId,
-            this.turns.source?.captureSubmission(),
+            this.turns.captureSubmission(),
           );
           this.candidates.set(nativeKey, candidate);
           return candidate;
         },
       );
-      if (binding.candidate) {
-        this.turns.observe(binding.candidate.promptId, binding.candidate.sameSubmission);
-        this.toolIndex.record(binding.candidate);
+      const { candidate } = binding;
+      if (candidate) {
+        this.turns.observe(candidate.promptId, candidate.isSubmissionGenerationCurrent);
+        this.toolIndex.record(candidate);
       }
       // Close observers can render immediately or throw. Latch the new hook first.
       if (register) {

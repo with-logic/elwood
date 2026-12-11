@@ -26,7 +26,7 @@ function setup() {
     submission++;
     activePromptId = promptId;
   };
-  return { requests, gate, ask, submit };
+  return { requests, gate, ask, submit, turns: adapter.turns };
 }
 
 test("C-QUESTION-03 an identified or anonymous ending cannot distinguish two physical submissions sharing a prompt ID", () => {
@@ -92,4 +92,49 @@ test("C-QUESTION-03 an identified native interruption cancels only questions fro
   h.gate.captureTurnEnd("one", "dismissed").finish();
   expect(h.requests.list()).toEqual([second]);
   expect(closed).toEqual(["cancelled"]);
+});
+
+test("C-QUESTION-03 an identified ending remains ambiguous after its earlier question retires", () => {
+  const h = setup();
+  h.submit("reused");
+  h.ask("old");
+  h.gate.captureTurnEnd("reused").finish();
+  expect(h.requests.list()).toEqual([]);
+  h.submit("reused");
+  h.ask("successor");
+  const [successor] = h.requests.list();
+  expect(successor).toBeDefined();
+  h.gate.captureTurnEnd("reused").finish();
+  expect(h.requests.list()).toEqual([successor]);
+});
+
+test("C-QUESTION-03 a reused prompt ID can belong to an earlier questionless turn", () => {
+  const h = setup();
+  h.submit("reused");
+  h.turns.notePromptSubmit("reused");
+  h.submit("other");
+  h.turns.notePromptSubmit("other");
+  h.submit("reused");
+  h.ask("successor");
+  const [successor] = h.requests.list();
+  expect(successor).toBeDefined();
+  h.gate.captureTurnEnd("reused", "failed").finish();
+  expect(h.requests.list()).toEqual([successor]);
+});
+
+test("C-QUESTION-03 exceeding prompt history bounds keeps unknown endings ambiguous and known owners usable", () => {
+  const h = setup();
+  const oversized = "x".repeat(1025);
+  h.ask("oversized", oversized);
+  h.gate.captureTurnEnd(oversized).finish();
+  expect(h.requests.list()).toHaveLength(1);
+  for (let id = 0; id < 1024; id++) h.turns.notePromptSubmit(String(id));
+  h.ask("overflow", "overflow");
+  h.gate.captureTurnEnd("overflow").finish();
+  const held = h.requests.list();
+  expect(held).toHaveLength(2);
+  h.ask("known", "0");
+  expect(h.requests.list()).toHaveLength(3);
+  h.gate.captureTurnEnd("0").finish();
+  expect(h.requests.list()).toEqual(held);
 });
