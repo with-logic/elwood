@@ -19,6 +19,10 @@ export function withLiveSmoke<
   mark: (stage: RunningStage) => void,
   workspaceTrusted: (context: C) => boolean,
   checkComposer: (context: C) => Promise<void>,
+  verifyPicker: (context: C, mark: (stage: RunningStage) => void) => Promise<void> = (
+    context,
+    mark,
+  ) => verifyModelPicker(context.session, mark),
 ) {
   return async (context: C) => {
     if (scenario.name === "rejected-turn") {
@@ -77,17 +81,31 @@ export function withLiveSmoke<
       return;
     }
     if (scenario.name !== "model-and-effort") return;
-    mark("decision smoke: picker readiness");
-    const { session } = context;
-    await session.waitForStatus((status) => status === "ready", 30_000);
-    mark("decision smoke: list alternative model");
-    const models = await session.listModels();
-    const target = models.find((row) => row.id && row.id !== "default" && !row.isCurrent);
-    assert.ok(target?.id, "picker offered no different model");
-    mark("decision smoke: apply model selection");
-    await session.setModel(target.id);
-    mark("decision smoke: confirm current model");
-    assert.equal((await session.listModels()).find((row) => row.isCurrent)?.id, target.id);
+    await verifyPicker(context, mark);
     mark("survey");
   };
+}
+
+/** Verify the native picker changes only the current session's model (PRD §12, C-API-24). */
+export async function verifyModelPicker<S extends E2eSession>(
+  session: S,
+  mark: (stage: RunningStage) => void,
+  applyModel: (session: S, id: string) => Promise<void> = (session, id) => session.setModel(id),
+): Promise<void> {
+  mark("decision smoke: picker readiness");
+  await session.waitForStatus((status) => status === "ready", 30_000);
+  mark("decision smoke: list alternative model");
+  const models = await session.listModels();
+  const target = models.find((row) => row.id && row.id !== "default" && !row.isCurrent);
+  assert.ok(target?.id, "picker offered no different model");
+  mark("decision smoke: apply model selection");
+  await applyModel(session, target.id);
+  mark("decision smoke: confirm current model");
+  const after = await session.listModels();
+  assert.equal(after.find((row) => row.isCurrent)?.id, target.id);
+  assert.deepEqual(
+    after.filter((row) => row.isDefault).map((row) => row.id),
+    models.filter((row) => row.isDefault).map((row) => row.id),
+    "session-only switch preserves the picker default",
+  );
 }
