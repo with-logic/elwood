@@ -32,7 +32,6 @@ import { sanitizePasteText } from "./sanitize.ts";
 
 export type { NativeComposerInput, PasteGuard } from "./paste-guard.ts";
 export { sanitizePasteText } from "./sanitize.ts";
-
 export const commandEnterDelayMs = 150;
 export const pasteSettleDelayMs = 150;
 export const pasteNudgeDelayMs = 1_000;
@@ -79,6 +78,7 @@ async function writePastedPrompt(
     async () => {
       // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
       const payload = sanitizePasteText(prompt);
+      prepared.workingDraft = guard?.preparePaste?.(payload, mode);
       const guidance = mode === "guidance";
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();

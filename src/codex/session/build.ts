@@ -17,7 +17,7 @@ import { writeSessionRecord } from "../../state/store.ts";
 import * as cursor from "../../terminal/cursor.ts";
 import { attachPtyTerminal } from "../../terminal/headless.ts";
 import { spawnCodexPty } from "../pty.ts";
-import { liveCodexClearance } from "../screen/live-clearance.ts";
+import { liveCodexAttentionClearance, liveCodexClearance } from "../screen/live-clearance.ts";
 import { CodexStartupPromptResponder } from "../startup-prompts.ts";
 import { guardedCodexAutomationWrite } from "../update-prompt.ts";
 import { codexWorkspaceTrust } from "../workspace-trust/hooks.ts";
@@ -75,6 +75,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   const startupOutput = createStartupBuffer({ source: pty, directory: options.launchDirectory });
   const autotrust = options.autotrust ?? false;
   const clearance = liveCodexClearance(() => terminal);
+  const attentionClearance = liveCodexAttentionClearance(() => terminal);
   const workspaceTrust = codexWorkspaceTrust(elwoodSessionId, () => terminal, launched, warnGate);
   const send = (keys: string) => withAutomatedInput(terminal, () => callerInput.automation(keys));
   const dialogs: CodexSessionDialogs = new CodexSessionDialogs({
@@ -110,7 +111,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     getSession,
     () => promptResponder,
     readiness,
-    clearance,
+    (text) => clearance(text) || (session?.everReady === true && attentionClearance(text)),
   );
   const promptResponder = new CodexStartupPromptResponder(
     record.elwoodSessionId,

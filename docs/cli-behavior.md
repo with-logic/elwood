@@ -223,6 +223,20 @@ captures are in `tests/fixtures/codex-footer-captures/0.175.ts`;
 the backstop. The original native runs took about 12 seconds, where the GPT name timed out at 40 seconds before the fix. C-CODEX-26,
 C-CODEX-28, C-E2E-48.
 
+**Codex 0.175.0 input during a shell tool.** At 100×40 the running composer kept its
+visible input caret. The footer carried the thread title on its own `  · ` row, and a staged
+draft replaced the normal shortcuts with `tab to queue message`, sometimes followed by
+` · esc to interrupt`. A width-wrapped submitted prompt above `◦ Working (2s • esc to interrupt)`
+was history even before an assistant reply appeared. The reduced, path-redacted frame is in
+`tests/fixtures/codex-0.175.0/composer/working-guidance.txt`. Three bracketed pastes with separately
+settled Enters reached the native CLI in order during the 18-second tool. A later paste waits for
+native empty input after the previous Enter. The empty cursor, configured status row and native
+chrome establish the live write target. Additional informational footer rows can warn while that
+proof holds. A draft ending at column 99 can move the caret onto a blank continuation
+while the queue shortcut remains visible. After Escape dismisses an approval, the titled
+idle composer can prove clearance without a working frame returning first. An open approval
+holds all queued writes (C-API-37, C-API-76).
+
 **Codex fires its `SessionStart` hook lazily — on the first turn, not at boot.**
 Any experiment that waits for a boot-time Codex hook *without running a turn* is
 invalid and will conclude the hook "never fires". (This once produced a false

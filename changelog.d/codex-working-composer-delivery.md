@@ -1,0 +1,1 @@
+- Codex messages and guidance reach the working composer in order when its footer shows a carried thread title or the draft queue shortcut. Approvals and unrecognized input screens hold writes.

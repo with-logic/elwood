@@ -8,7 +8,7 @@
 import { type CodexReasoningEffort, codexReasoningEfforts } from "../../core/reasoning-effort.ts";
 import { normalizedScreenText } from "../../core/screen-text.ts";
 import { codexServiceTierChoices } from "../../core/speed/types.ts";
-import { displayColumns } from "./display-columns.ts";
+import { nextWordExceedsWidth } from "./display-columns.ts";
 
 /**
  * The effort labels of Codex's status footer. Codex shows `default` both when no effort is set
@@ -131,7 +131,7 @@ function isComposerRule(row: string, cols: number): boolean {
  */
 function rowWasCut(row: string, next: string, cols: number): boolean {
   const firstWord = next.trim().replace(/^((?:· )?\S*).*$/s, "$1");
-  return displayColumns(row) + 1 + displayColumns(firstWord) > cols;
+  return nextWordExceedsWidth(row, firstWord, cols);
 }
 
 /** Native footer rows beneath a composer, with the effort label of their status row if any. */
@@ -149,6 +149,19 @@ export function codexStreamingHintRow(row: string): boolean {
   return matchesHint(row.replace(trailingBadges, ""), streamingHintRow);
 }
 
+export function normalizeCodexFooterRow(row: string): string {
+  return row.replace(trailingBadges, "").trimEnd();
+}
+
+/** Codex 0.175 exposes this queue shortcut only when there is staged input. */
+export function codexDraftQueueShortcut(row: string): boolean {
+  return /^ {2}tab to queue message(?: · esc to interrupt)?$/.test(row);
+}
+
+export function codexInputFooterHint(row: string, staged: boolean): boolean {
+  return matchesHint(row, hintFooter) || (staged && codexDraftQueueShortcut(row));
+}
+
 /**
  * Classify the rows beneath a composer in a terminal `cols` columns wide: every row must
  * be native footer chrome. A continuation row is evidence only directly beneath a status
@@ -159,7 +172,7 @@ export function classifyCodexFooter(
   rowsBelow: readonly string[],
   cols: number,
 ): CodexFooter | undefined {
-  const below = rowsBelow.map((row) => row.replace(trailingBadges, "").trimEnd());
+  const below = rowsBelow.map(normalizeCodexFooterRow);
   const footerRows = isComposerRule(below[0] ?? "", cols) ? below.slice(1) : below;
   let effortLabel: CodexFooterEffortLabel | undefined;
   // The status row, or continuation, that the current row would continue.

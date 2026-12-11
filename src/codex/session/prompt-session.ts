@@ -2,10 +2,13 @@
 import { runContained } from "../../core/contained.ts";
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
+import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
+import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { captureRenderProgress } from "../../terminal/cursor.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
+import { createCodexNativeComposerInput } from "../screen/staged-input.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
@@ -14,6 +17,14 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
   protected abstract readonly renderedTurn: TurnStateWatcher;
+  protected readonly composerInput = createCodexNativeComposerInput(
+    this.terminal,
+    createOnceWhileLiveReporter(
+      this,
+      () => !this.closing.signal.aborted,
+      () => screenUnrecognizedWarning(this.elwoodSessionId, "codex", "composer_footer"),
+    ),
+  );
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
 
