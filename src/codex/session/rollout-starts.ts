@@ -11,6 +11,7 @@ const retentionLimit = 64;
 export type StartOwner = SubmissionIdentity | "ambiguous" | undefined;
 export type StartSlot = {
   turnId?: string;
+  endedWithoutStart?: true;
   readonly owner: () => SubmissionIdentity | undefined;
   readonly confirm?: () => void;
   readonly priorTurnId?: string | undefined;
@@ -100,6 +101,16 @@ export class CodexRolloutStarts {
     return this.lostPredecessor || (this.waiting[0] !== undefined && this.waiting[0] !== slot);
   }
 
+  markUnpairedEnd(slot: StartSlot): boolean {
+    if (this.hasEarlierStart(slot)) return false;
+    slot.endedWithoutStart = true;
+    return true;
+  }
+
+  get hasUnaliasedEndedEnter(): boolean {
+    return this.waiting.some((slot) => slot.turnId === undefined && slot.endedWithoutStart);
+  }
+
   matchEcho(
     turnId: string,
     digest: string,
@@ -108,13 +119,17 @@ export class CodexRolloutStarts {
     ledger: SubmissionLedger | undefined,
   ): StartSlot | "ambiguous" | undefined {
     const matches = (slot: StartSlot) =>
-      slot.priorTurnId !== turnId && slot.normalizedPromptDigest === digest;
+      slot.turnId === undefined &&
+      slot.priorTurnId !== turnId &&
+      slot.normalizedPromptDigest === digest;
+    // A slot outlives its deadline. Identifying that Enter lets a subsequent identical prompt
+    // match its own echo even when no rollout start was observed for the earlier turn.
     const exact =
-      Iterator.from(pending).find(matches) ?? (working && matches(working) ? working : undefined);
-    // A slot outlives its deadline. A late echo can still match that earlier physical Enter.
+      Iterator.from(pending).find(matches) ??
+      (working && matches(working) ? working : undefined) ??
+      this.waiting.find((slot) => slot.endedWithoutStart && matches(slot));
     if (exact) {
-      return this.lostPredecessor ||
-        this.waiting.some((slot) => slot !== exact && slot.turnId === undefined && matches(slot))
+      return this.lostPredecessor || this.waiting.some((slot) => slot !== exact && matches(slot))
         ? "ambiguous"
         : exact;
     }
@@ -136,7 +151,8 @@ export class CodexRolloutStarts {
   }
 
   physicalOwnerOf(turnId: string): StartOwner {
-    const slot = this.observed.get(turnId);
+    const observed = this.observed.get(turnId);
+    const slot = observed?.confirm ? observed : this.waiting.find((item) => item.turnId === turnId);
     return slot?.confirm ? (slot.owner() ?? "ambiguous") : undefined;
   }
 

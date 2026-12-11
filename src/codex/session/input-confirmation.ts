@@ -81,7 +81,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     if (known !== undefined) return known;
     if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
     const match =
-      this.pending.size || this.workingEnter
+      this.pending.size || this.workingEnter || this.starts.hasUnaliasedEndedEnter
         ? this.starts.matchEcho(
             turnId,
             acceptanceSignalForSession(this.session).submittedDigest({
@@ -112,7 +112,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     // for a known turn never confirms a physical Enter that targets its successor.
     if (!this.turnActive && this.pending.size === 1) {
       const entry = this.pending.values().next().value!;
-      if (!(entry.requiresNewStart || this.starts.hasEarlierStart(entry))) this.remove(entry);
+      if (!entry.requiresNewStart && this.starts.markUnpairedEnd(entry)) this.remove(entry);
     }
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;
     this.turnActive = false;
