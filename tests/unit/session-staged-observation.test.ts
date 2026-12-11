@@ -45,6 +45,10 @@ for (const agent of ["claude", "codex"] as const) {
     });
     const pty = helper.ptys[0]!;
     const caret = agent === "claude" ? "❯" : "›";
+    const payload =
+      agent === "claude"
+        ? Array.from({ length: 16 }, () => "probe prompt").join("\n")
+        : "probe prompt";
     const text = agent === "claude" ? "[Pasted text #1 +15 lines]" : "probe prompt";
     const dialog =
       agent === "claude"
@@ -80,7 +84,7 @@ for (const agent of ["claude", "codex"] as const) {
       vi.useFakeTimers();
       paint(idle);
       await vi.advanceTimersByTimeAsync(50);
-      const sent = session.sendPrompt("probe prompt");
+      const sent = session.sendPrompt(payload);
       await vi.advanceTimersByTimeAsync(200);
       await sent;
       if (state === "resized-empty") {
@@ -119,17 +123,20 @@ for (const agent of ["claude", "codex"] as const) {
       await vi.advanceTimersByTimeAsync(state.startsWith("bounded") ? 5_000 : 1_000);
       expect(pty.writes.filter((value) => value === "\r")).toHaveLength(1);
       if (state === "raw") await session.sendKeys("caller edit");
+      // A new opaque chip cannot be attributed to a paste that never showed its own first echo.
+      const retry = !(
+        state.startsWith("consumed") ||
+        state.startsWith("bounded") ||
+        state === "raw" ||
+        (agent === "claude" && state.endsWith("empty"))
+      );
       paint();
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(pty.writes.filter((value) => value === "\r")).toHaveLength(
-        state.startsWith("consumed") || state.startsWith("bounded") || state === "raw" ? 1 : 2,
-      );
+      expect(pty.writes.filter((value) => value === "\r")).toHaveLength(retry ? 2 : 1);
       // Every recovery attempt needs a later native render, even when text is unchanged.
       paint();
       await vi.advanceTimersByTimeAsync(1_000);
-      expect(pty.writes.filter((value) => value === "\r")).toHaveLength(
-        state.startsWith("consumed") || state.startsWith("bounded") || state === "raw" ? 1 : 3,
-      );
+      expect(pty.writes.filter((value) => value === "\r")).toHaveLength(retry ? 3 : 1);
     } finally {
       vi.useRealTimers();
       await session.teardown();

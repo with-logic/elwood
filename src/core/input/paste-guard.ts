@@ -58,7 +58,7 @@ export type RecoveryComposer = {
   /** Current native geometry of a staged composer, including during work. */
   readonly stagedFrame: () => boolean;
   readonly captureModalEscape?: CaptureModalEscape;
-  readonly captureDraft?: (payload: string) => NativeDraftReader;
+  readonly captureDraft?: (payload: string, attachedImages: boolean) => NativeDraftReader;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
 };

@@ -31,7 +31,10 @@ for (const agent of ["claude", "codex"] as const) {
       initialSize: { cols: 200, rows: 35 },
     });
     const pty = helper.ptys[0]!;
-    const payload = "probe prompt";
+    const payload =
+      agent === "claude"
+        ? Array.from({ length: 16 }, () => "probe prompt").join("\n")
+        : "probe prompt";
     const caret = agent === "claude" ? "❯" : "›";
     const chip = agent === "claude" ? "[Pasted text #1 +15 lines]" : payload;
     const draft = (agent === "claude" ? claudeComposer : codexSmallComposer).replace(

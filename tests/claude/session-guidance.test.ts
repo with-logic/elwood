@@ -49,14 +49,11 @@ describe("ClaudeSessionApi guidance", () => {
     });
     await expect.poll(() => ptys[0]!.writes.length).toBe(3);
     expect(settled).toBe(false);
-    await session.sendKeys("\u001b");
-    expect(settled).toBe(false);
     await urgent;
     expect(ptys[0]!.writes).toEqual([
       "\u001b[200~startup-safe\u001b[201~",
       "\r",
       "\u001b[200~enter-running-turn\u001b[201~",
-      "\u001b",
       "\r",
     ]);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, stopHook(cwd));

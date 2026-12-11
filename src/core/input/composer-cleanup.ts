@@ -88,6 +88,9 @@ export class ComposerCleanup {
     );
   }
 
+  get ownsStagedAttachment(): boolean {
+    return this.staged === "" && this.draft?.rawInputSignal.aborted === false;
+  }
   retainUnverifiedDraft(cleared: () => boolean): void {
     if (this.draft) this.draft.emptyAfterHold ??= cleared;
   }

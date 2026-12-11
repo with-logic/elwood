@@ -67,7 +67,10 @@ for (const agent of ["claude", "codex"] as const) {
     "empty",
     "working-empty",
   ] as const)(`C-API-31 ${agent} recovery respects %s composer evidence`, async (frameKind) => {
-    const payload = "probe prompt";
+    const payload =
+      agent === "claude"
+        ? Array.from({ length: 16 }, () => "probe prompt").join("\n")
+        : "probe prompt";
     const helper = agent === "claude" ? claude : codex;
     helper.installFakes();
     const cwd = helper.tempDir();

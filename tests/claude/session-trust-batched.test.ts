@@ -40,7 +40,9 @@ test("C-PERF-06 C-API-56 a trust gate still staged in a render batch holds the s
   expect(session.status).toBe("ready");
   const frames: string[] = [];
   session.on("terminal:data", () => frames.push("frame"));
-  const queued = session.sendMessage("held");
+  const queued = expect(session.sendMessage("held")).rejects.toMatchObject({
+    code: "wait_timeout",
+  });
   await vi.advanceTimersByTimeAsync(149);
   expect(ptys[0]!.writes).toEqual([PASTE]);
   const rendered = frames.length;
@@ -53,5 +55,5 @@ test("C-PERF-06 C-API-56 a trust gate still staged in a render batch holds the s
   ptys[0]!.emitData(composer);
   await vi.advanceTimersByTimeAsync(500);
   await queued;
-  expect(ptys[0]!.writes.slice(0, 2)).toEqual([PASTE, "\r"]);
+  expect(ptys[0]!.writes).toEqual([PASTE]); // the dismissed gate exposed an empty composer
 });

@@ -2,6 +2,7 @@
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
+import { ownsStagedAttachment } from "../../core/input/composer-owner.ts";
 import { queuedInputSubmitter, type RecoveryComposer } from "../../core/input/index.ts";
 import type {
   BeforePasteEnter,
@@ -128,7 +129,8 @@ export function bindSessionControl(
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure,
       captureDraft: (payload) => {
-        const draft = options.composer().captureDraft?.(payload);
+        const attachedImages = ownsStagedAttachment(input.automated);
+        const draft = options.composer().captureDraft?.(payload, attachedImages);
         if (!draft) return undefined;
         latestDraft?.supersede();
         latestDraft = capturePasteDraftLease(input.caller, draft, options.blocked, closing);

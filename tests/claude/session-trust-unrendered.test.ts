@@ -56,7 +56,9 @@ test("C-API-56 a trust gate received in the turn the Enter is due holds the subm
   // Registered before the submission, so at the 150 ms tick this runs just BEFORE the
   // Enter's own timer: the gate is received, but unrendered, as the Enter decides.
   setTimeout(() => ptys[0]!.emitData(gate), 150);
-  const queued = session.sendMessage("held");
+  const queued = expect(session.sendMessage("held")).rejects.toMatchObject({
+    code: "wait_timeout",
+  });
   await vi.advanceTimersByTimeAsync(10);
   ptys[0]!.emitData(`${clear}❯ [Pasted text #1 +3 lines]`); // the TUI echoes the staged paste
   await vi.advanceTimersByTimeAsync(139);
@@ -66,7 +68,7 @@ test("C-API-56 a trust gate received in the turn the Enter is due holds the subm
   ptys[0]!.emitData(composer);
   await vi.advanceTimersByTimeAsync(500);
   await queued;
-  expect(ptys[0]!.writes.slice(0, 2)).toEqual([PASTE, "\r"]);
+  expect(ptys[0]!.writes).toEqual([PASTE]); // the dismissed gate exposed an empty composer
 });
 
 test("C-API-56 a trust gate received in the turn a recovery nudge is due holds the recovery Enter", async () => {

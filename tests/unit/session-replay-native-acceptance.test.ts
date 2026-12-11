@@ -31,7 +31,7 @@ test.each([
   {
     agent: "claude",
     nativeHook: false,
-    payload: Array.from({ length: 17 }, (_, index) => `distinctive draft line ${index}`).join("\n"),
+    payload: Array.from({ length: 18 }, (_, index) => `distinctive draft line ${index}`).join("\n"),
     scrolled: true,
   },
   { agent: "codex", nativeHook: false, payload: "alpha draft\nbeta draft", scrolled: true },
@@ -76,7 +76,6 @@ test.each([
       },
       () => undefined,
     );
-    await vi.advanceTimersByTimeAsync(150);
     const caret = agent === "claude" ? "❯" : "›";
     const idle = agent === "claude" ? claudeComposer : codexSmallComposer;
     const [firstLine, secondLine] = payload.split("\n");
@@ -101,8 +100,10 @@ test.each([
         pty.emitData(cursorFrame(draft, secondLine!.length + 2, row, true, ""));
       } else pty.emitData(`\u001b[2J\u001b[H${(agent === "claude" ? claudeTty : codexTty)(draft)}`);
     };
+    await vi.advanceTimersByTimeAsync(agent === "claude" && payload.trim() ? 25 : 150);
     paintDraft();
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(agent === "claude" && payload.trim() ? 126 : 1);
+    if (agent === "claude" && payload.trim()) paintDraft(); // fresh evidence after the first Enter
     if (nativeHook) {
       const stagedFrame = session.terminal.snapshot().text;
       await native.hook({
@@ -119,11 +120,13 @@ test.each([
     }
     await vi.advanceTimersByTimeAsync(1_000);
     expect(accepted).toBe(false);
-    expect(pty.writes.filter((value) => value === "\r")).toHaveLength(nativeHook ? 1 : 2);
+    // An unattached image-shaped frame does not authorize a retry of empty Claude text.
+    const retries = !nativeHook && (agent === "codex" || payload.trim() !== "");
+    expect(pty.writes.filter((value) => value === "\r")).toHaveLength(retries ? 2 : 1);
     await paint(""); // a cleared or incomplete viewport is not acceptance
     await vi.advanceTimersByTimeAsync(1_000);
     expect(accepted).toBe(false);
-    expect(pty.writes.filter((value) => value === "\r")).toHaveLength(nativeHook ? 1 : 2);
+    expect(pty.writes.filter((value) => value === "\r")).toHaveLength(retries ? 2 : 1);
     await paint(frame.text); // actual native empty input while the turn is still active
     await vi.advanceTimersByTimeAsync(1_000);
     expect(accepted).toBe(true);

@@ -30,6 +30,10 @@ export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProo
   composerOwners.get(terminal)?.entered(consumed);
 }
 
+export function ownsStagedAttachment(terminal: InputTerminal): boolean {
+  return composerOwners.get(terminal)?.ownsStagedAttachment === true;
+}
+
 export function retainUnverifiedDraft(terminal: InputTerminal, cleared: () => boolean): void {
   composerOwners.get(terminal)?.retainUnverifiedDraft(cleared);
 }

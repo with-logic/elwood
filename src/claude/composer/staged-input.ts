@@ -60,8 +60,8 @@ export function createClaudeRecoveryComposer(terminal: ElwoodTerminal) {
         "❯ ",
       ) !== undefined,
     captureModalEscape: createClaudeModalEscapeClearanceCapture(terminal),
-    captureDraft: (payload: string) =>
-      captureClaudePasteDraft(terminal, payload, (frame) => {
+    captureDraft: (payload: string, attachedImages = false) =>
+      captureClaudePasteDraft(terminal, payload, attachedImages, (frame) => {
         if (frame.cursorX < 2) return undefined;
         const cursorRow = frame.cursorY;
         return readStagedComposerFrame(

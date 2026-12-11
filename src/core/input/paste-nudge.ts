@@ -55,7 +55,7 @@ export function preparePasteNudges(
   delayMs: number,
   priorEmptyFrame: ReturnType<EmptyComposerObserver>,
   revoked: (() => boolean) | undefined,
-  writeEnter: () => void | Promise<void>,
+  writeEnter: (prepare: () => void) => void | Promise<void>,
 ) {
   if (!guard) return undefined;
   const staged =
@@ -80,8 +80,7 @@ export function preparePasteNudges(
     if (awaitInputConsumption && Date.now() < retryAt) return "paced";
     if (attempts === pasteNudgeAttempts) return "exhausted";
     attempts += 1;
-    beforeEnter();
-    await tryRecoveryEnter(writeEnter);
+    await tryRecoveryEnter(() => writeEnter(beforeEnter));
     return "pending";
   };
   const observe = async (awaitInputConsumption: boolean): Promise<Observation> => {

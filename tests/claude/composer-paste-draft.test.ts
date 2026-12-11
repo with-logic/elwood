@@ -49,3 +49,38 @@ test("C-API-56 only a new native paint identifies a staged literal or compressed
     await facade.teardown();
   }
 });
+
+test("C-API-56 an image-and-text draft needs its originally attached native chips", async () => {
+  const { helper, cwd, facade } = createFacadeFixture("claude", {
+    initialSize: { cols: staged.cols, rows: staged.rows },
+  });
+  const live = await facade.start();
+  const pty = helper.ptys[0]!;
+  const paint = async (draft: string) => {
+    pty.emitData(
+      nativeFrameOutput({
+        ...staged,
+        cursorX: 2 + draft.length,
+        text: staged.text.replace("[Pasted text #1 +3 lines]", draft),
+      }),
+    );
+    await live.terminal.settled();
+  };
+  try {
+    await nativeHooks("claude", live, cwd, pty).ready();
+    const reader = createClaudeRecoveryComposer(live.terminal);
+    await paint("[Image #1]");
+    const proof = reader.captureDraft("one line", true);
+    await paint("[Image #1]");
+    expect(proof.observe(true).draft).toBe("changed");
+    await paint("[Image #2] one line");
+    expect(proof.observe(true).draft).toBe("changed");
+    await paint("[Image #1] one line");
+    expect(proof.observe(true).draft).toBe("same");
+    const noChips = reader.captureDraft("other text", true);
+    await paint("other text");
+    expect(noChips.observe(true).draft).toBe("same");
+  } finally {
+    await facade.teardown();
+  }
+});

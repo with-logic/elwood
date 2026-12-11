@@ -53,8 +53,12 @@ export function capturePasteDraftLease(
       const needsDraftProof = held || phase === "recovery";
       const restored = (repaintAfterEscape?.() ?? true) && draft === "same";
       if (needsDraftProof && !restored) {
-        fail("Could not verify the original staged paste before Enter.");
-        throwIfInputAborted(abort.signal);
+        const error = elwoodError(
+          "wait_timeout",
+          "Could not verify the original staged paste before Enter.",
+        );
+        if (phase === "first") abort.abort(error);
+        throw error;
       }
       entered = true;
       offRender();

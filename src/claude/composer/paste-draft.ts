@@ -12,18 +12,24 @@ import { claudeScreenFactTable } from "../screen-table.ts";
 import { claudeEmptyInputFrame } from "./empty-input.ts";
 import { captureClaudeModalDismissal } from "./modal-escape.ts";
 
+const imageChips = /^\[Image #\d+\](?: *\[Image #\d+\])*$/u;
 const pastePill = /^\[Pasted text #[1-9]\d* \+(\d+) lines?\]$/u;
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 
 export function captureClaudePasteDraft(
   terminal: ElwoodTerminal,
   payload: string,
+  attachedImages: boolean,
   readStaged: (frame: NonNullable<ReturnType<typeof settledPtySnapshot>>) => string | undefined,
 ): NativeDraftReader {
   const freshPaint = captureNativePaintGeneration(terminal);
   const priorFrame = settledPtySnapshot(terminal);
   const beganEmpty = priorFrame !== undefined && claudeEmptyInputFrame(terminal) !== undefined;
   const priorDraft = priorFrame && readStaged(priorFrame);
+  const ownedChips =
+    attachedImages && priorDraft && imageChips.test(priorDraft) ? priorDraft : undefined;
+  const beganWithOwnedInput = beganEmpty || ownedChips !== undefined;
+  const whitespaceOnly = payload.trim().length === 0;
   const priorDigest = priorDraft === undefined ? undefined : digest(priorDraft);
   const digestOfPaste = digest(payload);
   const pasteLength = payload.length;
@@ -33,12 +39,15 @@ export function captureClaudePasteDraft(
   let pill: string | undefined;
   let sawDraft = false;
   const identifyDraft = (draft: string, bindPill: boolean) => {
-    const fingerprint = digest(draft);
+    if (ownedChips && draft === ownedChips) return whitespaceOnly ? "same" : "changed";
+    if (ownedChips && !draft.startsWith(`${ownedChips} `)) return "changed";
+    const text = ownedChips ? draft.slice(ownedChips.length + 1) : draft;
+    const fingerprint = digest(text);
     if (fingerprint === priorDigest) return "changed";
-    const sameText = draft.length === pasteLength && fingerprint === digestOfPaste;
-    const opaque = pastePill.exec(draft);
+    const sameText = text.length === pasteLength && fingerprint === digestOfPaste;
+    const opaque = pastePill.exec(text);
     const firstEchoCanBindPill =
-      bindPill && !sawDraft && beganEmpty && opaque?.[1] === String(lineBreaks);
+      bindPill && !sawDraft && beganWithOwnedInput && opaque?.[1] === String(lineBreaks);
     sawDraft = true;
     if (firstEchoCanBindPill) pill = draft;
     return sameText || draft === pill ? "same" : "changed";

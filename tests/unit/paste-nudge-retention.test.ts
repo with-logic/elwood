@@ -26,7 +26,7 @@ function enteredCheck() {
     1_000,
     undefined,
     undefined,
-    async () => undefined,
+    (prepare) => prepare(),
   );
   return { check: nudges?.enteredInputConsumed, staged };
 }

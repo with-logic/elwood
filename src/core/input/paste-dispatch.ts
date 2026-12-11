@@ -27,7 +27,7 @@ export function bindPasteDispatch(
   };
   return {
     write,
-    writeRecoveryEnter: () => enter("recovery"),
+    writeRecoveryEnter: (prepare: () => void) => enter("recovery", prepare),
     writeFirstEnter: (prepare: () => void) => enter("first", prepare),
   };
 }

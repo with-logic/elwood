@@ -51,7 +51,11 @@ test("C-API-56 recovery Enter uses the same original draft proof", async () => {
     await h.sending;
     h.pty.emitData(replacement);
     await vi.advanceTimersByTimeAsync(2_500);
-    expect(h.ledgerEnters).toHaveBeenCalledTimes(2);
+    expect(h.ledgerEnters.mock.calls.map(([, authority]) => authority?.newIdentity)).toEqual([
+      true,
+      false,
+      false,
+    ]);
     expect(h.pty.writes).toEqual([paste, "\r"]);
   } finally {
     vi.useRealTimers();

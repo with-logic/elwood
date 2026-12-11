@@ -31,7 +31,10 @@ test("C-API-31 completed output immediately releases awaited input and removes i
     60_000,
     prior,
     undefined,
-    () => terminal.sendInput("\r"),
+    (prepare) => {
+      prepare();
+      return terminal.sendInput("\r");
+    },
   );
   nudges?.beforeEnter();
   const accepted = nudges?.awaitEmptyInput();

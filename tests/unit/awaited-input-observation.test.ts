@@ -31,7 +31,10 @@ function observation() {
     1_000,
     undefined,
     undefined,
-    sendInput,
+    (prepare) => {
+      prepare();
+      return sendInput();
+    },
   );
   nudges?.beforeEnter();
   const result = nudges?.awaitEmptyInput();
@@ -135,7 +138,7 @@ test("C-API-56 cleanup's consumption proof needs a fresh empty frame after the c
     1_000,
     before,
     undefined,
-    async () => undefined,
+    (prepare) => prepare(),
   )!;
   const paintEmpty = () => {
     revision += 1;
