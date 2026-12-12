@@ -1,4 +1,4 @@
-/** Bounds queued text waiting on native composer evidence (C-API-76). */
+/** Warns on native composer holds and applies the configured expiry (C-API-76). */
 import { runContained } from "../../core/contained.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
@@ -14,7 +14,7 @@ const timeoutMessage = {
   draft: "Queued input expired while waiting for Codex to repaint its draft or empty composer.",
 } satisfies Record<InputTargetHold, string>;
 
-/** Each queued send is timed while the required native evidence is missing. */
+/** Screen holds can be indefinite. Draft holds retain their deadline. */
 export class InputTargetTimeout {
   private hold: InputTargetHold | undefined;
   private warned = false;
@@ -37,7 +37,7 @@ export class InputTargetTimeout {
     return this.pending.size > 0;
   }
 
-  readonly watch: WatchInputTarget = (cancel, send) => {
+  readonly watch: WatchInputTarget = (cancel, send, options) => {
     const expiry = new AbortController();
     const signal = cancel ? AbortSignal.any([cancel.signal, expiry.signal]) : expiry.signal;
     let warning: ReturnType<typeof setTimeout> | undefined;
@@ -52,12 +52,14 @@ export class InputTargetTimeout {
         this.warned = true;
         runContained(() => this.warn(hold));
       }, warnAfterMs);
-      deadline = setTimeout(
-        () => expiry.abort(elwoodError("wait_timeout", timeoutMessage[hold])),
-        expireAfterMs,
-      );
       warning.unref?.();
-      deadline.unref?.();
+      if (hold !== "screen" || options?.inputTargetTimeout !== "never") {
+        deadline = setTimeout(
+          () => expiry.abort(elwoodError("wait_timeout", timeoutMessage[hold])),
+          expireAfterMs,
+        );
+        deadline.unref?.();
+      }
     };
     const cleanup = () => {
       this.pending.delete(update);

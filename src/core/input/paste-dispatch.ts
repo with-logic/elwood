@@ -2,6 +2,7 @@
 import type { MessageWriteGuard } from "../control-queue/types.ts";
 import type { InputTerminal } from "./abort.ts";
 import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
+import { noteSubmissionWrite } from "./submission-writes.ts";
 
 /** Combine the draft and message ownership checks, if the write needs either one. */
 export function prepareFirstEnterCheck(
@@ -31,9 +32,17 @@ export function bindPasteDispatch(
   forwardFirstEnter: PasteGuard["forwardFirstEnter"],
   guidance: boolean,
   prepared: PreparedPaste,
+  signal?: AbortSignal,
 ) {
-  const sendEnter = () => terminal.sendInput("\r");
-  const write = (data: string, dispatch = () => terminal.sendInput(data)) =>
+  const sendEnter = () => {
+    noteSubmissionWrite(signal, "submitted");
+    return terminal.sendInput("\r");
+  };
+  const paste = (data: string) => {
+    noteSubmissionWrite(signal, "paste");
+    return terminal.sendInput(data);
+  };
+  const write = (data: string, dispatch = () => paste(data)) =>
     observe ? observe(data, dispatch) : dispatch();
   return {
     write,

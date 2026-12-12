@@ -36,7 +36,6 @@ export const commandEnterDelayMs = 150;
 export const pasteSettleDelayMs = 150;
 export const pasteNudgeDelayMs = 1_000;
 export { arrowDown, arrowUp, pasteNudgeAttempts } from "./constants.ts";
-
 /** Explicitly best-effort input for startup/recovery automation. */
 export function ignoreInputFailure(input: void | Promise<void>): void {
   void Promise.resolve(input).catch(() => undefined);
@@ -89,6 +88,7 @@ async function writePastedPrompt(
         guard?.forwardFirstEnter,
         guidance,
         prepared,
+        signal,
       );
       const rawInputSignal = stageComposer(terminal, payload);
       const nudgeSignal =

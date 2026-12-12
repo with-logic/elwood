@@ -13,9 +13,9 @@ afterEach(() => {
 
 for (const agent of ["claude", "codex"] as const) {
   test.each([
-    "sendMessage",
-    "send",
-  ] as const)(`C-HOOK-04 ${agent} expired Stop rejects facade %s before image capture`, async (method) => {
+    ["sendMessage", { code: "wait_timeout", details: { dispatchStage: "none" } }],
+    ["send", { code: "wait_timeout" }],
+  ] as const)(`C-HOOK-04 ${agent} expired Stop rejects facade %s before image capture`, async (method, expected) => {
     const helper = agent === "claude" ? claude : codex;
     helper.installFakes();
     const cwd = helper.tempDir();
@@ -37,7 +37,7 @@ for (const agent of ["claude", "codex"] as const) {
         return Promise.resolve();
       });
       release.resolve();
-      expect(await late).toMatchObject({ code: "wait_timeout" });
+      expect(await late).toMatchObject(expected);
       expect(pty.writes.some((value) => value.includes("expired"))).toBe(false);
     } finally {
       release.resolve();

@@ -1,9 +1,10 @@
 /** Snapshot facade turn options before queueing (PRD §5.8, C-API-44/50). */
 import type { ElwoodAgentSession } from "../agent-session.ts";
-import { elwoodError } from "../errors.ts";
+import { elwoodError, toError } from "../errors.ts";
 import type { ImageCaptures } from "../images/capture.ts";
 import type { SendOptions } from "../images/types.ts";
 import { readSendId } from "../input/send-id.ts";
+import { submissionTimeout } from "../input/submission-writes.ts";
 import { personaBoundary } from "../persona.ts";
 import { type ElwoodSessionStatus, terminalStatuses } from "../status-categories.ts";
 import { assertStopInput } from "../stop-input.ts";
@@ -95,12 +96,18 @@ export async function capturedSend(
   input: string,
   options?: SendOptions,
 ): Promise<void> {
-  assertInputAvailable(facade);
+  try {
+    assertInputAvailable(facade);
+  } catch (error) {
+    throw submissionTimeout(toError(error), "none");
+  }
   const sendId = readSendId(options);
   const images = options?.images;
+  const inputTargetTimeout = options?.inputTargetTimeout;
   const snapshot = options && {
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),
+    ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
   };
   const captured = captures.capture(snapshot);
   try {

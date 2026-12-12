@@ -4,8 +4,10 @@
  * to keep each file focused (PRD §5.3, C-API-19/37/44).
  */
 
+import type { InputTargetTimeoutOptions } from "../input/input-target-policy.ts";
 import type { BeforePasteEnter } from "../input/paste-guard.ts";
-import type { ControlOperationKind, ControlSubmitMode } from "./traits.ts";
+import type { SubmissionWrites } from "../input/submission-writes.ts";
+import type { ControlOperationKind, ControlSubmitMode, InputTargetPolicy } from "./traits.ts";
 
 /** One ordinary message's native ownership check. A refused recovery check revokes retries. */
 export type MessageWriteGuard = (phase: "paste" | "enter" | "recovery") => boolean;
@@ -22,16 +24,24 @@ export type ControlSubmitter = (
   messageWriteGuard?: MessageWriteGuard,
 ) => Promise<void>;
 
+export type WaitForInputTarget = (
+  signal: AbortSignal,
+  policy: InputTargetPolicy,
+) => Promise<void> | undefined;
+
 /** An abortable task run while its queue op holds the queue; aborts on close. */
 export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 
 /** Cancels queue wait and pre-operation cleanup; active exclusive tasks own their deadline. */
 export type Cancel = { readonly signal: AbortSignal; readonly error: () => Error };
 
+export type InputTargetWatchOptions = InputTargetTimeoutOptions;
+
 /** Attach an input-target deadline to a submission already admitted to the queue budget. */
 export type WatchInputTarget = (
   cancel: Cancel | undefined,
   send: (cancel: Cancel) => Promise<void>,
+  options?: InputTargetWatchOptions,
 ) => Promise<void>;
 
 /** Internal provenance for activity and recurring-loop scheduling decisions. */
@@ -40,7 +50,7 @@ export type ControlSubmissionOrigin =
   | { readonly kind: "loop"; readonly loopId: string };
 
 /** Optional internal controls for an attributed, cancellable text submission. */
-export type ControlSendOptions = {
+export type ControlSendOptions = InputTargetTimeoutOptions & {
   readonly cancel?: Cancel;
   /** Private one-submission callback after its first physical Enter. */
   readonly onSubmitted?: () => void;
@@ -50,7 +60,7 @@ export type ControlSendOptions = {
   readonly beforeEnter?: BeforePasteEnter;
 };
 
-type QueuedOperationBase = {
+type QueuedOperationBase = InputTargetTimeoutOptions & {
   readonly input: string;
   readonly onSubmitted?: () => void;
   readonly settleAfterWrite?: boolean;
@@ -71,7 +81,10 @@ type RunOrAttach =
   | { readonly run: AbortableQueueTask; readonly attach?: never }
   | { readonly run?: never; readonly attach?: AbortableQueueTask };
 
-export type QueuedOperation = QueuedOperationBase & RunOrAttach;
+export type QueuedOperation = QueuedOperationBase &
+  RunOrAttach & {
+    readonly writes?: SubmissionWrites | undefined;
+  };
 
 // A queued op before its resolve/reject are attached — the SAME run/attach XOR, so a
 // pending op can no more carry both fields than a queued one can.

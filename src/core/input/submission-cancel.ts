@@ -38,5 +38,8 @@ export function isErgonomicSubmission(options?: SendOptions): boolean {
 }
 
 export function submissionControlOptions(options?: SendOptions): ControlSendOptions {
-  return (options && awaitedControls.get(options)) ?? {};
+  return {
+    ...(options && awaitedControls.get(options)),
+    inputTargetTimeout: options?.inputTargetTimeout,
+  };
 }

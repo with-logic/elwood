@@ -42,8 +42,9 @@ short-lived temp file that is removed once the submission is attached.
 ## Confirmation
 
 Each image write waits for a verified native composer. On an unfamiliar
-screen Elwood warns after two minutes and rejects the held send with
-`wait_timeout` after ten minutes. The host can still send raw keys.
+screen Elwood warns after two minutes. By default the held send rejects with
+`wait_timeout` after ten minutes. Hosts can opt into an indefinite hold and
+can still send raw keys. [Sending input](api.md#sending-input)
 
 Attachment is confirmed, never assumed. Each image waits for the CLI's
 `[Image #N]` chip on the composer line. If the chip is not confirmed within

@@ -56,6 +56,23 @@ test("C-API-76 recognized evidence stops a hold and preserves caller cancellatio
   await hold.watch(undefined, () => Promise.resolve());
 });
 
+test("C-API-76 an indefinite screen hold still times out a subsequent draft hold", async () => {
+  const hold = new InputTargetTimeout(report);
+  hold.observe("screen");
+  const expired = expect(
+    hold.watch(undefined, wait, { inputTargetTimeout: "never" }),
+  ).rejects.toMatchObject({
+    code: "wait_timeout",
+    message: "Queued input expired while waiting for Codex to repaint its draft or empty composer.",
+  });
+  await vi.advanceTimersByTimeAsync(660_000);
+  expect(report).toHaveBeenCalledExactlyOnceWith("screen");
+  hold.observe("draft");
+  await vi.advanceTimersByTimeAsync(600_000);
+  await expired;
+  expect(report.mock.calls).toEqual([["screen"], ["draft"]]);
+});
+
 test("C-API-76 a rejected queue reservation never acquires target timers", async () => {
   const hold = new InputTargetTimeout(report);
   hold.observe("screen");

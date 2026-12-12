@@ -5,9 +5,11 @@
  * deferred until the attach succeeds, so readiness is never consumed on failure).
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import type { PendingOperation } from "../../src/core/control-queue/types.ts";
+import { elwoodError, SubmissionTimeoutError } from "../../src/core/errors.ts";
+import { trySendObservedImage } from "../../src/core/images/chip-wait.ts";
 
 describe("ControlQueue image attach (C-API-44)", () => {
   test("C-API-44 the run/attach XOR forbids an op carrying BOTH at compile time", () => {
@@ -122,5 +124,46 @@ describe("ControlQueue image attach (C-API-44)", () => {
     });
     await expect(failed).rejects.toThrow(/closed/);
     expect(writes).toEqual([]);
+  });
+
+  test("C-API-76 timeout records an image dispatch even if the handed-off write rejects", async () => {
+    const cancel = new AbortController();
+    const timeout = elwoodError("wait_timeout", "Target became unfamiliar.");
+    const submit = vi.fn(() => Promise.resolve());
+    const handedOff = Promise.withResolvers<void>();
+    const transport = Promise.withResolvers<void>();
+    const terminal = {
+      settled: () => Promise.resolve(),
+      renderFailed: false,
+      snapshot: () => ({ text: "› " }),
+      sendInput: vi.fn(() => {
+        handedOff.resolve();
+        return transport.promise;
+      }),
+    };
+    const queue = new ControlQueue(
+      submit,
+      () => new Error("closed"),
+      () => undefined,
+    );
+    queue.markReady();
+    const result = queue
+      .send(
+        "after the image",
+        "message",
+        async (signal) => {
+          await trySendObservedImage(terminal, "\u0016", undefined, signal);
+        },
+        { cancel: { signal: cancel.signal, error: () => timeout } },
+      )
+      .catch((error: unknown) => error);
+    await handedOff.promise;
+    cancel.abort(timeout);
+    transport.reject(new Error("PTY write failed after handoff"));
+    const error = await result;
+    expect(error).toBeInstanceOf(SubmissionTimeoutError);
+    expect(error).toMatchObject({ code: "wait_timeout", details: { dispatchStage: "paste" } });
+    expect(terminal.sendInput).toHaveBeenCalledExactlyOnceWith("\u0016");
+    expect(submit).not.toHaveBeenCalled();
   });
 });

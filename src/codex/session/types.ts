@@ -10,6 +10,7 @@ import type {
   ElwoodDialogRequest,
 } from "../../core/dialogs/types.ts";
 import type { SendOptions } from "../../core/images/types.ts";
+import type { InputTargetTimeoutOptions } from "../../core/input/input-target-policy.ts";
 import type { LoopControls } from "../../core/loops/loop-controls.ts";
 import type { CodexModelOption } from "../../core/models/rows.ts";
 import type { QuestionControls } from "../../core/questions/types.ts";
@@ -40,7 +41,7 @@ import type { CodexTranscriptEvent } from "../transcript/index.ts";
 export type CodexSandboxMode = "read-only" | "workspace-write" | "danger-full-access";
 export type CodexApprovalPolicy = "untrusted" | "on-request" | "never";
 
-export type StartCodexOptions = {
+export type StartCodexOptions = InputTargetTimeoutOptions & {
   readonly cwd: string;
   readonly env?: LaunchEnvironmentOverrides;
   readonly stateDir?: string;
@@ -68,7 +69,7 @@ export type StartCodexOptions = {
   readonly strictVersionCheck?: boolean;
 };
 
-export type ResumeCodexOptions = {
+export type ResumeCodexOptions = InputTargetTimeoutOptions & {
   readonly configOverrides?: readonly string[];
   readonly elwoodSessionId: string;
   readonly cwd?: string;

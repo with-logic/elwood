@@ -4,6 +4,7 @@
  * C-ATTN-14).
  */
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
+import type { InputTargetTimeoutPolicy } from "../../core/input/input-target-policy.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { BackstopRelease } from "./backstop-release.ts";
 import type { ComposerReadyFacts, InitialReady } from "./initial-ready.ts";
@@ -12,6 +13,7 @@ import type { UnrecognizedStartupWatch } from "./unrecognized-startup.ts";
 /** The holds a session applies before its first readiness (C-API-28). */
 export type InitialReadinessHold = {
   readonly watchInputTarget?: WatchInputTarget | undefined;
+  readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
   /**
    * Readiness evidence waits on a blocking hold (a recognized dialog, an unrecognized startup
    * screen's block, or startup automation), a screen on the startup denylist until a configured

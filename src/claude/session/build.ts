@@ -164,7 +164,7 @@ export async function buildClaudeSession(
   session.setQuestionRenderObserverFailureReporter(frameObserver.reportFailure);
   const active = bindTurnSubmission(session, observers);
   dialogs.discovery.bind(terminal, active.closing.signal);
-  bindStartupLifetime(active, promptResponder, readiness);
+  bindStartupLifetime(active, promptResponder, readiness, options.inputTargetTimeout);
   frameObserver.refresh();
   const sessionCleanup = active.startupCleanupResources(readiness.ready.cancel);
   await guardStartupRegion(

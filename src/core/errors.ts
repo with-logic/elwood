@@ -3,6 +3,7 @@ import type { ElwoodAgentKind } from "./activity/index.ts";
 import type { ElwoodErrorName } from "./error-names.ts";
 
 export type { ElwoodErrorName };
+export type SubmissionDispatchStage = "none" | "paste" | "submitted";
 
 export class ElwoodError extends Error {
   override readonly name = "ElwoodError";
@@ -17,6 +18,22 @@ export class ElwoodError extends Error {
     super(message);
     this.code = code;
     this.details = details;
+  }
+}
+
+/** A queued send timed out with a known PTY dispatch state. */
+export class SubmissionTimeoutError extends ElwoodError {
+  declare readonly code: "wait_timeout";
+  declare readonly details: Readonly<Record<string, unknown>> & {
+    readonly dispatchStage: SubmissionDispatchStage;
+  };
+
+  constructor(
+    message: string,
+    dispatchStage: SubmissionDispatchStage,
+    details: Readonly<Record<string, unknown>>,
+  ) {
+    super("wait_timeout", message, { ...details, dispatchStage });
   }
 }
 

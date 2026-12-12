@@ -2,6 +2,7 @@
  * Public types and limits for image attachments on message/prompt/guidance
  * submissions. Implements PRD §5.3 (C-API-44).
  */
+import type { InputTargetTimeoutPolicy } from "../input/input-target-policy.ts";
 
 // Single source of truth for supported byte formats: the type, the extension
 // map, and the runtime membership check are all derived from this one table so a
@@ -29,6 +30,8 @@ export type ImageInput =
 /** Optional per-submission options shared by sendPrompt/sendMessage/sendGuidance. */
 export type SendOptions = {
   readonly images?: readonly ImageInput[];
+  /** Override the session's expiry policy for an unfamiliar input target. */
+  readonly inputTargetTimeout?: InputTargetTimeoutPolicy;
   /** Caller ID of up to 1,024 UTF-16 code units for a delivery receipt and matched prompt. */
   readonly sendId?: string;
 };

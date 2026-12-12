@@ -79,6 +79,7 @@ export class ControlQueue extends ControlQueueState {
       {
         input,
         kind,
+        inputTargetTimeout: options.inputTargetTimeout,
         settleAfterWrite: options.settleAfterWrite === true,
         mayBypassReadiness,
         origin: options.origin ?? callerOrigin,
@@ -107,7 +108,6 @@ export class ControlQueue extends ControlQueueState {
     );
   }
 
-  /** Queue work runs outside the caller's Stop scope. */
   protected drain(): void {
     outsideStopInput(() => this.dispatchNext());
   }

@@ -238,8 +238,9 @@ Claude and Codex, `initial_ready_backstop` warns that startup evidence is still 
 An unfamiliar startup screen keeps queued text held until a recognized composer
 appears. Use `sendKeys` to answer an unfamiliar screen or `answerDialog` for a
 recognized dialog. An unresolved unfamiliar target warns with
-`screen_unrecognized` after two minutes and rejects the affected send with
-`wait_timeout` after ten minutes. The host can decide whether to retry (C-API-76).
+`screen_unrecognized` after two minutes. By default it rejects the affected
+send with `wait_timeout` after ten minutes. Hosts can opt into indefinite
+holds or check whether a timeout is safe to retry. [Sending input](api.md#sending-input)
 When no recognized startup hold is active, `unrecognized_startup` activity
 carries bounded live screen text for display.
 
