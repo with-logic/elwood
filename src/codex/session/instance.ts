@@ -148,10 +148,10 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   waitForActivity(match: (event: ElwoodActivityEvent) => boolean, timeoutMs?: number) {
     return sessionWaitForActivity(this, match, timeoutMs);
   }
-  protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
-    attachCodexImages(this.automatedTerminal, paths, signal, this.pasteGuard.blocked, () =>
-      this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
-    );
+  private readonly warnClipboardRestore = () =>
+    this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]);
+  protected attachImages: CodexPromptSession["attachImages"] = (paths, signal, blocked) =>
+    attachCodexImages(this.automatedTerminal, paths, signal, blocked, this.warnClipboardRestore);
   captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">, observer: HookObservation) {
     const { session_id: nativeSessionId, transcript_path: path } = event;
     if (!this.acceptsRolloutSession(nativeSessionId)) return;

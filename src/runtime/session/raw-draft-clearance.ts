@@ -13,7 +13,8 @@ type PastedDraft = { readonly isRawMessageSubmission: boolean; readonly cleared:
 
 /**
  * `submit` records the draft's first physical Enter. Call `wait` before every queued
- * writer takes the input slot. It checks clearance when either writer is a raw message.
+ * writer takes the input slot. Ordinary operations check clearance when either
+ * writer is a raw message. An unchecked prompt can pass that wait (C-API-80).
  */
 export function bindRawDraftClearance(
   terminal: ElwoodTerminal,
@@ -49,12 +50,12 @@ export function bindRawDraftClearance(
 
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {
     const draft = priorDraft;
-    if (!draft) return undefined;
+    if (!draft || kind === "unchecked_prompt") return undefined;
     const needsClearance = draft.isRawMessageSubmission || kind === "raw_message";
     if (!needsClearance) return undefined;
     const cleared = () => {
       if (!draft.cleared()) return false;
-      priorDraft = undefined;
+      if (priorDraft === draft) priorDraft = undefined;
       return true;
     };
     return cleared() ? undefined : waitForClearComposer(terminal, cleared, signal);

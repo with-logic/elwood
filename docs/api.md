@@ -214,7 +214,8 @@ Raw `sendMessage` is the adapter-neutral chat-loop operation. After first
 readiness, it can write to a verified native composer during an active turn.
 If either the previous pasted draft or the next operation is a raw message, the
 next operation waits for a fresh composer repaint showing the draft cleared.
-This applies to follow-up prompts and model-picker operations as well as messages.
+This applies to follow-up prompts, model-picker operations, and messages. An
+`inputTarget: "unchecked"` prompt can pass that wait.
 An operation still waiting for clearance 15 seconds after its dispatch attempt
 rejects with `wait_timeout`. Check the composer before retrying. `send()` and
 `stream()` retain their turn-oriented scheduling.
@@ -236,6 +237,21 @@ forced paste on an unfamiliar target does not schedule another Enter.
 The default, `inputTarget: "verified"`, requires a recognized composer. Both
 modes use the normal startup checks. An invalid value rejects with
 `invalid_input_target` before launch or queue admission.
+
+**`inputTarget: "unchecked"` is for a human's explicit override. It can type into
+any screen, including a sign-in screen.** The host takes responsibility for the
+target. After first readiness, this mode sends text and images without checking
+the composer, cursor, bracketed paste mode, or credential and setup screens.
+Recognized blocking dialogs still hold each write. Elwood sends the usual
+bracketed-paste bytes and one delayed Enter. The application on screen decides
+how to interpret those bytes, including any embedded newlines when paste mode
+is off. The prompt can pass an ordinary message still waiting for its input
+target or for a prior draft to clear. The ordinary send stays queued with its
+original receipt, cancellation, and deadline. An active paste, attachment, or
+control operation keeps its slot.
+The prompt uses one queue slot, supports `signal`, and emits the usual receipt when
+you supply `sendId`. Before first readiness, it uses the normal startup and
+composer checks.
 
 At startup and resume, a native bracketed-paste enable, or Claude's startup
 or resume `SessionStart`, can release queued input on a verified composer after

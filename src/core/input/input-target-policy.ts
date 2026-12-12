@@ -7,4 +7,4 @@ export type InputTargetTimeoutOptions = {
 };
 
 /** Composer verification policy for an explicit prompt after readiness. */
-export type PromptInputTarget = "verified" | "force";
+export type PromptInputTarget = "verified" | "force" | "unchecked";

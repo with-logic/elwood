@@ -36,7 +36,7 @@ export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 export type Cancel = { readonly signal: AbortSignal; readonly error: () => Error };
 
 export type InputTargetWatchOptions = InputTargetTimeoutOptions & {
-  readonly inputTarget?: PromptInputTarget;
+  readonly inputTarget?: Exclude<PromptInputTarget, "unchecked">;
 };
 
 /** Attach an input-target deadline to a submission already admitted to the queue budget. */

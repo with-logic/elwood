@@ -23,26 +23,15 @@ import type {
   MessageWriteGuard,
   QueuedOperation,
 } from "./types.ts";
+import { UncheckedPriority, uncheckedPromptPriority } from "./unchecked-priority.ts";
 
-export type {
-  ControlOperationKind,
-  ControlOperationTraits,
-  ControlQueueError,
-  ControlSubmitMode,
-  ReadinessPolicy,
-} from "./traits.ts";
-export { controlOperationTraits } from "./traits.ts";
-export type {
-  AbortableQueueTask,
-  Cancel,
-  ControlSendOptions,
-  ControlSubmissionOrigin,
-  ControlSubmitter,
-} from "./types.ts";
+export { type ControlSubmitMode, controlOperationTraits } from "./traits.ts";
+export type { ControlSendOptions, ControlSubmissionOrigin, ControlSubmitter } from "./types.ts";
 
 const callerOrigin: ControlSubmissionOrigin = { kind: "caller" };
 export class ControlQueue extends ControlQueueState {
   private readonly submit: ControlSubmitter;
+  private readonly priority = new UncheckedPriority();
   private readonly onTurnStarted: (origin: ControlSubmissionOrigin) => void;
   private readonly guidanceMayBypass: () => boolean;
   private readonly onCallerInputSubmitted: (() => void) | undefined;
@@ -97,13 +86,7 @@ export class ControlQueue extends ControlQueueState {
     cancel?: Cancel,
   ): Promise<void> {
     return this.enqueue(
-      {
-        input: "",
-        kind,
-        mayBypassReadiness: false,
-        origin: callerOrigin,
-        run,
-      },
+      { input: "", kind, mayBypassReadiness: false, origin: callerOrigin, run },
       cancel,
     );
   }
@@ -112,9 +95,19 @@ export class ControlQueue extends ControlQueueState {
     outsideStopInput(() => this.dispatchNext());
   }
 
+  private preferredDispatchIndex(): number {
+    if (this.inFlight) {
+      if (this.queuedUncheckedPromptCount) this.priority.interruptTarget(this.queue);
+      return -1;
+    }
+    const waiting = this.admissions.operationWaitingForComposer;
+    const candidates = this.queuedUncheckedPromptCount ? this.queue : [];
+    const preferred = this.priority.select(candidates, waiting);
+    return preferred < 0 ? this.nextDispatchIndex() : preferred;
+  }
   private dispatchNext(): void {
-    if (this.inFlight || this.queue.length === 0) return;
-    const index = this.nextDispatchIndex();
+    if (this.queue.length === 0) return;
+    const index = this.preferredDispatchIndex();
     if (index < 0) return;
     const operation = this.queue[index] as QueuedOperation;
     const state = this.admissions.prepare(operation);
@@ -123,6 +116,7 @@ export class ControlQueue extends ControlQueueState {
       return;
     }
     if (!this.admissions.prepareInput(operation, this.waitForComposerClearance)) return;
+    const skipped = this.waitForInputTarget ? this.queue.slice(0, index) : [];
     this.takeQueued(index);
     const around = this.admissions.takeWrapper(operation, this.aroundOperation);
     if (overtakesReadiness(operation, true)) this.bypassable -= 1;
@@ -151,7 +145,9 @@ export class ControlQueue extends ControlQueueState {
                 : undefined,
             );
       };
-      const work = () => withInputTarget(this.waitForInputTarget, traits, preparation, submit);
+      const wait =
+        this.waitForInputTarget && this.priority.watch(operation, this.waitForInputTarget);
+      const work = () => withInputTarget(wait, traits, preparation, submit);
       dispatched = around ? around(work, preparation, operation.origin) : work();
     } catch (error) {
       this.rollback(operation, priorReady, epoch, toError(error));
@@ -161,7 +157,11 @@ export class ControlQueue extends ControlQueueState {
       () => this.commit(operation, traits),
       (error: unknown) => {
         const cancellation = this.cancellation.errorFor(operation);
-        this.rollback(operation, priorReady, epoch, cancellation ?? toError(error));
+        const restoreAfterYield =
+          error === uncheckedPromptPriority && !this.closed && !cancellation;
+        if (restoreAfterYield) {
+          this.restoreRawTargetWait(operation, this.priority.restoreIndex(this.queue, skipped));
+        } else this.rollback(operation, priorReady, epoch, cancellation ?? toError(error));
       },
     );
   }

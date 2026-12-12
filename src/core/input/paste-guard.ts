@@ -10,13 +10,15 @@ export type PasteDispatch = (
 
 /** Evidence shared by the paste observer and the first physical Enter. */
 export type PreparedPaste = {
-  readonly forceInputTarget?: true;
+  readonly hasInputTargetOverride?: true;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
   workingDraft?: WorkingDraft | undefined;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
-  return mode === "forced_prompt" ? { forceInputTarget: true } : {};
+  return mode === "forced_prompt" || mode === "unchecked_prompt"
+    ? { hasInputTargetOverride: true }
+    : {};
 }
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 

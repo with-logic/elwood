@@ -1,8 +1,4 @@
-/**
- * Shared PTY input submission helpers for adapter sessions.
- * Implements PRD §5.3 prompt and command submission semantics (C-API-31).
- */
-
+/** Shared PTY input submission helpers for adapter sessions (PRD §5.3, C-API-31/80). */
 import type { ControlSubmitMode } from "../control-queue/index.ts";
 import type { ControlSubmitter, MessageWriteGuard } from "../control-queue/types.ts";
 import { elwoodError } from "../errors.ts";
@@ -84,9 +80,12 @@ async function writePastedPrompt(
         prepared,
         signal,
       );
-      // Recovery needs a verified starting composer and a reader prepared before paste.
+      // An unchecked submission gets one Enter. Force needs a verified starting composer for retries.
       const recoveryGuard =
-        prepared.forceInputTarget && priorEmptyFrame === undefined ? undefined : guard;
+        mode === "unchecked_prompt" ||
+        (prepared.hasInputTargetOverride && priorEmptyFrame === undefined)
+          ? undefined
+          : guard;
       const staged = recoveryGuard && prepareStagedObserver(recoveryGuard, payload);
       const rawInputSignal = await writePaste(
         `${bracketedPasteStart}${payload}${bracketedPasteEnd}`,
@@ -175,6 +174,7 @@ export async function writeQueuedInput(
     // Hold the queue slot through the submitting Enter.
     pasted_input: pasted("pasted_input"),
     forced_prompt: pasted("forced_prompt"),
+    unchecked_prompt: pasted("unchecked_prompt"),
     raw_message: pasted("raw_message"),
     guidance: pasted("guidance"),
     awaited_input: pasted("awaited_input"),

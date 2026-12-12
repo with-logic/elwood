@@ -19,6 +19,7 @@ import { resizeRestoreFailedWarning } from "../../core/warnings/resize-restore.t
 import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyProcess } from "../../pty/types.ts";
+import type { AttachDriver } from "../../runtime/session/image-attach.ts";
 import type { PersistedLoopDefinition } from "../../state/loop-store.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts";
@@ -120,9 +121,8 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     return sessionWaitForActivity(this, match, timeoutMs);
   }
   protected readonly composerInput = createClaudeNativeComposerInput(this.terminal);
-  // Claude reads a pasted absolute path; the paste is held while a dialog shows (C-API-45/37).
-  protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
-    attachClaudeImages(this.automatedTerminal, paths, signal, this.pasteGuard.blocked);
+  protected attachImages: AttachDriver = (paths, signal, blocked) =>
+    attachClaudeImages(this.automatedTerminal, paths, signal, blocked);
   // Narrow sessions defer the physical resize until readiness. Wide sessions resize immediately.
   override resize(size: TerminalSize): Promise<void> {
     if (!(this.awaitingInitialReady && !terminalStatuses.has(this.status))) {

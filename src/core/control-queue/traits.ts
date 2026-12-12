@@ -11,6 +11,7 @@ export type ControlQueueError = () => Error;
  */
 export type ControlSubmitMode =
   | "pasted_input"
+  | "unchecked_prompt"
   | "forced_prompt"
   | "raw_message"
   | "guidance"
@@ -23,6 +24,7 @@ export type TextSubmissionKind =
   | "raw_message"
   | "guidance"
   | "prompt"
+  | "unchecked_prompt"
   | "forced_prompt";
 export type ExclusiveControlKind = "compact" | "list_models" | "set_model" | "login";
 export type ControlOperationKind = TextSubmissionKind | ExclusiveControlKind;
@@ -82,19 +84,25 @@ export type ControlOperationTraits = {
   readonly reportsCallerSubmission: boolean;
   readonly consumesReadiness: boolean;
   /** Selects the native target check before the queue leaves preparation. */
-  readonly inputTarget: InputTargetPolicy;
+  readonly inputTarget?: InputTargetPolicy;
   readonly readiness: ReadinessPolicy;
   readonly submitMode: ControlSubmitMode;
 };
 
-/**
- * Slash-command operations do not start a user turn, so no completion hook
- * will re-arm readiness afterwards; consuming readiness would deadlock later
- * sends. See `ReadinessPolicy` for when submitted prompts can bypass a ready edge.
- */
-export const controlOperationTraits: Readonly<
-  Record<ControlOperationKind, ControlOperationTraits>
-> = {
+type OperationTraitMap = {
+  readonly [Kind in ControlOperationKind]: ControlOperationTraits &
+    (Kind extends "unchecked_prompt"
+      ? { inputTarget?: never }
+      : { inputTarget: InputTargetPolicy });
+};
+
+/** All explicit prompts can pass the readiness queue. Their writer selects the target checks. */
+const explicitPrompt = {
+  reportsCallerSubmission: true,
+  consumesReadiness: true,
+  readiness: "always",
+} as const;
+export const controlOperationTraits: OperationTraitMap = {
   message: {
     reportsCallerSubmission: true,
     consumesReadiness: true,
@@ -116,20 +124,10 @@ export const controlOperationTraits: Readonly<
     readiness: "running_after_ready",
     submitMode: "guidance",
   },
-  prompt: {
-    reportsCallerSubmission: true,
-    consumesReadiness: true,
-    inputTarget: "composer",
-    readiness: "always",
-    submitMode: "pasted_input",
-  },
-  forced_prompt: {
-    reportsCallerSubmission: true,
-    consumesReadiness: true,
-    inputTarget: "forced_prompt",
-    readiness: "always",
-    submitMode: "forced_prompt",
-  },
+  prompt: { ...explicitPrompt, inputTarget: "composer", submitMode: "pasted_input" },
+  forced_prompt: { ...explicitPrompt, inputTarget: "forced_prompt", submitMode: "forced_prompt" },
+  unchecked_prompt: { ...explicitPrompt, submitMode: "unchecked_prompt" },
+  // Slash commands consume no readiness because they have no turn-completion hook to restore it.
   compact: {
     reportsCallerSubmission: false,
     consumesReadiness: false,

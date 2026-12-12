@@ -45,8 +45,8 @@ export class ControlAdmissions {
     return this.pending.get(operation)?.ready === false;
   }
 
-  get waitingForComposer(): boolean {
-    return this.composerWait !== undefined;
+  get operationWaitingForComposer(): QueuedOperation | undefined {
+    return this.composerWait?.operation;
   }
 
   /** Keep all writers outside the physical slot while the previous paste can recover. */

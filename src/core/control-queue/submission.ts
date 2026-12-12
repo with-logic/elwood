@@ -6,8 +6,13 @@ import {
   submissionRejection,
   trackSubmissionWrites,
 } from "../input/submission-writes.ts";
-import type { ControlOperationTraits, ControlSubmitMode } from "./traits.ts";
+import {
+  type ControlOperationTraits,
+  type ControlSubmitMode,
+  controlOperationTraits,
+} from "./traits.ts";
 import type {
+  Cancel,
   ControlSubmissionOrigin,
   ControlSubmitter,
   InputTargetWatchOptions,
@@ -88,6 +93,20 @@ export function combineInputTargetWatches(
     });
 }
 
+/** Apply the session watcher only to sends that need native target verification. */
+export function watchQueuedTarget(
+  watch: WatchInputTarget | undefined,
+  { kind, attach, inputTargetTimeout }: PendingOperation,
+  cancel: Cancel | undefined,
+  admit: (cancel?: Cancel) => Promise<void>,
+): Promise<void> {
+  const traits = controlOperationTraits[kind];
+  const inputTarget = traits.inputTarget === "forced_prompt" && !attach ? "force" : "verified";
+  return watch && traits.reportsCallerSubmission && traits.inputTarget
+    ? watch(cancel, admit, { inputTargetTimeout, inputTarget })
+    : admit(cancel);
+}
+
 /** Wait inside the queue slot, using the native target requirements of this operation. */
 export function withInputTarget(
   wait: WaitForInputTarget | undefined,
@@ -99,7 +118,7 @@ export function withInputTarget(
     signal.throwIfAborted();
     return submit();
   };
-  const pending = wait?.(signal, traits.inputTarget);
+  const pending = traits.inputTarget && wait?.(signal, traits.inputTarget);
   return pending ? pending.then(start) : start();
 }
 

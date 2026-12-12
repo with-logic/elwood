@@ -3,9 +3,13 @@ import { outsideStopInput } from "../stop-input.ts";
 import { ControlAdmissions, type WaitForComposerClearance } from "./admission.ts";
 import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
-import { combineInputTargetWatches, createQueuedOperation } from "./submission.ts";
+import {
+  combineInputTargetWatches,
+  createQueuedOperation,
+  watchQueuedTarget,
+} from "./submission.ts";
 import type { ControlQueueError } from "./traits.ts";
-import { ControlCancellation, controlOperationTraits, overtakesReadiness } from "./traits.ts";
+import { ControlCancellation, overtakesReadiness } from "./traits.ts";
 import type {
   AdmitOperation,
   Cancel,
@@ -15,7 +19,6 @@ import type {
   WaitForInputTarget,
   WatchInputTarget,
 } from "./types.ts";
-
 /** Shared mutable state for the serialized control queue. */
 export abstract class ControlQueueState {
   protected readonly queue: QueuedOperation[] = [];
@@ -23,6 +26,7 @@ export abstract class ControlQueueState {
   protected everReady = false;
   protected closed = false;
   protected readinessEpoch = 0;
+  protected queuedUncheckedPromptCount = 0;
   protected bypassable = 0; // Includes raw messages that can overtake after startup.
   protected inFlight: QueuedOperation | undefined;
   protected submitAbort: AbortController | undefined;
@@ -33,7 +37,6 @@ export abstract class ControlQueueState {
   private readonly loopHolds = new Set<object>();
   protected readonly scan = new AdmissionScan();
   protected readonly admissions: ControlAdmissions;
-
   protected constructor(stoppedError: ControlQueueError, admit?: AdmitOperation) {
     this.stoppedError = stoppedError;
     this.admissions = new ControlAdmissions(
@@ -45,7 +48,6 @@ export abstract class ControlQueueState {
       (operation, error) => this.cancelOperation(operation, error),
     );
   }
-
   /** Keep due loops behind the ergonomic owner without blocking its own recovery. */
   holdLoops(): () => void {
     const hold = {};
@@ -58,10 +60,9 @@ export abstract class ControlQueueState {
       }
     };
   }
-
   protected nextDispatchIndex(): number {
     const { queue, admissions, ready, everReady } = this;
-    if (admissions.waitingForComposer) return -1;
+    if (admissions.operationWaitingForComposer) return -1;
     const loopsHeld = this.loopHolds.size > 0;
     if (admissions.size > 0)
       return this.scan.select(queue, admissions, { ready, everReady, loopsHeld });
@@ -78,9 +79,18 @@ export abstract class ControlQueueState {
 
   protected takeQueued(index: number): QueuedOperation {
     this.scan.removed(index);
-    return this.queue.splice(index, 1)[0] as QueuedOperation;
+    const operation = this.queue.splice(index, 1)[0] as QueuedOperation;
+    this.queuedUncheckedPromptCount -= Number(operation.kind === "unchecked_prompt");
+    return operation;
   }
 
+  protected restoreRawTargetWait(operation: QueuedOperation, index: number): void {
+    this.inFlight = undefined;
+    this.queue.splice(index, 0, operation);
+    this.bypassable++;
+    this.scan.reset();
+    this.drain();
+  }
   markReady(): void {
     if (this.closed) return;
     this.everReady = true;
@@ -107,7 +117,7 @@ export abstract class ControlQueueState {
       settling.reject(error);
     }
     this.submitAbort?.abort(error);
-    this.bypassable = 0;
+    this.queuedUncheckedPromptCount = this.bypassable = 0;
     for (const operation of this.queue.splice(0)) {
       this.budget.release(operation);
       this.admissions.cancel(operation, error);
@@ -133,6 +143,7 @@ export abstract class ControlQueueState {
     const admit = (guard?: Cancel) => {
       outsideStopInput(() => {
         this.queue.push(operation);
+        this.queuedUncheckedPromptCount += Number(operation.kind === "unchecked_prompt");
         if (overtakesReadiness(operation, true)) this.bypassable += 1;
         if (guard)
           this.cancellation.listen(operation, guard, (err) => this.cancelOperation(operation, err));
@@ -140,12 +151,7 @@ export abstract class ControlQueueState {
       });
       return promise;
     };
-    const { kind, attach, inputTargetTimeout } = op;
-    const traits = controlOperationTraits[kind];
-    const inputTarget = traits.inputTarget === "forced_prompt" && !attach ? "force" : "verified";
-    return this.watchInputTarget && traits.reportsCallerSubmission
-      ? this.watchInputTarget(cancel, admit, { inputTargetTimeout, inputTarget })
-      : admit(cancel);
+    return watchQueuedTarget(this.watchInputTarget, op, cancel, admit);
   }
   protected settle(operation: QueuedOperation, finish: () => void): void {
     if (this.inFlight !== operation) return;

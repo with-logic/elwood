@@ -28,7 +28,11 @@ import type { ImageInput } from "../../core/images/types.ts";
 export type AttachTask = (signal: AbortSignal) => Promise<void>;
 
 /** Drives an adapter's native attach for already-resolved absolute image paths. */
-export type AttachDriver = (paths: readonly string[], signal: AbortSignal) => Promise<void>;
+export type AttachDriver = (
+  paths: readonly string[],
+  signal: AbortSignal,
+  blocked?: () => boolean,
+) => Promise<void>;
 
 /** Queues a submission through the control queue, optionally with an attach task. */
 type QueueSend = (attach?: AttachTask) => Promise<void>;
