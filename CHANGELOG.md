@@ -12,6 +12,20 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-12
+
+- `sendMessage`, `sendPrompt`, and `sendGuidance` accept an `AbortSignal` through their `signal` option. Cancelling a send rejects with `SubmissionAbortedError` and reports its final `details.dispatchStage`.
+
+- Claude startup diagnostics redact sign-in and authorization screens even when xterm wraps a credential label inside a word.
+
+- After first readiness, `sendPrompt(text, { inputTarget: "force" })` can submit on a settled unfamiliar screen with a visible cursor and bracketed paste enabled. Recognized blocking dialogs and startup holds, including sign-in and setup screens, still hold input.
+
+- Set `inputTargetTimeout: "never"` on a session or an individual send to keep input queued indefinitely on an unfamiliar screen. The two-minute warning still fires. Queued send timeouts now reject with `SubmissionTimeoutError`. Timeouts and aborts report `details.dispatchStage` as `"none"`, `"paste"`, or `"submitted"`. Stage `"none"` guarantees the send wrote nothing and cannot dispatch after rejection.
+
+- Startup screen diagnostics keep sensitive content redacted when the CLI immediately replaces a sign-in screen.
+
+- After first readiness, `sendPrompt(text, { inputTarget: "unchecked" })` can type into any screen, including sign-in screens. Use it for an explicit human override when the host takes responsibility for the target. Recognized blocking dialogs still hold input. Sends stay serialized. An unchecked prompt can pass a send held for target verification or draft clearance and waits for any active write to finish. Image attachments, cancellation, and keyed delivery receipts remain available.
+
 ## [0.9.4] - 2026-12-12
 
 - After startup, `sendMessage` dispatches as soon as a verified native composer can accept input, including while the previous turn is still running. Each paste stays paired with its Enter, and the next message waits for the previous draft to clear.
