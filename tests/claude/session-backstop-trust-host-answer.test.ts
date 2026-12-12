@@ -16,15 +16,13 @@ import { resetRuntimeSeamsForTests } from "../../src/runtime/seams.ts";
 import { claudeComposer, claudeTty } from "../fixtures/trust-composer.ts";
 import { claudeWorkspaceTrustScreen } from "../helpers/claude-workspace-trust-screen.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
-import { tempDir } from "./helpers.ts";
+import { ptys, tempDir } from "./helpers.ts";
 
 afterEach(resetRuntimeSeamsForTests);
 
 const held = "held behind the host's answer";
 /** The host answers this long after the question, so a backstop after the answer is a later one. */
 const answerAfterMs = 5_000;
-/** Claude's input grace, waited out in steps instead of in real time. */
-const graceStepMs = claudeDialogInputGraceMs / 5;
 /** From the re-armed backstop to its paste: the frame's re-read. */
 const releaseSettleMs = 100;
 /** From the paste to its Enter. */
@@ -45,25 +43,28 @@ async function hostAnswersWith(choice: "Yes" | "No") {
   if (request?.kind !== "trust") throw new Error("Expected a verified workspace trust request");
   const picked = request.choices.find(({ label }) => label.startsWith(choice));
   const calledAt = Date.now();
-  launched.session.answerDialog(request.id, picked!.id).catch(() => {});
-  /**
-   * Claude writes the answer's keys once its input grace has passed, which starts after the
-   * call's folder proof is read; each try moves the clock on a step.
-   */
-  const written = (last: (data: string) => boolean) =>
-    vi.waitFor(
-      async () => {
-        await vi.advanceTimersByTimeAsync(graceStepMs);
-        expect(last(launched.writes().at(-1) ?? "")).toBe(true);
-      },
-      { timeout: 5_000 },
-    );
+  const navigation = Promise.withResolvers<void>();
+  const confirmation = Promise.withResolvers<void>();
+  const pty = ptys[0]!;
+  const write = pty.write.bind(pty);
+  vi.spyOn(pty, "write").mockImplementation((input) => {
+    write(input);
+    if (input === "\u001b[H") navigation.resolve();
+    if (typeof input === "string" && input.endsWith("\r")) confirmation.resolve();
+  });
+  const answer = launched.session.answerDialog(request.id, picked!.id);
+  void answer.catch(() => {});
+  // Advance the dialog grace once. The Git proof uses real I/O, so wait for its key
+  // without advancing the fake deadline while the filesystem is still pending.
+  await vi.advanceTimersByTimeAsync(claudeDialogInputGraceMs);
   if (choice === "No") {
     // Claude moves its selection to No, then confirms it on the repainted question.
-    await written((data) => data === "\u001b[H");
+    await Promise.race([navigation.promise, answer]);
+    expect(launched.writes().at(-1)).toBe("\u001b[H");
     await launched.paint(claudeWorkspaceTrustScreen(cwd, "no"));
   }
-  await written((data) => data.endsWith("\r"));
+  await Promise.race([confirmation.promise, answer]);
+  expect(launched.writes().at(-1)).toMatch(/\r$/);
   const answerWriteCount = launched.writes().length;
   await launched.draw(`\u001b[2J\u001b[H${claudeTty(claudeComposer)}`);
   /** Advance the clock to `ms` after the host's call. */
