@@ -1,6 +1,7 @@
 /** A completed sign-in frame still owns startup redaction if another PTY batch is queued (C-ATTN-06). */
 import { expect, test, vi } from "vitest";
 import { redactedSignInScreenText } from "../../src/core/activity/startup.ts";
+import type { ElwoodTerminal } from "../../src/terminal/headless.ts";
 import { loginMethod, start as startClaude } from "../claude/backstop-harness.ts";
 import { ptys as claudePtys } from "../claude/helpers.ts";
 import { signIn, start as startCodex } from "../codex/backstop-harness.ts";
@@ -18,8 +19,13 @@ const adapters = [
   { agent: "codex", screen: signIn, cols: 100, start: startCodex, ptys: codexPtys },
 ] as const;
 const orders = [
-  { order: "before settlement", resize: false },
-  { order: "during a resize", resize: true },
+  { order: "before settlement", afterReceipt: () => undefined },
+  {
+    order: "during a resize",
+    // The resize invalidates geometry from the received batch but it still contains native text.
+    afterReceipt: (terminal: ElwoodTerminal, cols: number) =>
+      terminal.resize({ cols: cols + 10, rows: 45 }),
+  },
 ] as const;
 
 test.each(
@@ -30,7 +36,7 @@ test.each(
   cols,
   start,
   ptys,
-  resize,
+  afterReceipt,
 }) => {
   const h = await start({ initialSize: { cols, rows: 45 }, readinessBackstopMs: 20_000 });
   const send = h.session.sendPrompt(caption);
@@ -48,8 +54,7 @@ test.each(
   );
   try {
     ptys[0]!.emitData(`${clear}${tty(screen)}\x1b[?8888h`);
-    // The resize invalidates geometry from the received batch but it still contains native text.
-    if (resize) h.session.terminal.resize({ cols: cols + 10, rows: 45 });
+    afterReceipt(h.session.terminal, cols);
     await vi.advanceTimersByTimeAsync(100);
     expect(redrawQueued).toHaveBeenCalledOnce();
     expect(h.session.terminal.snapshot().text).toContain(residualCredential);

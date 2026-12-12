@@ -63,7 +63,7 @@ export function createStartupReadinessGate(
     ...releaseEvidence
   }: StartupReadinessInputs,
 ): ReadinessGate & {
-  observeStartupFrame(terminal: ElwoodTerminal, nativeRender: boolean): TerminalSnapshot;
+  observeStartupFrame(terminal: ElwoodTerminal, fromPty: boolean): TerminalSnapshot;
   rereadFrame(): void;
   sessionStarted(): void;
 } {
@@ -88,13 +88,13 @@ export function createStartupReadinessGate(
     terminal !== undefined &&
     completedText !== undefined &&
     settledLiveSnapshot(terminal)?.text === completedText;
-  const settle = (from: ElwoodTerminal, nativeRender = false): TerminalSnapshot | undefined => {
+  const settle = (from: ElwoodTerminal, fromPty = false): TerminalSnapshot | undefined => {
     terminal = from;
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    const candidate = settled ?? (watching && nativeRender ? cachedLiveSnapshot(from) : undefined);
-    if (candidate && !signInShown && signInScreenUnlessHidden(signInScreen, candidate.text, from)) {
+    const frame = settled ?? (watching && fromPty ? cachedLiveSnapshot(from) : undefined);
+    if (frame && !signInShown && signInScreenUnlessHidden(signInScreen, frame.text, from)) {
       signInShown = true;
       onSignInScreen?.();
     }
@@ -192,9 +192,9 @@ export function createStartupReadinessGate(
         gate.ready.cancel();
       },
     },
-    observeStartupFrame(rendered, nativeRender) {
+    observeStartupFrame(rendered, fromPty) {
       loop.observe(rendered);
-      return settle(rendered, nativeRender) ?? cachedLiveSnapshot(rendered);
+      return settle(rendered, fromPty) ?? cachedLiveSnapshot(rendered);
     },
   };
 }
