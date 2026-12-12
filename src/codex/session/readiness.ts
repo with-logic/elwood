@@ -119,6 +119,8 @@ export function codexConfiguredCheck(
   };
 }
 
+type StartupRender = Readonly<{ freshPaint: boolean; fromPty: boolean }>;
+
 /** A fresh start can read its requested effort from the reported `CODEX_HOME` config. */
 export function createCodexReadinessGate(
   onReady: () => void,
@@ -177,9 +179,9 @@ export function createCodexReadinessGate(
         terminal,
         (text) => signInShown || codexStartupDenylistMatchers.signInScreen(text),
       ),
-    observeStartupFrame(rendered: ElwoodTerminal, freshPaint: boolean) {
+    observeFrame(rendered: ElwoodTerminal, { freshPaint, fromPty }: StartupRender) {
       if (freshPaint) startupProfile.observe(rendered);
-      return gate.observeStartupFrame(rendered);
+      return gate.observeStartupFrame(rendered, fromPty);
     },
     ready: {
       ...gate.ready,
