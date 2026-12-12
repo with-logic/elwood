@@ -4,11 +4,16 @@ import { mkdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { gateBudgetMs } from "../../src/core/trust/deadline.ts";
-import { type CodexSessionApi, startCodex } from "../../src/index.ts";
+import {
+  type CodexSessionApi,
+  type ElwoodWarningEvent,
+  resumeCodex,
+  startCodex,
+} from "../../src/index.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
-import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { dispatchReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 const location = "> You are in ";
 const capturePath = "/private/tmp/elwood-native-codex-CAPTURE/project";
@@ -16,9 +21,9 @@ const repoNote =
   "Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository root:";
 const sessions: CodexSessionApi[] = [];
 
-function launchPath(wide = false) {
+function launchPath(pathRowCols = 100, wide = false) {
   const root = realpathSync.native(tempDir());
-  const size = 100 - location.length - root.length - 1;
+  const size = pathRowCols - location.length - root.length - 1;
   const leaf = wide ? `${"d".repeat(size - 2)}界` : "d".repeat(size);
   const child = join(root, leaf);
   mkdirSync(child);
@@ -32,11 +37,14 @@ function legacyScreen(path: string, cols: number, repository?: string) {
   return `\u001b[?2004h${tty(frame.replace(capturePath, pathField + disclosure).trimEnd())}`;
 }
 
-async function launch(cwd: string, cols = 100) {
-  const session = await startCodex({ cwd, autotrust: true, initialSize: { cols, rows: 30 } });
+async function launch(cwd: string, initialSize = { cols: 100, rows: 30 }) {
+  return observe(await startCodex({ cwd, autotrust: true, initialSize }));
+}
+
+function observe(session: CodexSessionApi) {
   sessions.push(session);
   vi.useFakeTimers();
-  return { session, pty: ptys[0]! };
+  return { session, pty: ptys.at(-1)! };
 }
 
 beforeEach(installFakes);
@@ -47,16 +55,21 @@ afterEach(async () => {
 });
 
 test.each([
-  [100, false],
-  [102, false],
-  [100, true],
-] as const)("C-TRUST-02 the exact launch folder is answered at %i requested columns (wide glyph %s)", async (cols, wide) => {
-  const cwd = launchPath(wide);
-  const { session, pty } = await launch(cwd, cols);
+  [100, 100, false],
+  [102, 100, false],
+  [100, 100, true],
+  [100, 99, false],
+] as const)("C-TRUST-02 %i requested columns with a %i-column legacy row (wide glyph %s)", async (cols, pathRowCols, wide) => {
+  const cwd = launchPath(pathRowCols, wide);
+  const initialSize: { cols: number; rows: number } = { cols, rows: 30 };
+  const { session, pty } = await launch(cwd, initialSize);
+  initialSize.cols = 83;
+  initialSize.rows = 41;
   await paintSettled(pty, session, legacyScreen(cwd, pty.size.cols));
   await vi.advanceTimersByTimeAsync(100);
   expect(pty.writes).toEqual(["1\r"]);
   expect(session.status).not.toBe("blocked");
+  expect(pty.size).toEqual({ cols: 102, rows: 30 });
   await paintSettled(pty, session, codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(500);
   expect(session.status).toBe("ready");
@@ -72,7 +85,10 @@ test("C-TRUST-02 the legacy repository note can wrap with an exact-fill launch p
   const { session, pty } = await launch(cwd);
   await session.resize({ cols: 110, rows: 32 });
   expect(pty.size).toEqual({ cols: 110, rows: 32 });
-  await session.resize({ cols: 100, rows: 35 });
+  const latestSize = { cols: 100, rows: 35 };
+  await session.resize(latestSize);
+  latestSize.cols = 90;
+  latestSize.rows = 40;
   await paintSettled(pty, session, legacyScreen(cwd, pty.size.cols, repository));
   await vi.advanceTimersByTimeAsync(100);
   expect(pty.writes).toEqual(["1\r"]);
@@ -97,17 +113,20 @@ test.each([
   expect(session.status).toBe("blocked");
 });
 
-test("C-API-39 a failed Codex restore warns and still reaches ready", async () => {
+test("C-API-39 a failed Codex restore warns and still submits queued input", async () => {
   const cwd = launchPath();
   const { session, pty } = await launch(cwd);
-  const warnings = vi.fn();
+  const warnings = vi.fn<(warning: ElwoodWarningEvent) => void>();
   session.on("warning", warnings);
   await paintSettled(pty, session, legacyScreen(cwd, pty.size.cols));
   await vi.advanceTimersByTimeAsync(100);
   pty.resizeError = Object.assign(new Error("private detail"), { code: "EIO" });
+  const sent = session.sendMessage("held during resize");
+  void sent.catch(() => {});
   await paintSettled(pty, session, codexTty(codexComposer));
-  await vi.advanceTimersByTimeAsync(500);
-  expect(session.status).toBe("ready");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(pty.writes).toEqual(["1\r", "\u001b[200~held during resize\u001b[201~", "\r"]);
+  await sent;
   expect(pty.size).toEqual({ cols: 102, rows: 30 });
   expect(warnings).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -143,4 +162,31 @@ test("C-API-39 a stopped Codex session rejects a resize during the trust bootstr
     code: "session_not_running",
   });
   expect(pty.size).toEqual({ cols: 102, rows: 30 });
+});
+
+test("C-TRUST-02 a resumed Codex session restores the requested size after legacy trust", async () => {
+  const cwd = launchPath();
+  const initial = await startCodex({ cwd });
+  sessions.push(initial);
+  await dispatchReady(initial.elwoodSessionId, cwd);
+  await initial.stop();
+  sessions.pop(); // The resumed session now owns cleanup for this record.
+
+  const requestedSize = { cols: 100, rows: 30 };
+  const { session, pty } = observe(
+    await resumeCodex({
+      cwd,
+      elwoodSessionId: initial.elwoodSessionId,
+      autotrust: true,
+      initialSize: requestedSize,
+    }),
+  );
+  expect(pty.size).toEqual({ cols: 102, rows: 30 });
+  await paintSettled(pty, session, legacyScreen(cwd, pty.size.cols));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(pty.writes).toEqual(["1\r"]);
+  pty.emitData(`\u001b[2J\u001b[H${codexTty(codexComposer)}`);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(session.status).toBe("ready");
+  expect(pty.size).toEqual(requestedSize);
 });

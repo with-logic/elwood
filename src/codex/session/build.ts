@@ -122,25 +122,29 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     () => activeSession.inputBlocking || activeSession.automationInputBlocking,
     { ...workspaceTrust, onTakeover: dialogs.trust.refreshAfterWorkspaceTrustTakeover },
   );
-  const terminal = attachPtyTerminal(launched.size, pty, (data, rendered, freshPaint, printed) => {
-    dialogs.trust.recordConfirmation();
-    if (data !== undefined) terminalReplay.push(data);
-    const { text } = readiness.observeStartupFrame(rendered, freshPaint);
-    const frame = { text, cols: cursor.ptyDrawnCols(rendered), title: rendered.title };
-    const read = () => cursor.cachedLiveSnapshot(rendered).text;
-    const { closingSignal } = promptResponder;
-    const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
-    const trustRead = () => cursor.settledLiveSnapshot(rendered)?.text;
-    const resizeGeneration = cursor.repaintGeneration(rendered);
-    const paint = { drawn: freshPaint, resizeGeneration, printed };
-    const result = promptResponder.handle(frame.text, send, read, guard, trustRead, paint);
-    warnGate.emitWarnings(result.warnings);
-    emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);
-    dialogs.trust.reconcileAfter(() => frameObserver.observe(frame));
-    dialogs.update.observe(result.outcomes);
-    emitUpdateAttention(emitter, record.elwoodSessionId, result.updateGeneration);
-    if (data !== undefined) emitter.emit("terminal:data", { elwoodSessionId, data });
-  });
+  const terminal = attachPtyTerminal(
+    launched.startupSize,
+    pty,
+    (data, rendered, freshPaint, printed) => {
+      dialogs.trust.recordConfirmation();
+      if (data !== undefined) terminalReplay.push(data);
+      const { text } = readiness.observeStartupFrame(rendered, freshPaint);
+      const frame = { text, cols: cursor.ptyDrawnCols(rendered), title: rendered.title };
+      const read = () => cursor.cachedLiveSnapshot(rendered).text;
+      const { closingSignal } = promptResponder;
+      const guard = guardedCodexAutomationWrite(rendered, send, read, closingSignal);
+      const trustRead = () => cursor.settledLiveSnapshot(rendered)?.text;
+      const resizeGeneration = cursor.repaintGeneration(rendered);
+      const paint = { drawn: freshPaint, resizeGeneration, printed };
+      const result = promptResponder.handle(frame.text, send, read, guard, trustRead, paint);
+      warnGate.emitWarnings(result.warnings);
+      emitSettledStartup(emitter, "codex", record.elwoodSessionId, result.outcomes, warnGate);
+      dialogs.trust.reconcileAfter(() => frameObserver.observe(frame));
+      dialogs.update.observe(result.outcomes);
+      emitUpdateAttention(emitter, record.elwoodSessionId, result.updateGeneration);
+      if (data !== undefined) emitter.emit("terminal:data", { elwoodSessionId, data });
+    },
+  );
   const callerInput = reportCallerInput(terminal, () => promptResponder.endStartup(), resumed);
   session = new CodexSessionImpl(
     record,

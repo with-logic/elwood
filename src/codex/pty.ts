@@ -44,7 +44,7 @@ export type CodexLaunchOptions = StartCodexOptions & {
 
 export type CodexLaunch = {
   readonly pty: PtyProcess;
-  readonly size: TerminalSize;
+  readonly startupSize: TerminalSize;
   readonly trustBootstrap: CodexTrustBootstrap | undefined;
   readonly trustEvidence: CodexLaunchTrustEvidence | undefined;
   readonly modelConfig: CodexModelConfig;
@@ -88,11 +88,11 @@ export async function spawnCodexPty(
     capabilities,
     prepareResume(),
   );
-  const requested = options.initialSize ?? defaultTerminalSize;
+  const requestedSize = { ...(options.initialSize ?? defaultTerminalSize) };
   const trustBootstrap = options.autotrust
-    ? codexTrustBootstrap(requested, trustEvidence)
+    ? codexTrustBootstrap(requestedSize, trustEvidence)
     : undefined;
-  const size = trustBootstrap?.size ?? requested;
+  const startupSize = trustBootstrap?.startupSize ?? requestedSize;
   let pty: PtyProcess;
   try {
     pty = spawnSessionPty(
@@ -101,7 +101,7 @@ export async function spawnCodexPty(
         cwd: options.launchDirectory.cwd,
         directoryIdentity: options.launchDirectory.identity,
         env: { ...options.env, ELWOOD_SESSION_ID: record.elwoodSessionId },
-        size,
+        size: startupSize,
       },
     );
   } catch (error) {
@@ -120,7 +120,7 @@ export async function spawnCodexPty(
   const startupProfile = trackCodexStartupProfile(options.profile, options.preflightFileProfiles);
   return {
     pty,
-    size,
+    startupSize,
     trustBootstrap,
     trustEvidence,
     startupProfile,

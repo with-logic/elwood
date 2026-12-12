@@ -132,7 +132,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   }
   override resize(size: TerminalSize): Promise<void> {
     const bootstrap = this.closing.signal.aborted ? undefined : this.trustBootstrap;
-    return super.resize(bootstrap?.fit(size) ?? size);
+    return super.resize(bootstrap?.fitRequestedResize(size) ?? size);
   }
   completeInitialReady(): void {
     observeCodexInitialReady(
