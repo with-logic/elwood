@@ -10,11 +10,16 @@ type CredentialTarget = {
 };
 const targets = new WeakMap<ElwoodTerminal["xterm"], CredentialTarget>();
 
-export function bindCredentialTarget(
-  match: SignInScreen,
-  startupMatch: SignInScreen,
-  onStartupSignIn?: () => void,
-) {
+/** Forced-input protection and startup redaction may use distinct matchers (Codex). */
+export function bindCredentialTarget({
+  blocksForce,
+  redactsStartup,
+  onStartupSignIn,
+}: {
+  readonly blocksForce: SignInScreen;
+  readonly redactsStartup: SignInScreen;
+  readonly onStartupSignIn: (() => void) | undefined;
+}) {
   let startupSignIn = false;
   const matchesByFrame = new WeakMap<TerminalSnapshot, boolean>();
   const target: CredentialTarget = {
@@ -22,7 +27,7 @@ export function bindCredentialTarget(
     matches(terminal, frame) {
       const known = matchesByFrame.get(frame);
       if (known !== undefined) return known;
-      const matched = match(frame.text, terminal);
+      const matched = blocksForce(frame.text, terminal);
       matchesByFrame.set(frame, matched);
       return matched;
     },
@@ -41,7 +46,7 @@ export function bindCredentialTarget(
         targets.set(terminal.xterm, target);
         target.held ||= matches();
       }
-      const screenAtStartup = startupMatch === match ? matches : startupMatch;
+      const screenAtStartup = redactsStartup === blocksForce ? matches : redactsStartup;
       if (
         watchingStartup &&
         !startupSignIn &&
@@ -54,7 +59,7 @@ export function bindCredentialTarget(
   };
 }
 
-/** A non-credential native composer clears the hold after a credential screen erases itself. */
+/** Verified composer evidence clears the hold even when a transcript quotes a credential label. */
 export function credentialTargetHeld(
   terminal: ElwoodTerminal,
   frame: TerminalSnapshot | undefined,
@@ -62,7 +67,8 @@ export function credentialTargetHeld(
 ): boolean {
   const target = targets.get(terminal.xterm);
   if (!target) return false;
-  if (frame && (!target.held || composerRecognized)) target.held = target.matches(terminal, frame);
+  if (composerRecognized) target.held = false;
+  else if (frame) target.held ||= target.matches(terminal, frame);
   return target.held;
 }
 

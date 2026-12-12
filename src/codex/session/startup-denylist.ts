@@ -8,9 +8,10 @@
  * sign-in entries also mark the screens after which no startup report carries a screen
  * (C-ATTN-06).
  */
-import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import { softWrappedLiveText } from "../../terminal/snapshot.ts";
+import {
+  createCredentialScreenMatcher,
+  createStartupDenylistMatcher,
+} from "../../runtime/readiness/startup-denylist.ts";
 
 /**
  * The sign-in screen and every page after it, whose screen text startup activity never
@@ -19,12 +20,7 @@ import { softWrappedLiveText } from "../../terminal/snapshot.ts";
 const codexSignInPhrases = ["Sign in with ChatGPT", "Welcome to Codex, OpenAI's"];
 const matchesSignInLabel = createStartupDenylistMatcher(codexSignInPhrases);
 
-function matchesCodexSignInScreen(frame: string, terminal?: ElwoodTerminal): boolean {
-  return (
-    matchesSignInLabel(frame) ||
-    (terminal !== undefined && matchesSignInLabel(softWrappedLiveText(terminal.xterm)))
-  );
-}
+const matchesCodexSignInScreen = createCredentialScreenMatcher(codexSignInPhrases);
 
 export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
   ...codexSignInPhrases,

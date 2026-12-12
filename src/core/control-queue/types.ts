@@ -4,8 +4,7 @@
  * to keep each file focused (PRD §5.3, C-API-19/37/44).
  */
 
-import type { PromptInputTarget } from "../images/types.ts";
-import type { InputTargetTimeoutOptions } from "../input/input-target-policy.ts";
+import type { InputTargetTimeoutOptions, PromptInputTarget } from "../input/input-target-policy.ts";
 import type { BeforePasteEnter } from "../input/paste-guard.ts";
 import type { SubmissionWrites } from "../input/submission-writes.ts";
 import type { ControlOperationKind, ControlSubmitMode, InputTargetPolicy } from "./traits.ts";

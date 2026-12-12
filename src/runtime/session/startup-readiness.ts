@@ -47,8 +47,6 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
     emit(name: "activity", event: ElwoodActivityEvent, observeRejections: true): void;
   };
 };
-
-/** Judge a settled startup or resume frame for readiness, input holds and diagnostics. */
 export function createStartupReadinessGate(
   onReady: () => void,
   resumed: boolean,
@@ -71,7 +69,11 @@ export function createStartupReadinessGate(
   sessionStarted(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
-  const credential = bindCredentialTarget(credentialScreen, signInScreen, onSignInScreen);
+  const credential = bindCredentialTarget({
+    blocksForce: credentialScreen,
+    redactsStartup: signInScreen,
+    onStartupSignIn: onSignInScreen,
+  });
   const report = (frameText: string, label?: "initial_ready_deadline") => {
     const text = credential.seenAtStartup() ? redactedSignInScreenText : frameText;
     const credentialTest = launchCredentialTest(terminal?.xterm);

@@ -1,12 +1,11 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
-import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
-import { promptSubmissionKind } from "../../core/input/prompt-input-target.ts";
+import { resolvePromptTarget, type SendTarget } from "../../core/input/prompt-input-target.ts";
 import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
 import { submissionTimeout } from "../../core/input/submission-writes.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
@@ -104,14 +103,14 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
   }
   sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
-    const kind = promptSubmissionKind(options?.inputTarget, this.everReady);
-    return this.enqueue(prompt, kind, options);
+    const target = resolvePromptTarget(options?.inputTarget, this.everReady);
+    return this.enqueue(prompt, target, options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(message, messageKind(options), options);
+    return this.enqueue(message, { kind: messageKind(options) }, options);
   }
   sendGuidance(message: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(message, "guidance", options);
+    return this.enqueue(message, { kind: "guidance" }, options);
   }
   sendKeys(input: string | Uint8Array): Promise<void> {
     return this.inSession(async () => {
@@ -168,13 +167,14 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }
-  private enqueue(input: string, kind: TextSubmissionKind | Error, options?: SendOptions) {
+  private enqueue(input: string, target: SendTarget, options?: SendOptions) {
     try {
       assertStopInput(this);
     } catch (error) {
       return Promise.reject(submissionTimeout(toError(error), "none"));
     }
-    if (typeof kind !== "string") return this.inSession(() => Promise.reject(kind));
+    if ("error" in target) return this.inSession(() => Promise.reject(target.error));
+    const { kind } = target;
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;
     const { sendId, receipt, follow } = this.openDelivery(options);

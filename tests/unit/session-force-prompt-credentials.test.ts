@@ -21,6 +21,18 @@ test.each([
     case: "wrapped code entry",
   },
   { agent: "claude", screen: credential, firstRedraw: true, case: "idle credential redraw" },
+  {
+    agent: "claude",
+    screen: capturedFrame("claude-2.1.339/startup/api-key-100"),
+    firstRedraw: false,
+    case: "API-key question",
+  },
+  {
+    agent: "codex",
+    screen: capturedFrame("codex-0.174.0/startup/api-key-page-detected-70"),
+    firstRedraw: false,
+    case: "API-key entry",
+  },
   { agent: "codex", screen: signIn, firstRedraw: false, case: "sign-in" },
 ] as const)("C-API-78 $agent force waits for a verified composer after $case", async ({
   agent,
@@ -139,6 +151,42 @@ test.each([
     await vi.advanceTimersByTimeAsync(300);
     await sent;
     expect(pty.writes).toEqual(["\x1b[200~soft-wrapped credential replay\x1b[201~", "\r"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each([
+  {
+    agent: "claude",
+    setup: setupClaudeReceipt,
+    promptRow: "  ▝▝ ▝▝    /tmp/elwood-native-CAPTURE/project",
+    quote: "Paste code here if prompted",
+  },
+  {
+    agent: "codex",
+    setup: startCodexPromptSession,
+    promptRow: "Tip: New Use /fast to enable our fastest inference with increased plan usage.",
+    quote: "Sign in with ChatGPT",
+  },
+] as const)("C-API-78 $agent force ignores a credential phrase quoted above a verified composer", async ({
+  agent,
+  setup,
+  promptRow,
+  quote,
+}) => {
+  const { session, pty } = await setup();
+  try {
+    vi.useFakeTimers();
+    const composer = emptyComposer(agent).replace(promptRow, `• Documentation quotes “${quote}”.`);
+    pty.emitData(composer);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(session.terminal.snapshot().text).toContain(quote);
+    const sent = session.sendPrompt("after a quoted credential label", latePrompt);
+    void sent.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pty.writes).toEqual(["\x1b[200~after a quoted credential label\x1b[201~", "\r"]);
+    await sent;
   } finally {
     vi.useRealTimers();
   }

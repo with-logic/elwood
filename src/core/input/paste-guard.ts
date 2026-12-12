@@ -15,6 +15,9 @@ export type PreparedPaste = {
   enteredFromOwningStop?: true;
   workingDraft?: WorkingDraft | undefined;
 };
+export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
+  return mode === "forced_prompt" ? { forceInputTarget: true } : {};
+}
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 
 /** A working draft keeps its Enter authority until the native composer clears. */

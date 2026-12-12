@@ -26,7 +26,7 @@ import {
   prepareFirstEnterCheck,
   preparePasteRecoveryRevocation,
 } from "./paste-dispatch.ts";
-import type { BeforePasteEnter, PasteGuard, PreparedPaste } from "./paste-guard.ts";
+import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
 import { preparePasteNudges } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
 
@@ -51,7 +51,6 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
  * An authenticated UserPromptSubmit hook permanently revokes recovery, including when textless.
  *
  * Blocking dialogs hold the paste and all Enter attempts until they clear (C-API-37).
- * Sanitize the input to keep embedded control bytes from escaping the paste (§5.3).
  * Ordinary sends release composer ownership on Enter while recovery runs in the
  * background. Awaited input retains ownership until a fresh empty frame. Raw input
  * revokes recovery and cleanup, and cancels an Enter that requires draft evidence.
@@ -60,13 +59,15 @@ async function writePastedPrompt(
   terminal: InputTerminal,
   prompt: string,
   mode: Exclude<ControlSubmitMode, "command">,
-  prepared: PreparedPaste,
   guard?: PasteGuard,
   signal?: AbortSignal,
+  settleDelayMs = pasteSettleDelayMs,
+  nudgeDelayMs = pasteNudgeDelayMs,
   onSubmitted?: () => void,
   beforeEnter?: BeforePasteEnter,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
+  const prepared = preparePasteMode(mode);
   const awaitInputConsumption = mode === "awaited_input";
   const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
@@ -93,12 +94,14 @@ async function writePastedPrompt(
         rawInputSignal && signal
           ? AbortSignal.any([rawInputSignal, signal])
           : (rawInputSignal ?? signal);
+      // Recovery still needs a verified starting composer.
+      const skipRecovery = prepared.forceInputTarget && priorEmptyFrame === undefined;
       const nudges = preparePasteNudges(
         terminal,
-        prepared.forceInputTarget && priorEmptyFrame === undefined ? undefined : guard,
+        skipRecovery ? undefined : guard,
         payload,
         nudgeSignal,
-        pasteNudgeDelayMs,
+        nudgeDelayMs,
         priorEmptyFrame,
         preparePasteRecoveryRevocation(prepared, recovery?.revoked, messageWriteGuard),
         writeRecoveryEnter,
@@ -111,7 +114,7 @@ async function writePastedPrompt(
   if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = true;
   const trackRawInput = awaitInputConsumption || !!prepared.workingDraft || !!messageWriteGuard;
   try {
-    await waitForInput(pasteSettleDelayMs, signal);
+    await waitForInput(settleDelayMs, signal);
     // A blocking dialog holds Enter, and raw input revokes guarded drafts even while held.
     const entering = trackRawInput ? nudgeSignal : signal;
     await writeWhenSafe(
@@ -155,25 +158,23 @@ export async function writeQueuedInput(
   beforeEnter?: BeforePasteEnter,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
-  const pasted =
-    (mode: Exclude<ControlSubmitMode, "command">, prepared: PreparedPaste = {}) =>
-    () =>
-      writePastedPrompt(
-        terminal,
-        input,
-        mode,
-        prepared,
-        guard,
-        signal,
-        onSubmitted,
-        beforeEnter,
-        messageWriteGuard,
-      );
+  const pasted = (mode: Exclude<ControlSubmitMode, "command">) => () =>
+    writePastedPrompt(
+      terminal,
+      input,
+      mode,
+      guard,
+      signal,
+      undefined,
+      undefined,
+      onSubmitted,
+      beforeEnter,
+      messageWriteGuard,
+    );
   const submitters: Readonly<Record<ControlSubmitMode, () => Promise<void>>> = {
-    // Resolve only after the input's submitting Enter has dispatched, so the next
-    // queued operation cannot write into the composer first (FIFO).
+    // Hold the queue slot through the submitting Enter.
     pasted_input: pasted("pasted_input"),
-    forced_prompt: pasted("forced_prompt", { forceInputTarget: true }),
+    forced_prompt: pasted("forced_prompt"),
     raw_message: pasted("raw_message"),
     guidance: pasted("guidance"),
     awaited_input: pasted("awaited_input"),

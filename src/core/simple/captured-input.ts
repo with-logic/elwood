@@ -3,7 +3,7 @@ import type { ElwoodAgentSession } from "../agent-session.ts";
 import { elwoodError, toError } from "../errors.ts";
 import type { ImageCaptures } from "../images/capture.ts";
 import type { SendPromptOptions } from "../images/types.ts";
-import { invalidPromptInputTarget } from "../input/prompt-input-target.ts";
+import { effectivePromptTarget, invalidPromptInputTarget } from "../input/prompt-input-target.ts";
 import { readSendId } from "../input/send-id.ts";
 import { submissionTimeout } from "../input/submission-writes.ts";
 import { personaBoundary } from "../persona.ts";
@@ -109,13 +109,12 @@ export async function capturedSend(
   const invalid = invalidPromptInputTarget(requestedTarget);
   if (invalid) throw invalid;
   // Lazy startup may reach readiness before dispatch. Honor readiness at the facade call.
-  const inputTarget =
-    requestedTarget === "force" && !facade.session?.everReady ? undefined : requestedTarget;
+  const inputTarget = effectivePromptTarget(requestedTarget, facade.session?.everReady === true);
   const snapshot = options && {
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),
     ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
-    ...(inputTarget === undefined ? {} : { inputTarget }),
+    ...(inputTarget === "force" ? { inputTarget } : {}),
   };
   const captured = captures.capture(snapshot);
   try {

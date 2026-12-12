@@ -25,12 +25,12 @@ export function bindInputTargetWarning(
   agent: ElwoodAgentKind,
   emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void,
 ) {
-  const screen = () => screenUnrecognizedWarning(elwoodSessionId, agent, "input_target");
-  const reports = {
-    screen,
-    draft: agent === "codex" ? () => composerDraftPendingWarning(elwoodSessionId) : screen,
-  } satisfies Record<InputTargetHold, () => ElwoodWarningEvent>;
-  return (hold: InputTargetHold) => emitWarnings([reports[hold]()]);
+  return (hold: InputTargetHold) =>
+    emitWarnings([
+      hold === "draft" && agent === "codex"
+        ? composerDraftPendingWarning(elwoodSessionId)
+        : screenUnrecognizedWarning(elwoodSessionId, agent, "input_target"),
+    ]);
 }
 
 /** Screen holds can be indefinite. Draft holds retain their deadline. */

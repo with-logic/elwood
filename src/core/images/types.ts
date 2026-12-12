@@ -2,7 +2,7 @@
  * Public types and limits for image attachments on message/prompt/guidance
  * submissions. Implements PRD §5.3 (C-API-44).
  */
-import type { InputTargetTimeoutPolicy } from "../input/input-target-policy.ts";
+import type { InputTargetTimeoutPolicy, PromptInputTarget } from "../input/input-target-policy.ts";
 
 // Single source of truth for supported byte formats: the type, the extension
 // map, and the runtime membership check are all derived from this one table so a
@@ -35,8 +35,6 @@ export type SendOptions = {
   /** Caller ID of up to 1,024 UTF-16 code units for a delivery receipt and matched prompt. */
   readonly sendId?: string;
 };
-
-export type PromptInputTarget = "verified" | "force";
 
 /** A low-level prompt may authorize an unfamiliar nonmodal target after first readiness. */
 export type SendPromptOptions = SendOptions & {

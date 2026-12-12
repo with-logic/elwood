@@ -1,4 +1,4 @@
-/** Bounds queued input until the CLI draws a usable native composer (C-API-76). */
+/** Verifies composers by default and bounds the explicit force exception (C-API-76/78). */
 import type { InputTargetPolicy } from "../../core/control-queue/traits.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
@@ -105,7 +105,7 @@ export function bindLiveInputTarget({
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
     return { recognized, precedingDraft, awaitingDraft };
   };
-  const update = (beforePaste = false, force = false) => {
+  const update = ({ beforePaste = false, force = false } = {}) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
@@ -118,23 +118,30 @@ export function bindLiveInputTarget({
     );
     const draft = precedingDraft || awaitingDraft ? "draft" : null;
     const hold = recognized ? (draft ?? undefined) : "screen";
-    observeHold(frame, hold, credentialHeld ? null : skipUnfamiliar ? draft : hold);
+    const forcedDeadline = skipUnfamiliar ? draft : hold;
+    observeHold(frame, hold, credentialHeld ? null : forcedDeadline);
     const validTarget = force ? !credentialHeld && (recognized || skipUnfamiliar) : recognized;
     return held || !validTarget || (beforePaste && precedingDraft);
   };
-  const blockedForPaste = () => update(true);
+  const blockedForPaste = () => update({ beforePaste: true });
   const forcedPromptGuard = {
-    blocked: () => update(false, true),
-    blockedForPaste: () => update(true, true),
+    blocked: () => update({ force: true }),
+    blockedForPaste: () => update({ beforePaste: true, force: true }),
   };
   // Retain the restriction until command text writes, even after its preflight succeeds.
   const blockedForCommand = () => entered !== undefined && (blockedForPaste() || !empty);
-  const targetChecks = {
-    composer: blockedForPaste,
-    forced_prompt: forcedPromptGuard.blockedForPaste,
-    prior_draft: blockedForCommand,
-  } satisfies Record<InputTargetPolicy, () => boolean>;
-  const off = subscribeRender(terminal, () =>
+  const targetCheck = (policy: InputTargetPolicy) => {
+    switch (policy) {
+      case "composer":
+        return blockedForPaste;
+      case "forced_prompt":
+        return forcedPromptGuard.blockedForPaste;
+      case "prior_draft":
+        return blockedForCommand;
+    }
+  };
+  const off = subscribeRender(terminal, () => {
+    if (!(timeout.hasPendingInput() || credentialTargetHeld(terminal, undefined, false))) return;
     queueMicrotask(() => {
       if (closing.aborted) return;
       if (timeout.hasPendingInput()) {
@@ -146,8 +153,8 @@ export function bindLiveInputTarget({
       const frame = settledPtySnapshot(terminal);
       classifyTarget(frame);
       credentialTargetHeld(terminal, frame, empty || staged);
-    }),
-  );
+    });
+  });
   closing.addEventListener("abort", off, { once: true });
   const watch: WatchInputTarget = (cancel, send, options) => {
     update();
@@ -183,7 +190,7 @@ export function bindLiveInputTarget({
     watch,
     wait: (signal: AbortSignal, policy: InputTargetPolicy) => {
       throwIfInputAborted(signal);
-      const blocked = targetChecks[policy];
+      const blocked = targetCheck(policy);
       return blocked() ? writeWhenSafe(terminal, { blocked }, signal, () => undefined) : undefined;
     },
   };
