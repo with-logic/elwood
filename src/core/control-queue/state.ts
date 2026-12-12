@@ -148,11 +148,14 @@ export abstract class ControlQueueState {
       });
       return promise;
     };
+    const forceTextOnly = op.kind === "forced_prompt" && op.attach === undefined;
     return this.watchInputTarget && controlOperationTraits[op.kind].reportsCallerSubmission
-      ? this.watchInputTarget(cancel, admit, { inputTargetTimeout: op.inputTargetTimeout })
+      ? this.watchInputTarget(cancel, admit, {
+          inputTargetTimeout: op.inputTargetTimeout,
+          ...(forceTextOnly && { inputTarget: "force" }),
+        })
       : admit(cancel);
   }
-
   protected settle(operation: QueuedOperation, finish: () => void): void {
     if (this.inFlight !== operation) return;
     this.inFlight = undefined;

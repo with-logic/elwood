@@ -109,9 +109,9 @@ export function bindLiveInputTarget({
     let hold: InputTargetHold | undefined;
     if (!recognized) hold = "screen";
     else if (draftPending) hold = "draft";
-    timeout.observe(mayTimeOut ? hold : undefined);
+    timeout.observe(mayTimeOut ? hold : undefined, draftPending);
   };
-  const update = (beforePaste = false) => {
+  const update = (beforePaste = false, force = false) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
@@ -126,15 +126,22 @@ export function bindLiveInputTarget({
     const recognized = empty || staged || visibleWorkingDraft;
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
     observeMissingEvidence(frame, recognized, precedingDraft || awaitingDraft);
-    return held || !recognized || (beforePaste && precedingDraft);
+    const missingTarget = !recognized && (!force || frame === undefined);
+    return held || missingTarget || (beforePaste && precedingDraft);
   };
   const blockedForPaste = () => update(true);
+  const forcedPromptGuard = {
+    blocked: () => update(false, true),
+    blockedForPaste: () => update(true, true),
+  };
   // Retain the restriction until command text writes, even after its preflight succeeds.
   const blockedForCommand = () => entered !== undefined && (blockedForPaste() || !empty);
   const targetCheck = (policy: InputTargetPolicy) => {
     switch (policy) {
       case "composer":
         return blockedForPaste;
+      case "forced_prompt":
+        return forcedPromptGuard.blockedForPaste;
       case "prior_draft":
         return blockedForCommand;
     }
@@ -159,6 +166,7 @@ export function bindLiveInputTarget({
       return empty;
     },
     blockedForPaste,
+    forcedPromptGuard,
     blockedForCommand,
     beginTextWrite: () => {
       preparing = undefined;

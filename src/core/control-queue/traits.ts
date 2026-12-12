@@ -1,8 +1,4 @@
-/**
- * Static per-operation traits for the control queue: the kinds a session can
- * submit and their readiness/turn semantics. Split from the queue logic per the
- * repo convention of separating static tables from behavior (PRD §5.3).
- */
+/** Static operation kinds, readiness, and submission traits for the control queue (PRD §5.3). */
 
 import { outsideStopInput } from "../stop-input.ts";
 import type { Cancel, QueuedOperation } from "./types.ts";
@@ -14,13 +10,19 @@ export type ControlQueueError = () => Error;
  */
 export type ControlSubmitMode =
   | "pasted_input"
+  | "forced_prompt"
   | "raw_message"
   | "guidance"
   | "awaited_input"
   | "command";
-/** Pasted input always verifies a composer. Commands wait only when prior guidance needs clearance. */
-export type InputTargetPolicy = "composer" | "prior_draft";
-export type TextSubmissionKind = "message" | "raw_message" | "guidance" | "prompt";
+/** Selects what the next writer needs to know about the settled native target. */
+export type InputTargetPolicy = "composer" | "forced_prompt" | "prior_draft";
+export type TextSubmissionKind =
+  | "message"
+  | "raw_message"
+  | "guidance"
+  | "prompt"
+  | "forced_prompt";
 export type ExclusiveControlKind = "compact" | "list_models" | "set_model" | "login";
 export type ControlOperationKind = TextSubmissionKind | ExclusiveControlKind;
 
@@ -124,6 +126,13 @@ export const controlOperationTraits: Readonly<
     inputTarget: "composer",
     readiness: "always",
     submitMode: "pasted_input",
+  },
+  forced_prompt: {
+    reportsCallerSubmission: true,
+    consumesReadiness: true,
+    inputTarget: "forced_prompt",
+    readiness: "always",
+    submitMode: "forced_prompt",
   },
   compact: {
     reportsCallerSubmission: false,

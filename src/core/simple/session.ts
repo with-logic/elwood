@@ -7,7 +7,7 @@ import type { ElwoodActivityEvent, ElwoodAgentKind } from "../activity/index.ts"
 import type { ElwoodAgentSession } from "../agent-session.ts";
 import type { ElwoodDialogRequest } from "../dialogs/types.ts";
 import { ImageCaptures } from "../images/capture.ts";
-import type { SendOptions } from "../images/types.ts";
+import type { SendOptions, SendPromptOptions } from "../images/types.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../loops/types.ts";
 import type { AgentModelOption } from "../models/rows.ts";
 import type {
@@ -118,7 +118,7 @@ export abstract class SessionBase<
 
   // Raw turn-producing methods bypass the send/stream queue (§5.8).
   // Call them only when no ergonomic turn is in flight.
-  sendPrompt(prompt: string, options?: SendOptions): Promise<void> {
+  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
     return capturedSend(this.images, this, "sendPrompt", prompt, options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {

@@ -19,7 +19,7 @@ export function watchSessionPastes(
     }),
     observePaste: (payload, empty, purpose, prepared) => {
       const guidance = purpose === true;
-      const observe = guard.observePaste?.(payload, empty, guidance);
+      const observe = guard.observePaste?.(payload, empty, guidance, prepared);
       return (
         confirmation()?.observePaste(observe ?? forwardWrite, payload, guidance, prepared) ??
         observe

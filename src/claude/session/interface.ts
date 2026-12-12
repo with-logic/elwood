@@ -9,7 +9,7 @@
 
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import type { ElwoodDialogAnswerOptions, ElwoodDialogRequest } from "../../core/dialogs/types.ts";
-import type { SendOptions } from "../../core/images/types.ts";
+import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import type { LoopControls } from "../../core/loops/loop-controls.ts";
 import type { AgentModelOption } from "../../core/models/rows.ts";
 import type { QuestionControls } from "../../core/questions/types.ts";
@@ -52,7 +52,7 @@ export interface ClaudeSessionApi
     choiceId: string,
     options?: ElwoodDialogAnswerOptions,
   ): Promise<void>;
-  sendPrompt(prompt: string, options?: SendOptions): Promise<void>;
+  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void>;
   sendMessage(message: string, options?: SendOptions): Promise<void>;
   sendGuidance(message: string, options?: SendOptions): Promise<void>;
   sendKeys(input: string | Uint8Array): Promise<void>;

@@ -17,7 +17,8 @@ const timeoutMessage = {
 /** Screen holds can be indefinite. Draft holds retain their deadline. */
 export class InputTargetTimeout {
   private hold: InputTargetHold | undefined;
-  private warned = false;
+  private draftPending = false;
+  private readonly warned = new Set<InputTargetHold>();
   private readonly pending = new Set<(hold?: InputTargetHold) => void>();
   private readonly warn: (hold: InputTargetHold) => void;
 
@@ -26,10 +27,11 @@ export class InputTargetTimeout {
   }
 
   /** Repeated observations of the same hold leave its running deadlines intact. */
-  observe(hold?: InputTargetHold): void {
-    if (hold === this.hold) return;
+  observe(hold?: InputTargetHold, draftPending = false): void {
+    if (hold === this.hold && draftPending === this.draftPending) return;
+    if (hold !== this.hold) this.warned.clear();
     this.hold = hold;
-    this.warned = false;
+    this.draftPending = draftPending;
     for (const update of this.pending) update(hold);
   }
 
@@ -42,14 +44,22 @@ export class InputTargetTimeout {
     const signal = cancel ? AbortSignal.any([cancel.signal, expiry.signal]) : expiry.signal;
     let warning: ReturnType<typeof setTimeout> | undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
+    let activeHold: InputTargetHold | undefined;
 
-    const update = (hold?: InputTargetHold) => {
+    const clear = () => {
       clearTimeout(warning);
       clearTimeout(deadline);
+    };
+    const update = (observed?: InputTargetHold) => {
+      const force = observed === "screen" && options?.inputTarget === "force";
+      const hold = force ? (this.draftPending ? "draft" : undefined) : observed;
+      if (hold === activeHold) return;
+      activeHold = hold;
+      clear();
       if (hold === undefined) return;
       warning = setTimeout(() => {
-        if (this.warned) return;
-        this.warned = true;
+        if (this.warned.has(hold)) return;
+        this.warned.add(hold);
         runContained(() => this.warn(hold));
       }, warnAfterMs);
       warning.unref?.();
@@ -63,8 +73,8 @@ export class InputTargetTimeout {
     };
     const cleanup = () => {
       this.pending.delete(update);
-      if (this.pending.size === 0) this.warned = false;
-      update();
+      if (this.pending.size === 0) this.warned.clear();
+      clear();
     };
     this.pending.add(update);
     update(this.hold);

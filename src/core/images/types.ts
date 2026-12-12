@@ -36,6 +36,11 @@ export type SendOptions = {
   readonly sendId?: string;
 };
 
+/** A low-level prompt may authorize an unfamiliar nonmodal target after first readiness. */
+export type SendPromptOptions = SendOptions & {
+  readonly inputTarget?: "verified" | "force";
+};
+
 /** Attachment limits enforced before any temp file is written (C-API-44). */
 export const imageLimits = {
   maxCount: 16,

@@ -10,6 +10,7 @@ export type PasteDispatch = (
 
 /** Evidence shared by the paste observer and the first physical Enter. */
 export type PreparedPaste = {
+  readonly forceInputTarget?: boolean;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
   workingDraft?: WorkingDraft | undefined;

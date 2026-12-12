@@ -68,7 +68,7 @@ async function writePastedPrompt(
   beforeEnter?: BeforePasteEnter,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
-  const prepared: PreparedPaste = {};
+  const prepared: PreparedPaste = { forceInputTarget: mode === "forced_prompt" };
   const awaitInputConsumption = mode === "awaited_input";
   const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
@@ -146,7 +146,6 @@ async function writePastedPrompt(
     if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = false;
   }
 }
-
 export async function writeQueuedInput(
   terminal: InputTerminal,
   input: string,
@@ -175,6 +174,7 @@ export async function writeQueuedInput(
     // Resolve only after the input's submitting Enter has dispatched, so the next
     // queued operation cannot write into the composer first (FIFO).
     pasted_input: pasted("pasted_input"),
+    forced_prompt: pasted("forced_prompt"),
     raw_message: pasted("raw_message"),
     guidance: pasted("guidance"),
     awaited_input: pasted("awaited_input"),

@@ -9,7 +9,7 @@ import type {
   ElwoodDialogEvent,
   ElwoodDialogRequest,
 } from "../../core/dialogs/types.ts";
-import type { SendOptions } from "../../core/images/types.ts";
+import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import type { InputTargetTimeoutOptions } from "../../core/input/input-target-policy.ts";
 import type { LoopControls } from "../../core/loops/loop-controls.ts";
 import type { CodexModelOption } from "../../core/models/rows.ts";
@@ -145,7 +145,7 @@ export interface CodexSessionApi
   on<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>): Unsubscribe;
   off<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>): void;
 
-  sendPrompt(prompt: string, options?: SendOptions): Promise<void>;
+  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void>;
   sendMessage(message: string, options?: SendOptions): Promise<void>;
   sendGuidance(message: string, options?: SendOptions): Promise<void>;
   sendKeys(input: string | Uint8Array): Promise<void>;

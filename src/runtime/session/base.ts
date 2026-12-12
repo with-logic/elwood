@@ -4,7 +4,7 @@ import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
-import type { SendOptions } from "../../core/images/types.ts";
+import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
 import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
 import { submissionTimeout } from "../../core/input/submission-writes.ts";
@@ -104,9 +104,9 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected queuedInputBlocked(): boolean {
     return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
   }
-
-  sendPrompt(prompt: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(prompt, "prompt", options);
+  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
+    const force = this.everReady && options?.inputTarget === "force";
+    return this.enqueue(prompt, force ? "forced_prompt" : "prompt", options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
     return this.enqueue(message, messageKind(options), options);
