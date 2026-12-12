@@ -6,13 +6,13 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { resizeRestoreFailedWarning } from "../../src/claude/resize-restore.ts";
 import type { ElwoodWarningEvent } from "../../src/core/types.ts";
+import { resizeRestoreFailedWarning } from "../../src/core/warnings/resize-restore.ts";
 
 const id = "resize-target";
 
 function build(error: unknown): Extract<ElwoodWarningEvent, { code: "resize_restore_failed" }> {
-  const warning = resizeRestoreFailedWarning(id, { cols: 68, rows: 10 }, error);
+  const warning = resizeRestoreFailedWarning("claude", id, { cols: 68, rows: 10 }, error);
   if (warning.code !== "resize_restore_failed") throw new Error("wrong warning code");
   return warning;
 }

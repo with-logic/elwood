@@ -6,7 +6,7 @@ import { sessionWaitForActivity, sessionWaitForStatus } from "../../core/session
 import { deliverFrameWarnings } from "../../core/startup/frame.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
-import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
+import type { ElwoodSessionStatus, ElwoodWarningEvent, TerminalSize } from "../../core/types.ts";
 import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { PtyExitLatch } from "../../pty/exit-latch.ts";
@@ -23,6 +23,7 @@ import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
 import type { CodexTranscriptWatcher } from "../transcript/index.ts";
+import type { CodexTrustBootstrap } from "../workspace-trust/bootstrap-size.ts";
 import type { CodexApprovals } from "./approval/index.ts";
 import type { CodexHookBridge } from "./bridge.ts";
 import { stopCodexRuntime } from "./cleanup.ts";
@@ -55,6 +56,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   private hookReadyObservation: HookObservation | undefined;
   private readonly cliExit = new PtyExitLatch(this.pty);
   private readonly modelConfig: CodexModelConfig;
+  private readonly trustBootstrap: CodexTrustBootstrap | undefined;
   private liveNativeSessionId?: string;
   readonly rootNativeSessionId = () => this.liveNativeSessionId ?? this.record.codex.resumeId;
   private readonly dialogs: CodexSessionDialogs;
@@ -74,6 +76,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     modelConfig: CodexModelConfig,
     dialogs: CodexSessionDialogs,
     renderedTurn: TurnStateWatcher,
+    trustBootstrap?: CodexTrustBootstrap,
   ) {
     super(
       "codex",
@@ -98,6 +101,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     );
     this.turnCommit = new CodexTurnCommit(() => transcriptWatcher?.poll(), this.cliExit, this);
     this.modelConfig = modelConfig;
+    this.trustBootstrap = trustBootstrap;
     this.picker = sessionModelPicker(terminal, modelConfig, runtime, this.rootNativeSessionId);
     this.dialogs = dialogs;
     this.renderedTurn = renderedTurn;
@@ -125,6 +129,10 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   off<E extends CodexEventName>(event: E, handler: CodexEventHandler<E>): void {
     this.emitter.off(event, handler);
     if (event === "dialog") this.dialogs.listenerRemoved(handler as CodexEventHandler<"dialog">);
+  }
+  override resize(size: TerminalSize): Promise<void> {
+    const bootstrap = this.closing.signal.aborted ? undefined : this.trustBootstrap;
+    return super.resize(bootstrap?.fit(size) ?? size);
   }
   completeInitialReady(): void {
     observeCodexInitialReady(

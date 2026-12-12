@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { runContained } from "../core/contained.ts";
 import { defaultTerminalSize } from "../core/defaults.ts";
 import { causeDetails, ElwoodError, elwoodError } from "../core/errors.ts";
+import type { TerminalSize } from "../core/types.ts";
 import type { PtyProcess } from "../pty/types.ts";
 import type { ChildEnvironment } from "../runtime/environment.ts";
 import type { CheckedLaunchDirectory } from "../runtime/session/launch-directory.ts";
@@ -27,6 +28,7 @@ import { trackCodexStartupProfile } from "./config/startup-profile.ts";
 import { canonicalCodexHandoff } from "./executable.ts";
 import * as preflight from "./preflight.ts";
 import type { StartCodexOptions } from "./session/types.ts";
+import { type CodexTrustBootstrap, codexTrustBootstrap } from "./workspace-trust/bootstrap-size.ts";
 import {
   type CodexLaunchTrustEvidence,
   captureStartupTrustEvidence,
@@ -42,6 +44,8 @@ export type CodexLaunchOptions = StartCodexOptions & {
 
 export type CodexLaunch = {
   readonly pty: PtyProcess;
+  readonly size: TerminalSize;
+  readonly trustBootstrap: CodexTrustBootstrap | undefined;
   readonly trustEvidence: CodexLaunchTrustEvidence | undefined;
   readonly modelConfig: CodexModelConfig;
   readonly startupProfile: ReturnType<typeof trackCodexStartupProfile>;
@@ -84,6 +88,11 @@ export async function spawnCodexPty(
     capabilities,
     prepareResume(),
   );
+  const requested = options.initialSize ?? defaultTerminalSize;
+  const trustBootstrap = options.autotrust
+    ? codexTrustBootstrap(requested, trustEvidence)
+    : undefined;
+  const size = trustBootstrap?.size ?? requested;
   let pty: PtyProcess;
   try {
     pty = spawnSessionPty(
@@ -92,7 +101,7 @@ export async function spawnCodexPty(
         cwd: options.launchDirectory.cwd,
         directoryIdentity: options.launchDirectory.identity,
         env: { ...options.env, ELWOOD_SESSION_ID: record.elwoodSessionId },
-        size: options.initialSize ?? defaultTerminalSize,
+        size,
       },
     );
   } catch (error) {
@@ -111,6 +120,8 @@ export async function spawnCodexPty(
   const startupProfile = trackCodexStartupProfile(options.profile, options.preflightFileProfiles);
   return {
     pty,
+    size,
+    trustBootstrap,
     trustEvidence,
     startupProfile,
     modelConfig: {
