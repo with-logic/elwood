@@ -7,9 +7,11 @@
  */
 import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
+import { settledLiveSnapshot } from "../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
 import { browserToolsPromptVisible } from "../startup-prompts.ts";
-import { claudeStartupDenylistMatchers } from "./startup-denylist.ts";
+import { matchesClaudeCredentialScreen, matchesClaudeStartupDenylist } from "./startup-denylist.ts";
 
 /** Claude's version banner drawn alone while it loads (C-ATTN-11). */
 export const isClaudeBootFrame = createNativeBootFrameMatcher(/Claude Code v\d+\.\d+\.\d+/);
@@ -19,6 +21,7 @@ type ClaudeStartupReadinessInputs = Omit<
   Parameters<typeof createStartupReadinessGate>[2],
   | "nativeStartupScreen"
   | "matchesStartupDenylist"
+  | "matchesCurrentStartupDenylist"
   | "signInScreen"
   | "preInputScreen"
   | "automatedPrompt"
@@ -31,14 +34,28 @@ export function createClaudeReadinessGate(
   readinessInputs: ClaudeStartupReadinessInputs,
 ) {
   const { elwoodSessionId, ...rest } = readinessInputs;
-  return createStartupReadinessGate(onReady, resumed, {
+  let terminal: ElwoodTerminal;
+  const gate = createStartupReadinessGate(onReady, resumed, {
     ...rest,
     session: { agent: "claude", elwoodSessionId },
     nativeStartupScreen: isClaudeBootFrame,
-    ...claudeStartupDenylistMatchers,
+    matchesStartupDenylist: matchesClaudeStartupDenylist,
+    // Backstop checks can supply text with a staged echo removed. Read wrap flags only
+    // for the current untouched frame, so a stripped credential quote stays stripped.
+    matchesCurrentStartupDenylist: (frame) =>
+      settledLiveSnapshot(terminal)?.text === frame &&
+      matchesClaudeCredentialScreen(frame, terminal),
+    signInScreen: matchesClaudeCredentialScreen,
     // Claude draws no wait of its own, and no screen a late startup gate replaces.
     preInputScreen: isClaudeBootFrame,
     automatedPrompt: (frame) =>
       browserToolsPromptVisible(frame) || isClaudeAutoModeOfferMenu(frame),
   });
+  return {
+    ...gate,
+    bindTerminal(bound: ElwoodTerminal) {
+      terminal = bound;
+      gate.bindTerminal(bound);
+    },
+  };
 }

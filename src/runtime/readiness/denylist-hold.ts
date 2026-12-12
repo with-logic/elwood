@@ -16,7 +16,7 @@ export type DenylistHold = {
     cols?: number,
   ) => void;
   readonly held: () => boolean;
-  /** The frame contains a listed phrase; the frame observer asks twice, so it matches once. */
+  /** The frame contains a listed phrase. Plain text matches are cached across observations. */
   readonly matches: (frame: string) => boolean;
   /** Readiness fired or the backstop released: nothing holds from then on, and no frame is kept. */
   readonly end: () => void;
@@ -26,6 +26,8 @@ export type DenylistHold = {
 export type DenylistEvidence = {
   /** The frame contains a startup-denylist phrase: a key there picks an option outside it. */
   readonly matchesStartupDenylist: (frame: string) => boolean;
+  /** Additional matches that require current terminal geometry and cannot be cached by text. */
+  readonly matchesCurrentStartupDenylist?: (frame: string) => boolean;
   readonly configured: (frame: string, cols?: number) => boolean;
 };
 
@@ -38,7 +40,7 @@ export function createDenylistHold(evidence: DenylistEvidence): DenylistHold {
     if (matched?.frame !== frame) {
       matched = { frame, listed: evidence.matchesStartupDenylist(frame) };
     }
-    return matched.listed;
+    return matched.listed || evidence.matchesCurrentStartupDenylist?.(frame) === true;
   };
   return {
     observe: (facts, recognized, frame, cols) => {
