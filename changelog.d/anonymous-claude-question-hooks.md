@@ -1,1 +1,0 @@
-- Claude keeps identical question hooks separate when both omit the tool ID or when a mixed-ID pair has different known transcript paths. A caller’s answer or denial applies only when one call can own it.
