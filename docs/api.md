@@ -275,6 +275,15 @@ them later, so it is safe to retry. `"paste"` means Elwood handed text or
 image input to the PTY write path. `"submitted"` means it handed off the
 submit key. Use delivery evidence to determine what the CLI accepted.
 
+Pass `signal: controller.signal` to `sendMessage`, `sendPrompt`, or
+`sendGuidance` to cancel a pending send. An already-aborted signal rejects
+before queue admission. An abort rejects with `SubmissionAbortedError`
+(`code: "submission_aborted"`) and the same `details.dispatchStage` values.
+Wait for `"none"` before retrying or taking over with `sendKeys`. That attempt
+cannot write later. At `"paste"` or `"submitted"`, bytes may already be in the
+CLI. Existing draft cleanup applies. Aborting after the send settles has no
+effect.
+
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.
 After the session has been ready once, guidance sent while `running` bypasses

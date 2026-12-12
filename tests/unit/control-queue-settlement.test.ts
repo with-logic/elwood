@@ -1,6 +1,8 @@
 /** Cancellation and close retain physical queue settlement (PRD §5.3/§5.9). */
 import { expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
+import { SubmissionAbortedError } from "../../src/core/errors.ts";
+import { noteSubmissionWrite } from "../../src/core/input/submission-writes.ts";
 
 test.each([
   "resolve",
@@ -74,4 +76,34 @@ test.each([
   else physical.reject(new Error("terminal disposed"));
   expect(await first).toBe(stopped);
   expect(remove).toHaveBeenCalledOnce();
+});
+
+test("C-API-79 close preserves a caller abort that owns the active write", async () => {
+  const physical = Promise.withResolvers<void>();
+  const cancel = new AbortController();
+  const queue = new ControlQueue(
+    (_input, _mode, signal) => {
+      noteSubmissionWrite(signal, "paste");
+      return physical.promise;
+    },
+    () => new Error("stopped"),
+    () => undefined,
+  );
+  queue.markReady();
+  const result = queue
+    .send("first", "message", undefined, {
+      cancel: { signal: cancel.signal, error: () => new SubmissionAbortedError("none") },
+    })
+    .catch((error: unknown) => error);
+  cancel.abort();
+  queue.close();
+  const settled = vi.fn();
+  void result.then(settled);
+  await Promise.resolve();
+  expect(settled).not.toHaveBeenCalled();
+  physical.reject(new Error("late PTY error"));
+  expect(await result).toMatchObject({
+    code: "submission_aborted",
+    details: { dispatchStage: "paste" },
+  });
 });

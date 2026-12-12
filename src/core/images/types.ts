@@ -30,6 +30,8 @@ export type ImageInput =
 /** Optional per-submission options shared by sendPrompt/sendMessage/sendGuidance. */
 export type SendOptions = {
   readonly images?: readonly ImageInput[];
+  /** Cancel this pending send without cancelling the session. */
+  readonly signal?: AbortSignal;
   /** Override the session's expiry policy for an unfamiliar input target. */
   readonly inputTargetTimeout?: InputTargetTimeoutPolicy;
   /** Caller ID of up to 1,024 UTF-16 code units for a delivery receipt and matched prompt. */

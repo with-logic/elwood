@@ -101,17 +101,10 @@ export abstract class ControlQueueState {
     this.loopHolds.clear();
     const error = this.stoppedError();
     const settling = this.inFlight;
-    this.cancellation.clear();
-    if (settling) {
-      this.cancellation.remove(settling);
-      // Retain inFlight until physical settlement. Close owns the stopped error
-      // whether that write later resolves or rejects, overriding prior cancellation.
-      if (settling.settleAfterWrite) this.cancellation.mark(settling, error);
-      else {
-        this.inFlight = undefined;
-        this.budget.release(settling);
-        settling.reject(error);
-      }
+    if (settling && !this.cancellation.retainOnClose(settling, error)) {
+      this.inFlight = undefined;
+      this.budget.release(settling);
+      settling.reject(error);
     }
     this.submitAbort?.abort(error);
     this.bypassable = 0;

@@ -115,7 +115,12 @@ export type {
   ElwoodUpdateDialogRequest,
 } from "./core/dialogs/types.ts";
 export type { ElwoodErrorName, SubmissionDispatchStage } from "./core/errors.ts";
-export { ElwoodError, elwoodError, SubmissionTimeoutError } from "./core/errors.ts";
+export {
+  ElwoodError,
+  elwoodError,
+  SubmissionAbortedError,
+  SubmissionTimeoutError,
+} from "./core/errors.ts";
 export type {
   ImageFormat,
   ImageInput,

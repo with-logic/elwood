@@ -1,19 +1,20 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
-import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
 import { resolvePromptTarget } from "../../core/input/prompt-input-target.ts";
-import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
-import { submissionTimeout } from "../../core/input/submission-writes.ts";
+import {
+  messageKind,
+  submissionControlOptions,
+  submissionStartError,
+} from "../../core/input/submission-cancel.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
 import { isCallerInputIntervention } from "../../core/models/intervention.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
 import type { AgentModelOption } from "../../core/models/rows.ts";
 import { submissionAttempt } from "../../core/simple/submission-context.ts";
-import { assertStopInput } from "../../core/stop-input.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { TerminalSize } from "../../core/types.ts";
 import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
@@ -169,11 +170,8 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return true;
   }
   private enqueue(input: string, resolution: Resolution, options?: SendOptions) {
-    try {
-      assertStopInput(this);
-    } catch (error) {
-      return Promise.reject(submissionTimeout(toError(error), "none"));
-    }
+    const startError = submissionStartError(this, options?.signal);
+    if (startError) return Promise.reject(startError);
     if ("error" in resolution) return this.inSession(() => Promise.reject(resolution.error));
     const { kind } = resolution;
     const ledger = this.promptSubmissions;

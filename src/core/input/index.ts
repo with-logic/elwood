@@ -14,12 +14,7 @@ import {
   writeWhenSafe,
 } from "./abort.ts";
 import { writeCommand } from "./command.ts";
-import {
-  enteredComposer,
-  requestComposerCleanup,
-  stageComposer,
-  submittedComposer,
-} from "./composer-cleanup.ts";
+import { enteredComposer, requestComposerCleanup, submittedComposer } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
 import {
   bindPasteDispatch,
@@ -81,7 +76,7 @@ async function writePastedPrompt(
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
       const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance, prepared);
-      const { write, writeRecoveryEnter, writeFirstEnter } = bindPasteDispatch(
+      const { writePaste, writeRecoveryEnter, writeFirstEnter } = bindPasteDispatch(
         terminal,
         observe,
         guard?.forwardFirstEnter,
@@ -89,7 +84,10 @@ async function writePastedPrompt(
         prepared,
         signal,
       );
-      const rawInputSignal = stageComposer(terminal, payload);
+      const rawInputSignal = await writePaste(
+        `${bracketedPasteStart}${payload}${bracketedPasteEnd}`,
+        payload,
+      );
       const nudgeSignal =
         rawInputSignal && signal
           ? AbortSignal.any([rawInputSignal, signal])
@@ -106,7 +104,6 @@ async function writePastedPrompt(
         preparePasteRecoveryRevocation(prepared, recovery?.revoked, messageWriteGuard),
         writeRecoveryEnter,
       );
-      await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
       return { payload, nudges, nudgeSignal, writeFirstEnter };
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),

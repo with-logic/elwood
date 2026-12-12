@@ -1,5 +1,10 @@
 /** PTY writes belonging to a single queued send (PRD §5.3, C-API-76). */
-import { ElwoodError, type SubmissionDispatchStage, SubmissionTimeoutError } from "../errors.ts";
+import {
+  ElwoodError,
+  SubmissionAbortedError,
+  type SubmissionDispatchStage,
+  SubmissionTimeoutError,
+} from "../errors.ts";
 
 export type SubmissionWrites = { dispatchStage: SubmissionDispatchStage };
 
@@ -26,4 +31,10 @@ export function noteSubmissionWrite(
 export function submissionTimeout(error: Error, dispatchStage: SubmissionDispatchStage): Error {
   if (!(error instanceof ElwoodError) || error.code !== "wait_timeout") return error;
   return new SubmissionTimeoutError(error.message, dispatchStage, error.details);
+}
+
+/** The queue settles before it can report the furthest handoff for this operation. */
+export function submissionRejection(error: Error, stage: SubmissionDispatchStage): Error {
+  if (error instanceof SubmissionAbortedError) return new SubmissionAbortedError(stage);
+  return submissionTimeout(error, stage);
 }
