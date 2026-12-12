@@ -47,7 +47,10 @@ test("C-API-78 a pending text-only force ignores an eligible screen deadline thr
   }
 });
 
-test("C-API-78 a separately blocked unfamiliar gate keeps its screen deadline", async () => {
+test.each([
+  "default",
+  "never",
+] as const)("C-API-78 force with $0 screen expiry respects a separately blocked unfamiliar gate", async (policy) => {
   const { session, pty } = await startCodexPromptSession();
   const warning = vi.fn();
   session.on("warning", warning);
@@ -56,13 +59,29 @@ test("C-API-78 a separately blocked unfamiliar gate keeps its screen deadline", 
     pty.emitData(liveInput + tty(rewordedGate));
     await vi.advanceTimersByTimeAsync(100);
     expect(session.status).toBe("blocked");
-    const sent = session.sendPrompt("while the off-allowlist gate holds", force);
-    const expired = expect(sent).rejects.toMatchObject({ code: "wait_timeout" });
+    const sent = session.sendPrompt("while the off-allowlist gate holds", {
+      ...force,
+      inputTargetTimeout: policy,
+    });
+    const settled = vi.fn();
+    void sent.then(settled, settled);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(warning).toHaveBeenCalledWith(expect.objectContaining({ check: "input_target" }));
     await vi.advanceTimersByTimeAsync(480_000);
-    await expired;
     expect(pty.writes).toEqual([]);
+
+    if (policy === "default") {
+      await expect(sent).rejects.toMatchObject({
+        code: "wait_timeout",
+        details: { dispatchStage: "none" },
+      });
+    } else {
+      expect(settled).not.toHaveBeenCalled();
+      pty.emitData(emptyComposer("codex"));
+      await vi.advanceTimersByTimeAsync(300);
+      expect(pty.writes).toEqual([paste("while the off-allowlist gate holds"), "\r"]);
+      await sent;
+    }
   } finally {
     vi.useRealTimers();
   }

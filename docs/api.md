@@ -232,8 +232,7 @@ sign-in screens, holds input until a verified composer returns. Claude’s manua
 authorization-code field does too. The submission still waits for its queue slot,
 dialogs, and any earlier draft that needs to clear. Attachments retain their
 native input checks, and `sendId` still correlates the receipt and matching
-native echo. The
-`SendPromptOptions` default, `inputTarget: "verified"`, requires a recognized
+native echo. The default, `inputTarget: "verified"`, requires a recognized
 composer. Startup uses the normal checks in either mode.
 
 At startup and resume, a native bracketed-paste enable, or Claude's startup

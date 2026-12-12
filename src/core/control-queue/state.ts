@@ -122,7 +122,6 @@ export abstract class ControlQueueState {
       operation.reject(error);
     }
   }
-
   watchInputTarget: WatchInputTarget | undefined;
   waitForInputTarget: WaitForInputTarget | undefined;
   waitForComposerClearance?: WaitForComposerClearance;
@@ -148,12 +147,10 @@ export abstract class ControlQueueState {
       });
       return promise;
     };
-    const forceTextOnly = op.kind === "forced_prompt" && op.attach === undefined;
-    return this.watchInputTarget && controlOperationTraits[op.kind].reportsCallerSubmission
-      ? this.watchInputTarget(cancel, admit, {
-          inputTargetTimeout: op.inputTargetTimeout,
-          ...(forceTextOnly && { inputTarget: "force" }),
-        })
+    const { kind, attach, inputTargetTimeout } = op;
+    const inputTarget = kind === "forced_prompt" && !attach ? "force" : "verified";
+    return this.watchInputTarget && controlOperationTraits[kind].reportsCallerSubmission
+      ? this.watchInputTarget(cancel, admit, { inputTargetTimeout, inputTarget })
       : admit(cancel);
   }
   protected settle(operation: QueuedOperation, finish: () => void): void {
