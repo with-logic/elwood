@@ -1,1 +1,0 @@
-- The status and activity contracts now describe native permission attention and the `rollout_turn_ended` readiness evidence used by Codex after approval clearance.

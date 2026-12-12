@@ -1,1 +1,0 @@
-- Codex ignores an earlier turn's idle or interrupt screen after a later verified turn has started, keeping queued messages in order.

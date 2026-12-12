@@ -12,6 +12,16 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-12
+
+- After startup, `sendMessage` dispatches as soon as a verified native composer can accept input, including while the previous turn is still running. Each paste stays paired with its Enter, and the next message waits for the previous draft to clear.
+
+- Claude sessions report `blocked` while an identified compact question awaits input. An answer, the owning turn ending, or a newer turn starting clears the block. Escape clears it once the terminal confirms the dialog has closed, and a delayed Escape from an older turn cannot clear a newer turn’s block.
+
+- Codex delivers queued messages and guidance in order during a running turn, including when the composer footer shows a thread title or a draft queue shortcut. New informational rows in a verified footer can warn with `screen_unrecognized` and check `composer_footer` while delivery continues. Approvals and unrecognized input screens hold writes.
+
+- Codex automatically answers the legacy trust prompt for its verified launch folder when the path would fill the terminal row. Elwood gives Codex room to draw the complete path and restores the requested terminal size at readiness.
+
 - Claude questions dismissed with Escape now close as `cancelled` when the transcript identifies the failed tool call (PRD §5.10, C-QUESTION-03).
 
 - A late Claude Stop or StopFailure preserves questions owned by a newer submission, including when raw terminal input reuses a prompt ID. A matching failure reaches listeners before queued input resumes (PRD §5.10).
@@ -22,7 +32,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - `setModel` checks Claude's local command result and Codex's applied thread settings to confirm a live switch. Headless resumes pass the requested model and effort at launch (PRD §5.3, §12A.2, C-API-24, C-CLI-06).
 
-- Claude and Codex can release the first queued message as soon as their input loop is active and startup output settles. Trust, sign-in, update and Codex effort waits still hold input.
+- Claude and Codex can release the first queued message once their input loop is active, native startup output has settled, and Elwood recognizes a composer that can accept input. Trust, sign-in, update, and Codex effort waits still hold input.
 
 - Claude and Codex recognize composer, status and dialog labels across changes in capitalization and spacing. Claude’s post-turn model switch also accepts a reworded ending to its cache warning while leaving hook confirmations to the caller (PRD §5.3).
 
@@ -37,6 +47,61 @@ back each entry are listed in `prd/14-conformance.md`.
 - Bash permission activities can now carry the preceding tool call ID when Claude or Codex omits it from the permission hook (PRD §5.4, C-API-12).
 
 - Claude now applies a caller’s answer, denial, or edit to the question that triggered its hook, even when another tool call asks identical questions (PRD §5.10, C-QUESTION-01).
+
+- Claude checks the visible picker's owner before sending each answer key and waits for a fresh native paint after ownership changes.
+
+- Codex sessions warn with `prompt_start_unconfirmed` when five seconds pass after Enter without evidence that the prompt started. The warning includes no prompt text and tells the host to check the composer before resending.
+
+- Claude immediately withdraws a published question when a hook leaves several possible owners for its picker. Answering the old request returns `question_not_found` and sends no terminal input.
+
+- Claude keeps identical question hooks separate when both omit the tool ID or when a mixed-ID pair has different known transcript paths. A caller’s answer or denial applies only when one call can own it.
+
+- Claude `setModel("default")` now recognizes the linked session-only result that marks the resolved model as default.
+
+- Claude keeps queued input with the turn that a caller answered directly, even if a separate permission dialog closes before the turn ends.
+
+- When Escape dismisses a Claude dialog and cancels a staged loop message, Elwood keeps the next send from appending to the cancelled draft. Input proceeds after Elwood verifies an empty composer or the caller takes over.
+
+- Elwood contains failed background paste retries so the host process keeps running.
+
+- Codex now starts when the executable found on `PATH` is a symlink. If it exits
+  before readiness, Elwood reports the exit code and any available startup error
+  line with credentials masked.
+
+- During active Codex work, guidance waits for its draft to appear before pressing Enter and for the composer to clear before writing the next queued input.
+
+- Codex protects queued input while a tool permission is pending, including when the permission hook has no usable rollout path.
+
+- Codex `setModel` can confirm the requested model from applied settings when the highlighted reasoning level has an unfamiliar label.
+
+- Codex ignores invalid session IDs at startup and retains a valid live ID if saving session metadata fails.
+
+- Codex permission holds now belong to the submission that opened them. A late response from an interrupted or superseded turn can no longer block the current turn.
+
+- Codex can release the automated-input hold for a pending tool permission from its matching verified rollout record, including after a manual interruption.
+
+- Codex still retries a queued prompt and can emit `prompt_start_unconfirmed` when an authenticated `UserPromptSubmit` arrives late for earlier raw terminal input.
+
+- Codex withholds startup evidence when the rollout belongs to a different
+  session without reporting the valid session header as malformed.
+
+- Codex ignores an earlier turn's idle or interrupt screen after a later verified turn has started, keeping queued messages in order.
+
+- Codex continues delivering rollout records and turn failures when a turn observer fails. The session reports one content-free `codex_transcript_turn_observer_error` warning per Codex session.
+
+- Codex sessions now follow verified rollout turn starts and endings. A delayed Stop for an older turn no longer releases input queued behind a newer authenticated submission.
+
+- Queued Claude and Codex prompts, guidance, and image attachments wait for a recognized native composer. An unfamiliar live screen warns after two minutes and rejects the held send after ten minutes.
+
+- The status and activity contracts now describe native permission attention and the `rollout_turn_ended` readiness evidence used by Codex after approval clearance.
+
+- Elwood emits a session warning without prompt or screen text when background paste recovery fails unexpectedly.
+
+- Claude and Codex report failed question notifications as `question_observer_failed` and other question adapter render failures as `frame_observer_failed`. Both warnings omit terminal content, and terminal output continues.
+
+- Claude and Codex hold queued input on unfamiliar startup screens until a native composer is recognized. The backstop reports missing evidence. An unresolved startup input target warns after two minutes and rejects the held send after ten minutes.
+
+- Claude and Codex keep queued input off startup setup and sign-in screens when the CLI changes their capitalization. Startup reports still suppress sign-in screen text.
 
 ## [0.9.3] - 2026-12-10
 

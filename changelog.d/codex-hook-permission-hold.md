@@ -1,1 +1,0 @@
-- Codex protects queued input while a tool permission is pending, including when the permission hook has no usable rollout path.

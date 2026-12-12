@@ -1,1 +1,0 @@
-- Codex `setModel` can confirm the requested model from applied settings when the highlighted reasoning level has an unfamiliar label.

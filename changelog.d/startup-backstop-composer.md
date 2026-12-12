@@ -1,1 +1,0 @@
-- Claude and Codex hold queued input on unfamiliar startup screens until a native composer is recognized. The backstop reports missing evidence. An unresolved startup input target warns after two minutes and rejects the held send after ten minutes.
