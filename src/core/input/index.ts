@@ -1,6 +1,4 @@
-/**
- * Shared PTY input submission helpers for adapter sessions.
- */
+/** Shared PTY input submission helpers for adapter sessions (PRD §5.3, C-API-31/80). */
 import type { ControlSubmitMode } from "../control-queue/index.ts";
 import type { ControlSubmitter, MessageWriteGuard } from "../control-queue/types.ts";
 import { elwoodError } from "../errors.ts";
@@ -82,6 +80,7 @@ async function writePastedPrompt(
         prepared,
         signal,
       );
+      // An unchecked submission gets one Enter. Force needs a verified starting composer for retries.
       const recoveryGuard =
         mode === "unchecked_prompt" || (prepared.forceInputTarget && priorEmptyFrame === undefined)
           ? undefined

@@ -72,3 +72,62 @@ test("raw messages queued at startup drain in FIFO past a readiness-waiting comp
   expect(writes).toEqual(["first", "second", "/compact"]);
   queue.close();
 });
+
+test("C-API-80 a restored readiness-bound message keeps its ready edge", async () => {
+  const writes: string[] = [];
+  const queue = new ControlQueue(
+    async (input) => void writes.push(input),
+    () => new Error("closed"),
+    () => undefined,
+  );
+  let composerReady = false;
+  queue.waitForInputTarget = (signal) =>
+    composerReady
+      ? undefined
+      : new Promise((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+        );
+  queue.markReady();
+  const ordinary = queue.send("ordinary", "message");
+  await queue.send("unchecked", "unchecked_prompt");
+  expect(writes).toEqual(["unchecked"]);
+
+  composerReady = true;
+  queue.markReady();
+  await ordinary;
+  expect(writes).toEqual(["unchecked", "ordinary"]);
+  queue.close();
+});
+
+test("C-API-80 a second override can take over during the cancelled first override's handoff", async () => {
+  const writes: string[] = [];
+  const queue = new ControlQueue(
+    async (input) => void writes.push(input),
+    () => new Error("closed"),
+    () => undefined,
+  );
+  let composerReady = false;
+  queue.waitForInputTarget = (signal) =>
+    composerReady
+      ? undefined
+      : new Promise((_, reject) =>
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+        );
+  queue.markReady();
+  const ordinary = queue.send("ordinary", "raw_message");
+  const abort = new AbortController();
+  const cancelled = expect(
+    queue.send("cancelled override", "unchecked_prompt", undefined, {
+      cancel: { signal: abort.signal, error: () => new Error("caller cancelled") },
+    }),
+  ).rejects.toThrow("caller cancelled");
+  abort.abort();
+  const replacement = queue.send("replacement override", "unchecked_prompt");
+  await cancelled;
+  await vi.waitFor(() => expect(writes).toEqual(["replacement override"]));
+  await replacement;
+
+  composerReady = true;
+  queue.close();
+  await expect(ordinary).rejects.toThrow("closed");
+});

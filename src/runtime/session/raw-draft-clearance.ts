@@ -54,7 +54,7 @@ export function bindRawDraftClearance(
     if (!needsClearance) return undefined;
     const cleared = () => {
       if (!draft.cleared()) return false;
-      priorDraft = undefined;
+      if (priorDraft === draft) priorDraft = undefined;
       return true;
     };
     return cleared() ? undefined : waitForClearComposer(terminal, cleared, signal);

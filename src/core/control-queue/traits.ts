@@ -89,19 +89,20 @@ export type ControlOperationTraits = {
   readonly submitMode: ControlSubmitMode;
 };
 
-/**
- * Slash-command operations do not start a user turn, so no completion hook
- * will re-arm readiness afterwards; consuming readiness would deadlock later
- * sends. See `ReadinessPolicy` for when submitted prompts can bypass a ready edge.
- */
+type OperationTraitMap = {
+  readonly [Kind in ControlOperationKind]: ControlOperationTraits &
+    (Kind extends "unchecked_prompt"
+      ? { inputTarget?: never }
+      : { inputTarget: InputTargetPolicy });
+};
+
+/** All explicit prompts can pass the readiness queue. Their writer selects the target checks. */
 const explicitPrompt = {
   reportsCallerSubmission: true,
   consumesReadiness: true,
   readiness: "always",
 } as const;
-export const controlOperationTraits: Readonly<
-  Record<ControlOperationKind, ControlOperationTraits>
-> = {
+export const controlOperationTraits: OperationTraitMap = {
   message: {
     reportsCallerSubmission: true,
     consumesReadiness: true,
@@ -126,6 +127,7 @@ export const controlOperationTraits: Readonly<
   prompt: { ...explicitPrompt, inputTarget: "composer", submitMode: "pasted_input" },
   forced_prompt: { ...explicitPrompt, inputTarget: "forced_prompt", submitMode: "forced_prompt" },
   unchecked_prompt: { ...explicitPrompt, submitMode: "unchecked_prompt" },
+  // Slash commands consume no readiness because they have no turn-completion hook to restore it.
   compact: {
     reportsCallerSubmission: false,
     consumesReadiness: false,

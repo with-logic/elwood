@@ -1,3 +1,4 @@
+/** Bind physical submissions and native idle evidence to a live session (PRD §5.8/§5.9). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue, type ControlSubmitMode } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
@@ -21,8 +22,7 @@ import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
-import type { PromptNormalizer } from "./prompt-submissions/draft.ts";
-import { PromptSubmissions } from "./prompt-submissions/index.ts";
+import { type PromptNormalizer, PromptSubmissions } from "./prompt-submissions/index.ts";
 import { bindRawDraftClearance } from "./raw-draft-clearance.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -84,6 +84,7 @@ function bindNativeInput(
     );
   return { admit, submit: write };
 }
+/** Create the queue and its write guards before the session observes native input. */
 export function bindSessionControl(
   session: SessionLifecycle & { readonly inputConfirmation?: PasteConfirmation },
   input: SessionInputOwnership,
@@ -116,10 +117,8 @@ export function bindSessionControl(
     {
       ...(prompts?.guard(guard) ?? guard),
       onRecoveryFailure: () => {
-        if (!closing.aborted)
-          options.emitWarnings([
-            pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent),
-          ]);
+        if (closing.aborted) return;
+        options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
       },
       blockedForCommand: () => target.blockedForCommand(),
       forwardFirstEnter: (forward, guidance, prepared) => {
@@ -184,6 +183,7 @@ export function bindSessionControl(
     native.submit,
     () => notRunningError(options.agent),
     (origin) => {
+      // Sample before the submission callback can move an idle session to running.
       startedDuringTurn = session.status === "running";
       options.turnStarted(origin);
     },

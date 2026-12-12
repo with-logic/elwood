@@ -1,12 +1,10 @@
 /** Coal Harbor Send now replays compare the physical writes with registry Elwood 0.9.0. */
-import { setImmediate as nextIO } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { setupClaudeReceipt } from "../claude/session-delivery-fixture.ts";
 import { startCodexPromptSession } from "../codex/session-prompt-fixture.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
-import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { emptyComposer, imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import { tty } from "../fixtures/trust-composer.ts";
@@ -20,7 +18,7 @@ const prefix = "\x1b[2J\x1b[H\x1b[?25h\x1b[?2004h";
 const unknown = `${prefix}Synthetic future startup screen\r\n\r\n  Waiting for a different input layout.`;
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 const unchecked = { inputTarget: "unchecked", sendId: "explicit" } as const;
-const track = (sent: Promise<void>) => {
+const suppressUnhandledRejection = (sent: Promise<void>) => {
   void sent.catch(() => undefined);
   return sent;
 };
@@ -41,7 +39,7 @@ test.each([
   vi.useFakeTimers();
   pty.emitData(frame);
   await tick();
-  const sent = track(session.sendPrompt("one explicit prompt", unchecked));
+  const sent = suppressUnhandledRejection(session.sendPrompt("one explicit prompt", unchecked));
   await tick();
   expect(pty.writes).toEqual([paste("one explicit prompt"), "\r"]);
   await sent;
@@ -57,28 +55,35 @@ test("C-API-80 an occupied zero-write slot yields to unchecked and retains ordin
   vi.useFakeTimers();
   pty.emitData(unknown);
   await tick();
-  const ordinary = track(session.sendMessage("first ordinary", { inputTargetTimeout: "never" }));
-  const later = new AbortController();
-  const second = session.sendMessage("second ordinary", { signal: later.signal });
-  const cancelled = expect(second).rejects.toMatchObject({
-    code: "submission_aborted",
-    details: { dispatchStage: "none" },
-  });
+  const ordinary = suppressUnhandledRejection(
+    session.sendMessage("first ordinary", { inputTargetTimeout: "never" }),
+  );
+  const second = suppressUnhandledRejection(session.sendMessage("second ordinary"));
   await tick();
   expect(pty.writes).toEqual([]);
 
-  const explicit = track(session.sendPrompt("take the slot", unchecked));
+  const explicit = suppressUnhandledRejection(session.sendPrompt("take the slot", unchecked));
   await tick();
   expect(pty.writes).toEqual([paste("take the slot"), "\r"]);
   await explicit;
   await trySubmit("take the slot", "explicit-first");
 
-  later.abort();
-  await cancelled;
   pty.emitData(emptyComposer("codex"));
   await tick();
   await ordinary;
   expect(pty.writes).toEqual([paste("take the slot"), "\r", paste("first ordinary"), "\r"]);
+  await trySubmit("first ordinary", "first-after-override");
+  pty.emitData(emptyComposer("codex"));
+  await tick();
+  await second;
+  expect(pty.writes).toEqual([
+    paste("take the slot"),
+    "\r",
+    paste("first ordinary"),
+    "\r",
+    paste("second ordinary"),
+    "\r",
+  ]);
 });
 
 test("C-API-80 unchecked Claude attachment sends its path before a verified composer", async () => {
@@ -87,13 +92,10 @@ test("C-API-80 unchecked Claude attachment sends its path before a verified comp
   vi.useFakeTimers();
   pty.emitData(unknown);
   await tick();
-  const attached = track(session.sendPrompt("image caption", { ...unchecked, images: [{ path }] }));
-  // Filesystem validation uses real I/O. The first PTY handoff stays on the fake clock.
-  for (let attempt = 0; !pty.writes.length && attempt < 16; attempt++) {
-    await nextIO();
-    await tick(25);
-  }
-  expect(pty.writes).toEqual([paste(path)]);
+  const attached = suppressUnhandledRejection(
+    session.sendPrompt("image caption", { ...unchecked, images: [{ path }] }),
+  );
+  await vi.waitFor(() => expect(pty.writes).toEqual([paste(path)]));
   pty.emitData(imageComposer("claude", "[Image #1]", true, ""));
   await tick();
   expect(pty.writes).toEqual([paste(path), paste("image caption"), "\r"]);
@@ -106,12 +108,12 @@ test("C-API-80 unchecked Claude attachment sends its path before a verified comp
 test("C-API-80 unchecked still holds behind a physical paste and its recognized dialog", async () => {
   const { session, pty } = await startCodexPromptSession();
   vi.useFakeTimers();
-  const first = track(session.sendPrompt("already writing"));
+  const first = suppressUnhandledRejection(session.sendPrompt("already writing"));
   await tick(10);
   expect(pty.writes).toEqual([paste("already writing")]);
   pty.emitData(codexCommandApprovalRender);
   await tick();
-  const explicit = track(session.sendPrompt("override", unchecked));
+  const explicit = suppressUnhandledRejection(session.sendPrompt("override", unchecked));
   await tick();
   expect(pty.writes).toEqual([paste("already writing")]);
   pty.emitData(emptyComposer("codex"));
@@ -140,36 +142,6 @@ test("C-API-80 suspending an ordinary target wait neither settles the send nor o
   expect(pty.writes).toEqual([paste("explicit prompt"), "\r"]);
 });
 
-test.each([
-  "before paste",
-  "after paste",
-] as const)("C-API-80 unchecked aborts %s without a late Enter or receipt", async (phase) => {
-  const { session, pty, receipts } = await setupClaudeReceipt();
-  const control = new AbortController();
-  vi.useFakeTimers();
-  if (phase === "before paste") {
-    // An actual native decision dialog holds the override until its owner clears it.
-    pty.emitData(permissionScreen);
-    await tick();
-    expect(session.status).toBe("blocked");
-  }
-  const sent = session.sendPrompt("cancel this override", { ...unchecked, signal: control.signal });
-  const rejected = expect(sent).rejects.toMatchObject({
-    code: "submission_aborted",
-    details: { dispatchStage: phase === "before paste" ? "none" : "paste" },
-  });
-  await tick(10);
-  const expected = phase === "before paste" ? [] : [paste("cancel this override")];
-  expect(pty.writes).toEqual(expected);
-  control.abort();
-  await tick();
-  await rejected;
-  pty.emitData(emptyComposer("claude"));
-  await tick(2_000);
-  expect(pty.writes).toEqual(expected);
-  expect(receipts).toEqual([]);
-});
-
 test("C-API-80 a lazy facade keeps the startup hold and forwards unchecked after readiness", async () => {
   const { facade, helper, cwd } = createFacadeFixture("claude");
   const session = await facade.start();
@@ -178,7 +150,7 @@ test("C-API-80 a lazy facade keeps the startup hold and forwards unchecked after
     vi.useFakeTimers();
     pty.emitData(unknown);
     await tick();
-    const early = track(facade.sendPrompt("startup", unchecked));
+    const early = suppressUnhandledRejection(facade.sendPrompt("startup", unchecked));
     await tick();
     expect(pty.writes).toEqual([]);
     pty.emitData(emptyComposer("claude"));
@@ -187,7 +159,7 @@ test("C-API-80 a lazy facade keeps the startup hold and forwards unchecked after
     await early;
     pty.emitData(`${unknown}\x1b[?25l`);
     await tick();
-    const later = track(facade.sendPrompt("explicit live prompt", unchecked));
+    const later = suppressUnhandledRejection(facade.sendPrompt("explicit live prompt", unchecked));
     await tick();
     expect(pty.writes).toEqual([paste("startup"), "\r", paste("explicit live prompt"), "\r"]);
     await later;

@@ -104,10 +104,11 @@ export class ControlQueue extends ControlQueueState {
   private dispatchNext(): void {
     if (this.queue.length === 0) return;
     if (this.inFlight) {
-      this.priority.interruptTarget(this.queue);
+      if (this.uncheckedQueued) this.priority.interruptTarget(this.queue);
       return;
     }
-    const preferred = this.priority.select(this.queue, this.admissions);
+    const waiting = this.admissions.operationWaitingForComposer;
+    const preferred = this.priority.select(this.uncheckedQueued ? this.queue : [], waiting);
     const index = preferred < 0 ? this.nextDispatchIndex() : preferred;
     if (index < 0) return;
     const operation = this.queue[index] as QueuedOperation;
@@ -119,8 +120,7 @@ export class ControlQueue extends ControlQueueState {
     if (!this.admissions.prepareInput(operation, this.waitForComposerClearance)) return;
     const skipped = this.waitForInputTarget ? this.queue.slice(0, index) : [];
     this.takeQueued(index);
-    const wrapper = operation.kind === "unchecked_prompt" ? undefined : this.aroundOperation;
-    const around = this.admissions.takeWrapper(operation, wrapper);
+    const around = this.admissions.takeWrapper(operation, this.aroundOperation);
     if (overtakesReadiness(operation, true)) this.bypassable -= 1;
     this.inFlight = operation;
     const traits = controlOperationTraits[operation.kind];
@@ -160,7 +160,7 @@ export class ControlQueue extends ControlQueueState {
       (error: unknown) => {
         const cancellation = this.cancellation.errorFor(operation);
         if (!(cancellation || this.closed) && error === uncheckedPromptPriority) {
-          this.restoreTargetWait(operation, skipped);
+          this.restoreTargetWait(operation, this.priority.restoreIndex(this.queue, skipped));
         } else this.rollback(operation, priorReady, epoch, cancellation ?? toError(error));
       },
     );

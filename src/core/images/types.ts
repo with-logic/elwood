@@ -40,7 +40,10 @@ export type SendOptions = {
 
 /** A low-level prompt may authorize an unfamiliar nonmodal target after first readiness. */
 export type SendPromptOptions = SendOptions & {
-  /** Defaults to verified. Only use unchecked for an explicit human override. */
+  /**
+   * Defaults to verified. Force relaxes the unfamiliar-target hold and retains its other checks.
+   * Unchecked allows a human to explicitly override target checks after first readiness.
+   */
   readonly inputTarget?: PromptInputTarget;
 };
 

@@ -1,5 +1,4 @@
 /** Let a deliberate override pass an ordinary message that has yet to start writing (C-API-80). */
-import type { ControlAdmissions } from "./admission.ts";
 import type { QueuedOperation, WaitForInputTarget } from "./types.ts";
 
 export const uncheckedPromptPriority = new Error(
@@ -7,16 +6,14 @@ export const uncheckedPromptPriority = new Error(
 );
 
 function canYield(operation: QueuedOperation): boolean {
-  return (
-    (operation.kind === "raw_message" || operation.kind === "message") &&
-    operation.origin.kind === "caller" &&
-    !operation.origin.awaitInputConsumption
-  );
+  const ordinaryMessage = operation.kind === "raw_message" || operation.kind === "message";
+  const caller = operation.origin.kind === "caller" && !operation.origin.awaitInputConsumption;
+  return ordinaryMessage && caller;
 }
 
 export class UncheckedPriority {
   private targetWait?: AbortController | undefined;
-  private preferred?: QueuedOperation | undefined;
+  private yielding = false;
 
   /** Preserve other queued controls while finding the first explicit prompt behind ordinary sends. */
   private candidate(queue: readonly QueuedOperation[]): number {
@@ -28,19 +25,18 @@ export class UncheckedPriority {
     if (!this.targetWait || this.targetWait.signal.aborted) return;
     const index = this.candidate(queue);
     if (index < 0) return;
-    this.preferred = queue[index];
+    this.yielding = true;
     this.targetWait.abort(uncheckedPromptPriority);
   }
 
-  select(queue: readonly QueuedOperation[], admissions: ControlAdmissions): number {
-    const preferred = this.preferred;
-    this.preferred = undefined;
-    const index = preferred ? queue.indexOf(preferred) : -1;
-    if (index >= 0) return index;
-    const composerWait = admissions.waitingForComposer;
-    const next = composerWait && canYield(composerWait) ? this.candidate(queue) : -1;
-    if (next >= 0) admissions.interruptComposerWait(uncheckedPromptPriority);
-    return next;
+  select(queue: readonly QueuedOperation[], composerWait?: QueuedOperation): number {
+    const yielded = this.yielding;
+    this.yielding = false;
+    return yielded || (composerWait && canYield(composerWait)) ? this.candidate(queue) : -1;
+  }
+
+  restoreIndex(queue: readonly QueuedOperation[], skipped: readonly QueuedOperation[]): number {
+    return skipped.reduce((next, prior) => Math.max(next, queue.indexOf(prior) + 1), 0);
   }
 
   /** Park only the pre-write wait. A submitted paste, attachment, or control is never interrupted. */
