@@ -9,13 +9,22 @@
  * (C-ATTN-06).
  */
 import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { softWrappedLiveText } from "../../terminal/snapshot.ts";
 
 /**
  * The sign-in screen and every page after it, whose screen text startup activity never
  * carries: its API key page shows a key from `OPENAI_API_KEY` unmasked (C-ATTN-06).
  */
 const codexSignInPhrases = ["Sign in with ChatGPT", "Welcome to Codex, OpenAI's"];
-const matchesCodexSignInScreen = createStartupDenylistMatcher(codexSignInPhrases);
+const matchesSignInLabel = createStartupDenylistMatcher(codexSignInPhrases);
+
+function matchesCodexSignInScreen(frame: string, terminal?: ElwoodTerminal): boolean {
+  return (
+    matchesSignInLabel(frame) ||
+    (terminal !== undefined && matchesSignInLabel(softWrappedLiveText(terminal.xterm)))
+  );
+}
 
 export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
   ...codexSignInPhrases,
@@ -30,5 +39,6 @@ export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
  */
 export const codexStartupDenylistMatchers = {
   matchesStartupDenylist: matchesCodexStartupDenylist,
-  signInScreen: matchesCodexSignInScreen,
+  signInScreen: matchesSignInLabel,
+  credentialScreen: matchesCodexSignInScreen,
 } as const;

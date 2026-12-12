@@ -4,6 +4,7 @@
  * to keep each file focused (PRD §5.3, C-API-19/37/44).
  */
 
+import type { PromptInputTarget } from "../images/types.ts";
 import type { InputTargetTimeoutOptions } from "../input/input-target-policy.ts";
 import type { BeforePasteEnter } from "../input/paste-guard.ts";
 import type { SubmissionWrites } from "../input/submission-writes.ts";
@@ -35,7 +36,9 @@ export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 /** Cancels queue wait and pre-operation cleanup; active exclusive tasks own their deadline. */
 export type Cancel = { readonly signal: AbortSignal; readonly error: () => Error };
 
-export type InputTargetWatchOptions = InputTargetTimeoutOptions;
+export type InputTargetWatchOptions = InputTargetTimeoutOptions & {
+  readonly inputTarget?: PromptInputTarget;
+};
 
 /** Attach an input-target deadline to a submission already admitted to the queue budget. */
 export type WatchInputTarget = (

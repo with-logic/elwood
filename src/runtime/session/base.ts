@@ -4,8 +4,9 @@ import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
-import type { SendOptions } from "../../core/images/types.ts";
+import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
+import { promptSubmissionKind } from "../../core/input/prompt-input-target.ts";
 import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
 import { submissionTimeout } from "../../core/input/submission-writes.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
@@ -94,19 +95,17 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         ),
     });
   }
-
   /** Every queued writer also holds on a model dialog that outlived its cleanup (C-API-55). */
   protected override isInputBlocked(): boolean {
     return super.isInputBlocked() || this.commands.blocksInput();
   }
-
   /** Ordinary queued text and attachments cannot drive a model dialog that they did not open. */
   protected queuedInputBlocked(): boolean {
     return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
   }
-
-  sendPrompt(prompt: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(prompt, "prompt", options);
+  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
+    const kind = promptSubmissionKind(options?.inputTarget, this.everReady);
+    return this.enqueue(prompt, kind, options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
     return this.enqueue(message, messageKind(options), options);
@@ -166,16 +165,16 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
-
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }
-  private enqueue(input: string, kind: TextSubmissionKind, options?: SendOptions): Promise<void> {
+  private enqueue(input: string, kind: TextSubmissionKind | Error, options?: SendOptions) {
     try {
       assertStopInput(this);
     } catch (error) {
       return Promise.reject(submissionTimeout(toError(error), "none"));
     }
+    if (typeof kind !== "string") return this.inSession(() => Promise.reject(kind));
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;
     const { sendId, receipt, follow } = this.openDelivery(options);

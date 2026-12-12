@@ -2,7 +2,8 @@
 import type { ElwoodAgentSession } from "../agent-session.ts";
 import { elwoodError, toError } from "../errors.ts";
 import type { ImageCaptures } from "../images/capture.ts";
-import type { SendOptions } from "../images/types.ts";
+import type { SendPromptOptions } from "../images/types.ts";
+import { invalidPromptInputTarget } from "../input/prompt-input-target.ts";
 import { readSendId } from "../input/send-id.ts";
 import { submissionTimeout } from "../input/submission-writes.ts";
 import { personaBoundary } from "../persona.ts";
@@ -18,7 +19,7 @@ import type { BoundarySignalReader, TurnOptions } from "./turn-types.ts";
 
 type Facade = {
   readonly status: ElwoodSessionStatus;
-  readonly session?: ElwoodAgentSession | undefined;
+  readonly session?: (ElwoodAgentSession & { readonly everReady?: boolean }) | undefined;
   start(): Promise<ElwoodAgentSession>;
 };
 
@@ -94,7 +95,7 @@ export async function capturedSend(
   facade: Facade,
   method: "sendPrompt" | "sendMessage" | "sendGuidance",
   input: string,
-  options?: SendOptions,
+  options?: SendPromptOptions,
 ): Promise<void> {
   try {
     assertInputAvailable(facade);
@@ -104,10 +105,17 @@ export async function capturedSend(
   const sendId = readSendId(options);
   const images = options?.images;
   const inputTargetTimeout = options?.inputTargetTimeout;
+  const requestedTarget = method === "sendPrompt" ? options?.inputTarget : undefined;
+  const invalid = invalidPromptInputTarget(requestedTarget);
+  if (invalid) throw invalid;
+  // Lazy startup may reach readiness before dispatch. Honor readiness at the facade call.
+  const inputTarget =
+    requestedTarget === "force" && !facade.session?.everReady ? undefined : requestedTarget;
   const snapshot = options && {
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),
     ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
+    ...(inputTarget === undefined ? {} : { inputTarget }),
   };
   const captured = captures.capture(snapshot);
   try {
