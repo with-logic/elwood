@@ -59,7 +59,7 @@ export type ControlSendOptions = InputTargetTimeoutOptions & {
   /** Retain the active queue slot through close; either write outcome rejects with stoppedError. */
   readonly settleAfterWrite?: true;
   readonly origin?: ControlSubmissionOrigin;
-  readonly beforeEnter?: BeforePasteEnter;
+  readonly beforeEnter?: BeforePasteEnter | undefined;
 };
 
 type QueuedOperationBase = InputTargetTimeoutOptions & {

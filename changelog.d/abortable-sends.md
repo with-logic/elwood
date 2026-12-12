@@ -1,0 +1,1 @@
+- Pass an AbortSignal to cancel a queued send. The typed abort error reports the final PTY dispatch stage, so hosts can safely retry or send raw input after a zero-write abort.

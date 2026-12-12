@@ -1,19 +1,21 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
-import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
 import { resolvePromptTarget } from "../../core/input/prompt-input-target.ts";
-import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
-import { submissionTimeout } from "../../core/input/submission-writes.ts";
+import {
+  checkedSendSignal,
+  messageKind,
+  submissionControlOptions,
+  submissionStartError,
+} from "../../core/input/submission-cancel.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
 import { isCallerInputIntervention } from "../../core/models/intervention.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
 import type { AgentModelOption } from "../../core/models/rows.ts";
 import { submissionAttempt } from "../../core/simple/submission-context.ts";
-import { assertStopInput } from "../../core/stop-input.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { TerminalSize } from "../../core/types.ts";
 import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
@@ -169,32 +171,29 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return true;
   }
   private enqueue(input: string, resolution: Resolution, options?: SendOptions) {
-    try {
-      assertStopInput(this);
-    } catch (error) {
-      return Promise.reject(submissionTimeout(toError(error), "none"));
-    }
-    if ("error" in resolution) return this.inSession(() => Promise.reject(resolution.error));
-    const { kind } = resolution;
-    const ledger = this.promptSubmissions;
-    const attempt = submissionAttempt(this)?.beforeEnter;
-    const { sendId, receipt, follow } = this.openDelivery(options);
-    const attribution = this.shouldCaptureApiPrompt(options)
-      ? ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt })
-      : undefined;
-    const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
-    const control = { ...submissionControlOptions(options), ...(beforeEnter && { beforeEnter }) };
-    const driver = (paths: readonly string[], signal: AbortSignal) => {
-      ledger?.revoke();
-      return this.attachImages(paths, signal);
-    };
-    const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
-    const budget = sessionImageBudget(this);
-    // Materialize byte images only after their attach step can write (C-API-28/44).
-    const writable = (signal: AbortSignal) =>
-      waitUntilAttachSafe(this.automatedTerminal, this.pasteGuard.blocked, signal);
-    return follow(
-      this.inSession(() => enqueueSubmission(options?.images, driver, send, budget, writable)),
-    );
+    const startError = submissionStartError(this);
+    if (startError) return Promise.reject(startError);
+    return this.inSession(() => {
+      if ("error" in resolution) throw resolution.error;
+      const requestedSignal = checkedSendSignal(options?.signal);
+      const { kind } = resolution;
+      const ledger = this.promptSubmissions;
+      const attempt = submissionAttempt(this)?.beforeEnter;
+      const { sendId, receipt, follow } = this.openDelivery(options);
+      const attribution = this.shouldCaptureApiPrompt(options)
+        ? ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt })
+        : undefined;
+      const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
+      const control = { ...submissionControlOptions(options, requestedSignal), beforeEnter };
+      const driver = (paths: readonly string[], signal: AbortSignal) => {
+        ledger?.revoke();
+        return this.attachImages(paths, signal);
+      };
+      const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
+      const budget = sessionImageBudget(this);
+      const writable = (signal: AbortSignal) =>
+        waitUntilAttachSafe(this.automatedTerminal, this.pasteGuard.blocked, signal);
+      return follow(enqueueSubmission(options?.images, driver, send, budget, writable));
+    });
   }
 }

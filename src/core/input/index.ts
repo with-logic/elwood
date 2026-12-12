@@ -14,12 +14,7 @@ import {
   writeWhenSafe,
 } from "./abort.ts";
 import { writeCommand } from "./command.ts";
-import {
-  enteredComposer,
-  requestComposerCleanup,
-  stageComposer,
-  submittedComposer,
-} from "./composer-cleanup.ts";
+import { enteredComposer, requestComposerCleanup, submittedComposer } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
 import {
   bindPasteDispatch,
@@ -27,7 +22,7 @@ import {
   preparePasteRecoveryRevocation,
 } from "./paste-dispatch.ts";
 import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
-import { preparePasteNudges } from "./paste-nudge.ts";
+import { preparePasteNudges, prepareStagedObserver } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
 
 export type { NativeComposerInput, PasteGuard } from "./paste-guard.ts";
@@ -81,7 +76,7 @@ async function writePastedPrompt(
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
       const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance, prepared);
-      const { write, writeRecoveryEnter, writeFirstEnter } = bindPasteDispatch(
+      const { writePaste, writeRecoveryEnter, writeFirstEnter } = bindPasteDispatch(
         terminal,
         observe,
         guard?.forwardFirstEnter,
@@ -89,24 +84,29 @@ async function writePastedPrompt(
         prepared,
         signal,
       );
-      const rawInputSignal = stageComposer(terminal, payload);
+      // Recovery needs a verified starting composer and a reader prepared before paste.
+      const recoveryGuard =
+        prepared.forceInputTarget && priorEmptyFrame === undefined ? undefined : guard;
+      const staged = recoveryGuard && prepareStagedObserver(recoveryGuard, payload);
+      const rawInputSignal = await writePaste(
+        `${bracketedPasteStart}${payload}${bracketedPasteEnd}`,
+        payload,
+      );
       const nudgeSignal =
         rawInputSignal && signal
           ? AbortSignal.any([rawInputSignal, signal])
           : (rawInputSignal ?? signal);
-      // Recovery still needs a verified starting composer.
-      const skipRecovery = prepared.forceInputTarget && priorEmptyFrame === undefined;
       const nudges = preparePasteNudges(
         terminal,
-        skipRecovery ? undefined : guard,
+        recoveryGuard,
         payload,
         nudgeSignal,
         nudgeDelayMs,
         priorEmptyFrame,
         preparePasteRecoveryRevocation(prepared, recovery?.revoked, messageWriteGuard),
         writeRecoveryEnter,
+        staged,
       );
-      await write(`${bracketedPasteStart}${payload}${bracketedPasteEnd}`);
       return { payload, nudges, nudgeSignal, writeFirstEnter };
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),

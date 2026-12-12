@@ -1,6 +1,7 @@
 /** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
 import type { MessageWriteGuard } from "../control-queue/types.ts";
-import type { InputTerminal } from "./abort.ts";
+import { type InputTerminal, throwIfInputAborted } from "./abort.ts";
+import { stageComposer } from "./composer-cleanup.ts";
 import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { noteSubmissionWrite } from "./submission-writes.ts";
 
@@ -26,6 +27,7 @@ export function preparePasteRecoveryRevocation(
     guard?.("recovery") === false;
 }
 
+/** Claim the draft and record the paste stage inside the observed, abort-checked PTY handoff. */
 export function bindPasteDispatch(
   terminal: InputTerminal,
   observe: PasteDispatch | undefined,
@@ -35,17 +37,23 @@ export function bindPasteDispatch(
   signal?: AbortSignal,
 ) {
   const sendEnter = () => {
+    throwIfInputAborted(signal);
     noteSubmissionWrite(signal, "submitted");
     return terminal.sendInput("\r");
   };
-  const paste = (data: string) => {
-    noteSubmissionWrite(signal, "paste");
-    return terminal.sendInput(data);
-  };
-  const write = (data: string, dispatch = () => paste(data)) =>
+  const write = (data: string, dispatch: () => void | Promise<void>) =>
     observe ? observe(data, dispatch) : dispatch();
   return {
-    write,
+    async writePaste(data: string, payload: string) {
+      let rawInputSignal: AbortSignal | undefined;
+      await write(data, () => {
+        throwIfInputAborted(signal);
+        rawInputSignal = stageComposer(terminal, payload);
+        noteSubmissionWrite(signal, "paste");
+        return terminal.sendInput(data);
+      });
+      return rawInputSignal;
+    },
     /** A retry of the same paste consumes no first-Enter authority. */
     writeRecoveryEnter: () => write("\r", sendEnter),
     /** Dispatch the submitting Enter through the session’s identity boundary. */

@@ -1,5 +1,6 @@
 /** Static operation kinds, readiness, and submission traits for the control queue (PRD §5.3). */
 
+import { SubmissionAbortedError } from "../errors.ts";
 import { outsideStopInput } from "../stop-input.ts";
 import type { Cancel, QueuedOperation } from "./types.ts";
 
@@ -187,7 +188,13 @@ export class ControlCancellation {
     if (this.cancelled?.operation === operation) this.cancelled = undefined;
   }
 
-  clear(): void {
-    this.cancelled = undefined;
+  /** An earlier caller abort retains the active slot long enough to report physical dispatch. */
+  retainOnClose(operation: QueuedOperation, stopped: Error): boolean {
+    const error = this.errorFor(operation);
+    this.remove(operation);
+    const aborted = error instanceof SubmissionAbortedError;
+    if (!(aborted || operation.settleAfterWrite)) return false;
+    this.mark(operation, aborted ? error : stopped);
+    return true;
   }
 }

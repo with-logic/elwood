@@ -44,6 +44,12 @@ function consumptionChecks(
   return { rendered, consumed, entered };
 }
 
+export function prepareStagedObserver(guard: PasteGuard, payload: string): () => boolean {
+  return "prepareStaged" in guard
+    ? guard.prepareStaged(payload)
+    : () => guard.staged(guard.snapshot(), payload);
+}
+
 export function preparePasteNudges(
   terminal: InputTerminal,
   guard: PasteGuard | undefined,
@@ -53,12 +59,10 @@ export function preparePasteNudges(
   priorEmptyFrame: ReturnType<EmptyComposerObserver>,
   revoked?: () => boolean,
   writeRecoveryEnter = () => terminal.sendInput("\r"),
+  stagedObserver?: () => boolean,
 ) {
   if (!guard) return undefined;
-  const staged =
-    "prepareStaged" in guard
-      ? guard.prepareStaged(payload)
-      : () => guard.staged(guard.snapshot(), payload);
+  const staged = stagedObserver ?? prepareStagedObserver(guard, payload);
   let retryAt = 0;
   const enter: EnterRender = {};
   const checks = consumptionChecks(guard, enter, priorEmptyFrame);

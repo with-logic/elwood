@@ -37,6 +37,16 @@ export class SubmissionTimeoutError extends ElwoodError {
   }
 }
 
+/** A caller cancelled a send. The stage records the last PTY dispatch it attempted. */
+export class SubmissionAbortedError extends ElwoodError {
+  declare readonly code: "submission_aborted";
+  declare readonly details: { readonly dispatchStage: SubmissionDispatchStage };
+
+  constructor(dispatchStage: SubmissionDispatchStage) {
+    super("submission_aborted", "The send was aborted.", { dispatchStage });
+  }
+}
+
 export function elwoodError(
   code: ElwoodErrorName,
   message: string,

@@ -5,6 +5,7 @@ import type { ImageCaptures } from "../images/capture.ts";
 import type { SendPromptOptions } from "../images/types.ts";
 import { effectivePromptTarget, invalidPromptInputTarget } from "../input/prompt-input-target.ts";
 import { readSendId } from "../input/send-id.ts";
+import { checkedSendSignal, waitForSendLaunch } from "../input/submission-cancel.ts";
 import { submissionTimeout } from "../input/submission-writes.ts";
 import { personaBoundary } from "../persona.ts";
 import { type ElwoodSessionStatus, terminalStatuses } from "../status-categories.ts";
@@ -102,6 +103,7 @@ export async function capturedSend(
   } catch (error) {
     throw submissionTimeout(toError(error), "none");
   }
+  const signal = checkedSendSignal(options?.signal);
   const sendId = readSendId(options);
   const images = options?.images;
   const inputTargetTimeout = options?.inputTargetTimeout;
@@ -115,10 +117,12 @@ export async function capturedSend(
     ...(images === undefined ? {} : { images }),
     ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
     ...(inputTarget === "force" ? { inputTarget } : {}),
+    ...(signal === undefined ? {} : { signal }),
   };
   const captured = captures.capture(snapshot);
   try {
-    return await (await facade.start())[method](input, captured.options);
+    const session = await waitForSendLaunch(facade.start(), signal);
+    return await session[method](input, captured.options);
   } finally {
     captured.release();
   }

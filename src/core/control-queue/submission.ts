@@ -3,7 +3,7 @@ import { runContained } from "../contained.ts";
 import { toError } from "../errors.ts";
 import {
   type SubmissionWrites,
-  submissionTimeout,
+  submissionRejection,
   trackSubmissionWrites,
 } from "../input/submission-writes.ts";
 import type { ControlOperationTraits, ControlSubmitMode } from "./traits.ts";
@@ -18,7 +18,7 @@ import type {
   WatchInputTarget,
 } from "./types.ts";
 
-/** Budget rejection uses the raw callback. Queued text timeouts report their dispatch stage. */
+/** Budget rejection uses the raw callback. Text cancellation reports its final dispatch stage. */
 export function createQueuedOperation(op: PendingOperation) {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   const writes: SubmissionWrites | undefined = op.run ? undefined : { dispatchStage: "none" };
@@ -26,7 +26,7 @@ export function createQueuedOperation(op: PendingOperation) {
     ...op,
     writes,
     resolve,
-    reject: writes ? (error) => reject(submissionTimeout(error, writes.dispatchStage)) : reject,
+    reject: writes ? (error) => reject(submissionRejection(error, writes.dispatchStage)) : reject,
   };
   return { operation, promise, reject };
 }
