@@ -27,7 +27,7 @@ export class InputTargetTimeout {
     this.warn = warn;
   }
 
-  /** Repeated observations of the same hold leave its running deadlines intact. */
+  /** A send keeps its deadline while the hold and evidence yield the same requirement. */
   observe(hold?: InputTargetHold, { draftPending = false, forceableScreen = false } = {}): void {
     if (
       hold === this.hold &&

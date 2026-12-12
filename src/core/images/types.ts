@@ -36,10 +36,12 @@ export type SendOptions = {
   readonly sendId?: string;
 };
 
+export type PromptInputTarget = "verified" | "force";
+
 /** A low-level prompt may authorize an unfamiliar nonmodal target after first readiness. */
 export type SendPromptOptions = SendOptions & {
   /** Defaults to verified. Force after readiness keeps dialog, draft and attachment checks. */
-  readonly inputTarget?: "verified" | "force";
+  readonly inputTarget?: PromptInputTarget;
 };
 
 /** Attachment limits enforced before any temp file is written (C-API-44). */

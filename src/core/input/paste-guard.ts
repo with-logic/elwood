@@ -46,8 +46,8 @@ export type NativeComposerInput = {
   readonly emptyFrame: EmptyComposerObserver;
   /** Current native geometry of a staged composer, including during work. */
   readonly stagedFrame: () => boolean;
-  /** Native consent and credential screens that can also occur after startup. */
-  readonly blocksForcedInput?: (text: string) => boolean;
+  /** The adapter's startup denylist and native credential fields that also hold force. */
+  readonly blocksForcedInput: (text: string) => boolean;
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;

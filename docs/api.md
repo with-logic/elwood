@@ -227,10 +227,12 @@ configured native composer.
 After first readiness, an explicit prompt can opt out of composer recognition
 with `await session.sendPrompt(text, { inputTarget: "force", sendId })`. The
 override requires a settled native frame with a visible cursor and bracketed
-paste enabled. Known consent and sign-in screens hold input until a verified
-composer returns. The submission still waits for its queue slot, dialogs, and any earlier
-draft that needs to clear. Attachments retain their native input checks, and
-`sendId` still correlates the receipt and matching native echo. The
+paste enabled. A screen on the adapter’s startup denylist, including consent and
+sign-in screens, holds input until a verified composer returns. Claude’s manual
+authorization-code field does too. The submission still waits for its queue slot,
+dialogs, and any earlier draft that needs to clear. Attachments retain their
+native input checks, and `sendId` still correlates the receipt and matching
+native echo. The
 `SendPromptOptions` default, `inputTarget: "verified"`, requires a recognized
 composer. Startup uses the normal checks in either mode.
 

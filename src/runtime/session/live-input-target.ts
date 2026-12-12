@@ -87,10 +87,7 @@ export function bindLiveInputTarget({
   warn,
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
-  const forceable = bindForcedInputTarget(
-    terminal,
-    (text) => composer().blocksForcedInput?.(text) === true,
-  );
+  const forceable = bindForcedInputTarget(terminal, (text) => composer().blocksForcedInput(text));
   let classified: TerminalSnapshot | undefined;
   let empty = false;
   let staged = false;
@@ -131,7 +128,7 @@ export function bindLiveInputTarget({
     const visibleWorkingDraft = workingDraft?.staged() === true;
     const recognized = empty || staged || visibleWorkingDraft;
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
-    const forceableScreen = forceable(frame, recognized);
+    const forceableScreen = forceable(frame, recognized) && !held;
     observeMissingEvidence(frame, recognized, precedingDraft || awaitingDraft, forceableScreen);
     const missingTarget = !(recognized || (allowUnrecognizedTarget && forceableScreen));
     const priorDraftBlocksPaste = beforePaste && precedingDraft;

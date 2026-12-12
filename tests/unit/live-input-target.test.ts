@@ -12,6 +12,7 @@ test("C-API-76 a render notification queued before close cannot classify input a
     terminal,
     closing: closing.signal,
     composer: () => ({
+      blocksForcedInput: () => false,
       emptyFrame: () => undefined,
       stagedFrame: () => false,
       prepareStaged: () => () => false,

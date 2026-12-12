@@ -1,6 +1,9 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
-import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
+import {
+  promptKindByInputTarget,
+  type TextSubmissionKind,
+} from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
@@ -94,19 +97,17 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         ),
     });
   }
-
   /** Every queued writer also holds on a model dialog that outlived its cleanup (C-API-55). */
   protected override isInputBlocked(): boolean {
     return super.isInputBlocked() || this.commands.blocksInput();
   }
-
   /** Ordinary queued text and attachments cannot drive a model dialog that they did not open. */
   protected queuedInputBlocked(): boolean {
     return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
   }
   sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
-    const force = this.everReady && options?.inputTarget === "force";
-    return this.enqueue(prompt, force ? "forced_prompt" : "prompt", options);
+    const inputTarget = this.everReady ? (options?.inputTarget ?? "verified") : "verified";
+    return this.enqueue(prompt, promptKindByInputTarget[inputTarget], options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
     return this.enqueue(message, messageKind(options), options);
@@ -166,7 +167,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
-
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }

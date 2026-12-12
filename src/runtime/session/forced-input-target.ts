@@ -2,17 +2,18 @@
 import { settledCursorVisible } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 
+/** Require visible native input and bracketed paste. Only recognition clears a denylist hold. */
 export function bindForcedInputTarget(
   terminal: ElwoodTerminal,
-  isActionable: (text: string) => boolean,
+  blocksForcedInput: (text: string) => boolean,
 ): (frame: TerminalSnapshot | undefined, recognized: boolean) => boolean {
-  let actionableScreen = false;
+  let denylistedScreenHeld = false;
   return (frame, recognized) => {
     if (!frame) return false;
     // An unfamiliar repaint alone does not prove an actionable screen closed.
-    actionableScreen = !recognized && (actionableScreen || isActionable(frame.text));
+    denylistedScreenHeld = !recognized && (denylistedScreenHeld || blocksForcedInput(frame.text));
     return (
-      !actionableScreen &&
+      !denylistedScreenHeld &&
       terminal.xterm.modes.bracketedPasteMode &&
       settledCursorVisible(terminal.xterm)
     );
