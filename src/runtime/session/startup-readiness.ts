@@ -63,12 +63,12 @@ export function createStartupReadinessGate(
     ...releaseEvidence
   }: StartupReadinessInputs,
 ): ReadinessGate & {
-  observeStartupFrame(terminal: ElwoodTerminal): TerminalSnapshot;
+  observeStartupFrame(terminal: ElwoodTerminal, nativeRender: boolean): TerminalSnapshot;
   rereadFrame(): void;
   sessionStarted(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
-  // Latch before reporting because a later repaint can break the phrases and retain a key (C-ATTN-06).
+  // A later PTY batch can obscure the sign-in label before the terminal settles (C-ATTN-06).
   let signInShown = false;
   const report = (frameText: string, label?: "initial_ready_deadline") => {
     const text = signInShown ? redactedSignInScreenText : frameText;
@@ -88,12 +88,13 @@ export function createStartupReadinessGate(
     terminal !== undefined &&
     completedText !== undefined &&
     settledLiveSnapshot(terminal)?.text === completedText;
-  const settle = (from: ElwoodTerminal): TerminalSnapshot | undefined => {
+  const settle = (from: ElwoodTerminal, nativeRender = false): TerminalSnapshot | undefined => {
     terminal = from;
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    if (settled && !signInShown && signInScreenUnlessHidden(signInScreen, settled.text, from)) {
+    const candidate = settled ?? (watching && nativeRender ? cachedLiveSnapshot(from) : undefined);
+    if (candidate && !signInShown && signInScreenUnlessHidden(signInScreen, candidate.text, from)) {
       signInShown = true;
       onSignInScreen?.();
     }
@@ -191,9 +192,9 @@ export function createStartupReadinessGate(
         gate.ready.cancel();
       },
     },
-    observeStartupFrame(rendered) {
+    observeStartupFrame(rendered, nativeRender) {
       loop.observe(rendered);
-      return settle(rendered) ?? cachedLiveSnapshot(rendered);
+      return settle(rendered, nativeRender) ?? cachedLiveSnapshot(rendered);
     },
   };
 }

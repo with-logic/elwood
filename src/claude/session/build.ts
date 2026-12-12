@@ -130,7 +130,7 @@ export async function buildClaudeSession(
   const terminal = attachPtyTerminal(startupSize, pty, (data, renderedTerminal, freshPaint) => {
     dialogs.discovery.recordConfirmation(); // A ready listener can clear the native frame.
     if (data !== undefined) terminalReplay.push(data); // A resize rereads the frame (C-PTY-09).
-    const snapshot = readiness.observeStartupFrame(renderedTerminal);
+    const snapshot = readiness.observeStartupFrame(renderedTerminal, data !== undefined);
     latestRenderedText = snapshot.text;
     const read = () => latestRenderedText;
     const autos = answerClaudeFramePrompts(

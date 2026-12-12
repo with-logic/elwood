@@ -28,12 +28,12 @@ test("C-ATTN-06 stop capturing startup screens after cancellation", async () => 
   });
   try {
     await terminal.writeOutput("Initial screen");
-    expect(readiness.observeStartupFrame(terminal).text).toContain("Initial screen");
+    expect(readiness.observeStartupFrame(terminal, false).text).toContain("Initial screen");
     expect(reads).toHaveBeenCalledTimes(1);
 
     readiness.ready.cancel();
     await terminal.writeOutput("\r\nTrailing output");
-    expect(readiness.observeStartupFrame(terminal).text).toContain("Trailing output");
+    expect(readiness.observeStartupFrame(terminal, false).text).toContain("Trailing output");
     expect(reads).toHaveBeenCalledTimes(1);
   } finally {
     reads.mockRestore();
@@ -57,7 +57,7 @@ test("C-ATTN-11 a frame the deadline re-reads after more output arrived is not u
   });
   try {
     await terminal.writeOutput("Unknown screen");
-    const frame = readiness.observeStartupFrame(terminal);
+    const frame = readiness.observeStartupFrame(terminal, false);
     vi.useFakeTimers();
     readiness.ready.armDeadline();
     vi.advanceTimersByTime(10_000);
@@ -68,7 +68,7 @@ test("C-ATTN-11 a frame the deadline re-reads after more output arrived is not u
     expect(readiness.unrecognizedStartup.classify(idle, false, frame)).toBe(false);
     await pending;
     expect(readiness.unrecognizedStartup.classify(idle, false, frame)).toBe(false);
-    const next = readiness.observeStartupFrame(terminal);
+    const next = readiness.observeStartupFrame(terminal, false);
     expect(readiness.unrecognizedStartup.classify(idle, false, next)).toBe(true);
   } finally {
     readiness.ready.cancel();
@@ -92,7 +92,7 @@ test("C-API-28 a re-read hands the frame listener the terminal's current settled
   const listener = vi.fn();
   try {
     await terminal.writeOutput("Footer screen");
-    readiness.observeStartupFrame(terminal);
+    readiness.observeStartupFrame(terminal, false);
     readiness.setFrameRejudgeListener(listener);
     readiness.rereadFrame();
     expect(listener).toHaveBeenCalledWith({

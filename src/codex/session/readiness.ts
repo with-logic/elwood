@@ -177,9 +177,9 @@ export function createCodexReadinessGate(
         terminal,
         (text) => signInShown || codexStartupDenylistMatchers.signInScreen(text),
       ),
-    observeStartupFrame(rendered: ElwoodTerminal, freshPaint: boolean) {
+    observeStartupFrame(rendered: ElwoodTerminal, freshPaint: boolean, nativeRender: boolean) {
       if (freshPaint) startupProfile.observe(rendered);
-      return gate.observeStartupFrame(rendered);
+      return gate.observeStartupFrame(rendered, nativeRender);
     },
     ready: {
       ...gate.ready,
