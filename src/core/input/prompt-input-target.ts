@@ -6,6 +6,7 @@ import type { PromptInputTarget } from "./input-target-policy.ts";
 const promptKindByInputTarget = {
   verified: "prompt",
   force: "forced_prompt",
+  unchecked: "unchecked_prompt",
 } as const satisfies Record<PromptInputTarget, TextSubmissionKind>;
 
 export function invalidPromptInputTarget(inputTarget: unknown): ElwoodError | undefined {
@@ -14,7 +15,10 @@ export function invalidPromptInputTarget(inputTarget: unknown): ElwoodError | un
     (typeof inputTarget === "string" && Object.hasOwn(promptKindByInputTarget, inputTarget))
   )
     return undefined;
-  return elwoodError("invalid_input_target", 'inputTarget must be "verified" or "force".');
+  return elwoodError(
+    "invalid_input_target",
+    'inputTarget must be "verified", "force", or "unchecked".',
+  );
 }
 
 export function effectivePromptTarget(target: PromptInputTarget | undefined, everReady: boolean) {

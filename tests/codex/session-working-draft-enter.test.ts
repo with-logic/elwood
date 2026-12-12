@@ -157,3 +157,29 @@ test("C-API-56 a cleared guidance draft cannot send recovery Enter into its iden
   await second;
   expect(h.writes()).toEqual([paste("repeat"), "\r", paste("repeat"), "\r"]);
 });
+
+test("C-API-80 unchecked can pass a message that only holds a predecessor-clearance wait", async () => {
+  const h = await startWorkingSession();
+  await h.paint(composer());
+  const first = h.session.sendGuidance("first");
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "first" }));
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+
+  const control = new AbortController();
+  const held = expect(
+    h.session.sendMessage("queued", { signal: control.signal }),
+  ).rejects.toMatchObject({
+    code: "submission_aborted",
+    details: { dispatchStage: "none" },
+  });
+  await vi.advanceTimersByTimeAsync(50);
+  expect(h.writes()).toEqual([paste("first"), "\r"]);
+  const explicit = h.session.sendPrompt("override", { inputTarget: "unchecked" });
+  await vi.advanceTimersByTimeAsync(350);
+  expect(h.writes()).toEqual([paste("first"), "\r", paste("override"), "\r"]);
+  await explicit;
+  control.abort();
+  await held;
+});

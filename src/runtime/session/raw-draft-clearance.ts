@@ -49,7 +49,7 @@ export function bindRawDraftClearance(
 
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {
     const draft = priorDraft;
-    if (!draft) return undefined;
+    if (!draft || kind === "unchecked_prompt") return undefined;
     const needsClearance = draft.isRawMessageSubmission || kind === "raw_message";
     if (!needsClearance) return undefined;
     const cleared = () => {

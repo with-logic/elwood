@@ -15,7 +15,6 @@ import type {
   WaitForInputTarget,
   WatchInputTarget,
 } from "./types.ts";
-
 /** Shared mutable state for the serialized control queue. */
 export abstract class ControlQueueState {
   protected readonly queue: QueuedOperation[] = [];
@@ -33,7 +32,6 @@ export abstract class ControlQueueState {
   private readonly loopHolds = new Set<object>();
   protected readonly scan = new AdmissionScan();
   protected readonly admissions: ControlAdmissions;
-
   protected constructor(stoppedError: ControlQueueError, admit?: AdmitOperation) {
     this.stoppedError = stoppedError;
     this.admissions = new ControlAdmissions(
@@ -45,7 +43,6 @@ export abstract class ControlQueueState {
       (operation, error) => this.cancelOperation(operation, error),
     );
   }
-
   /** Keep due loops behind the ergonomic owner without blocking its own recovery. */
   holdLoops(): () => void {
     const hold = {};
@@ -58,7 +55,6 @@ export abstract class ControlQueueState {
       }
     };
   }
-
   protected nextDispatchIndex(): number {
     const { queue, admissions, ready, everReady } = this;
     if (admissions.waitingForComposer) return -1;
@@ -81,6 +77,17 @@ export abstract class ControlQueueState {
     return this.queue.splice(index, 1)[0] as QueuedOperation;
   }
 
+  protected restoreTargetWait(
+    operation: QueuedOperation,
+    skipped: readonly QueuedOperation[],
+  ): void {
+    this.inFlight = undefined;
+    const index = skipped.reduce((next, prior) => Math.max(next, this.queue.indexOf(prior) + 1), 0);
+    this.queue.splice(index, 0, operation);
+    if (overtakesReadiness(operation, true)) this.bypassable++;
+    this.scan.reset();
+    this.drain();
+  }
   markReady(): void {
     if (this.closed) return;
     this.everReady = true;
@@ -143,7 +150,7 @@ export abstract class ControlQueueState {
     const { kind, attach, inputTargetTimeout } = op;
     const traits = controlOperationTraits[kind];
     const inputTarget = traits.inputTarget === "forced_prompt" && !attach ? "force" : "verified";
-    return this.watchInputTarget && traits.reportsCallerSubmission
+    return this.watchInputTarget && traits.reportsCallerSubmission && traits.inputTarget
       ? this.watchInputTarget(cancel, admit, { inputTargetTimeout, inputTarget })
       : admit(cancel);
   }

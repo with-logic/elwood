@@ -29,7 +29,7 @@ import type { ElwoodScreen, ReadScreenOptions } from "../../terminal/screen.ts";
 import { readTerminalScreen } from "../../terminal/screen.ts";
 import { CommandSurface } from "./commands.ts";
 import { DeliverySessionBase } from "./delivery.ts";
-import { type AttachTask, enqueueSubmission } from "./image-attach.ts";
+import { type AttachDriver, type AttachTask, enqueueSubmission } from "./image-attach.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -42,7 +42,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   }
   protected abstract readonly picker: ModelPickerSpec;
   private readonly commands: CommandSurface;
-
   protected constructor(
     agent: ElwoodAgentKind,
     record: SessionRecord,
@@ -154,7 +153,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   cancelLoop(loopId: string): Promise<void> {
     return this.inSession(() => this.loops.cancel(loopId), true);
   }
-
   protected emptyComposerFrame(): object | undefined {
     const frame = settledLiveSnapshot(this.terminal);
     return frame && this.composerIsEmpty(frame.text) ? frame : undefined;
@@ -162,8 +160,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected composerIsEmpty(text: string): boolean {
     return this.picker.isClear(text);
   }
-  protected abstract attachImages(paths: readonly string[], signal: AbortSignal): Promise<void>;
-  /** Re-apply a resize that was held during startup (a best-effort restore). */
+  protected abstract attachImages: AttachDriver;
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
@@ -185,15 +182,18 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         : undefined;
       const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
       const control = { ...submissionControlOptions(options, requestedSignal), beforeEnter };
+      const blocked =
+        kind === "unchecked_prompt" ? () => this.queuedInputBlocked() : this.pasteGuard.blocked;
       const driver = (paths: readonly string[], signal: AbortSignal) => {
         ledger?.revoke();
-        return this.attachImages(paths, signal);
+        return this.attachImages(paths, signal, blocked);
       };
       const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
-      const budget = sessionImageBudget(this);
       const writable = (signal: AbortSignal) =>
-        waitUntilAttachSafe(this.automatedTerminal, this.pasteGuard.blocked, signal);
-      return follow(enqueueSubmission(options?.images, driver, send, budget, writable));
+        waitUntilAttachSafe(this.automatedTerminal, blocked, signal);
+      return follow(
+        enqueueSubmission(options?.images, driver, send, sessionImageBudget(this), writable),
+      );
     });
   }
 }

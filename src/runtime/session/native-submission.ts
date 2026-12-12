@@ -1,4 +1,3 @@
-/** Bind physical submissions and native idle evidence to a live session (PRD §5.8/§5.9). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue, type ControlSubmitMode } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
@@ -27,10 +26,10 @@ import { PromptSubmissions } from "./prompt-submissions/index.ts";
 import { bindRawDraftClearance } from "./raw-draft-clearance.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
-export function bindNativeInput(
+
+function bindNativeInput(
   session: SessionLifecycle,
   events: SessionStatusEmitter,
-  readEmpty: () => object | undefined,
   input: ReturnType<typeof bindRawDraftClearance>,
 ) {
   let loopEnter: BeforePasteEnter | undefined;
@@ -40,7 +39,6 @@ export function bindNativeInput(
     },
     on: events.on.bind(events),
   };
-  registerNativeIdle(session, nativeIdleSource(session, readEmpty));
   const admit: AdmitOperation = (origin, signal, kind) => {
     if (kind === "raw_message") {
       const ready = personaBoundary(session);
@@ -84,9 +82,8 @@ export function bindNativeInput(
       },
       messageWriteGuard,
     );
-  return { admit, submit: write, readEmpty };
+  return { admit, submit: write };
 }
-/** Create the queue and its input observers before installing any session listeners. */
 export function bindSessionControl(
   session: SessionLifecycle & { readonly inputConfirmation?: PasteConfirmation },
   input: SessionInputOwnership,
@@ -102,7 +99,8 @@ export function bindSessionControl(
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
   },
 ) {
-  const closing = session.closing.signal;
+  const { blocked } = options;
+  const { signal: closing } = session.closing;
   const prompts = options.resumed
     ? undefined
     : new PromptSubmissions(input.caller, closing, options.promptNormalizer);
@@ -110,18 +108,19 @@ export function bindSessionControl(
   const guard = submissions.createGuard(
     input.caller,
     options.composer,
-    options.blocked,
+    blocked,
     session.stopCompletion.prepareRenderedReset,
   );
-  const onRecoveryFailure = () => {
-    if (!closing.aborted)
-      options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
-  };
   let startedDuringTurn = false;
   const pasteGuard = watchSessionPastes(
     {
       ...(prompts?.guard(guard) ?? guard),
-      onRecoveryFailure,
+      onRecoveryFailure: () => {
+        if (!closing.aborted)
+          options.emitWarnings([
+            pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent),
+          ]);
+      },
       blockedForCommand: () => target.blockedForCommand(),
       forwardFirstEnter: (forward, guidance, prepared) => {
         const steersActiveTurn = guidance && startedDuringTurn && session.status === "running";
@@ -138,7 +137,7 @@ export function bindSessionControl(
     terminal: input.caller,
     closing,
     composer: options.composer,
-    isInputBlocked: options.blocked,
+    isInputBlocked: blocked,
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
     hasReachedReadiness: () => session.everReady,
@@ -162,19 +161,21 @@ export function bindSessionControl(
       return staged && target.prepareWorkingDraft(staged);
     },
   } satisfies PasteGuard;
-  const write = queuedInputSubmitter(input.automated, guarded);
-  const forcedGuard = { ...guarded, ...target.forcedPromptGuard };
+  const writer = (guard: PasteGuard) => queuedInputSubmitter(input.automated, guard);
+  const write = writer(guarded);
   const overrides: Partial<Record<ControlSubmitMode, ControlSubmitter>> = {
-    command: queuedInputSubmitter(input.automated, commandGuard),
-    forced_prompt: queuedInputSubmitter(input.automated, forcedGuard),
+    command: writer(commandGuard),
+    forced_prompt: writer({ ...guarded, ...target.forcedPromptGuard }),
+    unchecked_prompt: writer({ ...guarded, blocked, blockedForPaste: blocked }),
   };
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
   const rawDraft = bindRawDraftClearance(input.caller, target.isEmpty, submit);
-  const native = bindNativeInput(session, events, options.readEmpty, rawDraft);
+  registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
+  const native = bindNativeInput(session, events, rawDraft);
   const cleanup = input.composerCleanup(
-    options.blocked,
+    blocked,
     closing,
-    native.readEmpty,
+    options.readEmpty,
     prompts?.cleared,
     target.blocked,
     (keys) => options.composer().captureModalEscape?.(keys),
@@ -183,7 +184,6 @@ export function bindSessionControl(
     native.submit,
     () => notRunningError(options.agent),
     (origin) => {
-      // Caller-start evidence can move an idle session to running before its Enter.
       startedDuringTurn = session.status === "running";
       options.turnStarted(origin);
     },

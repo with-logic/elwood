@@ -45,8 +45,15 @@ export class ControlAdmissions {
     return this.pending.get(operation)?.ready === false;
   }
 
-  get waitingForComposer(): boolean {
-    return this.composerWait !== undefined;
+  get waitingForComposer(): QueuedOperation | undefined {
+    return this.composerWait?.operation;
+  }
+
+  /** Allow an unchecked prompt to pass a pre-write composer wait. The waiter stays queued. */
+  interruptComposerWait(reason: Error): void {
+    const waiting = this.composerWait;
+    this.composerWait = undefined;
+    waiting?.abort.abort(reason);
   }
 
   /** Keep all writers outside the physical slot while the previous paste can recover. */

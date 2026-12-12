@@ -16,7 +16,7 @@ export type PreparedPaste = {
   workingDraft?: WorkingDraft | undefined;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
-  return mode === "forced_prompt" ? { forceInputTarget: true } : {};
+  return mode === "forced_prompt" || mode === "unchecked_prompt" ? { forceInputTarget: true } : {};
 }
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 

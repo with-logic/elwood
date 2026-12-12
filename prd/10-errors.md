@@ -40,7 +40,7 @@ Initial required error names:
 | `model_automation_failed` | The adapter's model picker could not be recognized or driven to completion. |
 | `login_failed` | The interactive `/login` re-authentication flow reported an explicit failure or an invalid authorization code. |
 | `login_timeout` | The interactive `/login` re-authentication flow did not report success before the timeout. |
-| `invalid_input_target` | A `sendPrompt` call supplied an `inputTarget` other than `"verified"` or `"force"`. Raised before launch or queue admission (C-API-78). |
+| `invalid_input_target` | A `sendPrompt` call supplied an `inputTarget` other than `"verified"`, `"force"`, or `"unchecked"`. Raised before launch or queue admission (C-API-78). |
 | `submission_aborted` | A signal cancelled a pending `sendMessage`, `sendPrompt`, or `sendGuidance`. `SubmissionAbortedError` reports the final `details.dispatchStage` (C-API-79). |
 | `invalid_send_signal` | A queued send received a signal value other than an `AbortSignal`. Raised before startup, image reservation or queue admission (C-API-79). |
 | `invalid_image` | An `images` input is not attachable: an unsupported/absent byte format, empty bytes, a path that is not a readable file, or a total image count/size beyond the documented limits (C-API-44). Raised before any partial input reaches the composer. |

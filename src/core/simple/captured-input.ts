@@ -116,7 +116,7 @@ export async function capturedSend(
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),
     ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
-    ...(inputTarget === "force" ? { inputTarget } : {}),
+    ...(inputTarget === "verified" ? {} : { inputTarget }),
     ...(signal === undefined ? {} : { signal }),
   };
   const captured = captures.capture(snapshot);

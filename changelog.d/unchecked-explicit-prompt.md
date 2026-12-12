@@ -1,0 +1,1 @@
+- Hosts can use `sendPrompt(text, { inputTarget: "unchecked" })` for a human's explicit Send now override after first readiness, including with images. The host accepts responsibility for the target screen. Elwood keeps recognized dialog holds, queue serialization, cancellation, and keyed receipts.

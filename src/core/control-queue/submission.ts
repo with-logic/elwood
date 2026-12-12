@@ -99,7 +99,7 @@ export function withInputTarget(
     signal.throwIfAborted();
     return submit();
   };
-  const pending = wait?.(signal, traits.inputTarget);
+  const pending = traits.inputTarget && wait?.(signal, traits.inputTarget);
   return pending ? pending.then(start) : start();
 }
 

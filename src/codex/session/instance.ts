@@ -1,4 +1,3 @@
-/** Live Codex session API and lifecycle (PRD §5.7, §7A and §9). */
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
 import type { HookObservation } from "../../core/hook-observation.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
@@ -11,6 +10,7 @@ import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/se
 import type { TypedEmitter } from "../../events/emitter.ts";
 import { PtyExitLatch } from "../../pty/exit-latch.ts";
 import type { PtyProcess } from "../../pty/types.ts";
+import type { AttachDriver } from "../../runtime/session/image-attach.ts";
 import type { PersistedLoopDefinition } from "../../state/loop-store.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts";
@@ -148,10 +148,10 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   waitForActivity(match: (event: ElwoodActivityEvent) => boolean, timeoutMs?: number) {
     return sessionWaitForActivity(this, match, timeoutMs);
   }
-  protected attachImages = (paths: readonly string[], signal: AbortSignal): Promise<void> =>
-    attachCodexImages(this.automatedTerminal, paths, signal, this.pasteGuard.blocked, () =>
-      this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]),
-    );
+  protected attachImages: AttachDriver = (paths, signal, blocked) =>
+    attachCodexImages(this.automatedTerminal, paths, signal, blocked, () => {
+      this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]);
+    });
   captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">, observer: HookObservation) {
     const { session_id: nativeSessionId, transcript_path: path } = event;
     if (!this.acceptsRolloutSession(nativeSessionId)) return;

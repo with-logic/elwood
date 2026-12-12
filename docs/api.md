@@ -237,6 +237,19 @@ The default, `inputTarget: "verified"`, requires a recognized composer. Both
 modes use the normal startup checks. An invalid value rejects with
 `invalid_input_target` before launch or queue admission.
 
+**`inputTarget: "unchecked"` is for a human's explicit override. It can type into
+any screen, including a sign-in screen.** The host takes responsibility for the
+target. After first readiness, this mode sends text and images without checking
+the composer, cursor, bracketed paste mode, or credential and setup screens.
+Recognized blocking dialogs still hold each write. Elwood sends the usual
+bracketed-paste bytes and one delayed Enter. The application on screen decides
+how to interpret those bytes, including any embedded newlines when paste mode
+is off. The prompt can pass an ordinary message still waiting for its input
+target and waits for an active paste, attachment, or control operation. The
+prompt uses one queue slot, supports `signal`, and emits the usual receipt when
+you supply `sendId`. Before first readiness, it uses the normal startup and
+composer checks.
+
 At startup and resume, a native bracketed-paste enable, or Claude's startup
 or resume `SessionStart`, can release queued input on a verified composer after
 500 ms of quiet CLI output. The normal startup dialog and effort checks apply.
