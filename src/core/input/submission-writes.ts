@@ -1,26 +1,29 @@
 /** PTY writes belonging to a single queued send (PRD §5.3, C-API-76). */
-import { ElwoodError, SubmissionTimeoutError, type SubmissionWriteState } from "../errors.ts";
+import { ElwoodError, type SubmissionDispatchStage, SubmissionTimeoutError } from "../errors.ts";
 
-export type SubmissionWrites = { written: SubmissionWriteState };
+export type SubmissionWrites = { dispatchStage: SubmissionDispatchStage };
 
-const writesBySignal = new WeakMap<AbortSignal, SubmissionWrites>();
+const writesBySignal = new WeakMap<AbortSignal, SubmissionWrites | undefined>();
 
 /** The queue passes the same physical lifetime to both attachments and text. */
-export function trackSubmissionWrites(signal: AbortSignal, evidence: SubmissionWrites): void {
+export function trackSubmissionWrites(
+  signal: AbortSignal,
+  evidence: SubmissionWrites | undefined,
+): void {
   writesBySignal.set(signal, evidence);
 }
 
 /** Record before handing bytes to the terminal, which may write and then fail. */
 export function noteSubmissionWrite(
   signal: AbortSignal | undefined,
-  written: Exclude<SubmissionWriteState, "none">,
+  dispatchStage: Exclude<SubmissionDispatchStage, "none">,
 ): void {
   const evidence = signal && writesBySignal.get(signal);
-  if (evidence) evidence.written = written;
+  if (evidence) evidence.dispatchStage = dispatchStage;
 }
 
 /** Decorate only timeouts from a send whose write lifetime has settled. */
-export function submissionTimeout(error: Error, written: SubmissionWriteState): Error {
+export function submissionTimeout(error: Error, dispatchStage: SubmissionDispatchStage): Error {
   if (!(error instanceof ElwoodError) || error.code !== "wait_timeout") return error;
-  return new SubmissionTimeoutError(error.message, written, error.details);
+  return new SubmissionTimeoutError(error.message, dispatchStage, error.details);
 }

@@ -33,7 +33,7 @@ test("C-API-76 an unfamiliar Codex startup target expires a queued message", asy
   void sent.then(settled, settled);
   const expired = expect(sent).rejects.toMatchObject({
     code: "wait_timeout",
-    details: { written: "none" },
+    details: { dispatchStage: "none" },
   });
   await h.paint(unfamiliarMenu);
   await vi.advanceTimersByTimeAsync(119_999);

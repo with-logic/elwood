@@ -18,14 +18,15 @@ import type {
   WatchInputTarget,
 } from "./types.ts";
 
+/** Budget rejection uses the raw callback. Queued text timeouts report their dispatch stage. */
 export function createQueuedOperation(op: PendingOperation) {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
-  const writes: SubmissionWrites | undefined = op.run ? undefined : { written: "none" };
+  const writes: SubmissionWrites | undefined = op.run ? undefined : { dispatchStage: "none" };
   const operation: QueuedOperation = {
     ...op,
     writes,
     resolve,
-    reject: writes ? (error) => reject(submissionTimeout(error, writes.written)) : reject,
+    reject: writes ? (error) => reject(submissionTimeout(error, writes.dispatchStage)) : reject,
   };
   return { operation, promise, reject };
 }
@@ -113,7 +114,7 @@ export async function submitControl(
   onTurnStarted: (origin: ControlSubmissionOrigin) => void,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
-  if (operation.writes) trackSubmissionWrites(signal, operation.writes);
+  trackSubmissionWrites(signal, operation.writes);
   if (operation.attach) {
     await operation.attach(signal);
     if (signal.aborted) throw toError(signal.reason);

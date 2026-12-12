@@ -98,7 +98,7 @@ test("C-API-76 a resumed session honors both its input hold policy and a send ov
     const h = await observeBackstopSession(session, () => ptys.at(-1)!);
     const expired = expect(
       session.sendPrompt("discarded by the override", { inputTargetTimeout: "default" }),
-    ).rejects.toMatchObject({ code: "wait_timeout", details: { written: "none" } });
+    ).rejects.toMatchObject({ code: "wait_timeout", details: { dispatchStage: "none" } });
     const sent = session.sendPrompt("held through resume");
     const settled = vi.fn();
     void sent.then(settled, settled);

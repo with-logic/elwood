@@ -243,8 +243,8 @@ composer at each paste, Enter, and image write. An unfamiliar screen or a host
 repaint can hold the write even if the session is ready. A staged composer can
 supply target evidence for the Enter. If
 the target remains unfamiliar, `screen_unrecognized` with `check: "input_target"`
-warns at two minutes and the held send rejects with `wait_timeout` at ten
-minutes. Raw keys stay available, and the host can choose whether to send again.
+warns at two minutes. By default the held send rejects with `wait_timeout`
+at ten minutes. Raw keys stay available.
 
 Set `inputTargetTimeout: "never"` on `startClaude`, `resumeClaude`,
 `startCodex`, or `resumeCodex` to keep sends queued while the input target is
@@ -255,13 +255,12 @@ same option on an individual send overrides the session policy. Use
 on resume. Draft-clearance deadlines and session shutdown still apply.
 
 A `wait_timeout` rejection from `sendMessage`, `sendPrompt`, or `sendGuidance`
-is a `SubmissionTimeoutError` (an `ElwoodError`) with `error.details.written`.
-`"none"` guarantees this attempt forwarded
-no text, image input, or submit key and can never write them later, so it
-is safe to retry. `"paste"` means Elwood handed text or image input to the
-PTY write path before dispatching its submit key. `"submitted"` means it
-handed off the submit key. Use delivery evidence to determine what the CLI
-accepted.
+is a `SubmissionTimeoutError` (an `ElwoodError`). Its `details.dispatchStage`
+reports the furthest PTY write the send attempted. `"none"` guarantees this
+attempt forwarded no text, image input, or submit key and can never write
+them later, so it is safe to retry. `"paste"` means Elwood handed text or
+image input to the PTY write path. `"submitted"` means it handed off the
+submit key. Use delivery evidence to determine what the CLI accepted.
 
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.

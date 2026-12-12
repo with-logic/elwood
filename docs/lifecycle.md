@@ -35,8 +35,8 @@ Everything else Elwood needs is in the session record.
   `approvalPolicy` for Codex. Explicit resume options override those fields
   one by one and the result is re-persisted. Everything else is per-call and
   must be re-supplied: `model`, `reasoningEffort`, hook handlers, `autotrust`,
-  `autoupdate`, `hookTimeoutMs`, `readinessBackstopMs`, `strictVersionCheck`, and
-  `initialSize`.
+  `autoupdate`, `hookTimeoutMs`, `readinessBackstopMs`, `inputTargetTimeout`,
+  `strictVersionCheck`, and `initialSize`.
 - `resumeClaude` / `resumeCodex` reject with `resume_unavailable` when the CLI
   never reported its conversation id (Claude is resumable only after one
   completed turn), `state_not_found` when no record exists, and

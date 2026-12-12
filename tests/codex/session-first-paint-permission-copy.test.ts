@@ -74,7 +74,7 @@ test("C-API-76 host output invalidates the old native target and bounds the hold
   await wrote;
   const expired = expect(h.session.sendMessage("held after host output")).rejects.toMatchObject({
     code: "wait_timeout",
-    details: { written: "none" },
+    details: { dispatchStage: "none" },
   });
   await vi.advanceTimersByTimeAsync(120_000);
   const warning = {
@@ -111,7 +111,7 @@ test("C-API-76 expiry of a staged paste cancels its held Enter", async () => {
   await becomeReady(h.session.elwoodSessionId, h.cwd);
   const expired = expect(h.session.sendMessage("staged before the hold")).rejects.toMatchObject({
     code: "wait_timeout",
-    details: { written: "paste" },
+    details: { dispatchStage: "paste" },
   });
   await vi.advanceTimersByTimeAsync(1);
   expect(h.writes()).toEqual([paste("staged before the hold")]);
