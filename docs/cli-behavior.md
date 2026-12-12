@@ -1085,6 +1085,11 @@ and again at the initial-readiness backstop. Both activities carry
 rule does not know would otherwise stay whole (§5.4, C-ATTN-06). The terminal stream
 carries the screen as drawn.
 
+Claude 2.1.346 labels its authorization-code entry `Paste code here if prompted`.
+The startup guard recognizes that caption even when xterm splits a word across
+physical rows. The replay uses the captured caption and a synthetic soft wrap.
+[Sanitized authorization screen](../tests/fixtures/claude-2.1.346/login/authorization-code-64.txt)
+
 Codex 0.175.0 (C-E2E-49, 2026-12-09), launched through a private, empty `ZDOTDIR` so
 that no startup file could export a real key, with a fake 32-character key that does not
 start with `sk-` in the host's environment: `3` alone opens `Sign in another way`, and
