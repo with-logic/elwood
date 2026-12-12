@@ -160,3 +160,40 @@ test.each([
     await session.teardown();
   }
 });
+
+test("C-API-78 a forced Codex image prompt waits for the verified composer before clipboard access", async () => {
+  const { helper, cwd } = prepareAdapter("codex");
+  const session = await startCodex({ cwd, initialSize: { cols: 200, rows: 35 } });
+  const pty = helper.ptys[0]!;
+  const paint = (draft = "") => imageComposer("codex", draft, true, "");
+  const write = pty.write.bind(pty);
+  vi.spyOn(pty, "write").mockImplementation((value) => {
+    write(value);
+    if (value === "\u0016") pty.emitData(paint("[Image #1]"));
+  });
+  try {
+    pty.emitData(paint());
+    await session.terminal.settled();
+    await nativeHooks("codex", session, cwd, pty).ready();
+
+    vi.useFakeTimers();
+    await paintSettled(pty, session, "\u001b[?25h\u001b[?2004hUnfamiliar native input");
+    const sent = session.sendPrompt("caption", { inputTarget: "force", images: [{ path }] });
+    void sent.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(hooks.snapshots).not.toHaveBeenCalled();
+    expect(hooks.sets).not.toHaveBeenCalled();
+    expect(pty.writes).toEqual([]);
+
+    vi.useRealTimers();
+    pty.emitData(paint());
+    await sent;
+    expect(hooks.snapshots).toHaveBeenCalledOnce();
+    expect(hooks.sets).toHaveBeenCalledOnce();
+    expect(hooks.restores).toHaveBeenCalledExactlyOnceWith("prior");
+    expect(pty.writes).toEqual(["\u0016", paste("caption"), "\r"]);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});

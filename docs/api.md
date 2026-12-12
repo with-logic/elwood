@@ -134,7 +134,7 @@ interface ElwoodAgentSession {
   waitForStatus(match: (status: ElwoodSessionStatus) => boolean, timeoutMs?: number): Promise<ElwoodSessionStatus>;
   waitForActivity(match: (event: ElwoodActivityEvent) => boolean, timeoutMs?: number): Promise<ElwoodActivityEvent>;
 
-  sendPrompt(prompt: string, options?: SendOptions): Promise<void>;
+  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void>;
   sendMessage(message: string, options?: SendOptions): Promise<void>;
   sendGuidance(message: string, options?: SendOptions): Promise<void>;
   sendKeys(input: string | Uint8Array): Promise<void>;
@@ -224,6 +224,19 @@ prompt. It can overtake readiness-waiting messages and waits for any in-flight
 paste and Enter to finish. Before first readiness, the prompt waits for the
 configured native composer.
 
+After first readiness, `await session.sendPrompt(text, { inputTarget: "force", sendId })`
+skips only the unfamiliar-target hold. The override requires a settled native
+frame with a visible cursor and bracketed paste enabled. Recognized blocking
+dialogs and screens on the adapter’s startup denylist, including credential
+screens and setup menus, still hold both paste and Enter. A verified composer
+clears a retained screen hold. The paste and Enter use one queue slot and
+the usual settle delay. Existing draft and attachment checks still apply. A
+forced paste on an unfamiliar target does not schedule another Enter.
+`sendId` correlates the one submission with its matching native echo and receipt.
+The default, `inputTarget: "verified"`, requires a recognized composer. Both
+modes use the normal startup checks. An invalid value rejects with
+`invalid_input_target` before launch or queue admission.
+
 At startup and resume, a native bracketed-paste enable, or Claude's startup
 or resume `SessionStart`, can release queued input on a verified composer after
 500 ms of quiet CLI output. The normal startup dialog and effort checks apply.
@@ -238,7 +251,7 @@ at ten minutes the send rejects with `wait_timeout`. The host can use
 `sendKeys`, `terminal.sendInput` or `xterm.input` to clear the screen and can
 choose whether to retry an expired send.
 
-`sendMessage`, `sendPrompt`, and `sendGuidance` require a settled native
+By default, `sendMessage`, `sendPrompt`, and `sendGuidance` require a settled native
 composer at each paste, Enter, and image write. An unfamiliar screen or a host
 repaint can hold the write even if the session is ready. A staged composer can
 supply target evidence for the Enter. If

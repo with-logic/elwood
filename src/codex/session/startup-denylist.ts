@@ -8,16 +8,19 @@
  * sign-in entries also mark the screens after which no startup report carries a screen
  * (C-ATTN-06).
  */
-import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
+import {
+  createStartupDenylistMatcher,
+  createWrappedScreenMatcher,
+} from "../../runtime/readiness/startup-denylist.ts";
 
 /**
  * The sign-in screen and every page after it, whose screen text startup activity never
  * carries: its API key page shows a key from `OPENAI_API_KEY` unmasked (C-ATTN-06).
  */
 const codexSignInPhrases = ["Sign in with ChatGPT", "Welcome to Codex, OpenAI's"];
-const matchesCodexSignInScreen = createStartupDenylistMatcher(codexSignInPhrases);
+const matchesSignInLabel = createStartupDenylistMatcher(codexSignInPhrases);
 
-export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
+export const matchesCodexStartupDenylist = createWrappedScreenMatcher([
   ...codexSignInPhrases,
   "Update now",
   "Trust and continue",
@@ -30,5 +33,5 @@ export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
  */
 export const codexStartupDenylistMatchers = {
   matchesStartupDenylist: matchesCodexStartupDenylist,
-  signInScreen: matchesCodexSignInScreen,
+  signInScreen: matchesSignInLabel,
 } as const;

@@ -45,27 +45,27 @@ export class PromptSubmissions {
     return {
       ...guard,
       // Claude's working composer is empty to every send; only guidance can claim a reused ID.
-      observePaste: (payload, empty) =>
-        this.prepare(
-          payload,
-          nativeRenderEvidenceIntact(this.terminal)
-            ? (empty ?? guard.workingEmptyFrame?.())
-            : undefined,
-        ),
+      observePaste: (payload, empty, _guidance, prepared) => {
+        // Even a forced prompt requires intact native output for attribution.
+        if (!nativeRenderEvidenceIntact(this.terminal)) return this.prepare(payload, false);
+        const hasTargetEvidence =
+          prepared?.forceInputTarget === true || Boolean(empty ?? guard.workingEmptyFrame?.());
+        return this.prepare(payload, hasTargetEvidence);
+      },
       beforeCommand: () => {
         if (this.draft?.pasted) this.revoke();
       },
     };
   }
 
-  private prepare(payload: string, empty: object | undefined): PasteDispatch | undefined {
+  private prepare(payload: string, canAssociate: boolean): PasteDispatch | undefined {
     if (!this.track) return undefined;
     if (this.draft?.pasted) {
       this.revoke();
       return undefined;
     }
     const expectedNormalizedPrompt =
-      empty && payload.length <= maxCorrelatedPromptCodeUnits
+      canAssociate && payload.length <= maxCorrelatedPromptCodeUnits
         ? this.normalizePayload(payload, maxCorrelatedPromptCodeUnits)
         : undefined;
     const draft = new PromptSubmissionDraft(expectedNormalizedPrompt);

@@ -54,3 +54,32 @@ test.each([
     queue.close();
   }
 });
+
+test.each([
+  { frame: "unfamiliar", empty: undefined, expectedEnters: 1 },
+  { frame: "verified", empty: {}, expectedEnters: 2 },
+])("C-API-78 force keeps recovery tied to a verified $frame composer", async ({
+  empty,
+  expectedEnters,
+}) => {
+  const sendInput = vi.fn();
+  const queue = new ControlQueue(
+    queuedInputSubmitter(
+      { sendInput },
+      { emptyFrame: () => empty, prepareStaged: () => () => true },
+    ),
+    () => new Error("closed"),
+    () => {},
+  );
+  queue.markReady();
+  try {
+    const sent = queue.send("draft", "forced_prompt");
+    await vi.advanceTimersByTimeAsync(pasteSettleDelayMs);
+    await sent;
+    expect(sendInput.mock.calls).toEqual([["\x1b[200~draft\x1b[201~"], ["\r"]]);
+    await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs);
+    expect(sendInput.mock.calls.filter(([data]) => data === "\r")).toHaveLength(expectedEnters);
+  } finally {
+    queue.close();
+  }
+});

@@ -10,10 +10,14 @@ export type PasteDispatch = (
 
 /** Evidence shared by the paste observer and the first physical Enter. */
 export type PreparedPaste = {
+  readonly forceInputTarget?: true;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
   workingDraft?: WorkingDraft | undefined;
 };
+export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
+  return mode === "forced_prompt" ? { forceInputTarget: true } : {};
+}
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 
 /** A working draft keeps its Enter authority until the native composer clears. */

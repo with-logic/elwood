@@ -27,6 +27,7 @@ export type ElwoodErrorName =
   | "hook_bridge_failed"
   | "session_not_running"
   | "input_queue_full"
+  | "invalid_input_target"
   | "termination_failed"
   | "teardown_failed"
   | "compact_failed"

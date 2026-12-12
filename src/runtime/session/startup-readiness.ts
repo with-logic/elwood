@@ -23,7 +23,8 @@ import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
 import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
 import { createInputLoopWatch } from "../readiness/input-loop.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
-import { type SignInScreen, signInScreenUnlessHidden } from "../readiness/sign-in-screen-seam.ts";
+import type { SignInScreen } from "../readiness/sign-in-screen-seam.ts";
+import { bindForcedTargetHold } from "./forced-target-hold.ts";
 import { createReadinessGate } from "./readiness.ts";
 
 type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
@@ -45,8 +46,6 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
     emit(name: "activity", event: ElwoodActivityEvent, observeRejections: true): void;
   };
 };
-
-/** Judge a settled startup or resume frame for readiness, input holds and diagnostics. */
 export function createStartupReadinessGate(
   onReady: () => void,
   resumed: boolean,
@@ -68,10 +67,13 @@ export function createStartupReadinessGate(
   sessionStarted(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
-  // A later PTY batch can obscure the sign-in label before the terminal settles (C-ATTN-06).
-  let signInShown = false;
+  const protectedScreen = bindForcedTargetHold({
+    blocksForce: releaseEvidence.matchesStartupDenylist,
+    redactsStartup: signInScreen,
+    onStartupSignIn: onSignInScreen,
+  });
   const report = (frameText: string, label?: "initial_ready_deadline") => {
-    const text = signInShown ? redactedSignInScreenText : frameText;
+    const text = protectedScreen.sawStartupSignIn() ? redactedSignInScreenText : frameText;
     const credentialTest = launchCredentialTest(terminal?.xterm);
     const input = { agent, elwoodSessionId, screen: text, label, credentialTest };
     events.emit("activity", unrecognizedStartupActivity(input), true);
@@ -93,11 +95,8 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    const frame = settled ?? (watching && fromPty ? cachedLiveSnapshot(from) : undefined);
-    if (frame && !signInShown && signInScreenUnlessHidden(signInScreen, frame.text, from)) {
-      signInShown = true;
-      onSignInScreen?.();
-    }
+    // A later PTY batch can cover the protected screen before the terminal settles.
+    protectedScreen.observe(from, fromPty ? cachedLiveSnapshot(from) : settled, fromPty, watching);
     if (settled && capture) {
       screen = settled.text;
       screenCols = ptyDrawnCols(from);

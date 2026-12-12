@@ -1,11 +1,11 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
-import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
-import type { SendOptions } from "../../core/images/types.ts";
+import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
+import { resolvePromptTarget } from "../../core/input/prompt-input-target.ts";
 import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
 import { submissionTimeout } from "../../core/input/submission-writes.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
@@ -33,6 +33,7 @@ import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 type Timeout = { readonly timeoutMs?: number };
+type Resolution = ReturnType<typeof resolvePromptTarget>;
 export abstract class AgentSessionBase extends DeliverySessionBase {
   protected get interruptRetryMs(): number | undefined {
     return undefined;
@@ -94,25 +95,23 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         ),
     });
   }
-
   /** Every queued writer also holds on a model dialog that outlived its cleanup (C-API-55). */
   protected override isInputBlocked(): boolean {
     return super.isInputBlocked() || this.commands.blocksInput();
   }
-
   /** Ordinary queued text and attachments cannot drive a model dialog that they did not open. */
   protected queuedInputBlocked(): boolean {
     return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
   }
-
-  sendPrompt(prompt: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(prompt, "prompt", options);
+  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
+    const target = resolvePromptTarget(options?.inputTarget, this.everReady);
+    return this.enqueue(prompt, target, options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(message, messageKind(options), options);
+    return this.enqueue(message, { kind: messageKind(options) }, options);
   }
   sendGuidance(message: string, options?: SendOptions): Promise<void> {
-    return this.enqueue(message, "guidance", options);
+    return this.enqueue(message, { kind: "guidance" }, options);
   }
   sendKeys(input: string | Uint8Array): Promise<void> {
     return this.inSession(async () => {
@@ -166,16 +165,17 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
-
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }
-  private enqueue(input: string, kind: TextSubmissionKind, options?: SendOptions): Promise<void> {
+  private enqueue(input: string, resolution: Resolution, options?: SendOptions) {
     try {
       assertStopInput(this);
     } catch (error) {
       return Promise.reject(submissionTimeout(toError(error), "none"));
     }
+    if ("error" in resolution) return this.inSession(() => Promise.reject(resolution.error));
+    const { kind } = resolution;
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;
     const { sendId, receipt, follow } = this.openDelivery(options);

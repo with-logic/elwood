@@ -1,0 +1,1 @@
+- After first readiness, `sendPrompt(text, { inputTarget: "force" })` can submit on an unfamiliar nonmodal screen while preserving the queue, dialog protection, and delivery receipts.

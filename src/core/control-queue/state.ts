@@ -122,7 +122,6 @@ export abstract class ControlQueueState {
       operation.reject(error);
     }
   }
-
   watchInputTarget: WatchInputTarget | undefined;
   waitForInputTarget: WaitForInputTarget | undefined;
   waitForComposerClearance?: WaitForComposerClearance;
@@ -148,11 +147,13 @@ export abstract class ControlQueueState {
       });
       return promise;
     };
-    return this.watchInputTarget && controlOperationTraits[op.kind].reportsCallerSubmission
-      ? this.watchInputTarget(cancel, admit, { inputTargetTimeout: op.inputTargetTimeout })
+    const { kind, attach, inputTargetTimeout } = op;
+    const traits = controlOperationTraits[kind];
+    const inputTarget = traits.inputTarget === "forced_prompt" && !attach ? "force" : "verified";
+    return this.watchInputTarget && traits.reportsCallerSubmission
+      ? this.watchInputTarget(cancel, admit, { inputTargetTimeout, inputTarget })
       : admit(cancel);
   }
-
   protected settle(operation: QueuedOperation, finish: () => void): void {
     if (this.inFlight !== operation) return;
     this.inFlight = undefined;
@@ -161,7 +162,6 @@ export abstract class ControlQueueState {
     finish();
     this.drain();
   }
-
   protected armAbort(): AbortSignal {
     this.submitAbort?.abort();
     this.submitAbort = new AbortController();

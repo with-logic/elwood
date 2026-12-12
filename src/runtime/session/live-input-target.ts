@@ -1,15 +1,9 @@
-/** Bounds queued input until the CLI draws a usable native composer (C-API-76). */
-import type { ElwoodAgentKind } from "../../core/activity/index.ts";
+/** Verifies composers by default and bounds the explicit force exception (C-API-76/78). */
 import type { InputTargetPolicy } from "../../core/control-queue/traits.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
 import type { NativeComposerInput, WorkingDraft } from "../../core/input/paste-guard.ts";
 import type { ScreenFactReading } from "../../core/screen-facts.ts";
-import type { ElwoodWarningEvent } from "../../core/types.ts";
-import {
-  composerDraftPendingWarning,
-  screenUnrecognizedWarning,
-} from "../../core/warnings/screen.ts";
 import {
   captureNativePaintGeneration,
   settledLiveSnapshot,
@@ -18,6 +12,13 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { type InputTargetHold, InputTargetTimeout } from "../readiness/input-target-timeout.ts";
+import {
+  forceInputEvidence,
+  hasProtectedTargetHold,
+  updateProtectedTargetHold,
+} from "./forced-target-hold.ts";
+
+export { bindInputTargetWarning } from "../readiness/input-target-timeout.ts";
 
 type LiveInputTargetOptions = {
   readonly terminal: ElwoodTerminal;
@@ -30,19 +31,6 @@ type LiveInputTargetOptions = {
 };
 
 const knownDialogFrames = new WeakMap<ElwoodTerminal["xterm"], string>();
-
-export function bindInputTargetWarning(
-  elwoodSessionId: string,
-  agent: ElwoodAgentKind,
-  emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void,
-) {
-  const screen = () => screenUnrecognizedWarning(elwoodSessionId, agent, "input_target");
-  const reports = {
-    screen,
-    draft: agent === "codex" ? () => composerDraftPendingWarning(elwoodSessionId) : screen,
-  } satisfies Record<InputTargetHold, () => ElwoodWarningEvent>;
-  return (hold: InputTargetHold) => emitWarnings([reports[hold]()]);
-}
 
 /** Keep the current recognized dialog separate from the latch for partial repaints. */
 export function bindFrameDialogObservation(unknownGateRule: string, genericDialogRule?: string) {
@@ -71,11 +59,7 @@ export function bindFrameDialogObservation(unknownGateRule: string, genericDialo
   };
 }
 
-/**
- * `watch` bounds each send waiting on composer recognition, draft paint, or draft clearance.
- * `wait` keeps the queue slot before submission, and `blocked` rechecks each physical write.
- * A currently recognized modal or owned interaction keeps its own lifetime.
- */
+/** Bound target waits, reserve the queue slot, and recheck each physical write. */
 export function bindLiveInputTarget({
   terminal,
   closing,
@@ -99,22 +83,16 @@ export function bindLiveInputTarget({
       staged = frame !== undefined && !empty && native.stagedFrame();
     }
   };
-  const observeMissingEvidence = (
+  const observeHold = (
     frame: TerminalSnapshot | undefined,
-    recognized: boolean,
-    draftPending: boolean,
+    hold: InputTargetHold | undefined,
+    forcedHold: InputTargetHold | null | undefined,
   ) => {
     const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
     const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
-    let hold: InputTargetHold | undefined;
-    if (!recognized) hold = "screen";
-    else if (draftPending) hold = "draft";
-    timeout.observe(mayTimeOut ? hold : undefined);
+    timeout.observe(mayTimeOut ? hold : undefined, mayTimeOut ? forcedHold : null);
   };
-  const update = (beforePaste = false) => {
-    const held = isInputBlocked();
-    const frame = settledPtySnapshot(terminal);
-    classifyTarget(frame);
+  const observeDraftState = (held: boolean) => {
     const pendingClearance = entered?.draft.consumed === false ? entered : undefined;
     const composerClear = empty && !held;
     const freshPaint = pendingClearance?.paint() !== undefined;
@@ -125,26 +103,58 @@ export function bindLiveInputTarget({
     const visibleWorkingDraft = workingDraft?.staged() === true;
     const recognized = empty || staged || visibleWorkingDraft;
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
-    observeMissingEvidence(frame, recognized, precedingDraft || awaitingDraft);
-    return held || !recognized || (beforePaste && precedingDraft);
+    return { recognized, precedingDraft, awaitingDraft };
   };
-  const blockedForPaste = () => update(true);
+  const update = ({ beforePaste = false, force = false } = {}) => {
+    const held = isInputBlocked();
+    const frame = settledPtySnapshot(terminal);
+    classifyTarget(frame);
+    const { recognized, precedingDraft, awaitingDraft } = observeDraftState(held);
+    const { protectedScreenHeld, skipUnfamiliar } = forceInputEvidence(
+      terminal,
+      frame,
+      held,
+      recognized,
+    );
+    const draft = precedingDraft || awaitingDraft ? "draft" : null;
+    const hold = recognized ? (draft ?? undefined) : "screen";
+    const forcedHold = skipUnfamiliar ? draft : hold;
+    observeHold(frame, hold, protectedScreenHeld ? null : forcedHold);
+    const validTarget = force ? !protectedScreenHeld && (recognized || skipUnfamiliar) : recognized;
+    return held || !validTarget || (beforePaste && precedingDraft);
+  };
+  const blockedForPaste = () => update({ beforePaste: true });
+  const forcedPromptGuard = {
+    blocked: () => update({ force: true }),
+    blockedForPaste: () => update({ beforePaste: true, force: true }),
+  };
   // Retain the restriction until command text writes, even after its preflight succeeds.
   const blockedForCommand = () => entered !== undefined && (blockedForPaste() || !empty);
   const targetCheck = (policy: InputTargetPolicy) => {
     switch (policy) {
       case "composer":
         return blockedForPaste;
+      case "forced_prompt":
+        return forcedPromptGuard.blockedForPaste;
       case "prior_draft":
         return blockedForCommand;
     }
   };
-  // Frame observers run after render listeners. Check after they publish modal ownership.
+  // The native render callback publishes modal ownership after the render listeners run.
   const off = subscribeRender(terminal, () => {
-    if (timeout.hasPendingInput())
-      queueMicrotask(() => {
-        if (!closing.aborted) update();
-      });
+    const updatePending = timeout.hasPendingInput();
+    if (!(updatePending || hasProtectedTargetHold(terminal))) return;
+    queueMicrotask(() => {
+      if (closing.aborted) return;
+      if (updatePending) {
+        update();
+        return;
+      }
+      // Clear a retained protected-screen hold as soon as a verified composer returns.
+      const frame = settledPtySnapshot(terminal);
+      classifyTarget(frame);
+      updateProtectedTargetHold(terminal, frame, empty || staged);
+    });
   });
   closing.addEventListener("abort", off, { once: true });
   const watch: WatchInputTarget = (cancel, send, options) => {
@@ -152,13 +162,13 @@ export function bindLiveInputTarget({
     return timeout.watch(cancel, send, options);
   };
   return {
-    // Recheck the current target and update the timeout at the physical key boundary.
     blocked: update,
     isEmpty: () => {
       classifyTarget(settledPtySnapshot(terminal));
       return empty;
     },
     blockedForPaste,
+    forcedPromptGuard,
     blockedForCommand,
     beginTextWrite: () => {
       preparing = undefined;

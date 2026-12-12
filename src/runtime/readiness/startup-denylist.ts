@@ -7,6 +7,9 @@
  * readiness gate tells the two apart, as no listed screen draws a configured composer.
  */
 
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { softWrappedLiveText } from "../../terminal/snapshot.ts";
+
 const denylistText = (text: string) => text.replace(/[│┃]/g, " ").replace(/\s+/g, " ");
 
 export function createStartupDenylistMatcher(
@@ -14,6 +17,19 @@ export function createStartupDenylistMatcher(
 ): (frame: string) => boolean {
   const pattern = new RegExp(phrasePatterns.join("|"), "i");
   return (frame) => pattern.test(denylistText(frame));
+}
+
+/** Re-read soft-wrap metadata only for a possible protected-screen label in the cached frame. */
+export function createWrappedScreenMatcher(phrases: readonly string[]) {
+  const matches = createStartupDenylistMatcher(phrases);
+  const withoutSpacing = (text: string) => text.replace(/[│┃\s]+/g, "");
+  // Soft wraps change row breaks and padding, never the non-spacing characters.
+  const candidate = new RegExp(phrases.map(withoutSpacing).join("|"), "i");
+  return (frame: string, terminal?: ElwoodTerminal): boolean =>
+    matches(frame) ||
+    (terminal !== undefined &&
+      candidate.test(withoutSpacing(frame)) &&
+      matches(softWrappedLiveText(terminal.xterm)));
 }
 
 /**

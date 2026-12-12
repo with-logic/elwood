@@ -12,7 +12,7 @@ import { tty } from "../fixtures/trust-composer.ts";
 const clear = "\x1b[2J\x1b[H";
 const caption = "ordinary queued prompt";
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
-const residualCredential = "elwood-fake-manual-credential-example";
+const residualCredential = "elwood-fake-api-key-example";
 
 const adapters = [
   { agent: "claude", screen: loginMethod, cols: 200, start: startClaude, ptys: claudePtys },
@@ -67,6 +67,7 @@ test.each(
       ["initial_ready_deadline", redactedSignInScreenText],
       ["initial_ready_backstop", redactedSignInScreenText],
     ]);
+    expect(JSON.stringify(h.activities)).not.toContain(residualCredential);
     await h.draw(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(1_000);
     expect(h.writes()).toEqual([paste(caption), "\r"]);

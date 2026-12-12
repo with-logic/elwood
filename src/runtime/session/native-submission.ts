@@ -1,6 +1,6 @@
 /** Bind physical submissions and native idle evidence to a live session (PRD §5.8/§5.9). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
-import { ControlQueue } from "../../core/control-queue/index.ts";
+import { ControlQueue, type ControlSubmitMode } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { type NativeComposerInput, queuedInputSubmitter } from "../../core/input/index.ts";
 import type {
@@ -27,7 +27,6 @@ import { PromptSubmissions } from "./prompt-submissions/index.ts";
 import { bindRawDraftClearance } from "./raw-draft-clearance.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
-
 export function bindNativeInput(
   session: SessionLifecycle,
   events: SessionStatusEmitter,
@@ -104,8 +103,6 @@ export function bindSessionControl(
   },
 ) {
   const closing = session.closing.signal;
-  const { agent, emitWarnings } = options;
-  const { elwoodSessionId } = session;
   const prompts = options.resumed
     ? undefined
     : new PromptSubmissions(input.caller, closing, options.promptNormalizer);
@@ -117,7 +114,8 @@ export function bindSessionControl(
     session.stopCompletion.prepareRenderedReset,
   );
   const onRecoveryFailure = () => {
-    if (!closing.aborted) emitWarnings([pasteRecoveryFailedWarning(elwoodSessionId, agent)]);
+    if (!closing.aborted)
+      options.emitWarnings([pasteRecoveryFailedWarning(session.elwoodSessionId, options.agent)]);
   };
   let startedDuringTurn = false;
   const pasteGuard = watchSessionPastes(
@@ -144,7 +142,7 @@ export function bindSessionControl(
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
     hasReachedReadiness: () => session.everReady,
-    warn: bindInputTargetWarning(elwoodSessionId, agent, emitWarnings),
+    warn: bindInputTargetWarning(session.elwoodSessionId, options.agent, options.emitWarnings),
   });
   const commandGuard = {
     ...pasteGuard,
@@ -165,8 +163,12 @@ export function bindSessionControl(
     },
   } satisfies PasteGuard;
   const write = queuedInputSubmitter(input.automated, guarded);
-  const command = queuedInputSubmitter(input.automated, commandGuard);
-  const submit: ControlSubmitter = (...args) => (args[1] === "command" ? command : write)(...args);
+  const forcedGuard = { ...guarded, ...target.forcedPromptGuard };
+  const overrides: Partial<Record<ControlSubmitMode, ControlSubmitter>> = {
+    command: queuedInputSubmitter(input.automated, commandGuard),
+    forced_prompt: queuedInputSubmitter(input.automated, forcedGuard),
+  };
+  const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
   const rawDraft = bindRawDraftClearance(input.caller, target.isEmpty, submit);
   const native = bindNativeInput(session, events, options.readEmpty, rawDraft);
   const cleanup = input.composerCleanup(

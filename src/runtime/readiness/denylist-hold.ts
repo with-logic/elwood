@@ -5,6 +5,7 @@
  * screen draws a configured composer, so a transcript quoting an entry above one holds nothing.
  * The backstop's release, which never falls on a listed screen, ends the hold too (C-API-76).
  */
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ComposerReadyFacts } from "./initial-ready.ts";
 
 export type DenylistHold = {
@@ -24,8 +25,8 @@ export type DenylistHold = {
 
 /** The adapter evidence the denylist reads; the backstop's release reads the same (C-API-76). */
 export type DenylistEvidence = {
-  /** The frame contains a startup-denylist phrase: a key there picks an option outside it. */
-  readonly matchesStartupDenylist: (frame: string) => boolean;
+  /** Supply the terminal when the frame can use soft-wrap metadata from the same render. */
+  readonly matchesStartupDenylist: (frame: string, terminal?: ElwoodTerminal) => boolean;
   /** Additional matches that require current terminal geometry and cannot be cached by text. */
   readonly matchesCurrentStartupDenylist?: (frame: string) => boolean;
   readonly configured: (frame: string, cols?: number) => boolean;
