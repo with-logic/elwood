@@ -10,3 +10,8 @@ const wideCodePoint =
 export function displayColumns(text: string): number {
   return [...text.replace(wideCodePoint, "$&$&")].length;
 }
+
+/** Codex adds one separating column before the next word. */
+export function nextWordExceedsWidth(row: string, word: string, cols: number): boolean {
+  return displayColumns(row) + 1 + displayColumns(word) > cols;
+}

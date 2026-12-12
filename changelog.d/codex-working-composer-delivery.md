@@ -1,0 +1,1 @@
+- Codex messages and guidance reach the working composer in order when its footer shows a carried thread title or the draft queue shortcut. New informational rows in a verified footer can emit a `screen_unrecognized` warning with check `composer_footer` while delivery continues. Approvals and unrecognized input screens hold writes.

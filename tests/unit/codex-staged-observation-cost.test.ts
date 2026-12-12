@@ -16,7 +16,7 @@ test("C-API-31 each captured whitespace recovery observation classifies the view
       `\u001b[2J\u001b[H${frame.text.replaceAll("\n", "\r\n")}\u001b[${frame.cursorY + 1};${frame.cursorX + 1}H\u001b[?25h\u001b]0;${frame.title}\u0007`,
     );
     const classify = vi.spyOn(facts, "readScreenFacts");
-    const staged = createCodexNativeComposerInput(terminal).prepareStaged("  \t ");
+    const staged = createCodexNativeComposerInput(terminal, vi.fn()).prepareStaged("  \t ");
     expect(staged()).toBe(true);
     expect(classify).toHaveBeenCalledTimes(1);
     expect(staged()).toBe(true);

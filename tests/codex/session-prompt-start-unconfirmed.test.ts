@@ -65,22 +65,28 @@ test("C-API-31 a fresh working frame confirms Enter when rollout records are una
 
 test("C-API-19 a raw batch writes only after each fresh verified Codex composer during work", async () => {
   const { session, paint, writes } = await start({ initialSize: { cols: 70, rows: 30 } });
-  const working = codexTty(capturedFrame("codex-0.174.0/composer/working-70").trimEnd());
+  const working = capturedFrame("codex-0.174.0/composer/working-70").trimEnd();
+  const workingDraft = (text: string) =>
+    `${codexTty(working.replace("› Ask Codex to do anything", `› ${text}`))}\x1b[${text.length + 3}G`;
   const idle = codexTty(capturedFrame("codex-0.174.0/composer/idle-70").trimEnd());
   await paint(idle);
   await becomeReady(session.elwoodSessionId, session.cwd);
-  await paint(working);
+  await paint(codexTty(working));
   expect(session.status).toBe("running");
 
   const first = session.sendMessage("one");
   const second = session.sendMessage("two");
   void first.catch(() => undefined);
   void second.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  await paint(workingDraft("one"));
   await vi.advanceTimersByTimeAsync(250);
   expect(writes()).toEqual([paste("one"), "\r"]);
   await first;
 
-  await paint(working);
+  await paint(codexTty(working));
+  await vi.advanceTimersByTimeAsync(50);
+  await paint(workingDraft("two"));
   await vi.advanceTimersByTimeAsync(250);
   expect(writes()).toEqual([paste("one"), "\r", paste("two"), "\r"]);
   await second;

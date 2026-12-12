@@ -1,6 +1,7 @@
 /** A working Codex composer and draft rendered through the fake PTY (C-API-37/56/76). */
 import { vi } from "vitest";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { start } from "./backstop-harness.ts";
 import { becomeReady } from "./helpers.ts";
 
@@ -26,6 +27,37 @@ export function composer({
     title: working ? "⠋ Run shell probe | project" : "project",
     cursorX: draft ? draft.length + 2 : 2,
     cursorY: 2,
+    visible: true,
+  });
+}
+
+const nativeWorking = capturedFrame("codex-0.175.0/composer/working-guidance")
+  .trimEnd()
+  .split("\n");
+const livePromptRow = nativeWorking.findLastIndex((row) => row.startsWith("› "));
+
+/** The captured title and queue shortcut accompany a real working draft (C-API-37/56/76). */
+export function capturedComposer({
+  draft,
+  additionalFooterRow,
+  wrappedCaret = false,
+}: {
+  draft?: string;
+  additionalFooterRow?: string;
+  wrappedCaret?: boolean;
+} = {}) {
+  const rows = nativeWorking.slice(0, -1);
+  if (draft !== undefined) rows[livePromptRow] = `› ${draft}`;
+  if (wrappedCaret) rows.splice(livePromptRow + 1, 0, " ");
+  if (additionalFooterRow !== undefined) rows.push(additionalFooterRow);
+  rows.push(
+    draft === undefined ? nativeWorking.at(-1)! : "  tab to queue message · esc to interrupt",
+  );
+  return nativeFrameOutput({
+    text: rows.join("\n"),
+    title: "⠋ Run shell probe | project",
+    cursorX: wrappedCaret ? 2 : 2 + (draft?.length ?? 0),
+    cursorY: livePromptRow + Number(wrappedCaret),
     visible: true,
   });
 }

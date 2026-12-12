@@ -1,4 +1,5 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
+import type { ControlSubmitMode } from "../control-queue/traits.ts";
 import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
@@ -11,11 +12,11 @@ export type PasteDispatch = (
 export type PreparedPaste = {
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
-  workingDraft?: WorkingDraft;
+  workingDraft?: WorkingDraft | undefined;
 };
 export type BeforePasteEnter = (payload: string, prepared?: PreparedPaste) => void;
 
-/** A working guidance draft keeps its Enter authority until the native composer clears. */
+/** A working draft keeps its Enter authority until the native composer clears. */
 export type WorkingDraft = {
   /** A completed native repaint shows the staged input. */
   readonly staged: () => boolean;
@@ -47,7 +48,7 @@ export type NativeComposerInput = {
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
-  /** Capture the draft paint evidence required by a guidance paste made during native work. */
+  /** Capture the draft paint evidence required by a paste made during native work. */
   readonly prepareWorkingDraft?: (payload: string) => (() => boolean) | undefined;
 };
 
@@ -73,6 +74,11 @@ export type PasteGuard = {
   readonly emptyFrame?: EmptyComposerObserver;
   /** Prompt association's other proof of empty input, while a turn runs (PRD §5.4, C-API-71). */
   readonly workingEmptyFrame?: EmptyComposerObserver;
+  /** Start tracking a queued draft at the physical paste boundary. */
+  readonly preparePaste?: (
+    payload: string,
+    mode: Exclude<ControlSubmitMode, "command">,
+  ) => WorkingDraft | undefined;
   readonly observePaste?: (
     payload: string,
     empty: object | undefined,

@@ -1,5 +1,6 @@
-/** Codex working-guidance draft evidence and idle recovery (PRD §5.3, C-API-56). */
+/** Codex working draft evidence and idle recovery (PRD §5.3, C-API-56). */
 import { imageChipCount } from "../../core/images/chip-wait.ts";
+import { emptyInputFrame } from "../../core/input/empty-frame.ts";
 import {
   readCandidateComposerFrame,
   readStagedComposerFrame,
@@ -9,12 +10,16 @@ import { createFrameFactReader, type FrameFactReader } from "../../core/screen-f
 import {
   cachedLiveSnapshot,
   captureNativePaintGeneration,
+  ptyDrawnCols,
   settledPtySnapshot,
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
-import { codexDefaultPlaceholder } from "./clearance.ts";
+import { codexDefaultPlaceholder, codexPlaceholders } from "./clearance.ts";
+import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
+import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
+import { classifyLiveInputComposer } from "./live-input/composer.ts";
 
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
   return prepareCodexStaged(terminal, payload)();
@@ -54,10 +59,11 @@ function normalizedLastLine(payload: string): string {
 function readComposerDraftEvidence(
   terminal: ElwoodTerminal,
   readFacts: FrameFactReader,
+  matcher: ReturnType<typeof codexEmptyInputMatcherFor>,
 ): string | undefined {
-  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
-  if (!current) return undefined;
-  const matcher = codexEmptyInputMatcherFor(terminal);
+  const observed = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
+  if (!observed) return undefined;
+  const current = lastPaintedDraftRow(observed, ptyDrawnCols(terminal));
   for (const prefix of ["›", "»"]) {
     const empty = `${prefix} ${codexDefaultPlaceholder}`;
     // An empty caret sits at column 2. A one-space draft advances it to column 3.
@@ -69,22 +75,73 @@ function readComposerDraftEvidence(
   return undefined;
 }
 
-/** Share the working draft observed by the target check and the first guidance Enter. */
-export function createCodexNativeComposerInput(terminal: ElwoodTerminal) {
+/** At the right edge Codex can wrap the draft's caret onto a blank continuation row. */
+function lastPaintedDraftRow(
+  current: NonNullable<ReturnType<typeof readCandidateComposerFrame>>,
+  cols: number,
+) {
+  const { frame, cursorRow, cursorLine } = current;
+  if (frame.cursorX !== 2 || cursorLine.trim() !== "" || cursorRow === 0) return current;
+  const previous = frame.lines[cursorRow - 1]!;
+  // The composer leaves one terminal column at the right edge.
+  if (displayColumns(previous.trimEnd()) < cols - 1) return current;
+  if (
+    !frame.lines
+      .slice(cursorRow + 1)
+      .some((row) => codexDraftQueueShortcut(normalizeCodexFooterRow(row)))
+  )
+    return current;
+  return { frame, cursorRow: cursorRow - 1, cursorLine: previous };
+}
+
+function liveComposerMatcher(terminal: ElwoodTerminal, staged: boolean, warnFooter: () => void) {
+  return (rows: readonly string[], cursorRow: number) => {
+    const proof = classifyLiveInputComposer(
+      rows,
+      { cursorRow, cols: ptyDrawnCols(terminal) },
+      staged,
+      terminal.title,
+    );
+    if (proof === "extended") warnFooter();
+    return proof !== undefined;
+  };
+}
+
+/** A placeholder becomes draft evidence once its caret reaches the end of the pasted text. */
+function placeholderDraftVisible(
+  terminal: ElwoodTerminal,
+  payload: string,
+  readFacts: FrameFactReader,
+  matchesComposer: ReturnType<typeof liveComposerMatcher>,
+): boolean {
+  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
+  return (
+    current !== undefined &&
+    current.frame.cursorX === 2 + displayColumns(payload) &&
+    current.cursorLine.slice(2).trimEnd() === payload &&
+    matchesComposer(current.frame.lines, current.cursorRow)
+  );
+}
+
+/** Share the working draft observed by the target check and the first physical Enter. */
+export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFooter: () => void) {
   const readFacts = createFrameFactReader(codexScreenFactTable);
+  const stagedMatcher = liveComposerMatcher(terminal, true, warnFooter);
+  const emptyMatcher = liveComposerMatcher(terminal, false, warnFooter);
   let lastFrame: TerminalSnapshot | undefined;
   let evidence: string | undefined;
   const readDraftEvidence = () => {
     const frame = settledPtySnapshot(terminal);
     if (frame !== lastFrame) {
       lastFrame = frame;
-      evidence = frame && readComposerDraftEvidence(terminal, readFacts);
+      evidence = frame && readComposerDraftEvidence(terminal, readFacts, stagedMatcher);
     }
     return evidence;
   };
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
+    workingEmptyFrame: () => emptyInputFrame(terminal, emptyMatcher),
     stagedFrame: () => readDraftEvidence() !== undefined,
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
@@ -94,13 +151,17 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal) {
       if (!facts.working_visible) return undefined;
       const before = readDraftEvidence();
       const hasText = payload !== "";
+      const isPlaceholder = codexPlaceholders.has(payload);
       if (!hasText && before === undefined) return undefined;
       const nativePaint = captureNativePaintGeneration(terminal);
       return () => {
         if (hasText && nativePaint() === undefined) return false;
         const draft = readDraftEvidence();
         // Image-only guidance starts with a verified chip before its empty text paste.
-        return draft !== undefined && (hasText ? draft !== before : draft === before);
+        if (draft !== undefined) return hasText ? draft !== before : draft === before;
+        return (
+          isPlaceholder && placeholderDraftVisible(terminal, payload, readFacts, stagedMatcher)
+        );
       };
     },
   };

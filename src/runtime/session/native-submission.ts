@@ -157,11 +157,11 @@ export function bindSessionControl(
     ...commandGuard,
     blocked: target.blocked,
     blockedForPaste: target.blockedForPaste,
-    observePaste: (payload, empty, guidance, prepared) => {
+    preparePaste: (payload, mode) => {
       target.beginTextWrite();
-      const staged = guidance ? options.composer().prepareWorkingDraft?.(payload) : undefined;
-      if (prepared && staged) prepared.workingDraft = target.prepareWorkingDraft(staged);
-      return pasteGuard.observePaste?.(payload, empty, guidance, prepared);
+      if (mode !== "guidance" && mode !== "raw_message") return undefined;
+      const staged = options.composer().prepareWorkingDraft?.(payload);
+      return staged && target.prepareWorkingDraft(staged);
     },
   } satisfies PasteGuard;
   const write = queuedInputSubmitter(input.automated, guarded);

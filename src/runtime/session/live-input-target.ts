@@ -99,6 +99,18 @@ export function bindLiveInputTarget({
       staged = frame !== undefined && !empty && native.stagedFrame();
     }
   };
+  const observeMissingEvidence = (
+    frame: TerminalSnapshot | undefined,
+    recognized: boolean,
+    draftPending: boolean,
+  ) => {
+    const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
+    const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
+    let hold: InputTargetHold | undefined;
+    if (!recognized) hold = "screen";
+    else if (draftPending) hold = "draft";
+    timeout.observe(mayTimeOut ? hold : undefined);
+  };
   const update = (beforePaste = false) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
@@ -107,15 +119,13 @@ export function bindLiveInputTarget({
     const composerClear = empty && !held;
     const freshPaint = pendingClearance?.paint() !== undefined;
     if (pendingClearance && composerClear && freshPaint) pendingClearance.draft.consumed = true;
-    const recognized = empty || staged;
     const precedingDraft = entered?.draft.consumed === false;
-    const awaitingDraft = preparing?.awaitingEnter === true && !preparing.staged();
-    const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
-    const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
-    let missingEvidence: InputTargetHold | undefined;
-    if (!recognized) missingEvidence = "screen";
-    else if (precedingDraft || awaitingDraft) missingEvidence = "draft";
-    timeout.observe(mayTimeOut ? missingEvidence : undefined);
+    const awaitingEnter = preparing?.awaitingEnter === true ? preparing : undefined;
+    const workingDraft = awaitingEnter ?? pendingClearance?.draft;
+    const visibleWorkingDraft = workingDraft?.staged() === true;
+    const recognized = empty || staged || visibleWorkingDraft;
+    const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
+    observeMissingEvidence(frame, recognized, precedingDraft || awaitingDraft);
     return held || !recognized || (beforePaste && precedingDraft);
   };
   const blockedForPaste = () => update(true);
