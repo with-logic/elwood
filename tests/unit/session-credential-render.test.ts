@@ -13,15 +13,24 @@ const caption = "ordinary queued prompt";
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 const residualCredential = "elwood-fake-manual-credential-example";
 
-test.each([
+const adapters = [
   { agent: "claude", screen: loginMethod, cols: 200, start: startClaude, ptys: claudePtys },
   { agent: "codex", screen: signIn, cols: 100, start: startCodex, ptys: codexPtys },
-] as const)("C-ATTN-06 $agent retains startup redaction across an unsettled sign-in redraw", async ({
+] as const;
+const orders = [
+  { order: "before settlement", resize: false },
+  { order: "during a resize", resize: true },
+] as const;
+
+test.each(
+  adapters.flatMap((adapter) => orders.map((order) => ({ ...adapter, ...order }))),
+)("C-ATTN-06 $agent retains startup redaction across a sign-in redraw $order", async ({
   agent,
   screen,
   cols,
   start,
   ptys,
+  resize,
 }) => {
   const h = await start({ initialSize: { cols, rows: 45 }, readinessBackstopMs: 20_000 });
   const send = h.session.sendPrompt(caption);
@@ -39,6 +48,8 @@ test.each([
   );
   try {
     ptys[0]!.emitData(`${clear}${tty(screen)}\x1b[?8888h`);
+    // The resize invalidates geometry from the received batch but it still contains native text.
+    if (resize) h.session.terminal.resize({ cols: cols + 10, rows: 45 });
     await vi.advanceTimersByTimeAsync(100);
     expect(redrawQueued).toHaveBeenCalledOnce();
     expect(h.session.terminal.snapshot().text).toContain(residualCredential);

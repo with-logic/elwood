@@ -128,7 +128,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
     (data, rendered, freshPaint, printed) => {
       dialogs.trust.recordConfirmation();
       if (data !== undefined) terminalReplay.push(data);
-      const { text } = readiness.observeStartupFrame(rendered, freshPaint, data !== undefined);
+      const { text } = readiness.observeFrame(rendered, { freshPaint, native: Boolean(data) });
       const frame = { text, cols: cursor.ptyDrawnCols(rendered), title: rendered.title };
       const read = () => cursor.cachedLiveSnapshot(rendered).text;
       const { closingSignal } = promptResponder;
