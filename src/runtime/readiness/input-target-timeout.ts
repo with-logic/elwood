@@ -18,6 +18,7 @@ const timeoutMessage = {
 export class InputTargetTimeout {
   private hold: InputTargetHold | undefined;
   private draftPending = false;
+  private forceableScreen = false;
   private readonly warned = new Set<InputTargetHold>();
   private readonly pending = new Set<(hold?: InputTargetHold) => void>();
   private readonly warn: (hold: InputTargetHold) => void;
@@ -27,11 +28,17 @@ export class InputTargetTimeout {
   }
 
   /** Repeated observations of the same hold leave its running deadlines intact. */
-  observe(hold?: InputTargetHold, draftPending = false): void {
-    if (hold === this.hold && draftPending === this.draftPending) return;
+  observe(hold?: InputTargetHold, { draftPending = false, forceableScreen = false } = {}): void {
+    if (
+      hold === this.hold &&
+      draftPending === this.draftPending &&
+      forceableScreen === this.forceableScreen
+    )
+      return;
     if (hold !== this.hold) this.warned.clear();
     this.hold = hold;
     this.draftPending = draftPending;
+    this.forceableScreen = forceableScreen;
     for (const update of this.pending) update(hold);
   }
 
@@ -51,8 +58,9 @@ export class InputTargetTimeout {
       clearTimeout(deadline);
     };
     const update = (observed?: InputTargetHold) => {
-      const force = observed === "screen" && options?.inputTarget === "force";
-      const hold = force ? (this.draftPending ? "draft" : undefined) : observed;
+      let hold = observed;
+      if (observed === "screen" && this.forceableScreen && options?.inputTarget === "force")
+        hold = this.draftPending ? "draft" : undefined;
       if (hold === activeHold) return;
       activeHold = hold;
       clear();

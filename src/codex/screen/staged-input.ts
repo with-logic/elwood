@@ -15,6 +15,7 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
+import { matchesCodexStartupDenylist } from "../session/startup-denylist.ts";
 import { codexDefaultPlaceholder, codexPlaceholders } from "./clearance.ts";
 import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
@@ -143,6 +144,7 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     emptyFrame: () => codexEmptyInputFrame(terminal),
     workingEmptyFrame: () => emptyInputFrame(terminal, emptyMatcher),
     stagedFrame: () => readDraftEvidence() !== undefined,
+    blocksForcedInput: matchesCodexStartupDenylist,
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,

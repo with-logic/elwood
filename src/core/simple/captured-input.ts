@@ -18,7 +18,7 @@ import type { BoundarySignalReader, TurnOptions } from "./turn-types.ts";
 
 type Facade = {
   readonly status: ElwoodSessionStatus;
-  readonly session?: ElwoodAgentSession | undefined;
+  readonly session?: (ElwoodAgentSession & { readonly everReady?: boolean }) | undefined;
   start(): Promise<ElwoodAgentSession>;
 };
 
@@ -104,7 +104,9 @@ export async function capturedSend(
   const sendId = readSendId(options);
   const images = options?.images;
   const inputTargetTimeout = options?.inputTargetTimeout;
-  const inputTarget = method === "sendPrompt" ? options?.inputTarget : undefined;
+  const requestedTarget = method === "sendPrompt" ? options?.inputTarget : undefined;
+  const inputTarget =
+    requestedTarget === "force" && !facade.session?.everReady ? undefined : requestedTarget;
   const snapshot = options && {
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),

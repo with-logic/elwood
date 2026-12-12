@@ -10,6 +10,7 @@ import {
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeScreenFactTable } from "../screen-table.ts";
+import { matchesClaudeStartupDenylist } from "../session/startup-denylist.ts";
 import {
   claudeEmptyInputFrame,
   claudeEmptyInputRows,
@@ -50,6 +51,7 @@ export function claudeStagedComposerClearance(readTerminal: () => ElwoodTerminal
 
 export function createClaudeNativeComposerInput(terminal: ElwoodTerminal) {
   return {
+    blocksForcedInput: matchesClaudeStartupDenylist,
     prepareStaged: () => () => claudeInputStaged(terminal),
     emptyFrame: () => claudeEmptyInputFrame(terminal),
     stagedFrame: () =>

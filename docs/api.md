@@ -226,7 +226,9 @@ configured native composer.
 
 After first readiness, an explicit prompt can opt out of composer recognition
 with `await session.sendPrompt(text, { inputTarget: "force", sendId })`. The
-submission still waits for its queue slot, blocking dialogs, and any earlier
+override requires a settled native frame with a visible cursor and bracketed
+paste enabled. Known consent and sign-in screens hold input until a verified
+composer returns. The submission still waits for its queue slot, dialogs, and any earlier
 draft that needs to clear. Attachments retain their native input checks, and
 `sendId` still correlates the receipt and matching native echo. The
 `SendPromptOptions` default, `inputTarget: "verified"`, requires a recognized

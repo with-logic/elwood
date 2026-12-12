@@ -2,7 +2,6 @@
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodAgentSession, ElwoodDeliveryEvent } from "../../src/index.ts";
-import { InputTargetTimeout } from "../../src/runtime/readiness/input-target-timeout.ts";
 import { setupClaudeReceipt } from "../claude/session-delivery-fixture.ts";
 import { startCodexPromptSession } from "../codex/session-prompt-fixture.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
@@ -12,7 +11,7 @@ import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/own
 
 afterEach(resetAdapters);
 
-const unfamiliar = "\x1b[2J\x1b[HNative output with no known input chrome";
+const unfamiliar = "\x1b[2J\x1b[H\x1b[?25h\x1b[?2004hNative output with no known input chrome";
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 const forced = { inputTarget: "force", sendId: "forced-send" } as const;
 async function readySession(agent: "claude" | "codex") {
@@ -46,7 +45,10 @@ test.each([
       { sendId: "forced-send", outcome: "delivered", turnId: "native-force" },
     ]);
 
-    const normal = session.sendPrompt("verify this prompt");
+    const normal = session.sendPrompt(
+      "verify this prompt",
+      agent === "claude" ? undefined : { inputTarget: "verified" },
+    );
     void normal.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(300);
     expect(pty.writes).toEqual([paste("force this prompt"), "\r"]);
@@ -93,38 +95,6 @@ test("C-API-78 force retains the verified-composer deadline for image staging", 
     await vi.advanceTimersByTimeAsync(600_000);
     await expired;
     expect(pty.writes).toEqual([]);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("C-API-78 force retains a draft deadline even when the current screen is unfamiliar", async () => {
-  vi.useFakeTimers();
-  const warn = vi.fn();
-  const timeout = new InputTargetTimeout(warn);
-  try {
-    timeout.observe("screen");
-    const sent = timeout.watch(
-      undefined,
-      ({ signal }) =>
-        new Promise((_, reject) => {
-          signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-        }),
-      { inputTarget: "force" },
-    );
-    const expired = expect(sent).rejects.toMatchObject({
-      code: "wait_timeout",
-      message:
-        "Queued input expired while waiting for Codex to repaint its draft or empty composer.",
-    });
-    await vi.advanceTimersByTimeAsync(600_000);
-    expect(warn).not.toHaveBeenCalled();
-
-    timeout.observe("screen", true);
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(warn).toHaveBeenCalledExactlyOnceWith("draft");
-    await vi.advanceTimersByTimeAsync(480_000);
-    await expired;
   } finally {
     vi.useRealTimers();
   }

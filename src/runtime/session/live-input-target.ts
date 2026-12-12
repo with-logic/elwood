@@ -1,4 +1,4 @@
-/** Bounds queued input until the CLI draws a usable native composer (C-API-76). */
+/** Verifies the native composer by default and checks eligibility for force (C-API-76/78). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { InputTargetPolicy } from "../../core/control-queue/traits.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
@@ -18,6 +18,7 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { type InputTargetHold, InputTargetTimeout } from "../readiness/input-target-timeout.ts";
+import { bindForcedInputTarget } from "./forced-input-target.ts";
 
 type LiveInputTargetOptions = {
   readonly terminal: ElwoodTerminal;
@@ -86,6 +87,10 @@ export function bindLiveInputTarget({
   warn,
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
+  const forceable = bindForcedInputTarget(
+    terminal,
+    (text) => composer().blocksForcedInput?.(text) === true,
+  );
   let classified: TerminalSnapshot | undefined;
   let empty = false;
   let staged = false;
@@ -103,15 +108,16 @@ export function bindLiveInputTarget({
     frame: TerminalSnapshot | undefined,
     recognized: boolean,
     draftPending: boolean,
+    forceableScreen: boolean,
   ) => {
     const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
     const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
     let hold: InputTargetHold | undefined;
     if (!recognized) hold = "screen";
     else if (draftPending) hold = "draft";
-    timeout.observe(mayTimeOut ? hold : undefined, draftPending);
+    timeout.observe(mayTimeOut ? hold : undefined, { draftPending, forceableScreen });
   };
-  const update = (beforePaste = false, force = false) => {
+  const update = ({ beforePaste = false, allowUnrecognizedTarget = false } = {}) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
@@ -125,27 +131,24 @@ export function bindLiveInputTarget({
     const visibleWorkingDraft = workingDraft?.staged() === true;
     const recognized = empty || staged || visibleWorkingDraft;
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
-    observeMissingEvidence(frame, recognized, precedingDraft || awaitingDraft);
-    const missingTarget = !recognized && (!force || frame === undefined);
-    return held || missingTarget || (beforePaste && precedingDraft);
+    const forceableScreen = forceable(frame, recognized);
+    observeMissingEvidence(frame, recognized, precedingDraft || awaitingDraft, forceableScreen);
+    const missingTarget = !(recognized || (allowUnrecognizedTarget && forceableScreen));
+    const priorDraftBlocksPaste = beforePaste && precedingDraft;
+    return held || missingTarget || priorDraftBlocksPaste;
   };
-  const blockedForPaste = () => update(true);
+  const blockedForPaste = () => update({ beforePaste: true });
   const forcedPromptGuard = {
-    blocked: () => update(false, true),
-    blockedForPaste: () => update(true, true),
+    blocked: () => update({ allowUnrecognizedTarget: true }),
+    blockedForPaste: () => update({ beforePaste: true, allowUnrecognizedTarget: true }),
   };
   // Retain the restriction until command text writes, even after its preflight succeeds.
   const blockedForCommand = () => entered !== undefined && (blockedForPaste() || !empty);
-  const targetCheck = (policy: InputTargetPolicy) => {
-    switch (policy) {
-      case "composer":
-        return blockedForPaste;
-      case "forced_prompt":
-        return forcedPromptGuard.blockedForPaste;
-      case "prior_draft":
-        return blockedForCommand;
-    }
-  };
+  const targetChecks = {
+    composer: blockedForPaste,
+    forced_prompt: forcedPromptGuard.blockedForPaste,
+    prior_draft: blockedForCommand,
+  } satisfies Record<InputTargetPolicy, () => boolean>;
   // Frame observers run after render listeners. Check after they publish modal ownership.
   const off = subscribeRender(terminal, () => {
     if (timeout.hasPendingInput())
@@ -189,7 +192,7 @@ export function bindLiveInputTarget({
     watch,
     wait: (signal: AbortSignal, policy: InputTargetPolicy) => {
       throwIfInputAborted(signal);
-      const blocked = targetCheck(policy);
+      const blocked = targetChecks[policy];
       return blocked() ? writeWhenSafe(terminal, { blocked }, signal, () => undefined) : undefined;
     },
   };
