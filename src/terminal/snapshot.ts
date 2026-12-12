@@ -42,6 +42,23 @@ export function bufferRows(xterm: XtermTerminal, { firstRow, rowCount }: BufferR
   );
 }
 
+/** Join only xterm's soft wraps in the live viewport, keeping printed edge spaces. */
+export function softWrappedLiveText(xterm: XtermTerminal): string {
+  const buffer = xterm.buffer.active;
+  const rowCount = Math.min(xterm.rows, buffer.length - buffer.baseY);
+  const rows = Array.from(
+    { length: rowCount },
+    (_, index) => buffer.getLine(buffer.baseY + index)!,
+  );
+  return rows
+    .map((row, index) => {
+      const boundary = index === 0 || row.isWrapped ? "" : "\n";
+      const trimPadding = !rows[index + 1]?.isWrapped;
+      return boundary + row.translateToString(trimPadding);
+    })
+    .join("");
+}
+
 type RowEndPaddingOptions = {
   /** Zero-based row relative to the active buffer's live base (`baseY`). */
   readonly viewportRow: number;

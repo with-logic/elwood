@@ -9,13 +9,26 @@
  * screens after which no startup report carries a screen (C-ATTN-06).
  */
 import { createStartupDenylistMatcher } from "../../runtime/readiness/startup-denylist.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { softWrappedLiveText } from "../../terminal/snapshot.ts";
 
 /**
  * The API key question and login method choice, whose screen text startup activity never
  * carries, as either can show a credential (C-ATTN-06).
  */
 const claudeSignInPhrases = ["Do you want to use this API key\\?", "Select login method:"];
-const matchesClaudeSignInScreen = createStartupDenylistMatcher(claudeSignInPhrases);
+const matchesCredentialLabel = createStartupDenylistMatcher([
+  ...claudeSignInPhrases,
+  "Paste code here if prompted",
+]);
+
+/** Match a completed credential frame. Supply its viewport to recover soft-wrapped labels. */
+export function matchesClaudeCredentialScreen(frame: string, terminal?: ElwoodTerminal): boolean {
+  return (
+    matchesCredentialLabel(frame) ||
+    (terminal !== undefined && matchesCredentialLabel(softWrappedLiveText(terminal.xterm)))
+  );
+}
 
 export const matchesClaudeStartupDenylist = createStartupDenylistMatcher([
   "Choose the text style",
@@ -25,11 +38,8 @@ export const matchesClaudeStartupDenylist = createStartupDenylistMatcher([
   ...claudeSignInPhrases,
 ]);
 
-/**
- * The gate's matchers built from Claude's startup denylist: the whole list and its sign-in
- * entries (C-ATTN-06, C-ATTN-14).
- */
+/** Startup holds and credential report redaction (C-ATTN-06, C-ATTN-14). */
 export const claudeStartupDenylistMatchers = {
   matchesStartupDenylist: matchesClaudeStartupDenylist,
-  signInScreen: matchesClaudeSignInScreen,
+  signInScreen: matchesClaudeCredentialScreen,
 } as const;

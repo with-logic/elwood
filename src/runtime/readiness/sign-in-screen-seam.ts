@@ -4,6 +4,10 @@
  * Elwood does not recognize that shows a credential (C-E2E-53). The startup denylist still
  * matches the page, so held input is never written to it.
  */
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+
+export type SignInScreen = (frame: string, terminal?: ElwoodTerminal) => boolean;
+
 let hidden = false;
 
 export function setSignInScreensHiddenForTests(next: boolean): void {
@@ -16,8 +20,9 @@ export function resetSignInScreenSeamForTests(): void {
 
 /** Whether `frame` is one of the agent's sign-in screens for the reports, unless a test hides them. */
 export function signInScreenUnlessHidden(
-  signInScreen: (frame: string) => boolean,
+  signInScreen: SignInScreen,
   frame: string,
+  terminal?: ElwoodTerminal,
 ): boolean {
-  return !hidden && signInScreen(frame);
+  return !hidden && signInScreen(frame, terminal);
 }

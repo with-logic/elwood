@@ -23,7 +23,7 @@ import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
 import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
 import { createInputLoopWatch } from "../readiness/input-loop.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
-import { signInScreenUnlessHidden } from "../readiness/sign-in-screen-seam.ts";
+import { type SignInScreen, signInScreenUnlessHidden } from "../readiness/sign-in-screen-seam.ts";
 import { createReadinessGate } from "./readiness.ts";
 
 type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
@@ -36,7 +36,7 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
   /** The agent's sign-in screens: once one is shown, no report carries a screen (C-ATTN-06). */
-  readonly signInScreen: (frame: string) => boolean;
+  readonly signInScreen: SignInScreen;
   readonly onSignInScreen?: () => void;
   readonly warnings: SessionWarningSink & {
     duringDelivery?(deliver: () => void): void;
@@ -93,7 +93,7 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    if (settled && !signInShown && signInScreenUnlessHidden(signInScreen, settled.text)) {
+    if (settled && !signInShown && signInScreenUnlessHidden(signInScreen, settled.text, from)) {
       signInShown = true;
       onSignInScreen?.();
     }
