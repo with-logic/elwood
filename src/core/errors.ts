@@ -8,7 +8,7 @@ export type SubmissionWriteState = "none" | "paste" | "submitted";
 export class ElwoodError extends Error {
   override readonly name = "ElwoodError";
   readonly code: ElwoodErrorName;
-  readonly details: Readonly<Record<string, unknown>> & { readonly written?: SubmissionWriteState };
+  readonly details: Readonly<Record<string, unknown>>;
 
   constructor(
     code: ElwoodErrorName,
@@ -18,6 +18,22 @@ export class ElwoodError extends Error {
     super(message);
     this.code = code;
     this.details = details;
+  }
+}
+
+/** A queued send timed out with a known PTY dispatch state. */
+export class SubmissionTimeoutError extends ElwoodError {
+  declare readonly code: "wait_timeout";
+  declare readonly details: Readonly<Record<string, unknown>> & {
+    readonly written: SubmissionWriteState;
+  };
+
+  constructor(
+    message: string,
+    written: SubmissionWriteState,
+    details: Readonly<Record<string, unknown>> = {},
+  ) {
+    super("wait_timeout", message, { ...details, written });
   }
 }
 

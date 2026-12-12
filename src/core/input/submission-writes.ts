@@ -1,5 +1,5 @@
 /** PTY writes belonging to a single queued send (PRD §5.3, C-API-76). */
-import { ElwoodError, elwoodError, type SubmissionWriteState } from "../errors.ts";
+import { ElwoodError, SubmissionTimeoutError, type SubmissionWriteState } from "../errors.ts";
 
 export type SubmissionWrites = { written: SubmissionWriteState };
 
@@ -22,5 +22,5 @@ export function noteSubmissionWrite(
 /** Decorate only timeouts from a send whose write lifetime has settled. */
 export function submissionTimeout(error: Error, written: SubmissionWriteState): Error {
   if (!(error instanceof ElwoodError) || error.code !== "wait_timeout") return error;
-  return elwoodError(error.code, error.message, { ...error.details, written });
+  return new SubmissionTimeoutError(error.message, written, error.details);
 }

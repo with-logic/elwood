@@ -4,7 +4,7 @@
  * to keep each file focused (PRD §5.3, C-API-19/37/44).
  */
 
-import type { InputTargetTimeoutPolicy } from "../input/input-target-policy.ts";
+import type { InputTargetTimeoutOptions } from "../input/input-target-policy.ts";
 import type { BeforePasteEnter } from "../input/paste-guard.ts";
 import type { SubmissionWrites } from "../input/submission-writes.ts";
 import type { ControlOperationKind, ControlSubmitMode, InputTargetPolicy } from "./traits.ts";
@@ -35,10 +35,9 @@ export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 /** Cancels queue wait and pre-operation cleanup; active exclusive tasks own their deadline. */
 export type Cancel = { readonly signal: AbortSignal; readonly error: () => Error };
 
+export type InputTargetWatchOptions = InputTargetTimeoutOptions;
+
 /** Attach an input-target deadline to a submission already admitted to the queue budget. */
-export type InputTargetWatchOptions = {
-  readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
-};
 export type WatchInputTarget = (
   cancel: Cancel | undefined,
   send: (cancel: Cancel) => Promise<void>,
@@ -51,9 +50,8 @@ export type ControlSubmissionOrigin =
   | { readonly kind: "loop"; readonly loopId: string };
 
 /** Optional internal controls for an attributed, cancellable text submission. */
-export type ControlSendOptions = {
+export type ControlSendOptions = InputTargetTimeoutOptions & {
   readonly cancel?: Cancel;
-  readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
   /** Private one-submission callback after its first physical Enter. */
   readonly onSubmitted?: () => void;
   /** Retain the active queue slot through close; either write outcome rejects with stoppedError. */
@@ -62,9 +60,8 @@ export type ControlSendOptions = {
   readonly beforeEnter?: BeforePasteEnter;
 };
 
-type QueuedOperationBase = {
+type QueuedOperationBase = InputTargetTimeoutOptions & {
   readonly input: string;
-  readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
   readonly onSubmitted?: () => void;
   readonly settleAfterWrite?: boolean;
   readonly kind: ControlOperationKind;

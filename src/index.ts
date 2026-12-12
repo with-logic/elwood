@@ -115,7 +115,7 @@ export type {
   ElwoodUpdateDialogRequest,
 } from "./core/dialogs/types.ts";
 export type { ElwoodErrorName, SubmissionWriteState } from "./core/errors.ts";
-export { ElwoodError, elwoodError } from "./core/errors.ts";
+export { ElwoodError, elwoodError, SubmissionTimeoutError } from "./core/errors.ts";
 export type { ImageFormat, ImageInput, SendOptions } from "./core/images/types.ts";
 export type { InputTargetTimeoutPolicy } from "./core/input/input-target-policy.ts";
 export { parseLoopCommand } from "./core/loops/parser.ts";

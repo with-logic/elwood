@@ -37,7 +37,10 @@ for (const agent of ["claude", "codex"] as const) {
         return Promise.resolve();
       });
       release.resolve();
-      expect(await late).toMatchObject({ code: "wait_timeout" });
+      expect(await late).toMatchObject({
+        code: "wait_timeout",
+        ...(method === "sendMessage" ? { details: { written: "none" } } : {}),
+      });
       expect(pty.writes.some((value) => value.includes("expired"))).toBe(false);
     } finally {
       release.resolve();

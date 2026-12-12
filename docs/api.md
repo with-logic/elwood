@@ -255,7 +255,8 @@ same option on an individual send overrides the session policy. Use
 on resume. Draft-clearance deadlines and session shutdown still apply.
 
 A `wait_timeout` rejection from `sendMessage`, `sendPrompt`, or `sendGuidance`
-includes `error.details.written`. `"none"` guarantees this attempt forwarded
+is a `SubmissionTimeoutError` (an `ElwoodError`) with `error.details.written`.
+`"none"` guarantees this attempt forwarded
 no text, image input, or submit key and can never write them later, so it
 is safe to retry. `"paste"` means Elwood handed text or image input to the
 PTY write path before dispatching its submit key. `"submitted"` means it
