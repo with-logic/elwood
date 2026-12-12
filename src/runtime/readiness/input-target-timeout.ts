@@ -45,7 +45,10 @@ export class InputTargetTimeout {
     this.warn = warn;
   }
 
-  /** Repeated observations of the same effective hold preserve its deadlines. */
+  /**
+   * Omit forcedHold to mirror the regular hold. Pass null to clear the forced warning and expiry.
+   * Repeated observations of an unchanged hold preserve its deadlines.
+   */
   observe(hold?: InputTargetHold, forcedHold: InputTargetHold | null | undefined = hold): void {
     const normalizedForcedHold = forcedHold ?? undefined;
     if (hold === this.hold && normalizedForcedHold === this.forcedHold) return;

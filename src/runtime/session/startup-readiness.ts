@@ -73,7 +73,7 @@ export function createStartupReadinessGate(
     onStartupSignIn: onSignInScreen,
   });
   const report = (frameText: string, label?: "initial_ready_deadline") => {
-    const text = protectedScreen.seenAtStartup() ? redactedSignInScreenText : frameText;
+    const text = protectedScreen.sawStartupSignIn() ? redactedSignInScreenText : frameText;
     const credentialTest = launchCredentialTest(terminal?.xterm);
     const input = { agent, elwoodSessionId, screen: text, label, credentialTest };
     events.emit("activity", unrecognizedStartupActivity(input), true);

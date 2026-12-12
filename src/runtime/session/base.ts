@@ -5,7 +5,7 @@ import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
-import { resolvePromptTarget, type SendTarget } from "../../core/input/prompt-input-target.ts";
+import { resolvePromptTarget } from "../../core/input/prompt-input-target.ts";
 import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
 import { submissionTimeout } from "../../core/input/submission-writes.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
@@ -33,6 +33,7 @@ import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 type Timeout = { readonly timeoutMs?: number };
+type Resolution = ReturnType<typeof resolvePromptTarget>;
 export abstract class AgentSessionBase extends DeliverySessionBase {
   protected get interruptRetryMs(): number | undefined {
     return undefined;
@@ -167,14 +168,14 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
     return true;
   }
-  private enqueue(input: string, target: SendTarget, options?: SendOptions) {
+  private enqueue(input: string, resolution: Resolution, options?: SendOptions) {
     try {
       assertStopInput(this);
     } catch (error) {
       return Promise.reject(submissionTimeout(toError(error), "none"));
     }
-    if ("error" in target) return this.inSession(() => Promise.reject(target.error));
-    const { kind } = target;
+    if ("error" in resolution) return this.inSession(() => Promise.reject(resolution.error));
+    const { kind } = resolution;
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;
     const { sendId, receipt, follow } = this.openDelivery(options);

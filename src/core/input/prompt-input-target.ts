@@ -21,12 +21,14 @@ export function effectivePromptTarget(target: PromptInputTarget | undefined, eve
   return everReady ? (target ?? "verified") : "verified";
 }
 
-export type SendTarget = { readonly kind: TextSubmissionKind } | { readonly error: ElwoodError };
+type PromptSubmissionResolution =
+  | { readonly kind: TextSubmissionKind }
+  | { readonly error: ElwoodError };
 
 export function resolvePromptTarget(
   target: PromptInputTarget | undefined,
   everReady: boolean,
-): SendTarget {
+): PromptSubmissionResolution {
   const error = invalidPromptInputTarget(target);
   return error
     ? { error }

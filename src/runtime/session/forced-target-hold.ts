@@ -16,7 +16,7 @@ export function bindForcedTargetHold({
   redactsStartup,
   onStartupSignIn,
 }: {
-  readonly blocksForce: SignInScreen;
+  readonly blocksForce: (frame: string, terminal: ElwoodTerminal) => boolean;
   readonly redactsStartup: SignInScreen;
   readonly onStartupSignIn: (() => void) | undefined;
 }) {
@@ -33,7 +33,7 @@ export function bindForcedTargetHold({
     },
   };
   return {
-    seenAtStartup: () => startupSignIn,
+    sawStartupSignIn: () => startupSignIn,
     observe(
       terminal: ElwoodTerminal,
       frame: TerminalSnapshot | undefined,
@@ -58,8 +58,11 @@ export function bindForcedTargetHold({
   };
 }
 
+export const hasProtectedTargetHold = (terminal: ElwoodTerminal): boolean =>
+  targets.get(terminal.xterm)?.held === true;
+
 /** Verified composer evidence clears the hold even when a transcript quotes a protected-screen label. */
-export function protectedTargetHeld(
+export function updateProtectedTargetHold(
   terminal: ElwoodTerminal,
   frame: TerminalSnapshot | undefined,
   composerRecognized: boolean,
@@ -78,7 +81,11 @@ export function forceInputEvidence(
   held: boolean,
   composerRecognized: boolean,
 ) {
-  const protectedScreenHeld = protectedTargetHeld(terminal, frame, composerRecognized && !held);
+  const protectedScreenHeld = updateProtectedTargetHold(
+    terminal,
+    frame,
+    composerRecognized && !held,
+  );
   const skipUnfamiliar =
     frame !== undefined &&
     !held &&

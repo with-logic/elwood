@@ -148,8 +148,9 @@ export abstract class ControlQueueState {
       return promise;
     };
     const { kind, attach, inputTargetTimeout } = op;
-    const inputTarget = kind === "forced_prompt" && !attach ? "force" : "verified";
-    return this.watchInputTarget && controlOperationTraits[kind].reportsCallerSubmission
+    const traits = controlOperationTraits[kind];
+    const inputTarget = traits.inputTarget === "forced_prompt" && !attach ? "force" : "verified";
+    return this.watchInputTarget && traits.reportsCallerSubmission
       ? this.watchInputTarget(cancel, admit, { inputTargetTimeout, inputTarget })
       : admit(cancel);
   }
@@ -161,7 +162,6 @@ export abstract class ControlQueueState {
     finish();
     this.drain();
   }
-
   protected armAbort(): AbortSignal {
     this.submitAbort?.abort();
     this.submitAbort = new AbortController();

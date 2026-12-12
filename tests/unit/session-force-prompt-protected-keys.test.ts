@@ -15,23 +15,41 @@ const prompt = "one deliberate prompt";
 const paste = `\x1b[200~${prompt}\x1b[201~`;
 const force = { inputTarget: "force" } as const;
 
-test("C-API-78 Claude force does not select the terminal setup offer", async () => {
-  const { session, pty } = await setupClaudeReceipt();
+test.each([
+  {
+    agent: "claude",
+    setup: setupClaudeReceipt,
+    offer: capturedFrame("claude-2.1.339/startup/terminal-setup-100"),
+    automaticWrites: [],
+  },
+  {
+    agent: "codex",
+    setup: startCodexPromptSession,
+    offer: capturedFrame("codex-0.172.0/update/offer-standalone-100x30"),
+    automaticWrites: ["2"], // The existing updater skips the offer.
+  },
+] as const)("C-API-78 $agent force holds on the native setup or update offer through redraw", async ({
+  agent,
+  setup,
+  offer,
+  automaticWrites,
+}) => {
+  const { session, pty } = await setup();
   try {
     vi.useFakeTimers();
-    pty.emitData(screen + tty(capturedFrame("claude-2.1.339/startup/terminal-setup-100")));
+    pty.emitData(screen + tty(offer));
     await vi.advanceTimersByTimeAsync(100);
     const sent = session.sendPrompt(prompt, force);
     void sent.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(500);
-    expect(pty.writes).toEqual([]);
+    expect(pty.writes).toEqual(automaticWrites);
     pty.emitData(unfamiliar);
     await vi.advanceTimersByTimeAsync(500);
-    expect(pty.writes).toEqual([]);
-    pty.emitData(emptyComposer("claude"));
+    expect(pty.writes).toEqual(automaticWrites);
+    pty.emitData(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(500);
     await sent;
-    expect(pty.writes).toEqual([paste, "\r"]);
+    expect(pty.writes).toEqual([...automaticWrites, paste, "\r"]);
   } finally {
     vi.useRealTimers();
   }

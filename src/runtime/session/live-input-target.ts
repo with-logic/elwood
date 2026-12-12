@@ -12,7 +12,11 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { type InputTargetHold, InputTargetTimeout } from "../readiness/input-target-timeout.ts";
-import { forceInputEvidence, protectedTargetHeld } from "./forced-target-hold.ts";
+import {
+  forceInputEvidence,
+  hasProtectedTargetHold,
+  updateProtectedTargetHold,
+} from "./forced-target-hold.ts";
 
 export { bindInputTargetWarning } from "../readiness/input-target-timeout.ts";
 
@@ -55,11 +59,7 @@ export function bindFrameDialogObservation(unknownGateRule: string, genericDialo
   };
 }
 
-/**
- * `watch` bounds each send waiting on composer recognition, draft paint, or draft clearance.
- * `wait` keeps the queue slot before submission, and `blocked` rechecks each physical write.
- * A currently recognized modal or owned interaction keeps its own lifetime.
- */
+/** Bound target waits, reserve the queue slot, and recheck each physical write. */
 export function bindLiveInputTarget({
   terminal,
   closing,
@@ -143,7 +143,7 @@ export function bindLiveInputTarget({
   // The native render callback publishes modal ownership after the render listeners run.
   const off = subscribeRender(terminal, () => {
     const updatePending = timeout.hasPendingInput();
-    if (!(updatePending || protectedTargetHeld(terminal, undefined, false))) return;
+    if (!(updatePending || hasProtectedTargetHold(terminal))) return;
     queueMicrotask(() => {
       if (closing.aborted) return;
       if (updatePending) {
@@ -153,7 +153,7 @@ export function bindLiveInputTarget({
       // Clear a retained protected-screen hold as soon as a verified composer returns.
       const frame = settledPtySnapshot(terminal);
       classifyTarget(frame);
-      protectedTargetHeld(terminal, frame, empty || staged);
+      updateProtectedTargetHold(terminal, frame, empty || staged);
     });
   });
   closing.addEventListener("abort", off, { once: true });
