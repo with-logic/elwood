@@ -1,1 +1,0 @@
-- Claude startup diagnostics redact sign-in and authorization screens even when xterm wraps a credential label inside a word.

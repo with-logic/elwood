@@ -1,1 +1,0 @@
-- Hosts can keep sends queued indefinitely on an unfamiliar composer with `inputTargetTimeout: "never"`. Queued send timeouts now report the PTY write state so callers can safely retry a send that forwarded no input.
