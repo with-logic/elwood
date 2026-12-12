@@ -10,16 +10,17 @@ export function classifyLiveInputComposer(
   rows: readonly string[],
   geometry: Geometry,
   staged: boolean,
-  title: string,
+  terminalTitle: string,
 ): "known" | "extended" | undefined {
   if (codexComposerRowsEmpty(rows, geometry)) return "known";
   const { cursorRow, cols } = geometry;
+  const composerRow = rows[cursorRow];
+  if (composerRow === undefined) return undefined;
   const below = rows.slice(cursorRow + 1);
   if (hasNativeDialogEvidence(below, true)) return undefined;
-  const footer = liveInputFooter(below, cols, staged, title);
+  const footer = liveInputFooter(below, cols, staged, terminalTitle);
   if (!footer) return undefined;
   const above = withoutLiveInputHistory(rows.slice(0, cursorRow), cols);
-  if (!codexComposerRowsEmpty([...above, rows[cursorRow]!, ...footer.core], geometry))
-    return undefined;
+  if (!codexComposerRowsEmpty([...above, composerRow, ...footer.core], geometry)) return undefined;
   return footer.extended ? "extended" : "known";
 }

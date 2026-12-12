@@ -9,6 +9,7 @@ const cancelledCommand = /^✗ You canceled the request to run \S/;
 const numberedPrompt = /^[›»] \d+[.)]\s/;
 const choiceInstructions = /^ {2}(?:press enter|enter .*cancel|esc to cancel)\b/i;
 
+/** Return the exclusive end of width-proven prompt wrapping, if the first row wraps. */
 function wrappedPromptEnd(
   rows: readonly string[],
   start: number,

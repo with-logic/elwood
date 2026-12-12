@@ -21,16 +21,16 @@ export type LiveCodexClearance = TrustClearance & { readonly cols: () => number 
 export function liveCodexAttentionClearance(readTerminal: () => ElwoodTerminal): TrustClearance {
   return liveCodexClearance(
     readTerminal,
-    (rows, geometry, title) =>
+    (rows, geometry, terminalTitle) =>
       !(rows.some((row) => codexWorkingScreen.test(row)) || codexStreamingHintIsLastRow(rows)) &&
-      classifyLiveInputComposer(rows, geometry, false, title) !== undefined,
+      classifyLiveInputComposer(rows, geometry, false, terminalTitle) !== undefined,
   );
 }
 
 type IdleClassifier = (
   rows: readonly string[],
   geometry: { readonly cursorRow: number; readonly cols: number },
-  title: string,
+  terminalTitle: string,
 ) => boolean;
 
 /**

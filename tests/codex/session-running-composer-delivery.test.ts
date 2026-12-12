@@ -17,7 +17,7 @@ test.each([
   "sendGuidance",
   "sendMessage",
 ] as const)("C-API-37 %s sends three messages in order on a working Codex composer", async (sendMethod) => {
-  const { session, paint, writes } = await startWorkingSession();
+  const { session, paint, writes, warnings } = await startWorkingSession();
   await paint(composer());
   expect(session.status).toBe("running");
   const first = session[sendMethod]("first");
@@ -48,6 +48,9 @@ test.each([
   await vi.advanceTimersByTimeAsync(150);
   await third;
   expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r", paste("third"), "\r"]);
+  expect(warnings).not.toContainEqual(
+    expect.objectContaining({ code: "screen_unrecognized", check: "composer_footer" }),
+  );
 });
 
 test("C-API-76 warns once for an unfamiliar informational footer row and delivers", async () => {

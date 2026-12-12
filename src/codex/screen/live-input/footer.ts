@@ -4,7 +4,8 @@ import { codexWorkingTitle } from "../working.ts";
 
 const titleItem = /^ {2}· (\S.*)$/;
 const directory = /^(?:[~/]|[A-Z]:[\\/])/;
-const indentedLetterRow = /^ {2}\p{L}.*[^?]$/u;
+// An unfamiliar footer question can ask for input. Only informational rows qualify here.
+const informationalFooterRow = /^ {2}\p{L}.*[^?]$/u;
 const keyPrompt = /^ {2}(?:press|enter|return|select|choose|confirm|cancel|tab|esc)\b/i;
 
 /** `core` supplies the composer geometry. `extended` asks the session to report unfamiliar rows. */
@@ -37,7 +38,9 @@ export function liveInputFooter(
     const matchesLiveTitle =
       !hasCorroboratedTitle && threadTitle !== undefined && candidateTitle === threadTitle;
     const canExtend =
-      hasNativeShortcut && (indentedLetterRow.test(row) || titlePreview) && !keyPrompt.test(row);
+      hasNativeShortcut &&
+      (informationalFooterRow.test(row) || titlePreview) &&
+      !keyPrompt.test(row);
     if (matchesLiveTitle) hasCorroboratedTitle = true;
     else if (canExtend) extended = true;
     else return undefined;

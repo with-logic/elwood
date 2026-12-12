@@ -15,7 +15,7 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
-import { codexDefaultPlaceholder } from "./clearance.ts";
+import { codexDefaultPlaceholder, codexPlaceholders } from "./clearance.ts";
 import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
@@ -107,6 +107,22 @@ function liveComposerMatcher(terminal: ElwoodTerminal, staged: boolean, warnFoot
   };
 }
 
+/** A placeholder becomes draft evidence once its caret reaches the end of the pasted text. */
+function placeholderDraftVisible(
+  terminal: ElwoodTerminal,
+  payload: string,
+  readFacts: FrameFactReader,
+  matchesComposer: ReturnType<typeof liveComposerMatcher>,
+): boolean {
+  const current = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
+  return (
+    current !== undefined &&
+    current.frame.cursorX === 2 + displayColumns(payload) &&
+    current.cursorLine.slice(2).trimEnd() === payload &&
+    matchesComposer(current.frame.lines, current.cursorRow)
+  );
+}
+
 /** Share the working draft observed by the target check and the first physical Enter. */
 export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFooter: () => void) {
   const readFacts = createFrameFactReader(codexScreenFactTable);
@@ -135,13 +151,17 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
       if (!facts.working_visible) return undefined;
       const before = readDraftEvidence();
       const hasText = payload !== "";
+      const isPlaceholder = codexPlaceholders.has(payload);
       if (!hasText && before === undefined) return undefined;
       const nativePaint = captureNativePaintGeneration(terminal);
       return () => {
         if (hasText && nativePaint() === undefined) return false;
         const draft = readDraftEvidence();
         // Image-only guidance starts with a verified chip before its empty text paste.
-        return draft !== undefined && (hasText ? draft !== before : draft === before);
+        if (draft !== undefined) return hasText ? draft !== before : draft === before;
+        return (
+          isPlaceholder && placeholderDraftVisible(terminal, payload, readFacts, stagedMatcher)
+        );
       };
     },
   };
