@@ -52,7 +52,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Codex sessions warn with `prompt_start_unconfirmed` when five seconds pass after Enter without evidence that the prompt started. The warning includes no prompt text and tells the host to check the composer before resending.
 
-- Withdraw a published Claude question immediately when a hook leaves several possible owners for its picker. Answering the old request returns `question_not_found` without sending terminal input.
+- Claude immediately withdraws a published question when a hook leaves several possible owners for its picker. Answering the old request returns `question_not_found` and sends no terminal input.
 
 - Claude keeps identical question hooks separate when both omit the tool ID or when a mixed-ID pair has different known transcript paths. A caller’s answer or denial applies only when one call can own it.
 
@@ -60,14 +60,13 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Claude keeps queued input with the turn that a caller answered directly, even if a separate permission dialog closes before the turn ends.
 
-- Preserve Claude composer cleanup when Escape dismisses a native dialog and cancels a staged idle-loop send. A successor cannot append to the cancelled draft before verified empty input or caller takeover.
+- When Escape dismisses a Claude dialog and cancels a staged loop message, Elwood keeps the next send from appending to the cancelled draft. Input proceeds after Elwood verifies an empty composer or the caller takes over.
 
-- Contain background paste recovery failures so a failed retry cannot crash the host process.
+- Elwood contains failed background paste retries so the host process keeps running.
 
-- Codex starts through the resolved target of its launcher symlink, so the
-  macOS filesystem helper can re-enter the installed executable. When Codex
-  exits before readiness, Elwood reports its exit code and the available
-  credential-masked startup error.
+- Codex now starts when the executable found on `PATH` is a symlink. If it exits
+  before readiness, Elwood reports the exit code and any available startup error
+  line with credentials masked.
 
 - During active Codex work, guidance waits for its draft to appear before pressing Enter and for the composer to clear before writing the next queued input.
 
@@ -81,7 +80,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Codex can release the automated-input hold for a pending tool permission from its matching verified rollout record, including after a manual interruption.
 
-- Keep retries and the unconfirmed warning for a queued Codex prompt when a late confirmation belongs to an earlier raw submission.
+- Codex still retries a queued prompt and can emit `prompt_start_unconfirmed` when an authenticated `UserPromptSubmit` arrives late for earlier raw terminal input.
 
 - Codex withholds startup evidence when the rollout belongs to a different
   session without reporting the valid session header as malformed.
@@ -96,7 +95,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - The status and activity contracts now describe native permission attention and the `rollout_turn_ended` readiness evidence used by Codex after approval clearance.
 
-- Report an unexpected background paste recovery failure with a content-free session warning.
+- Elwood emits a session warning without prompt or screen text when background paste recovery fails unexpectedly.
 
 - Claude and Codex report failed question notifications as `question_observer_failed` and other question adapter render failures as `frame_observer_failed`. Both warnings omit terminal content, and terminal output continues.
 
