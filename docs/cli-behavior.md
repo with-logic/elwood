@@ -1634,6 +1634,12 @@ policies to load.
 Press enter to continue
 ```
 
+At 100 columns, the legacy location row clips longer paths. A path that ended in
+column 100 and a sibling with two more characters drew identical prompts on Codex
+0.154.0. At 104 columns the longer suffix was visible. Under `autotrust`, Elwood
+leaves extra startup columns when the captured launch path can reach that edge,
+then checks the native row and restores the requested size on readiness (C-TRUST-02).
+
 Its hook gate renders `Hooks need review`, `1 hook is new or changed.`, and
 `Hooks can run outside the sandbox after you trust them.`, followed by
 `Review hooks`, `Trust all and continue`, and

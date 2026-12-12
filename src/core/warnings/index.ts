@@ -134,15 +134,13 @@ export type ElwoodWarningEvent =
     }
   | {
       readonly elwoodSessionId: string;
-      readonly agent: "claude";
+      readonly agent: ElwoodAgentKind;
       readonly source: "lifecycle";
       readonly code: "resize_restore_failed";
       readonly severity: "warning";
       readonly message: string;
-      // The narrow-bootstrap restore failed with a real (non-closed) resize error,
-      // so Claude stays at its safe bootstrap width. Carries only the size Elwood
-      // tried to restore and a normalized, allowlisted error code — never a raw
-      // system message or conversation content (§5.3, §5.7, C-API-39).
+      // A real (non-closed) restore error kept the current terminal size.
+      // Carries the attempted size and an allowlisted error code (§5.3, §5.7, C-API-39).
       readonly requestedCols: number;
       readonly requestedRows: number;
       readonly errorCode: ResizeErrorCode;

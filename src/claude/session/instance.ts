@@ -15,6 +15,7 @@ import type {
   ElwoodWarningEvent,
   TerminalSize,
 } from "../../core/types.ts";
+import { resizeRestoreFailedWarning } from "../../core/warnings/resize-restore.ts";
 import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyProcess } from "../../pty/types.ts";
@@ -31,7 +32,6 @@ import { runSessionLogin } from "../login/session-login.ts";
 import type { ClaudeLoginOptions } from "../login/types.ts";
 import { LoginExpiredWatcher, loginExpiredWarning } from "../login-expired.ts";
 import { claudeSessionModelPicker } from "../model-picker.ts";
-import { resizeRestoreFailedWarning } from "../resize-restore.ts";
 import { CLAUDE_STARTUP_MIN_COLS } from "../startup-size.ts";
 import type { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
 import { type ClaudeRuntimeParts, stopClaudeRuntime } from "./cleanup.ts";
@@ -156,7 +156,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
       // Isolated so a throwing warning/activity listener cannot skip readiness.
       try {
         this.emitWarnings([
-          resizeRestoreFailedWarning(this.elwoodSessionId, this.requestedSize, error),
+          resizeRestoreFailedWarning("claude", this.elwoodSessionId, this.requestedSize, error),
         ]);
       } catch {
         // A warning-sink/listener failure must never block readiness release.
