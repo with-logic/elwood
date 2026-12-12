@@ -3,14 +3,16 @@ import { outsideStopInput } from "../stop-input.ts";
 import { ControlAdmissions, type WaitForComposerClearance } from "./admission.ts";
 import { AdmissionScan } from "./admission-scan.ts";
 import { InputQueueBudget } from "./budget.ts";
-import { combineInputTargetWatches, type withInputTarget } from "./submission.ts";
+import { combineInputTargetWatches, createQueuedOperation } from "./submission.ts";
 import type { ControlQueueError } from "./traits.ts";
 import { ControlCancellation, controlOperationTraits, overtakesReadiness } from "./traits.ts";
 import type {
   AdmitOperation,
   Cancel,
+  InputTargetWatchOptions,
   PendingOperation,
   QueuedOperation,
+  WaitForInputTarget,
   WatchInputTarget,
 } from "./types.ts";
 
@@ -122,15 +124,14 @@ export abstract class ControlQueueState {
   }
 
   watchInputTarget: WatchInputTarget | undefined;
-  waitForInputTarget: Parameters<typeof withInputTarget>[0];
+  waitForInputTarget: WaitForInputTarget | undefined;
   waitForComposerClearance?: WaitForComposerClearance;
-  addInputTargetWatch(watch?: WatchInputTarget): void {
-    this.watchInputTarget = combineInputTargetWatches(this.watchInputTarget, watch);
+  addInputTargetWatch(watch?: WatchInputTarget, options?: InputTargetWatchOptions): void {
+    this.watchInputTarget = combineInputTargetWatches(this.watchInputTarget, watch, options);
   }
   protected enqueue(op: PendingOperation, cancel?: Cancel): Promise<void> {
     if (this.closed) return Promise.reject(this.stoppedError());
-    const { promise, resolve, reject } = Promise.withResolvers<void>();
-    const operation: QueuedOperation = { ...op, resolve, reject };
+    const { operation, promise, reject } = createQueuedOperation(op);
     try {
       this.budget.reserve(operation);
     } catch (error) {
@@ -148,7 +149,7 @@ export abstract class ControlQueueState {
       return promise;
     };
     return this.watchInputTarget && controlOperationTraits[op.kind].reportsCallerSubmission
-      ? this.watchInputTarget(cancel, admit)
+      ? this.watchInputTarget(cancel, admit, { inputTargetTimeout: op.inputTargetTimeout })
       : admit(cancel);
   }
 
@@ -174,7 +175,6 @@ export abstract class ControlQueueState {
   }
 
   protected abstract drain(): void;
-
   private cancelOperation(operation: QueuedOperation, error: Error): void {
     outsideStopInput(() => this.cancelOwnedOperation(operation, error));
   }

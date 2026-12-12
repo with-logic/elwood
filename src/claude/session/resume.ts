@@ -84,6 +84,7 @@ export async function resumeClaude(rawOptions: ResumeClaudeOptions): Promise<Cla
           ...(options.readinessBackstopMs === undefined
             ? {}
             : { readinessBackstopMs: options.readinessBackstopMs }),
+          inputTargetTimeout: options.inputTargetTimeout,
           ...(options.autotrust === undefined ? {} : { autotrust: options.autotrust }),
           ...(options.fastMode === undefined ? {} : { fastMode: options.fastMode }),
           ...(options.settingsOverrides === undefined

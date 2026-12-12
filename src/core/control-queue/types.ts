@@ -4,8 +4,10 @@
  * to keep each file focused (PRD §5.3, C-API-19/37/44).
  */
 
+import type { InputTargetTimeoutPolicy } from "../input/input-target-policy.ts";
 import type { BeforePasteEnter } from "../input/paste-guard.ts";
-import type { ControlOperationKind, ControlSubmitMode } from "./traits.ts";
+import type { SubmissionWrites } from "../input/submission-writes.ts";
+import type { ControlOperationKind, ControlSubmitMode, InputTargetPolicy } from "./traits.ts";
 
 /** One ordinary message's native ownership check. A refused recovery check revokes retries. */
 export type MessageWriteGuard = (phase: "paste" | "enter" | "recovery") => boolean;
@@ -22,6 +24,11 @@ export type ControlSubmitter = (
   messageWriteGuard?: MessageWriteGuard,
 ) => Promise<void>;
 
+export type WaitForInputTarget = (
+  signal: AbortSignal,
+  policy: InputTargetPolicy,
+) => Promise<void> | undefined;
+
 /** An abortable task run while its queue op holds the queue; aborts on close. */
 export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 
@@ -29,9 +36,13 @@ export type AbortableQueueTask = (signal: AbortSignal) => Promise<void>;
 export type Cancel = { readonly signal: AbortSignal; readonly error: () => Error };
 
 /** Attach an input-target deadline to a submission already admitted to the queue budget. */
+export type InputTargetWatchOptions = {
+  readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
+};
 export type WatchInputTarget = (
   cancel: Cancel | undefined,
   send: (cancel: Cancel) => Promise<void>,
+  options?: InputTargetWatchOptions,
 ) => Promise<void>;
 
 /** Internal provenance for activity and recurring-loop scheduling decisions. */
@@ -42,6 +53,7 @@ export type ControlSubmissionOrigin =
 /** Optional internal controls for an attributed, cancellable text submission. */
 export type ControlSendOptions = {
   readonly cancel?: Cancel;
+  readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
   /** Private one-submission callback after its first physical Enter. */
   readonly onSubmitted?: () => void;
   /** Retain the active queue slot through close; either write outcome rejects with stoppedError. */
@@ -52,6 +64,7 @@ export type ControlSendOptions = {
 
 type QueuedOperationBase = {
   readonly input: string;
+  readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
   readonly onSubmitted?: () => void;
   readonly settleAfterWrite?: boolean;
   readonly kind: ControlOperationKind;
@@ -71,7 +84,10 @@ type RunOrAttach =
   | { readonly run: AbortableQueueTask; readonly attach?: never }
   | { readonly run?: never; readonly attach?: AbortableQueueTask };
 
-export type QueuedOperation = QueuedOperationBase & RunOrAttach;
+export type QueuedOperation = QueuedOperationBase &
+  RunOrAttach & {
+    readonly writes?: SubmissionWrites | undefined;
+  };
 
 // A queued op before its resolve/reject are attached — the SAME run/attach XOR, so a
 // pending op can no more carry both fields than a queued one can.

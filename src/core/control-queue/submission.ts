@@ -1,14 +1,34 @@
 /** Preserve physical evidence separately from initial and replay ergonomic turn notification (PRD §5.3, C-ATTN-02). */
 import { runContained } from "../contained.ts";
 import { toError } from "../errors.ts";
-import type { ControlOperationTraits, ControlSubmitMode, InputTargetPolicy } from "./traits.ts";
+import {
+  type SubmissionWrites,
+  submissionTimeout,
+  trackSubmissionWrites,
+} from "../input/submission-writes.ts";
+import type { ControlOperationTraits, ControlSubmitMode } from "./traits.ts";
 import type {
   ControlSubmissionOrigin,
   ControlSubmitter,
+  InputTargetWatchOptions,
   MessageWriteGuard,
+  PendingOperation,
   QueuedOperation,
+  WaitForInputTarget,
   WatchInputTarget,
 } from "./types.ts";
+
+export function createQueuedOperation(op: PendingOperation) {
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const writes: SubmissionWrites | undefined = op.run ? undefined : { written: "none" };
+  const operation: QueuedOperation = {
+    ...op,
+    writes,
+    resolve,
+    reject: writes ? (error) => reject(submissionTimeout(error, writes.written)) : reject,
+  };
+  return { operation, promise, reject };
+}
 
 export function submissionMode(
   operation: QueuedOperation,
@@ -53,14 +73,23 @@ export function notifySubmissionStart(
 export function combineInputTargetWatches(
   prior: WatchInputTarget | undefined,
   next: WatchInputTarget | undefined,
+  defaults?: InputTargetWatchOptions,
 ): WatchInputTarget | undefined {
-  if (!(prior && next)) return next ?? prior;
-  return (cancel, send) => next(cancel, (guard) => prior(guard, send));
+  const combined: WatchInputTarget | undefined =
+    prior && next
+      ? (cancel, send, options) => next(cancel, (guard) => prior(guard, send, options), options)
+      : (next ?? prior);
+  if (!combined || defaults?.inputTargetTimeout === undefined) return combined;
+  return (cancel, send, options) =>
+    combined(cancel, send, {
+      ...options,
+      inputTargetTimeout: options?.inputTargetTimeout ?? defaults.inputTargetTimeout,
+    });
 }
 
 /** Wait inside the queue slot, using the native target requirements of this operation. */
 export function withInputTarget(
-  wait: ((signal: AbortSignal, policy: InputTargetPolicy) => Promise<void> | undefined) | undefined,
+  wait: WaitForInputTarget | undefined,
   traits: ControlOperationTraits,
   signal: AbortSignal,
   submit: () => Promise<void>,
@@ -84,6 +113,7 @@ export async function submitControl(
   onTurnStarted: (origin: ControlSubmissionOrigin) => void,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
+  if (operation.writes) trackSubmissionWrites(signal, operation.writes);
   if (operation.attach) {
     await operation.attach(signal);
     if (signal.aborted) throw toError(signal.reason);

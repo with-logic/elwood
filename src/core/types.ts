@@ -15,6 +15,7 @@ import type { CodexHookEventName } from "../codex/hooks/names.ts";
 import type { ElwoodActivityEvent } from "./activity/index.ts";
 import type { ElwoodDeliveryEvent } from "./delivery/types.ts";
 import type { ElwoodDialogEvent } from "./dialogs/types.ts";
+import type { InputTargetTimeoutOptions } from "./input/input-target-policy.ts";
 import type { ElwoodLoopEvent } from "./loops/types.ts";
 import type { ElwoodQuestionEvent } from "./questions/types.ts";
 import type { ClaudeReasoningEffort } from "./reasoning-effort.ts";
@@ -74,7 +75,7 @@ export type ClaudeSettingsOverrides = Readonly<Record<string, unknown>>;
  */
 export type LaunchEnvironmentOverrides = Readonly<Record<string, string | undefined>>;
 
-export type StartClaudeOptions = {
+export type StartClaudeOptions = InputTargetTimeoutOptions & {
   readonly cwd: string;
   readonly env?: LaunchEnvironmentOverrides;
   readonly stateDir?: string;
@@ -104,7 +105,7 @@ export type StartClaudeOptions = {
   readonly strictVersionCheck?: boolean;
 };
 
-export type ResumeClaudeOptions = {
+export type ResumeClaudeOptions = InputTargetTimeoutOptions & {
   readonly settingsOverrides?: ClaudeSettingsOverrides;
   readonly elwoodSessionId: string;
   readonly cwd?: string;

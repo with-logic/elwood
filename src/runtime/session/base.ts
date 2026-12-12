@@ -1,5 +1,4 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
-
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
@@ -8,6 +7,7 @@ import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
 import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
+import { submissionTimeout } from "../../core/input/submission-writes.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
 import { isCallerInputIntervention } from "../../core/models/intervention.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
@@ -174,7 +174,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     try {
       assertStopInput(this);
     } catch (error) {
-      return Promise.reject(toError(error));
+      return Promise.reject(submissionTimeout(toError(error), "none"));
     }
     const ledger = this.promptSubmissions;
     const attempt = submissionAttempt(this)?.beforeEnter;

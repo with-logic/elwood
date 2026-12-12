@@ -3,11 +3,12 @@ import type { ElwoodAgentKind } from "./activity/index.ts";
 import type { ElwoodErrorName } from "./error-names.ts";
 
 export type { ElwoodErrorName };
+export type SubmissionWriteState = "none" | "paste" | "submitted";
 
 export class ElwoodError extends Error {
   override readonly name = "ElwoodError";
   readonly code: ElwoodErrorName;
-  readonly details: Readonly<Record<string, unknown>>;
+  readonly details: Readonly<Record<string, unknown>> & { readonly written?: SubmissionWriteState };
 
   constructor(
     code: ElwoodErrorName,

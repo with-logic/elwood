@@ -46,6 +46,7 @@ function resumeOptions(elwoodSessionId: string, start: StartClaudeOptions): Resu
     highTrust: start.highTrust,
     hookTimeoutMs: start.hookTimeoutMs,
     readinessBackstopMs: start.readinessBackstopMs,
+    inputTargetTimeout: start.inputTargetTimeout,
     strictVersionCheck: start.strictVersionCheck,
   });
   return { elwoodSessionId, cwd: start.cwd, ...forwarded };

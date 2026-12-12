@@ -166,7 +166,7 @@ export async function buildCodexSession(input: BuildCodexSessionInput): Promise<
   bindCodexQuotaStats(session, emitter);
   const activeSession = bindCodexTurnObservers(session, observers);
   dialogs.bind(terminal, activeSession.closing.signal);
-  bindStartupLifetime(activeSession, promptResponder, readiness);
+  bindStartupLifetime(activeSession, promptResponder, readiness, options.inputTargetTimeout);
   frameObserver.refresh();
   const sessionCleanup = activeSession.startupCleanupResources(readiness.ready.cancel);
   await guardStartupRegion(

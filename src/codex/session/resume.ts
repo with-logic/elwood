@@ -76,6 +76,7 @@ export async function resumeCodex(rawOptions: ResumeCodexOptions): Promise<Codex
           ...(options.readinessBackstopMs === undefined
             ? {}
             : { readinessBackstopMs: options.readinessBackstopMs }),
+          inputTargetTimeout: options.inputTargetTimeout,
           ...(options.autotrust === undefined ? {} : { autotrust: options.autotrust }),
           ...(options.serviceTier === undefined ? {} : { serviceTier: options.serviceTier }),
           ...(options.configOverrides === undefined

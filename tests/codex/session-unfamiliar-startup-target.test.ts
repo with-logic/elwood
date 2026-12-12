@@ -31,7 +31,10 @@ test("C-API-76 an unfamiliar Codex startup target expires a queued message", asy
   const sent = h.session.sendMessage("expired on Codex startup");
   const settled = vi.fn();
   void sent.then(settled, settled);
-  const expired = expect(sent).rejects.toMatchObject({ code: "wait_timeout" });
+  const expired = expect(sent).rejects.toMatchObject({
+    code: "wait_timeout",
+    details: { written: "none" },
+  });
   await h.paint(unfamiliarMenu);
   await vi.advanceTimersByTimeAsync(119_999);
   const codes = () => h.warnings.map(({ code }) => code);
@@ -44,4 +47,23 @@ test("C-API-76 an unfamiliar Codex startup target expires a queued message", asy
   await vi.advanceTimersByTimeAsync(1);
   await expired;
   expect(h.writes()).toEqual([]);
+});
+
+test("C-API-76 startup opt-in warns once and holds the original send past ten minutes", async () => {
+  const h = await start({ initialSize: { cols: 70, rows: 40 }, inputTargetTimeout: "never" });
+  const message = "the original queued message";
+  const sent = h.session.sendMessage(message);
+  const settled = vi.fn();
+  void sent.then(settled, settled);
+  await h.paint(unfamiliarMenu);
+  vi.advanceTimersByTime(660_000);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(settled).not.toHaveBeenCalled();
+  expect(h.writes()).toEqual([]);
+  // One warning from the backstop and one from the continuous two-minute hold.
+  expect(h.warnings.filter(({ code }) => code === "screen_unrecognized")).toHaveLength(2);
+  await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70").trimEnd()));
+  await vi.advanceTimersByTimeAsync(1_000);
+  await sent;
+  expect(h.writes()).toEqual([paste(message), "\r"]);
 });

@@ -246,6 +246,22 @@ the target remains unfamiliar, `screen_unrecognized` with `check: "input_target"
 warns at two minutes and the held send rejects with `wait_timeout` at ten
 minutes. Raw keys stay available, and the host can choose whether to send again.
 
+Set `inputTargetTimeout: "never"` on `startClaude`, `resumeClaude`,
+`startCodex`, or `resumeCodex` to keep sends queued while the input target is
+unfamiliar. The two-minute warning still fires once for the hold. A send
+resumes when the native composer is verified and the queue can write. The
+same option on an individual send overrides the session policy. Use
+`"default"` for the ten-minute expiry. The session policy is supplied again
+on resume. Draft-clearance deadlines and session shutdown still apply.
+
+A `wait_timeout` rejection from `sendMessage`, `sendPrompt`, or `sendGuidance`
+includes `error.details.written`. `"none"` guarantees this attempt forwarded
+no text, image input, or submit key and can never write them later, so it
+is safe to retry. `"paste"` means Elwood handed text or image input to the
+PTY write path before dispatching its submit key. `"submitted"` means it
+handed off the submit key. Use delivery evidence to determine what the CLI
+accepted.
+
 `sendGuidance` is for a coordinator intervening in an active turn. It queues
 before the session's first readiness and while a blocking dialog is visible.
 After the session has been ready once, guidance sent while `running` bypasses

@@ -147,9 +147,9 @@ export function bindLiveInputTarget({
       });
   });
   closing.addEventListener("abort", off, { once: true });
-  const watch: WatchInputTarget = (cancel, send) => {
+  const watch: WatchInputTarget = (cancel, send, options) => {
     update();
-    return timeout.watch(cancel, send);
+    return timeout.watch(cancel, send, options);
   };
   return {
     // Recheck the current target and update the timeout at the physical key boundary.

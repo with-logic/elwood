@@ -12,6 +12,7 @@ import { elwoodError } from "../errors.ts";
 import { type InputTerminal, resizeWriteGuard, writeUnsafe } from "../input/abort.ts";
 import { stageComposer } from "../input/composer-cleanup.ts";
 import { unsafeWriteRetryMs } from "../input/constants.ts";
+import { noteSubmissionWrite } from "../input/submission-writes.ts";
 
 /** The terminal surface an attach needs: send bytes and read the rendered screen. */
 export type AttachTerminal = Required<Pick<InputTerminal, "settled" | "renderFailed">> &
@@ -55,6 +56,7 @@ export async function trySendObservedImage(
   if (!sameResize() || blocked?.()) return undefined;
   assertAttachNotAbortedOrRenderFailed(terminal, signal);
   stageComposer(terminal);
+  noteSubmissionWrite(signal, "paste");
   await terminal.sendInput(data);
   return before;
 }

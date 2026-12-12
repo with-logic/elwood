@@ -5,9 +5,11 @@
  * deferred until the attach succeeds, so readiness is never consumed on failure).
  */
 
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
 import type { PendingOperation } from "../../src/core/control-queue/types.ts";
+import { elwoodError } from "../../src/core/errors.ts";
+import { trySendObservedImage } from "../../src/core/images/chip-wait.ts";
 
 describe("ControlQueue image attach (C-API-44)", () => {
   test("C-API-44 the run/attach XOR forbids an op carrying BOTH at compile time", () => {
@@ -122,5 +124,35 @@ describe("ControlQueue image attach (C-API-44)", () => {
     });
     await expect(failed).rejects.toThrow(/closed/);
     expect(writes).toEqual([]);
+  });
+
+  test("C-API-76 an image write counts even if timeout cancels the text paste", async () => {
+    const cancel = new AbortController();
+    const timeout = elwoodError("wait_timeout", "Target became unfamiliar.");
+    const submit = vi.fn(() => Promise.resolve());
+    const terminal = {
+      settled: () => Promise.resolve(),
+      renderFailed: false,
+      snapshot: () => ({ text: "› " }),
+      sendInput: vi.fn(() => cancel.abort(timeout)),
+    };
+    const queue = new ControlQueue(
+      submit,
+      () => new Error("closed"),
+      () => undefined,
+    );
+    queue.markReady();
+    await expect(
+      queue.send(
+        "after the image",
+        "message",
+        async (signal) => {
+          await trySendObservedImage(terminal, "\u0016", undefined, signal);
+        },
+        { cancel: { signal: cancel.signal, error: () => timeout } },
+      ),
+    ).rejects.toMatchObject({ code: "wait_timeout", details: { written: "paste" } });
+    expect(terminal.sendInput).toHaveBeenCalledExactlyOnceWith("\u0016");
+    expect(submit).not.toHaveBeenCalled();
   });
 });
