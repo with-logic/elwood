@@ -43,11 +43,14 @@ test.each([
   await tick();
   expect(pty.writes).toEqual([paste("one explicit prompt"), "\r"]);
   await sent;
+  expect(receipts).toEqual([]);
   pty.emitData(`\x1b[?2026l${emptyComposer("codex")}`);
   await trySubmit("one explicit prompt", "explicit-native");
   await tick(3_000);
   expect(pty.writes).toEqual([paste("one explicit prompt"), "\r"]);
-  expect(receipts).toMatchObject([{ sendId: "explicit", outcome: "delivered" }]);
+  expect(receipts).toMatchObject([
+    { sendId: "explicit", outcome: "delivered", turnId: "explicit-native" },
+  ]);
 });
 
 test("C-API-80 an occupied zero-write slot yields to unchecked and retains ordinary FIFO", async () => {

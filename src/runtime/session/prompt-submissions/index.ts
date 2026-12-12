@@ -48,10 +48,10 @@ export class PromptSubmissions {
       observePaste: (payload, empty, _guidance, prepared) => {
         // Even a forced prompt requires intact native output for attribution.
         if (!nativeRenderEvidenceIntact(this.terminal)) return this.prepare(payload, false);
-        const hasTargetEvidence =
+        const canAssociatePrompt =
           prepared?.hasInputTargetOverride === true ||
           Boolean(empty ?? guard.workingEmptyFrame?.());
-        return this.prepare(payload, hasTargetEvidence);
+        return this.prepare(payload, canAssociatePrompt);
       },
       beforeCommand: () => {
         if (this.draft?.pasted) this.revoke();

@@ -29,12 +29,14 @@ export class UncheckedPriority {
   }
 
   select(queue: readonly QueuedOperation[], composerWait?: QueuedOperation): number {
-    const yielded = this.yielding;
+    const interruptedTargetWait = this.yielding;
+    const rawMessageWaitingForClearance = composerWait && canYield(composerWait);
     this.yielding = false;
-    return yielded || (composerWait && canYield(composerWait)) ? this.candidate(queue) : -1;
+    return interruptedTargetWait || rawMessageWaitingForClearance ? this.candidate(queue) : -1;
   }
 
   restoreIndex(queue: readonly QueuedOperation[], skipped: readonly QueuedOperation[]): number {
+    // A readiness bypass skipped older operations. Restore behind any that still wait.
     return skipped.reduce((next, prior) => Math.max(next, queue.indexOf(prior) + 1), 0);
   }
 

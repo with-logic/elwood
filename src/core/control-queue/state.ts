@@ -26,7 +26,7 @@ export abstract class ControlQueueState {
   protected everReady = false;
   protected closed = false;
   protected readinessEpoch = 0;
-  protected uncheckedQueued = 0;
+  protected queuedUncheckedPromptCount = 0;
   protected bypassable = 0; // Includes raw messages that can overtake after startup.
   protected inFlight: QueuedOperation | undefined;
   protected submitAbort: AbortController | undefined;
@@ -80,7 +80,7 @@ export abstract class ControlQueueState {
   protected takeQueued(index: number): QueuedOperation {
     this.scan.removed(index);
     const operation = this.queue.splice(index, 1)[0] as QueuedOperation;
-    this.uncheckedQueued -= Number(operation.kind === "unchecked_prompt");
+    this.queuedUncheckedPromptCount -= Number(operation.kind === "unchecked_prompt");
     return operation;
   }
 
@@ -117,7 +117,7 @@ export abstract class ControlQueueState {
       settling.reject(error);
     }
     this.submitAbort?.abort(error);
-    this.uncheckedQueued = this.bypassable = 0;
+    this.queuedUncheckedPromptCount = this.bypassable = 0;
     for (const operation of this.queue.splice(0)) {
       this.budget.release(operation);
       this.admissions.cancel(operation, error);
@@ -143,7 +143,7 @@ export abstract class ControlQueueState {
     const admit = (guard?: Cancel) => {
       outsideStopInput(() => {
         this.queue.push(operation);
-        this.uncheckedQueued += Number(operation.kind === "unchecked_prompt");
+        this.queuedUncheckedPromptCount += Number(operation.kind === "unchecked_prompt");
         if (overtakesReadiness(operation, true)) this.bypassable += 1;
         if (guard)
           this.cancellation.listen(operation, guard, (err) => this.cancelOperation(operation, err));

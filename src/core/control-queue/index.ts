@@ -97,11 +97,12 @@ export class ControlQueue extends ControlQueueState {
 
   private preferredDispatchIndex(): number {
     if (this.inFlight) {
-      if (this.uncheckedQueued) this.priority.interruptTarget(this.queue);
+      if (this.queuedUncheckedPromptCount) this.priority.interruptTarget(this.queue);
       return -1;
     }
     const waiting = this.admissions.operationWaitingForComposer;
-    const preferred = this.priority.select(this.uncheckedQueued ? this.queue : [], waiting);
+    const candidates = this.queuedUncheckedPromptCount ? this.queue : [];
+    const preferred = this.priority.select(candidates, waiting);
     return preferred < 0 ? this.nextDispatchIndex() : preferred;
   }
   private dispatchNext(): void {

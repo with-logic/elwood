@@ -213,8 +213,9 @@ before reading trust fields. See
 Raw `sendMessage` is the adapter-neutral chat-loop operation. After first
 readiness, it can write to a verified native composer during an active turn.
 If either the previous pasted draft or the next operation is a raw message, the
-next verified or guarded-force operation waits for a fresh composer repaint showing the draft cleared.
-This applies to follow-up prompts and model-picker operations as well as messages.
+next operation waits for a fresh composer repaint showing the draft cleared.
+This applies to follow-up prompts, model-picker operations, and messages. An
+`inputTarget: "unchecked"` prompt can pass that wait.
 An operation still waiting for clearance 15 seconds after its dispatch attempt
 rejects with `wait_timeout`. Check the composer before retrying. `send()` and
 `stream()` retain their turn-oriented scheduling.
@@ -246,8 +247,8 @@ bracketed-paste bytes and one delayed Enter. The application on screen decides
 how to interpret those bytes, including any embedded newlines when paste mode
 is off. The prompt can pass an ordinary message still waiting for its input
 target or for a prior draft to clear. The ordinary send stays queued with its
-original receipt, cancellation,
-and deadline. An active paste, attachment, or control operation keeps its slot.
+original receipt, cancellation, and deadline. An active paste, attachment, or
+control operation keeps its slot.
 The prompt uses one queue slot, supports `signal`, and emits the usual receipt when
 you supply `sendId`. Before first readiness, it uses the normal startup and
 composer checks.

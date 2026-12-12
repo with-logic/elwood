@@ -102,3 +102,20 @@ test("C-API-80 a visible unchecked draft never earns a recovery Enter", async ()
   await sent;
   expect(pty.writes).toEqual([paste(prompt), "\r"]);
 });
+
+test("C-API-80 Claude emits one keyed receipt after an authenticated unchecked submit", async () => {
+  const { session, pty, submit, receipts, order } = await setupClaudeReceipt();
+  vi.useFakeTimers();
+  pty.emitData(unknown);
+  await tick();
+  const sent = suppressUnhandledRejection(session.sendPrompt("Claude receipt", unchecked));
+  await tick();
+  await sent;
+  expect(pty.writes).toEqual([paste("Claude receipt"), "\r"]);
+  expect(receipts).toEqual([]);
+  await submit("Claude receipt", "unchecked-native-turn");
+  expect(receipts).toMatchObject([
+    { sendId: "explicit", outcome: "delivered", turnId: "unchecked-native-turn" },
+  ]);
+  expect(order).toEqual(["user_message unchecked-native-turn", "delivery explicit"]);
+});
