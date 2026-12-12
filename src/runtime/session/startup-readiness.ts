@@ -24,7 +24,7 @@ import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
 import { createInputLoopWatch } from "../readiness/input-loop.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 import type { SignInScreen } from "../readiness/sign-in-screen-seam.ts";
-import { bindCredentialTarget } from "./credential-target.ts";
+import { bindForcedTargetHold } from "./forced-target-hold.ts";
 import { createReadinessGate } from "./readiness.ts";
 
 type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
@@ -38,7 +38,6 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
   /** The agent's sign-in screens: once one is shown, no report carries a screen (C-ATTN-06). */
   readonly signInScreen: SignInScreen;
-  readonly credentialScreen?: SignInScreen;
   readonly onSignInScreen?: () => void;
   readonly warnings: SessionWarningSink & {
     duringDelivery?(deliver: () => void): void;
@@ -57,7 +56,6 @@ export function createStartupReadinessGate(
     inputLoopHold,
     nativeStartupScreen,
     signInScreen,
-    credentialScreen = signInScreen,
     onSignInScreen,
     warnings,
     events,
@@ -69,13 +67,13 @@ export function createStartupReadinessGate(
   sessionStarted(): void;
 } {
   const duringDelivery = warnings.duringDelivery ?? ((deliver: () => void) => deliver());
-  const credential = bindCredentialTarget({
-    blocksForce: credentialScreen,
+  const protectedScreen = bindForcedTargetHold({
+    blocksForce: releaseEvidence.matchesStartupDenylist,
     redactsStartup: signInScreen,
     onStartupSignIn: onSignInScreen,
   });
   const report = (frameText: string, label?: "initial_ready_deadline") => {
-    const text = credential.seenAtStartup() ? redactedSignInScreenText : frameText;
+    const text = protectedScreen.seenAtStartup() ? redactedSignInScreenText : frameText;
     const credentialTest = launchCredentialTest(terminal?.xterm);
     const input = { agent, elwoodSessionId, screen: text, label, credentialTest };
     events.emit("activity", unrecognizedStartupActivity(input), true);
@@ -97,7 +95,8 @@ export function createStartupReadinessGate(
     if (agent === "codex") previousCodexWidth = ptyColsBeforeResize(from);
     const settled = watching ? settledLiveSnapshot(from) : undefined;
     completedText = settled?.text;
-    credential.observe(from, fromPty ? cachedLiveSnapshot(from) : settled, fromPty, watching);
+    // A later PTY batch can cover the protected screen before the terminal settles.
+    protectedScreen.observe(from, fromPty ? cachedLiveSnapshot(from) : settled, fromPty, watching);
     if (settled && capture) {
       screen = settled.text;
       screenCols = ptyDrawnCols(from);

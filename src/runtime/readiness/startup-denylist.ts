@@ -19,8 +19,8 @@ export function createStartupDenylistMatcher(
   return (frame) => pattern.test(denylistText(frame));
 }
 
-/** Re-read soft-wrap metadata only for a possible credential label in the cached frame. */
-export function createCredentialScreenMatcher(phrases: readonly string[]) {
+/** Re-read soft-wrap metadata only for a possible protected-screen label in the cached frame. */
+export function createWrappedScreenMatcher(phrases: readonly string[]) {
   const matches = createStartupDenylistMatcher(phrases);
   const withoutSpacing = (text: string) => text.replace(/[│┃\s]+/g, "");
   // Soft wraps change row breaks and padding, never the non-spacing characters.

@@ -25,18 +25,18 @@ export function bindInputTargetWarning(
   agent: ElwoodAgentKind,
   emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void,
 ) {
-  return (hold: InputTargetHold) =>
-    emitWarnings([
-      hold === "draft" && agent === "codex"
-        ? composerDraftPendingWarning(elwoodSessionId)
-        : screenUnrecognizedWarning(elwoodSessionId, agent, "input_target"),
-    ]);
+  const screen = () => screenUnrecognizedWarning(elwoodSessionId, agent, "input_target");
+  const reports = {
+    screen,
+    draft: agent === "codex" ? () => composerDraftPendingWarning(elwoodSessionId) : screen,
+  } satisfies Record<InputTargetHold, () => ElwoodWarningEvent>;
+  return (hold: InputTargetHold) => emitWarnings([reports[hold]()]);
 }
 
 /** Screen holds can be indefinite. Draft holds retain their deadline. */
 export class InputTargetTimeout {
   private hold: InputTargetHold | undefined;
-  private forForce: InputTargetHold | undefined;
+  private forcedHold: InputTargetHold | undefined;
   private readonly warned = new Set<InputTargetHold>();
   private readonly pending = new Set<(hold?: InputTargetHold) => void>();
   private readonly warn: (hold: InputTargetHold) => void;
@@ -46,12 +46,12 @@ export class InputTargetTimeout {
   }
 
   /** Repeated observations of the same effective hold preserve its deadlines. */
-  observe(hold?: InputTargetHold, force: InputTargetHold | null | undefined = hold): void {
-    const forForce = force ?? undefined;
-    if (hold === this.hold && forForce === this.forForce) return;
+  observe(hold?: InputTargetHold, forcedHold: InputTargetHold | null | undefined = hold): void {
+    const normalizedForcedHold = forcedHold ?? undefined;
+    if (hold === this.hold && normalizedForcedHold === this.forcedHold) return;
     if (hold !== this.hold) this.warned.clear();
     this.hold = hold;
-    this.forForce = forForce;
+    this.forcedHold = normalizedForcedHold;
     for (const update of this.pending) update(hold);
   }
 
@@ -71,7 +71,7 @@ export class InputTargetTimeout {
       clearTimeout(deadline);
     };
     const update = (observed?: InputTargetHold) => {
-      const hold = options?.inputTarget === "force" ? this.forForce : observed;
+      const hold = options?.inputTarget === "force" ? this.forcedHold : observed;
       if (hold === activeHold) return;
       activeHold = hold;
       clear();

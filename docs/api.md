@@ -227,8 +227,9 @@ configured native composer.
 After first readiness, `await session.sendPrompt(text, { inputTarget: "force", sendId })`
 skips only the unfamiliar-target hold. The override requires a settled native
 frame with a visible cursor and bracketed paste enabled. Recognized blocking
-dialogs and credential screens still hold the prompt. A credential hold clears
-when a verified composer returns. The paste and Enter use one queue slot and
+dialogs and screens on the adapter’s startup denylist, including credential
+screens and setup menus, still hold both paste and Enter. A verified composer
+clears a retained screen hold. The paste and Enter use one queue slot and
 the usual settle delay. Existing draft and attachment checks still apply. A
 forced paste on an unfamiliar target does not schedule another Enter.
 `sendId` correlates the one submission with its matching native echo and receipt.

@@ -9,8 +9,8 @@
  * (C-ATTN-06).
  */
 import {
-  createCredentialScreenMatcher,
   createStartupDenylistMatcher,
+  createWrappedScreenMatcher,
 } from "../../runtime/readiness/startup-denylist.ts";
 
 /**
@@ -20,9 +20,7 @@ import {
 const codexSignInPhrases = ["Sign in with ChatGPT", "Welcome to Codex, OpenAI's"];
 const matchesSignInLabel = createStartupDenylistMatcher(codexSignInPhrases);
 
-const matchesCodexSignInScreen = createCredentialScreenMatcher(codexSignInPhrases);
-
-export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
+export const matchesCodexStartupDenylist = createWrappedScreenMatcher([
   ...codexSignInPhrases,
   "Update now",
   "Trust and continue",
@@ -36,5 +34,4 @@ export const matchesCodexStartupDenylist = createStartupDenylistMatcher([
 export const codexStartupDenylistMatchers = {
   matchesStartupDenylist: matchesCodexStartupDenylist,
   signInScreen: matchesSignInLabel,
-  credentialScreen: matchesCodexSignInScreen,
 } as const;

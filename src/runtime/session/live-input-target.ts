@@ -12,7 +12,7 @@ import {
 } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { type InputTargetHold, InputTargetTimeout } from "../readiness/input-target-timeout.ts";
-import { credentialTargetHeld, forceInputEvidence } from "./credential-target.ts";
+import { forceInputEvidence, protectedTargetHeld } from "./forced-target-hold.ts";
 
 export { bindInputTargetWarning } from "../readiness/input-target-timeout.ts";
 
@@ -92,7 +92,7 @@ export function bindLiveInputTarget({
     const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
     timeout.observe(mayTimeOut ? hold : undefined, mayTimeOut ? forcedHold : null);
   };
-  const readDraft = (held: boolean) => {
+  const observeDraftState = (held: boolean) => {
     const pendingClearance = entered?.draft.consumed === false ? entered : undefined;
     const composerClear = empty && !held;
     const freshPaint = pendingClearance?.paint() !== undefined;
@@ -109,8 +109,8 @@ export function bindLiveInputTarget({
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
-    const { recognized, precedingDraft, awaitingDraft } = readDraft(held);
-    const { credentialHeld, skipUnfamiliar } = forceInputEvidence(
+    const { recognized, precedingDraft, awaitingDraft } = observeDraftState(held);
+    const { protectedScreenHeld, skipUnfamiliar } = forceInputEvidence(
       terminal,
       frame,
       held,
@@ -118,9 +118,9 @@ export function bindLiveInputTarget({
     );
     const draft = precedingDraft || awaitingDraft ? "draft" : null;
     const hold = recognized ? (draft ?? undefined) : "screen";
-    const forcedDeadline = skipUnfamiliar ? draft : hold;
-    observeHold(frame, hold, credentialHeld ? null : forcedDeadline);
-    const validTarget = force ? !credentialHeld && (recognized || skipUnfamiliar) : recognized;
+    const forcedHold = skipUnfamiliar ? draft : hold;
+    observeHold(frame, hold, protectedScreenHeld ? null : forcedHold);
+    const validTarget = force ? !protectedScreenHeld && (recognized || skipUnfamiliar) : recognized;
     return held || !validTarget || (beforePaste && precedingDraft);
   };
   const blockedForPaste = () => update({ beforePaste: true });
@@ -140,19 +140,20 @@ export function bindLiveInputTarget({
         return blockedForCommand;
     }
   };
+  // The native render callback publishes modal ownership after the render listeners run.
   const off = subscribeRender(terminal, () => {
-    if (!(timeout.hasPendingInput() || credentialTargetHeld(terminal, undefined, false))) return;
+    const updatePending = timeout.hasPendingInput();
+    if (!(updatePending || protectedTargetHeld(terminal, undefined, false))) return;
     queueMicrotask(() => {
       if (closing.aborted) return;
-      if (timeout.hasPendingInput()) {
+      if (updatePending) {
         update();
         return;
       }
-      // Clear a retained credential hold as soon as a verified composer returns.
-      if (!credentialTargetHeld(terminal, undefined, false)) return;
+      // Clear a retained protected-screen hold as soon as a verified composer returns.
       const frame = settledPtySnapshot(terminal);
       classifyTarget(frame);
-      credentialTargetHeld(terminal, frame, empty || staged);
+      protectedTargetHeld(terminal, frame, empty || staged);
     });
   });
   closing.addEventListener("abort", off, { once: true });
