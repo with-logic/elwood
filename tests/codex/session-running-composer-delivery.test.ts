@@ -14,9 +14,9 @@ const approval = [
 ];
 
 test.each([
-  "sendGuidance",
-  "sendMessage",
-] as const)("C-API-37 %s sends three messages in order on a working Codex composer", async (sendMethod) => {
+  ["C-API-37", "sendGuidance"],
+  ["C-API-19 C-API-35", "sendMessage"],
+] as const)("%s %s sends three messages in order on a working Codex composer", async (_criterion, sendMethod) => {
   const { session, paint, writes, warnings } = await startWorkingSession();
   await paint(composer());
   expect(session.status).toBe("running");
@@ -117,10 +117,12 @@ test.each([
   expect(writes()).toEqual([paste("held"), "\r"]);
 });
 
-test("C-API-56 a full-width working draft can place its caret on the next blank row", async () => {
+test.each([
+  ["ASCII", "x".repeat(97)],
+  ["two-column characters", `${"界".repeat(48)}x`],
+] as const)("C-API-56 a full-width working draft can wrap its caret (%s)", async (_kind, fullWidth) => {
   const h = await startWorkingSession();
   await h.paint(composer());
-  const fullWidth = "x".repeat(97);
   const first = h.session.sendMessage(fullWidth);
   const next = h.session.sendMessage("next");
   void first.catch(() => {});
@@ -149,7 +151,10 @@ test("C-API-56 a full-width working draft can place its caret on the next blank 
   expect(h.writes()).toEqual([paste(fullWidth), "\r", paste("next"), "\r"]);
 });
 
-test("C-API-37 Escape followed by a titled idle composer releases held input", async () => {
+test.each([
+  ["recognized", "", 0],
+  ["extended", "  Native context window at 22%", 1],
+] as const)("C-API-37 Escape followed by a titled idle composer releases held input (%s footer)", async (_kind, informationalRow, count) => {
   const h = await startWorkingSession();
   await h.paint(
     nativeFrameOutput({
@@ -167,7 +172,9 @@ test("C-API-37 Escape followed by a titled idle composer releases held input", a
   expect(h.writes()).toEqual([]);
 
   await h.session.sendKeys("\x1b");
-  const dismissed = capturedFrame("codex-0.175.0/composer/approval-cancel-no-commentary").trimEnd();
+  const dismissed = capturedFrame("codex-0.175.0/composer/approval-cancel-no-commentary")
+    .trimEnd()
+    .replace("  ← for agents", `${informationalRow}\n  ← for agents`);
   await h.paint(
     nativeFrameOutput({
       text: dismissed,
@@ -180,4 +187,9 @@ test("C-API-37 Escape followed by a titled idle composer releases held input", a
   await vi.advanceTimersByTimeAsync(200);
   expect(h.writes()).toEqual(["\x1b", paste("held"), "\r"]);
   await sending;
+  expect(
+    h.warnings.filter(
+      (warning) => warning.code === "screen_unrecognized" && warning.check === "composer_footer",
+    ),
+  ).toHaveLength(count);
 });

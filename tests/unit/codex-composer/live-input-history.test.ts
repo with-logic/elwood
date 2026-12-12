@@ -15,6 +15,11 @@ test("the next word must exceed the native width", () => {
   expect(withoutLiveInputHistory(rows, exactWidth - 1)).toEqual(["", "", working]);
 });
 
+test("wrapped history is measured in display columns", () => {
+  const rows = [`› ${"界".repeat(48)}x`, continuation, working];
+  expect(withoutLiveInputHistory(rows, 100)).toEqual(["", "", working]);
+});
+
 test.each([
   working,
   "    ▸ Ran sleep 18",
