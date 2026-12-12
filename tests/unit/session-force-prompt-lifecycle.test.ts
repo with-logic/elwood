@@ -1,10 +1,22 @@
 /** Force preserves readiness and screen deadlines across the queue and resume paths (C-API-78). */
 import { afterEach, expect, test, vi } from "vitest";
 import { ControlQueue } from "../../src/core/control-queue/index.ts";
-import { resumeClaude, resumeCodex, startClaude, startCodex } from "../../src/index.ts";
+import {
+  ElwoodError,
+  resumeClaude,
+  resumeCodex,
+  type SendPromptOptions,
+  startClaude,
+  startCodex,
+} from "../../src/index.ts";
 import { startCodexPromptSession } from "../codex/session-prompt-fixture.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
-import { nativeHooks, prepareAdapter, resetAdapters } from "../fixtures/owned-turn/session.ts";
+import {
+  createFacadeFixture,
+  nativeHooks,
+  prepareAdapter,
+  resetAdapters,
+} from "../fixtures/owned-turn/session.ts";
 import { tty } from "../fixtures/trust-composer.ts";
 import { rewordedGate } from "../helpers/unknown-gate.ts";
 
@@ -135,5 +147,32 @@ test.each([
   } finally {
     vi.useRealTimers();
     await session.teardown();
+  }
+});
+
+test("C-API-78 invalid runtime input targets reject before the facade starts or the raw session queues", async () => {
+  const { facade, helper, cwd } = createFacadeFixture("claude");
+  // Simulate an untyped JavaScript caller. Inherited object keys are invalid too.
+  const invalid = { inputTarget: "constructor" } as unknown as SendPromptOptions;
+  const expectInvalid = async (sent: Promise<void>) => {
+    const rejection = expect(sent).rejects;
+    await rejection.toBeInstanceOf(ElwoodError);
+    await rejection.toMatchObject({ code: "invalid_input_target" });
+  };
+  await expectInvalid(facade.sendPrompt("before lazy launch", invalid));
+  expect(helper.ptys).toHaveLength(0);
+
+  const session = await facade.start();
+  const pty = helper.ptys[0]!;
+  try {
+    await expectInvalid(session.sendPrompt("before readiness", invalid));
+    pty.emitData(emptyComposer("claude"));
+    await session.terminal.settled();
+    await nativeHooks("claude", session, cwd, pty).ready();
+    expect(session.status).toBe("ready");
+    await expectInvalid(session.sendPrompt("after readiness", invalid));
+    expect(pty.writes).toEqual([]);
+  } finally {
+    await facade.teardown();
   }
 });

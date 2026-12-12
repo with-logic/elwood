@@ -233,7 +233,8 @@ authorization-code field does too. The submission still waits for its queue slot
 dialogs, and any earlier draft that needs to clear. Attachments retain their
 native input checks, and `sendId` still correlates the receipt and matching
 native echo. The default, `inputTarget: "verified"`, requires a recognized
-composer. Startup uses the normal checks in either mode.
+composer. Startup uses the normal checks in either mode. Any other value
+rejects with `invalid_input_target` before launch or queue admission.
 
 At startup and resume, a native bracketed-paste enable, or Claude's startup
 or resume `SessionStart`, can release queued input on a verified composer after

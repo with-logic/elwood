@@ -1,7 +1,13 @@
 /** Warns on native composer holds and applies the configured expiry (C-API-76). */
+import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { runContained } from "../../core/contained.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
+import type { ElwoodWarningEvent } from "../../core/types.ts";
+import {
+  composerDraftPendingWarning,
+  screenUnrecognizedWarning,
+} from "../../core/warnings/screen.ts";
 
 // Leave eight minutes after warning for native composer or draft evidence to appear.
 const warnAfterMs = 2 * 60_000;
@@ -13,6 +19,19 @@ const timeoutMessage = {
   screen: "Queued input expired while waiting for a recognized composer.",
   draft: "Queued input expired while waiting for Codex to repaint its draft or empty composer.",
 } satisfies Record<InputTargetHold, string>;
+
+export function bindInputTargetWarning(
+  elwoodSessionId: string,
+  agent: ElwoodAgentKind,
+  emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void,
+) {
+  const screen = () => screenUnrecognizedWarning(elwoodSessionId, agent, "input_target");
+  const reports = {
+    screen,
+    draft: agent === "codex" ? () => composerDraftPendingWarning(elwoodSessionId) : screen,
+  } satisfies Record<InputTargetHold, () => ElwoodWarningEvent>;
+  return (hold: InputTargetHold) => emitWarnings([reports[hold]()]);
+}
 
 /** Screen holds can be indefinite. Draft holds retain their deadline. */
 export class InputTargetTimeout {
@@ -58,9 +77,11 @@ export class InputTargetTimeout {
       clearTimeout(deadline);
     };
     const update = (observed?: InputTargetHold) => {
-      let hold = observed;
-      if (observed === "screen" && this.forceableScreen && options?.inputTarget === "force")
-        hold = this.draftPending ? "draft" : undefined;
+      const skipsScreenDeadline =
+        observed === "screen" && this.forceableScreen && options?.inputTarget === "force";
+      // Force removes the screen deadline. A predecessor's draft still has its own bound.
+      const draftHold = this.draftPending ? "draft" : undefined;
+      const hold = skipsScreenDeadline ? draftHold : observed;
       if (hold === activeHold) return;
       activeHold = hold;
       clear();

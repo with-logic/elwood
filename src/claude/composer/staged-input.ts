@@ -7,6 +7,7 @@ import {
   readStagedComposer,
   readStagedComposerFrame,
 } from "../../core/input/staged-composer.ts";
+import { normalizedScreenText } from "../../core/screen-text.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { activeRegion, pasteCodePrompt } from "../login/screens.ts";
@@ -53,7 +54,8 @@ export function claudeStagedComposerClearance(readTerminal: () => ElwoodTerminal
 export function createClaudeNativeComposerInput(terminal: ElwoodTerminal) {
   return {
     blocksForcedInput: (text: string) =>
-      matchesClaudeStartupDenylist(text) || pasteCodePrompt.test(activeRegion(text)),
+      matchesClaudeStartupDenylist(text) ||
+      pasteCodePrompt.test(normalizedScreenText(activeRegion(text))),
     prepareStaged: () => () => claudeInputStaged(terminal),
     emptyFrame: () => claudeEmptyInputFrame(terminal),
     stagedFrame: () =>

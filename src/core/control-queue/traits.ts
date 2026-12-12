@@ -1,6 +1,5 @@
 /** Static operation kinds, readiness, and submission traits for the control queue (PRD §5.3). */
 
-import type { PromptInputTarget } from "../images/types.ts";
 import { outsideStopInput } from "../stop-input.ts";
 import type { Cancel, QueuedOperation } from "./types.ts";
 
@@ -26,10 +25,6 @@ export type TextSubmissionKind =
   | "forced_prompt";
 export type ExclusiveControlKind = "compact" | "list_models" | "set_model" | "login";
 export type ControlOperationKind = TextSubmissionKind | ExclusiveControlKind;
-export const promptKindByInputTarget = {
-  verified: "prompt",
-  force: "forced_prompt",
-} as const satisfies Record<PromptInputTarget, TextSubmissionKind>;
 
 /**
  * When an operation may leave the readiness queue's holding lane.

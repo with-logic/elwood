@@ -1,14 +1,12 @@
 /** Shared session input, commands and screen reads (PRD §5.3, §5.7, §5.9, §5.14). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
-import {
-  promptKindByInputTarget,
-  type TextSubmissionKind,
-} from "../../core/control-queue/traits.ts";
+import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { toError } from "../../core/errors.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
+import { promptSubmissionKind } from "../../core/input/prompt-input-target.ts";
 import { messageKind, submissionControlOptions } from "../../core/input/submission-cancel.ts";
 import { submissionTimeout } from "../../core/input/submission-writes.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
@@ -106,8 +104,8 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
   }
   sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
-    const inputTarget = this.everReady ? (options?.inputTarget ?? "verified") : "verified";
-    return this.enqueue(prompt, promptKindByInputTarget[inputTarget], options);
+    const kind = promptSubmissionKind(options?.inputTarget, this.everReady);
+    return typeof kind === "string" ? this.enqueue(prompt, kind, options) : Promise.reject(kind);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
     return this.enqueue(message, messageKind(options), options);

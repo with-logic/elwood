@@ -1,15 +1,9 @@
 /** Verifies the native composer by default and checks eligibility for force (C-API-76/78). */
-import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { InputTargetPolicy } from "../../core/control-queue/traits.ts";
 import type { WatchInputTarget } from "../../core/control-queue/types.ts";
 import { throwIfInputAborted, writeWhenSafe } from "../../core/input/abort.ts";
 import type { NativeComposerInput, WorkingDraft } from "../../core/input/paste-guard.ts";
 import type { ScreenFactReading } from "../../core/screen-facts.ts";
-import type { ElwoodWarningEvent } from "../../core/types.ts";
-import {
-  composerDraftPendingWarning,
-  screenUnrecognizedWarning,
-} from "../../core/warnings/screen.ts";
 import {
   captureNativePaintGeneration,
   settledLiveSnapshot,
@@ -19,6 +13,8 @@ import {
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { type InputTargetHold, InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 import { bindForcedInputTarget } from "./forced-input-target.ts";
+
+export { bindInputTargetWarning } from "../readiness/input-target-timeout.ts";
 
 type LiveInputTargetOptions = {
   readonly terminal: ElwoodTerminal;
@@ -31,19 +27,6 @@ type LiveInputTargetOptions = {
 };
 
 const knownDialogFrames = new WeakMap<ElwoodTerminal["xterm"], string>();
-
-export function bindInputTargetWarning(
-  elwoodSessionId: string,
-  agent: ElwoodAgentKind,
-  emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void,
-) {
-  const screen = () => screenUnrecognizedWarning(elwoodSessionId, agent, "input_target");
-  const reports = {
-    screen,
-    draft: agent === "codex" ? () => composerDraftPendingWarning(elwoodSessionId) : screen,
-  } satisfies Record<InputTargetHold, () => ElwoodWarningEvent>;
-  return (hold: InputTargetHold) => emitWarnings([reports[hold]()]);
-}
 
 /** Keep the current recognized dialog separate from the latch for partial repaints. */
 export function bindFrameDialogObservation(unknownGateRule: string, genericDialogRule?: string) {
@@ -93,31 +76,32 @@ export function bindLiveInputTarget({
   let staged = false;
   let preparing: WorkingDraft | undefined;
   let entered: { paint: () => number | undefined; draft: WorkingDraft } | undefined;
-  const classifyTarget = (frame: TerminalSnapshot | undefined) => {
+  const classifyTarget = () => {
+    const frame = settledPtySnapshot(terminal);
     if (classified !== frame) {
       classified = frame;
       const native = composer();
       empty = frame !== undefined && Boolean(native.emptyFrame() ?? native.workingEmptyFrame?.());
       staged = frame !== undefined && !empty && native.stagedFrame();
     }
+    return frame;
   };
   const observeMissingEvidence = (
     frame: TerminalSnapshot | undefined,
-    recognized: boolean,
+    composerTargetRecognized: boolean,
     draftPending: boolean,
     forceableScreen: boolean,
   ) => {
     const knownDialog = frame !== undefined && knownDialogFrames.get(terminal.xterm) === frame.text;
     const mayTimeOut = hasReachedReadiness() && !knownDialog && !hasOwnedHold();
     let hold: InputTargetHold | undefined;
-    if (!recognized) hold = "screen";
+    if (!composerTargetRecognized) hold = "screen";
     else if (draftPending) hold = "draft";
     timeout.observe(mayTimeOut ? hold : undefined, { draftPending, forceableScreen });
   };
   const update = ({ beforePaste = false, allowUnrecognizedTarget = false } = {}) => {
     const held = isInputBlocked();
-    const frame = settledPtySnapshot(terminal);
-    classifyTarget(frame);
+    const frame = classifyTarget();
     const pendingClearance = entered?.draft.consumed === false ? entered : undefined;
     const composerClear = empty && !held;
     const freshPaint = pendingClearance?.paint() !== undefined;
@@ -126,11 +110,19 @@ export function bindLiveInputTarget({
     const awaitingEnter = preparing?.awaitingEnter === true ? preparing : undefined;
     const workingDraft = awaitingEnter ?? pendingClearance?.draft;
     const visibleWorkingDraft = workingDraft?.staged() === true;
-    const recognized = empty || staged || visibleWorkingDraft;
+    const composerTargetRecognized = empty || staged || visibleWorkingDraft;
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
-    const forceableScreen = forceable(frame, recognized) && !held;
-    observeMissingEvidence(frame, recognized, precedingDraft || awaitingDraft, forceableScreen);
-    const missingTarget = !(recognized || (allowUnrecognizedTarget && forceableScreen));
+    const forceableScreen = forceable(frame, composerTargetRecognized) && !held;
+    observeMissingEvidence(
+      frame,
+      composerTargetRecognized,
+      precedingDraft || awaitingDraft,
+      forceableScreen,
+    );
+    const missingTarget = !(
+      composerTargetRecognized ||
+      (allowUnrecognizedTarget && forceableScreen)
+    );
     const priorDraftBlocksPaste = beforePaste && precedingDraft;
     return held || missingTarget || priorDraftBlocksPaste;
   };
@@ -147,12 +139,18 @@ export function bindLiveInputTarget({
     prior_draft: blockedForCommand,
   } satisfies Record<InputTargetPolicy, () => boolean>;
   // Frame observers run after render listeners. Check after they publish modal ownership.
-  const off = subscribeRender(terminal, () => {
-    if (timeout.hasPendingInput())
-      queueMicrotask(() => {
-        if (!closing.aborted) update();
-      });
-  });
+  const off = subscribeRender(terminal, () =>
+    queueMicrotask(() => {
+      if (closing.aborted) return;
+      if (timeout.hasPendingInput()) {
+        update();
+        return;
+      }
+      // Remember restricted screens even before any queued input arrives.
+      const frame = classifyTarget();
+      forceable(frame, empty || staged);
+    }),
+  );
   closing.addEventListener("abort", off, { once: true });
   const watch: WatchInputTarget = (cancel, send, options) => {
     update();
@@ -162,7 +160,7 @@ export function bindLiveInputTarget({
     // Recheck the current target and update the timeout at the physical key boundary.
     blocked: update,
     isEmpty: () => {
-      classifyTarget(settledPtySnapshot(terminal));
+      classifyTarget();
       return empty;
     },
     blockedForPaste,

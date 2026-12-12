@@ -301,6 +301,15 @@ the text-style picker, the terminal-setup offer, the trust question, the MCP ser
 and its checklist (one pattern matches both), the API key question and the login method
 choice. C-ATTN-14.
 
+**Claude 2.1.346's manual authorization field.** In a private session at 64
+columns with Code Mode off, `/login` opened the method picker and Enter on the
+Claude account option opened the manual code field. The active row reads
+`Paste code here if prompted`. The excerpt in
+`tests/fixtures/claude-2.1.346/login/authorization-code-64.txt` omits the OAuth
+URL. Force treats that label as a hold even when its words span rows or an
+unfamiliar redraw replaces the field. A verified composer clears the hold
+(C-API-78).
+
 **Claude 2.1.331's theme selection can wait indefinitely before any composer
 appears.** An isolated first launch showed `Choose the text style that looks best
 with your terminal` and a line-leading `❯` on its default choice. Without a
