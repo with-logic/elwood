@@ -60,15 +60,13 @@ async function writePastedPrompt(
   terminal: InputTerminal,
   prompt: string,
   mode: Exclude<ControlSubmitMode, "command">,
+  prepared: PreparedPaste,
   guard?: PasteGuard,
   signal?: AbortSignal,
-  settleDelayMs = pasteSettleDelayMs,
-  nudgeDelayMs = pasteNudgeDelayMs,
   onSubmitted?: () => void,
   beforeEnter?: BeforePasteEnter,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
-  const prepared: PreparedPaste = { forceInputTarget: mode === "forced_prompt" };
   const awaitInputConsumption = mode === "awaited_input";
   const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
@@ -100,7 +98,7 @@ async function writePastedPrompt(
         guard,
         payload,
         nudgeSignal,
-        nudgeDelayMs,
+        pasteNudgeDelayMs,
         priorEmptyFrame,
         preparePasteRecoveryRevocation(prepared, recovery?.revoked, messageWriteGuard),
         writeRecoveryEnter,
@@ -113,7 +111,7 @@ async function writePastedPrompt(
   if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = true;
   const trackRawInput = awaitInputConsumption || !!prepared.workingDraft || !!messageWriteGuard;
   try {
-    await waitForInput(settleDelayMs, signal);
+    await waitForInput(pasteSettleDelayMs, signal);
     // A blocking dialog holds Enter, and raw input revokes guarded drafts even while held.
     const entering = trackRawInput ? nudgeSignal : signal;
     await writeWhenSafe(
@@ -157,24 +155,25 @@ export async function writeQueuedInput(
   beforeEnter?: BeforePasteEnter,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
-  const pasted = (mode: Exclude<ControlSubmitMode, "command">) => () =>
-    writePastedPrompt(
-      terminal,
-      input,
-      mode,
-      guard,
-      signal,
-      undefined,
-      undefined,
-      onSubmitted,
-      beforeEnter,
-      messageWriteGuard,
-    );
+  const pasted =
+    (mode: Exclude<ControlSubmitMode, "command">, prepared: PreparedPaste = {}) =>
+    () =>
+      writePastedPrompt(
+        terminal,
+        input,
+        mode,
+        prepared,
+        guard,
+        signal,
+        onSubmitted,
+        beforeEnter,
+        messageWriteGuard,
+      );
   const submitters: Readonly<Record<ControlSubmitMode, () => Promise<void>>> = {
     // Resolve only after the input's submitting Enter has dispatched, so the next
     // queued operation cannot write into the composer first (FIFO).
     pasted_input: pasted("pasted_input"),
-    forced_prompt: pasted("forced_prompt"),
+    forced_prompt: pasted("forced_prompt", { forceInputTarget: true }),
     raw_message: pasted("raw_message"),
     guidance: pasted("guidance"),
     awaited_input: pasted("awaited_input"),

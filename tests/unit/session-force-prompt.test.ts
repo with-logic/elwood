@@ -9,12 +9,12 @@ import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-r
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
+
 afterEach(resetAdapters);
 
 const unfamiliar = "\x1b[2J\x1b[HNative output with no known input chrome";
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 const forced = { inputTarget: "force", sendId: "forced-send" } as const;
-
 async function readySession(agent: "claude" | "codex") {
   if (agent === "claude") return setupClaudeReceipt();
   const { trySubmit, ...session } = await startCodexPromptSession();
