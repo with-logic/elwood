@@ -84,10 +84,10 @@ export abstract class ControlQueueState {
     return operation;
   }
 
-  protected restoreTargetWait(operation: QueuedOperation, index: number): void {
+  protected restoreRawTargetWait(operation: QueuedOperation, index: number): void {
     this.inFlight = undefined;
     this.queue.splice(index, 0, operation);
-    if (overtakesReadiness(operation, true)) this.bypassable++;
+    this.bypassable++;
     this.scan.reset();
     this.drain();
   }

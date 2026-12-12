@@ -1,4 +1,4 @@
-/** Coal Harbor Send now replays compare the physical writes with registry Elwood 0.9.0. */
+/** Unchecked PTY writes and raw-message queue behavior on unfamiliar targets (C-API-80). */
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
@@ -52,11 +52,16 @@ test.each([
 
 test("C-API-80 an occupied zero-write slot yields to unchecked and retains ordinary FIFO", async () => {
   const { session, pty, trySubmit } = await startCodexPromptSession();
+  const receipts: ElwoodDeliveryEvent[] = [];
+  session.on("delivery", (receipt) => receipts.push(receipt));
   vi.useFakeTimers();
   pty.emitData(unknown);
   await tick();
   const ordinary = suppressUnhandledRejection(
-    session.sendMessage("first ordinary", { inputTargetTimeout: "never" }),
+    session.sendMessage("first ordinary", {
+      inputTargetTimeout: "never",
+      sendId: "ordinary-first",
+    }),
   );
   const second = suppressUnhandledRejection(session.sendMessage("second ordinary"));
   await tick();
@@ -73,6 +78,9 @@ test("C-API-80 an occupied zero-write slot yields to unchecked and retains ordin
   await ordinary;
   expect(pty.writes).toEqual([paste("take the slot"), "\r", paste("first ordinary"), "\r"]);
   await trySubmit("first ordinary", "first-after-override");
+  expect(receipts.filter((receipt) => receipt.sendId === "ordinary-first")).toMatchObject([
+    { sendId: "ordinary-first", outcome: "delivered", turnId: "first-after-override" },
+  ]);
   pty.emitData(emptyComposer("codex"));
   await tick();
   await second;
@@ -167,4 +175,17 @@ test("C-API-80 a lazy facade keeps the startup hold and forwards unchecked after
     vi.useRealTimers();
     await facade.teardown();
   }
+});
+
+test("C-API-80 unchecked sanitizes literal control input before the bracketed paste", async () => {
+  const { session, pty } = await startCodexPromptSession();
+  vi.useFakeTimers();
+  pty.emitData(unknown);
+  await tick();
+  const sent = suppressUnhandledRejection(
+    session.sendPrompt("first\x1b[201~\x03middle\nlast", unchecked),
+  );
+  await tick();
+  await sent;
+  expect(pty.writes).toEqual([paste("first[201~middle\nlast"), "\r"]);
 });

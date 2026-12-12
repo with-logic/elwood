@@ -82,7 +82,8 @@ async function writePastedPrompt(
       );
       // An unchecked submission gets one Enter. Force needs a verified starting composer for retries.
       const recoveryGuard =
-        mode === "unchecked_prompt" || (prepared.forceInputTarget && priorEmptyFrame === undefined)
+        mode === "unchecked_prompt" ||
+        (prepared.hasInputTargetOverride && priorEmptyFrame === undefined)
           ? undefined
           : guard;
       const staged = recoveryGuard && prepareStagedObserver(recoveryGuard, payload);

@@ -5,10 +5,9 @@ export const uncheckedPromptPriority = new Error(
   "An unchecked prompt has priority over this target wait.",
 );
 
+/** The startup persona, ergonomic sends, and loops use the readiness-bound message kind. */
 function canYield(operation: QueuedOperation): boolean {
-  const ordinaryMessage = operation.kind === "raw_message" || operation.kind === "message";
-  const caller = operation.origin.kind === "caller" && !operation.origin.awaitInputConsumption;
-  return ordinaryMessage && caller;
+  return operation.kind === "raw_message";
 }
 
 export class UncheckedPriority {

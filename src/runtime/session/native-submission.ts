@@ -100,7 +100,7 @@ export function bindSessionControl(
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
   },
 ) {
-  const { blocked } = options;
+  const { blocked: sessionBlocked } = options;
   const { signal: closing } = session.closing;
   const prompts = options.resumed
     ? undefined
@@ -109,7 +109,7 @@ export function bindSessionControl(
   const guard = submissions.createGuard(
     input.caller,
     options.composer,
-    blocked,
+    sessionBlocked,
     session.stopCompletion.prepareRenderedReset,
   );
   let startedDuringTurn = false;
@@ -136,7 +136,7 @@ export function bindSessionControl(
     terminal: input.caller,
     closing,
     composer: options.composer,
-    isInputBlocked: blocked,
+    isInputBlocked: sessionBlocked,
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
     hasReachedReadiness: () => session.everReady,
@@ -165,14 +165,14 @@ export function bindSessionControl(
   const overrides: Partial<Record<ControlSubmitMode, ControlSubmitter>> = {
     command: writer(commandGuard),
     forced_prompt: writer({ ...guarded, ...target.forcedPromptGuard }),
-    unchecked_prompt: writer({ ...guarded, blocked, blockedForPaste: blocked }),
+    unchecked_prompt: writer({ ...commandGuard, preparePaste: guarded.preparePaste }),
   };
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
   const rawDraft = bindRawDraftClearance(input.caller, target.isEmpty, submit);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
   const native = bindNativeInput(session, events, rawDraft);
   const cleanup = input.composerCleanup(
-    blocked,
+    sessionBlocked,
     closing,
     options.readEmpty,
     prompts?.cleared,

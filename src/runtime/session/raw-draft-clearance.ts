@@ -13,7 +13,8 @@ type PastedDraft = { readonly isRawMessageSubmission: boolean; readonly cleared:
 
 /**
  * `submit` records the draft's first physical Enter. Call `wait` before every queued
- * writer takes the input slot. It checks clearance when either writer is a raw message.
+ * writer takes the input slot. Ordinary operations check clearance when either
+ * writer is a raw message. An unchecked prompt can pass that wait (C-API-80).
  */
 export function bindRawDraftClearance(
   terminal: ElwoodTerminal,

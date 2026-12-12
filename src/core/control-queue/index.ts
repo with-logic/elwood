@@ -86,13 +86,7 @@ export class ControlQueue extends ControlQueueState {
     cancel?: Cancel,
   ): Promise<void> {
     return this.enqueue(
-      {
-        input: "",
-        kind,
-        mayBypassReadiness: false,
-        origin: callerOrigin,
-        run,
-      },
+      { input: "", kind, mayBypassReadiness: false, origin: callerOrigin, run },
       cancel,
     );
   }
@@ -101,15 +95,18 @@ export class ControlQueue extends ControlQueueState {
     outsideStopInput(() => this.dispatchNext());
   }
 
-  private dispatchNext(): void {
-    if (this.queue.length === 0) return;
+  private preferredDispatchIndex(): number {
     if (this.inFlight) {
       if (this.uncheckedQueued) this.priority.interruptTarget(this.queue);
-      return;
+      return -1;
     }
     const waiting = this.admissions.operationWaitingForComposer;
     const preferred = this.priority.select(this.uncheckedQueued ? this.queue : [], waiting);
-    const index = preferred < 0 ? this.nextDispatchIndex() : preferred;
+    return preferred < 0 ? this.nextDispatchIndex() : preferred;
+  }
+  private dispatchNext(): void {
+    if (this.queue.length === 0) return;
+    const index = this.preferredDispatchIndex();
     if (index < 0) return;
     const operation = this.queue[index] as QueuedOperation;
     const state = this.admissions.prepare(operation);
@@ -159,8 +156,10 @@ export class ControlQueue extends ControlQueueState {
       () => this.commit(operation, traits),
       (error: unknown) => {
         const cancellation = this.cancellation.errorFor(operation);
-        if (!(cancellation || this.closed) && error === uncheckedPromptPriority) {
-          this.restoreTargetWait(operation, this.priority.restoreIndex(this.queue, skipped));
+        const restoreAfterYield =
+          error === uncheckedPromptPriority && !this.closed && !cancellation;
+        if (restoreAfterYield) {
+          this.restoreRawTargetWait(operation, this.priority.restoreIndex(this.queue, skipped));
         } else this.rollback(operation, priorReady, epoch, cancellation ?? toError(error));
       },
     );

@@ -245,7 +245,8 @@ Recognized blocking dialogs still hold each write. Elwood sends the usual
 bracketed-paste bytes and one delayed Enter. The application on screen decides
 how to interpret those bytes, including any embedded newlines when paste mode
 is off. The prompt can pass an ordinary message still waiting for its input
-target. The ordinary send stays queued with its original receipt, cancellation,
+target or for a prior draft to clear. The ordinary send stays queued with its
+original receipt, cancellation,
 and deadline. An active paste, attachment, or control operation keeps its slot.
 The prompt uses one queue slot, supports `signal`, and emits the usual receipt when
 you supply `sendId`. Before first readiness, it uses the normal startup and
