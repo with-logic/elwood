@@ -277,7 +277,8 @@ submit key. Use delivery evidence to determine what the CLI accepted.
 
 Pass `signal: controller.signal` to `sendMessage`, `sendPrompt`, or
 `sendGuidance` to cancel a pending send. An already-aborted signal rejects
-before queue admission. An abort rejects with `SubmissionAbortedError`
+before queue admission. A malformed signal rejects with `invalid_send_signal`.
+An abort rejects with `SubmissionAbortedError`
 (`code: "submission_aborted"`) and the same `details.dispatchStage` values.
 Wait for `"none"` before retrying or taking over with `sendKeys`. That attempt
 cannot write later. At `"paste"` or `"submitted"`, bytes may already be in the

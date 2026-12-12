@@ -1,21 +1,30 @@
 /** Bind public cancellation and private ergonomic control to the queue (PRD §5.3/§5.8). */
 import { addAbortListener } from "node:events";
 import type { ControlSendOptions } from "../control-queue/index.ts";
-import { SubmissionAbortedError, toError } from "../errors.ts";
+import { elwoodError, SubmissionAbortedError, toError } from "../errors.ts";
 import type { SendOptions } from "../images/types.ts";
 import { assertStopInput } from "../stop-input.ts";
 import { submissionTimeout } from "./submission-writes.ts";
 
-export function assertSendNotAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new SubmissionAbortedError("none");
+const readAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")!.get!;
+
+/** Brand-check before launch, image capture, or queue reservation. */
+export function checkedSendSignal(signal?: AbortSignal): AbortSignal | undefined {
+  if (signal === undefined) return undefined;
+  let aborted: boolean;
+  try {
+    aborted = readAborted.call(signal);
+  } catch {
+    throw elwoodError("invalid_send_signal", "Send signal must be an AbortSignal.");
+  }
+  if (aborted) throw new SubmissionAbortedError("none");
+  return signal;
 }
 
 export function submissionStartError(
   session: Parameters<typeof assertStopInput>[0],
-  signal?: AbortSignal,
 ): Error | undefined {
   try {
-    assertSendNotAborted(signal);
     assertStopInput(session);
   } catch (error) {
     return submissionTimeout(toError(error), "none");
@@ -67,9 +76,11 @@ export function isErgonomicSubmission(options?: SendOptions): boolean {
   return options !== undefined && awaitedControls.has(options);
 }
 
-export function submissionControlOptions(options?: SendOptions): ControlSendOptions {
+export function submissionControlOptions(
+  options?: SendOptions,
+  signal?: AbortSignal,
+): ControlSendOptions {
   const internal = options && awaitedControls.get(options);
-  const signal = options?.signal;
   const cancel = signal && { signal, error: () => new SubmissionAbortedError("none") };
   return {
     ...(cancel && { cancel }),

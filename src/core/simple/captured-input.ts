@@ -5,7 +5,7 @@ import type { ImageCaptures } from "../images/capture.ts";
 import type { SendPromptOptions } from "../images/types.ts";
 import { effectivePromptTarget, invalidPromptInputTarget } from "../input/prompt-input-target.ts";
 import { readSendId } from "../input/send-id.ts";
-import { assertSendNotAborted, waitForSendLaunch } from "../input/submission-cancel.ts";
+import { checkedSendSignal, waitForSendLaunch } from "../input/submission-cancel.ts";
 import { submissionTimeout } from "../input/submission-writes.ts";
 import { personaBoundary } from "../persona.ts";
 import { type ElwoodSessionStatus, terminalStatuses } from "../status-categories.ts";
@@ -98,13 +98,12 @@ export async function capturedSend(
   input: string,
   options?: SendPromptOptions,
 ): Promise<void> {
-  const signal = options?.signal;
-  assertSendNotAborted(signal);
   try {
     assertInputAvailable(facade);
   } catch (error) {
     throw submissionTimeout(toError(error), "none");
   }
+  const signal = checkedSendSignal(options?.signal);
   const sendId = readSendId(options);
   const images = options?.images;
   const inputTargetTimeout = options?.inputTargetTimeout;

@@ -6,6 +6,7 @@ import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts"
 import { writeQueuedInput } from "../../core/input/index.ts";
 import { resolvePromptTarget } from "../../core/input/prompt-input-target.ts";
 import {
+  checkedSendSignal,
   messageKind,
   submissionControlOptions,
   submissionStartError,
@@ -170,29 +171,29 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return true;
   }
   private enqueue(input: string, resolution: Resolution, options?: SendOptions) {
-    const startError = submissionStartError(this, options?.signal);
+    const startError = submissionStartError(this);
     if (startError) return Promise.reject(startError);
-    if ("error" in resolution) return this.inSession(() => Promise.reject(resolution.error));
-    const { kind } = resolution;
-    const ledger = this.promptSubmissions;
-    const attempt = submissionAttempt(this)?.beforeEnter;
-    const { sendId, receipt, follow } = this.openDelivery(options);
-    const attribution = this.shouldCaptureApiPrompt(options)
-      ? ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt })
-      : undefined;
-    const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
-    const control = { ...submissionControlOptions(options), ...(beforeEnter && { beforeEnter }) };
-    const driver = (paths: readonly string[], signal: AbortSignal) => {
-      ledger?.revoke();
-      return this.attachImages(paths, signal);
-    };
-    const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
-    const budget = sessionImageBudget(this);
-    // Materialize byte images only after their attach step can write (C-API-28/44).
-    const writable = (signal: AbortSignal) =>
-      waitUntilAttachSafe(this.automatedTerminal, this.pasteGuard.blocked, signal);
-    return follow(
-      this.inSession(() => enqueueSubmission(options?.images, driver, send, budget, writable)),
-    );
+    return this.inSession(() => {
+      if ("error" in resolution) throw resolution.error;
+      const requestedSignal = checkedSendSignal(options?.signal);
+      const { kind } = resolution;
+      const ledger = this.promptSubmissions;
+      const attempt = submissionAttempt(this)?.beforeEnter;
+      const { sendId, receipt, follow } = this.openDelivery(options);
+      const attribution = this.shouldCaptureApiPrompt(options)
+        ? ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt })
+        : undefined;
+      const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
+      const control = { ...submissionControlOptions(options, requestedSignal), beforeEnter };
+      const driver = (paths: readonly string[], signal: AbortSignal) => {
+        ledger?.revoke();
+        return this.attachImages(paths, signal);
+      };
+      const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
+      const budget = sessionImageBudget(this);
+      const writable = (signal: AbortSignal) =>
+        waitUntilAttachSafe(this.automatedTerminal, this.pasteGuard.blocked, signal);
+      return follow(enqueueSubmission(options?.images, driver, send, budget, writable));
+    });
   }
 }

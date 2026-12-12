@@ -27,6 +27,7 @@ export function preparePasteRecoveryRevocation(
     guard?.("recovery") === false;
 }
 
+/** Claim the draft and record the paste stage inside the observed, abort-checked PTY handoff. */
 export function bindPasteDispatch(
   terminal: InputTerminal,
   observe: PasteDispatch | undefined,

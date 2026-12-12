@@ -1,5 +1,7 @@
 /** Cancel held input and take over without a duplicate native submission (C-API-79). */
+import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
+import { setupClaudeReceipt } from "../claude/session-delivery-fixture.ts";
 import { startCodexPromptSession } from "../codex/session-prompt-fixture.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetAdapters } from "../fixtures/owned-turn/session.ts";
@@ -153,4 +155,34 @@ test.each([
   pty.emitData(emptyComposer("codex"));
   await vi.advanceTimersByTimeAsync(2_000);
   expect(pty.writes.filter((data) => data === paste(payload) || data === "\r")).toEqual(expected);
+});
+
+test("C-API-79 abort after an image path reaches the PTY reports paste", async () => {
+  const { session, pty, receipts } = await setupClaudeReceipt();
+  const path = fileURLToPath(new URL("../fixtures/sample.png", import.meta.url));
+  const cancel = new AbortController();
+  const write = pty.write.bind(pty);
+  const pastedImage = Promise.withResolvers<void>();
+  const attachment = paste(path);
+  vi.spyOn(pty, "write").mockImplementation((data) => {
+    write(data);
+    if (data !== attachment) return;
+    cancel.abort();
+    pastedImage.resolve();
+  });
+  const sent = session.sendPrompt(payload, {
+    images: [{ path }],
+    sendId: "cancelled-image",
+    signal: cancel.signal,
+  });
+  const rejected = expect(sent).rejects.toMatchObject({
+    code: "submission_aborted",
+    details: { dispatchStage: "paste" },
+  });
+  await pastedImage.promise;
+  await rejected;
+  expect(pty.writes.filter((data) => data.startsWith("\x1b[200~") || data === "\r")).toEqual([
+    attachment,
+  ]);
+  expect(receipts).toEqual([]);
 });

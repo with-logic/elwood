@@ -29,6 +29,7 @@ export type ElwoodErrorName =
   | "input_queue_full"
   | "submission_aborted"
   | "invalid_input_target"
+  | "invalid_send_signal"
   | "termination_failed"
   | "teardown_failed"
   | "compact_failed"
