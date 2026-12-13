@@ -2,13 +2,13 @@
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { ControlQueue, type ControlSubmitMode } from "../../core/control-queue/index.ts";
 import type { AdmitOperation, ControlSubmitter } from "../../core/control-queue/types.ts";
-import { type NativeComposerInput, queuedInputSubmitter } from "../../core/input/index.ts";
-import type {
-  BeforePasteEnter,
-  PasteConfirmation,
-  PasteGuard,
-} from "../../core/input/paste-guard.ts";
-import { personaBoundary } from "../../core/persona.ts";
+import {
+  type NativeComposerInput,
+  type PasteGuard,
+  queuedInputSubmitter,
+} from "../../core/input/index.ts";
+import type { BeforePasteEnter, PasteConfirmation } from "../../core/input/paste-guard.ts";
+import { personaInputBoundary } from "../../core/persona.ts";
 import { reserveLoopSubmission } from "../../core/simple/loop-boundary.ts";
 import { registerTurnLoopHold } from "../../core/simple/loop-hold.ts";
 import { registerNativeIdle } from "../../core/simple/native-idle.ts";
@@ -40,10 +40,8 @@ function bindNativeInput(
     on: events.on.bind(events),
   };
   const admit: AdmitOperation = (origin, signal, kind) => {
-    if (kind === "raw_message") {
-      const ready = personaBoundary(session);
-      if (ready) return { ready, run: (work) => work() };
-    }
+    const ready = personaInputBoundary(session, kind, session.everReady);
+    if (ready) return { ready, run: (work) => work() };
     if (origin.kind !== "loop") return undefined;
     const reader = nativeTurnReader(session);
     const reservation = reserveLoopSubmission(session, observed, {
@@ -94,7 +92,7 @@ export function bindSessionControl(
     readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
-    readonly blocked: () => boolean;
+    readonly blocked: (uncheckedStartup?: boolean) => boolean;
     readonly composer: () => NativeComposerInput;
     readonly readEmpty: () => object | undefined;
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
@@ -161,12 +159,13 @@ export function bindSessionControl(
     },
   } satisfies PasteGuard;
   const writer = (guard: PasteGuard) => queuedInputSubmitter(input.automated, guard);
-  const write = writer(guarded);
+  const unchecked = { ...commandGuard, blocked: () => sessionBlocked(true) };
   const overrides: Partial<Record<ControlSubmitMode, ControlSubmitter>> = {
     command: writer(commandGuard),
     forced_prompt: writer({ ...guarded, ...target.forcedPromptGuard }),
-    unchecked_prompt: writer({ ...commandGuard, preparePaste: guarded.preparePaste }),
+    unchecked_prompt: writer({ ...unchecked, preparePaste: guarded.preparePaste }),
   };
+  const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
   const rawDraft = bindRawDraftClearance(input.caller, target.isEmpty, submit);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));

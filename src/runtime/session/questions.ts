@@ -51,8 +51,8 @@ export abstract class QuestionSessionBase extends SessionStatsReader {
   protected revokeQuestionAnswer(): void {
     this.questions.revoke();
   }
-  protected override isInputBlocked(): boolean {
-    return super.isInputBlocked() || this.questions.blocksInput();
+  protected override isInputBlocked(uncheckedStartup?: boolean): boolean {
+    return super.isInputBlocked(uncheckedStartup) || this.questions.blocksInput();
   }
   listQuestions() {
     return this.inSession(() => this.questions.list(), true);

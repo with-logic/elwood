@@ -3,16 +3,32 @@
  * Implements PRD §5.1, §5.5, and C-API-21.
  */
 
+import type { ControlOperationKind } from "./control-queue/traits.ts";
 import { startupPersonaInput } from "./input/submission-cancel.ts";
 import { observeTurnBoundary } from "./simple/observe-boundary.ts";
 import type { TurnSession } from "./simple/turn-types.ts";
 
 type PersonaBoundaryTarget = TurnSession;
-const personaBoundariesBySession = new WeakMap<object, Promise<void>>();
+const personaBoundariesBySession = new WeakMap<
+  object,
+  { submitted: Promise<void>; completed: Promise<void> }
+>();
+
+/** A pre-ready unchecked prompt needs the persona's physical submission only. */
+export function personaInputBoundary(
+  session: object,
+  kind: ControlOperationKind,
+  everReady: boolean,
+) {
+  if (kind === "raw_message") return personaBoundary(session);
+  if (kind === "unchecked_prompt" && !everReady)
+    return personaBoundariesBySession.get(session)?.submitted;
+  return undefined;
+}
 
 /** Ergonomic collection starts after startup persona input has finished or been discarded. */
 export function personaBoundary(session: object): Promise<void> | undefined {
-  return personaBoundariesBySession.get(session);
+  return personaBoundariesBySession.get(session)?.completed;
 }
 
 export function queuePersonaMessage<T extends PersonaBoundaryTarget>(
@@ -31,11 +47,9 @@ export function queuePersonaMessage<T extends PersonaBoundaryTarget>(
   if (persona !== undefined) {
     const observer = observeTurnBoundary(session, closing);
     // Initial readiness releases submission; only completion and transcript drain release callers.
-    const boundary = Promise.all([
-      session.sendMessage(persona, startupPersonaInput).catch(observer.discard),
-      observer.promise,
-    ]).then(() => undefined);
-    personaBoundariesBySession.set(session, boundary);
+    const submitted = session.sendMessage(persona, startupPersonaInput).catch(observer.discard);
+    const boundary = Promise.all([submitted, observer.promise]).then(() => undefined);
+    personaBoundariesBySession.set(session, { submitted, completed: boundary });
     const forget = () => personaBoundariesBySession.delete(session);
     void boundary.then(forget, forget);
   }

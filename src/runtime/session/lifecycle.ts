@@ -23,6 +23,7 @@ import { SessionShutdownBinding } from "./shutdown-binding.ts";
 import { createSessionStatusEngine, type SessionStatusEmitter } from "./status-wiring.ts";
 import { StopCompletion } from "./stop-completion.ts";
 import { SubmissionLedger } from "./submission-ledger.ts";
+import { blocksSessionInput } from "./unchecked-startup.ts";
 export abstract class SessionLifecycle {
   protected record: SessionRecord;
   readonly terminal: ElwoodTerminal;
@@ -37,6 +38,7 @@ export abstract class SessionLifecycle {
   private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
   permissionAttention?: import("./permission-attention.ts").PermissionAttention;
   inputBlocking = false;
+  unrecognizedStartupOnly?: boolean;
   automationInputBlocking = false;
   readonly closing = closingController(() => this.controlQueue.close());
   protected readonly persist: (record: SessionRecord) => void;
@@ -75,7 +77,7 @@ export abstract class SessionLifecycle {
       resumed: record[agent].resumeId !== undefined,
       promptNormalizer: this.promptNormalizer(),
       composer: () => this.composerInput,
-      blocked: () => this.queuedInputBlocked(),
+      blocked: (uncheckedStartup) => this.queuedInputBlocked(uncheckedStartup),
       readEmpty: () => this.emptyComposerFrame(),
       turnStarted: (origin) => {
         this.loops.turnStarted(origin);
@@ -141,13 +143,8 @@ export abstract class SessionLifecycle {
   readonly startLoops = () => this.loops.start();
   readonly startupCleanupResources = (cancelReadiness: () => void) =>
     this.shutdown.startupCleanupResources(() => this.closing.abort(), cancelReadiness);
-  protected isInputBlocked(): boolean {
-    const held =
-      this.permissionAttention?.holdsInput ||
-      this.inputBlocking ||
-      this.automationInputBlocking ||
-      this.initialReadinessHold?.holdsWrites(this.everReady) === true;
-    return this.closing.signal.aborted || held || this.status === "blocked";
+  protected isInputBlocked(uncheckedStartup?: boolean): boolean {
+    return blocksSessionInput(this, this.initialReadinessHold, uncheckedStartup);
   }
   bindInitialReadinessHold(hold: import("../readiness/gate.ts").InitialReadinessHold): void {
     this.initialReadinessHold = hold;
@@ -175,7 +172,7 @@ export abstract class SessionLifecycle {
   readonly statusDecisions = (): readonly StatusDecision[] => this.statusEngine.decisions();
   protected abstract emptyComposerFrame(): object | undefined;
   protected abstract readonly composerInput: NativeComposerInput;
-  protected abstract queuedInputBlocked(): boolean;
+  protected abstract queuedInputBlocked(uncheckedStartup?: boolean): boolean;
   protected abstract stopRuntime(): Promise<void>;
   protected abstract emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   protected replayFor(event: string, handler: (event: never) => unknown): void {

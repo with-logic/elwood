@@ -22,12 +22,14 @@ import type { SessionLifecycle } from "./lifecycle.ts";
 import { bindFrameDialogObservation } from "./live-input-target.ts";
 import type { StartupAutomationState } from "./startup-lifetime.ts";
 import { observeStartupScreen } from "./startup-screen.ts";
+import { onlyUnrecognizedStartup } from "./unchecked-startup.ts";
 
 type FrameSession = Pick<
   SessionLifecycle,
   | "permissionAttention"
   | "closing"
   | "inputBlocking"
+  | "unrecognizedStartupOnly"
   | "automationInputBlocking"
   | "submitEvidence"
   | "status"
@@ -107,6 +109,11 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       screen;
     const automationReleased = active.automationInputBlocking && !state.inputBlocking;
     active.automationInputBlocking = state.inputBlocking;
+    active.unrecognizedStartupOnly = onlyUnrecognizedStartup(
+      active,
+      readiness.unrecognizedStartup.blocking(),
+      rendered.facts.blocking_prompt_visible,
+    );
     active.inputBlocking =
       reading.facts.blocking_prompt_visible ||
       (active.inputBlocking && !reading.facts.working_visible && !reading.facts.composer_visible);

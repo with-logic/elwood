@@ -45,6 +45,8 @@ export type SendPromptOptions = SendOptions & {
    * Unchecked allows a human to explicitly override target checks after first readiness.
    */
   readonly inputTarget?: PromptInputTarget;
+  /** For unchecked prompts, maximum wait for first readiness after CLI handoff. */
+  readonly startupWaitMs?: number;
 };
 
 /** Attachment limits enforced before any temp file is written (C-API-44). */

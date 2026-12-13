@@ -33,6 +33,7 @@ import { type AttachDriver, type AttachTask, enqueueSubmission } from "./image-a
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
+import { withStartupWait } from "./unchecked-startup.ts";
 
 type Timeout = { readonly timeoutMs?: number };
 type Resolution = ReturnType<typeof resolvePromptTarget>;
@@ -65,7 +66,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       terminalReplay,
       loopDefinitions,
     );
-    // Resolve the picker lazily because subclass fields initialize after super().
     this.commands = new CommandSurface({
       terminal: ownership.automated,
       warnUnrecognizedPicker: () =>
@@ -97,16 +97,15 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     });
   }
   /** Every queued writer also holds on a model dialog that outlived its cleanup (C-API-55). */
-  protected override isInputBlocked(): boolean {
-    return super.isInputBlocked() || this.commands.blocksInput();
+  protected override isInputBlocked(uncheckedStartup?: boolean): boolean {
+    return super.isInputBlocked(uncheckedStartup) || this.commands.blocksInput();
   }
   /** Ordinary queued text and attachments cannot drive a model dialog that they did not open. */
-  protected queuedInputBlocked(): boolean {
-    return this.isInputBlocked() || this.commands.foreignPickerHoldsInput();
+  protected queuedInputBlocked(uncheckedStartup?: boolean): boolean {
+    return this.isInputBlocked(uncheckedStartup) || this.commands.foreignPickerHoldsInput();
   }
   sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
-    const target = resolvePromptTarget(options?.inputTarget, this.everReady);
-    return this.enqueue(prompt, target, options);
+    return this.enqueue(prompt, resolvePromptTarget(options, this.everReady), options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
     return this.enqueue(message, { kind: messageKind(options) }, options);
@@ -183,12 +182,14 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
       const control = { ...submissionControlOptions(options, requestedSignal), beforeEnter };
       const blocked =
-        kind === "unchecked_prompt" ? () => this.queuedInputBlocked() : this.pasteGuard.blocked;
+        kind === "unchecked_prompt" ? () => this.queuedInputBlocked(true) : this.pasteGuard.blocked;
       const driver = (paths: readonly string[], signal: AbortSignal) => {
         ledger?.revoke();
         return this.attachImages(paths, signal, blocked);
       };
-      const send = (attach?: AttachTask) => this.controlQueue.send(input, kind, attach, control);
+      const prepare = withStartupWait(this, resolution.startupWaitMs);
+      const send = (attach?: AttachTask) =>
+        this.controlQueue.send(input, kind, prepare(attach), control);
       const writable = (signal: AbortSignal) =>
         waitUntilAttachSafe(this.automatedTerminal, blocked, signal);
       return follow(

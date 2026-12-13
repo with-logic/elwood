@@ -29,7 +29,7 @@ export class LaunchHandoffFilter {
   readonly #marking: LaunchMarking | undefined;
   readonly #credentialRecords: LaunchCredentialRecord[] = [];
   #expectedCredentialCount: number | undefined;
-  #markerSeen = false;
+  #handoffAt: number | undefined;
   #paintedAfterHandoff = false;
   #trackingPaint = true;
   // Every byte the reader passes on, so a string the startup files left open is still open at
@@ -69,6 +69,11 @@ export class LaunchHandoffFilter {
     return this.#paintedAfterHandoff;
   }
 
+  /** Monotonic handoff time, retained even after readiness stops watching paint. */
+  get handoffAt(): number | undefined {
+    return this.#handoffAt;
+  }
+
   /** Nothing reads the handoff's paint any more: stop reading output for it, for good. */
   stopTrackingPaint(): void {
     this.#trackingPaint = false;
@@ -80,9 +85,9 @@ export class LaunchHandoffFilter {
    */
   strip(data: string, onHandoff?: (preMarkerOutput: string) => void): string {
     const marking = this.#marking;
-    if (this.#markerSeen || marking === undefined) {
+    if (this.#handoffAt !== undefined || marking === undefined) {
       this.#paintedAfterHandoff ||=
-        this.#markerSeen && this.#trackingPaint && this.#paint.observe(data);
+        this.#handoffAt !== undefined && this.#trackingPaint && this.#paint.observe(data);
       return data;
     }
     const scan = scanHandoff(marking, this.#carry + data);
@@ -92,7 +97,7 @@ export class LaunchHandoffFilter {
     this.#carry = scan.held;
     if (this.#trackingPaint) this.#paint.observe(scan.output);
     if (scan.afterMarker === undefined) return scan.output;
-    this.#markerSeen = true;
+    this.#handoffAt = performance.now();
     const split = this.#trackingPaint && this.#paint.atCommandBoundary && onHandoff;
     if (split) split(scan.output);
     if (this.#trackingPaint) this.#paintedAfterHandoff = this.#paint.observe(scan.afterMarker);
@@ -143,6 +148,11 @@ export function launchCredentialTest(
   return terminalModel === undefined
     ? undefined
     : modelHandoffs.get(terminalModel)?.credentialTest();
+}
+
+/** Monotonic time at the authenticated shell-to-CLI handoff (C-API-80). */
+export function launchHandoffAt(model: HeadlessTerminalModel): number | undefined {
+  return modelHandoffs.get(model)?.handoffAt;
 }
 
 /** Readiness no longer reads the handoff of the PTY `terminalModel` parses (C-API-76). */
