@@ -12,6 +12,13 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-13
+
+- Idle and resumed Codex sessions accept queued messages after a completed
+  multiline prompt leaves a collapsed work summary above the composer.
+
+- Unchecked `sendPrompt` calls can opt into `startupWaitMs` on cold start or resume to send after a bounded wait for first readiness. Recognized dialogs continue to hold input.
+
 ## [0.9.5] - 2026-12-12
 
 - `sendMessage`, `sendPrompt`, and `sendGuidance` accept an `AbortSignal` through their `signal` option. Cancelling a send rejects with `SubmissionAbortedError` and reports its final `details.dispatchStage`.
