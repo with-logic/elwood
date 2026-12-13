@@ -6,6 +6,7 @@ import type { CodexReasoningEffort } from "../../core/reasoning-effort.ts";
 import { cursorOptionRows } from "../../core/terminal-options.ts";
 import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
 import { classifyCodexFooter, codexFooterShowsEffort, unknownCols } from "./footer.ts";
+import { completedHistoryBoundary, startsTranscriptCell } from "./transcript-cells.ts";
 import { codexWelcomeBox } from "./welcome.ts";
 import { codexStreamingHintIsLastRow, codexWorkingScreen } from "./working.ts";
 import { isFolderAccessPrelude } from "./workspace-trust-copy.ts";
@@ -15,11 +16,6 @@ type ComposerGeometry = { readonly cursorRow?: number; readonly cols?: number | 
 const caretRow = /^\s*[›»]/;
 export const composerRowStart = /^[›»](?:\s|$)/;
 const approvalHeader = /^(?:Would you like to|Allow command\?)/i;
-// The first row of a native transcript cell: a reply or tool cell (`• `), or the cell Codex 0.172
-// draws for a question it asks (`? `; 0.163 drew `• `). The working row shares the bullet but is
-// not a cell.
-const startsTranscriptCell = (row: string): boolean =>
-  /^[•?] \S/.test(row) && !codexWorkingScreen.test(row);
 /** Codex 0.142.5's PLACEHOLDERS plus the captured 0.154.0 default. */
 export const codexDefaultPlaceholder = "Ask Codex to do anything";
 export const codexPlaceholders: ReadonlySet<string> = new Set([
@@ -64,7 +60,7 @@ function completeUserHistoryEnd(rows: readonly string[], start: number): number 
   for (; end < rows.length; end++) {
     const row = rows[end] as string;
     if (row === "" || /^ {2,}\S/.test(row) || isUserHistoryRow(row, rows, end)) continue;
-    return startsTranscriptCell(row) || /^■ \S/.test(row) ? end : start;
+    return completedHistoryBoundary(rows, end) ? end : start;
   }
   return start;
 }

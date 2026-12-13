@@ -1,5 +1,6 @@
 /** Complete user-history provenance preserves recovery without clearing menus (C-API-31/C-API-56). */
 import { afterEach, expect, test } from "vitest";
+import { hasNativeDialogEvidence } from "../../../src/codex/screen/clearance.ts";
 import * as codex from "../../codex/helpers.ts";
 import { codexSmallComposer } from "../../fixtures/trust-composer.ts";
 import { composerFrame, withComposerSession } from "./session-fixture.ts";
@@ -37,6 +38,34 @@ const histories: readonly {
     allowed: false,
   },
   { name: "unknown boundary", history: `${wrap}\nUnknown dialog\n• Prior reply`, allowed: false },
+  ...(
+    [
+      [
+        "captured dated work summary",
+        "\n▸ Worked for 7m 55s • Dec 12 at 1:47 PM\n\n\n• Done",
+        true,
+      ],
+      ["partial summary without reply", "\n▸ Worked for 14s • 3:00 AM\n\n", false],
+      ["missing leading separator", "▸ Worked for 14s • 3:00 AM\n\n• Done", false],
+      ["missing reply separator", "\n▸ Worked for 14s • 3:00 AM\n• Done", false],
+      [
+        "working instead of reply",
+        "\n▸ Worked for 14s • 3:00 AM\n\n• Working (1s • esc to interrupt)",
+        false,
+      ],
+      [
+        "dialog instead of reply",
+        "\n▸ Worked for 14s • 3:00 AM\n\nWould you like to proceed?",
+        false,
+      ],
+      ["unfamiliar summary", "\n▸ Worked for a while\n\n• Done", false],
+      [
+        "later menu after summary and reply",
+        "\n▸ Worked for 14s • 3:00 AM\n\n• Done\n\n› Proceed\n  Cancel",
+        false,
+      ],
+    ] as const
+  ).map(([name, suffix, allowed]) => ({ name, history: `${wrap}\n${suffix}`, allowed })),
   {
     name: "native option boundary",
     history: `${wrap}\n› 1. Trust and continue\n  2. Quit\n• Prior reply`,
@@ -89,3 +118,9 @@ for (const payload of ["probe", ""]) {
     });
   });
 }
+
+test("a repaint ending at the summary's blank line retains the apparent menu", () => {
+  expect(
+    hasNativeDialogEvidence([...wrap.split("\n"), "", "▸ Worked for 14s • 3:00 AM", ""], true),
+  ).toBe(true);
+});
