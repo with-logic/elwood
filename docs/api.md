@@ -250,8 +250,18 @@ target or for a prior draft to clear. The ordinary send stays queued with its
 original receipt, cancellation, and deadline. An active paste, attachment, or
 control operation keeps its slot.
 The prompt uses one queue slot, supports `signal`, and emits the usual receipt when
-you supply `sendId`. Before first readiness, it uses the normal startup and
-composer checks.
+you supply `sendId`. Before first readiness it uses the normal startup and
+composer checks by default.
+
+On a cold start or resume, `sendPrompt(text, { inputTarget: "unchecked", startupWaitMs: 5000 })`
+waits up to five seconds from the later of queueing the prompt and the launch
+shell handing the terminal to the CLI. First readiness ends the wait early.
+After the deadline this prompt may type into any unfamiliar screen, including
+a sign-in screen. Recognized approval, trust and question dialogs still hold
+input. Other sends retain their own startup policy. Use a nonnegative safe
+integer in milliseconds. Zero allows immediate eligibility at handoff.
+An invalid duration or a duration supplied for another target rejects with
+`invalid_input_target` before launch or queue admission.
 
 At startup and resume, a native bracketed-paste enable, or Claude's startup
 or resume `SessionStart`, can release queued input on a verified composer after

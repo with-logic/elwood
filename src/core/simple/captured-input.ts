@@ -3,7 +3,10 @@ import type { ElwoodAgentSession } from "../agent-session.ts";
 import { elwoodError, toError } from "../errors.ts";
 import type { ImageCaptures } from "../images/capture.ts";
 import type { SendPromptOptions } from "../images/types.ts";
-import { effectivePromptTarget, invalidPromptInputTarget } from "../input/prompt-input-target.ts";
+import {
+  effectivePromptTarget,
+  validatePromptTargetOptions,
+} from "../input/prompt-input-target.ts";
 import { readSendId } from "../input/send-id.ts";
 import { checkedSendSignal, waitForSendLaunch } from "../input/submission-cancel.ts";
 import { submissionTimeout } from "../input/submission-writes.ts";
@@ -108,15 +111,19 @@ export async function capturedSend(
   const images = options?.images;
   const inputTargetTimeout = options?.inputTargetTimeout;
   const requestedTarget = method === "sendPrompt" ? options?.inputTarget : undefined;
-  const invalid = invalidPromptInputTarget(requestedTarget);
+  const startupWaitMs = method === "sendPrompt" ? options?.startupWaitMs : undefined;
+  const invalid = validatePromptTargetOptions(requestedTarget, startupWaitMs);
   if (invalid) throw invalid;
-  // Lazy startup may reach readiness before dispatch. Honor readiness at the facade call.
+  // Snapshot readiness at the facade call unless the host explicitly bounds the startup wait.
   const inputTarget = effectivePromptTarget(requestedTarget, facade.session?.everReady === true);
+  let targetOptions: SendPromptOptions = {};
+  if (startupWaitMs !== undefined) targetOptions = { inputTarget: "unchecked", startupWaitMs };
+  else if (inputTarget !== "verified") targetOptions = { inputTarget };
   const snapshot = options && {
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),
     ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
-    ...(inputTarget === "verified" ? {} : { inputTarget }),
+    ...targetOptions,
     ...(signal === undefined ? {} : { signal }),
   };
   const captured = captures.capture(snapshot);

@@ -6,5 +6,6 @@ export type InputTargetTimeoutOptions = {
   readonly inputTargetTimeout?: InputTargetTimeoutPolicy | undefined;
 };
 
-/** Composer verification policy for an explicit prompt after readiness. */
+/** Explicit prompt target after first readiness. An unchecked prompt with a bounded startup wait
+ * can also write after launch handoff when its own deadline expires. */
 export type PromptInputTarget = "verified" | "force" | "unchecked";

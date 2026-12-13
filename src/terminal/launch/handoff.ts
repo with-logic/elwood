@@ -29,7 +29,8 @@ export class LaunchHandoffFilter {
   readonly #marking: LaunchMarking | undefined;
   readonly #credentialRecords: LaunchCredentialRecord[] = [];
   #expectedCredentialCount: number | undefined;
-  #markerSeen = false;
+  readonly #handoff = new EventTarget();
+  #handoffAtMs: number | undefined;
   #paintedAfterHandoff = false;
   #trackingPaint = true;
   // Every byte the reader passes on, so a string the startup files left open is still open at
@@ -69,6 +70,16 @@ export class LaunchHandoffFilter {
     return this.#paintedAfterHandoff;
   }
 
+  /** Observe this launch's monotonic handoff time, including an already received marker. */
+  observeHandoff(notify: (atMs: number) => void, signal: AbortSignal): void {
+    if (this.#handoffAtMs === undefined)
+      this.#handoff.addEventListener("handoff", () => notify(this.#handoffAtMs!), {
+        once: true,
+        signal,
+      });
+    else notify(this.#handoffAtMs);
+  }
+
   /** Nothing reads the handoff's paint any more: stop reading output for it, for good. */
   stopTrackingPaint(): void {
     this.#trackingPaint = false;
@@ -80,9 +91,9 @@ export class LaunchHandoffFilter {
    */
   strip(data: string, onHandoff?: (preMarkerOutput: string) => void): string {
     const marking = this.#marking;
-    if (this.#markerSeen || marking === undefined) {
+    if (this.#handoffAtMs !== undefined || marking === undefined) {
       this.#paintedAfterHandoff ||=
-        this.#markerSeen && this.#trackingPaint && this.#paint.observe(data);
+        this.#handoffAtMs !== undefined && this.#trackingPaint && this.#paint.observe(data);
       return data;
     }
     const scan = scanHandoff(marking, this.#carry + data);
@@ -92,7 +103,8 @@ export class LaunchHandoffFilter {
     this.#carry = scan.held;
     if (this.#trackingPaint) this.#paint.observe(scan.output);
     if (scan.afterMarker === undefined) return scan.output;
-    this.#markerSeen = true;
+    this.#handoffAtMs = performance.now();
+    this.#handoff.dispatchEvent(new Event("handoff"));
     const split = this.#trackingPaint && this.#paint.atCommandBoundary && onHandoff;
     if (split) split(scan.output);
     if (this.#trackingPaint) this.#paintedAfterHandoff = this.#paint.observe(scan.afterMarker);
@@ -143,6 +155,15 @@ export function launchCredentialTest(
   return terminalModel === undefined
     ? undefined
     : modelHandoffs.get(terminalModel)?.credentialTest();
+}
+
+/** Wake a startup waiter when this model's own launch hands off (C-API-80). */
+export function observeLaunchHandoff(
+  model: HeadlessTerminalModel,
+  notify: (handoffAtMs: number) => void,
+  signal: AbortSignal,
+): void {
+  modelHandoffs.get(model)?.observeHandoff(notify, signal);
 }
 
 /** Readiness no longer reads the handoff of the PTY `terminalModel` parses (C-API-76). */

@@ -1,6 +1,7 @@
 /** Public input target validation and mapping for explicit prompt sends (C-API-78). */
 import type { TextSubmissionKind } from "../control-queue/traits.ts";
 import { type ElwoodError, elwoodError } from "../errors.ts";
+import type { SendPromptOptions } from "../images/types.ts";
 import type { PromptInputTarget } from "./input-target-policy.ts";
 
 const promptKindByInputTarget = {
@@ -9,7 +10,18 @@ const promptKindByInputTarget = {
   unchecked: "unchecked_prompt",
 } as const satisfies Record<PromptInputTarget, TextSubmissionKind>;
 
-export function invalidPromptInputTarget(inputTarget: unknown): ElwoodError | undefined {
+export function validatePromptTargetOptions(
+  inputTarget: unknown,
+  startupWaitMs?: number,
+): ElwoodError | undefined {
+  if (
+    startupWaitMs !== undefined &&
+    (inputTarget !== "unchecked" || !Number.isSafeInteger(startupWaitMs) || startupWaitMs < 0)
+  )
+    return elwoodError(
+      "invalid_input_target",
+      'startupWaitMs requires inputTarget "unchecked" and a nonnegative safe integer.',
+    );
   if (
     inputTarget === undefined ||
     (typeof inputTarget === "string" && Object.hasOwn(promptKindByInputTarget, inputTarget))
@@ -26,15 +38,18 @@ export function effectivePromptTarget(target: PromptInputTarget | undefined, eve
 }
 
 type PromptSubmissionResolution =
-  | { readonly kind: TextSubmissionKind }
+  | { readonly kind: TextSubmissionKind; readonly startupWaitMs?: never }
+  | { readonly kind: "unchecked_prompt"; readonly startupWaitMs: number }
   | { readonly error: ElwoodError };
 
-export function resolvePromptTarget(
-  target: PromptInputTarget | undefined,
+export function resolvePromptSubmission(
+  options: SendPromptOptions | undefined,
   everReady: boolean,
 ): PromptSubmissionResolution {
-  const error = invalidPromptInputTarget(target);
-  return error
-    ? { error }
-    : { kind: promptKindByInputTarget[effectivePromptTarget(target, everReady)] };
+  const target = options?.inputTarget;
+  const startupWaitMs = options?.startupWaitMs;
+  const error = validatePromptTargetOptions(target, startupWaitMs);
+  if (error) return { error };
+  if (startupWaitMs !== undefined) return { kind: "unchecked_prompt", startupWaitMs };
+  return { kind: promptKindByInputTarget[effectivePromptTarget(target, everReady)] };
 }

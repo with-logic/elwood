@@ -139,11 +139,11 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     }
     return super.submitEvidence(kind, workingVisible, cause);
   }
-  protected override isInputBlocked(): boolean {
+  protected override isInputBlocked(uncheckedStartup?: boolean): boolean {
     return (
       this.questionAdapter?.hooks.directAnswer.holdsInput ||
       this.questionRecovery?.holdsInput === true ||
-      super.isInputBlocked()
+      super.isInputBlocked(uncheckedStartup)
     );
   }
   noteQuestionPromptSubmit(

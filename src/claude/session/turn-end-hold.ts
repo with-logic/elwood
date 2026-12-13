@@ -130,8 +130,8 @@ export abstract class ClaudeTurnEndSession extends ClaudeQuestionsSession {
     this.emitWarningLater(turnEndHoldExpiredWarning(this.elwoodSessionId));
   }
   /** The hold reads every frame while input waits, even behind a dialog, so it knows why. */
-  protected override queuedInputBlocked(): boolean {
+  protected override queuedInputBlocked(uncheckedStartup?: boolean): boolean {
     const held = this.turnEnd.holds();
-    return super.queuedInputBlocked() || held;
+    return super.queuedInputBlocked(uncheckedStartup) || held;
   }
 }
