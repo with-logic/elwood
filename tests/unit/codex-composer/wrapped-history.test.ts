@@ -45,6 +45,7 @@ const histories: readonly {
         "\n▸ Worked for 7m 55s • Dec 12 at 1:47 PM\n\n\n• Done",
         true,
       ],
+      ["sub-second work summary", "\n▸ Worked for <1s • 3:00 AM\n\n• Done", true],
       ["partial summary without reply", "\n▸ Worked for 14s • 3:00 AM\n\n", false],
       ["missing leading separator", "▸ Worked for 14s • 3:00 AM\n\n• Done", false],
       ["missing reply separator", "\n▸ Worked for 14s • 3:00 AM\n• Done", false],
@@ -102,7 +103,9 @@ const histories: readonly {
 ];
 
 for (const payload of ["probe", ""]) {
-  test.each(histories)(`C-API-31/C-API-56 ${payload || "empty"} input below $name`, async ({
+  test.each(
+    histories,
+  )(`C-API-31/C-API-56/C-API-76 ${payload || "empty"} input below $name`, async ({
     history,
     allowed,
     modelOnly,
@@ -119,7 +122,7 @@ for (const payload of ["probe", ""]) {
   });
 }
 
-test("a repaint ending at the summary's blank line retains the apparent menu", () => {
+test("C-API-76 a repaint ending at the summary's blank line retains the apparent menu", () => {
   expect(
     hasNativeDialogEvidence([...wrap.split("\n"), "", "▸ Worked for 14s • 3:00 AM", ""], true),
   ).toBe(true);

@@ -5140,3 +5140,15 @@ without that ID. Both hooks had the same prompt ID, transcript path and question
 definitions. Picker visibility between those hooks is therefore compatible with
 one native call. See [hook binding](https://github.com/with-logic/elwood/blob/bef65274ac9f622a6f36fa8b776387d1c84d5758/src/claude/questions/hook-binding.ts) and
 [C-QUESTION-01](../prd/14-conformance.md#native-questions).
+
+## Codex 0.177.4 collapsed work summaries
+
+After a multiline user message, Codex can draw `▸ Worked for 14s • 3:00 AM`
+between that message and the final assistant reply, with blank rows on each
+side of the summary. Older turns on resume can include the date, as in
+`▸ Worked for 7m 55s • Dec 12 at 1:47 PM`. At 189 columns the idle composer
+still showed the thread title, shortcuts, and a right-aligned warnings badge.
+
+The user message's caret and indented continuation resemble a selection menu
+until the following reply paints. That reply establishes the completed history
+on both start and resume. [Captured composer](../tests/fixtures/codex-0.177.4/composer/completed-multiline.txt) · [Fake-PTY replay](../tests/codex/session-work-summary.test.ts)
