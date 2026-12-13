@@ -45,7 +45,8 @@ export function queuedBadge(frame: QuestionFrame): number | undefined {
   const lines = frame.lines.map((line) => line.trim());
   const start = lines.lastIndexOf(queuedPanelHeader);
   if (start < 0) return undefined;
-  const match = /^\? (\d+) questions?$/.exec(lines[start + 1] ?? "");
+  // 0.177.4 briefly appends a countdown in seconds before returning to the plain count.
+  const match = /^\? (\d+) questions?(?: · \d+s)?$/.exec(lines[start + 1] ?? "");
   if (
     !match ||
     lines[start + 2] !== "⇧← to answer" ||
