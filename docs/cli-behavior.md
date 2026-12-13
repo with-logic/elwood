@@ -4094,7 +4094,7 @@ Codex 0.177.4 can append a countdown to the collapsed badge, as in
 seconds apart. At thirty seconds it returned to `? 1 question` and stayed
 answerable beyond one minute. The working indicator above the panel tracks
 elapsed time separately. Shift+Left opens the same editor in both badge
-states. [Captured badge](../tests/fixtures/codex-0.177.4/questions/elapsed-badge.txt) · [Answer replay](../tests/codex/session-questions.test.ts)
+states. [Captured badge](../tests/fixtures/codex-0.177.4/questions/countdown-badge.txt) · [Answer replay](../tests/codex/session-questions.test.ts)
 
 Async question AgentMessage records can say phase:final_answer while work is
 still running. They are question metadata, not a final assistant reply. The

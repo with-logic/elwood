@@ -1,4 +1,4 @@
-/** Recognize captured Codex question layouts without matching transcript prose (PRD §4). */
+/** Recognize captured Codex question layouts without matching transcript prose (PRD §7A.5, C-QUESTION-04). */
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import { displayColumns } from "../screen/display-columns.ts";
