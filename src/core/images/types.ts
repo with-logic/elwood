@@ -41,7 +41,12 @@ export type SendOptions = {
 /** Ordinary target selection keeps the startup gate. Only an unchecked prompt can bound its wait. */
 export type SendPromptOptions = SendOptions &
   (
-    | { readonly inputTarget?: PromptInputTarget; readonly startupWaitMs?: never }
+    | {
+        /** Verified requires a composer. Force also accepts unfamiliar input with native evidence,
+         * holding credential screens. Unchecked allows any screen outside a recognized blocking dialog. */
+        readonly inputTarget?: PromptInputTarget;
+        readonly startupWaitMs?: never;
+      }
     | {
         readonly inputTarget: "unchecked";
         /** From the later of queue admission and CLI handoff, wait at most this many milliseconds

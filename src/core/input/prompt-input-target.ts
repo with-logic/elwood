@@ -10,7 +10,7 @@ const promptKindByInputTarget = {
   unchecked: "unchecked_prompt",
 } as const satisfies Record<PromptInputTarget, TextSubmissionKind>;
 
-export function invalidPromptInputTarget(
+export function validatePromptTargetOptions(
   inputTarget: unknown,
   startupWaitMs?: number,
 ): ElwoodError | undefined {
@@ -42,13 +42,13 @@ type PromptSubmissionResolution =
   | { readonly kind: "unchecked_prompt"; readonly startupWaitMs: number }
   | { readonly error: ElwoodError };
 
-export function resolvePromptTarget(
+export function resolvePromptSubmission(
   options: SendPromptOptions | undefined,
   everReady: boolean,
 ): PromptSubmissionResolution {
   const target = options?.inputTarget;
   const startupWaitMs = options?.startupWaitMs;
-  const error = invalidPromptInputTarget(target, startupWaitMs);
+  const error = validatePromptTargetOptions(target, startupWaitMs);
   if (error) return { error };
   if (startupWaitMs !== undefined) return { kind: "unchecked_prompt", startupWaitMs };
   return { kind: promptKindByInputTarget[effectivePromptTarget(target, everReady)] };

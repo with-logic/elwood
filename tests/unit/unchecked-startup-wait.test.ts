@@ -101,18 +101,21 @@ test("C-API-80 first readiness releases before the deadline; cancelling a startu
   }
 });
 
-test("C-API-80 invalid waits reject before the lazy launch or direct queue admission", async () => {
+test.each([
+  { startupWaitMs: 0 },
+  { inputTarget: "force", startupWaitMs: 0 },
+  { inputTarget: "unchecked", startupWaitMs: -1 },
+  { inputTarget: "unchecked", startupWaitMs: 0.5 },
+])("C-API-80 invalid options %j reject before lazy launch", async (options) => {
   const { facade, helper } = createFacadeFixture("claude");
-  for (const options of [
-    { startupWaitMs: 0 },
-    { inputTarget: "force", startupWaitMs: 0 },
-    { inputTarget: "unchecked", startupWaitMs: -1 },
-    { inputTarget: "unchecked", startupWaitMs: 0.5 },
-  ] as const)
-    await expect(facade.sendPrompt("invalid", options as SendPromptOptions)).rejects.toMatchObject({
-      code: "invalid_input_target",
-    });
+  await expect(facade.sendPrompt("invalid", options as SendPromptOptions)).rejects.toMatchObject({
+    code: "invalid_input_target",
+  });
   expect(helper.ptys).toHaveLength(0);
+});
+
+test("C-API-80 rejects an infinite wait before direct queue admission", async () => {
+  const { facade } = createFacadeFixture("claude");
   const session = await facade.start();
   try {
     await expect(

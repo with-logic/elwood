@@ -34,7 +34,10 @@ export abstract class SessionLifecycle {
   readonly submissionLedger = new SubmissionLedger();
   readonly stopCompletion = new StopCompletion(this, this.submissionLedger);
   readonly promptSubmissions: PromptSubmissions | undefined;
-  everReady = false;
+  protected readonly firstReadiness = new AbortController();
+  get everReady(): boolean {
+    return this.firstReadiness.signal.aborted;
+  }
   private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
   permissionAttention?: import("./permission-attention.ts").PermissionAttention;
   inputBlocking = false;
@@ -102,7 +105,7 @@ export abstract class SessionLifecycle {
       queue: this.controlQueue,
       loops: this.loops,
       markReady: () => {
-        this.everReady = true;
+        this.firstReadiness.abort();
         this.promptSubmissions?.endTurn();
       },
       cleanup: () => this.cleanupLatch.float(),

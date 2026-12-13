@@ -17,7 +17,7 @@ test("C-API-80 an unchecked prompt waits for the native question to close", asyn
   const pty = ptys[0]!;
   try {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-    const hook = (hook_event_name: string, extra = {}) =>
+    const hook = (hook_event_name: "PreToolUse" | "PostToolUse", extra = {}) =>
       pty.dispatchHook(session.elwoodSessionId, {
         cwd,
         session_id: "native",

@@ -4,7 +4,7 @@ import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
 import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
-import { resolvePromptTarget } from "../../core/input/prompt-input-target.ts";
+import { resolvePromptSubmission } from "../../core/input/prompt-input-target.ts";
 import {
   checkedSendSignal,
   messageKind,
@@ -36,7 +36,7 @@ import type { SessionStatusEmitter } from "./status-wiring.ts";
 import { withStartupWait } from "./unchecked-startup.ts";
 
 type Timeout = { readonly timeoutMs?: number };
-type Resolution = ReturnType<typeof resolvePromptTarget>;
+type Resolution = ReturnType<typeof resolvePromptSubmission>;
 export abstract class AgentSessionBase extends DeliverySessionBase {
   protected get interruptRetryMs(): number | undefined {
     return undefined;
@@ -105,7 +105,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return this.isInputBlocked(uncheckedStartup) || this.commands.foreignPickerHoldsInput();
   }
   sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
-    return this.enqueue(prompt, resolvePromptTarget(options, this.everReady), options);
+    return this.enqueue(prompt, resolvePromptSubmission(options, this.everReady), options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
     return this.enqueue(message, { kind: messageKind(options) }, options);
@@ -172,7 +172,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     return this.inSession(() => {
       if ("error" in resolution) throw resolution.error;
       const requestedSignal = checkedSendSignal(options?.signal);
-      const { kind } = resolution;
+      const { kind, startupWaitMs } = resolution;
       const ledger = this.promptSubmissions;
       const attempt = submissionAttempt(this)?.beforeEnter;
       const { sendId, receipt, follow } = this.openDelivery(options);
@@ -187,7 +187,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         ledger?.revoke();
         return this.attachImages(paths, signal, blocked);
       };
-      const prepare = withStartupWait(this, resolution.startupWaitMs);
+      const prepare = withStartupWait(this.terminal, this.firstReadiness.signal, startupWaitMs);
       const send = (attach?: AttachTask) =>
         this.controlQueue.send(input, kind, prepare(attach), control);
       const writable = (signal: AbortSignal) =>

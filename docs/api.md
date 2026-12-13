@@ -260,7 +260,8 @@ After the deadline this prompt may type into any unfamiliar screen, including
 a sign-in screen. Recognized approval, trust and question dialogs still hold
 input. Other sends retain their own startup policy. Use a nonnegative safe
 integer in milliseconds. Zero allows immediate eligibility at handoff.
-Supplying the option for another target rejects with `invalid_input_target`.
+An invalid duration or a duration supplied for another target rejects with
+`invalid_input_target` before launch or queue admission.
 
 At startup and resume, a native bracketed-paste enable, or Claude's startup
 or resume `SessionStart`, can release queued input on a verified composer after
