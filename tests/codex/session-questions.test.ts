@@ -23,7 +23,7 @@ const nativePanel = (name: string) => {
   const text = captured(name).text;
   return text.slice(text.lastIndexOf("• Queued follow-up inputs")).trimEnd();
 };
-test("C-QUESTION-01 C-QUESTION-02 answers queued questions while showing history and releases an ordinary writer", async () => {
+test("C-QUESTION-01 C-QUESTION-02 C-QUESTION-04 answers a timed badge while showing history and releases an ordinary writer", async () => {
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
@@ -39,13 +39,16 @@ test("C-QUESTION-01 C-QUESTION-02 answers queued questions while showing history
     const native = records("async-records.json");
     const append = (item: unknown) => appendFileSync(path, `${JSON.stringify(item)}\n`);
     for (const item of native.slice(0, 3)) append(item);
-    ptys[0]!.emitData(clear(`${nativePanel("async-badge.txt")}\n› Ask Codex to do anything`));
+    const badge = `${nativePanel("async-badge.txt")}\n› Ask Codex to do anything`;
+    ptys[0]!.emitData(clear(badge));
     await expect.poll(() => session.listQuestions()).toHaveLength(2);
     const requests = await session.listQuestions();
     let ordinaryDone = false;
     const ordinary = session.sendMessage("ordinary follow-up").then(() => {
       ordinaryDone = true;
     });
+    // Teardown can reject this queued send if an answer assertion fails.
+    void ordinary.catch(() => {});
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(ptys[0]!.writes).toEqual([]);
     let phase = 0;
@@ -69,6 +72,9 @@ test("C-QUESTION-01 C-QUESTION-02 answers queued questions while showing history
         );
       }
     };
+    // 0.177.4 repaints the collapsed badge after the public request was raised.
+    ptys[0]!.emitData(clear(badge.replace("? 2 questions", "? 2 questions · 16s")));
+    await session.terminal.settled();
     const color = requests[0]!.questions[0]!;
     await session.answerQuestions(requests[0]!.id, [
       { questionId: color.id, optionIds: [color.options[1]!.id] },

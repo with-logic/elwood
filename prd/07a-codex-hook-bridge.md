@@ -193,6 +193,9 @@ and `request_user_input_async` terminal editors. Committed function-call argumen
 provide complete metadata; a matching native editor or queued-question badge is
 required before publishing an actionable request. Rejected calls and historical
 transcript content never create requests. Mirrors retain the original identities.
+A collapsed queued-question badge may show a countdown in seconds after its count. That
+timer can tick or disappear between inspection and navigation. The native
+question count and surrounding panel must still match.
 
 `request_user_input` publishes one grouped blocking request with ordered prompts,
 headers, choices and descriptions. The captured native tool requires nonempty

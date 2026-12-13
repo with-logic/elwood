@@ -4,10 +4,15 @@ import { answerBlocking, answerQueued } from "../../../src/codex/questions/drive
 import { editorFrame, notesFrame } from "./editor-fixtures.ts";
 import { captured, definitions, frame, scriptedIo } from "./helpers.ts";
 
-test("opens the native badge before selecting a queued choice", async () => {
+test.each([
+  "",
+  " · 15s",
+])("C-QUESTION-04 a badge repainted with suffix %j still opens the same question", async (suffix) => {
   const first = captured("async-editor-first.txt");
   const blue = captured("async-editor-blue.txt");
-  const scripted = scriptedIo(captured("async-badge.txt"), [
+  const badge = captured("async-badge.txt").text;
+  const atDispatch = frame(badge.replace("? 2 questions", `? 2 questions${suffix}`));
+  const scripted = scriptedIo(atDispatch, [
     { input: "\x1b[1;2D", next: first },
     { input: "\x1b[B", next: blue },
     { input: "\r" },
@@ -17,7 +22,7 @@ test("opens the native badge before selecting a queued choice", async () => {
     definitions("async-records.json"),
     { optionIndexes: [1] },
     0,
-    scripted.io,
+    { ...scripted.io, frame: () => frame(badge.replace("? 2 questions", "? 2 questions · 16s")) },
     () => {
       submitting = true;
     },

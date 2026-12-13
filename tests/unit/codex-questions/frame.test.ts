@@ -38,6 +38,27 @@ test("recognizes modal input blocking independently of queued availability", () 
     }).facts.blocking_prompt_visible,
   ).toBe(true);
 });
+const countdownBadge = readFileSync(
+  new URL("../../fixtures/codex-0.177.4/questions/countdown-badge.txt", import.meta.url),
+  "utf8",
+);
+
+test("C-QUESTION-04 reads the count on a Codex 0.177.4 countdown badge with its answer shortcut", () => {
+  expect(queuedBadge(frame(countdownBadge))).toBe(1);
+  expect(
+    queuedBadge(frame(countdownBadge.replace("⇧← to answer", "unknown shortcut"))),
+  ).toBeUndefined();
+});
+
+test.each([
+  "16s ago",
+  "unknown",
+  "16s · enter submit",
+  "",
+])("C-QUESTION-04 rejects unknown countdown suffix %j", (suffix) => {
+  expect(queuedBadge(frame(countdownBadge.replace("16s", suffix)))).toBeUndefined();
+});
+
 test("C-QUESTION-04 a Codex 0.171 standalone modal omits the question navigation hint", () => {
   const text = readFileSync(
     new URL("../../fixtures/codex-0.171.0/questions/blocking-modal-single.txt", import.meta.url),
