@@ -38,16 +38,17 @@ export type SendOptions = {
   readonly sendId?: string;
 };
 
-/** A low-level prompt may authorize an unfamiliar nonmodal target after first readiness. */
-export type SendPromptOptions = SendOptions & {
-  /**
-   * Defaults to verified. Force relaxes the unfamiliar-target hold and retains its other checks.
-   * Unchecked allows a human to explicitly override target checks after first readiness.
-   */
-  readonly inputTarget?: PromptInputTarget;
-  /** For unchecked prompts, maximum wait for first readiness after CLI handoff. */
-  readonly startupWaitMs?: number;
-};
+/** Ordinary target selection keeps the startup gate. Only an unchecked prompt can bound its wait. */
+export type SendPromptOptions = SendOptions &
+  (
+    | { readonly inputTarget?: PromptInputTarget; readonly startupWaitMs?: never }
+    | {
+        readonly inputTarget: "unchecked";
+        /** From the later of queue admission and CLI handoff, wait at most this many milliseconds
+         * for first readiness before permitting a write on an unfamiliar screen. */
+        readonly startupWaitMs: number;
+      }
+  );
 
 /** Attachment limits enforced before any temp file is written (C-API-44). */
 export const imageLimits = {

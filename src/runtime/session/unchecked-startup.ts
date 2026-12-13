@@ -41,14 +41,14 @@ export function blocksSessionInput(
   hold: InitialReadinessHold | undefined,
   uncheckedStartup: boolean | undefined,
 ): boolean {
-  const early = uncheckedStartup === true && !session.everReady;
+  const bypassStartupRecognition = uncheckedStartup === true && !session.everReady;
   const screenHeld = session.inputBlocking || session.status === "blocked";
   return (
     session.closing.signal.aborted ||
     session.automationInputBlocking ||
     session.permissionAttention?.holdsInput === true ||
-    (screenHeld && !(early && session.unrecognizedStartupOnly)) ||
-    (!early && hold?.holdsWrites(session.everReady) === true)
+    (screenHeld && !(bypassStartupRecognition && session.unrecognizedStartupOnly)) ||
+    (!bypassStartupRecognition && hold?.holdsWrites(session.everReady) === true)
   );
 }
 
@@ -58,8 +58,7 @@ export function onlyUnrecognizedStartup(
     SessionLifecycle,
     "inputBlocking" | "unrecognizedStartupOnly" | "automationInputBlocking"
   >,
-  unknown: boolean,
-  nativeDialog: boolean,
+  { unknown, nativeDialog }: { readonly unknown: boolean; readonly nativeDialog: boolean },
 ): boolean {
   return (
     unknown &&

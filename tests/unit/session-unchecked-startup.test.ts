@@ -34,11 +34,11 @@ const unfamiliar = "\x1b[2J\x1b[H\x1b[?25l\x1b[?2004hUnfamiliar native input";
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 
 test.each([
-  ["claude", undefined],
-  ["codex", undefined],
-  ["claude", 1000],
-  ["codex", 1000],
-] as const)("C-API-80 resumed %s honors the unchecked startup wait %s", async (agent, waitMs) => {
+  ["claude", undefined, []],
+  ["codex", undefined, []],
+  ["claude", 1000, [paste("before resumed readiness"), "\r"]],
+  ["codex", 1000, [paste("before resumed readiness"), "\r"]],
+] as const)("C-API-80 resumed %s honors the unchecked startup wait %s", async (agent, waitMs, expectedWrites) => {
   const { helper, cwd } = prepareAdapter(agent);
   const original = await (agent === "claude" ? startClaude : startCodex)({ cwd });
   const launchPty = helper.ptys.at(-1)!;
@@ -67,9 +67,7 @@ test.each([
     expect(pty.writes).toEqual([]);
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(pty.writes).toEqual(
-      waitMs === undefined ? [] : [paste("before resumed readiness"), "\r"],
-    );
+    expect(pty.writes).toEqual(expectedWrites);
     pty.emitData(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(600);
     expect(pty.writes).toEqual([paste("before resumed readiness"), "\r"]);

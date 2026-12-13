@@ -111,18 +111,19 @@ export async function capturedSend(
   const startupWaitMs = method === "sendPrompt" ? options?.startupWaitMs : undefined;
   const invalid = invalidPromptInputTarget(requestedTarget, startupWaitMs);
   if (invalid) throw invalid;
-  // Lazy startup may reach readiness before dispatch. Honor readiness at the facade call.
-  const inputTarget = effectivePromptTarget(
-    requestedTarget,
-    facade.session?.everReady === true,
-    startupWaitMs,
-  );
+  // Snapshot readiness at the facade call unless the host explicitly bounds the startup wait.
+  const inputTarget = effectivePromptTarget(requestedTarget, facade.session?.everReady === true);
+  const target =
+    startupWaitMs === undefined
+      ? inputTarget === "verified"
+        ? {}
+        : { inputTarget }
+      : { inputTarget: "unchecked" as const, startupWaitMs };
   const snapshot = options && {
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),
     ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
-    ...(startupWaitMs === undefined ? {} : { startupWaitMs }),
-    ...(inputTarget === "verified" ? {} : { inputTarget }),
+    ...target,
     ...(signal === undefined ? {} : { signal }),
   };
   const captured = captures.capture(snapshot);

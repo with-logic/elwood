@@ -33,16 +33,13 @@ export function invalidPromptInputTarget(
   );
 }
 
-export function effectivePromptTarget(
-  target: PromptInputTarget | undefined,
-  everReady: boolean,
-  startupWaitMs?: number,
-) {
-  return everReady || startupWaitMs !== undefined ? (target ?? "verified") : "verified";
+export function effectivePromptTarget(target: PromptInputTarget | undefined, everReady: boolean) {
+  return everReady ? (target ?? "verified") : "verified";
 }
 
 type PromptSubmissionResolution =
-  | { readonly kind: TextSubmissionKind; readonly startupWaitMs?: number | undefined }
+  | { readonly kind: TextSubmissionKind; readonly startupWaitMs?: never }
+  | { readonly kind: "unchecked_prompt"; readonly startupWaitMs: number }
   | { readonly error: ElwoodError };
 
 export function resolvePromptTarget(
@@ -52,10 +49,7 @@ export function resolvePromptTarget(
   const target = options?.inputTarget;
   const startupWaitMs = options?.startupWaitMs;
   const error = invalidPromptInputTarget(target, startupWaitMs);
-  return error
-    ? { error }
-    : {
-        kind: promptKindByInputTarget[effectivePromptTarget(target, everReady, startupWaitMs)],
-        startupWaitMs,
-      };
+  if (error) return { error };
+  if (startupWaitMs !== undefined) return { kind: "unchecked_prompt", startupWaitMs };
+  return { kind: promptKindByInputTarget[effectivePromptTarget(target, everReady)] };
 }

@@ -1,6 +1,8 @@
 /** A bounded unchecked startup wait releases only its own prompt (C-API-80). */
+
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
+import type { SendPromptOptions } from "../../src/index.ts";
 import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { emptyComposer, imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
@@ -21,13 +23,16 @@ test.each([
   try {
     vi.useFakeTimers();
     pty.emitData(unknown);
+    await vi.advanceTimersByTimeAsync(2000); // The CLI handed off before this call.
     const sent = facade.sendPrompt("bounded", { inputTarget: "unchecked", startupWaitMs: 65_000 });
     void sent.catch(() => undefined);
     const held = facade.sendPrompt("default", { inputTarget: "unchecked" });
     void held.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(64_999);
     expect(pty.writes).toEqual([]);
-    await vi.advanceTimersByTimeAsync(5_001);
+    await vi.advanceTimersByTimeAsync(51);
+    expect(pty.writes).toEqual(["\x1b[200~bounded\x1b[201~"]);
+    await vi.advanceTimersByTimeAsync(4_950);
     expect(pty.writes).toEqual(["\x1b[200~bounded\x1b[201~", "\r"]);
     await sent;
   } finally {
@@ -104,7 +109,7 @@ test("C-API-80 invalid waits reject before the lazy launch or direct queue admis
     { inputTarget: "unchecked", startupWaitMs: -1 },
     { inputTarget: "unchecked", startupWaitMs: 0.5 },
   ] as const)
-    await expect(facade.sendPrompt("invalid", options)).rejects.toMatchObject({
+    await expect(facade.sendPrompt("invalid", options as SendPromptOptions)).rejects.toMatchObject({
       code: "invalid_input_target",
     });
   expect(helper.ptys).toHaveLength(0);
@@ -166,6 +171,25 @@ test("C-API-21 a pre-readiness override leaves the configured startup persona fi
     await vi.advanceTimersByTimeAsync(500);
     expect(pty.writes).toEqual(["\x1b[200~first\x1b[201~", "\r", "\x1b[200~second\x1b[201~", "\r"]);
     await pending;
+  } finally {
+    vi.useRealTimers();
+    await facade.teardown();
+  }
+});
+
+test("C-API-80 zero wait pastes on the first unfamiliar native frame", async () => {
+  const { facade, helper } = createFacadeFixture("codex");
+  const session = await facade.start();
+  const pty = helper.ptys[0]!;
+  try {
+    vi.useFakeTimers();
+    pty.emitData(unknown);
+    const sent = session.sendPrompt("zero", { inputTarget: "unchecked", startupWaitMs: 0 });
+    void sent.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(pty.writes).toEqual(["\x1b[200~zero\x1b[201~"]);
+    await vi.advanceTimersByTimeAsync(150);
+    await sent;
   } finally {
     vi.useRealTimers();
     await facade.teardown();

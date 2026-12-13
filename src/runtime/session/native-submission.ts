@@ -40,7 +40,7 @@ function bindNativeInput(
     on: events.on.bind(events),
   };
   const admit: AdmitOperation = (origin, signal, kind) => {
-    const ready = personaInputBoundary(session, kind, session.everReady);
+    const ready = personaInputBoundary(session, kind);
     if (ready) return { ready, run: (work) => work() };
     if (origin.kind !== "loop") return undefined;
     const reader = nativeTurnReader(session);

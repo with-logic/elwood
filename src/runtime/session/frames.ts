@@ -109,11 +109,10 @@ export function createSessionFrameObserver<A extends ElwoodAgentKind>(
       screen;
     const automationReleased = active.automationInputBlocking && !state.inputBlocking;
     active.automationInputBlocking = state.inputBlocking;
-    active.unrecognizedStartupOnly = onlyUnrecognizedStartup(
-      active,
-      readiness.unrecognizedStartup.blocking(),
-      rendered.facts.blocking_prompt_visible,
-    );
+    active.unrecognizedStartupOnly = onlyUnrecognizedStartup(active, {
+      unknown: readiness.unrecognizedStartup.blocking(),
+      nativeDialog: rendered.facts.blocking_prompt_visible,
+    });
     active.inputBlocking =
       reading.facts.blocking_prompt_visible ||
       (active.inputBlocking && !reading.facts.working_visible && !reading.facts.composer_visible);
