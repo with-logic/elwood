@@ -12,6 +12,11 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-13
+
+- Codex queued questions remain answerable while the collapsed badge shows
+  its countdown.
+
 ## [0.9.6] - 2026-12-13
 
 - Idle and resumed Codex sessions accept queued messages after a completed
