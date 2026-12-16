@@ -49,7 +49,8 @@ export function withStartupWait(
   };
 }
 
-/** Writers honor the public block. Only an owned, caught-up rollout end can reconcile it. */
+/** Ordinary writes honor public blocking status. Before first readiness, an unchecked prompt
+ * may bypass an unrecognized-startup-only hold. An owned rollout end checks the live holds. */
 export type InputGateCheck = "unchecked_startup" | "verified_rollout_end";
 
 /** Retain modal, question and shutdown arbitration while bypassing the startup screen check. */
@@ -68,13 +69,13 @@ export function blocksSessionInput(
   check: InputGateCheck | undefined,
 ): boolean {
   const bypassStartupRecognition = check === "unchecked_startup" && !session.everReady;
-  const screenHeld =
-    session.inputBlocking || (check !== "verified_rollout_end" && session.status === "blocked");
+  const publicStatusHolds = check !== "verified_rollout_end" && session.status === "blocked";
   return (
     session.closing.signal.aborted ||
     session.automationInputBlocking ||
     session.permissionAttention?.holdsInput === true ||
-    (screenHeld && !(bypassStartupRecognition && session.unrecognizedStartupOnly)) ||
+    ((session.inputBlocking || publicStatusHolds) &&
+      !(bypassStartupRecognition && session.unrecognizedStartupOnly)) ||
     (!bypassStartupRecognition && hold?.holdsWrites(session.everReady) === true)
   );
 }
