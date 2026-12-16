@@ -96,8 +96,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (this.everReady && !this.closing.signal.aborted)
       this.nativeTurns.settleEnd({
         isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
-        isInputBlocked: () => this.queuedInputBlocked(),
-        apply: (cause) => this.submitEvidence("rollout_turn_ended", false, cause),
+        isInputBlocked: () => this.queuedInputBlocked("verified_rollout_end"),
+        apply: (cause) => {
+          this.inputConfirmation.turnEnded();
+          this.statusEngine.submit("rollout_turn_ended", { cause, verifiedInputClear: true });
+        },
       });
   }
 

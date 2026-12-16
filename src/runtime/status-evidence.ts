@@ -10,7 +10,7 @@ import type {
   ElwoodStatusDecision,
   ElwoodStatusEvidence,
 } from "../core/types.ts";
-import { canTransition } from "./session/status.ts";
+import { canClearBlocked, canTransition } from "./session/status.ts";
 
 /** The evidence kinds the engine accepts; the public alias is the source. */
 export type StatusEvidenceKind = ElwoodStatusEvidence;
@@ -53,6 +53,8 @@ const requiresLiveSession = new Set<StatusEvidenceKind>([
 
 export type StatusEvidenceContext = {
   readonly inputBlocked?: boolean;
+  /** The owning Codex rollout ended and every live input gate was checked after its finalizer. */
+  readonly verifiedInputClear?: true;
   readonly workingVisible?: boolean;
   /** Why an adapter holds this turn end; evidence that would mark ready is then ignored. */
   readonly holdReason?: string;
@@ -63,8 +65,9 @@ export type StatusEvidenceContext = {
 export function decideStatus(
   from: ElwoodSessionStatus,
   evidence: StatusEvidenceKind,
-  { inputBlocked = false, workingVisible = false, holdReason, cause }: StatusEvidenceContext = {},
+  context: StatusEvidenceContext = {},
 ): StatusDecision {
+  const { inputBlocked, workingVisible, holdReason, cause } = context;
   const target =
     evidence === "blocking_prompt_cleared" && workingVisible
       ? "running"
@@ -87,9 +90,8 @@ export function decideStatus(
   if (evidence === "blocking_prompt_shown" && !(from === "running" || from === "ready")) {
     return ignored(`ignored: cannot block from ${from}`);
   }
-  // Readiness, caller submissions, and turn edges cannot clear a visible human prompt.
-  // Only observed clearance may restore its running or ready state.
-  if (from === "blocked" && liveStatuses.has(target) && evidence !== "blocking_prompt_cleared") {
+  const clearsBlock = canClearBlocked(evidence, context.verifiedInputClear);
+  if (from === "blocked" && liveStatuses.has(target) && !clearsBlock) {
     return ignored(`ignored: ${evidence} must not reopen a blocked session`);
   }
   // A cleared blocking prompt only settles a session that was actually

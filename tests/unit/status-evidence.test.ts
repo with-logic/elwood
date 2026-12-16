@@ -99,11 +99,19 @@ describe("decideStatus", () => {
     "rendered_turn_started",
   ] as const)("C-ATTN-02 %s must not reopen a blocked session", (evidence) => {
     // Late readiness and turn evidence must preserve a visible blocking prompt.
-    // Only `blocking_prompt_cleared` can return the session to ready.
+    // These records carry no verified clearance.
     const decision = decideStatus("blocked", evidence);
     expect(decision.to).toBeUndefined();
     expect(decision.reason).toContain("reopen a blocked session");
     expect(decideStatus("blocked", "blocking_prompt_cleared").to).toBe("ready");
+  });
+
+  test.each([
+    ["rollout_turn_ended", "ready"],
+    ["hook_turn_ended", undefined],
+    ["rendered_turn_ended", undefined],
+  ] as const)("C-CODEX-31 verified input clearance with %s yields %s", (evidence, expected) => {
+    expect(decideStatus("blocked", evidence, { verifiedInputClear: true }).to).toBe(expected);
   });
 
   test("evidence whose target equals the current status is a no-op", () => {

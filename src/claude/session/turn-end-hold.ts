@@ -6,9 +6,11 @@
  * indicator and no dialog, for a bounded time. Input the limit releases from a busy or
  * unrecognized screen is reported with a warning. Implements PRD §5.3 and C-ATTN-10.
  */
+
 import { readScreenFacts } from "../../core/screen-facts.ts";
 import { deadlineClock } from "../../core/timers.ts";
 import { turnEndHoldExpiredWarning } from "../../core/warnings/turn-end-hold.ts";
+import type { InputGateCheck } from "../../runtime/session/unchecked-startup.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { cachedLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -130,8 +132,8 @@ export abstract class ClaudeTurnEndSession extends ClaudeQuestionsSession {
     this.emitWarningLater(turnEndHoldExpiredWarning(this.elwoodSessionId));
   }
   /** The hold reads every frame while input waits, even behind a dialog, so it knows why. */
-  protected override queuedInputBlocked(uncheckedStartup?: boolean): boolean {
+  protected override queuedInputBlocked(check?: InputGateCheck): boolean {
     const held = this.turnEnd.holds();
-    return super.queuedInputBlocked(uncheckedStartup) || held;
+    return super.queuedInputBlocked(check) || held;
   }
 }

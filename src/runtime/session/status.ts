@@ -4,7 +4,7 @@
  */
 
 import { terminalStatuses } from "../../core/status-categories.ts";
-import type { ElwoodSessionStatus } from "../../core/types.ts";
+import type { ElwoodSessionStatus, ElwoodStatusEvidence } from "../../core/types.ts";
 
 export function canTransition(current: ElwoodSessionStatus, next: ElwoodSessionStatus): boolean {
   if (current === next) return false;
@@ -17,4 +17,15 @@ export function canTransition(current: ElwoodSessionStatus, next: ElwoodSessionS
   // override a controlled `stopped`/`killed`.
   if (terminalStatuses.has(current)) return false;
   return true;
+}
+
+/** Ordinary turn edges cannot clear human attention. A verified end can after checking live holds. */
+export function canClearBlocked(
+  evidence: ElwoodStatusEvidence,
+  verifiedInputClear?: true,
+): boolean {
+  return (
+    evidence === "blocking_prompt_cleared" ||
+    (evidence === "rollout_turn_ended" && verifiedInputClear === true)
+  );
 }

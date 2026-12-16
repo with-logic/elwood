@@ -92,7 +92,7 @@ export function bindSessionControl(
     readonly emitWarnings: (warnings: readonly ElwoodWarningEvent[]) => void;
     readonly resumed: boolean;
     readonly promptNormalizer: PromptNormalizer;
-    readonly blocked: (uncheckedStartup?: boolean) => boolean;
+    readonly blocked: (check?: "unchecked_startup") => boolean;
     readonly composer: () => NativeComposerInput;
     readonly readEmpty: () => object | undefined;
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
@@ -159,7 +159,7 @@ export function bindSessionControl(
     },
   } satisfies PasteGuard;
   const writer = (guard: PasteGuard) => queuedInputSubmitter(input.automated, guard);
-  const unchecked = { ...commandGuard, blocked: () => sessionBlocked(true) };
+  const unchecked = { ...commandGuard, blocked: () => sessionBlocked("unchecked_startup") };
   const overrides: Partial<Record<ControlSubmitMode, ControlSubmitter>> = {
     command: writer(commandGuard),
     forced_prompt: writer({ ...guarded, ...target.forcedPromptGuard }),

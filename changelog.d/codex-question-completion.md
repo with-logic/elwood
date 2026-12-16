@@ -1,0 +1,1 @@
+- Codex sessions now return to ready after a verified turn completion when a native question has closed and only its stale blocked status remains. A visible question or another live input hold still keeps follow-up messages queued.

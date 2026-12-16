@@ -106,7 +106,9 @@ predecessor start cannot replace a newer authenticated submit awaiting its
 verified start. Stops check their root and submission at receipt and again
 after callbacks and the scan. A Stop for an older or ambiguous owner leaves the
 current turn and its queued input held. The hook-only fallback remains available
-before any competing owner is known.
+before any competing owner is known. Once the verified root completion has
+committed and all live input holds have cleared, a stale public `blocked`
+status alone cannot prevent the session from reporting `ready`.
 
 A tool permission invocation belongs to the current submission resolved from
 the authenticated native turn ID. A permission result, matching tool

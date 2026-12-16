@@ -6,11 +6,8 @@ import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { start } from "./backstop-harness.ts";
 import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
 
-export async function launch() {
-  const { cwd, session, paint } = await start(
-    { initialSize: { cols: 70, rows: 40 } },
-    { version: "0.175.0" },
-  );
+export async function launch(initialSize = { cols: 70, rows: 40 }) {
+  const { cwd, session, paint } = await start({ initialSize }, { version: "0.175.0" });
   const path = join(cwd, "rollout.jsonl");
   writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const attach = () => becomeReady(session.elwoodSessionId, cwd, { transcript_path: path });
