@@ -1,4 +1,5 @@
 /** Shared native question controls layered over lifecycle (PRD §5.10). */
+
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { QuestionAdapter } from "../../core/questions/adapter.ts";
 import { SessionQuestions } from "../../core/questions/controller.ts";
@@ -15,6 +16,7 @@ import type { SessionRecord } from "../../state/store.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import { SessionStatsReader } from "./stats.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
+import type { InputGateCheck } from "./unchecked-startup.ts";
 
 export abstract class QuestionSessionBase extends SessionStatsReader {
   private readonly questions: SessionQuestions;
@@ -51,8 +53,8 @@ export abstract class QuestionSessionBase extends SessionStatsReader {
   protected revokeQuestionAnswer(): void {
     this.questions.revoke();
   }
-  protected override isInputBlocked(uncheckedStartup?: boolean): boolean {
-    return super.isInputBlocked(uncheckedStartup) || this.questions.blocksInput();
+  protected override isInputBlocked(check?: InputGateCheck): boolean {
+    return super.isInputBlocked(check) || this.questions.blocksInput();
   }
   listQuestions() {
     return this.inSession(() => this.questions.list(), true);

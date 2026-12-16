@@ -49,6 +49,9 @@ export function withStartupWait(
   };
 }
 
+/** Writers honor the public block. Only an owned, caught-up rollout end can reconcile it. */
+export type InputGateCheck = "unchecked_startup" | "verified_rollout_end";
+
 /** Retain modal, question and shutdown arbitration while bypassing the startup screen check. */
 export function blocksSessionInput(
   session: Pick<
@@ -62,10 +65,11 @@ export function blocksSessionInput(
     | "status"
   >,
   hold: InitialReadinessHold | undefined,
-  uncheckedStartup: boolean | undefined,
+  check: InputGateCheck | undefined,
 ): boolean {
-  const bypassStartupRecognition = uncheckedStartup === true && !session.everReady;
-  const screenHeld = session.inputBlocking || session.status === "blocked";
+  const bypassStartupRecognition = check === "unchecked_startup" && !session.everReady;
+  const screenHeld =
+    session.inputBlocking || (check !== "verified_rollout_end" && session.status === "blocked");
   return (
     session.closing.signal.aborted ||
     session.automationInputBlocking ||

@@ -1,4 +1,5 @@
 /** Correlated Claude hook decisions and verified-idle question recovery (PRD §5.10). */
+
 import { runContained } from "../../../core/contained.ts";
 import type { FrameFactReader } from "../../../core/screen-facts.ts";
 import type { ClaudeEventMap, ElwoodWarningEvent } from "../../../core/types.ts";
@@ -6,6 +7,7 @@ import { questionEndUnconfirmedWarning } from "../../../core/warnings/questions.
 import type { TypedEmitter } from "../../../events/emitter.ts";
 import { AgentSessionBase } from "../../../runtime/session/base.ts";
 import { onCallerInput } from "../../../runtime/session/session-input.ts";
+import type { InputGateCheck } from "../../../runtime/session/unchecked-startup.ts";
 import type { StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
 import { liveClaudeIdleComposer } from "../../composer/idle.ts";
 import type { ClaudeHookEvent, ClaudeHookEventFor } from "../../hooks/index.ts";
@@ -139,11 +141,11 @@ export abstract class ClaudeQuestionsSession extends AgentSessionBase {
     }
     return super.submitEvidence(kind, workingVisible, cause);
   }
-  protected override isInputBlocked(uncheckedStartup?: boolean): boolean {
+  protected override isInputBlocked(check?: InputGateCheck): boolean {
     return (
       this.questionAdapter?.hooks.directAnswer.holdsInput ||
       this.questionRecovery?.holdsInput === true ||
-      super.isInputBlocked(uncheckedStartup)
+      super.isInputBlocked(check)
     );
   }
   noteQuestionPromptSubmit(

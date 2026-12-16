@@ -23,7 +23,7 @@ import { SessionShutdownBinding } from "./shutdown-binding.ts";
 import { createSessionStatusEngine, type SessionStatusEmitter } from "./status-wiring.ts";
 import { StopCompletion } from "./stop-completion.ts";
 import { SubmissionLedger } from "./submission-ledger.ts";
-import { blocksSessionInput } from "./unchecked-startup.ts";
+import { blocksSessionInput, type InputGateCheck } from "./unchecked-startup.ts";
 export abstract class SessionLifecycle {
   protected record: SessionRecord;
   readonly terminal: ElwoodTerminal;
@@ -80,7 +80,7 @@ export abstract class SessionLifecycle {
       resumed: record[agent].resumeId !== undefined,
       promptNormalizer: this.promptNormalizer(),
       composer: () => this.composerInput,
-      blocked: (uncheckedStartup) => this.queuedInputBlocked(uncheckedStartup),
+      blocked: (check) => this.queuedInputBlocked(check),
       readEmpty: () => this.emptyComposerFrame(),
       turnStarted: (origin) => {
         this.loops.turnStarted(origin);
@@ -146,8 +146,8 @@ export abstract class SessionLifecycle {
   readonly startLoops = () => this.loops.start();
   readonly startupCleanupResources = (cancelReadiness: () => void) =>
     this.shutdown.startupCleanupResources(() => this.closing.abort(), cancelReadiness);
-  protected isInputBlocked(uncheckedStartup?: boolean): boolean {
-    return blocksSessionInput(this, this.initialReadinessHold, uncheckedStartup);
+  protected isInputBlocked(check?: InputGateCheck): boolean {
+    return blocksSessionInput(this, this.initialReadinessHold, check);
   }
   bindInitialReadinessHold(hold: import("../readiness/gate.ts").InitialReadinessHold): void {
     this.initialReadinessHold = hold;
@@ -175,7 +175,7 @@ export abstract class SessionLifecycle {
   readonly statusDecisions = (): readonly StatusDecision[] => this.statusEngine.decisions();
   protected abstract emptyComposerFrame(): object | undefined;
   protected abstract readonly composerInput: NativeComposerInput;
-  protected abstract queuedInputBlocked(uncheckedStartup?: boolean): boolean;
+  protected abstract queuedInputBlocked(check?: InputGateCheck): boolean;
   protected abstract stopRuntime(): Promise<void>;
   protected abstract emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   protected replayFor(event: string, handler: (event: never) => unknown): void {

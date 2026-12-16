@@ -33,7 +33,7 @@ import { type AttachDriver, type AttachTask, enqueueSubmission } from "./image-a
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
-import { withStartupWait } from "./unchecked-startup.ts";
+import { type InputGateCheck, withStartupWait } from "./unchecked-startup.ts";
 
 type Timeout = { readonly timeoutMs?: number };
 type Resolution = ReturnType<typeof resolvePromptSubmission>;
@@ -97,12 +97,12 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
     });
   }
   /** Every queued writer also holds on a model dialog that outlived its cleanup (C-API-55). */
-  protected override isInputBlocked(uncheckedStartup?: boolean): boolean {
-    return super.isInputBlocked(uncheckedStartup) || this.commands.blocksInput();
+  protected override isInputBlocked(check?: InputGateCheck): boolean {
+    return super.isInputBlocked(check) || this.commands.blocksInput();
   }
   /** Ordinary queued text and attachments cannot drive a model dialog that they did not open. */
-  protected queuedInputBlocked(uncheckedStartup?: boolean): boolean {
-    return this.isInputBlocked(uncheckedStartup) || this.commands.foreignPickerHoldsInput();
+  protected queuedInputBlocked(check?: InputGateCheck): boolean {
+    return this.isInputBlocked(check) || this.commands.foreignPickerHoldsInput();
   }
   sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
     return this.enqueue(prompt, resolvePromptSubmission(options, this.everReady), options);
@@ -181,8 +181,8 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         : undefined;
       const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
       const control = { ...submissionControlOptions(options, requestedSignal), beforeEnter };
-      const blocked =
-        kind === "unchecked_prompt" ? () => this.queuedInputBlocked(true) : this.pasteGuard.blocked;
+      const unchecked = () => this.queuedInputBlocked("unchecked_startup");
+      const blocked = kind === "unchecked_prompt" ? unchecked : this.pasteGuard.blocked;
       const driver = (paths: readonly string[], signal: AbortSignal) => {
         ledger?.revoke();
         return this.attachImages(paths, signal, blocked);
