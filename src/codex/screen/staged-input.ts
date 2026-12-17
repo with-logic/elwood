@@ -7,19 +7,22 @@ import {
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
 import { createFrameFactReader, type FrameFactReader } from "../../core/screen-facts.ts";
+import { trackInputFrame } from "../../runtime/session/input-frame.ts";
+import { stagedInputText } from "../../runtime/session/session-input.ts";
 import {
   cachedLiveSnapshot,
   captureNativePaintGeneration,
   ptyDrawnCols,
   settledPtySnapshot,
 } from "../../terminal/cursor.ts";
-import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
 import { codexDefaultPlaceholder, codexPlaceholders } from "./clearance.ts";
 import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
+import { matchesMultilineDraft } from "./live-input/multiline.ts";
 
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
   return prepareCodexStaged(terminal, payload)();
@@ -69,7 +72,9 @@ function readComposerDraftEvidence(
     // An empty caret sits at column 2. A one-space draft advances it to column 3.
     // Use that position as a comparison token when there is no visible text.
     if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
-    const draft = readStagedComposerFrame(current, matcher, empty);
+    const draft = readStagedComposerFrame(current, matcher, empty, (rows) =>
+      matchesMultilineDraft(rows, stagedInputText(terminal), ptyDrawnCols(terminal)),
+    );
     if (draft !== undefined) return draft;
   }
   return undefined;
@@ -128,12 +133,11 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   const readFacts = createFrameFactReader(codexScreenFactTable);
   const stagedMatcher = liveComposerMatcher(terminal, true, warnFooter);
   const emptyMatcher = liveComposerMatcher(terminal, false, warnFooter);
-  let lastFrame: TerminalSnapshot | undefined;
+  const frameChanged = trackInputFrame(terminal);
   let evidence: string | undefined;
   const readDraftEvidence = () => {
     const frame = settledPtySnapshot(terminal);
-    if (frame !== lastFrame) {
-      lastFrame = frame;
+    if (frameChanged(frame)) {
       evidence = frame && readComposerDraftEvidence(terminal, readFacts, stagedMatcher);
     }
     return evidence;

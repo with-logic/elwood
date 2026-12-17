@@ -5207,3 +5207,18 @@ still showed the thread title, shortcuts, and a right-aligned warnings badge.
 The user message's caret and indented continuation resemble a selection menu
 until the following reply paints. That reply establishes the completed history
 on both start and resume. [Captured composer](../tests/fixtures/codex-0.177.4/composer/completed-multiline.txt) · [Fake-PTY replay](../tests/codex/session-work-summary.test.ts)
+
+## Codex 0.178.0 hides spaces before a blank line (2026-12-16)
+
+In a 160×48 terminal, Codex drew each blank line of a bracketed paste as one
+space. It indented other continuation rows with two spaces and omitted the
+space at the end of a quoted line. The native cursor stayed on the last row of
+the draft. Elwood waited for a second space on each blank row and held Enter.
+The same text without blank lines reached `UserPromptSubmit` in the isolated
+loopback session.
+
+Read a single-space row only when the whole cursor-owned draft matches the
+pending paste. Compare each visible line with the original text, allowing
+hidden spaces before a line break and wraps at the terminal width. Keep the
+paste bytes intact. The first Enter releases that evidence even before the
+next repaint. [Session replay](../tests/codex/session-blank-lines.test.ts)

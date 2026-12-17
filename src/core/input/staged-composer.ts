@@ -11,6 +11,7 @@ export function readStagedComposerFrame(
   current: ReturnType<typeof readCandidateComposerFrame>,
   matchesEmptyInput: (rows: readonly string[], cursorRow: number) => boolean,
   emptyRow: string,
+  matchesPendingDraft?: (rows: readonly string[]) => boolean,
 ): string | undefined {
   if (!current) return undefined;
   const { frame, cursorRow } = current;
@@ -20,15 +21,18 @@ export function readStagedComposerFrame(
   const start = rows.findLastIndex(
     (row) => row.startsWith(emptyRow.charAt(0)) && /^[ \u00a0]$/.test(row.charAt(1)),
   );
-  if (start < 0 || !rows.slice(start + 1).every((row) => row.startsWith("  "))) return undefined;
-  // A wrapped/multiline Codex draft continues with two-space indentation. Replace
-  // only the cursor-owned draft region; transcript and unknown overlays remain.
+  if (start < 0) return undefined;
+  const draft = rows.slice(start);
+  // Only an adapter that verifies the entire pending draft can explain missing indentation.
+  if (!(draft.slice(1).every((row) => row.startsWith("  ")) || matchesPendingDraft?.(draft)))
+    return undefined;
+  // Replace only the cursor-owned draft region; transcript and unknown overlays remain.
   const normalized = [
     ...frame.lines.slice(0, start),
     emptyRow,
     ...frame.lines.slice(cursorRow + 1),
   ];
-  return matchesEmptyInput(normalized, start) ? rows.slice(start).join("\n") : undefined;
+  return matchesEmptyInput(normalized, start) ? draft.join("\n") : undefined;
 }
 
 /** A whitespace draft is visible only through its advanced caret on the live prompt row. */

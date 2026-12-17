@@ -17,6 +17,7 @@ import {
   hasProtectedTargetHold,
   updateProtectedTargetHold,
 } from "./forced-target-hold.ts";
+import { trackInputFrame } from "./input-frame.ts";
 
 export { bindInputTargetWarning } from "../readiness/input-target-timeout.ts";
 
@@ -70,14 +71,13 @@ export function bindLiveInputTarget({
   warn,
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
-  let classified: TerminalSnapshot | undefined;
+  const frameChanged = trackInputFrame(terminal);
   let empty = false;
   let staged = false;
   let preparing: WorkingDraft | undefined;
   let entered: { paint: () => number | undefined; draft: WorkingDraft } | undefined;
   const classifyTarget = (frame: TerminalSnapshot | undefined) => {
-    if (classified !== frame) {
-      classified = frame;
+    if (frameChanged(frame)) {
       const native = composer();
       empty = frame !== undefined && Boolean(native.emptyFrame() ?? native.workingEmptyFrame?.());
       staged = frame !== undefined && !empty && native.stagedFrame();
