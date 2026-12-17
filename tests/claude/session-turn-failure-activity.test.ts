@@ -36,6 +36,8 @@ test.each([
     const pty = ptys[0]!;
     const hooks = nativeHooks("claude", session, cwd, pty);
     await hooks.ready();
+    // Startup also reports running until the first ready frame settles.
+    await expect.poll(() => session.status).toBe("ready");
     pty.emitData(claudeWorking);
     await expect.poll(() => session.status).toBe("running");
     order.length = 0;
