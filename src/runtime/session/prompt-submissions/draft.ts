@@ -20,12 +20,12 @@ export type PromptNormalizer = (
 
 export type NativePromptSubmit = {
   readonly turnId: string;
+  readonly nativePrompt: string | undefined;
   readonly displayedNativeText?: string | undefined;
   readonly replayed?: boolean;
-} & (
-  | { readonly codexRoot: boolean; readonly nativePrompt: string }
-  | { readonly codexRoot?: never; readonly nativePrompt: string | undefined }
-);
+  /** Record this hook once, even without a draft, and return its eligibility for shared-turn matching. */
+  readonly recordSharedEcho?: (firstSubmit: boolean, activeTurnId: string | undefined) => boolean;
+};
 
 export type PromptCaller = {
   readonly text: string;
@@ -78,7 +78,7 @@ export class PromptSubmissionDraft {
   }
 
   /** Wrap dispatch to record the first forwarded paste and Enter. At Enter, capture the
-   * active native turn ID for guidance and open the receipt's confirmation window. */
+   * active native turn ID for guidance or an explicit prompt and open its receipt window. */
   observe(
     terminal: XtermTerminal,
     current: () => boolean,

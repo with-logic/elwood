@@ -44,11 +44,18 @@ test.each([
   expect(receipts).toHaveLength(size);
 });
 
-test("C-API-73 Codex 0.178.0 confirms four prompt receipts across two native turn IDs", async () => {
+test("C-API-70 C-API-73 Codex 0.178.0 confirms four prompt receipts across two native turn IDs", async () => {
   const { session, pty, trySubmit } = await startCodexPromptSession();
   const receipts: ElwoodDeliveryEvent[] = [];
   const warnings: string[] = [];
-  session.on("delivery", (event) => receipts.push(event));
+  const events: unknown[] = [];
+  session.on("activity", (activity) => {
+    if (activity.kind === "user_message") events.push(activity);
+  });
+  session.on("delivery", (event) => {
+    receipts.push(event);
+    events.push(event);
+  });
   session.on("warning", (event) => warnings.push(event.code));
   vi.useFakeTimers();
   const texts = ["one", "two", "three", "four"];
@@ -62,7 +69,17 @@ test("C-API-73 Codex 0.178.0 confirms four prompt receipts across two native tur
     expect(pty.writes).toHaveLength(2 * (i + 1));
     await sends[i];
     await trySubmit(text, turns[i]);
-    expect(receipts[i]).toMatchObject({ sendId: text, outcome: "delivered", turnId: turns[i] });
+    expect(events.slice(i * 2)).toMatchObject([
+      {
+        kind: "user_message",
+        text,
+        sendId: text,
+        nativePrompt: text,
+        promptProvenance: { origin: "api", input: "pasted" },
+        turnId: turns[i],
+      },
+      { sendId: text, outcome: "delivered", turnId: turns[i] },
+    ]);
   }
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings).not.toContain("prompt_start_unconfirmed");

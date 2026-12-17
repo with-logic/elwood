@@ -91,11 +91,11 @@ async function observeAndRequest(
     turnCommit()?.expect(event.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   // Bind the authenticated submit before approval tracking resolves its ledger owner.
-  const promptLedger =
+  const submitting =
     event.hook_event_name === "UserPromptSubmit" &&
     !("agent_id" in event) &&
     session?.observePromptSubmit(event)
-      ? session.promptSubmissions
+      ? session
       : undefined;
   let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
   observation.run("lifecycle", () => {
@@ -110,11 +110,9 @@ async function observeAndRequest(
   }
   const prompt =
     event.hook_event_name === "UserPromptSubmit"
-      ? promptLedger?.observeNativeSubmit({
-          turnId: event.turn_id,
-          nativePrompt: event.prompt,
-          codexRoot: session?.rootNativeSessionId() === event.session_id,
-        })
+      ? submitting?.promptSubmissions?.observeNativeSubmit(
+          submitting.sharedTurnEchoes.submit(event, submitting.rootNativeSessionId()),
+        )
       : undefined;
   observation.run("hook", () => emitter.emit("hook", event));
   observation.run("activity", () => {

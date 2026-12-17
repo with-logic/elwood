@@ -1,15 +1,10 @@
-/** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
+/** Bound native turn IDs and qualify shared-turn echoes and retired prompts (PRD §5.4, C-API-70/71/73). */
 import { digestPrompt } from "../../../core/input/prompt-digest.ts";
-import {
-  maxCorrelatedPromptCodeUnits,
-  type NativePromptSubmit,
-  type PromptSubmissionDraft,
-} from "./draft.ts";
+import type { PromptSubmissionDraft } from "./draft.ts";
 
 const maxNativeTurnIds = 1_024;
 export const maxNativeTurnIdCodeUnits = 128;
 const maxRetiredPrompts = 64;
-const maxSharedTurnEchoes = 64;
 
 type ObservedTurn = "new" | "live" | "replay";
 export const reusedTurnId: Readonly<Record<ObservedTurn, boolean>> = {
@@ -23,8 +18,6 @@ export class PromptSubmissionHistory {
   private readonly turnIds = new Map<string, "live" | "replay">();
   private readonly retiredPromptDigests = new Set<string>();
   private activeTurnId: string | undefined;
-  private sharedTurnId: string | undefined;
-  private readonly activeEchoDigests = new Set<string>();
 
   get runningTurnId(): string | undefined {
     return this.activeTurnId;
@@ -32,8 +25,6 @@ export class PromptSubmissionHistory {
 
   endTurn(): void {
     this.activeTurnId = undefined;
-    this.sharedTurnId = undefined;
-    this.activeEchoDigests.clear();
   }
 
   /** Activates a native ID already observed without a visible submission. */
@@ -63,36 +54,16 @@ export class PromptSubmissionHistory {
     return prior ?? "new";
   }
 
-  /** Record every eligible root echo, including submits with no pending API draft. */
+  /** A reuse proof applies only to the turn active both at Enter and at the native hook. */
   permitsReuse(
-    hook: NativePromptSubmit,
-    prior: ObservedTurn,
+    turnId: string,
     draft: PromptSubmissionDraft | undefined,
+    freshEcho: boolean,
   ): boolean {
-    const { turnId } = hook;
-    // Only a turn observed from its first authenticated root submit has complete echo history.
-    if (prior === "new") {
-      this.activeEchoDigests.clear();
-      this.sharedTurnId = hook.codexRoot ? turnId : undefined;
-    }
-    if (turnId !== this.activeTurnId) return false;
-    const fresh =
-      hook.codexRoot && this.sharedTurnId === turnId && this.firstEcho(hook.nativePrompt);
     return (
-      draft?.guidanceTurnId === turnId || (fresh === true && draft?.explicitPromptTurnId === turnId)
+      turnId === this.activeTurnId &&
+      (draft?.guidanceTurnId === turnId || (freshEcho && draft?.explicitPromptTurnId === turnId))
     );
-  }
-
-  private firstEcho(text: string): boolean {
-    if (
-      text.length > maxCorrelatedPromptCodeUnits ||
-      this.activeEchoDigests.size >= maxSharedTurnEchoes
-    )
-      return false;
-    const digest = digestPrompt(text);
-    if (this.activeEchoDigests.has(digest)) return false;
-    this.activeEchoDigests.add(digest);
-    return true;
   }
 
   /** Retain replay evidence for the session. An overflow ends association instead of evicting it. */

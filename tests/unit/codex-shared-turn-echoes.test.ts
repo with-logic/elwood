@@ -1,5 +1,6 @@
 /** Codex shared-turn prompt history is bounded and scoped to one complete live turn (C-API-73). */
 import { expect, test } from "vitest";
+import { CodexSharedTurnEchoes } from "../../src/codex/session/shared-turn-echoes.ts";
 import {
   maxCorrelatedPromptCodeUnits,
   PromptSubmissionDraft,
@@ -8,11 +9,17 @@ import { PromptSubmissionHistory } from "../../src/runtime/session/prompt-submis
 
 test("shared echo proof stops at its bound and starts fresh only on a new verified root", () => {
   const history = new PromptSubmissionHistory();
+  const echoes = new CodexSharedTurnEchoes();
   const draft = new PromptSubmissionDraft("text");
   function observe(turnId: string, nativePrompt: string, codexRoot = true) {
     const prior = history.recordTurnId(turnId);
     if (prior !== "new" && prior !== "live") throw new Error("expected a live turn");
-    return history.permitsReuse({ turnId, nativePrompt, codexRoot }, prior, draft);
+    const hook = echoes.submit(
+      { turn_id: turnId, session_id: "native", prompt: nativePrompt },
+      codexRoot ? "native" : undefined,
+    );
+    const fresh = hook.recordSharedEcho!(prior === "new", history.runningTurnId);
+    return history.permitsReuse(turnId, draft, fresh);
   }
   observe("unknown", "first", false);
   draft.explicitPromptTurnId = "unknown";

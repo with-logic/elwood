@@ -137,7 +137,8 @@ export class PromptSubmissions {
     }
     const draft = this.draft;
     if (prior === undefined) return undefined;
-    const permitsReuse = this.history.permitsReuse(hook, prior, draft);
+    const freshEcho = hook.recordSharedEcho?.(prior === "new", this.activeNativeTurnId) === true;
+    const permitsReuse = this.history.permitsReuse(turnId, draft, freshEcho);
     if (!draft?.entered) return undefined;
     const { api, expectedNormalizedPrompt } = draft;
     const reusedOrdinary = reusedTurnId[prior] && !permitsReuse;
