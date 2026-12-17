@@ -10,6 +10,8 @@ export type PasteDispatch = (
 
 /** An adapter can retain the queue through acceptance after a physically submitted paste. */
 export type PromptAcceptance = {
+  /** Retire the native start warning for this physical Enter once its prompt is accepted. */
+  onConfirmed?: (() => void) | undefined;
   confirmNative(): void;
   submitted(): void;
   accepted(signal: AbortSignal): Promise<boolean>;

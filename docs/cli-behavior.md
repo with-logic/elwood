@@ -24,10 +24,11 @@ first (see `CLAUDE.md` / `AGENTS.md`), then this file.
 
 On December 17, 2026, two four-prompt bursts through `sendPrompt` on macOS each
 produced four native submit hooks in order. In the run that recorded turn IDs,
-prompts 1 and 2 shared one ID and prompts 3 and 4 shared another. Both runs
+prompts 1 and 2 shared one ID and prompts 3 and 4 shared another. Before the shared-ID fix, both runs
 reported `delivered` for sends 1 and 3 and `unconfirmed` at the five-second
 deadline for sends 2 and 4. Each prompt appeared in the native submit stream
-once. [Burst regression](../tests/codex/session-prompt-burst-order.test.ts) ·
+once. With shared-ID matching enabled, a live four-prompt burst on 0.178.0
+produced four `delivered` receipts under one native turn ID. [Burst regression](../tests/codex/session-prompt-burst-order.test.ts) ·
 [C-API-73 delivery contract](../prd/05-api/5.4-events.md#delivery-receipts)
 
 ## Codex 0.175.0 rejects the legacy hook-trust override

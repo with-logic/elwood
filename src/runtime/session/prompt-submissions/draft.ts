@@ -3,7 +3,11 @@ import type { ApiPromptPresentation } from "../../../core/activity/prompt-presen
 import { hasPromptText } from "../../../core/activity/prompt-text.ts";
 import type { TextSubmissionKind } from "../../../core/control-queue/traits.ts";
 import type { DeliveryReceipt } from "../../../core/delivery/receipt.ts";
-import type { BeforePasteEnter, PasteDispatch } from "../../../core/input/paste-guard.ts";
+import type {
+  BeforePasteEnter,
+  PasteDispatch,
+  PreparedPaste,
+} from "../../../core/input/paste-guard.ts";
 import { observeInputWrite } from "../../../terminal/forwarded-input.ts";
 import type { XtermTerminal } from "../../../terminal/headless.ts";
 
@@ -16,10 +20,12 @@ export type PromptNormalizer = (
 
 export type NativePromptSubmit = {
   readonly turnId: string;
-  readonly nativePrompt: string | undefined;
   readonly displayedNativeText?: string | undefined;
   readonly replayed?: boolean;
-};
+} & (
+  | { readonly codexRoot: boolean; readonly nativePrompt: string }
+  | { readonly codexRoot?: never; readonly nativePrompt: string | undefined }
+);
 
 export type PromptCaller = {
   readonly text: string;
@@ -46,15 +52,18 @@ export function matchesForwardedPrompt(
 
 export class PromptSubmissionDraft {
   readonly expectedNormalizedPrompt: string | undefined;
+  private readonly prepared: PreparedPaste | undefined;
   pasted = false;
   entered = false;
   guidanceTurnId: string | undefined;
+  explicitPromptTurnId: string | undefined;
   api?: Pick<ApiPromptPresentation, "text" | "sendId"> & {
     readonly kind: TextSubmissionKind;
     readonly receipt: DeliveryReceipt | undefined;
   };
 
-  constructor(expectedNormalizedPrompt: string | undefined) {
+  constructor(expectedNormalizedPrompt: string | undefined, prepared?: PreparedPaste) {
+    this.prepared = prepared;
     this.expectedNormalizedPrompt = expectedNormalizedPrompt;
   }
 
@@ -88,11 +97,29 @@ export class PromptSubmissionDraft {
           return () => {
             if (!this.pasted || this.entered) return;
             this.entered = true;
+            if (this.prepared?.acceptance) this.explicitPromptTurnId = runningTurn();
             if (this.api?.kind === "guidance") this.guidanceTurnId = runningTurn();
             this.api?.receipt?.track();
           };
         },
         dispatch,
       );
+  }
+
+  /** A native match releases its physical gate even if the send rejected after Enter. */
+  deliver(
+    api: NonNullable<PromptSubmissionDraft["api"]>,
+    nativePrompt: string,
+    turnId: string,
+  ): ApiPromptPresentation {
+    this.prepared?.acceptance?.confirmNative();
+    api.receipt?.settle({ outcome: "delivered", turnId });
+    return {
+      text: api.text,
+      ...(api.sendId === undefined ? {} : { sendId: api.sendId }),
+      nativePrompt,
+      promptProvenance: { origin: "api", input: "pasted" },
+      turnId,
+    };
   }
 }

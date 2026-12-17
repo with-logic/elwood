@@ -1,7 +1,7 @@
 /** Tracks an unambiguous live API prompt and its receipt (PRD §5.4, C-API-70/71/73). */
 import type { ApiPromptPresentation } from "../../../core/activity/prompt-presentation.ts";
 import type { DeliveryReceipt } from "../../../core/delivery/receipt.ts";
-import type { PasteDispatch, PasteGuard } from "../../../core/input/paste-guard.ts";
+import type { PasteDispatch, PasteGuard, PreparedPaste } from "../../../core/input/paste-guard.ts";
 import {
   nativeRenderEvidenceIntact,
   onNativeRenderEvidenceInvalidated,
@@ -53,7 +53,7 @@ export class PromptSubmissions {
         const canAssociatePrompt =
           prepared?.hasInputTargetOverride === true ||
           Boolean(empty ?? guard.workingEmptyFrame?.());
-        return this.prepare(payload, canAssociatePrompt);
+        return this.prepare(payload, canAssociatePrompt, prepared);
       },
       beforeCommand: () => {
         if (this.draft?.pasted) this.revoke();
@@ -61,7 +61,11 @@ export class PromptSubmissions {
     };
   }
 
-  private prepare(payload: string, canAssociate: boolean): PasteDispatch | undefined {
+  private prepare(
+    payload: string,
+    canAssociate: boolean,
+    prepared?: PreparedPaste,
+  ): PasteDispatch | undefined {
     if (!this.track) return undefined;
     if (this.draft?.pasted) {
       this.revoke();
@@ -71,7 +75,7 @@ export class PromptSubmissions {
       canAssociate && payload.length <= maxCorrelatedPromptCodeUnits
         ? this.normalizePayload(payload, maxCorrelatedPromptCodeUnits)
         : undefined;
-    const draft = new PromptSubmissionDraft(expectedNormalizedPrompt);
+    const draft = new PromptSubmissionDraft(expectedNormalizedPrompt, prepared);
     this.draft = draft;
     return draft.observe(
       this.terminal.xterm,
@@ -123,12 +127,8 @@ export class PromptSubmissions {
 
   /** Associate the authenticated submit before notifying receipt listeners. Only a verified
    * match returns an API presentation. An unresolved draft can be retired without one. */
-  observeNativeSubmit({
-    turnId,
-    nativePrompt,
-    displayedNativeText,
-    replayed,
-  }: NativePromptSubmit): ApiPromptPresentation | undefined {
+  observeNativeSubmit(hook: NativePromptSubmit): ApiPromptPresentation | undefined {
+    const { turnId, nativePrompt, displayedNativeText, replayed } = hook;
     if (!this.track) return undefined;
     const prior = this.history.recordTurnId(turnId, replayed);
     if (prior === "untrackable") {
@@ -136,9 +136,11 @@ export class PromptSubmissions {
       return undefined;
     }
     const draft = this.draft;
-    if (prior === undefined || !draft?.entered) return undefined;
+    if (prior === undefined) return undefined;
+    const permitsReuse = this.history.permitsReuse(hook, prior, draft);
+    if (!draft?.entered) return undefined;
     const { api, expectedNormalizedPrompt } = draft;
-    const reusedOrdinary = reusedTurnId[prior] && !this.ownsGuidanceTurn(draft, turnId);
+    const reusedOrdinary = reusedTurnId[prior] && !permitsReuse;
     // A visible Claude queue hook can retire an ordinary send under a previously live ID.
     const canRetireOrdinarySend =
       prior === "live" && displayedNativeText !== undefined && api !== undefined;
@@ -167,20 +169,7 @@ export class PromptSubmissions {
       return undefined;
     }
     this.draft = undefined;
-    api.receipt?.settle({ outcome: "delivered", turnId });
-    return {
-      text: api.text,
-      ...(api.sendId === undefined ? {} : { sendId: api.sendId }),
-      nativePrompt,
-      promptProvenance: { origin: "api", input: "pasted" },
-      turnId,
-    };
-  }
-
-  private ownsGuidanceTurn(draft: PromptSubmissionDraft, turnId: string): boolean {
-    return (
-      draft.api?.kind === "guidance" && this.history.ownsGuidanceTurn(turnId, draft.guidanceTurnId)
-    );
+    return draft.deliver(api, nativePrompt, turnId);
   }
 
   expire(receipt: DeliveryReceipt): void {
