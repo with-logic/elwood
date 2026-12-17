@@ -1,4 +1,5 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
+
 import type {
   PasteConfirmation,
   PasteDispatch,
@@ -12,11 +13,10 @@ import type {
   SubmissionIdentity,
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
+import { codexSubmittedDigest } from "../accepted-turn.ts";
+import { codexPromptConfirmationMs as confirmationMs } from "./prompt-receipt.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 import { emitPromptStartUnconfirmed } from "./warnings.ts";
-
-// Recorded starts arrive within 100 ms. Five seconds tolerates a busy CLI while surfacing a missed Enter.
-const confirmationMs = 5_000;
 
 type Session = SessionWarningSink & {
   readonly elwoodSessionId: string;
@@ -24,7 +24,9 @@ type Session = SessionWarningSink & {
   readonly closing: { readonly signal: AbortSignal };
 };
 
+type SubmitEcho = { turnId: string; prompt: string; submittedDigest?: string | undefined };
 type Submission = {
+  readonly acceptance: PreparedPaste["acceptance"];
   readonly owner: () => SubmissionIdentity | undefined;
   readonly requiresNewStart: boolean;
   readonly priorTurnId: string | undefined;
@@ -88,14 +90,11 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   /** Return the matching physical submission owner, if the echo identifies one. */
-  observeSubmit(turnId: string, prompt: string): SubmissionIdentity | undefined {
+  observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho) {
     if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
     let match: Submission | undefined;
     if (this.pending.size || this.workingEnter) {
-      const digest = acceptanceSignalForSession(this.session).submittedDigest({
-        hook_event_name: "UserPromptSubmit",
-        prompt,
-      });
+      const digest = submittedDigest ?? codexSubmittedDigest(this.session, prompt);
       const matches = (entry: Submission) =>
         entry.priorTurnId !== turnId && entry.normalizedPromptDigest === digest;
       match = this.pending.values().find(matches);
@@ -107,13 +106,14 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.retireWorkingEnter();
     this.turnActive = true;
     this.lastSubmittedTurnId = this.nativeTurnId = turnId;
-    return match?.owner();
+    const owner = match?.owner();
+    if (owner && this.session.submissionLedger!.owns(owner)) match!.acceptance?.confirmNative();
+    return owner;
   }
 
   turnEnded(): void {
     this.retireWorkingEnter();
-    // An end with no observed start can confirm one preceding Enter. An end
-    // for a known turn never confirms a physical Enter that targets its successor.
+    // Only an end without a known turn can confirm a preceding Enter.
     if (!this.turnActive) this.confirmUnambiguous(true);
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;
     this.turnActive = false;
@@ -138,8 +138,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   captureRecovery(recoveryCheck: RecoveryCheck, guidance: boolean): RecoveryCheck {
-    // The first native ID during a screen-only turn can be the predecessor's delayed
-    // start. Wait for a distinct start or submit echo before revoking this paste's retry.
+    // A delayed predecessor start cannot revoke recovery during a screen-only turn.
     const needsDistinctStart = this.turnActive && (guidance || this.nativeTurnId === undefined);
     const generation = needsDistinctStart ? () => this.distinctStarts : () => this.verifiedStarts;
     const atPaste = generation();
@@ -169,6 +168,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     let forwarding = true;
     let identity: SubmissionIdentity | undefined;
     const entry: Submission = {
+      acceptance: prepared?.acceptance,
       owner: () =>
         identity ?? (forwarding ? this.session.submissionLedger?.pendingEnter : undefined),
       requiresNewStart: this.turnActive,

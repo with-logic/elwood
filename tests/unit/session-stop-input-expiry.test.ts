@@ -4,6 +4,7 @@ import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
+import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -72,7 +73,11 @@ for (const agent of ["claude", "codex"] as const) {
         on(name: "hookError", listener: (event: { readonly category: string }) => unknown): unknown;
       } = session;
       if (mode === "observer-warning")
-        events.on("hook", () => Promise.reject(new Error("observer rejected")));
+        events.on("hook", (event) => {
+          if (event.hook_event_name === "Stop")
+            return Promise.reject(new Error("observer rejected"));
+          return undefined;
+        });
       if (mode === "hook" || mode === "observer-timeout")
         events.on("hook", (event) => {
           return event.hook_event_name === "Stop" ? callback() : undefined;
@@ -100,6 +105,8 @@ for (const agent of ["claude", "codex"] as const) {
         const first = session.sendPrompt("first");
         await vi.advanceTimersByTimeAsync(200);
         await first;
+        if (agent === "codex")
+          await nativeHooks(agent, session, cwd, pty).submit("turn-1", "first");
         pty.emitData(emptyComposer(agent));
         const queued = session.sendMessage("queued successor");
         void queued.catch(() => undefined);

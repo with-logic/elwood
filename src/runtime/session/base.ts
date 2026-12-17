@@ -163,9 +163,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
-  protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
-    return true;
-  }
   private enqueue(input: string, resolution: Resolution, options?: SendOptions) {
     const startError = submissionStartError(this);
     if (startError) return Promise.reject(startError);
@@ -175,11 +172,14 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       const { kind, startupWaitMs } = resolution;
       const ledger = this.promptSubmissions;
       const attempt = submissionAttempt(this)?.beforeEnter;
-      const { sendId, receipt, follow } = this.openDelivery(options);
+      const { sendId, receipt, follow, capture } = this.openDelivery(options, kind);
       const attribution = this.shouldCaptureApiPrompt(options)
         ? ledger?.captureCaller({ text: input, beforeEnter: attempt, sendId, kind, receipt })
         : undefined;
-      const beforeEnter = this.stopCompletion.captureCallerEnter(this, attribution ?? attempt);
+      const beforeEnter = this.stopCompletion.captureCallerEnter(
+        this,
+        capture(attribution ?? attempt),
+      );
       const control = { ...submissionControlOptions(options, requestedSignal), beforeEnter };
       const unchecked = () => this.queuedInputBlocked("unchecked_startup");
       const blocked = kind === "unchecked_prompt" ? unchecked : this.pasteGuard.blocked;

@@ -117,7 +117,7 @@ test("a synchronous submit echo resolves to the reserved physical Enter", async 
     ledger.forwardEnter(() => {
       const owner = ledger.pendingEnter;
       expect(owner).toBeDefined();
-      expect(monitor.observeSubmit("native-id", "entered")).toBe(owner);
+      expect(monitor.observeSubmit({ turnId: "native-id", prompt: "entered" })).toBe(owner);
     }),
   );
 });
@@ -149,26 +149,26 @@ async function workingBeforeEcho() {
 test("a submit echo can still identify the Enter after anonymous working evidence", async () => {
   const { ledger, monitor } = await workingBeforeEcho();
   expect(monitor.identifyEnterFromStart("native-id")).toBe(ledger.current);
-  expect(monitor.observeSubmit("native-id", "entered")).toBe(ledger.current);
-  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+  expect(monitor.observeSubmit({ turnId: "native-id", prompt: "entered" })).toBe(ledger.current);
+  expect(monitor.observeSubmit({ turnId: "next-root", prompt: "entered" })).toBeUndefined();
 });
 
 test("a verified binding retires the anonymous working evidence", async () => {
   const { monitor } = await workingBeforeEcho();
   monitor.observeVerifiedRootStart("native-id", true);
-  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+  expect(monitor.observeSubmit({ turnId: "next-root", prompt: "entered" })).toBeUndefined();
 });
 
 test("a turn ending retires the anonymous working evidence", async () => {
   const { monitor } = await workingBeforeEcho();
   monitor.turnEnded();
-  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+  expect(monitor.observeSubmit({ turnId: "next-root", prompt: "entered" })).toBeUndefined();
 });
 
 test("anonymous working evidence expires without a missing-Enter warning", async () => {
   const { monitor, emitWarnings } = await workingBeforeEcho();
   await vi.advanceTimersByTimeAsync(5_000);
-  expect(monitor.observeSubmit("next-root", "entered")).toBeUndefined();
+  expect(monitor.observeSubmit({ turnId: "next-root", prompt: "entered" })).toBeUndefined();
   expect(emitWarnings).not.toHaveBeenCalled();
 });
 

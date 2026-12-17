@@ -22,15 +22,15 @@ import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
+import { bindPreviousSubmissionGate } from "./previous-submission-gate.ts";
 import { type PromptNormalizer, PromptSubmissions } from "./prompt-submissions/index.ts";
-import { bindRawDraftClearance } from "./raw-draft-clearance.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
 function bindNativeInput(
   session: SessionLifecycle,
   events: SessionStatusEmitter,
-  input: ReturnType<typeof bindRawDraftClearance>,
+  input: ReturnType<typeof bindPreviousSubmissionGate>,
 ) {
   let loopEnter: BeforePasteEnter | undefined;
   const observed = {
@@ -167,9 +167,9 @@ export function bindSessionControl(
   };
   const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
-  const rawDraft = bindRawDraftClearance(input.caller, target.isEmpty, submit);
+  const submissionGate = bindPreviousSubmissionGate(input.caller, target.isEmpty, submit);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
-  const native = bindNativeInput(session, events, rawDraft);
+  const native = bindNativeInput(session, events, submissionGate);
   const cleanup = input.composerCleanup(
     sessionBlocked,
     closing,
@@ -188,12 +188,12 @@ export function bindSessionControl(
     },
     () => session.status === "running",
     session.stopCompletion.submitted,
-    cleanup,
+    submissionGate.beforeNext(cleanup),
     native.admit,
   );
   controlQueue.watchInputTarget = target.watch;
   controlQueue.waitForInputTarget = target.wait;
-  controlQueue.waitForComposerClearance = rawDraft.wait;
+  controlQueue.waitForComposerClearance = submissionGate.wait;
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
 }

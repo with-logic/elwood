@@ -5,6 +5,7 @@ import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
+import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 import {
   claudeComposer,
   claudeTty,
@@ -43,12 +44,12 @@ for (const agent of ["claude", "codex"] as const) {
       hooks: { Stop: () => handleStop() },
     });
     const pty = helper.ptys[0]!;
-    const stop = () =>
+    const stop = (turnId = "turn-1") =>
       pty.dispatchHook(session.elwoodSessionId, {
         hook_event_name: "Stop",
         session_id: `${agent}-1`,
         cwd,
-        turn_id: "turn-1",
+        turn_id: turnId,
         stop_hook_active: false,
       });
     let callbackEntered = false;
@@ -65,6 +66,7 @@ for (const agent of ["claude", "codex"] as const) {
       const first = session.sendPrompt("first");
       await vi.advanceTimersByTimeAsync(200);
       await first;
+      if (agent === "codex") await nativeHooks(agent, session, cwd, pty).submit("turn-1", "first");
       if (method !== "sendPrompt") {
         // Queued message and guidance input can submit inside Stop only once ready.
         pty.emitData(emptyComposer(agent));
@@ -121,7 +123,8 @@ for (const agent of ["claude", "codex"] as const) {
       else expect(reply).toEqual({ exitCode: 0, stdout: "", stderr: "" });
       if (submittedNext) {
         handleStop = async () => undefined;
-        await stop();
+        if (agent === "codex") await nativeHooks(agent, session, cwd, pty).submit("turn-2", "next");
+        await stop("turn-2");
         await vi.advanceTimersByTimeAsync(200);
         expect(session.status).toBe("ready");
       }

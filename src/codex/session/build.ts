@@ -21,7 +21,7 @@ import { CodexStartupPromptResponder } from "../startup-prompts.ts";
 import { guardedCodexAutomationWrite } from "../update-prompt.ts";
 import { restoreCodexTrustSize } from "../workspace-trust/bootstrap-size.ts";
 import { codexWorkspaceTrust } from "../workspace-trust/hooks.ts";
-import { bindCodexTurnObservers } from "./approval/index.ts";
+import { bindCodexTurnObservers } from "./approval/bind.ts";
 import { currentCodexHookBridgeFactory } from "./bridge.ts";
 import type { BuildCodexSessionInput } from "./build-input.ts";
 import { reportCallerInput } from "./caller-input.ts";

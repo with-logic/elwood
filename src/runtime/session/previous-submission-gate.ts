@@ -1,22 +1,27 @@
-/** Keep raw dispatch from writing to, or leaving behind, an uncleared draft (C-API-19). */
+/** Hold successor writes for Codex prompt acceptance and raw draft clearance (C-API-19, C-API-73). */
 import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
-import type { ControlSubmitter } from "../../core/control-queue/types.ts";
+import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
+import type { PromptAcceptance } from "../../core/input/paste-guard.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
 /** Bound how long an eligible write can wait for the composer, independently of receipts. */
 const composerClearanceTimeoutMs = 15_000;
-type PastedDraft = { readonly isRawMessageSubmission: boolean; readonly cleared: () => boolean };
+type PastedDraft = {
+  readonly isRawMessageSubmission: boolean;
+  readonly cleared: () => boolean;
+  acceptance: PromptAcceptance | undefined;
+};
 
 /**
  * `submit` records the draft's first physical Enter. Call `wait` before every queued
  * writer takes the input slot. Ordinary operations check clearance when either
  * writer is a raw message. An unchecked prompt can pass that wait (C-API-80).
  */
-export function bindRawDraftClearance(
+export function bindPreviousSubmissionGate(
   terminal: ElwoodTerminal,
   composerIsEmpty: () => boolean,
   submit: ControlSubmitter,
@@ -35,11 +40,13 @@ export function bindRawDraftClearance(
       () => {
         priorDraft = draft;
         onSubmitted?.();
+        draft?.acceptance?.submitted();
       },
       (...args) => {
         beforeEnter?.(...args);
         const paintedAfterEnter = captureNativePaintGeneration(terminal);
         draft = {
+          acceptance: args[1]?.acceptance,
           isRawMessageSubmission: mode === "raw_message",
           cleared: () => paintedAfterEnter() !== undefined && composerIsEmpty(),
         };
@@ -55,12 +62,27 @@ export function bindRawDraftClearance(
     if (!needsClearance) return undefined;
     const cleared = () => {
       if (!draft.cleared()) return false;
-      if (priorDraft === draft) priorDraft = undefined;
+      if (priorDraft === draft && !draft.acceptance) priorDraft = undefined;
       return true;
     };
     return cleared() ? undefined : waitForClearComposer(terminal, cleared, signal);
   };
-  return { submit: write, wait };
+  // Hold the existing physical slot before any successor can attach images or paste.
+  // The public send promise still resolves on the original Enter.
+  const beforeNext =
+    (cleanup: AdmissionWrapper): AdmissionWrapper =>
+    (work, signal, origin) => {
+      const prior = priorDraft;
+      if (!prior?.acceptance) return cleanup(work, signal, origin);
+      return prior.acceptance.accepted(signal).then(async (accepted) => {
+        if (!(accepted || prior.cleared()))
+          await waitForClearComposer(terminal, prior.cleared, signal);
+        signal.throwIfAborted();
+        prior.acceptance = undefined;
+        return cleanup(work, signal, origin);
+      });
+    };
+  return { submit: write, wait, beforeNext };
 }
 
 async function waitForClearComposer(

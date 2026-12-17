@@ -134,6 +134,13 @@ test.each([
     const next = session.sendPrompt("after resumed readiness", force);
     void next.catch(() => undefined);
     await vi.advanceTimersByTimeAsync(300);
+    if (agent === "codex") {
+      // Resume cannot attribute the preceding prompt. Even an override preserves its draft.
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(pty.writes).toEqual([paste("before resumed readiness"), "\r"]);
+      pty.emitData(emptyComposer(agent));
+      await vi.advanceTimersByTimeAsync(300);
+    }
     expect(pty.writes).toEqual([
       paste("before resumed readiness"),
       "\r",

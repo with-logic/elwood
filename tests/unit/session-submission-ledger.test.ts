@@ -59,6 +59,7 @@ test.each([
     await vi.advanceTimersByTimeAsync(80);
     expect(writes).toHaveLength(1);
     await first;
+    if (agent === "codex") await echo("first", "first-turn");
     const firstIdentity = ledger.current;
     expect(firstIdentity).toBeDefined();
     expect(writes[0]?.candidate).toBe(firstIdentity);

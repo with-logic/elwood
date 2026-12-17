@@ -1,7 +1,10 @@
 /** Opens a delivery receipt for each low-level send that carries a caller ID (PRD §5.4, C-API-73). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
+import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { DeliveryReceipt } from "../../core/delivery/receipt.ts";
+import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import type { SendOptions } from "../../core/images/types.ts";
+import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { readSendId } from "../../core/input/send-id.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import { deliveryObserverFailedWarning } from "../../core/warnings/delivery.ts";
@@ -14,16 +17,33 @@ import { QuestionSessionBase } from "./questions.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
-/** A send's caller ID, its receipt when it is a low-level send, and how to follow the send. */
+/** Only a valid send ID publishes an event. Explicit prompts can also use a private receipt. */
 type SendDelivery = {
   readonly follow: (sent: Promise<void>) => Promise<void>;
+  readonly capture: (beforeEnter: BeforePasteEnter | undefined) => BeforePasteEnter | undefined;
 } & (
   | { readonly sendId?: never; readonly receipt?: never }
-  | { readonly sendId: string; readonly receipt: DeliveryReceipt }
+  | {
+      readonly sendId: string | undefined;
+      readonly receipt: DeliveryReceipt;
+    }
 );
 
-/** A send without a caller ID gets no receipt, so its promise is returned as it is. */
+type QueuedReceipt = DeliveryReceipt & {
+  capture(before: BeforePasteEnter | undefined): BeforePasteEnter;
+};
+
+/** Sends that need neither queue confirmation nor a public event keep their original promise. */
 const unfollowed = (sent: Promise<void>) => sent;
+
+const explicitPromptKinds: Readonly<Record<TextSubmissionKind, boolean>> = {
+  prompt: true,
+  forced_prompt: true,
+  unchecked_prompt: true,
+  message: false,
+  raw_message: false,
+  guidance: false,
+};
 
 /**
  * The session layer that keeps what a receipt names and where it is published: the session's
@@ -55,22 +75,38 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
     );
   }
 
-  /** Read the caller ID once. Ergonomic sends pass none, so only low-level sends get a receipt. */
-  protected openDelivery(options: SendOptions | undefined): SendDelivery {
+  protected shouldCaptureApiPrompt(_options?: SendOptions): boolean {
+    return true;
+  }
+
+  protected createPromptReceipt?(publish: (outcome: ElwoodDeliveryOutcome) => void): QueuedReceipt;
+
+  /** Explicit Codex prompts also use private receipts when the host omitted its send ID. */
+  protected openDelivery(options: SendOptions | undefined, kind: TextSubmissionKind): SendDelivery {
     const sendId = readSendId(options);
-    if (sendId === undefined) return { follow: unfollowed };
-    const base = { elwoodSessionId: this.elwoodSessionId, agent: this.agentKind, sendId };
-    const receipt = new DeliveryReceipt((outcome) =>
+    const unchanged = (before: BeforePasteEnter | undefined) => before;
+    const publish = (outcome: ElwoodDeliveryOutcome) => {
+      if (sendId === undefined) return;
+      const event = Object.freeze({
+        elwoodSessionId: this.elwoodSessionId,
+        agent: this.agentKind,
+        sendId,
+        ...outcome,
+      });
       this.deliveries.observeErrors(
         this.reportDeliveryFailure,
-        () => this.deliveries.emit("delivery", Object.freeze({ ...base, ...outcome }), true),
+        () => this.deliveries.emit("delivery", event, true),
         true,
-      ),
-    );
+      );
+    };
+    const queued = explicitPromptKinds[kind] ? this.createPromptReceipt?.(publish) : undefined;
+    if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
+    const receipt = queued ?? new DeliveryReceipt(publish);
     return {
-      sendId,
       receipt,
+      sendId,
       follow: (sent) => receipt.publishAfter(sent),
+      capture: queued ? (before) => queued.capture(before) : unchanged,
     };
   }
 }

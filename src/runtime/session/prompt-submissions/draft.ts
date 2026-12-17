@@ -14,6 +14,13 @@ export type PromptNormalizer = (
   maxNormalizedCodeUnits: number,
 ) => string | undefined;
 
+export type NativePromptSubmit = {
+  readonly turnId: string;
+  readonly nativePrompt: string | undefined;
+  readonly displayedNativeText?: string | undefined;
+  readonly replayed?: boolean;
+};
+
 export type PromptCaller = {
   readonly text: string;
   readonly sendId: string | undefined;

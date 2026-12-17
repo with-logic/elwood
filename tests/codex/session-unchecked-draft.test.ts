@@ -20,8 +20,10 @@ test("C-API-80 unchecked can pass a message that only holds a predecessor-cleara
   await vi.advanceTimersByTimeAsync(350);
   expect(h.writes()).toEqual([paste("first"), "\r", paste("override"), "\r"]);
   await explicit;
+  // The override replaced an unresolved guidance draft, so its receipt cannot be attributed.
+  // The ordinary message waits for both its bounded confirmation and the empty repaint.
   await h.paint(composer());
-  await vi.advanceTimersByTimeAsync(25);
+  await vi.advanceTimersByTimeAsync(5_000);
   await h.paint(composer({ draft: "queued" }));
   await vi.advanceTimersByTimeAsync(350);
   await held;

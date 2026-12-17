@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -34,6 +35,7 @@ for (const agent of ["claude", "codex"] as const) {
       });
       await vi.waitFor(() => expect(firstDone).toBe(true));
       await first;
+      if (agent === "codex") await nativeHooks(agent, session, cwd, pty).submit("first", "first");
       events.on("hook", (event) => {
         if (event.hook_event_name === "Stop") throw new Error("observer failed");
       });

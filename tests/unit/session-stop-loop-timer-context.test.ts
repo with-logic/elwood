@@ -5,6 +5,7 @@ import type { ElwoodLoopEvent } from "../../src/core/loops/types.ts";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -54,6 +55,8 @@ for (const agent of ["claude", "codex"] as const) {
     try {
       helper.showComposer(pty);
       await session.sendPrompt("prior turn");
+      if (agent === "codex")
+        await nativeHooks(agent, session, cwd, pty).submit("prior-turn", "prior turn");
       await pty.dispatchHook(session.elwoodSessionId, {
         hook_event_name: "Stop",
         session_id: `${agent}-1`,

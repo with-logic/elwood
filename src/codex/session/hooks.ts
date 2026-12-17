@@ -6,7 +6,6 @@ import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { hookObservationBoundary } from "../../core/hook-observation.ts";
 import { isRecord } from "../../core/predicates.ts";
 import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
-import { recordNativeTurn } from "../../core/simple/submission-context.ts";
 import { subagentObservation } from "../../core/stats/subagents.ts";
 import { withStopInput, withStopInputNotification } from "../../core/stop-input.ts";
 import type { HookErrorEvent } from "../../core/types.ts";
@@ -92,10 +91,10 @@ async function observeAndRequest(
     turnCommit()?.expect(event.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   // Bind the authenticated submit before approval tracking resolves its ledger owner.
-  if (session && event.hook_event_name === "UserPromptSubmit") {
-    recordNativeTurn(session, event.turn_id);
-    session.observePromptSubmit(event);
-  }
+  const promptLedger =
+    event.hook_event_name === "UserPromptSubmit" && session?.observePromptSubmit(event)
+      ? session.promptSubmissions
+      : undefined;
   let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
   observation.run("lifecycle", () => {
     settle = session?.approvals?.hook(hookMetadata.raw, hookMetadata.toolUseId);
@@ -109,7 +108,7 @@ async function observeAndRequest(
   }
   const prompt =
     event.hook_event_name === "UserPromptSubmit"
-      ? session?.promptSubmissions?.observeNativeSubmit({
+      ? promptLedger?.observeNativeSubmit({
           turnId: event.turn_id,
           nativePrompt: event.prompt,
         })

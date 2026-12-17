@@ -39,7 +39,7 @@ export abstract class SessionLifecycle {
     return this.firstReadiness.signal.aborted;
   }
   private initialReadinessHold: import("../readiness/gate.ts").InitialReadinessHold | undefined;
-  permissionAttention?: import("./permission-attention.ts").PermissionAttention;
+  permissionAttention?: import("./permission-attention.ts").SessionPermissionGate;
   inputBlocking = false;
   unrecognizedStartupOnly?: boolean;
   automationInputBlocking = false;

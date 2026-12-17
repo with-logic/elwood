@@ -23,7 +23,7 @@ const emptyScreen: ScreenFactReading = {
     resume_loading_visible: false,
   },
 };
-
+export type SessionPermissionGate = Pick<PermissionAttention, "holdsInput" | "observeScreen">;
 /** A request remains private during caller arbitration. Only undecided requests publish attention. */
 type Request = { requestedAtMs: number; attentionPublished: boolean; preTool: boolean };
 type TurnEnd =
@@ -36,19 +36,18 @@ export class PermissionAttention {
   private unpublishedPreToolRequestCount = 0;
   private readonly session: Session;
   private readonly observers: RenderedObservers;
-  private readonly label: string;
+  private readonly label: string | undefined;
   private screen = emptyScreen;
   private readonly permissionTurn = new TurnStateWatcher();
   private latestPublishedRequestAtMs: number | undefined;
   private nativePaint!: () => number | undefined;
   private ownsClearance: (() => boolean) | undefined;
 
-  constructor(session: Session, observers: RenderedObservers, label: string) {
+  constructor(session: Session, observers: RenderedObservers, label?: string) {
     this.session = session;
     this.observers = observers;
     this.label = label;
   }
-
   get holdsInput(): boolean {
     return this.publishedCount > 0 || this.requestsByInvocation.size !== 0;
   }
@@ -92,6 +91,7 @@ export class PermissionAttention {
         request.attentionPublished = true;
         this.publishedCount++;
       }
+      if (!this.label) return; // Unattributed requests hold writes without publishing turn status.
       this.session.inputBlocking = true;
       observeAttention(
         this.observers,
@@ -154,7 +154,6 @@ export class PermissionAttention {
       this.session.submitEvidence(ending);
     }
   }
-
   /** Retire receipts without publishing clearance for a different submission. */
   discard() {
     this.ownsClearance = undefined;
@@ -166,6 +165,7 @@ export class PermissionAttention {
   }
   private clear(source: "hook" | "transcript", idle: boolean) {
     if (
+      !this.label ||
       this.publishedCount > 0 ||
       this.screen.facts.blocking_prompt_visible ||
       this.session.closing.signal.aborted
@@ -195,6 +195,6 @@ export class PermissionAttention {
       this.discard();
       return reading;
     }
-    return this.publishedCount ? withBlockingRules(reading, [this.label]) : reading;
+    return this.publishedCount && this.label ? withBlockingRules(reading, [this.label]) : reading;
   }
 }

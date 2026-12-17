@@ -8,9 +8,17 @@ export type PasteDispatch = (
   dispatch: () => void | Promise<void>,
 ) => void | Promise<void>;
 
+/** An adapter can retain the queue through acceptance after a physically submitted paste. */
+export type PromptAcceptance = {
+  confirmNative(): void;
+  submitted(): void;
+  accepted(signal: AbortSignal): Promise<boolean>;
+};
+
 /** Evidence shared by the paste observer and the first physical Enter. */
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
+  acceptance?: PromptAcceptance;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
   workingDraft?: WorkingDraft | undefined;

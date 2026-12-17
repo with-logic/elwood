@@ -230,6 +230,15 @@ prompt. It can overtake readiness-waiting messages and waits for any in-flight
 paste and Enter to finish. Before first readiness, the prompt waits for the
 configured native composer.
 
+You can queue several Codex prompts immediately. After each prompt’s Enter,
+Elwood holds the next queued write until a matching native submit hook confirms
+the prompt or five seconds elapse. If the deadline passes without a matching
+submit, a fresh native repaint must show an empty composer before another write can proceed. A send
+with a `sendId` receives its own delivery outcome. Elwood never repastes an
+uncertain prompt. Codex can accept two prompts under the same native turn ID.
+The second prompt can receive an `unconfirmed` receipt even when Codex accepted it.
+Each session has its own queue.
+
 After first readiness, `await session.sendPrompt(text, { inputTarget: "force", sendId })`
 skips only the unfamiliar-target hold. The override requires a settled native
 frame with a visible cursor and bracketed paste enabled. Recognized blocking

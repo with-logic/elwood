@@ -1,17 +1,15 @@
 /** Hold Codex input for native tool permission hooks (PRD §5.3). */
 import { isRecord } from "../../../core/predicates.ts";
-import type { RenderedObservers } from "../../../core/rendered-observers.ts";
-import { PermissionAttention } from "../../../runtime/session/permission-attention.ts";
+import type { PermissionAttention } from "../../../runtime/session/permission-attention.ts";
 import type { SubmissionIdentity } from "../../../runtime/session/submission-ledger.ts";
-import { bindTurnSubmission } from "../../../runtime/session/turn-submission.ts";
 import { isValidCodexRolloutPath } from "../../../state/codex-rollout.ts";
 import type { CodexHookEvent, CodexHookResult } from "../../hooks/index.ts";
 import { isNativeQuestionTool } from "../../questions/records.ts";
-import { codexApprovalRuleId } from "../../screen-table.ts";
 import { payloadOf } from "../../transcript/payload.ts";
 import { isTurnEndPayload } from "../../transcript/rollout-boundary.ts";
 import { rootTurnId } from "../../transcript/root-turn-id.ts";
 import type { CodexSessionImpl } from "../instance.ts";
+import type { AmbiguousPermissionRequests } from "./ambiguous.ts";
 import {
   invocationKey,
   observeInvocation,
@@ -40,14 +38,17 @@ export class CodexApprovals {
   private readonly attention: ApprovalAttention;
   private readonly nativeSessionId: () => string | undefined;
   private readonly resolveOwner: CodexSessionImpl["resolvePermissionOwner"];
+  private readonly ambiguousRequests: AmbiguousPermissionRequests | undefined;
   constructor(
     attention: ApprovalAttention,
     nativeSessionId: () => string | undefined,
     resolveOwner: CodexSessionImpl["resolvePermissionOwner"],
+    ambiguousRequests?: AmbiguousPermissionRequests,
   ) {
     this.attention = attention;
     this.nativeSessionId = nativeSessionId;
     this.resolveOwner = resolveOwner;
+    this.ambiguousRequests = ambiguousRequests;
   }
 
   /** Observe the validated raw hook and settle permissions with the arbitrated result.
@@ -57,6 +58,10 @@ export class CodexApprovals {
       !("agent_id" in event) && "turn_id" in event && event.session_id === this.nativeSessionId();
     if (!isCurrentMainTurnEvent) return this.unmatchedStop(event);
     const owner = this.resolveOwner(event.turn_id);
+    if ("tool_name" in event && !isNativeQuestionTool(event.tool_name)) {
+      const settle = this.ambiguousRequests?.hook(event, inferredToolUseId, owner);
+      if (!owner) return settle;
+    }
     if (!owner) return this.unmatchedStop(event);
     const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
     const turn = this.admit(owner, event.turn_id, event.session_id, path);
@@ -183,18 +188,4 @@ export class CodexApprovals {
     };
     return this.turn;
   }
-}
-
-export function bindCodexTurnObservers(
-  session: CodexSessionImpl,
-  observers: RenderedObservers<"codex">,
-) {
-  const attention = new PermissionAttention(session, observers, codexApprovalRuleId);
-  session.permissionAttention = attention;
-  session.approvals = new CodexApprovals(
-    attention,
-    session.rootNativeSessionId,
-    session.resolvePermissionOwner,
-  );
-  return bindTurnSubmission(session, observers);
 }

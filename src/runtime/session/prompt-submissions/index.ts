@@ -1,5 +1,6 @@
 /** Tracks an unambiguous live API prompt and its receipt (PRD §5.4, C-API-70/71/73). */
 import type { ApiPromptPresentation } from "../../../core/activity/prompt-presentation.ts";
+import type { DeliveryReceipt } from "../../../core/delivery/receipt.ts";
 import type { PasteDispatch, PasteGuard } from "../../../core/input/paste-guard.ts";
 import {
   nativeRenderEvidenceIntact,
@@ -10,6 +11,7 @@ import { onCallerInput } from "../session-input.ts";
 import {
   matchesForwardedPrompt,
   maxCorrelatedPromptCodeUnits,
+  type NativePromptSubmit,
   type PromptCaller,
   type PromptNormalizer,
   PromptSubmissionDraft,
@@ -126,12 +128,7 @@ export class PromptSubmissions {
     nativePrompt,
     displayedNativeText,
     replayed,
-  }: {
-    readonly turnId: string;
-    readonly nativePrompt: string | undefined;
-    readonly displayedNativeText?: string | undefined;
-    readonly replayed?: boolean;
-  }): ApiPromptPresentation | undefined {
+  }: NativePromptSubmit): ApiPromptPresentation | undefined {
     if (!this.track) return undefined;
     const prior = this.history.recordTurnId(turnId, replayed);
     if (prior === "untrackable") {
@@ -186,6 +183,9 @@ export class PromptSubmissions {
     );
   }
 
+  expire(receipt: DeliveryReceipt): void {
+    if (this.draft?.api?.receipt === receipt) this.discardDraft();
+  }
   private discardDraft(): void {
     const draft = this.draft;
     this.draft = undefined;
