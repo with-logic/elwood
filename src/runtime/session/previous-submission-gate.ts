@@ -21,7 +21,7 @@ type PastedDraft = {
  * writer takes the input slot. Ordinary operations check clearance when either
  * writer is a raw message. An unchecked prompt can pass that wait (C-API-80).
  */
-export function bindRawDraftClearance(
+export function bindPreviousSubmissionGate(
   terminal: ElwoodTerminal,
   composerIsEmpty: () => boolean,
   submit: ControlSubmitter,

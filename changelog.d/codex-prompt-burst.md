@@ -1,1 +1,1 @@
-- Back-to-back Codex prompts now wait for native acceptance in the session queue. If a prompt times out, its keyed receipt reports the outcome and the next write waits for the composer to clear.
+- Back-to-back Codex prompts wait for native acceptance before the next write. After an unconfirmed prompt, the queue waits for the composer to clear. A valid `sendId` receives a public delivery event. Prompts without an ID use the same queue privately.

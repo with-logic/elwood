@@ -4,6 +4,7 @@
  */
 import { digestPrompt } from "../core/input/prompt-digest.ts";
 import {
+  acceptanceSignalForSession,
   createAcceptanceSignal,
   registerAcceptanceSignal,
 } from "../core/simple/acceptance-signal.ts";
@@ -41,4 +42,12 @@ export const codexTurnIdentity: NativeTurnReader = {
 export function registerCodexTurnReaders(session: object): void {
   registerNativeTurnReader(session, codexTurnIdentity);
   registerAcceptanceSignal(session, codexAcceptanceSignal);
+}
+
+/** Digest a native submit using the same registered canonical form as its physical paste. */
+export function codexSubmittedDigest(session: object, prompt: string): string {
+  return acceptanceSignalForSession(session).submittedDigest({
+    hook_event_name: "UserPromptSubmit",
+    prompt,
+  });
 }

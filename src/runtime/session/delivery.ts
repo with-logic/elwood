@@ -17,7 +17,7 @@ import { QuestionSessionBase } from "./questions.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
-/** A send's caller ID, its receipt when it is a low-level send, and how to follow the send. */
+/** Only a valid send ID publishes an event. Explicit prompts can also use a private receipt. */
 type SendDelivery = {
   readonly follow: (sent: Promise<void>) => Promise<void>;
   readonly capture: (beforeEnter: BeforePasteEnter | undefined) => BeforePasteEnter | undefined;
@@ -35,6 +35,15 @@ type QueuedReceipt = DeliveryReceipt & {
 
 /** Sends that need neither queue confirmation nor a public event keep their original promise. */
 const unfollowed = (sent: Promise<void>) => sent;
+
+const explicitPromptKinds: Readonly<Record<TextSubmissionKind, boolean>> = {
+  prompt: true,
+  forced_prompt: true,
+  unchecked_prompt: true,
+  message: false,
+  raw_message: false,
+  guidance: false,
+};
 
 /**
  * The session layer that keeps what a receipt names and where it is published: the session's
@@ -75,7 +84,6 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
   /** Explicit Codex prompts also use private receipts when the host omitted its send ID. */
   protected openDelivery(options: SendOptions | undefined, kind: TextSubmissionKind): SendDelivery {
     const sendId = readSendId(options);
-    const explicit = kind === "prompt" || kind === "forced_prompt" || kind === "unchecked_prompt";
     const unchanged = (before: BeforePasteEnter | undefined) => before;
     const publish = (outcome: ElwoodDeliveryOutcome) => {
       if (sendId === undefined) return;
@@ -91,7 +99,7 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
         true,
       );
     };
-    const queued = explicit ? this.createPromptReceipt?.(publish) : undefined;
+    const queued = explicitPromptKinds[kind] ? this.createPromptReceipt?.(publish) : undefined;
     if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
     const receipt = queued ?? new DeliveryReceipt(publish);
     return {

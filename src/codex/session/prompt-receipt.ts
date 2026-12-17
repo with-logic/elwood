@@ -39,12 +39,12 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   /** Carry this receipt through the originating paste, including across Stop callbacks. */
   capture(before: BeforePasteEnter | undefined): BeforePasteEnter {
     return (payload, prepared) => {
+      before?.(payload, prepared);
       if (prepared) {
-        this.digest =
-          prepared.normalizedPromptDigest ?? digestPrompt(normalizeCodexPastedPayload(payload));
+        prepared.normalizedPromptDigest ??= digestPrompt(normalizeCodexPastedPayload(payload));
+        this.digest = prepared.normalizedPromptDigest;
         prepared.acceptance = this;
       }
-      before?.(payload, prepared);
     };
   }
 

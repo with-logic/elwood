@@ -49,7 +49,7 @@ test.each([
 test.each([
   true,
   false,
-])("C-API-73 a timed out prompt is never retyped and protects a remaining draft (%s)", async (staged) => {
+])("C-API-73 a timed-out prompt waits for a fresh empty composer (draft present: %s)", async (staged) => {
   const { send, receipts, pty, session, trySubmit } = await setup();
   vi.useFakeTimers();
   const first = send("first", "1");
@@ -180,7 +180,8 @@ test("C-API-73 a persistently staged draft makes the successor fail before writi
     session,
     codexTty(codexSmallComposer.replace("Ask Codex to do anything", "retained")),
   );
-  await vi.advanceTimersByTimeAsync(20_001);
+  await vi.advanceTimersByTimeAsync(5_000); // Native acceptance deadline.
+  await vi.advanceTimersByTimeAsync(15_001); // Next writer’s composer-clearance deadline.
   await rejected;
   expect(receipts).toMatchObject([{ sendId: "first", reason: "timeout" }]);
   expect(pty.writes).toEqual([paste("retained"), "\r"]);

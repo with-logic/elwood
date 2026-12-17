@@ -8,12 +8,13 @@ import type { ElwoodWarningEvent } from "../../core/types.ts";
 import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
-import type { SubmissionIdentity } from "../../runtime/session/submission-ledger.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { captureRenderProgress } from "../../terminal/cursor.ts";
+import { codexSubmittedDigest } from "../accepted-turn.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { createCodexNativeComposerInput } from "../screen/staged-input.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
+import { DeferredRootStarts } from "./deferred-root-starts.ts";
 import { ExpiredCodexPrompts } from "./expired-prompts.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
@@ -34,22 +35,15 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
 
+  private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
-  private confirmedEnter: SubmissionIdentity | undefined;
 
   protected override createPromptReceipt(publish: (outcome: ElwoodDeliveryOutcome) => void) {
-    return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest) => {
-      const owner = this.submissionLedger.current;
-      const ownsWrite = this.submissionLedger.captureCallerWriteFence();
-      return () => {
-        if (owner && owner !== this.confirmedEnter)
-          this.expiredPrompts.remember(
-            digest,
-            () => ownsWrite() && this.submissionLedger.owns(owner),
-          );
-        this.promptSubmissions?.expire(receipt);
-      };
-    });
+    return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest) =>
+      this.expiredPrompts.captureExpiry(this.submissionLedger, digest, () =>
+        this.promptSubmissions?.expire(receipt),
+      ),
+    );
   }
 
   abstract readonly rootNativeSessionId: () => string | undefined;
@@ -64,14 +58,20 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     const { session_id, turn_id, prompt } = event;
     if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
       return false;
-    if (this.expiredPrompts.mayBelongToEarlierEnter(prompt)) {
+    const digest = this.expiredPrompts.hasHistory ? codexSubmittedDigest(this, prompt) : undefined;
+    const expired = digest === undefined ? undefined : this.expiredPrompts.classify(digest);
+    if (expired === "earlier") {
       this.nativeTurns.disown(turn_id);
       return false;
     }
     recordNativeTurn(this, turn_id);
-    const matched = this.inputConfirmation.observeSubmit(turn_id, prompt);
-    if (matched) this.confirmedEnter = matched;
+    const matched =
+      this.inputConfirmation.observeSubmit(turn_id, prompt, digest) ??
+      (expired === "current" ? this.submissionLedger.current : undefined);
+    if (matched) this.expiredPrompts.confirmedEnter = matched;
     this.nativeTurns.submitted(turn_id, matched);
+    if (matched && this.deferredStarts.confirm(matched, turn_id))
+      this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId: turn_id });
     return true;
   }
 
@@ -80,7 +80,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
     const ownsTurn = this.nativeTurns.captureStop(event.turn_id);
     const ownsWriteFence = this.stopCompletion.captureCallerWriteFence();
-    return () => this.acceptsRolloutSession(event.session_id) && ownsWriteFence() && ownsTurn();
+    return () =>
+      this.acceptsRolloutSession(event.session_id) &&
+      !this.deferredStarts.waiting &&
+      ownsWriteFence() &&
+      ownsTurn();
   }
 
   ignoreStaleStop(): void {
@@ -107,10 +111,19 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (!this.nativeTurns.acceptsRootTurnId(boundary.turnId)) return undefined;
     switch (phase) {
       case "end":
+        if (this.deferredStarts.waiting) return undefined;
         return this.nativeTurns.observeEnd(boundary, finalize);
       case "start": {
         const { turnId } = boundary;
         const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
+        if (
+          physicalEnter &&
+          this.expiredPrompts.hasHistory &&
+          !this.nativeTurns.resolveLiveOwner(turnId)
+        ) {
+          this.deferredStarts.remember(physicalEnter, turnId);
+          return undefined;
+        }
         const admitted = this.nativeTurns.started(turnId, physicalEnter);
         this.inputConfirmation.observeVerifiedRootStart(turnId, admitted);
         if (admitted) {

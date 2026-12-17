@@ -13,6 +13,7 @@ import type {
   SubmissionIdentity,
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
+import { codexSubmittedDigest } from "../accepted-turn.ts";
 import { codexPromptConfirmationMs as confirmationMs } from "./prompt-receipt.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 import { emitPromptStartUnconfirmed } from "./warnings.ts";
@@ -87,14 +88,11 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   /** Return the matching physical submission owner, if the echo identifies one. */
-  observeSubmit(turnId: string, prompt: string): SubmissionIdentity | undefined {
+  observeSubmit(turnId: string, prompt: string, submittedDigest?: string) {
     if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
     let match: Submission | undefined;
     if (this.pending.size || this.workingEnter) {
-      const digest = acceptanceSignalForSession(this.session).submittedDigest({
-        hook_event_name: "UserPromptSubmit",
-        prompt,
-      });
+      const digest = submittedDigest ?? codexSubmittedDigest(this.session, prompt);
       const matches = (entry: Submission) =>
         entry.priorTurnId !== turnId && entry.normalizedPromptDigest === digest;
       match = this.pending.values().find(matches);
