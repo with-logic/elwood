@@ -1,0 +1,1 @@
+- Claude Code 2.1.350 folder autotrust now accepts the updated security-guide wording in classic and fullscreen launches.

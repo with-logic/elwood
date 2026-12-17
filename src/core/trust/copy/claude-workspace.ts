@@ -9,6 +9,8 @@
  * `tests/fixtures/claude-2.1.329/trust/` and `tests/fixtures/claude-2.1.332/trust/`.
  */
 
+import { claudeSecurityGuideUrlPattern } from "./index.ts";
+
 // Whole sentences only, so a half-painted body never validates. Either sentence
 // proves the native body; 2.1.206 omits ", or work from your team".
 const likeYourOwn = String.raw`\(Like your own code, a well-known open source project(?:, or work from your team)?\)\. If not, take a moment to review what's in this folder first\.`;
@@ -22,7 +24,7 @@ const ableTo = String.raw`Claude Code'll be able to read, edit, and execute file
 // (`optionalPermissionsWarning`). Items join as Claude's lists do: `a`, `a and b`,
 // `a, b, and c`. Only these combinations verify. A file marked as running commands that the
 // hooks warning does not name, either hooks row alone, or any other annotation or warning is
-// unknown prose and fails closed.
+// unknown prose and fails closed. The fixed security-guide footer may follow these disclosures.
 const fileLoads = ["absent", "loads", "runs"] as const;
 type FileLoad = (typeof fileLoads)[number];
 const settingsFiles = [
@@ -52,8 +54,12 @@ const warnedRows = loadDisclosures
   .map((disclosure) => `${optionalPermissionsWarning(disclosure)}${disclosureRows(disclosure)}`)
   .join("|");
 const ableToRows = `${ableTo}\\s*(?:(?:${warnedRows})\\s*)?`;
+// 2.1.350 adds a fixed warning after any disclosures. A terminal hyperlink shows only its
+// label; a terminal without hyperlinks prints the exact URL. Older screens show just the label.
+const guideWarning = "Files here can run code and change settings without asking. Security guide";
+const guideFooter = `(?:Security guide|${RegExp.escape(guideWarning)}(?:: ${claudeSecurityGuideUrlPattern})?)?`;
 export const claudeWorkspaceDescription = new RegExp(
-  `^(?:${likeYourOwn}\\s*(?:${ableToRows})?|${ableToRows})(?:Security guide)?$`,
+  `^(?:${likeYourOwn}\\s*(?:${ableToRows})?|${ableToRows})${guideFooter}$`,
 );
 
 // The first that applies wins, so a row naming several reports the most consequential (§5.3),
@@ -92,7 +98,7 @@ export function claudeWorkspaceDisclosesHooks(copy: string): boolean {
  * closing sentence follows, can never be read as what the prompt discloses.
  */
 function disclosurePattern(disclosures: readonly LoadDisclosure[]): RegExp {
-  return new RegExp(`(?:${disclosures.map(disclosureRows).join("|")})\\s*(?:Security guide)?$`);
+  return new RegExp(`(?:${disclosures.map(disclosureRows).join("|")})\\s*${guideFooter}$`);
 }
 
 /** A disclosure's rows: the hooks warning, if a file runs commands, then the load row. */
