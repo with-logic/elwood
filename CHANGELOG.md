@@ -14,7 +14,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [0.9.8] - 2026-12-17
 
-- Codex sessions now return to ready after a verified turn completion when a native question has closed and only its stale blocked status remains. A visible question or another live input hold still keeps follow-up messages queued.
+- When a native question has closed but the Codex session still reports `blocked`, verified completion of the owning turn now returns the session to `ready` once all input holds have cleared. A visible question or another live input hold still keeps follow-up messages queued.
 
 ## [0.9.7] - 2026-12-13
 
