@@ -1,4 +1,4 @@
-/** Track hook-only input holds without attributing identical Codex prompts to a native turn. */
+/** Track hook-only input holds without attributing identical Codex prompts to a native turn (PRD §5.7, C-ATTN-02). */
 import type { PermissionAttention } from "../../../runtime/session/permission-attention.ts";
 import type { SubmissionIdentity } from "../../../runtime/session/submission-ledger.ts";
 import type { CodexHookEvent, CodexHookResult } from "../../hooks/index.ts";
@@ -18,10 +18,10 @@ export class AmbiguousPermissionRequests {
 
   hook(
     event: Extract<CodexHookEvent, { tool_name: string; turn_id: string }>,
-    inferredId: string | undefined,
+    inferredToolUseId: string | undefined,
     owner: SubmissionIdentity | undefined,
   ) {
-    const toolKey = invocationKey(event.tool_name, event.tool_use_id ?? inferredId);
+    const toolKey = invocationKey(event.tool_name, event.tool_use_id ?? inferredToolUseId);
     const key = toolKey && JSON.stringify([event.turn_id, toolKey]);
     // A native ID may have gained an owner since its permission request.
     if (event.hook_event_name === "PostToolUse" && key && this.invocations.has(key))

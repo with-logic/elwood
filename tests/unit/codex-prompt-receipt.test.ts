@@ -33,16 +33,15 @@ test("C-API-73 closing after Enter wakes an armed waiter and cancels expiry", as
   }
 });
 
-test("C-API-73 an early physical match releases after the untracked receipt publishes", async () => {
-  const published = vi.fn();
+test("C-API-73 an early physical match releases independently of its untracked receipt", async () => {
+  const published = Promise.withResolvers<unknown>();
   const closing = new AbortController();
   const expiry = vi.fn(() => vi.fn());
-  const receipt = new CodexPromptReceipt(published, closing.signal, expiry);
+  const receipt = new CodexPromptReceipt(published.resolve, closing.signal, expiry);
   receipt.confirmNative();
-  const accepted = receipt.accepted(closing.signal);
+  await expect(receipt.accepted(closing.signal)).resolves.toBe(true);
   await receipt.publishAfter(Promise.resolve());
-  await expect(accepted).resolves.toBe(true);
-  expect(published).toHaveBeenCalledWith({ outcome: "unconfirmed", reason: "untracked" });
+  await expect(published.promise).resolves.toEqual({ outcome: "unconfirmed", reason: "untracked" });
   receipt.submitted();
   expect(expiry).not.toHaveBeenCalled();
 });
@@ -56,10 +55,23 @@ test("C-API-73 an echo cannot re-open a retired send's receipt", async () => {
     receipt.track();
     receipt.retire();
     await receipt.publishAfter(Promise.resolve());
-    receipt.confirmNative();
     await vi.advanceTimersByTimeAsync(5000);
+    receipt.confirmNative();
     await expect(receipt.accepted(closing.signal)).resolves.toBe(false);
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("C-API-73 a matching submit releases a rejected send's successor without a delivery event", async () => {
+  const published = vi.fn();
+  const closing = new AbortController();
+  const receipt = new CodexPromptReceipt(published, closing.signal, () => () => {});
+  receipt.submitted();
+  await expect(
+    receipt.publishAfter(Promise.reject(new Error("stopped after Enter"))),
+  ).rejects.toThrow("stopped after Enter");
+  receipt.confirmNative();
+  await expect(receipt.accepted(closing.signal)).resolves.toBe(true);
+  expect(published).not.toHaveBeenCalled();
 });

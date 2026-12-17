@@ -10,7 +10,6 @@ import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
 import { AgentSessionBase } from "../../runtime/session/base.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../runtime/status-evidence.ts";
 import { captureRenderProgress } from "../../terminal/cursor.ts";
-import { codexSubmittedDigest } from "../accepted-turn.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { createCodexNativeComposerInput } from "../screen/staged-input.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
@@ -38,8 +37,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   private readonly expiredPrompts = new ExpiredCodexPrompts();
 
   protected override createPromptReceipt(publish: (outcome: ElwoodDeliveryOutcome) => void) {
-    return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest) =>
-      this.expiredPrompts.captureExpiry(this.submissionLedger, digest, () =>
+    return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest, hint) =>
+      this.expiredPrompts.captureExpiry(this.submissionLedger, digest, hint, () =>
         this.promptSubmissions?.expire(receipt),
       ),
     );
@@ -56,7 +55,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     const { session_id, turn_id, prompt } = event;
     if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
       return false;
-    const digest = this.expiredPrompts.hasHistory ? codexSubmittedDigest(this, prompt) : undefined;
+    const digest = this.expiredPrompts.candidateDigest(this, prompt);
     const expired = digest === undefined ? undefined : this.expiredPrompts.classify(digest);
     if (expired === "superseded") {
       this.nativeTurns.disown(turn_id);

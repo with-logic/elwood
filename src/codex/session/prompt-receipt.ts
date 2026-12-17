@@ -5,31 +5,36 @@ import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
+import { codexPasteHint } from "./expired-prompts.ts";
 
 /** Five seconds tolerates a busy CLI while surfacing a missed Enter in both warning and receipt. */
 export const codexPromptConfirmationMs = 5_000;
 
+type CaptureExpiry = (
+  receipt: DeliveryReceipt,
+  digest: string,
+  hint: ReturnType<typeof codexPasteHint>,
+) => () => void;
+
 export class CodexPromptReceipt extends DeliveryReceipt {
   private readonly closing: AbortSignal;
-  private readonly captureExpiry: (receipt: DeliveryReceipt, digest: string) => () => void;
+  private readonly captureExpiry: CaptureExpiry;
   private digest = "";
+  private hint = codexPasteHint("");
   private readonly done = new AbortController();
   private delivered = false;
-  private untracked = false;
-  private nativeMatch = false;
   private confirmationTimer?: NodeJS.Timeout;
 
   constructor(
     publish: (outcome: ElwoodDeliveryOutcome) => void,
     closing: AbortSignal,
-    captureExpiry: (receipt: DeliveryReceipt, digest: string) => () => void,
+    captureExpiry: CaptureExpiry,
   ) {
     super((outcome) => {
       try {
         publish(outcome);
       } finally {
-        this.untracked = outcome.outcome === "unconfirmed" && outcome.reason === "untracked";
-        if (outcome.outcome === "delivered" || (this.untracked && this.nativeMatch)) this.accept();
+        if (outcome.outcome === "delivered") this.confirmNative();
       }
     });
     this.closing = closing;
@@ -43,6 +48,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       if (prepared) {
         prepared.normalizedPromptDigest ??= digestPrompt(normalizeCodexPastedPayload(payload));
         this.digest = prepared.normalizedPromptDigest;
+        this.hint = codexPasteHint(payload);
         prepared.acceptance = this;
       }
     };
@@ -55,7 +61,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       return;
     }
     this.closing.addEventListener("abort", this.wakeQueue, { once: true });
-    const expire = this.captureExpiry(this, this.digest);
+    const expire = this.captureExpiry(this, this.digest, this.hint);
     this.confirmationTimer = setTimeout(() => {
       this.settle(unconfirmed("timeout"));
       expire();
@@ -66,11 +72,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
 
   /** A physical match also admits the next write when public tracking is unavailable. */
   confirmNative(): void {
-    this.nativeMatch = true;
-    if (this.untracked) this.accept();
-  }
-
-  private accept(): void {
+    if (this.done.signal.aborted) return;
     this.delivered = true;
     this.wakeQueue();
   }

@@ -1,4 +1,4 @@
-/** Bind Codex permission attention and turn submission for this session. */
+/** Bind Codex permission attention and turn submission for this session (PRD §5.3/§5.7, C-ATTN-02). */
 import type { RenderedObservers } from "../../../core/rendered-observers.ts";
 import { PermissionAttention } from "../../../runtime/session/permission-attention.ts";
 import { bindTurnSubmission } from "../../../runtime/session/turn-submission.ts";

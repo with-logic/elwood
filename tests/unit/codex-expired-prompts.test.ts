@@ -1,7 +1,7 @@
 /** Late Codex echoes cannot authorize a newer physical Enter (C-API-73). */
 import { expect, test } from "vitest";
 import { DeferredRootStarts } from "../../src/codex/session/deferred-root-starts.ts";
-import { ExpiredCodexPrompts } from "../../src/codex/session/expired-prompts.ts";
+import { codexPasteHint, ExpiredCodexPrompts } from "../../src/codex/session/expired-prompts.ts";
 import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
 import { digestPrompt } from "../../src/core/input/prompt-digest.ts";
 import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
@@ -65,11 +65,33 @@ test("an unidentified physical Enter can hold input only while its generation is
   const prompts = new ExpiredCodexPrompts();
   expect(prompts.unidentifiedEnter(ledger)).toBeUndefined();
   await ledger.forwardEnter(() => {});
-  prompts.captureExpiry(ledger, digestPrompt("first"), () => {});
+  const firstDigest = digestPrompt("first");
+  prompts.captureExpiry(ledger, firstDigest, codexPasteHint("first"), () => {})();
+  expect(prompts.classify(firstDigest)).toBe("still_owned");
   expect(prompts.unidentifiedEnter(ledger)).toBe(ledger.current);
   await ledger.forwardEnter(() => {});
   expect(prompts.unidentifiedEnter(ledger)).toBeUndefined();
-  prompts.captureExpiry(ledger, digestPrompt("second"), () => {});
+  const secondDigest = digestPrompt("second");
+  const expire = prompts.captureExpiry(ledger, secondDigest, codexPasteHint("second"), () => {});
   prompts.confirmedEnter = ledger.current;
   expect(prompts.unidentifiedEnter(ledger)).toBeUndefined();
+  expire();
+  expect(prompts.classify(secondDigest)).toBeUndefined();
+});
+
+test("the bounded prefix and length filter preserves normalized and long-leading-whitespace candidates", async () => {
+  const ledger = new SubmissionLedger();
+  await ledger.forwardEnter(() => {});
+  const prompts = new ExpiredCodexPrompts();
+  const remember = (paste: string, canonical: string) =>
+    prompts.captureExpiry(ledger, digestPrompt(canonical), codexPasteHint(paste), () => {})();
+  expect(prompts.mayMatch("")).toBe(false);
+  remember("\u0085\r\n test \r\n", "test");
+  expect(prompts.mayMatch("test")).toBe(true);
+  expect(prompts.mayMatch("best")).toBe(false);
+  expect(prompts.mayMatch("t".repeat(1_000_000))).toBe(false);
+  remember(`${" ".repeat(40)}next`, "next");
+  expect(prompts.mayMatch("next")).toBe(true);
+  expect(prompts.classify(digestPrompt("next"))).toBe("still_owned");
+  expect(prompts.classify(digestPrompt("other"))).toBeUndefined();
 });

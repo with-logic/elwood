@@ -1,1 +1,1 @@
-- Back-to-back Codex prompts wait for native acceptance before the next write. After an unconfirmed prompt, the queue waits for the composer to clear. A valid `sendId` receives a public delivery event. Prompts without an ID use the same queue privately.
+- Back-to-back Codex prompts wait for native acceptance before the next write. If five seconds pass without a matching native submit, the queue waits for a fresh repaint showing an empty composer. A valid `sendId` receives a public delivery event. Prompts without an ID use the same queue privately.

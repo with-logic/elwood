@@ -232,8 +232,8 @@ configured native composer.
 
 You can queue several Codex prompts immediately. After each prompt’s Enter,
 Elwood holds the next queued write until a matching native submit hook confirms
-the prompt or five seconds elapse. After an unconfirmed prompt, a fresh native
-repaint must show an empty composer before another write can proceed. A send
+the prompt or five seconds elapse. If the deadline passes without a matching
+submit, a fresh native repaint must show an empty composer before another write can proceed. A send
 with a `sendId` receives its own delivery outcome. Elwood never repastes an
 uncertain prompt. Codex can accept two prompts under the same native turn ID.
 The second prompt can receive an `unconfirmed` receipt even when Codex accepted it.

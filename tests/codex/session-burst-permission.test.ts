@@ -1,5 +1,6 @@
 /** A late predecessor rollout cannot take the successor's native permission owner (C-API-73). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { CodexToolEvent } from "../../src/codex/hooks/index.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { approvalRequest } from "../helpers/codex-approval-survey.ts";
@@ -128,7 +129,7 @@ test.each([
     return decision.promise;
   });
   const { transcript_path: _path, ...request } = approvalRequest;
-  const dispatch = (hook_event_name: string, extra = {}) =>
+  const dispatch = (hook_event_name: CodexToolEvent["hook_event_name"], extra = {}) =>
     pty.dispatchHook(session.elwoodSessionId, {
       ...request,
       cwd: session.cwd,
@@ -138,6 +139,20 @@ test.each([
       hook_event_name,
       ...extra,
     });
+  const stopping = Promise.withResolvers<void>();
+  const finishStop = Promise.withResolvers<undefined>();
+  session.on("hook:Stop", () => {
+    stopping.resolve();
+    return finishStop.promise;
+  });
+  const previousStop = pty.dispatchHook(session.elwoodSessionId, {
+    cwd: session.cwd,
+    session_id: "codex-id",
+    turn_id: "turn-b",
+    hook_event_name: "Stop",
+    stop_hook_active: false,
+  });
+  await stopping.promise;
   await dispatch("PreToolUse");
   const permission = dispatch("PermissionRequest");
   await entered.promise;
@@ -146,6 +161,8 @@ test.each([
   const c = send("C", "c");
   void c.catch(() => undefined);
   try {
+    finishStop.resolve(undefined);
+    await previousStop;
     await vi.advanceTimersByTimeAsync(5_500);
     expect(pty.writes).toEqual(before);
   } finally {
