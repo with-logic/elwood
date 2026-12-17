@@ -2,6 +2,7 @@
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import type { QuestionView } from "./frame.ts";
 import { type NativeDraftPlaceholder, queuedOtherLabel } from "./labels.ts";
+import { readsAsWrapped } from "./selection.ts";
 
 const selectedOptionPrefix = /^\s*› \d+\. /;
 type DraftPosition = {
@@ -93,6 +94,6 @@ export function freeTextEditorRow(view: QuestionView, prompt: string): number {
     start = body.findIndex((row, i) => i > first && row !== "");
   }
   const end = body.indexOf("", start + 1);
-  if (start < 0 || end < 0 || body.slice(start, end).join(" ") !== prompt) return -1;
+  if (start < 0 || end < 0 || !readsAsWrapped(body.slice(start, end).join("\n"), prompt)) return -1;
   return body.findIndex((row, i) => i > end && row !== "");
 }

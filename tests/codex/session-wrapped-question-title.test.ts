@@ -37,12 +37,12 @@ async function questionSession() {
   await h.poll();
   await h.paint(badge);
   const [request] = await h.session.listQuestions();
+  const question = request?.questions[0];
+  if (!(request && question)) throw new Error("The queued free-text question was not published.");
   const sendAnswer = () =>
-    h.session.answerQuestions(
-      request!.id,
-      [{ questionId: request!.questions[0]!.id, text: answer }],
-      { timeoutMs: 1500 },
-    );
+    h.session.answerQuestions(request.id, [{ questionId: question.id, text: answer }], {
+      timeoutMs: 1500,
+    });
   const reply = {
     question: title,
     answer,
@@ -66,9 +66,12 @@ async function questionSession() {
 }
 
 test.each([
-  "expanded",
-  "collapsed",
-] as const)("C-QUESTION-04 answers a wrapped title once from the %s editor", async (initial) => {
+  { initial: "expanded", screen: panel(titleRows), writes: [paste, "\r"] },
+  { initial: "collapsed", screen: badge, writes: [open, paste, "\r"] },
+])("C-QUESTION-04 answers a wrapped title once from the $initial editor", async ({
+  screen,
+  writes,
+}) => {
   const h = await questionSession();
   const pty = ptys[0]!;
   const write = pty.write.bind(pty);
@@ -78,11 +81,11 @@ test.each([
     if (keys === paste) pty.emitData(`\x1b[2J\x1b[H${panel(titleRows, answer)}`);
     if (keys === "\r") h.accept();
   };
-  if (initial === "expanded") await h.paint(panel(titleRows));
+  await h.paint(screen);
   const result = h.sendAnswer().catch((error: unknown) => error);
   await vi.advanceTimersByTimeAsync(1600);
   expect(await result).toBeUndefined();
-  expect(pty.writes).toEqual(initial === "expanded" ? [paste, "\r"] : [open, paste, "\r"]);
+  expect(pty.writes).toEqual(writes);
   expect(await h.session.listQuestions()).toEqual([]);
 });
 

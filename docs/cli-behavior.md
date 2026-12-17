@@ -4096,6 +4096,11 @@ answerable beyond one minute. The working indicator above the panel tracks
 elapsed time separately. Shift+Left opens the same editor in both badge
 states. [Captured badge](../tests/fixtures/codex-0.177.4/questions/countdown-badge.txt) · [Answer replay](../tests/codex/session-questions.test.ts)
 
+Codex 0.178.0 wrapped a queued free-text title onto two rows at 80 columns.
+The answer field followed a blank row beneath the full title. Elwood sent
+one paste and one Enter, and the rollout recorded one answer.
+[Wrapped title replay](../tests/codex/session-wrapped-question-title.test.ts)
+
 Async question AgentMessage records can say phase:final_answer while work is
 still running. They are question metadata, not a final assistant reply. The
 paginated item_completed mirror uses type AgentMessage. Deduplicate these mirrors
