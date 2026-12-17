@@ -1,7 +1,7 @@
 /** Normalize authoritative harness turn-failure diagnostics (PRD §5.4, C-API-65). */
 import { isNonnegativeSafeInteger, isRecord } from "../predicates.ts";
 
-export type ElwoodTurnFailureCategory =
+type DiagnosticCategory =
   | "quota_or_credit"
   | "rate_limited"
   | "usage_limit"
@@ -10,6 +10,8 @@ export type ElwoodTurnFailureCategory =
   | "network_or_api"
   | "context_too_long"
   | "unknown";
+
+export type ElwoodTurnFailureCategory = DiagnosticCategory | "provider_policy";
 
 type NormalizedFailureFields<Category extends ElwoodTurnFailureCategory> = {
   readonly label: Category;
@@ -24,26 +26,28 @@ type NormalizedFailure = {
   [Category in ElwoodTurnFailureCategory]: NormalizedFailureFields<Category>;
 }[ElwoodTurnFailureCategory];
 
+type DiagnosticFailure = Extract<NormalizedFailure, { label: DiagnosticCategory }>;
+
 /**
- * Payload of `turn_failure.turnFailure`. The diagnostic is bounded to 2,000 UTF-16
- * code units plus an ellipsis. A supplied Unix reset timestamp belongs to a usage limit.
+ * Payload of `turn_failure.turnFailure`. Diagnostic-based failures bound the message to 2,000
+ * UTF-16 code units plus an ellipsis. A provider-policy stop uses fixed display text.
+ * A supplied Unix reset timestamp belongs to a usage limit.
  */
 export type ElwoodTurnFailure = NormalizedFailure["turnFailure"];
 
-export type TurnFailureActivity = { readonly kind: "turn_failure" } & NormalizedFailure &
-  (
-    | {
-        readonly agent: "claude";
-        readonly source: "hook";
-        readonly hookEventName: "StopFailure";
-      }
-    | {
-        readonly agent: "codex";
-        readonly source: "transcript";
-        readonly turnId: string;
-        readonly transcriptPath: string;
-      }
-  );
+export type TurnFailureActivity = { readonly kind: "turn_failure" } & (
+  | (DiagnosticFailure & {
+      readonly agent: "claude";
+      readonly source: "hook";
+      readonly hookEventName: "StopFailure";
+    })
+  | (NormalizedFailure & {
+      readonly agent: "codex";
+      readonly source: "transcript";
+      readonly turnId: string;
+      readonly transcriptPath: string;
+    })
+);
 
 /**
  * The recognized code an adapter passes as its native code when its record identifies one of
@@ -56,7 +60,7 @@ export const substituteErrorCodes = {
 
 export type SubstituteErrorCode = (typeof substituteErrorCodes)[keyof typeof substituteErrorCodes];
 
-const categories = new Map<unknown, ElwoodTurnFailureCategory>([
+const categories = new Map<unknown, DiagnosticCategory>([
   ["billing_error", "quota_or_credit"],
   ["credit_balance_too_low", "quota_or_credit"],
   [substituteErrorCodes.quota_or_credit, "quota_or_credit"],
@@ -103,7 +107,7 @@ function serviceError(diagnostic: unknown): Readonly<Record<string, unknown>> | 
 }
 
 const finalFailureBuilder =
-  <Category extends Exclude<ElwoodTurnFailureCategory, "usage_limit">>(category: Category) =>
+  <Category extends Exclude<DiagnosticCategory, "usage_limit">>(category: Category) =>
   (message: string) => ({
     label: category,
     turnFailure: { category, message, disposition: "final" as const },
@@ -132,7 +136,7 @@ const finalFailureByCategory = {
   context_too_long: finalFailureBuilder("context_too_long"),
   unknown: finalFailureBuilder("unknown"),
 } satisfies {
-  [Category in ElwoodTurnFailureCategory]: (
+  [Category in DiagnosticCategory]: (
     message: string,
     resetsAtUnixSeconds: unknown,
   ) => NormalizedFailureFields<Category>;
@@ -147,7 +151,7 @@ export function normalizeFinalTurnFailure({
   readonly displayMessage: string;
   readonly boundedNativeErrorCode: string | undefined;
   readonly nativeDiagnostic: unknown;
-}): NormalizedFailure {
+}): DiagnosticFailure {
   const service = serviceError(nativeDiagnostic);
   const category =
     categories.get(service?.["code"]) ??

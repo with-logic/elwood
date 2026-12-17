@@ -93,6 +93,11 @@ through the PTY. `reasoningEffort` is forwarded as
 `-c model_reasoning_effort=<value>` and validated against Codex's enum before
 spawn.
 
+When Codex records a provider-policy stop, the `turn_failure` activity has
+`label` and `turnFailure.category` set to `"provider_policy"`. Hosts can display
+`turnFailure.message` for this category. Elwood supplies the fixed text
+"The provider stopped this turn under its policy."
+
 ## Common surface
 
 Both sessions satisfy the exported `ElwoodAgentSession` type. It covers shared
