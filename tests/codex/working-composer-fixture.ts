@@ -1,5 +1,7 @@
 /** A working Codex composer and draft rendered through the fake PTY (C-API-37/56/76). */
+
 import { vi } from "vitest";
+import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { start } from "./backstop-harness.ts";
@@ -74,7 +76,7 @@ export async function startWorkingSession() {
     hook_event_name: "UserPromptSubmit",
     prompt: "Run shell probe",
     turn_id: "anchor-turn",
-  });
+  } satisfies CodexHookEventFor<"UserPromptSubmit">);
   const written = h.writes().length;
   return { ...h, writes: () => h.writes().slice(written) };
 }

@@ -1,9 +1,9 @@
 /** Keep raw dispatch from writing to, or leaving behind, an uncleared draft (C-API-19). */
 import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
 import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
-import type { CodexPromptReceipt } from "../../core/delivery/codex-prompt-receipt.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
+import type { PromptAcceptance } from "../../core/input/paste-guard.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -13,7 +13,7 @@ const composerClearanceTimeoutMs = 15_000;
 type PastedDraft = {
   readonly isRawMessageSubmission: boolean;
   readonly cleared: () => boolean;
-  receipt: CodexPromptReceipt | undefined;
+  acceptance: PromptAcceptance | undefined;
 };
 
 /**
@@ -39,14 +39,14 @@ export function bindRawDraftClearance(
       signal,
       () => {
         priorDraft = draft;
-        draft?.receipt?.submitted();
         onSubmitted?.();
+        draft?.acceptance?.submitted();
       },
       (...args) => {
         beforeEnter?.(...args);
         const paintedAfterEnter = captureNativePaintGeneration(terminal);
         draft = {
-          receipt: args[1]?.codexPromptReceipt,
+          acceptance: args[1]?.acceptance,
           isRawMessageSubmission: mode === "raw_message",
           cleared: () => paintedAfterEnter() !== undefined && composerIsEmpty(),
         };
@@ -62,7 +62,7 @@ export function bindRawDraftClearance(
     if (!needsClearance) return undefined;
     const cleared = () => {
       if (!draft.cleared()) return false;
-      if (priorDraft === draft && !draft.receipt) priorDraft = undefined;
+      if (priorDraft === draft && !draft.acceptance) priorDraft = undefined;
       return true;
     };
     return cleared() ? undefined : waitForClearComposer(terminal, cleared, signal);
@@ -73,12 +73,12 @@ export function bindRawDraftClearance(
     (cleanup: AdmissionWrapper): AdmissionWrapper =>
     (work, signal, origin) => {
       const prior = priorDraft;
-      if (!prior?.receipt) return cleanup(work, signal, origin);
-      return prior.receipt.accepted(signal).then(async (accepted) => {
+      if (!prior?.acceptance) return cleanup(work, signal, origin);
+      return prior.acceptance.accepted(signal).then(async (accepted) => {
         if (!(accepted || prior.cleared()))
           await waitForClearComposer(terminal, prior.cleared, signal);
         signal.throwIfAborted();
-        prior.receipt = undefined;
+        prior.acceptance = undefined;
         return cleanup(work, signal, origin);
       });
     };

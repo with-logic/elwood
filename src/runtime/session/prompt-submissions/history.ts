@@ -1,8 +1,5 @@
 /** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
-import type { TextSubmissionKind } from "../../../core/control-queue/traits.ts";
 import { digestPrompt } from "../../../core/input/prompt-digest.ts";
-
-import { maxCorrelatedPromptCodeUnits } from "./draft.ts";
 
 const maxNativeTurnIds = 1_024;
 export const maxNativeTurnIdCodeUnits = 128;
@@ -30,12 +27,8 @@ export class PromptSubmissionHistory {
   }
 
   /** Only the turn active at the physical Enter can match under a reused ID. */
-  ownsGuidanceTurn(
-    turnId: string,
-    sentDuring: string | undefined,
-    kind: TextSubmissionKind | undefined,
-  ): boolean {
-    return kind === "guidance" && turnId === sentDuring && turnId === this.activeTurnId;
+  ownsGuidanceTurn(turnId: string, sentDuring: string | undefined): boolean {
+    return turnId === sentDuring && turnId === this.activeTurnId;
   }
 
   /** Activates a native ID already observed without a visible submission. */
@@ -69,16 +62,6 @@ export class PromptSubmissionHistory {
   retirePrompt(normalizedPrompt: string): boolean {
     this.retiredPromptDigests.add(digestPrompt(normalizedPrompt));
     return this.retiredPromptDigests.size <= maxRetiredPrompts;
-  }
-
-  /** A late Codex echo can be safely ignored when the newer draft contains different text. */
-  isExpiredEcho(native: string | undefined, displayed: string | undefined): boolean {
-    return (
-      displayed === undefined &&
-      native !== undefined &&
-      native.length <= maxCorrelatedPromptCodeUnits &&
-      this.hasRetiredPrompt(native)
-    );
   }
 
   hasRetiredPrompt(normalizedPrompt: string): boolean {

@@ -1,6 +1,8 @@
 /** Automatic trust waits for composer evidence beyond the readiness backstop (PRD §5.3). */
 // biome-ignore-all lint/suspicious/noMisplacedAssertion: Every test's shared launch checks the trust answer it relies on.
+
 import { afterEach, expect, test, vi } from "vitest";
+import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { setConfiguredComposerHiddenForTests } from "../../src/runtime/readiness/configured-composer-seam.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
@@ -72,7 +74,7 @@ test("C-API-76 a prompt sent while the answered trust prompt holds input waits f
     hook_event_name: "UserPromptSubmit",
     prompt: second,
     turn_id: "after-trust",
-  });
+  } satisfies CodexHookEventFor<"UserPromptSubmit">);
   await paint(codexTty(codexComposer));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(writes()).toEqual(["1\r", paste(second), "\r", paste(held), "\r"]);

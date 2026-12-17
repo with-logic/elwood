@@ -9,6 +9,7 @@ import {
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
 import { onCallerInput } from "../session-input.ts";
 import {
+  matchesForwardedPrompt,
   maxCorrelatedPromptCodeUnits,
   type NativePromptSubmit,
   type PromptCaller,
@@ -136,22 +137,25 @@ export class PromptSubmissions {
     }
     const draft = this.draft;
     if (prior === undefined || !draft?.entered) return undefined;
-    const { api } = draft;
-    const reusedOrdinary =
-      reusedTurnId[prior] &&
-      !this.history.ownsGuidanceTurn(turnId, draft.guidanceTurnId, draft.api?.kind);
+    const { api, expectedNormalizedPrompt } = draft;
+    const reusedOrdinary = reusedTurnId[prior] && !this.ownsGuidanceTurn(draft, turnId);
     // A visible Claude queue hook can retire an ordinary send under a previously live ID.
     const canRetireOrdinarySend =
       prior === "live" && displayedNativeText !== undefined && api !== undefined;
     if (reusedOrdinary && !canRetireOrdinarySend) return undefined;
-    if (
-      !(nativePrompt && draft.matches(nativePrompt, displayedNativeText, this.normalizePayload))
-    ) {
-      if (!(reusedOrdinary || this.history.isExpiredEcho(nativePrompt, displayedNativeText)))
-        this.revoke();
+    const hasMatchingPrompt =
+      nativePrompt !== undefined &&
+      expectedNormalizedPrompt !== undefined &&
+      matchesForwardedPrompt(
+        nativePrompt,
+        displayedNativeText,
+        expectedNormalizedPrompt,
+        this.normalizePayload,
+      );
+    if (!hasMatchingPrompt) {
+      if (!reusedOrdinary) this.revoke();
       return undefined;
     }
-    const expectedNormalizedPrompt = draft.expectedNormalizedPrompt;
     // A new-ID hook can replay retired text while a later identical send is pending.
     const missingPresentation = api === undefined;
     const replaysRetiredPrompt =
@@ -159,7 +163,7 @@ export class PromptSubmissions {
       this.history.hasRetiredPrompt(expectedNormalizedPrompt);
     if (reusedOrdinary || missingPresentation || replaysRetiredPrompt) {
       this.discardDraft();
-      if (reusedOrdinary) this.retirePrompt(expectedNormalizedPrompt);
+      if (reusedOrdinary && !this.history.retirePrompt(expectedNormalizedPrompt)) this.revoke();
       return undefined;
     }
     this.draft = undefined;
@@ -173,18 +177,15 @@ export class PromptSubmissions {
     };
   }
 
-  /** A late echo of an expired send cannot own a subsequent identical paste. */
+  private ownsGuidanceTurn(draft: PromptSubmissionDraft, turnId: string): boolean {
+    return (
+      draft.api?.kind === "guidance" && this.history.ownsGuidanceTurn(turnId, draft.guidanceTurnId)
+    );
+  }
+
   expire(receipt: DeliveryReceipt): void {
-    const draft = this.draft;
-    if (draft?.api?.receipt !== receipt || !draft.expectedNormalizedPrompt) return;
-    this.discardDraft();
-    this.retirePrompt(draft.expectedNormalizedPrompt);
+    if (this.draft?.api?.receipt === receipt) this.discardDraft();
   }
-
-  private retirePrompt(text: string): void {
-    if (!this.history.retirePrompt(text)) this.revoke();
-  }
-
   private discardDraft(): void {
     const draft = this.draft;
     this.draft = undefined;

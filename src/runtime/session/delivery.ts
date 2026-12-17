@@ -1,7 +1,6 @@
 /** Opens a delivery receipt for each low-level send that carries a caller ID (PRD §5.4, C-API-73). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
-import { CodexPromptReceipt } from "../../core/delivery/codex-prompt-receipt.ts";
 import { DeliveryReceipt } from "../../core/delivery/receipt.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import type { SendOptions } from "../../core/images/types.ts";
@@ -21,9 +20,17 @@ import type { SessionStatusEmitter } from "./status-wiring.ts";
 /** A send's caller ID, its receipt when it is a low-level send, and how to follow the send. */
 type SendDelivery = {
   readonly follow: (sent: Promise<void>) => Promise<void>;
-  readonly sendId?: string | undefined;
-  readonly receipt?: DeliveryReceipt;
   readonly capture: (beforeEnter: BeforePasteEnter | undefined) => BeforePasteEnter | undefined;
+} & (
+  | { readonly sendId?: never; readonly receipt?: never }
+  | {
+      readonly sendId: string | undefined;
+      readonly receipt: DeliveryReceipt;
+    }
+);
+
+type QueuedReceipt = DeliveryReceipt & {
+  capture(before: BeforePasteEnter | undefined): BeforePasteEnter;
 };
 
 /** Sends that need neither queue confirmation nor a public event keep their original promise. */
@@ -63,13 +70,13 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
     return true;
   }
 
+  protected createPromptReceipt?(publish: (outcome: ElwoodDeliveryOutcome) => void): QueuedReceipt;
+
   /** Explicit Codex prompts also use private receipts when the host omitted its send ID. */
   protected openDelivery(options: SendOptions | undefined, kind: TextSubmissionKind): SendDelivery {
     const sendId = readSendId(options);
     const explicit = kind === "prompt" || kind === "forced_prompt" || kind === "unchecked_prompt";
-    const gated = this.agentKind === "codex" && explicit;
     const unchanged = (before: BeforePasteEnter | undefined) => before;
-    if (sendId === undefined && !gated) return { follow: unfollowed, capture: unchanged };
     const publish = (outcome: ElwoodDeliveryOutcome) => {
       if (sendId === undefined) return;
       const event = Object.freeze({
@@ -84,17 +91,14 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
         true,
       );
     };
-    const receipt = gated
-      ? new CodexPromptReceipt(publish, this.closing.signal, (prior) =>
-          this.promptSubmissions?.expire(prior),
-        )
-      : new DeliveryReceipt(publish);
+    const queued = explicit ? this.createPromptReceipt?.(publish) : undefined;
+    if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
+    const receipt = queued ?? new DeliveryReceipt(publish);
     return {
       receipt,
       sendId,
       follow: (sent) => receipt.publishAfter(sent),
-      capture:
-        receipt instanceof CodexPromptReceipt ? (before) => receipt.capture(before) : unchanged,
+      capture: queued ? (before) => queued.capture(before) : unchanged,
     };
   }
 }

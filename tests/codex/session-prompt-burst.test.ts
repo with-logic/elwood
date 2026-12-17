@@ -1,5 +1,7 @@
 /** Codex explicit prompt bursts wait for the preceding send's native acceptance (C-API-73). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
+import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
@@ -107,15 +109,23 @@ test("C-API-73 a late identical echo cannot deliver the successor or admit anoth
   await vi.advanceTimersByTimeAsync(5_350);
   await sends[1];
   await trySubmit("same", "late-turn");
+  if (!(session instanceof CodexSessionImpl)) throw new Error("Expected Codex session");
+  expect(session.resolvePermissionOwner("late-turn")).toBeUndefined();
+  await pty.dispatchHook(session.elwoodSessionId, {
+    cwd: session.cwd,
+    session_id: "codex-id",
+    hook_event_name: "Stop",
+    turn_id: "late-turn",
+    stop_hook_active: false,
+  } satisfies CodexHookEventFor<"Stop">);
+  expect(session.status).toBe("running");
   await vi.advanceTimersByTimeAsync(500);
-  expect(receipts).toMatchObject([
-    { sendId: "first", reason: "timeout" },
-    { sendId: "second", reason: "unattributed" },
-  ]);
+  expect(receipts).toMatchObject([{ sendId: "first", reason: "timeout" }]);
   expect(pty.writes).toEqual([paste("same"), "\r", paste("same"), "\r"]);
   await paintSettled(pty, session, codexTty(codexSmallComposer));
   await vi.advanceTimersByTimeAsync(5_000);
   await sends[2];
+  expect(receipts[1]).toMatchObject({ sendId: "second", reason: "timeout" });
   await trySubmit("third", "turn-three");
   expect(receipts.at(-1)).toMatchObject({ sendId: "third", outcome: "delivered" });
 });
@@ -129,7 +139,10 @@ test("C-API-73 aborting a waiting sender preserves the gate against a foreign su
     signal: controller.signal,
     inputTarget: "unchecked",
   });
-  const rejection = expect(skipped).rejects.toMatchObject({ details: { dispatchStage: "none" } });
+  const rejection = expect(skipped).rejects.toMatchObject({
+    code: "submission_aborted",
+    details: { dispatchStage: "none" },
+  });
   const next = send("next", "two");
   await vi.advanceTimersByTimeAsync(300);
   await first;
@@ -141,7 +154,7 @@ test("C-API-73 aborting a waiting sender preserves the gate against a foreign su
     hook_event_name: "UserPromptSubmit",
     turn_id: "foreign",
     prompt: "first",
-  });
+  } satisfies CodexHookEventFor<"UserPromptSubmit">);
   await vi.advanceTimersByTimeAsync(500);
   expect(receipts).toEqual([]);
   expect(pty.writes).toEqual([paste("first"), "\r"]);

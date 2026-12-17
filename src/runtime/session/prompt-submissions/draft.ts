@@ -14,6 +14,13 @@ export type PromptNormalizer = (
   maxNormalizedCodeUnits: number,
 ) => string | undefined;
 
+export type NativePromptSubmit = {
+  readonly turnId: string;
+  readonly nativePrompt: string | undefined;
+  readonly displayedNativeText?: string | undefined;
+  readonly replayed?: boolean;
+};
+
 export type PromptCaller = {
   readonly text: string;
   readonly sendId: string | undefined;
@@ -22,13 +29,20 @@ export type PromptCaller = {
   readonly beforeEnter?: BeforePasteEnter | undefined;
 };
 
-/** Native submit evidence provided by the adapter. */
-export type NativePromptSubmit = {
-  readonly turnId: string;
-  readonly nativePrompt: string | undefined;
-  readonly displayedNativeText?: string | undefined;
-  readonly replayed?: boolean;
-};
+/** Claude compares normalized display text; Codex supplies its canonical native prompt. */
+export function matchesForwardedPrompt(
+  nativePrompt: string,
+  displayedText: string | undefined,
+  expected: string,
+  normalize: PromptNormalizer,
+): boolean {
+  if (!hasPromptText(nativePrompt)) return false;
+  const actual =
+    displayedText === undefined
+      ? nativePrompt
+      : normalize(displayedText, maxCorrelatedPromptCodeUnits);
+  return actual === expected;
+}
 
 export class PromptSubmissionDraft {
   readonly expectedNormalizedPrompt: string | undefined;
@@ -42,21 +56,6 @@ export class PromptSubmissionDraft {
 
   constructor(expectedNormalizedPrompt: string | undefined) {
     this.expectedNormalizedPrompt = expectedNormalizedPrompt;
-  }
-
-  /** A hook must echo the canonical payload physically forwarded for this draft. */
-  matches(
-    nativePrompt: string,
-    displayed: string | undefined,
-    normalize: PromptNormalizer,
-  ): this is this & { expectedNormalizedPrompt: string } {
-    const expected = this.expectedNormalizedPrompt;
-    if (expected === undefined || !hasPromptText(nativePrompt)) return false;
-    return (
-      (displayed === undefined
-        ? nativePrompt
-        : normalize(displayed, maxCorrelatedPromptCodeUnits)) === expected
-    );
   }
 
   /** Attach the caller evidence just before the first Enter. */

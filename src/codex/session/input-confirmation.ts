@@ -1,6 +1,5 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
 
-import { codexPromptConfirmationMs as confirmationMs } from "../../core/delivery/codex-prompt-receipt.ts";
 import type {
   PasteConfirmation,
   PasteDispatch,
@@ -14,6 +13,7 @@ import type {
   SubmissionIdentity,
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
+import { codexPromptConfirmationMs as confirmationMs } from "./prompt-receipt.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 import { emitPromptStartUnconfirmed } from "./warnings.ts";
 

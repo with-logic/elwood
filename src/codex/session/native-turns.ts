@@ -79,12 +79,21 @@ export class CodexNativeTurns {
   }
 
   private promote(root: RootTurn): void {
-    if (this.root) {
-      this.retired.add(this.root.turnId);
-      if (this.retired.size > recentTurnLimit)
-        this.retired.delete(this.retired.values().next().value!);
-    }
+    if (this.root) this.retireId(this.root.turnId);
     this.root = root;
+  }
+
+  private retireId(turnId: string): void {
+    this.retired.add(turnId);
+    if (this.retired.size > recentTurnLimit)
+      this.retired.delete(this.retired.values().next().value!);
+  }
+
+  /** The submit echo disproved ownership, even if its rollout start arrived first. */
+  disown(turnId: string): void {
+    this.retireId(turnId);
+    if (this.root?.turnId === turnId) this.root = undefined;
+    if (this.provisional?.turnId === turnId) this.provisional = undefined;
   }
 
   captureStop(turnId: string): () => boolean {
@@ -97,6 +106,7 @@ export class CodexNativeTurns {
     )
       return () => false;
     return () => {
+      if (this.retired.has(turnId)) return false;
       const current = this.resolveCurrentRoot();
       if (current)
         return current.turnId === turnId && (owner === undefined || current.owner === owner);
