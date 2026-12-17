@@ -12,6 +12,14 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-17
+
+- Claude Code 2.1.350 folder autotrust now accepts the updated security-guide wording in classic and fullscreen launches.
+
+- Codex provider-policy stops now emit a `provider_policy` turn failure with a fixed message that hosts can display.
+
+- Codex can now submit a free-text answer when the queued question title wraps across multiple rows.
+
 ## [0.9.8] - 2026-12-17
 
 - When a native question has closed but the Codex session still reports `blocked`, verified completion of the owning turn now returns the session to `ready` once all input holds have cleared. A visible question or another live input hold still keeps follow-up messages queued.
