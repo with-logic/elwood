@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-17
+
+- Codex sessions now return to ready after a verified turn completion when a native question has closed and only its stale blocked status remains. A visible question or another live input hold still keeps follow-up messages queued.
+
 ## [0.9.7] - 2026-12-13
 
 - Codex queued questions remain answerable while the collapsed badge shows
