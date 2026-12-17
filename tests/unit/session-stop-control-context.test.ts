@@ -4,6 +4,7 @@ import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
+import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 import { asScreen, claudePicker, codexPickerCurrentMarkerOnly } from "../helpers/model-pickers.ts";
 
 afterEach(() => {
@@ -49,6 +50,8 @@ for (const agent of ["claude", "codex"] as const) {
       const first = session.sendPrompt("prior turn");
       await vi.advanceTimersByTimeAsync(200);
       await first;
+      if (agent === "codex")
+        await nativeHooks(agent, session, cwd, pty).submit("prior-turn", "prior turn");
       pty.emitData(emptyComposer(agent));
       await stop();
       expect(session.status).toBe("ready");

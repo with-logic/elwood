@@ -104,7 +104,7 @@ test.each([
   "claude",
   "codex",
 ] as const)("C-API-78 %s force waits for permission dialogs before paste and Enter", async (agent) => {
-  const { session, pty } = await readySession(agent);
+  const { session, pty, submit } = await readySession(agent);
   const approval = agent === "claude" ? permissionScreen : codexCommandApprovalRender;
   try {
     vi.useFakeTimers();
@@ -127,7 +127,10 @@ test.each([
 
     pty.emitData(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(500);
-    await Promise.all([first, second]);
+    await first;
+    if (agent === "codex") await submit("first prompt", "first-turn");
+    await vi.advanceTimersByTimeAsync(300);
+    await second;
     expect(pty.writes).toEqual([paste("first prompt"), "\r", paste("second prompt"), "\r"]);
   } finally {
     vi.useRealTimers();
@@ -154,6 +157,8 @@ test.each([
     await nativeHooks(agent, session, cwd, pty).ready();
     await vi.advanceTimersByTimeAsync(500);
     await early;
+    if (agent === "codex")
+      await nativeHooks(agent, session, cwd, pty).submit("startup-turn", "startup prompt");
     expect(pty.writes).toEqual([paste("startup prompt"), "\r"]);
 
     pty.emitData(unfamiliar);

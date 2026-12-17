@@ -117,7 +117,7 @@ test("C-API-80 unchecked Claude attachment sends its path before a verified comp
 });
 
 test("C-API-80 unchecked still holds behind a physical paste and its recognized dialog", async () => {
-  const { session, pty } = await startCodexPromptSession();
+  const { session, pty, trySubmit } = await startCodexPromptSession();
   vi.useFakeTimers();
   const first = suppressUnhandledRejection(session.sendPrompt("already writing"));
   await tick(10);
@@ -129,7 +129,10 @@ test("C-API-80 unchecked still holds behind a physical paste and its recognized 
   expect(pty.writes).toEqual([paste("already writing")]);
   pty.emitData(emptyComposer("codex"));
   await tick(900);
-  await Promise.all([first, explicit]);
+  await first;
+  await trySubmit("already writing", "first");
+  await tick();
+  await explicit;
   expect(pty.writes).toEqual([paste("already writing"), "\r", paste("override"), "\r"]);
 });
 

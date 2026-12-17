@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "vitest";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 
 afterEach(() => {
   claude.resetFakes();
@@ -46,6 +47,15 @@ for (const agent of ["claude", "codex"] as const) {
       expect(reply.exitCode).toBe(0);
       expect(results).toHaveLength(2);
       release.resolve();
+      if (agent === "codex" && hookName === "NotKnown") {
+        for (const count of [1, 2]) {
+          await expect.poll(() => pty.writes.filter((key) => key === "\r").length).toBe(count);
+          await nativeHooks(agent, session, session.cwd, pty).submit(
+            `diagnostic-${count}`,
+            "diagnostic input",
+          );
+        }
+      }
       const outcomes = await Promise.all(results);
       for (const outcome of outcomes) {
         if (hookName === "Stop") expect(outcome).toMatchObject({ code: "wait_timeout" });
