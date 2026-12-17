@@ -1266,6 +1266,12 @@ across physical rows** on a narrow terminal. Its option format is version-couple
   dialog waiting. From 2.1.310 evidence, never do that with a relative arrow and a
   separate Enter (see "Claude trust selection reset" below).
 
+Claude 2.1.350 shows the folder-trust dialog on the normal buffer at startup in both
+classic and fullscreen launches. After any folder-specific disclosures it adds
+`Files here can run code and change settings without asking. Security guide`. A terminal
+without hyperlink support also displays `: https://code.claude.com/docs/en/security`.
+Both renderers start on `No, exit`. Captures are in `tests/fixtures/claude-2.1.350/trust/`.
+
 **Claude 2.1.329 and later disclose a folder's hooks on the workspace prompt.** When
 the project's `.claude/settings.json` declares hooks, the prompt shows
 `⚠ This folder configures hooks that can run commands without asking, declared in

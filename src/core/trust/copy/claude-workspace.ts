@@ -52,8 +52,13 @@ const warnedRows = loadDisclosures
   .map((disclosure) => `${optionalPermissionsWarning(disclosure)}${disclosureRows(disclosure)}`)
   .join("|");
 const ableToRows = `${ableTo}\\s*(?:(?:${warnedRows})\\s*)?`;
+// 2.1.350 adds a fixed warning after any disclosures. A terminal hyperlink shows only its
+// label; a terminal without hyperlinks prints the exact URL. Older screens show just the label.
+const guideWarning = "Files here can run code and change settings without asking. Security guide";
+const guideUrl = "https://code.claude.com/docs/en/security";
+const guideFooter = `(?:Security guide|${RegExp.escape(guideWarning)}(?:: ${RegExp.escape(guideUrl)})?)?`;
 export const claudeWorkspaceDescription = new RegExp(
-  `^(?:${likeYourOwn}\\s*(?:${ableToRows})?|${ableToRows})(?:Security guide)?$`,
+  `^(?:${likeYourOwn}\\s*(?:${ableToRows})?|${ableToRows})${guideFooter}$`,
 );
 
 // The first that applies wins, so a row naming several reports the most consequential (§5.3),
@@ -92,7 +97,7 @@ export function claudeWorkspaceDisclosesHooks(copy: string): boolean {
  * closing sentence follows, can never be read as what the prompt discloses.
  */
 function disclosurePattern(disclosures: readonly LoadDisclosure[]): RegExp {
-  return new RegExp(`(?:${disclosures.map(disclosureRows).join("|")})\\s*(?:Security guide)?$`);
+  return new RegExp(`(?:${disclosures.map(disclosureRows).join("|")})\\s*${guideFooter}$`);
 }
 
 /** A disclosure's rows: the hooks warning, if a file runs commands, then the load row. */
