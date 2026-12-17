@@ -1,5 +1,6 @@
-/** Bound native turn IDs and retired prompt evidence (PRD §5.4, C-API-70/C-API-71). */
+/** Bound native turn IDs and qualify shared-turn echoes and retired prompts (PRD §5.4, C-API-70/71/73). */
 import { digestPrompt } from "../../../core/input/prompt-digest.ts";
+import type { PromptSubmissionDraft } from "./draft.ts";
 
 const maxNativeTurnIds = 1_024;
 export const maxNativeTurnIdCodeUnits = 128;
@@ -24,11 +25,6 @@ export class PromptSubmissionHistory {
 
   endTurn(): void {
     this.activeTurnId = undefined;
-  }
-
-  /** Only the turn active at the physical Enter can match under a reused ID. */
-  ownsGuidanceTurn(turnId: string, sentDuring: string | undefined): boolean {
-    return turnId === sentDuring && turnId === this.activeTurnId;
   }
 
   /** Activates a native ID already observed without a visible submission. */
@@ -56,6 +52,18 @@ export class PromptSubmissionHistory {
     this.turnIds.set(turnId, "live");
     // The first visible hook on a replay-only ID cannot retire an ordinary draft.
     return prior ?? "new";
+  }
+
+  /** A reuse proof applies only to the turn active both at Enter and at the native hook. */
+  permitsReuse(
+    turnId: string,
+    draft: PromptSubmissionDraft | undefined,
+    freshEcho: boolean,
+  ): boolean {
+    return (
+      turnId === this.activeTurnId &&
+      (draft?.guidanceTurnId === turnId || (freshEcho && draft?.explicitPromptTurnId === turnId))
+    );
   }
 
   /** Retain replay evidence for the session. An overflow ends association instead of evicting it. */

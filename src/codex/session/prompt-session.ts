@@ -18,7 +18,7 @@ import { ExpiredCodexPrompts } from "./expired-prompts.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
 import { CodexPromptReceipt } from "./prompt-receipt.ts";
-
+import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
@@ -31,6 +31,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       () => screenUnrecognizedWarning(this.elwoodSessionId, "codex", "composer_footer"),
     ),
   );
+  readonly sharedTurnEchoes = new CodexSharedTurnEchoes();
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);

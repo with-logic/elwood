@@ -1,0 +1,1 @@
+- Codex explicit prompts can receive individual `delivered` receipts when the CLI accepts distinct prompts under the same active turn ID.

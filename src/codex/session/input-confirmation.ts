@@ -179,6 +179,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     };
     this.retireWorkingEnter();
     this.pending.add(entry);
+    if (entry.acceptance) entry.acceptance.onConfirmed = () => this.remove(entry);
     try {
       const write = dispatch();
       identity = this.session.submissionLedger?.pendingEnter;
@@ -188,7 +189,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.remove(entry);
       throw error;
     }
-    // The physical write can synchronously deliver the confirmation or close the session.
     if (!this.pending.has(entry) && this.workingEnter !== entry) return;
     entry.timer = outsideStopInput(() =>
       setTimeout(() => {

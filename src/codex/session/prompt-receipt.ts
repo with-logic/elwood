@@ -23,6 +23,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   private hint = codexPasteHint("");
   private readonly done = new AbortController();
   private delivered = false;
+  onConfirmed: (() => void) | undefined;
   private confirmationTimer?: NodeJS.Timeout;
 
   constructor(
@@ -74,10 +75,12 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   confirmNative(): void {
     if (this.done.signal.aborted) return;
     this.delivered = true;
+    this.onConfirmed?.();
     this.wakeQueue();
   }
 
   private readonly wakeQueue = (): void => {
+    this.onConfirmed = undefined;
     clearTimeout(this.confirmationTimer);
     this.closing.removeEventListener("abort", this.wakeQueue);
     this.done.abort();
