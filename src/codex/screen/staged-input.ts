@@ -146,7 +146,7 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   };
   return {
     draftText: (payload: string) => {
-      if (!payload.includes("\n") || stagedInputText(terminal) !== "") return payload;
+      if (!/[\r\n]/.test(payload) || stagedInputText(terminal) !== "") return payload;
       const chips = readDraftEvidence()?.slice(2).trimEnd();
       return chips && /^\[Image #\d+\](?: *\[Image #\d+\])*$/.test(chips)
         ? `${chips} ${payload}`

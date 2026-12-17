@@ -77,10 +77,10 @@ test("C-API-76 blank rows require the complete pending text and the native foote
 
 test("C-API-76 Codex can wrap at a word or split a token beside a blank line", async () => {
   const first = "x".repeat(76);
-  const second = "y".repeat(77);
-  const payload = `start\n${first} wrapped \n\n${second}more\nlast`;
+  const second = "y".repeat(76);
+  const payload = `start\n${first} wrapped \n\n${second}界\nlast`;
   const h = await stage(payload);
-  const rows = ["› start", `  ${first}`, "  wrapped", " ", `  ${second}`, "  more", "  last"];
+  const rows = ["› start", `  ${first}`, "  wrapped", " ", `  ${second}`, "  界", "  last"];
   await h.draw(frame(rows.with(2, "  changed")));
   await vi.advanceTimersByTimeAsync(300);
   expect(h.writes()).toEqual([paste(payload)]);

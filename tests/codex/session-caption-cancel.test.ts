@@ -1,9 +1,10 @@
 /** Verify owned cleanup for an image with blank lines in its caption (§5.3, C-API-44/56). */
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { composerClearKeys } from "../../src/core/input/constants.ts";
 import { startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { paste } from "./backstop-harness.ts";
+import { becomeReady, installFakes, ptys, tempDir } from "./helpers.ts";
 import { composer } from "./working-composer-fixture.ts";
 
 const clipboard = vi.hoisted(() => ({ restore: vi.fn(async () => true) }));
@@ -14,13 +15,11 @@ vi.mock("../../src/codex/images/clipboard.ts", async (original) => ({
   setClipboardImage: async () => {},
   restoreClipboardText: clipboard.restore,
 }));
-afterEach(resetFakes);
 
 const path = fileURLToPath(new URL("../fixtures/sample.png", import.meta.url));
 const paintComposer = (draft?: string) =>
   ptys[0]!.emitData(composer({ ...(draft && { draft }), working: false }));
 const CTRL_V = "\x16";
-const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 
 test.each([
   true,

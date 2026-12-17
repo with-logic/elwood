@@ -18,7 +18,7 @@ export function composer({
   marker?: "›" | "»";
 } = {}) {
   const rows = draft
-    ?.split("\n")
+    ?.split(/\r\n?|\n/)
     .map((row, index) => (index === 0 ? `${marker} ${row}` : row ? `  ${row}` : " ")) ?? [
     `${marker} Ask Codex to do anything`,
   ];
