@@ -108,7 +108,14 @@ test.each([
   }
 });
 
-test("C-API-65 a Codex provider policy stop exposes a display-safe failure", async () => {
+test.each([
+  ["policy-prose", "Private provider diagnostic."],
+  // A structured diagnostic can itself contain arbitrary provider text and another code.
+  [
+    "policy-conflicting-code",
+    JSON.stringify({ error: { code: "invalid_api_key", message: "Private provider detail." } }),
+  ],
+])("C-API-65 a Codex provider policy stop exposes a display-safe failure (%s)", async (turnId, message) => {
   installFakes();
   const cwd = tempDir();
   const transcriptPath = join(cwd, "rollout.jsonl");
@@ -120,41 +127,33 @@ test("C-API-65 a Codex provider policy stop exposes a display-safe failure", asy
   });
   try {
     await becomeReady(session.elwoodSessionId, cwd, { transcript_path: transcriptPath });
-    // A structured diagnostic can itself contain arbitrary provider text and another code.
-    const diagnostics = [
-      "Private provider diagnostic.",
-      JSON.stringify({ error: { code: "invalid_api_key", message: "Private provider detail." } }),
-    ];
-    for (const [index, message] of diagnostics.entries()) {
-      const turnId = `policy-${index}`;
-      appendFileSync(
-        transcriptPath,
-        `${JSON.stringify({
-          type: "event_msg",
-          payload: {
-            type: "task_complete",
-            turn_id: turnId,
-            root_turn_id: turnId,
-            error: { codex_error_info: "cyber_policy", message },
-          },
-        })}\n`,
-      );
-      await expect.poll(() => failures.length).toBe(index + 1);
-      expect(failures[index]).toEqual({
-        elwoodSessionId: session.elwoodSessionId,
-        agent: "codex",
-        source: "transcript",
-        kind: "turn_failure",
-        turnId,
-        transcriptPath,
-        label: "provider_policy",
-        turnFailure: {
-          category: "provider_policy",
-          message: "The provider stopped this turn under its policy.",
-          disposition: "final",
+    appendFileSync(
+      transcriptPath,
+      `${JSON.stringify({
+        type: "event_msg",
+        payload: {
+          type: "task_complete",
+          turn_id: turnId,
+          root_turn_id: turnId,
+          error: { codex_error_info: "cyber_policy", message },
         },
-      });
-    }
+      })}\n`,
+    );
+    await expect.poll(() => failures).toHaveLength(1);
+    expect(failures[0]).toEqual({
+      elwoodSessionId: session.elwoodSessionId,
+      agent: "codex",
+      source: "transcript",
+      kind: "turn_failure",
+      turnId,
+      transcriptPath,
+      label: "provider_policy",
+      turnFailure: {
+        category: "provider_policy",
+        message: "The provider stopped this turn under its policy.",
+        disposition: "final",
+      },
+    });
   } finally {
     await session.teardown();
   }

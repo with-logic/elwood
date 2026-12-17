@@ -22,15 +22,16 @@ type NormalizedFailureFields<Category extends ElwoodTurnFailureCategory> = {
   } & (Category extends "usage_limit" ? { readonly resetsAtUnixSeconds?: number } : unknown);
 };
 
-type DiagnosticFailure = {
-  [Category in DiagnosticCategory]: NormalizedFailureFields<Category>;
-}[DiagnosticCategory];
+type NormalizedFailure = {
+  [Category in ElwoodTurnFailureCategory]: NormalizedFailureFields<Category>;
+}[ElwoodTurnFailureCategory];
 
-type NormalizedFailure = DiagnosticFailure | NormalizedFailureFields<"provider_policy">;
+type DiagnosticFailure = Extract<NormalizedFailure, { label: DiagnosticCategory }>;
 
 /**
- * Payload of `turn_failure.turnFailure`. The diagnostic is bounded to 2,000 UTF-16
- * code units plus an ellipsis. A supplied Unix reset timestamp belongs to a usage limit.
+ * Payload of `turn_failure.turnFailure`. Diagnostic-based failures bound the message to 2,000
+ * UTF-16 code units plus an ellipsis. A provider-policy stop uses fixed display text.
+ * A supplied Unix reset timestamp belongs to a usage limit.
  */
 export type ElwoodTurnFailure = NormalizedFailure["turnFailure"];
 
