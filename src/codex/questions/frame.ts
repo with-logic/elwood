@@ -10,6 +10,7 @@ import {
   questionFooter,
   queuedPanelHeader,
 } from "./chrome.ts";
+import { freeTextEditorRow } from "./draft.ts";
 import { queuedOtherLabel } from "./labels.ts";
 import { blankOrPendingMessages } from "./native-pending.ts";
 import { foldOptionRows, nativeSelection, readsAsWrapped } from "./selection.ts";
@@ -139,6 +140,8 @@ function questionCursor(
 // An option row, trimmed: its number, then its label and any description, folded across rows.
 const numberedOption = /^(?:› )?(\d+)\. ([\s\S]*)$/;
 export function matchesQuestion(view: QuestionView, question: QuestionDefinition): boolean {
+  if (question.options.length === 0)
+    return view.selected === undefined && freeTextEditorRow(view, question.prompt) >= 0;
   const body = view.body;
   const content = body.filter((line) => line.length > 0);
   if (
@@ -148,7 +151,6 @@ export function matchesQuestion(view: QuestionView, question: QuestionDefinition
   )
     return false;
   if (content[0] !== question.prompt) return false;
-  if (question.options.length === 0) return view.selected === undefined;
   const expected = expectedOptions(view.kind, question);
   const promptRow = body.indexOf(question.prompt);
   const afterPrompt = body.slice(promptRow + 1);
