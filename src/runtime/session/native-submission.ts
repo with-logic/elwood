@@ -167,9 +167,9 @@ export function bindSessionControl(
   };
   const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
-  const rawDraft = bindPreviousSubmissionGate(input.caller, target.isEmpty, submit);
+  const submissionGate = bindPreviousSubmissionGate(input.caller, target.isEmpty, submit);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
-  const native = bindNativeInput(session, events, rawDraft);
+  const native = bindNativeInput(session, events, submissionGate);
   const cleanup = input.composerCleanup(
     sessionBlocked,
     closing,
@@ -188,12 +188,12 @@ export function bindSessionControl(
     },
     () => session.status === "running",
     session.stopCompletion.submitted,
-    rawDraft.beforeNext(cleanup),
+    submissionGate.beforeNext(cleanup),
     native.admit,
   );
   controlQueue.watchInputTarget = target.watch;
   controlQueue.waitForInputTarget = target.wait;
-  controlQueue.waitForComposerClearance = rawDraft.wait;
+  controlQueue.waitForComposerClearance = submissionGate.wait;
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
   return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
 }

@@ -15,6 +15,8 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   private digest = "";
   private readonly done = new AbortController();
   private delivered = false;
+  private untracked = false;
+  private nativeMatch = false;
   private confirmationTimer?: NodeJS.Timeout;
 
   constructor(
@@ -26,10 +28,8 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       try {
         publish(outcome);
       } finally {
-        if (outcome.outcome === "delivered") {
-          this.delivered = true;
-          this.wakeQueue();
-        }
+        this.untracked = outcome.outcome === "unconfirmed" && outcome.reason === "untracked";
+        if (outcome.outcome === "delivered" || (this.untracked && this.nativeMatch)) this.accept();
       }
     });
     this.closing = closing;
@@ -50,7 +50,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
 
   /** Arm only the prompt that reached Enter, independent of how many calls were enqueued. */
   submitted(): void {
-    if (this.closing.aborted) {
+    if (this.closing.aborted || this.done.signal.aborted) {
       this.wakeQueue();
       return;
     }
@@ -62,6 +62,17 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       this.wakeQueue();
     }, codexPromptConfirmationMs);
     this.confirmationTimer.unref();
+  }
+
+  /** A physical match also admits the next write when public tracking is unavailable. */
+  confirmNative(): void {
+    this.nativeMatch = true;
+    if (this.untracked) this.accept();
+  }
+
+  private accept(): void {
+    this.delivered = true;
+    this.wakeQueue();
   }
 
   private readonly wakeQueue = (): void => {

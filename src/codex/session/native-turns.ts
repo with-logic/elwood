@@ -21,7 +21,7 @@ export class CodexNativeTurns {
   private root: RootTurn | undefined;
   private provisional: RootTurn | undefined;
   private unaliasedEndOwner: SubmissionIdentity | undefined;
-  private readonly retired = new Set<string>();
+  private readonly retired = new Map<string, SubmissionIdentity | undefined>();
   private readonly ledger: SubmissionLedger;
 
   constructor(ledger: SubmissionLedger) {
@@ -83,17 +83,22 @@ export class CodexNativeTurns {
     this.root = root;
   }
 
-  private retireId(turnId: string): void {
-    this.retired.add(turnId);
-    if (this.retired.size > recentTurnLimit)
-      this.retired.delete(this.retired.values().next().value!);
+  private retireId(turnId: string, ambiguousAt?: SubmissionIdentity): void {
+    this.retired.set(turnId, ambiguousAt);
+    if (this.retired.size > recentTurnLimit) this.retired.delete(this.retired.keys().next().value!);
   }
 
   /** The submit echo disproved ownership, even if its rollout start arrived first. */
   disown(turnId: string): void {
-    this.retireId(turnId);
+    this.retireId(turnId, this.ledger.pendingEnter ?? this.ledger.current);
     if (this.root?.turnId === turnId) this.root = undefined;
     if (this.provisional?.turnId === turnId) this.provisional = undefined;
+  }
+
+  /** This hook can hold input for a permission without gaining receipt or Stop authority. */
+  ambiguousPermissionOwner(turnId: string) {
+    const owner = this.retired.get(turnId);
+    return owner && this.ledger.owns(owner) ? owner : undefined;
   }
 
   captureStop(turnId: string): () => boolean {

@@ -32,3 +32,34 @@ test("C-API-73 closing after Enter wakes an armed waiter and cancels expiry", as
     vi.useRealTimers();
   }
 });
+
+test("C-API-73 an early physical match releases after the untracked receipt publishes", async () => {
+  const published = vi.fn();
+  const closing = new AbortController();
+  const expiry = vi.fn(() => vi.fn());
+  const receipt = new CodexPromptReceipt(published, closing.signal, expiry);
+  receipt.confirmNative();
+  const accepted = receipt.accepted(closing.signal);
+  await receipt.publishAfter(Promise.resolve());
+  await expect(accepted).resolves.toBe(true);
+  expect(published).toHaveBeenCalledWith({ outcome: "unconfirmed", reason: "untracked" });
+  receipt.submitted();
+  expect(expiry).not.toHaveBeenCalled();
+});
+
+test("C-API-73 an echo cannot re-open a retired send's receipt", async () => {
+  vi.useFakeTimers();
+  try {
+    const closing = new AbortController();
+    const receipt = new CodexPromptReceipt(vi.fn(), closing.signal, () => () => {});
+    receipt.submitted();
+    receipt.track();
+    receipt.retire();
+    await receipt.publishAfter(Promise.resolve());
+    receipt.confirmNative();
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(receipt.accepted(closing.signal)).resolves.toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

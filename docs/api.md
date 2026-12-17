@@ -235,7 +235,9 @@ Elwood holds the next queued write until a matching native submit hook confirms
 the prompt or five seconds elapse. After an unconfirmed prompt, a fresh native
 repaint must show an empty composer before another write can proceed. A send
 with a `sendId` receives its own delivery outcome. Elwood never repastes an
-uncertain prompt. Each session has its own queue.
+uncertain prompt. Codex can accept two prompts under the same native turn ID.
+The second prompt can receive an `unconfirmed` receipt even when Codex accepted it.
+Each session has its own queue.
 
 After first readiness, `await session.sendPrompt(text, { inputTarget: "force", sendId })`
 skips only the unfamiliar-target hold. The override requires a settled native

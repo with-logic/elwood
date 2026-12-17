@@ -1,4 +1,4 @@
-/** Keep raw dispatch from writing to, or leaving behind, an uncleared draft (C-API-19). */
+/** Hold successor writes for Codex prompt acceptance and raw draft clearance (C-API-19, C-API-73). */
 import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
 import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";

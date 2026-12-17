@@ -8,6 +8,7 @@ import type {
 const maxUnresolvedDigests = 64;
 
 export class ExpiredCodexPrompts {
+  private physicalEnter: SubmissionIdentity | undefined;
   confirmedEnter: SubmissionIdentity | undefined;
   private readonly owners = new Map<string, () => boolean>();
   // Beyond the exact history, retain two-byte digest prefixes. A collision can only
@@ -16,12 +17,19 @@ export class ExpiredCodexPrompts {
 
   captureExpiry(ledger: SubmissionLedger, digest: string, discard: () => void): () => void {
     const owner = ledger.current;
+    this.physicalEnter = owner;
     const ownsWrite = ledger.captureCallerWriteFence();
     return () => {
       if (owner && owner !== this.confirmedEnter)
         this.remember(digest, () => ownsWrite() && ledger.owns(owner));
       discard();
     };
+  }
+
+  /** Permission can arrive before either the rollout start or the submit echo. */
+  unidentifiedEnter(ledger: SubmissionLedger) {
+    const owner = this.physicalEnter;
+    return owner && owner !== this.confirmedEnter && ledger.owns(owner) ? owner : undefined;
   }
 
   remember(digest: string, stillOwnsInput: () => boolean): void {
@@ -38,12 +46,12 @@ export class ExpiredCodexPrompts {
     return this.owners.size > 0;
   }
 
-  classify(digest: string): "earlier" | "current" | undefined {
+  classify(digest: string): "superseded" | "still_owned" | undefined {
     const ownsExact = this.owners.get(digest);
-    if (ownsExact) return ownsExact() ? "current" : "earlier";
+    if (ownsExact) return ownsExact() ? "still_owned" : "superseded";
     const overflow = this.overflow;
     if (overflow?.prefixes[Number.parseInt(digest.slice(0, 4), 16)] && !overflow.ownsFirst())
-      return "earlier";
+      return "superseded";
     return undefined;
   }
 }

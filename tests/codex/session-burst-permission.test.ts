@@ -103,3 +103,80 @@ test.each([
   await second;
   expect(pty.writes.slice(2)).toEqual(["\x1b[200~second\x1b[201~", "\r"]);
 });
+
+test.each([
+  "allow",
+  "human",
+] as const)("C-API-73 an ambiguous permission request holds an identical prompt's successor until %s clearance", async (clearance) => {
+  const { session, pty, trySubmit } = await startCodexPromptSession();
+  vi.useFakeTimers();
+  const send = (text: string, sendId: string) =>
+    session.sendPrompt(text, { inputTarget: "unchecked", sendId });
+  const a = send("same", "a");
+  const b = send("same", "b");
+  await vi.advanceTimersByTimeAsync(150);
+  await a;
+  await paintSettled(pty, session, codexTty(codexSmallComposer));
+  await vi.advanceTimersByTimeAsync(5_350);
+  await b;
+  if (clearance === "allow") await trySubmit("same", "turn-b");
+  await paintSettled(pty, session, codexTty(codexSmallComposer));
+  const entered = Promise.withResolvers<void>();
+  const decision = Promise.withResolvers<{ behavior: "allow" } | undefined>();
+  session.on("hook:PermissionRequest", () => {
+    entered.resolve();
+    return decision.promise;
+  });
+  const { transcript_path: _path, ...request } = approvalRequest;
+  const dispatch = (hook_event_name: string, extra = {}) =>
+    pty.dispatchHook(session.elwoodSessionId, {
+      ...request,
+      cwd: session.cwd,
+      session_id: "codex-id",
+      turn_id: "turn-b",
+      tool_use_id: "permission-b",
+      hook_event_name,
+      ...extra,
+    });
+  await dispatch("PreToolUse");
+  const permission = dispatch("PermissionRequest");
+  await entered.promise;
+  if (clearance === "human") await trySubmit("same", "turn-b");
+  const before = [...pty.writes];
+  const c = send("C", "c");
+  void c.catch(() => undefined);
+  try {
+    await vi.advanceTimersByTimeAsync(5_500);
+    expect(pty.writes).toEqual(before);
+  } finally {
+    decision.resolve(clearance === "allow" ? { behavior: "allow" } : undefined);
+    await permission;
+  }
+  if (clearance === "human") {
+    await paintSettled(pty, session, codexTty(codexSmallComposer));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pty.writes).toEqual(before);
+    await dispatch("PostToolUse", { tool_response: {} });
+  }
+  await paintSettled(pty, session, codexTty(codexSmallComposer));
+  await vi.advanceTimersByTimeAsync(500);
+  await c;
+  expect(pty.writes.slice(before.length)).toEqual(["\x1b[200~C\x1b[201~", "\r"]);
+});
+
+test("C-API-73 a resumed prompt's native submit admits its successor without a repaint", async () => {
+  const { session, pty, trySubmit } = await startCodexPromptSession({ resumed: true });
+  vi.useFakeTimers();
+  const outcomes: string[] = [];
+  session.on("delivery", (e) => outcomes.push(e.outcome === "unconfirmed" ? e.reason : e.outcome));
+  const first = session.sendPrompt("A", { inputTarget: "unchecked", sendId: "a" });
+  const second = session.sendPrompt("B", { inputTarget: "unchecked", sendId: "b" });
+  void second.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(500);
+  await first;
+  await trySubmit("A", "turn-a");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(pty.writes).toEqual(["\x1b[200~A\x1b[201~", "\r", "\x1b[200~B\x1b[201~", "\r"]);
+  await second;
+  expect(outcomes).toEqual(["untracked", "untracked"]);
+});

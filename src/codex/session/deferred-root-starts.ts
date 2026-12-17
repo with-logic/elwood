@@ -4,10 +4,12 @@ import type {
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
 
+const maxDeferredRootTurnIds = 64;
+
 /** Only the current physical owner can reclaim a deferred start. Extra IDs stay unassigned. */
 export class DeferredRootStarts {
   private owner: SubmissionIdentity | undefined;
-  private readonly ids = new Set<string>();
+  private readonly turnIds = new Set<string>();
 
   private readonly ledger: SubmissionLedger;
 
@@ -16,9 +18,9 @@ export class DeferredRootStarts {
   }
 
   remember(owner: SubmissionIdentity, turnId: string): void {
-    if (owner !== this.owner) this.ids.clear();
+    if (owner !== this.owner) this.turnIds.clear();
     this.owner = owner;
-    if (this.ids.size < 64) this.ids.add(turnId);
+    if (this.turnIds.size < maxDeferredRootTurnIds) this.turnIds.add(turnId);
   }
 
   get waiting(): boolean {
@@ -28,8 +30,8 @@ export class DeferredRootStarts {
   confirm(owner: SubmissionIdentity, turnId: string): boolean {
     if (this.owner !== owner || !this.waiting) return false;
     this.owner = undefined;
-    const started = this.ids.has(turnId);
-    this.ids.clear();
+    const started = this.turnIds.has(turnId);
+    this.turnIds.clear();
     return started;
   }
 }

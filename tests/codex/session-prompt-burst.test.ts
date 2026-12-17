@@ -24,29 +24,6 @@ async function setup() {
 }
 
 test.each([
-  4, 6, 8,
-])("C-API-73 %i back-to-back prompts receive matching native receipts in FIFO order", async (size) => {
-  const { send, receipts, pty, trySubmit } = await setup();
-  vi.useFakeTimers();
-  const texts = Array.from({ length: size }, (_, i) => `Scheduled test prompt ${i + 1}`);
-  const sends = texts.map((text, i) => send(text, `send-${i}`));
-  const writes: string[] = [];
-  for (const [i, text] of texts.entries()) {
-    await vi.advanceTimersByTimeAsync(500);
-    writes.push(paste(text), "\r");
-    expect(pty.writes).toEqual(writes);
-    await sends[i];
-    await trySubmit(text, `turn-${i}`);
-    expect(receipts.at(-1)).toMatchObject({
-      sendId: `send-${i}`,
-      outcome: "delivered",
-      turnId: `turn-${i}`,
-    });
-  }
-  expect(receipts).toHaveLength(size);
-});
-
-test.each([
   true,
   false,
 ])("C-API-73 a timed-out prompt waits for a fresh empty composer (draft present: %s)", async (staged) => {

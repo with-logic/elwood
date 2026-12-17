@@ -13,12 +13,12 @@ test("expired evidence is bounded and identical timeouts retain their earliest o
   for (let generation = 1; generation <= 66; generation++)
     expired.remember(digestPrompt(String(generation)), () => current === generation);
   expired.remember(digestPrompt("1"), () => true);
-  expect(expired.classify(digestPrompt("1"))).toBe("current");
+  expect(expired.classify(digestPrompt("1"))).toBe("still_owned");
   current = 65;
-  expect(expired.classify(digestPrompt("1"))).toBe("earlier");
+  expect(expired.classify(digestPrompt("1"))).toBe("superseded");
   expect(expired.classify(digestPrompt("65"))).toBeUndefined();
   current = 67;
-  expect(expired.classify(digestPrompt("66"))).toBe("earlier");
+  expect(expired.classify(digestPrompt("66"))).toBe("superseded");
   expect(expired.classify(digestPrompt("unrelated"))).toBeUndefined();
 });
 
@@ -58,4 +58,18 @@ test("deferred rollout starts are bounded and can only corroborate their own phy
   starts.remember(next, "current");
   expect(starts.confirm(first, "previous")).toBe(false);
   expect(starts.confirm(next, "current")).toBe(true);
+});
+
+test("an unidentified physical Enter can hold input only while its generation is current", async () => {
+  const ledger = new SubmissionLedger();
+  const prompts = new ExpiredCodexPrompts();
+  expect(prompts.unidentifiedEnter(ledger)).toBeUndefined();
+  await ledger.forwardEnter(() => {});
+  prompts.captureExpiry(ledger, digestPrompt("first"), () => {});
+  expect(prompts.unidentifiedEnter(ledger)).toBe(ledger.current);
+  await ledger.forwardEnter(() => {});
+  expect(prompts.unidentifiedEnter(ledger)).toBeUndefined();
+  prompts.captureExpiry(ledger, digestPrompt("second"), () => {});
+  prompts.confirmedEnter = ledger.current;
+  expect(prompts.unidentifiedEnter(ledger)).toBeUndefined();
 });

@@ -10,6 +10,7 @@ export type PasteDispatch = (
 
 /** An adapter can retain the queue through acceptance after a physically submitted paste. */
 export type PromptAcceptance = {
+  confirmNative(): void;
   submitted(): void;
   accepted(signal: AbortSignal): Promise<boolean>;
 };

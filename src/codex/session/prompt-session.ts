@@ -34,7 +34,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   );
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
-
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
 
@@ -45,7 +44,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       ),
     );
   }
-
   abstract readonly rootNativeSessionId: () => string | undefined;
 
   readonly acceptsRolloutSession = (nativeSessionId: string): boolean => {
@@ -60,14 +58,14 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       return false;
     const digest = this.expiredPrompts.hasHistory ? codexSubmittedDigest(this, prompt) : undefined;
     const expired = digest === undefined ? undefined : this.expiredPrompts.classify(digest);
-    if (expired === "earlier") {
+    if (expired === "superseded") {
       this.nativeTurns.disown(turn_id);
       return false;
     }
     recordNativeTurn(this, turn_id);
     const matched =
-      this.inputConfirmation.observeSubmit(turn_id, prompt, digest) ??
-      (expired === "current" ? this.submissionLedger.current : undefined);
+      this.inputConfirmation.observeSubmit({ turnId: turn_id, prompt, submittedDigest: digest }) ??
+      (expired === "still_owned" ? this.submissionLedger.current : undefined);
     if (matched) this.expiredPrompts.confirmedEnter = matched;
     this.nativeTurns.submitted(turn_id, matched);
     if (matched && this.deferredStarts.confirm(matched, turn_id))
@@ -76,6 +74,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   }
 
   readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveLiveOwner(turnId);
+
+  readonly ambiguousPermissionOwner = (turnId: string) =>
+    this.nativeTurns.ambiguousPermissionOwner(turnId) ??
+    (this.nativeTurns.acceptsRootTurnId(turnId)
+      ? this.expiredPrompts.unidentifiedEnter(this.submissionLedger)
+      : undefined);
 
   captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
     const ownsTurn = this.nativeTurns.captureStop(event.turn_id);
@@ -116,11 +120,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       case "start": {
         const { turnId } = boundary;
         const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
-        if (
+        const needsDistinguishingEcho =
           physicalEnter &&
           this.expiredPrompts.hasHistory &&
-          !this.nativeTurns.resolveLiveOwner(turnId)
-        ) {
+          !this.nativeTurns.resolveLiveOwner(turnId);
+        if (needsDistinguishingEcho) {
           this.deferredStarts.remember(physicalEnter, turnId);
           return undefined;
         }
