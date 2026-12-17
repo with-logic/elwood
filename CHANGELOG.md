@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-17
+
+- When a native question has closed but the Codex session still reports `blocked`, verified completion of the owning turn now returns the session to `ready` once all input holds have cleared. A visible question or another live input hold still keeps follow-up messages queued.
+
 ## [0.9.7] - 2026-12-13
 
 - Codex queued questions remain answerable while the collapsed badge shows
