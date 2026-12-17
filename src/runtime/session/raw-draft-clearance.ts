@@ -1,6 +1,7 @@
 /** Keep raw dispatch from writing to, or leaving behind, an uncleared draft (C-API-19). */
 import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
-import type { ControlSubmitter } from "../../core/control-queue/types.ts";
+import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
+import type { CodexPromptReceipt } from "../../core/delivery/codex-prompt-receipt.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
@@ -9,7 +10,11 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
 /** Bound how long an eligible write can wait for the composer, independently of receipts. */
 const composerClearanceTimeoutMs = 15_000;
-type PastedDraft = { readonly isRawMessageSubmission: boolean; readonly cleared: () => boolean };
+type PastedDraft = {
+  readonly isRawMessageSubmission: boolean;
+  readonly cleared: () => boolean;
+  receipt: CodexPromptReceipt | undefined;
+};
 
 /**
  * `submit` records the draft's first physical Enter. Call `wait` before every queued
@@ -34,12 +39,14 @@ export function bindRawDraftClearance(
       signal,
       () => {
         priorDraft = draft;
+        draft?.receipt?.submitted();
         onSubmitted?.();
       },
       (...args) => {
         beforeEnter?.(...args);
         const paintedAfterEnter = captureNativePaintGeneration(terminal);
         draft = {
+          receipt: args[1]?.codexPromptReceipt,
           isRawMessageSubmission: mode === "raw_message",
           cleared: () => paintedAfterEnter() !== undefined && composerIsEmpty(),
         };
@@ -55,12 +62,27 @@ export function bindRawDraftClearance(
     if (!needsClearance) return undefined;
     const cleared = () => {
       if (!draft.cleared()) return false;
-      if (priorDraft === draft) priorDraft = undefined;
+      if (priorDraft === draft && !draft.receipt) priorDraft = undefined;
       return true;
     };
     return cleared() ? undefined : waitForClearComposer(terminal, cleared, signal);
   };
-  return { submit: write, wait };
+  // Hold the existing physical slot before any successor can attach images or paste.
+  // The public send promise still resolves on the original Enter.
+  const beforeNext =
+    (cleanup: AdmissionWrapper): AdmissionWrapper =>
+    (work, signal, origin) => {
+      const prior = priorDraft;
+      if (!prior?.receipt) return cleanup(work, signal, origin);
+      return prior.receipt.accepted(signal).then(async (accepted) => {
+        if (!(accepted || prior.cleared()))
+          await waitForClearComposer(terminal, prior.cleared, signal);
+        signal.throwIfAborted();
+        prior.receipt = undefined;
+        return cleanup(work, signal, origin);
+      });
+    };
+  return { submit: write, wait, beforeNext };
 }
 
 async function waitForClearComposer(

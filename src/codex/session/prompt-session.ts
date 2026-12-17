@@ -35,11 +35,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     return !root || root === nativeSessionId;
   };
 
-  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): void {
+  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): boolean {
     const { session_id, turn_id, prompt } = event;
     if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
-      return;
+      return false;
     this.nativeTurns.submitted(turn_id, this.inputConfirmation.observeSubmit(turn_id, prompt));
+    return true;
   }
 
   readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveLiveOwner(turnId);

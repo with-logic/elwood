@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { start } from "./backstop-harness.ts";
-import { becomeReady } from "./helpers.ts";
+import { becomeReady, ptys } from "./helpers.ts";
 
 const size = { cols: 100, rows: 40 };
 export function composer({
@@ -68,6 +68,13 @@ export async function startWorkingSession() {
   const anchor = h.session.sendPrompt("Run shell probe");
   await vi.advanceTimersByTimeAsync(150);
   await anchor;
+  await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
+    cwd: h.cwd,
+    session_id: "codex-1",
+    hook_event_name: "UserPromptSubmit",
+    prompt: "Run shell probe",
+    turn_id: "anchor-turn",
+  });
   const written = h.writes().length;
   return { ...h, writes: () => h.writes().slice(written) };
 }

@@ -9,7 +9,7 @@ export async function startCodexPromptSession({ resumed = false } = {}) {
   const cwd = tempDir();
   const initial = await startCodex({ cwd });
   onTestFinished(() => initial.teardown());
-  await becomeReady(initial.elwoodSessionId, cwd, { session_id: "codex-id" });
+  await becomeReady(initial.elwoodSessionId, cwd, { session_id: "codex-id" }, ptys.at(-1)!);
   if (resumed) await initial.stop();
   const session = resumed
     ? await resumeCodex({ cwd, elwoodSessionId: initial.elwoodSessionId })

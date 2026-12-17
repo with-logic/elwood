@@ -188,7 +188,7 @@ export function bindSessionControl(
     },
     () => session.status === "running",
     session.stopCompletion.submitted,
-    cleanup,
+    rawDraft.beforeNext(cleanup),
     native.admit,
   );
   controlQueue.watchInputTarget = target.watch;

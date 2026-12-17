@@ -1,4 +1,6 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
+
+import { codexPromptConfirmationMs as confirmationMs } from "../../core/delivery/codex-prompt-receipt.ts";
 import type {
   PasteConfirmation,
   PasteDispatch,
@@ -14,9 +16,6 @@ import type {
 } from "../../runtime/session/submission-ledger.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 import { emitPromptStartUnconfirmed } from "./warnings.ts";
-
-// Recorded starts arrive within 100 ms. Five seconds tolerates a busy CLI while surfacing a missed Enter.
-const confirmationMs = 5_000;
 
 type Session = SessionWarningSink & {
   readonly elwoodSessionId: string;

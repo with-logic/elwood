@@ -1,0 +1,1 @@
+- Back-to-back Codex prompts now wait for native acceptance in the session queue. If a prompt times out, its keyed receipt reports the outcome and the next write waits for the composer to clear.

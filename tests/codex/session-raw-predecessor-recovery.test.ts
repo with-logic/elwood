@@ -50,6 +50,10 @@ async function rawPredecessor(
   await echo("A", "raw");
   if (!whilePending) await send("second");
   await echo("B", "second");
+  // Raw input or resume made this explicit send untrackable. A fresh empty composer
+  // after its confirmation deadline lets the next draft reach the PTY.
+  await paint(codexTty(codexSmallComposer));
+  await vi.advanceTimersByTimeAsync(5_000);
   await send("draft");
   const beforeRecovery = [...writes()];
   rootStart("A");

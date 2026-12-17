@@ -1,5 +1,6 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
 import type { ControlSubmitMode } from "../control-queue/traits.ts";
+import type { CodexPromptReceipt } from "../delivery/codex-prompt-receipt.ts";
 import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
@@ -11,6 +12,7 @@ export type PasteDispatch = (
 /** Evidence shared by the paste observer and the first physical Enter. */
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
+  codexPromptReceipt?: CodexPromptReceipt;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
   workingDraft?: WorkingDraft | undefined;
