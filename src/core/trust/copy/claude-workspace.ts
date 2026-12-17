@@ -9,6 +9,8 @@
  * `tests/fixtures/claude-2.1.329/trust/` and `tests/fixtures/claude-2.1.332/trust/`.
  */
 
+import { claudeSecurityGuideUrlPattern } from "./index.ts";
+
 // Whole sentences only, so a half-painted body never validates. Either sentence
 // proves the native body; 2.1.206 omits ", or work from your team".
 const likeYourOwn = String.raw`\(Like your own code, a well-known open source project(?:, or work from your team)?\)\. If not, take a moment to review what's in this folder first\.`;
@@ -22,7 +24,7 @@ const ableTo = String.raw`Claude Code'll be able to read, edit, and execute file
 // (`optionalPermissionsWarning`). Items join as Claude's lists do: `a`, `a and b`,
 // `a, b, and c`. Only these combinations verify. A file marked as running commands that the
 // hooks warning does not name, either hooks row alone, or any other annotation or warning is
-// unknown prose and fails closed.
+// unknown prose and fails closed. The fixed security-guide footer may follow these disclosures.
 const fileLoads = ["absent", "loads", "runs"] as const;
 type FileLoad = (typeof fileLoads)[number];
 const settingsFiles = [
@@ -55,8 +57,7 @@ const ableToRows = `${ableTo}\\s*(?:(?:${warnedRows})\\s*)?`;
 // 2.1.350 adds a fixed warning after any disclosures. A terminal hyperlink shows only its
 // label; a terminal without hyperlinks prints the exact URL. Older screens show just the label.
 const guideWarning = "Files here can run code and change settings without asking. Security guide";
-const guideUrl = "https://code.claude.com/docs/en/security";
-const guideFooter = `(?:Security guide|${RegExp.escape(guideWarning)}(?:: ${RegExp.escape(guideUrl)})?)?`;
+const guideFooter = `(?:Security guide|${RegExp.escape(guideWarning)}(?:: ${claudeSecurityGuideUrlPattern})?)?`;
 export const claudeWorkspaceDescription = new RegExp(
   `^(?:${likeYourOwn}\\s*(?:${ableToRows})?|${ableToRows})${guideFooter}$`,
 );

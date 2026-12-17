@@ -19,14 +19,18 @@ export const noTrustDescription = /^$/;
 export const claudeMcpDescription =
   /^MCP servers may execute code or access system resources\. All tool calls require approval\. Learn more in the MCP documentation\.$/;
 
+/** The literal URL in Claude's bypass disclaimer and workspace trust footer, escaped for matching. */
+export const claudeSecurityGuideUrlPattern = RegExp.escape(
+  "https://code.claude.com/docs/en/security",
+);
+
 // 2.1.268 shows the first sentence and the acceptance; 2.1.310 adds the sandbox sentence
 // between them and the security-guide link below. Only the first sentence is required.
 const bypassNoApproval = String.raw`In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands\.`;
 const bypassSandboxOnly = String.raw`This mode should only be used in a sandboxed container/VM that has restricted internet access and can easily be restored if damaged\.`;
 const bypassResponsibility = String.raw`By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode\.`;
-const securityGuide = String.raw`https://code\.claude\.com/docs/en/security`;
 export const claudeBypassDescription = new RegExp(
-  `^${bypassNoApproval}\\s*(?:${bypassSandboxOnly}\\s*)?(?:${bypassResponsibility}\\s*)?(?:${securityGuide})?$`,
+  `^${bypassNoApproval}\\s*(?:${bypassSandboxOnly}\\s*)?(?:${bypassResponsibility}\\s*)?(?:${claudeSecurityGuideUrlPattern})?$`,
 );
 
 export const codexWorkspaceDescription =
