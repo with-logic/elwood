@@ -217,6 +217,8 @@ available instead of a suggestion. Native question-bearing
 async messages remain question metadata even when their phase is `final_answer`;
 they never become final assistant activity. Answering opens the confirmed native
 editor and uses its question-answer route, preserving other pending questions.
+For a queued free-text question, Elwood matches the entire rendered title,
+including word-wrapped rows, before locating the answer editor beneath it.
 Ordinary composer submission must remain held because it clears queued questions.
 
 Committed native reply envelopes close matching queued requests as answered.

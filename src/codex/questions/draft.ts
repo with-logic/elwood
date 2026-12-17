@@ -2,6 +2,7 @@
 import type { QuestionDefinition } from "../../core/questions/types.ts";
 import type { QuestionView } from "./frame.ts";
 import { type NativeDraftPlaceholder, queuedOtherLabel } from "./labels.ts";
+import { readsAsWrapped } from "./selection.ts";
 
 const selectedOptionPrefix = /^\s*› \d+\. /;
 type DraftPosition = {
@@ -77,10 +78,22 @@ export function draftPosition(
         const prefix = selectedOptionPrefix.exec(lines[start]!)![0];
         return { start, prefix, placeholder: queuedOtherLabel(question) };
       }
-      const promptIndex = lines.findIndex((line) => line.trim() === question.prompt);
-      if (promptIndex < 0) return undefined;
-      const start = lines.findIndex((line, index) => index > promptIndex && line.trim().length > 0);
+      const start = freeTextEditorRow(view, question.prompt);
       return start < 0 ? undefined : { start, prefix: "  ", placeholder: "Type your answer" };
     }
   }
+}
+
+/** The queued title occupies contiguous rows before a blank separator and the answer field. */
+export function freeTextEditorRow(view: QuestionView, prompt: string): number {
+  const { body, count, index } = view;
+  const first = body.findIndex((row) => row !== "");
+  let start = first;
+  if (count > 1) {
+    if (body[first] !== `${index + 1} of ${count}`) return -1;
+    start = body.findIndex((row, i) => i > first && row !== "");
+  }
+  const end = body.indexOf("", start + 1);
+  if (start < 0 || end < 0 || !readsAsWrapped(body.slice(start, end).join("\n"), prompt)) return -1;
+  return body.findIndex((row, i) => i > end && row !== "");
 }
