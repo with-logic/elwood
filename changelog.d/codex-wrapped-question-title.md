@@ -1,1 +1,0 @@
-- Codex can now submit a free-text answer when the queued question title wraps across multiple rows.
