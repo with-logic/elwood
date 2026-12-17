@@ -49,6 +49,8 @@ test.each([
   ["usage_limit_exceeded", `${ownerCreditsMessage} Extra text.`, "usage_limit"],
   ["usage_limit_exceeded", "You've hit your usage limit. Try again later.", "usage_limit"],
   ["other", ownerCreditsMessage, "unknown"],
+  ["other", "cyber_policy", "unknown"],
+  ["other", JSON.stringify({ error: { code: "cyber_policy" } }), "unknown"],
   ["usage_limit_exceeded", quotaExceededMessage, "quota_or_credit"],
   ["usage_limit_exceeded", `${quotaExceededMessage} Extra text.`, "usage_limit"],
   [
@@ -123,6 +125,9 @@ test("C-API-65 preserves Codex identity and decoded category in the public activ
   type CodexFailure = Extract<ElwoodActivityEvent, { kind: "turn_failure"; agent: "codex" }>;
   type Failure = Extract<ElwoodActivityEvent, { kind: "turn_failure" }>;
   expectTypeOf<Failure["turnFailure"]["disposition"]>().toEqualTypeOf<"final">();
+  type PolicyFailure = Extract<Failure, { label: "provider_policy" }>;
+  expectTypeOf<PolicyFailure["agent"]>().toEqualTypeOf<"codex">();
+  expectTypeOf<PolicyFailure["turnFailure"]["category"]>().toEqualTypeOf<"provider_policy">();
   type UsageLimit = Extract<CodexFailure, { label: "usage_limit" }>;
   expectTypeOf<CodexFailure["turnId"]>().toEqualTypeOf<string>();
   expectTypeOf<CodexFailure["transcriptPath"]>().toEqualTypeOf<string>();

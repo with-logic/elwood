@@ -69,20 +69,34 @@ export function codexTurnFailureActivity({
   | undefined {
   const task = readFailedTask(item);
   if (!task) return undefined;
-  const failure = normalizeFinalTurnFailure({
-    displayMessage: codexFailureDiagnostic(task).message,
-    boundedNativeErrorCode: classificationCode(task),
-    nativeDiagnostic: task.error["message"],
-  });
   return {
     elwoodSessionId,
     agent: "codex",
     source: "transcript",
     kind: "turn_failure",
-    ...failure,
+    ...codexFailureFields(task),
     transcriptPath,
     turnId: task.turnId,
   };
+}
+
+/** A native policy stop carries a fixed display message regardless of its provider diagnostic. */
+function codexFailureFields(task: FailedTask) {
+  if (task.errorInfo.name === "cyber_policy") {
+    return {
+      label: "provider_policy",
+      turnFailure: {
+        category: "provider_policy",
+        message: "The provider stopped this turn under its policy.",
+        disposition: "final",
+      },
+    } as const;
+  }
+  return normalizeFinalTurnFailure({
+    displayMessage: codexFailureDiagnostic(task).message,
+    boundedNativeErrorCode: classificationCode(task),
+    nativeDiagnostic: task.error["message"],
+  });
 }
 
 /** Ends the rejected turn whose id the item names; any other item is ignored. */
