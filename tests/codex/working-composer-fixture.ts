@@ -17,18 +17,23 @@ export function composer({
   working?: boolean;
   marker?: "›" | "»";
 } = {}) {
+  const rows = draft
+    ?.split("\n")
+    .map((row, index) => (index === 0 ? `${marker} ${row}` : row ? `  ${row}` : " ")) ?? [
+    `${marker} Ask Codex to do anything`,
+  ];
   return nativeFrameOutput({
     text: [
       working ? "◦ Working (2s • esc to interrupt)" : "",
       "",
-      `${marker} ${draft ?? "Ask Codex to do anything"}`,
+      ...rows,
       "",
       marker === "»" ? "  GPT-6.2-Sol ultra · /project" : "  GPT-6-Luna low · /project",
       "  ← for agents · ? for shortcuts",
     ].join("\n"),
     title: working ? "⠋ Run shell probe | project" : "project",
-    cursorX: draft ? draft.length + 2 : 2,
-    cursorY: 2,
+    cursorX: draft ? rows.at(-1)!.length : 2,
+    cursorY: 1 + rows.length,
     visible: true,
   });
 }

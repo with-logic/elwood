@@ -57,12 +57,14 @@ export type PasteConfirmation = {
 
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
+  /** Include native attachment chips only in the draft used for screen checks. */
+  readonly draftText?: (payload: string) => string;
   readonly prepareStaged: (payload: string) => () => boolean;
   readonly emptyFrame: EmptyComposerObserver;
   /** Current native geometry of a staged composer, including during work. */
   readonly stagedFrame: () => boolean;
-  /** Some draft layouts require the full text owned by the pending write. */
-  readonly matchesOwnedDraft?: (payload: string) => boolean;
+  /** Only ambiguous layouts require a text match. Other drafts use native geometry. */
+  readonly stagedFrameWithPayload?: (payload: string) => boolean;
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
@@ -71,7 +73,7 @@ export type NativeComposerInput = {
 };
 
 /** Adapter view of "the paste is still staged in the composer". */
-export type PasteGuard = {
+export type PasteGuard = Pick<NativeComposerInput, "draftText"> & {
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */
@@ -114,10 +116,10 @@ export type PasteGuard = {
    */
   readonly blocked?: (ownedText?: string) => boolean;
 } & (
-  | Pick<NativeComposerInput, "prepareStaged">
-  | {
-      readonly snapshot: () => string;
-      /** Legacy write-only guards receive the sanitized payload on each observation. */
-      readonly staged: (screen: string, payload: string) => boolean;
-    }
-);
+    | Pick<NativeComposerInput, "prepareStaged">
+    | {
+        readonly snapshot: () => string;
+        /** Legacy write-only guards receive the sanitized payload on each observation. */
+        readonly staged: (screen: string, payload: string) => boolean;
+      }
+  );

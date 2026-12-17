@@ -143,12 +143,12 @@ test("C-API-56 a cancelled blank-line draft still permits its own clear keys", a
 
 test("C-API-76 a token that fits on the preceding row cannot explain a wrap", async () => {
   const prefix = "x".repeat(76);
-  const payload = `${prefix}z\n\nlast`;
+  const payload = `${prefix}zz\n\nlast`;
   const h = await stage(payload);
-  await h.draw(frame([`› ${prefix}`, "  z", " ", "  last"]));
+  await h.draw(frame([`› ${prefix}`, "  zz", " ", "  last"]));
   await vi.advanceTimersByTimeAsync(300);
   expect(h.writes()).toEqual([paste(payload)]);
-  await h.draw(frame([`› ${prefix}z`, " ", "  last"]));
+  await h.draw(frame([`› ${prefix}z`, "  z", " ", "  last"]));
   await vi.advanceTimersByTimeAsync(300);
   expect(h.writes()).toEqual([paste(payload), "\r"]);
   await h.sent;
@@ -171,14 +171,7 @@ test("C-API-76 a working draft with blank lines keeps the draft clearance deadli
   const second = h.session.sendGuidance("next", { inputTargetTimeout: "never" });
   const outcome = second.catch((error: unknown) => error);
   await vi.advanceTimersByTimeAsync(1);
-  const working = nativeFrameOutput({
-    text: ["◦ Working (2s • esc to interrupt)", "", ...shown, "", footer].join("\n"),
-    cursorX: "  What happened?".length,
-    cursorY: shown.length + 1,
-    visible: true,
-    title: "⠋ Run shell probe | project",
-  });
-  await h.draw(working);
+  await h.draw(composer({ draft: quoted.replace(". \n", ".\n") }));
   await vi.advanceTimersByTimeAsync(250);
   expect(h.writes()).toEqual([paste(quoted), "\r"]);
   await first;
@@ -186,5 +179,22 @@ test("C-API-76 a working draft with blank lines keeps the draft clearance deadli
   await vi.advanceTimersByTimeAsync(100);
   expect(h.warnings).toContainEqual(expect.objectContaining({ code: "composer_draft_pending" }));
   expect(await outcome).toMatchObject({ code: "wait_timeout", details: { dispatchStage: "none" } });
+  expect(h.writes()).toEqual([paste(quoted), "\r"]);
+});
+
+test("C-API-76 recovery cannot restart the next prompt's warning timer", async () => {
+  const h = await stage(quoted);
+  await h.draw(frame(shown));
+  await vi.advanceTimersByTimeAsync(300);
+  await h.sent;
+  const next = h.session.sendPrompt("next").catch((error: unknown) => error);
+  await vi.advanceTimersByTimeAsync(4_500);
+  vi.advanceTimersByTime(115_501);
+  expect(h.warnings).toContainEqual(
+    expect.objectContaining({ code: "screen_unrecognized", check: "input_target" }),
+  );
+  vi.advanceTimersByTime(480_000);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(await next).toMatchObject({ code: "wait_timeout" });
   expect(h.writes()).toEqual([paste(quoted), "\r"]);
 });

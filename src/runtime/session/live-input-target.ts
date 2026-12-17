@@ -106,16 +106,14 @@ export function bindLiveInputTarget({
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
     return { recognized, precedingDraft, awaitingDraft };
   };
-  const update = (
-    { beforePaste = false, force = false } = {},
-    ownedText = stagedInputText(terminal),
-  ) => {
+  const update = ({ beforePaste = false, force = false } = {}, ownedText?: string) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
     const { recognized: known, precedingDraft, awaitingDraft } = observeDraftState(held);
-    const recognized =
-      known || Boolean(frame && ownedText && composer().matchesOwnedDraft?.(ownedText));
+    const matches = (text?: string) =>
+      known || Boolean(frame && text && composer().stagedFrameWithPayload?.(text));
+    const recognized = matches(stagedInputText(terminal));
     const { protectedScreenHeld, skipUnfamiliar } = forceInputEvidence(
       terminal,
       frame,
@@ -126,6 +124,8 @@ export function bindLiveInputTarget({
     const hold = recognized ? (draft ?? undefined) : "screen";
     const forcedHold = skipUnfamiliar ? draft : hold;
     observeHold(frame, hold, protectedScreenHeld ? null : forcedHold);
+    // Recovery and cleanup own a write, never the next caller's deadline.
+    if (ownedText !== undefined) return held || !matches(ownedText);
     const validTarget = force ? !protectedScreenHeld && (recognized || skipUnfamiliar) : recognized;
     return held || !validTarget || (beforePaste && precedingDraft);
   };

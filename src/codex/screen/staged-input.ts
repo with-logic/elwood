@@ -7,6 +7,7 @@ import {
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
 import { createFrameFactReader, type FrameFactReader } from "../../core/screen-facts.ts";
+import { stagedInputText } from "../../runtime/session/session-input.ts";
 import {
   cachedLiveSnapshot,
   captureNativePaintGeneration,
@@ -144,11 +145,18 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     return verifiedDraft(evidence, payload, ptyDrawnCols(terminal));
   };
   return {
+    draftText: (payload: string) => {
+      if (!payload.includes("\n") || stagedInputText(terminal) !== "") return payload;
+      const chips = readDraftEvidence()?.slice(2).trimEnd();
+      return chips && /^\[Image #\d+\](?: *\[Image #\d+\])*$/.test(chips)
+        ? `${chips} ${payload}`
+        : payload;
+    },
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
     workingEmptyFrame: () => emptyInputFrame(terminal, emptyMatcher),
     stagedFrame: () => readDraftEvidence() !== undefined,
-    matchesOwnedDraft: (payload: string) => readDraftEvidence(payload) !== undefined,
+    stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,

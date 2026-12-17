@@ -26,6 +26,7 @@ export class PasteSubmissionTracker {
       subscribeRender: (listener) => subscribeRender(terminal, listener),
       captureRecovery: () => this.captureRevocationGuard(),
       captureRenderProgress: () => captureRenderProgress(terminal, "pty"),
+      draftText: (payload) => composer().draftText?.(payload) ?? payload,
       prepareStaged: (payload) => composer().prepareStaged(payload),
       emptyFrame: () => composer().emptyFrame(),
       workingEmptyFrame: () => composer().workingEmptyFrame?.(),

@@ -33,8 +33,6 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
 }
 
 /**
- * Writes a bracketed paste and submits it.
- *
  * The TUIs ingest bracketed pastes asynchronously; an Enter concatenated into
  * the same PTY write races that ingestion and can be dropped, leaving the prompt
  * staged but never submitted (long personas hit this reliably). The Enter
@@ -67,7 +65,8 @@ async function writePastedPrompt(
     async () => {
       // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
       const payload = sanitizePasteText(prompt);
-      prepared.workingDraft = guard?.preparePaste?.(payload, mode);
+      const draft = guard?.draftText?.(payload) ?? payload;
+      prepared.workingDraft = guard?.preparePaste?.(draft, mode);
       const guidance = mode === "guidance";
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
@@ -86,10 +85,10 @@ async function writePastedPrompt(
         (prepared.hasInputTargetOverride && priorEmptyFrame === undefined)
           ? undefined
           : guard;
-      const staged = recoveryGuard && prepareStagedObserver(recoveryGuard, payload);
+      const staged = recoveryGuard && prepareStagedObserver(recoveryGuard, draft);
       const rawInputSignal = await writePaste(
         `${bracketedPasteStart}${payload}${bracketedPasteEnd}`,
-        payload,
+        draft,
       );
       const nudgeSignal =
         rawInputSignal && signal
@@ -98,7 +97,7 @@ async function writePastedPrompt(
       const nudges = preparePasteNudges(
         terminal,
         recoveryGuard,
-        payload,
+        draft,
         nudgeSignal,
         nudgeDelayMs,
         priorEmptyFrame,

@@ -10,7 +10,10 @@ function continuation(rest: string, previous: string, row: string, cols: number)
   if (!word) return undefined;
   if (rest.startsWith(" "))
     return nextWordExceedsWidth(previous, word, cols - 1) ? rest.slice(1) : undefined;
-  return displayColumns(previous) + displayColumns(word) > cols - 1 ? rest : undefined;
+  return displayColumns(previous) + displayColumns(String.fromCodePoint(word.codePointAt(0)!)) >
+    cols - 1
+    ? rest
+    : undefined;
 }
 
 function matchesDraftWithSingleSpaceRows(
