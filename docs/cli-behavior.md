@@ -5220,5 +5220,5 @@ loopback session.
 Read a single-space row only when the whole cursor-owned draft matches the
 pending paste. Compare each visible line with the original text, allowing
 hidden spaces before a line break and wraps at the terminal width. Keep the
-paste bytes intact. The first Enter releases that evidence even before the
-next repaint. [Session replay](../tests/codex/session-blank-lines.test.ts)
+paste bytes intact. After Enter, the next paste cannot use that evidence.
+Recovery and cancellation can still check the draft against their own text. [Session replay](../tests/codex/session-blank-lines.test.ts)

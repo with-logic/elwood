@@ -1,23 +1,23 @@
 /** Verify Codex 0.178.0's single-space blank rows against a pending paste (§5.3, C-API-76). */
-import { nextWordExceedsWidth } from "../display-columns.ts";
+import { displayColumns, nextWordExceedsWidth } from "../display-columns.ts";
 
 function continuation(rest: string, previous: string, row: string, cols: number) {
-  if (row !== " " && !row.startsWith("  ")) return undefined;
   // Codex hides spaces at the end of a line. Ignore them only at a real line break.
   const newline = /^[ \t]*(?:\r\n?|\n)/.exec(rest);
   if (newline) return rest.slice(newline[0].length);
   // The composer reserves the rightmost column and can split a long token.
   const word = row.slice(2).split(/\s/, 1)[0];
-  if (!(word && nextWordExceedsWidth(previous, word, cols - 1))) return undefined;
-  return rest.startsWith(" ") ? rest.slice(1) : rest;
+  if (!word) return undefined;
+  if (rest.startsWith(" "))
+    return nextWordExceedsWidth(previous, word, cols - 1) ? rest.slice(1) : undefined;
+  return displayColumns(previous) + displayColumns(word) > cols - 1 ? rest : undefined;
 }
 
-export function matchesMultilineDraft(
+function matchesDraftWithSingleSpaceRows(
   rows: readonly string[],
-  payload: string | undefined,
+  payload: string,
   cols: number,
 ): boolean {
-  if (!(payload && rows.includes(" "))) return false;
   let rest = payload;
   for (const [index, row] of rows.entries()) {
     if (index > 0) {
@@ -30,4 +30,18 @@ export function matchesMultilineDraft(
     rest = rest.slice(text.length);
   }
   return rest === "";
+}
+
+export const hasSingleSpaceRow = (draft: string) => /(?:^|\n) (?:\n|$)/.test(draft);
+
+/** Cache only the rendered rows. Each writer must supply its own text for blank rows. */
+export function verifiedDraft(
+  draft: string | undefined,
+  payload: string | undefined,
+  cols: number,
+) {
+  if (!(draft && hasSingleSpaceRow(draft))) return draft;
+  return payload && matchesDraftWithSingleSpaceRows(draft.split("\n"), payload, cols)
+    ? draft
+    : undefined;
 }

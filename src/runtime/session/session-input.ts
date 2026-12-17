@@ -146,7 +146,7 @@ export class SessionInputOwnership {
     closing: AbortSignal,
     observeEmpty: EmptyComposerObserver,
     onCleared?: () => void,
-    writeBlocked = blocked,
+    writeBlocked: (text?: string) => boolean = blocked,
     captureModalEscape?: CaptureModalEscape,
   ): ComposerCleanup["run"] {
     const cleanup = new ComposerCleanup(

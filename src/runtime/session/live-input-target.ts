@@ -17,7 +17,7 @@ import {
   hasProtectedTargetHold,
   updateProtectedTargetHold,
 } from "./forced-target-hold.ts";
-import { trackInputFrame } from "./input-frame.ts";
+import { stagedInputText } from "./session-input.ts";
 
 export { bindInputTargetWarning } from "../readiness/input-target-timeout.ts";
 
@@ -71,13 +71,14 @@ export function bindLiveInputTarget({
   warn,
 }: LiveInputTargetOptions) {
   const timeout = new InputTargetTimeout(warn);
-  const frameChanged = trackInputFrame(terminal);
+  let classified: TerminalSnapshot | undefined;
   let empty = false;
   let staged = false;
   let preparing: WorkingDraft | undefined;
   let entered: { paint: () => number | undefined; draft: WorkingDraft } | undefined;
   const classifyTarget = (frame: TerminalSnapshot | undefined) => {
-    if (frameChanged(frame)) {
+    if (classified !== frame) {
+      classified = frame;
       const native = composer();
       empty = frame !== undefined && Boolean(native.emptyFrame() ?? native.workingEmptyFrame?.());
       staged = frame !== undefined && !empty && native.stagedFrame();
@@ -105,11 +106,16 @@ export function bindLiveInputTarget({
     const awaitingDraft = awaitingEnter !== undefined && !visibleWorkingDraft;
     return { recognized, precedingDraft, awaitingDraft };
   };
-  const update = ({ beforePaste = false, force = false } = {}) => {
+  const update = (
+    { beforePaste = false, force = false } = {},
+    ownedText = stagedInputText(terminal),
+  ) => {
     const held = isInputBlocked();
     const frame = settledPtySnapshot(terminal);
     classifyTarget(frame);
-    const { recognized, precedingDraft, awaitingDraft } = observeDraftState(held);
+    const { recognized: known, precedingDraft, awaitingDraft } = observeDraftState(held);
+    const recognized =
+      known || Boolean(frame && ownedText && composer().matchesOwnedDraft?.(ownedText));
     const { protectedScreenHeld, skipUnfamiliar } = forceInputEvidence(
       terminal,
       frame,
@@ -130,16 +136,11 @@ export function bindLiveInputTarget({
   };
   // Retain the restriction until command text writes, even after its preflight succeeds.
   const blockedForCommand = () => entered !== undefined && (blockedForPaste() || !empty);
-  const targetCheck = (policy: InputTargetPolicy) => {
-    switch (policy) {
-      case "composer":
-        return blockedForPaste;
-      case "forced_prompt":
-        return forcedPromptGuard.blockedForPaste;
-      case "prior_draft":
-        return blockedForCommand;
-    }
-  };
+  const targetChecks = {
+    composer: blockedForPaste,
+    forced_prompt: forcedPromptGuard.blockedForPaste,
+    prior_draft: blockedForCommand,
+  } satisfies Record<InputTargetPolicy, () => boolean>;
   // The native render callback publishes modal ownership after the render listeners run.
   const off = subscribeRender(terminal, () => {
     const updatePending = timeout.hasPendingInput();
@@ -162,7 +163,7 @@ export function bindLiveInputTarget({
     return timeout.watch(cancel, send, options);
   };
   return {
-    blocked: update,
+    blocked: (ownedText?: string) => update({}, ownedText),
     isEmpty: () => {
       classifyTarget(settledPtySnapshot(terminal));
       return empty;
@@ -191,7 +192,7 @@ export function bindLiveInputTarget({
     watch,
     wait: (signal: AbortSignal, policy: InputTargetPolicy) => {
       throwIfInputAborted(signal);
-      const blocked = targetCheck(policy);
+      const blocked = targetChecks[policy];
       return blocked() ? writeWhenSafe(terminal, { blocked }, signal, () => undefined) : undefined;
     },
   };

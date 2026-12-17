@@ -7,22 +7,20 @@ import {
   readStagedWhitespace,
 } from "../../core/input/staged-composer.ts";
 import { createFrameFactReader, type FrameFactReader } from "../../core/screen-facts.ts";
-import { trackInputFrame } from "../../runtime/session/input-frame.ts";
-import { stagedInputText } from "../../runtime/session/session-input.ts";
 import {
   cachedLiveSnapshot,
   captureNativePaintGeneration,
   ptyDrawnCols,
   settledPtySnapshot,
 } from "../../terminal/cursor.ts";
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { codexScreenFactTable } from "../screen-table.ts";
 import { codexDefaultPlaceholder, codexPlaceholders } from "./clearance.ts";
 import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
-import { matchesMultilineDraft } from "./live-input/multiline.ts";
+import { hasSingleSpaceRow, verifiedDraft } from "./live-input/multiline.ts";
 
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
   return prepareCodexStaged(terminal, payload)();
@@ -42,9 +40,13 @@ function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => bo
       whitespaceOnly ??= payload.length > 0 && payload.trim().length === 0;
       return whitespaceOnly;
     }
-    const draft = readStagedComposerFrame(current, matchesEmptyInput, placeholder);
+    const draft = verifiedDraft(
+      readStagedComposerFrame(current, matchesEmptyInput, placeholder, true),
+      payload,
+      ptyDrawnCols(terminal),
+    );
     if (draft === undefined) return false;
-    if (imageChipCount(draft) > 0) return true;
+    if (hasSingleSpaceRow(draft) || imageChipCount(draft) > 0) return true;
     // Derive only after a live draft exists; retain only for this recovery sequence.
     lastLine ??= normalizedLastLine(payload);
     return lastLine.length > 0 && draft.slice(2).replace(/\s+/gu, " ").includes(lastLine);
@@ -72,9 +74,7 @@ function readComposerDraftEvidence(
     // An empty caret sits at column 2. A one-space draft advances it to column 3.
     // Use that position as a comparison token when there is no visible text.
     if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
-    const draft = readStagedComposerFrame(current, matcher, empty, (rows) =>
-      matchesMultilineDraft(rows, stagedInputText(terminal), ptyDrawnCols(terminal)),
-    );
+    const draft = readStagedComposerFrame(current, matcher, empty, true);
     if (draft !== undefined) return draft;
   }
   return undefined;
@@ -133,20 +133,22 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   const readFacts = createFrameFactReader(codexScreenFactTable);
   const stagedMatcher = liveComposerMatcher(terminal, true, warnFooter);
   const emptyMatcher = liveComposerMatcher(terminal, false, warnFooter);
-  const frameChanged = trackInputFrame(terminal);
+  let lastFrame: TerminalSnapshot | undefined;
   let evidence: string | undefined;
-  const readDraftEvidence = () => {
+  const readDraftEvidence = (payload?: string) => {
     const frame = settledPtySnapshot(terminal);
-    if (frameChanged(frame)) {
+    if (frame !== lastFrame) {
+      lastFrame = frame;
       evidence = frame && readComposerDraftEvidence(terminal, readFacts, stagedMatcher);
     }
-    return evidence;
+    return verifiedDraft(evidence, payload, ptyDrawnCols(terminal));
   };
   return {
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame: () => codexEmptyInputFrame(terminal),
     workingEmptyFrame: () => emptyInputFrame(terminal, emptyMatcher),
     stagedFrame: () => readDraftEvidence() !== undefined,
+    matchesOwnedDraft: (payload: string) => readDraftEvidence(payload) !== undefined,
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,
@@ -160,7 +162,7 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
       const nativePaint = captureNativePaintGeneration(terminal);
       return () => {
         if (hasText && nativePaint() === undefined) return false;
-        const draft = readDraftEvidence();
+        const draft = readDraftEvidence(payload);
         // Image-only guidance starts with a verified chip before its empty text paste.
         if (draft !== undefined) return hasText ? draft !== before : draft === before;
         return (

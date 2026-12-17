@@ -62,6 +62,7 @@ export function preparePasteNudges(
   stagedObserver?: () => boolean,
 ) {
   if (!guard) return undefined;
+  const recovery = { blocked: () => guard.blocked?.(payload) === true };
   const staged = stagedObserver ?? prepareStagedObserver(guard, payload);
   let retryAt = 0;
   const enter: EnterRender = {};
@@ -87,9 +88,9 @@ export function preparePasteNudges(
   };
   const observe = async (awaitInputConsumption: boolean): Promise<Observation> => {
     const sameResize = resizeWriteGuard(terminal);
-    const unsafe = await writeUnsafe(terminal, guard, signal, awaitInputConsumption);
+    const unsafe = await writeUnsafe(terminal, recovery, signal, awaitInputConsumption);
     if (signal?.aborted) return "cancelled";
-    const writeBlocked = captureWriteBlock(terminal, guard.blocked);
+    const writeBlocked = captureWriteBlock(terminal, recovery.blocked);
     // Hook evidence stops retries, but cannot itself release an awaited image draft.
     const recoveryRevoked = revoked?.();
     if (!awaitInputConsumption && recoveryRevoked) return "revoked";

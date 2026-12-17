@@ -61,6 +61,8 @@ export type NativeComposerInput = {
   readonly emptyFrame: EmptyComposerObserver;
   /** Current native geometry of a staged composer, including during work. */
   readonly stagedFrame: () => boolean;
+  /** Some draft layouts require the full text owned by the pending write. */
+  readonly matchesOwnedDraft?: (payload: string) => boolean;
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;
@@ -110,7 +112,7 @@ export type PasteGuard = {
    * True when the current input target is unsafe, including a blocking dialog
    * or an unrecognized composer. Recheck at the paste and Enter boundaries.
    */
-  readonly blocked?: () => boolean;
+  readonly blocked?: (ownedText?: string) => boolean;
 } & (
   | Pick<NativeComposerInput, "prepareStaged">
   | {

@@ -11,7 +11,7 @@ export function readStagedComposerFrame(
   current: ReturnType<typeof readCandidateComposerFrame>,
   matchesEmptyInput: (rows: readonly string[], cursorRow: number) => boolean,
   emptyRow: string,
-  matchesPendingDraft?: (rows: readonly string[]) => boolean,
+  singleSpaceRows = false,
 ): string | undefined {
   if (!current) return undefined;
   const { frame, cursorRow } = current;
@@ -23,8 +23,8 @@ export function readStagedComposerFrame(
   );
   if (start < 0) return undefined;
   const draft = rows.slice(start);
-  // Only an adapter that verifies the entire pending draft can explain missing indentation.
-  if (!(draft.slice(1).every((row) => row.startsWith("  ")) || matchesPendingDraft?.(draft)))
+  // Codex separately verifies the entire paste when a blank row has only one space.
+  if (!draft.slice(1).every((row) => row.startsWith("  ") || (singleSpaceRows && row === " ")))
     return undefined;
   // Replace only the cursor-owned draft region; transcript and unknown overlays remain.
   const normalized = [
