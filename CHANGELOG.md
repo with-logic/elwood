@@ -12,6 +12,12 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.11] - 2026-12-18
+
+- Claude messages submit on Claude Code 2.1.341, which hides the terminal
+  cursor while a draft is in its input and draws its own. Before, Elwood typed
+  the message and held Enter until the input-target timeout.
+
 ## [0.9.10] - 2026-12-18
 
 - Back-to-back Codex prompts wait for native acceptance before the next write. If five seconds pass without a matching native submit, the queue waits for a fresh repaint showing an empty composer. A low-level send with a valid `sendId` emits one `delivery` event if it resolves. Prompts without a `sendId` use the same queue and emit no delivery receipt.
