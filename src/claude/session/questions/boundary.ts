@@ -5,7 +5,7 @@ import { claudePromptId } from "../../hooks/prompt-id.ts";
 import type { ClaudeSessionImpl } from "../instance.ts";
 import type { ClaudeStopHistory } from "../stop-history.ts";
 
-export function captureQuestionBoundary(
+export function captureClaudeTurnBoundary(
   event: ClaudeHookEvent,
   stops: ClaudeStopHistory,
   session?: ClaudeSessionImpl,

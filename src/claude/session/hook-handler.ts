@@ -25,7 +25,7 @@ import {
   publishClaudeHookActivity,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
-import { captureQuestionBoundary } from "./questions/boundary.ts";
+import { captureClaudeTurnBoundary } from "./questions/boundary.ts";
 import { ClaudeStopHistory } from "./stop-history.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
@@ -120,7 +120,7 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureQuestionBoundary(event, stops, deps.getSession());
+    const boundary = captureClaudeTurnBoundary(event, stops, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
     const finishDeferred = publish(event, observation, question.publish);

@@ -28,3 +28,14 @@ test("C-HOOK-11 bounded Stop history retains earlier IDs without inferring unsee
   expect(history.isEarlier("1023")).toBe(true);
   expect(history.isEarlier("1024")).toBe(false);
 });
+
+test("C-HOOK-11 reversed handler completion at capacity preserves arrival order", () => {
+  const history = new ClaudeStopHistory(new TypedEmitter<ClaudeEventMap>());
+  for (let i = 0; i < 1_023; i++) history.captureSubmit(String(i))();
+  const earlier = history.captureSubmit("earlier");
+  history.captureSubmit("later")();
+  earlier();
+  expect(history.isEarlier("earlier")).toBe(true);
+  history.captureSubmit("next")();
+  expect(history.isEarlier("later")).toBe(false);
+});

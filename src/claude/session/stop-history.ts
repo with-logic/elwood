@@ -6,18 +6,16 @@ const maxPromptIds = 1_024;
 const maxIdLength = 1_024;
 
 export class ClaudeStopHistory {
-  private readonly accepted = new Set<string>();
+  private readonly accepted = new Map<string, number>();
+  private firstExcluded = Number.POSITIVE_INFINITY;
   private current: string | undefined;
   private received = 0;
-  private settledThrough = 0;
+  private latestAccepted = 0;
 
   constructor(emitter: TypedEmitter<ClaudeEventMap>) {
     emitter.on("status", ({ status }) => {
-      if (status === "ready") {
-        // An older submit handler can still finish. Its ID belongs only in history.
-        this.current = undefined;
-        this.settledThrough = this.received;
-      }
+      // A newer submit still awaiting its handler can take over after this rendered end.
+      if (status === "ready") this.current = undefined;
     });
   }
 
@@ -26,12 +24,30 @@ export class ClaudeStopHistory {
     const order = ++this.received;
     const id = promptId !== undefined && promptId.length <= maxIdLength ? promptId : undefined;
     return () => {
-      if (id !== undefined && this.accepted.size < maxPromptIds) this.accepted.add(id);
-      if (order > this.settledThrough) {
-        this.settledThrough = order;
+      if (id !== undefined && order < this.firstExcluded) this.remember(id, order);
+      if (order > this.latestAccepted) {
+        this.latestAccepted = order;
         this.current = id;
       }
     };
+  }
+
+  /** At capacity only a handler already in flight can displace a later ID. */
+  private remember(id: string, order: number): void {
+    const first = this.accepted.get(id);
+    if (first === undefined && this.accepted.size === maxPromptIds) {
+      let last = id;
+      this.firstExcluded = order;
+      for (const [key, arrival] of this.accepted) {
+        if (arrival > this.firstExcluded) {
+          this.firstExcluded = arrival;
+          last = key;
+        }
+      }
+      if (last === id) return;
+      this.accepted.delete(last);
+    }
+    this.accepted.set(id, Math.min(first ?? order, order));
   }
 
   /** A queued turn can have a new ID with no submit hook. A mismatch alone proves nothing. */

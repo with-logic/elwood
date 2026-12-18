@@ -285,11 +285,13 @@ Claude's idle composer can end one turn before its `Stop` reaches Elwood.
 Once a later main `UserPromptSubmit` is allowed under a different prompt ID,
 a delayed `Stop` naming the earlier accepted prompt still reaches observers and
 handlers. It cannot mark the later turn ready or change its queued guidance
-(C-HOOK-11). Elwood uses the order of the submit hooks, even if their handlers
-finish out of order. Until readiness, Elwood compares the latest accepted ID
-with the first 1,024 distinct accepted IDs in this session. Only IDs of up to
-1,024 UTF-16 code units count. A missing ID on either hook, the current ID or
-a Stop ID absent from that history follows the usual completion rules.
+(C-HOOK-11). Elwood compares the active prompt ID with the first 1,024
+distinct accepted IDs in this session. Both follow submit hook arrival order,
+even if handlers finish out of order. Readiness clears the active ID. A newer
+submit still awaiting its handler can become active when allowed. Only IDs
+of up to 1,024 UTF-16 code units count. A missing ID on either hook, the
+current ID or a Stop ID absent from that history follows the usual completion
+rules.
 
 An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at
@@ -300,7 +302,7 @@ and from the `prompt_id` on Claude's hooks, never from the transcript:
 - A `UserPromptSubmit` is guidance when it names the running turn's prompt ID, or
   arrives while a `Stop` is held. The caller's handler decides it: blocked
   guidance never runs, and allowed guidance is queued.
-- A `Stop` that is not held, and any release of a held one, ends the turn. A later
+- An unheld `Stop` for this turn, or release of its hold, ends the turn. A later
   `UserPromptSubmit` starts a new turn even under the ended turn's prompt ID,
   which Claude reuses for a send made while a user `Stop` hook still runs.
 - A tool boundary delivers allowed guidance inside the running turn: a
@@ -314,8 +316,8 @@ A held `Stop`'s `hook_turn_ended` is an ignored status decision whose reason
 names what the hold waits on: queued guidance, a handler still screening, or
 written input not yet heard. The hold ends when:
 
-- the next unblocked `Stop` arrives: the queued turn's. It marks the session
-  ready unless guidance is queued behind that turn too.
+- the next unblocked `Stop` arrives, excluding earlier prompts identified by
+  C-HOOK-11. It marks the session ready unless further guidance is queued.
 - all of the held guidance is blocked, or its unheard input passes 2 s. The
   session becomes ready at once, and that decision's reason names the cause.
 - Claude's idle composer ends the rendered turn (`rendered_turn_ended`) while no

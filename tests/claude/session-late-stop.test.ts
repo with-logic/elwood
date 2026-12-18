@@ -1,5 +1,8 @@
 /** A Claude Stop can arrive after its rendered end and the next submit (PRD §6.5, C-HOOK-11). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ClaudeHookEventFor } from "../../src/index.ts";
+import { claudeWorkingComposer } from "../fixtures/claude-working-composer.ts";
+import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { holdReasons, lastDecisionReason, paintTurnEnd } from "./guidance-session-helpers.ts";
 import { resetFakes } from "./helpers.ts";
 import { setupClaudeReceipt } from "./session-delivery-fixture.ts";
@@ -101,6 +104,9 @@ test("C-HOOK-11 a rejected or subagent submit cannot disown the current Stop", a
     agent_id: "a",
     prompt: "task",
     prompt_id: "child",
+  } satisfies Pick<ClaudeHookEventFor<"UserPromptSubmit">, "hook_event_name" | "prompt"> & {
+    agent_id: string;
+    prompt_id: string;
   });
   await stop("p2");
   expect(session.status).toBe("ready");
@@ -114,4 +120,48 @@ test("C-HOOK-11 before another submit hook the usual unheard input hold still ap
   await stop("p1");
   expect(session.status).toBe("running");
   expect(lastDecisionReason(session)).toBe(holdReasons.unheard);
+});
+
+test("C-HOOK-11 the previous idle paint cannot discard a submit still being screened", async () => {
+  const { session, submit, hook, pty } = await setupClaudeReceipt();
+  await session.sendMessage("first");
+  await submit("first", "p1");
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<undefined>();
+  session.on("hook:UserPromptSubmit", () => {
+    entered.resolve();
+    return release.promise;
+  });
+  const next = submit("second", "p2");
+  try {
+    await entered.promise;
+    await paintTurnEnd(session);
+    expect(session.status).toBe("ready");
+  } finally {
+    release.resolve(undefined);
+    await next;
+  }
+  pty.emitData(nativeFrameOutput(claudeWorkingComposer("working-empty")));
+  await session.terminal.settled();
+  expect(session.status).toBe("running");
+  await hook({ hook_event_name: "Stop", prompt_id: "p1", stop_hook_active: false });
+  expect(session.status).toBe("running");
+  await hook({ hook_event_name: "Stop", prompt_id: "p2", stop_hook_active: false });
+  expect(session.status).toBe("ready");
+});
+
+test("C-HOOK-11 a stale Stop cannot claim an ID reused during its handler", async () => {
+  const { session, stop, submit } = await twoTurns();
+  const off = session.on("hook:Stop", async () => {
+    await submit("third", "p1");
+    await submit("note", "p1");
+    return undefined;
+  });
+  await stop("p1");
+  off();
+  await stop("p1");
+  expect(session.status).toBe("running");
+  expect(lastDecisionReason(session)).toBe(holdReasons.queued);
+  await stop("queued");
+  expect(session.status).toBe("ready");
 });
