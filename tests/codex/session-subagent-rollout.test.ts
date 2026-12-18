@@ -1,0 +1,75 @@
+/** A Codex subagent can share its parent's hook session ID while writing its own rollout (§5.7). */
+import { appendFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, expect, test } from "vitest";
+import { type CodexHookEventFor, startCodex } from "../../src/index.ts";
+import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
+
+afterEach(resetFakes);
+
+function reply(text: string) {
+  const payload = {
+    type: "message",
+    role: "assistant",
+    phase: "final_answer",
+    content: [{ type: "output_text", text }],
+  };
+  return `${JSON.stringify({ type: "response_item", payload })}\n`;
+}
+
+test("C-CODEX-23 same-session subagent hooks leave the parent rollout attached", async () => {
+  installFakes();
+  const cwd = tempDir();
+  const parent = join(cwd, "parent.jsonl");
+  const child = join(cwd, "child.jsonl");
+  const agent = {
+    cwd,
+    session_id: "codex-1",
+    turn_id: "turn-1",
+    agent_id: "worker",
+    agent_type: "explorer",
+  };
+  writeFileSync(parent, rolloutHeader(agent.session_id));
+  writeFileSync(child, rolloutHeader(agent.agent_id));
+  const session = await startCodex({ cwd });
+  const id = session.elwoodSessionId;
+  const pty = ptys[0]!;
+  const replies: string[] = [];
+  const states: string[] = [];
+  session.on("activity", (event) => {
+    if (event.kind === "assistant_message" && event.final) replies.push(event.text);
+    if (event.subagent) states.push(event.subagent.state);
+  });
+  try {
+    await becomeReady(id, cwd, { transcript_path: parent });
+    await pty.dispatchHook(id, {
+      ...agent,
+      hook_event_name: "SubagentStart",
+      transcript_path: child,
+    } satisfies CodexHookEventFor<"SubagentStart">);
+    appendFileSync(parent, reply("parent"));
+    appendFileSync(child, reply("child"));
+    await expect.poll(() => replies.length, { timeout: 3000 }).toBeGreaterThan(0);
+
+    await pty.dispatchHook(id, {
+      ...agent,
+      hook_event_name: "PreToolUse",
+      transcript_path: child,
+      tool_name: "Bash",
+      tool_input: { command: "pwd" },
+    } satisfies CodexHookEventFor<"PreToolUse">);
+    appendFileSync(parent, reply("during tool use"));
+    await pty.dispatchHook(id, {
+      ...agent,
+      hook_event_name: "SubagentStop",
+      transcript_path: parent,
+      agent_transcript_path: child,
+      stop_hook_active: false,
+    } satisfies CodexHookEventFor<"SubagentStop">);
+    appendFileSync(parent, reply("after stop"));
+  } finally {
+    await session.teardown();
+  }
+  expect(states).toEqual(["started", "stopped"]);
+  expect(replies).toEqual(["parent", "during tool use", "after stop"]);
+});
