@@ -26,6 +26,7 @@ import {
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
 import { captureQuestionBoundary } from "./questions/boundary.ts";
+import { ClaudeStopHistory } from "./stop-history.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
@@ -49,6 +50,7 @@ export function buildClaudeHookHandler(
   deps: ClaudeHookHandlerDeps,
 ): (input: unknown) => Promise<BridgeProcessResult> {
   const { record, options, emitter, transcriptWatcher, ready } = deps;
+  const stops = new ClaudeStopHistory(emitter);
   const bashPermissionCalls = new BashPermissionCalls("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
@@ -118,7 +120,7 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureQuestionBoundary(event, deps.getSession());
+    const boundary = captureQuestionBoundary(event, stops, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
     const finishDeferred = publish(event, observation, question.publish);
@@ -151,6 +153,7 @@ export function buildClaudeHookHandler(
     // Claude can emit SessionStart before a conversation transcript exists.
     // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
     if (event.hook_event_name === "UserPromptSubmit" && !blocked) {
+      boundary.acceptSubmit?.();
       const session = deps.getSession();
       observation.run("lifecycle", () => session?.rememberClaudeSessionId(event.session_id));
       observation.run("lifecycle", () => session?.confirmQuestionTurnStart(event));

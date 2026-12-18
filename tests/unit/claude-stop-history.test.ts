@@ -1,0 +1,30 @@
+/** Only previously accepted Claude prompt IDs prove a Stop stale (PRD §6.5, C-HOOK-11). */
+import { expect, test } from "vitest";
+import { ClaudeStopHistory } from "../../src/claude/session/stop-history.ts";
+import type { ClaudeEventMap } from "../../src/core/types.ts";
+import { TypedEmitter } from "../../src/events/emitter.ts";
+
+test("C-HOOK-11 submit handlers finishing out of order retain the later prompt", () => {
+  const history = new ClaudeStopHistory(new TypedEmitter<ClaudeEventMap>());
+  const first = history.captureSubmit("first");
+  history.captureSubmit("second")();
+  first();
+  expect(history.isEarlier("first")).toBe(true);
+  expect(history.isEarlier("second")).toBe(false);
+  history.captureSubmit("first")();
+  expect(history.isEarlier("first")).toBe(false);
+  history.captureSubmit(undefined)();
+  expect(history.isEarlier("second")).toBe(false);
+});
+
+test("C-HOOK-11 bounded Stop history retains earlier IDs without inferring unseen ones", () => {
+  const history = new ClaudeStopHistory(new TypedEmitter<ClaudeEventMap>());
+  const longest = "x".repeat(1_024);
+  history.captureSubmit(longest)();
+  history.captureSubmit(`${longest}x`)();
+  for (let i = 1; i <= 1_025; i++) history.captureSubmit(String(i))();
+  expect(history.isEarlier(longest)).toBe(true);
+  expect(history.isEarlier(`${longest}x`)).toBe(false);
+  expect(history.isEarlier("1023")).toBe(true);
+  expect(history.isEarlier("1024")).toBe(false);
+});

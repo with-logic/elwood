@@ -281,6 +281,16 @@ The `Stop` hook is the canonical signal that a Claude turn completed and the
 session is ready for the next prompt. If a `Stop` handler blocks stopping and
 returns feedback to Claude, Elwood must not mark the session ready.
 
+Claude's idle composer can end one turn before its `Stop` reaches Elwood.
+Once a later main `UserPromptSubmit` is allowed under a different prompt ID,
+a delayed `Stop` naming the earlier accepted prompt still reaches observers and
+handlers. It cannot mark the later turn ready or change its queued guidance
+(C-HOOK-11). Elwood uses the order of the submit hooks, even if their handlers
+finish out of order. Until readiness, Elwood compares the latest accepted ID
+with the first 1,024 distinct accepted IDs in this session. Only IDs of up to
+1,024 UTF-16 code units count. A missing ID on either hook, the current ID or
+a Stop ID absent from that history follows the usual completion rules.
+
 An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at
 a `Stop` at once, as a new turn under a new prompt ID with its own `Stop`, so the
