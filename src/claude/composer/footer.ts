@@ -36,7 +36,10 @@ function footerRow(pattern: RegExp) {
 }
 
 export const claudeComposerFooter = footerRow(new RegExp(`^${modeAndHints}(?: ${footerItem})?$`));
-export const claudeWorkingFooter = footerRow(new RegExp(`^${modeAndHints} · esc to interrupt$`));
+/** Claude 2.1.341 puts a shown `← for agents` after `esc to interrupt` while a turn runs. */
+export const claudeWorkingFooter = footerRow(
+  new RegExp(`^${modeAndHints} · esc to interrupt(?: · ← for agents)?$`),
+);
 export const claudeFooterOverflow = footerRow(new RegExp(`^${footerItem}$`));
 
 /** The hint is also visible when the rest of the footer has been clipped. */

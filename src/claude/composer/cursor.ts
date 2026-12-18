@@ -1,12 +1,17 @@
 /**
  * Read Claude's native input cursor from a settled composer frame, and its drawn input cursor
- * (PRD §5.4, C-TRUST-01, C-API-76).
+ * (PRD §5.4, C-TRUST-01, C-API-71, C-API-76).
  */
 import { settledCursorVisible, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 
 /** Zero-based input position after Claude's two-cell "❯ " composer prefix. */
 export const claudeComposerInputColumn = 2;
+
+const queuedMessagesPlaceholder = "Press up to edit queued messages";
+/** Claude's composer row while messages it queued during a turn wait to run (C-API-71). */
+export const claudeQueuedMessagesText = String.raw`❯\s+${queuedMessagesPlaceholder}`;
+const queuedMessagesRow = new RegExp(`^${claudeQueuedMessagesText}$`);
 
 /** The caller verifies the composer around this cursor in the returned live frame. */
 export function readClaudeInputCursor(
@@ -15,8 +20,23 @@ export function readClaudeInputCursor(
   const frame = settledLiveSnapshot(terminal);
   if (!frame || frame.cursorX !== claudeComposerInputColumn) return undefined;
   if (settledCursorVisible(terminal.xterm)) return { frame, kind: "hardware" };
-  if (frame.lines[frame.cursorY]?.trimEnd() !== "❯") return undefined;
-  return claudeDrawnInputCursor(terminal, frame) ? { frame, kind: "software" } : undefined;
+  // The live snapshot has xterm's actual row count, which bounds cursorY.
+  const row = frame.lines[frame.cursorY]!.trimEnd();
+  const drawn =
+    row === "❯"
+      ? claudeDrawnInputCursor(terminal, frame)
+      : queuedMessagesRow.test(row) && claudeDrawnPlaceholderCursor(terminal, frame);
+  return drawn ? { frame, kind: "software" } : undefined;
+}
+
+/**
+ * Claude 2.1.341 draws its input cursor over the queued-messages placeholder as that
+ * placeholder's first letter in reverse video, not as a space (PRD §5.4).
+ */
+function claudeDrawnPlaceholderCursor(terminal: ElwoodTerminal, frame: TerminalSnapshot): boolean {
+  const buffer = terminal.xterm.buffer.active;
+  const cell = buffer.getLine(buffer.baseY + frame.cursorY)?.getCell(frame.cursorX);
+  return cell?.getChars() === queuedMessagesPlaceholder.charAt(0) && cell.isInverse() !== 0;
 }
 
 /**

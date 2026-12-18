@@ -2612,6 +2612,22 @@ Implementation: `src/claude/login/confirmation.ts` guards acknowledgement,
   recovery keeps the idle proof. Each guidance's hook carried its exact text, 40 to 60 ms after
   `sendGuidance` resolved. Measured in nine private-config sessions on 2026-11-26 (C-API-71,
   `tests/e2e/guidance-send-id.e2e.ts`).
+- Claude Code 2.1.341 paints that working composer differently, with its hardware cursor hidden
+  throughout (2026-12-18, isolated home, a loopback provider holding the turn's reply open, in
+  auto, manual, accept-edits and plan mode, at 189x48 and 80x24; 2.1.352 matched). Early in a
+  session the footer reads `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for
+  agents`, with the agents hint after the interrupt hint. A few seconds later Claude drops the
+  agents hint. Once a steer is queued, the composer holds `❯` U+00A0 `Press up to edit queued
+  messages`, and the input cursor is that `P` in reverse video, not a space. Under a draft typed
+  during the turn (one line, three lines, a wrapped line, or typed by hand) Claude hides `· esc
+  to interrupt` and the agents hint, so the footer is the plain mode footer and the draft reads
+  like an idle one; its input cursor is the reverse-video space after the draft's last
+  character. Elwood recognized neither the agents-hint footer nor the placeholder cursor. The
+  first `sendGuidance` of a turn waited 6.1 s for its paste, until the agents hint went away. A
+  second steer sent 3 s later, while the first was queued, was never pasted within 25 s. With
+  both recognized, each steer was pasted within 40 ms and entered 110 to 130 ms later, and each
+  fired its `UserPromptSubmit` (`tests/fixtures/claude-2.1.341/working-composer/`). C-API-71,
+  C-API-76.
 - Codex 0.172.0 steers a running turn with guidance at once. Its `UserPromptSubmit` carried the
   running turn's `turn_id` and the exact guidance text, 40 to 360 ms after `sendGuidance`
   resolved. The rollout then gets a user `response_item` whose
