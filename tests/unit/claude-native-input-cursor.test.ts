@@ -7,6 +7,8 @@ import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 test.each([
   ["hardware", 30, "❯ \x1b[3G\x1b[?25h", "hardware"],
   ["drawn", 30, "\x1b[?25l❯ \x1b[7m \x1b[27m\x1b[3G", "software"],
+  ["drawn before written blanks", 30, "\x1b[?25l❯ \x1b[7m \x1b[27m   \x1b[3G", "software"],
+  ["drawn before text", 30, "\x1b[?25l❯ \x1b[7m \x1b[27mx\x1b[3G", undefined],
   ["hidden plain", 30, "\x1b[?25l❯  \x1b[3G", undefined],
   ["drawn off-column", 30, "\x1b[?25l❯  \x1b[7m \x1b[27m\x1b[4G", undefined],
   ["pending wrap", 2, "\x1b[?25l❯\u00a0", undefined],

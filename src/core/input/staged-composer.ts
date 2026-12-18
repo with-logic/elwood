@@ -3,22 +3,8 @@ import { settledCursorVisible, settledLiveSnapshot } from "../../terminal/cursor
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { type FrameFactReader, readScreenFacts, type ScreenFactTable } from "../screen-facts.ts";
 
-/** An adapter's own caret, accepted while the hardware cursor is hidden (PRD §5.4). */
-export type DrawnCaret = (terminal: ElwoodTerminal, frame: TerminalSnapshot) => boolean;
-
-export function readStagedComposer(
-  terminal: ElwoodTerminal,
-  matchesEmptyInput: (rows: readonly string[], cursorRow: number) => boolean,
-  table: ScreenFactTable,
-  emptyRow: string,
-  drawnCaret?: DrawnCaret,
-): string | undefined {
-  return readStagedComposerFrame(
-    readCandidateComposerFrame(terminal, table, false, undefined, drawnCaret),
-    matchesEmptyInput,
-    emptyRow,
-  );
-}
+/** An adapter's drawn input cursor, accepted while the hardware cursor is hidden (PRD §5.4). */
+export type DrawnInputCursor = (terminal: ElwoodTerminal, frame: TerminalSnapshot) => boolean;
 
 /** Read staged text from settled candidate rows and verify composer geometry. */
 export function readStagedComposerFrame(
@@ -68,12 +54,13 @@ export function readCandidateComposerFrame(
   table: ScreenFactTable,
   acceptWorking = false,
   readFacts?: FrameFactReader,
-  drawnCaret?: DrawnCaret,
+  drawnInputCursor?: DrawnInputCursor,
 ) {
   const frame = settledLiveSnapshot(terminal);
   // The native caret prefix occupies two cells; staged text/chips advance beyond them.
   if (!frame || frame.cursorX < 2) return undefined;
-  if (!(settledCursorVisible(terminal.xterm) || drawnCaret?.(terminal, frame))) return undefined;
+  if (!(settledCursorVisible(terminal.xterm) || drawnInputCursor?.(terminal, frame)))
+    return undefined;
   const rendered = { text: frame.text, title: terminal.title };
   const { facts } = readFacts ? readFacts(rendered) : readScreenFacts(table, rendered);
   if (facts.blocking_prompt_visible || (!acceptWorking && facts.working_visible)) return undefined;

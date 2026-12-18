@@ -4,13 +4,12 @@
  */
 import {
   readCandidateComposerFrame,
-  readStagedComposer,
   readStagedComposerFrame,
 } from "../../core/input/staged-composer.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeScreenFactTable } from "../screen-table.ts";
-import { claudeDrawnCaret } from "./cursor.ts";
+import { claudeDrawnInputCursor } from "./cursor.ts";
 import {
   claudeEmptyInputFrame,
   claudeEmptyInputRows,
@@ -25,24 +24,22 @@ const stagedFooter = new RegExp(
 );
 const matchesEmptyInputWithStagedFooter = (rows: readonly string[], cursorRow: number) =>
   claudeEmptyInputRows(rows, cursorRow, (row) => stagedFooter.test(row));
-/** Claude's draft shows at its hardware cursor, or at its drawn caret while that hides (§5.4). */
+/** Claude's candidate frame: hardware cursor, or its drawn input cursor while hidden (§5.4). */
 const readClaudeCandidateFrame = (terminal: ElwoodTerminal, acceptWorking = false) =>
   readCandidateComposerFrame(
     terminal,
     claudeScreenFactTable,
     acceptWorking,
     undefined,
-    claudeDrawnCaret,
+    claudeDrawnInputCursor,
   );
 
 export function claudeInputStaged(terminal: ElwoodTerminal): boolean {
   return /\[Pasted text|\[Image #\d+\]/.test(
-    readStagedComposer(
-      terminal,
+    readStagedComposerFrame(
+      readClaudeCandidateFrame(terminal),
       matchesEmptyInputWithStagedFooter,
-      claudeScreenFactTable,
       "❯ ",
-      claudeDrawnCaret,
     ) ?? "",
   );
 }

@@ -1541,8 +1541,8 @@ only reverse-video cell on screen. While the staged-draft readers required the
 hardware cursor, every queued Claude send typed its text and then held Enter
 until the input-target timeout. A raw `/compact` returned the session to `ready`
 as usual; only the next queued send stalled. The staged-draft readers now accept
-this cell when nothing is painted after it on its row
-(`tests/fixtures/claude-2.1.341/staged-draft/`). C-API-76, LOG-9859.
+this cell when only blanks follow it on its row
+(`tests/fixtures/claude-2.1.341/staged-draft/`). C-API-76.
 Controlled post-settlement fixtures show that indented approval/trust headers or
 cursor-option blocks can coexist with a stale visible composer cursor. Clearance
 shares native trust-header classification without expanding C-ATTN-03 reporting.
