@@ -1,6 +1,6 @@
 /** Own one answer attempt until native acceptance or revocation (PRD §4). */
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import type { QuestionAdapter } from "./adapter.ts";
+import type { QuestionAdapter, SettleOpening } from "./adapter.ts";
 import { QuestionAttempt } from "./attempt.ts";
 import { questionAnswerFailed, questionError } from "./errors.ts";
 import { questionInput } from "./input.ts";
@@ -8,9 +8,17 @@ import type { QuestionRegistry } from "./registry.ts";
 import type { ElwoodQuestionAnswer, ElwoodQuestionAnswerOptions } from "./types.ts";
 import { questionTimeoutMs, validateQuestionAnswers } from "./validate.ts";
 
+type Reservation = {
+  readonly requestId: string;
+  readonly nativeKey: string | undefined;
+  inFlightWrites: number;
+  awaitingOpeningEvidence: (() => boolean) | undefined;
+  openingWriteInFlight: boolean;
+};
+
 export class QuestionTransaction {
   private active: AbortController | undefined;
-  private reservation: { readonly requestId: string; inFlightWrites: number } | undefined;
+  private reservation: Reservation | undefined;
   private readonly registry: QuestionRegistry;
   private readonly terminal: ElwoodTerminal;
   private readonly inputSignal: () => AbortSignal;
@@ -29,6 +37,25 @@ export class QuestionTransaction {
   busy(): boolean {
     return this.isBusy();
   }
+  pendingOpeningKey(): string | undefined {
+    const reservation = this.reservation;
+    return reservation?.awaitingOpeningEvidence ? reservation.nativeKey : undefined;
+  }
+  readonly settleOpening: SettleOpening = (evidence) => {
+    const reservation = this.reservation;
+    if (!reservation?.awaitingOpeningEvidence?.()) return undefined;
+    reservation.awaitingOpeningEvidence = undefined;
+    return evidence === "composer" ? reservation.nativeKey : undefined;
+  };
+  nativeClosed(matches: (nativeKey: string) => boolean): void {
+    const reservation = this.reservation;
+    if (
+      reservation?.awaitingOpeningEvidence &&
+      reservation.nativeKey !== undefined &&
+      matches(reservation.nativeKey)
+    )
+      reservation.awaitingOpeningEvidence = undefined;
+  }
   revoke(): void {
     this.active?.abort(questionAnswerFailed());
   }
@@ -41,7 +68,12 @@ export class QuestionTransaction {
     options?: ElwoodQuestionAnswerOptions,
   ): Promise<void> {
     // Reject overlap before reading caller getters; the final check catches their reentry.
-    if (this.active) throw questionAnswerFailed();
+    if (
+      this.active ||
+      this.reservation?.openingWriteInFlight ||
+      this.reservation?.awaitingOpeningEvidence
+    )
+      throw questionAnswerFailed();
     const request = this.registry.get(requestId);
     if (!request)
       throw questionError(
@@ -56,7 +88,13 @@ export class QuestionTransaction {
     // Caller getters can reenter run() before this attempt installs its owner.
     if (this.isBusy() || !adapter) throw questionAnswerFailed();
     this.active = operation;
-    const reservation = { requestId, inFlightWrites: 0 };
+    const reservation: Reservation = {
+      requestId,
+      nativeKey: this.registry.keyFor(requestId),
+      inFlightWrites: 0,
+      awaitingOpeningEvidence: undefined,
+      openingWriteInFlight: false,
+    };
     const attempt = new QuestionAttempt(request, operation, signal, this.registry, timeoutMs);
     const io = questionInput(
       this.terminal,
@@ -65,14 +103,20 @@ export class QuestionTransaction {
       signal,
       () => attempt.assertLive(),
       {
-        started: (submits) => {
-          attempt.dispatched(submits);
-          this.registry.recordWriteStart(request);
+        started: (effect, hasFreshOpeningPaint) => {
+          attempt.dispatched(effect);
+          reservation.openingWriteInFlight = hasFreshOpeningPaint !== undefined;
+          if (hasFreshOpeningPaint) reservation.awaitingOpeningEvidence = hasFreshOpeningPaint;
+          else {
+            reservation.awaitingOpeningEvidence = undefined;
+            this.registry.recordWriteStartBeyondOpening(request);
+          }
           this.reservation = reservation;
           reservation.inFlightWrites++;
         },
         settled: () => {
           reservation.inFlightWrites--;
+          reservation.openingWriteInFlight = false;
           this.releaseSettledReservation();
         },
         failed: () => {
@@ -92,12 +136,15 @@ export class QuestionTransaction {
   }
   private isBusy(): boolean {
     const reservation = this.reservation;
-    // Retired requests retain native ownership without a second closed event.
+    // An opener holds the lane while the write or its native outcome is unsettled.
+    // Retired requests retain ownership until native closure.
     return (
       this.active !== undefined ||
       (reservation !== undefined &&
         (reservation.inFlightWrites > 0 ||
-          this.registry.keyFor(reservation.requestId) !== undefined))
+          reservation.awaitingOpeningEvidence !== undefined ||
+          (this.registry.keyFor(reservation.requestId) !== undefined &&
+            this.registry.get(reservation.requestId) === undefined)))
     );
   }
   private releaseSettledReservation(): void {

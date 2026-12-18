@@ -7,7 +7,7 @@ import {
   type QuestionFailureCategory,
   questionAnswerFailed,
 } from "./errors.ts";
-import type { QuestionIo } from "./io.ts";
+import type { QuestionIo, QuestionWriteEffect } from "./io.ts";
 import type { QuestionRegistry } from "./registry.ts";
 import type { ElwoodQuestionRequest } from "./types.ts";
 import type { ValidatedQuestionAnswer } from "./validate.ts";
@@ -54,9 +54,9 @@ export class QuestionAttempt {
       }
     });
   }
-  /** A physical write is about to start; `submits` when it is the submitting key. */
-  dispatched(submits: boolean): void {
-    if (submits) this.state = "submitted";
+  /** A physical write is about to start. */
+  dispatched(effect: QuestionWriteEffect | undefined): void {
+    if (effect === "submits") this.state = "submitted";
     else if (this.state === "untouched") this.state = "staged";
   }
   assertLive(): void {
@@ -84,7 +84,7 @@ export class QuestionAttempt {
       this.closedCategory ?? (this.signal.aborted ? "aborted" : this.failureCategory);
     // Retiring emits Elwood's own closed edge; stop listening so it is not read as a close.
     this.off();
-    if (this.state !== "untouched" && !this.nativeAccepted) {
+    if (this.registry.hasStartedWriteBeyondOpening(this.request) && !this.nativeAccepted) {
       try {
         this.registry.retireUnconfirmed(this.request.id);
       } catch {

@@ -116,17 +116,24 @@ without accepting this answer), or `aborted` (your signal, the deadline, raw
 keys, interruption or shutdown). A close Elwood decides while the attempt runs,
 such as disabling question automation, reports `adapter`. `details.state` says
 what Elwood had started writing to the dialog: `untouched` (no key), `staged`
-(the answer, but not its submitting key), or `submitted` (the submitting key,
+(a key before submission), or `submitted` (the submitting key,
 with acceptance unconfirmed); a key whose write failed may not have arrived. A
 call that starts no attempt carries neither: one that overlaps another call, or
 one made while an earlier attempt's unconfirmed input still holds the question
 input lane.
 
 If no physical write started, the request may remain available for another
-attempt. If input may have reached the CLI without confirmed acceptance, Elwood
-closes the API request once as `unavailable` and removes it from `listQuestions()`.
-Its old ID then rejects with `question_not_found` before writing. Refresh the list
-and terminal view; offer an answer form only for a currently available request.
+attempt. A failed attempt that only opened a collapsed Codex menu also leaves
+the live request available. Elwood holds the input lane until the opening write
+settles and Elwood observes a settled native frame with an expanded menu or an
+empty composer, or Codex reports correlated closure. A retry checks the current
+request and menu.
+
+If input beyond opening may have reached the CLI without confirmed acceptance,
+Elwood closes the API request once as `unavailable` and removes it from
+`listQuestions()`. Its old ID then rejects with `question_not_found` before
+writing. Refresh the list and terminal view and offer an answer form for a
+currently available request.
 
 Elwood keeps the uncertain native identity reserved, holding ordinary input until
 native closure, turn end or shutdown. A redraw, changed metadata for the same

@@ -23,13 +23,15 @@ type CloseObserver = (requestId: string, reason: QuestionCloseReason, byElwood: 
 export class QuestionRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly byNativeKey = new Map<string, Entry>();
-  private readonly writeStarted = new WeakSet<ElwoodQuestionRequest>();
+  private readonly writesStartedBeyondOpening = new WeakSet<ElwoodQuestionRequest>();
   private readonly publishingNativeKeys = new Set<string>();
   private readonly dispatch: QuestionDispatch;
   private readonly closeObservers = new Set<CloseObserver>();
   private stopped = false;
   readonly agent: ElwoodAgentKind;
   private readonly elwoodSessionId: string;
+  nativeClosed?: (matches: (nativeKey: string) => boolean) => void;
+  pendingOpeningKey?: () => string | undefined;
   constructor(agent: ElwoodAgentKind, elwoodSessionId: string, emitter: QuestionEmitter) {
     this.agent = agent;
     this.elwoodSessionId = elwoodSessionId;
@@ -54,12 +56,11 @@ export class QuestionRegistry {
   isRetired(nativeKey: string): boolean {
     return this.byNativeKey.get(nativeKey)?.answerable === false;
   }
-  hasStartedWrite(nativeKey: string): boolean {
-    const request = this.find(nativeKey);
-    return request !== undefined && this.writeStarted.has(request);
+  hasStartedWriteBeyondOpening(request: ElwoodQuestionRequest | undefined): boolean {
+    return request !== undefined && this.writesStartedBeyondOpening.has(request);
   }
-  recordWriteStart(request: ElwoodQuestionRequest): void {
-    this.writeStarted.add(request);
+  recordWriteStartBeyondOpening(request: ElwoodQuestionRequest): void {
+    this.writesStartedBeyondOpening.add(request);
   }
   keyFor(requestId: string): string | undefined {
     return this.entries.get(requestId)?.nativeKey;

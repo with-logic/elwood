@@ -1,5 +1,6 @@
 /** Guard native writes with settled, fresh terminal evidence (PRD §4). */
 import {
+  captureNativePaintGeneration,
   captureRenderProgress,
   settledCursorVisible,
   settledLiveSnapshot,
@@ -10,13 +11,15 @@ import { RenderWakeup } from "../input/render-wakeup.ts";
 import { untilQuestionAbort } from "./abort.ts";
 import { questionCursorProvenance } from "./cursor-provenance.ts";
 import { questionAnswerFailed } from "./errors.ts";
-import type { QuestionFrame, QuestionIo } from "./io.ts";
+import type { QuestionFrame, QuestionIo, QuestionWriteEffect } from "./io.ts";
 import type { QuestionRegistry } from "./registry.ts";
 import type { ElwoodQuestionRequest } from "./types.ts";
 
 type WriteObserver = {
-  /** `submits` when the write is the key that submits the answer. */
-  readonly started: (submits: boolean) => void;
+  readonly started: (
+    effect: QuestionWriteEffect | undefined,
+    hasFreshOpeningPaint?: () => boolean,
+  ) => void;
   readonly settled: () => void;
   readonly failed: () => void;
 };
@@ -86,8 +89,15 @@ export function questionInput(
       }
       if (!(frame && matchesBeforeWrite(frame))) throw questionAnswerFailed();
       assertOwned();
-      hasOutputSinceWrite = captureRenderProgress(terminal);
-      observer.started(effect === "submits");
+      let hasFreshOpeningPaint: (() => boolean) | undefined;
+      if (effect === "opens") {
+        const nativePaint = captureNativePaintGeneration(terminal);
+        hasFreshOpeningPaint = () => nativePaint() !== undefined;
+        hasOutputSinceWrite = hasFreshOpeningPaint;
+      } else {
+        hasOutputSinceWrite = captureRenderProgress(terminal);
+      }
+      observer.started(effect, hasFreshOpeningPaint);
       try {
         const send = async () => {
           try {

@@ -50,14 +50,17 @@ export async function questionSession(
   const h = await launch({ cols: 80, rows: 40 });
   await h.attach();
   const title = rows.join(" ");
-  const publish = async (prompt: string) => {
+  const recordQuestion = (prompt: string, callId = "wrapped") => {
     const item = {
       type: "AgentMessage",
-      id: "wrapped",
+      id: callId,
       delivery: "async",
       questions: [{ title: prompt, options }],
     };
-    h.append({ type: "event_msg", payload: { type: "item_completed", item } });
+    return h.append({ type: "event_msg", payload: { type: "item_completed", item } });
+  };
+  const publish = async (prompt: string, callId?: string) => {
+    recordQuestion(prompt, callId);
     await h.poll();
     await h.paint(badge);
     const [request] = await h.session.listQuestions();
@@ -75,11 +78,11 @@ export async function questionSession(
       timeoutMs: 1500,
     });
   };
-  const accept = (prompt = title) => {
+  const accept = (prompt = title, callId = "wrapped") => {
     const reply = {
       question: prompt,
       answer: options?.[0] ?? answer,
-      questionItemId: '["request_user_input_async","wrapped",0]',
+      questionItemId: JSON.stringify(["request_user_input_async", callId, 0]),
     };
     return h.append({
       type: "response_item",
@@ -95,7 +98,7 @@ export async function questionSession(
       },
     });
   };
-  return { ...h, request, sendAnswer, accept };
+  return { ...h, request, sendAnswer, accept, publish, recordQuestion };
 }
 
 export async function finishAnswer(answer: Promise<void>) {

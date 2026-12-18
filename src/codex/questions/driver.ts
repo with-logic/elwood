@@ -42,7 +42,7 @@ export async function answerQueued(
   let frame = io.frame();
   if (!frame) throw questionAnswerFailed();
   if (queuedBadge(frame) === count) {
-    await io.write("\x1b[1;2D", (current) => queuedBadge(current) === count);
+    await io.write("\x1b[1;2D", (current) => queuedBadge(current) === count, undefined, "opens");
     frame = await io.wait((current) => questionView(current)?.kind === "queued");
   }
   let view = questionView(frame);

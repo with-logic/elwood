@@ -1,0 +1,1 @@
+- Keep queued Codex questions answerable when a failed attempt only opened the menu. Wait for native menu or closure evidence before releasing that input lane.

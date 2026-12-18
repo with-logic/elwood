@@ -5,7 +5,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ElwoodActivityEvent, ElwoodAgentKind } from "../activity/index.ts";
 import { onSessionActivity } from "../activity/session-observation.ts";
 import type { Unsubscribe } from "../types.ts";
-import type { QuestionAdapter } from "./adapter.ts";
+import type { QuestionAdapter, SettleOpening } from "./adapter.ts";
 import { readQuestionFrame } from "./input.ts";
 import { QuestionObserverFailure } from "./notification-errors.ts";
 import { observeQuestionNotifications, type QuestionObservationEmitter } from "./observers.ts";
@@ -21,6 +21,8 @@ export class SessionQuestions {
   readonly reportObserverFailure: ReturnType<typeof observeQuestionNotifications>["reportFailure"];
   private adapter: QuestionAdapter | undefined;
   private readonly transaction: QuestionTransaction;
+  private readonly settleOpening: SettleOpening = (evidence) =>
+    this.transaction.settleOpening(evidence);
   private reportRenderObserverFailure: (() => void) | undefined;
   private readonly closing: AbortSignal;
   constructor(
@@ -36,12 +38,14 @@ export class SessionQuestions {
     this.reportObserverFailure = notifications.reportFailure;
     this.registry = new QuestionRegistry(agent, elwoodSessionId, notifications);
     this.transaction = new QuestionTransaction(this.registry, terminal, inputSignal, closing);
+    this.registry.nativeClosed = (matches) => this.transaction.nativeClosed(matches);
+    this.registry.pendingOpeningKey = () => this.transaction.pendingOpeningKey();
     const refresh = () => {
       if (closing.aborted) return;
       const frame = readQuestionFrame(terminal);
       if (frame) {
         try {
-          this.adapter?.render(frame);
+          this.adapter?.render(frame, this.settleOpening);
         } catch (error) {
           if (error instanceof QuestionObserverFailure) notifications.reportFailure();
           else this.reportRenderObserverFailure?.();
