@@ -12,6 +12,16 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-18
+
+- Back-to-back Codex prompts wait for native acceptance before the next write. If five seconds pass without a matching native submit, the queue waits for a fresh repaint showing an empty composer. A low-level send with a valid `sendId` emits one `delivery` event if it resolves. Prompts without a `sendId` use the same queue and emit no delivery receipt.
+
+- Keep queued Codex questions answerable when a failed attempt only opened the menu. Wait for native menu or closure evidence before releasing that input lane.
+
+- Codex explicit prompts can receive individual `delivered` receipts when the CLI accepts distinct prompts under the same active turn ID.
+
+- Fix selected answers to queued Codex questions whose titles wrap across terminal rows.
+
 ## [0.9.9] - 2026-12-17
 
 - Claude Code 2.1.350 folder autotrust now accepts the updated security-guide wording in classic and fullscreen launches.
