@@ -1,0 +1,12 @@
+{
+  "text": "\n ▐▛███▛█   Claude Code v2.1.341\n▝▜██████▀  Sonnet 4.6 · API Usage Billing\n ▝▝   ▝▝   /tmp/ELWOOD_CAPTURE/project\n\n▎ Auto mode is now Claude Code's default permission mode.\n▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and prompt injection before executing, runs the ones it assesses as\n▎ lower-risk, and blocks the rest.\n▎ https://code.claude.com/docs/en/permission-modes\n\n❯ ELWOOD_HOLD_TURN please\n\n⏺\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n· Computing… (7s · ↓ 2 tokens)\n                                                                                                                                                               ctrl+y to paste deleted text\n─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n  AAAAAAAAAAAAAAA wraps across two rows of the composer\n─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)",
+  "title": "◑ Claude Code",
+  "cursorX": 55,
+  "cursorY": 45,
+  "cols": 189,
+  "rows": 48,
+  "baseY": 0,
+  "viewportY": 0,
+  "visible": false,
+  "sanitization": "2026-12-18 capture from Claude Code 2.1.341 (auto mode, 189x48) of a one-line paste that Claude wraps onto a second row, typed during the turn, with a turn held open by a loopback provider. The hardware cursor was hidden; the only reverse-video cell was a reverse-video space at the cursor. Project path normalized; trailing spaces removed."
+}

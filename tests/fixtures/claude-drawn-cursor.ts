@@ -9,8 +9,19 @@ export function stagedDraftFrame(name: StagedDraftCapture) {
   );
 }
 
+export type WorkingComposerCapture = "working-empty" | "one-line" | "wrapped" | "queued-messages";
+
+/** Captured Claude 2.1.341 composers while a turn runs (`claude-2.1.341/working-composer/`). */
+export function workingComposerFrame(name: WorkingComposerCapture) {
+  return readNativeInputFrame(
+    new URL(`./claude-2.1.341/working-composer/${name}.json`, import.meta.url),
+  );
+}
+
 /** Claude's drawn input cursor: one reverse-video space. */
 export const drawnCursor = "\u001b[7m \u001b[27m";
+/** Claude 2.1.341's input cursor over its queued-messages placeholder: the reverse-video `P`. */
+export const drawnPlaceholderCursor = "\u001b[7mP\u001b[27m";
 
 /**
  * Repaint `frame`, then paint `cursor` at its hidden cursor position and return the cursor there.

@@ -3,7 +3,7 @@ import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { loginRenewalNotice } from "../login/notice.ts";
 import { claudeNamedBorder } from "./border.ts";
-import { readClaudeInputCursor } from "./cursor.ts";
+import { claudeQueuedMessagesPlaceholder, readClaudeInputCursor } from "./cursor.ts";
 import { claudeComposerFooter, claudeFooterOverflow, claudeWorkingFooter } from "./footer.ts";
 
 /** Native empty-composer row shape. Callers verify native activity and dialogs. */
@@ -11,7 +11,7 @@ export const claudeComposerText = String.raw`❯(?:[ \t ]*|[ \t ]+Try "[^"\n]+
 export const claudeComposerRow = new RegExp(String.raw`^\s*${claudeComposerText}\s*$`, "m");
 /** Also Claude 2.1.332's empty composer while messages it queued during a turn wait to run. */
 const claudeWorkingComposerRow = new RegExp(
-  String.raw`^\s*(?:${claudeComposerText}|❯\s+Press up to edit queued messages)\s*$`,
+  String.raw`^\s*(?:${claudeComposerText}|❯\s+${claudeQueuedMessagesPlaceholder})\s*$`,
 );
 
 const rule = /^[─━]{3,}\s*$/;
