@@ -11,14 +11,14 @@ import {
 import { createClaudeNativeComposerInput } from "../../src/claude/composer/staged-input.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import {
+  type DrawnWorkingComposerCapture,
   drawnCursor,
   drawnCursorOutput,
   drawnPlaceholderCursor,
-  type WorkingComposerCapture,
-  workingComposerFrame,
+  drawnWorkingComposerFrame,
 } from "../fixtures/claude-drawn-cursor.ts";
 
-const cursorFor = (name: WorkingComposerCapture) =>
+const cursorFor = (name: DrawnWorkingComposerCapture) =>
   name === "queued-messages" ? drawnPlaceholderCursor : drawnCursor;
 const placeholder = "Press up to edit queued messages";
 
@@ -27,14 +27,14 @@ const placeholder = "Press up to edit queued messages";
  * `cursor` and with the composer row (offset 0) or the footer (offset 2) replaced.
  */
 async function observe(
-  name: WorkingComposerCapture,
+  name: DrawnWorkingComposerCapture,
   {
     cursor = cursorFor(name),
     offset = 0,
     row,
   }: { cursor?: string; offset?: number; row?: string } = {},
 ) {
-  const frame = workingComposerFrame(name);
+  const frame = drawnWorkingComposerFrame(name);
   const rows = frame.text.split("\n");
   if (row !== undefined) rows[frame.cursorY + offset] = row;
   const terminal = createHeadlessTerminal({ cols: frame.cols, rows: frame.rows }, () => {});
@@ -61,7 +61,7 @@ test.each([
   "one-line",
   "wrapped",
 ] as const)("C-API-76 a Claude 2.1.341 %s draft typed during a turn is staged over the plain mode footer", async (name) => {
-  expect(workingComposerFrame(name).text).not.toContain("esc to interrupt");
+  expect(drawnWorkingComposerFrame(name).text).not.toContain("esc to interrupt");
   expect(await observe(name)).toEqual([false, false, true]);
 });
 

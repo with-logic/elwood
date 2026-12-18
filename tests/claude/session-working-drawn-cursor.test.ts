@@ -6,14 +6,15 @@
 import { afterEach, expect, test } from "vitest";
 import { startClaude } from "../../src/index.ts";
 import {
+  type DrawnWorkingComposerCapture,
   drawnCursor,
   drawnCursorOutput,
   drawnPlaceholderCursor,
+  drawnWorkingComposerFrame,
   stagedDraftFrame,
-  type WorkingComposerCapture,
-  workingComposerFrame,
 } from "../fixtures/claude-drawn-cursor.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { ready } from "./login-helpers.ts";
 
 afterEach(resetFakes);
 
@@ -35,28 +36,26 @@ test("C-API-76 two steers enter a running Claude 2.1.341 turn at its drawn input
     });
   try {
     pty.emitData(drawnCursorOutput(empty));
-    await hook("InstructionsLoaded", {
-      file_path: "/tmp/CLAUDE.md",
-      memory_type: "Project",
-      load_reason: "session_start",
-    });
+    await ready(cwd, session);
     await session.waitForStatus((status) => status === "ready", 5_000);
     await session.sendMessage("busy");
     await hook("UserPromptSubmit", { prompt_id: "p1", prompt: "busy" });
     await session.waitForStatus((status) => status === "running", 5_000);
-    const steers: [string, WorkingComposerCapture, string, WorkingComposerCapture][] = [
+    const steers: [string, DrawnWorkingComposerCapture, string, DrawnWorkingComposerCapture][] = [
       ["Steer this turn.", "working-empty", drawnCursor, "one-line"],
       [wrapped, "queued-messages", drawnPlaceholderCursor, "wrapped"],
     ];
     const writes = [paste("busy"), "\r"];
     for (const [text, composer, cursor, draft] of steers) {
-      pty.emitData(drawnCursorOutput(workingComposerFrame(composer), cursor));
+      pty.emitData(drawnCursorOutput(drawnWorkingComposerFrame(composer), cursor));
       await session.terminal.settled();
       const sent = session.sendGuidance(text);
+      // Teardown rejects a send still queued after a failed poll; the poll's failure is the report.
+      void sent.catch(() => undefined);
       writes.push(paste(text));
       await expect.poll(() => pty.writes, { timeout: 3_000 }).toEqual(writes);
       // Claude echoes the steer with its hardware cursor still hidden.
-      pty.emitData(drawnCursorOutput(workingComposerFrame(draft)));
+      pty.emitData(drawnCursorOutput(drawnWorkingComposerFrame(draft)));
       writes.push("\r");
       await expect.poll(() => pty.writes, { timeout: 3_000 }).toEqual(writes);
       await sent;

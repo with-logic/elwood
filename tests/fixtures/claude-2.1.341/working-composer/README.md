@@ -8,8 +8,8 @@ spaces are removed.
 
 The hardware cursor stayed hidden (`CSI ? 25 l`) in all four frames. In each,
 the only reverse-video cell on the screen was at the cursor: Claude's drawn
-input cursor. Tests repaint it with `drawnCursorOutput` in
-`tests/fixtures/claude-drawn-cursor.ts`.
+input cursor. The captures store text only, so they lose its reverse video; tests
+repaint it with `drawnCursorOutput` in `tests/fixtures/claude-drawn-cursor.ts`.
 
 - `working-empty.json`: the empty composer, cursor at column 2, over the footer
   `⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt · ← for agents`.
