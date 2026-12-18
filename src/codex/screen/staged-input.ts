@@ -23,6 +23,9 @@ import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
 import { hasSingleSpaceRow, verifiedDraft } from "./live-input/multiline.ts";
 
+/** Codex draws each blank draft line as one space; `verifiedDraft` then checks the whole paste. */
+const allowSingleSpaceBlankRows = true;
+
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
   return prepareCodexStaged(terminal, payload)();
 }
@@ -42,7 +45,7 @@ function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => bo
       return whitespaceOnly;
     }
     const draft = verifiedDraft(
-      readStagedComposerFrame(current, matchesEmptyInput, placeholder, true),
+      readStagedComposerFrame(current, matchesEmptyInput, placeholder, allowSingleSpaceBlankRows),
       payload,
       ptyDrawnCols(terminal),
     );
@@ -75,7 +78,7 @@ function readComposerDraftEvidence(
     // An empty caret sits at column 2. A one-space draft advances it to column 3.
     // Use that position as a comparison token when there is no visible text.
     if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
-    const draft = readStagedComposerFrame(current, matcher, empty, true);
+    const draft = readStagedComposerFrame(current, matcher, empty, allowSingleSpaceBlankRows);
     if (draft !== undefined) return draft;
   }
   return undefined;
@@ -146,7 +149,9 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   };
   return {
     draftText: (payload: string) => {
-      if (!/[\r\n]/.test(payload) || stagedInputText(terminal) !== "") return payload;
+      // Attached chips with no text yet stage "", unlike no staged input at all.
+      const isImageOnlyStage = stagedInputText(terminal) === "";
+      if (!(isImageOnlyStage && /[\r\n]/.test(payload))) return payload;
       const chips = readDraftEvidence()?.slice(2).trimEnd();
       return chips && /^\[Image #\d+\](?: *\[Image #\d+\])*$/.test(chips)
         ? `${chips} ${payload}`

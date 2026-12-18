@@ -22,9 +22,9 @@ const paintComposer = (draft?: string) =>
 const CTRL_V = "\x16";
 
 test.each([
-  true,
-  false,
-])("C-API-56 cancel a multiline caption with a visible chip (%s)", async (visible) => {
+  ["visible", true],
+  ["hidden", false],
+])("C-API-56 cancel a multiline caption with a %s chip", async (_, visible) => {
   installFakes();
   const cwd = tempDir();
   const session = await startCodex({ cwd });
