@@ -86,9 +86,18 @@ describe("Codex clipboard helpers (C-API-46)", () => {
   });
 
   test("C-API-46 setClipboardImage maps a decode failure to invalid_image", async () => {
-    // The JXA throws "image load failed" only when NSImage cannot decode the file.
-    results.value = { error: Object.assign(new Error("x"), { stderr: "image load failed" }) };
+    results.value = { stdout: "invalid:0\n" };
     await expect(setClipboardImage("/abs/a.png")).rejects.toMatchObject({ code: "invalid_image" });
+  });
+
+  test.each([
+    "",
+    "invalid:3",
+  ])("C-API-46 unknown script output %j cannot authorize a paste", async (stdout) => {
+    results.value = { stdout };
+    await expect(setClipboardImage("/abs/a.png")).rejects.toMatchObject({
+      code: "image_attach_failed",
+    });
   });
 
   test("C-API-46 setClipboardImage maps a write/process failure to image_attach_failed", async () => {

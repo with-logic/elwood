@@ -28,7 +28,7 @@ vi.mock("node:child_process", async (importOriginal) => {
     }
     if (file.endsWith("osascript")) {
       calls.push(`set:${args.at(-1)}`);
-      return Promise.resolve({ stdout: "", stderr: "" });
+      return Promise.resolve({ stdout: "ok", stderr: "" });
     }
     calls.push("restore");
     const first = state.restores++ === 0;
