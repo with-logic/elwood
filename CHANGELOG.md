@@ -12,6 +12,13 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.12] - 2026-12-18
+
+- `sendGuidance` enters a running Claude Code 2.1.341 turn right away. Before,
+  Elwood held the guidance while Claude's working footer ended in
+  `← for agents`, and held further guidance until the turn ended while Claude
+  showed its queued-messages placeholder.
+
 ## [0.9.11] - 2026-12-18
 
 - Claude messages submit on Claude Code 2.1.341, which hides the terminal
