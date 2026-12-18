@@ -47,26 +47,28 @@ test.each([
     }
     const { paint, writes } = controls;
     const idle = paintRows(time);
+    const message = "next ordinary message";
+    const draft = paintRows(time, message);
     expect(idle).toContain(`▸ Worked for 14s • ${time}`);
     await paint(idle);
-    const sent = session.sendMessage("next ordinary message");
+    const sent = session.sendMessage(message);
     void sent.catch(() => {});
     await vi.advanceTimersByTimeAsync(150);
-    expect(writes()[0]).toBe(paste("next ordinary message"));
-    await paint(paintRows(time, "next ordinary message"));
+    expect(writes()[0]).toBe(paste(message));
+    await paint(draft);
     await vi.advanceTimersByTimeAsync(250);
     await sent;
-    expect(writes()).toEqual([paste("next ordinary message"), "\r"]);
+    expect(writes()).toEqual([paste(message), "\r"]);
 
     // Completed history cannot clear the first message's still-visible draft.
     const next = session.sendMessage("follow-up");
     void next.catch(() => {});
-    await paint(paintRows(time, "next ordinary message"));
+    await paint(draft);
     await vi.advanceTimersByTimeAsync(250);
-    expect(writes()).toEqual([paste("next ordinary message"), "\r"]);
+    expect(writes()).toEqual([paste(message), "\r"]);
     await paint(idle);
     await vi.advanceTimersByTimeAsync(250);
-    expect(writes()).toEqual([paste("next ordinary message"), "\r", paste("follow-up"), "\r"]);
+    expect(writes()).toEqual([paste(message), "\r", paste("follow-up"), "\r"]);
     await next;
   } finally {
     if (launch === "resume") {
