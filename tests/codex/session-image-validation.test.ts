@@ -1,5 +1,5 @@
 /** Run the adapter's clipboard script with simulated AppKit and a fake PTY (C-API-44/46). */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Writable } from "node:stream";
 import { promisify } from "node:util";
@@ -10,6 +10,7 @@ import { emptyComposer, imageComposer } from "../fixtures/owned-turn/composer.ts
 
 const valid = readFileSync(new URL("../fixtures/sample.png", import.meta.url));
 const changes: string[] = [];
+const loaded: string[] = [];
 const pasteboard = {
   get clearContents() {
     changes.push("clear");
@@ -33,10 +34,10 @@ function runClipboard(file: string, args: readonly string[]) {
     return Object.assign(Promise.resolve(), { child: { stdin } });
   }
   if (!file.endsWith("/osascript")) throw new Error("unexpected command");
-  const initWithContentsOfFile = (path: string) => ({
-    path,
-    isNil: () => !readFileSync(path).equals(valid),
-  });
+  const initWithContentsOfFile = (path: string) => {
+    loaded.push(path);
+    return { path, isNil: () => !readFileSync(path).equals(valid) };
+  };
   const stdout: string = runInNewContext(`${args[3]}\nrun(argv)`, {
     argv: args.slice(4),
     ObjC: { import: () => undefined },
@@ -62,6 +63,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   resetFakes();
   changes.length = 0;
+  loaded.length = 0;
 });
 
 async function fixture(changeAfterPaste = false) {
@@ -102,6 +104,54 @@ test("C-API-46 a failed first clipboard write restores text without sending inpu
   await expect(send()).rejects.toMatchObject({ code: "image_attach_failed" });
   expect(changes).toEqual(["clear", "previous"]);
   expect(pty.writes).toEqual([]);
+});
+
+test("C-API-46 invalid image bytes identify the input without the temporary path", async () => {
+  const { session, pty, first } = await fixture();
+  const sent = session.sendPrompt("caption", {
+    images: [{ path: first }, { data: Buffer.from("broken image"), format: "png" }],
+  });
+  await expect(sent).rejects.toMatchObject({
+    code: "invalid_image",
+    message: "Could not load image 2. Check the image data and format.",
+  });
+  await expect(sent).rejects.toHaveProperty("details", {});
+  expect(loaded).toHaveLength(2);
+  expect(existsSync(loaded[1]!)).toBe(false);
+  expect(changes).toEqual([]);
+  expect(pty.writes).toEqual([]);
+});
+
+test("C-API-46 byte input keeps the clipboard failure without the temporary path", async () => {
+  const { session, pty } = await fixture();
+  vi.spyOn(pasteboard, "writeObjects").mockReturnValueOnce(false);
+  const sent = session.sendPrompt("caption", { images: [{ data: valid, format: "png" }] });
+  await expect(sent).rejects.toMatchObject({
+    code: "image_attach_failed",
+    message: "Could not place image on clipboard.",
+  });
+  await expect(sent).rejects.toHaveProperty("details", {});
+  expect(changes).toEqual(["clear", "previous"]);
+  expect(pty.writes).toEqual([]);
+});
+
+test("C-API-46 a late load failure identifies the byte input and clears staged images", async () => {
+  const { session, pty, first } = await fixture();
+  vi.spyOn(pasteboard, "writeObjects").mockImplementationOnce(({ path }) => {
+    changes.push(path);
+    writeFileSync(loaded[1]!, "broken image");
+    return true;
+  });
+  const sent = session.sendPrompt("caption", {
+    images: [{ path: first }, { data: valid, format: "png" }],
+  });
+  await expect(sent).rejects.toMatchObject({
+    code: "image_attach_failed",
+    message: "Could not load image 2. Check the image data and format.",
+  });
+  await expect(sent).rejects.toHaveProperty("details", {});
+  expect(changes).toEqual(["clear", first, "previous"]);
+  expect(pty.writes).toEqual(["\x16", composerClearKeys]);
 });
 
 test("C-API-46 a failed reload after an interrupted placement is an attachment failure", async () => {

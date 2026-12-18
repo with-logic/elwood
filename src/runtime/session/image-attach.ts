@@ -11,6 +11,7 @@
  * Implements PRD §5.3 (C-API-44).
  */
 
+import { ElwoodError, elwoodError } from "../../core/errors.ts";
 import { capturedImageSnapshot } from "../../core/images/capture.ts";
 import type { QueuedImageBudget } from "../../core/images/queued-budget.ts";
 
@@ -101,6 +102,17 @@ async function runAttach(
   const materialized = await materializeImages(validated, signal);
   try {
     await driver(materialized.paths, signal);
+  } catch (error) {
+    if (!(error instanceof ElwoodError)) throw error;
+    // Only a caller-supplied file can be checked or replaced after cleanup.
+    const index = validated.findIndex(
+      (image, i) => image.path === undefined && materialized.paths[i] === error.details["path"],
+    );
+    if (index < 0) throw error;
+    const message = error.message.includes(materialized.paths[index]!)
+      ? `Could not load image ${index + 1}. Check the image data and format.`
+      : error.message;
+    throw elwoodError(error.code, message);
   } finally {
     await materialized.cleanup().catch(() => undefined);
   }
