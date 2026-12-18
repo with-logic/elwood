@@ -89,12 +89,41 @@ async function fixture(changeAfterPaste = false) {
 test("C-API-44 C-API-46 an invalid second image leaves the composer and clipboard untouched", async () => {
   const { pty, second, send } = await fixture();
   writeFileSync(second, "broken image");
-  await expect(send()).rejects.toMatchObject({ code: "invalid_image", details: { path: second } });
+  const sent = send();
+  await expect(sent).rejects.toMatchObject({ code: "invalid_image", details: { path: second } });
   expect(pty.writes).toEqual([]);
   expect(changes).toEqual([]);
+  await expect(sent).rejects.toThrow(`image 2 (${second})`);
 });
 
-test("C-API-46 a file that changes after a paste fails attachment and cleans up before the next send", async () => {
+test("C-API-46 a failed first clipboard write restores text without sending input", async () => {
+  const { pty, send } = await fixture();
+  vi.spyOn(pasteboard, "writeObjects").mockReturnValueOnce(false);
+  await expect(send()).rejects.toMatchObject({ code: "image_attach_failed" });
+  expect(changes).toEqual(["clear", "previous"]);
+  expect(pty.writes).toEqual([]);
+});
+
+test("C-API-46 a failed reload after an interrupted placement is an attachment failure", async () => {
+  const { pty, first, second, send } = await fixture();
+  vi.spyOn(pasteboard, "writeObjects").mockImplementationOnce(({ path }) => {
+    changes.push(path);
+    pty.emitData("\x1b[2J\x1b[HUnfamiliar target");
+    return true;
+  });
+  const failure = send().catch((error: unknown) => error);
+  await vi.waitFor(() => expect(changes).toEqual(["clear", first, "previous"]));
+  writeFileSync(second, "broken image");
+  pty.emitData(emptyComposer("codex"));
+  await expect(failure).resolves.toMatchObject({
+    code: "image_attach_failed",
+    details: { path: second },
+  });
+  expect(changes).toEqual(["clear", first, "previous"]);
+  expect(pty.writes).toEqual([]);
+});
+
+test("C-API-46 an unreadable second image after a paste triggers cleanup before the next send", async () => {
   const { session, pty, first, second, send } = await fixture(true);
   const failure = send().catch((error: unknown) => error);
   const next = session.sendPrompt("next");
@@ -102,7 +131,11 @@ test("C-API-46 a file that changes after a paste fails attachment and cleans up 
   await next;
   expect(changes).toEqual(["clear", first, "previous"]);
   expect(pty.writes).toEqual(["\x16", composerClearKeys, "\x1b[200~next\x1b[201~", "\r"]);
-  expect(result).toMatchObject({ code: "image_attach_failed", details: { path: second } });
+  expect(result).toMatchObject({
+    code: "image_attach_failed",
+    message: expect.stringContaining(`image 2 (${second})`),
+    details: { path: second },
+  });
 });
 
 test("C-API-46 validation preserves image order and places each image once", async () => {

@@ -89,6 +89,7 @@ export async function restoreClipboardText(text: string): Promise<boolean> {
 export async function setClipboardImage(
   path: string,
   checkAlso: readonly string[] = [],
+  batchIndex = 0,
 ): Promise<void> {
   const paths = [path, ...checkAlso];
   let output: string;
@@ -98,23 +99,24 @@ export async function setClipboardImage(
     });
     output = result.stdout.trim();
   } catch (error) {
-    const reason = clipboardErrorReason(error);
-    throw elwoodError("image_attach_failed", `Could not place image on clipboard: ${reason}`, {
-      path,
-    });
+    // execFile errors can contain the script and all image paths.
+    const timedOut = error instanceof Error && "killed" in error && error.killed === true;
+    const message = timedOut
+      ? "Placing the image on the clipboard timed out."
+      : "Could not place image on clipboard.";
+    throw elwoodError("image_attach_failed", message, { path });
   }
   if (output === "ok") return;
   const invalid = /^invalid:(\d+)$/.exec(output);
-  const failed = invalid && paths[Number(invalid[1])];
-  if (failed) throw elwoodError("invalid_image", "Could not load image.", { path: failed });
-  throw elwoodError("image_attach_failed", "Could not confirm the clipboard image.", { path });
-}
-
-function clipboardErrorReason(error: unknown): string {
-  if (error && typeof error === "object") {
-    const { stderr, message } = error as { stderr?: unknown; message?: unknown };
-    if (typeof stderr === "string" && stderr.trim()) return stderr.trim();
-    if (typeof message === "string" && message.trim()) return message.trim();
+  const offset = invalid ? Number(invalid[1]) : -1;
+  const failed = paths[offset];
+  if (failed) {
+    const position = batchIndex + offset + 1;
+    throw elwoodError(
+      "invalid_image",
+      `Could not load image ${position} (${failed}). Check or replace the file.`,
+      { path: failed },
+    );
   }
-  return "clipboard image write failed";
+  throw elwoodError("image_attach_failed", "Could not confirm the clipboard image.", { path });
 }

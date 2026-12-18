@@ -107,12 +107,17 @@ describe("Codex clipboard helpers (C-API-46)", () => {
     });
   });
 
-  test("C-API-46 setClipboardImage falls back to message then a generic reason", async () => {
-    results.value = { error: new Error("only-message") };
-    await expect(setClipboardImage("/x.png")).rejects.toThrow(/only-message/);
-    // Neither stderr nor a message → the generic fallback reason.
-    results.value = { error: { stderr: "", message: "" } };
-    await expect(setClipboardImage("/x.png")).rejects.toThrow(/clipboard image write failed/);
+  test("C-API-46 a clipboard timeout omits the script and batch paths", async () => {
+    results.value = {
+      error: Object.assign(new Error("Command failed: osascript script /x.png /y.png"), {
+        killed: true,
+        stderr: "",
+      }),
+    };
+    await expect(setClipboardImage("/x.png", ["/y.png"])).rejects.toMatchObject({
+      code: "image_attach_failed",
+      message: "Placing the image on the clipboard timed out.",
+    });
   });
 
   test("C-API-46 restore returns true on success and false on failure (never rejects)", async () => {
@@ -148,6 +153,6 @@ describe("Codex clipboard helpers (C-API-46)", () => {
 
   test("C-API-46 setClipboardImage uses the generic reason for a non-object error", async () => {
     results.value = { error: "string-error" };
-    await expect(setClipboardImage("/x.png")).rejects.toThrow(/clipboard image write failed/);
+    await expect(setClipboardImage("/x.png")).rejects.toThrow(/Could not place image on clipboard/);
   });
 });
