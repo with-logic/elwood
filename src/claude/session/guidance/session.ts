@@ -67,6 +67,13 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     this.guidance.written();
   }
 
+  /** Report the earlier prompt's Stop without changing the guidance queued behind this turn. */
+  ignoreStaleStop(): void {
+    this.statusEngine.submit("hook_turn_ended", {
+      holdReason: "the Stop belongs to an earlier Claude prompt",
+    });
+  }
+
   /** An unblocked `Stop`. One that a newer submission superseded only updates the ledger. */
   submitStop(promptId: string | undefined, superseded: boolean): void {
     const hold = this.guidance.holdStop(promptId);

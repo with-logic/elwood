@@ -1,11 +1,11 @@
 /** Only previously accepted Claude prompt IDs prove a Stop stale (PRD §6.5, C-HOOK-11). */
 import { expect, test } from "vitest";
-import { ClaudeStopHistory } from "../../src/claude/session/stop-history.ts";
+import { ClaudeAcceptedPromptHistory } from "../../src/claude/session/accepted-prompt-history.ts";
 import type { ClaudeEventMap } from "../../src/core/types.ts";
 import { TypedEmitter } from "../../src/events/emitter.ts";
 
 test("C-HOOK-11 submit handlers finishing out of order retain the later prompt", () => {
-  const history = new ClaudeStopHistory(new TypedEmitter<ClaudeEventMap>());
+  const history = new ClaudeAcceptedPromptHistory(new TypedEmitter<ClaudeEventMap>());
   const first = history.captureSubmit("first");
   history.captureSubmit("second")();
   first();
@@ -18,7 +18,7 @@ test("C-HOOK-11 submit handlers finishing out of order retain the later prompt",
 });
 
 test("C-HOOK-11 bounded Stop history retains earlier IDs without inferring unseen ones", () => {
-  const history = new ClaudeStopHistory(new TypedEmitter<ClaudeEventMap>());
+  const history = new ClaudeAcceptedPromptHistory(new TypedEmitter<ClaudeEventMap>());
   const longest = "x".repeat(1_024);
   history.captureSubmit(longest)();
   history.captureSubmit(`${longest}x`)();
@@ -30,12 +30,14 @@ test("C-HOOK-11 bounded Stop history retains earlier IDs without inferring unsee
 });
 
 test("C-HOOK-11 reversed handler completion at capacity preserves arrival order", () => {
-  const history = new ClaudeStopHistory(new TypedEmitter<ClaudeEventMap>());
+  const history = new ClaudeAcceptedPromptHistory(new TypedEmitter<ClaudeEventMap>());
   for (let i = 0; i < 1_023; i++) history.captureSubmit(String(i))();
   const earlier = history.captureSubmit("earlier");
   history.captureSubmit("later")();
+  history.captureSubmit("0")();
   earlier();
   expect(history.isEarlier("earlier")).toBe(true);
   history.captureSubmit("next")();
+  expect(history.isEarlier("0")).toBe(true);
   expect(history.isEarlier("later")).toBe(false);
 });

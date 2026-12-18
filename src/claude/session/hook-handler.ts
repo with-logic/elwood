@@ -18,6 +18,7 @@ import { claudePasteEnvelopeId, claudeSubmitPresentation } from "../pasted-conte
 import { captureQuestionHook, type PublishQuestionHook } from "../questions/hook-decisions.ts";
 import { serializeHookResult } from "../serialize.ts";
 import type { ClaudeTranscriptWatcher } from "../transcript/index.ts";
+import { ClaudeAcceptedPromptHistory } from "./accepted-prompt-history.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
 import {
   afterCommittedQuestionResults,
@@ -26,7 +27,6 @@ import {
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
 import { captureClaudeTurnBoundary } from "./questions/boundary.ts";
-import { ClaudeStopHistory } from "./stop-history.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
@@ -50,7 +50,7 @@ export function buildClaudeHookHandler(
   deps: ClaudeHookHandlerDeps,
 ): (input: unknown) => Promise<BridgeProcessResult> {
   const { record, options, emitter, transcriptWatcher, ready } = deps;
-  const stops = new ClaudeStopHistory(emitter);
+  const promptHistory = new ClaudeAcceptedPromptHistory(emitter);
   const bashPermissionCalls = new BashPermissionCalls("claude");
   return async (input: unknown): Promise<BridgeProcessResult> => {
     const event = freezeHookEvent(normalizeClaudeHookEvent(input));
@@ -120,7 +120,7 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    const boundary = captureClaudeTurnBoundary(event, stops, deps.getSession());
+    const boundary = captureClaudeTurnBoundary(event, promptHistory, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
     const finishDeferred = publish(event, observation, question.publish);

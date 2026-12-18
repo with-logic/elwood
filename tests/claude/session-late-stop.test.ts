@@ -12,6 +12,14 @@ afterEach(() => {
   resetFakes();
 });
 
+type StopFields = Pick<ClaudeHookEventFor<"Stop">, "hook_event_name" | "stop_hook_active"> & {
+  prompt_id: string | undefined;
+};
+
+function stopFields(prompt_id?: string): StopFields {
+  return { hook_event_name: "Stop", prompt_id, stop_hook_active: false };
+}
+
 async function twoTurns(raw = false) {
   const h = await setupClaudeReceipt();
   const { session, submit, hook } = h;
@@ -23,8 +31,7 @@ async function twoTurns(raw = false) {
   if (raw) await session.sendKeys("\x1b[C");
   await session.sendMessage("second");
   await submit("second", "p2");
-  const stop = (prompt_id?: string) =>
-    hook({ hook_event_name: "Stop", prompt_id, stop_hook_active: false });
+  const stop = (id?: string) => hook(stopFields(id));
   return { ...h, stop, renderedEnd };
 }
 
@@ -36,12 +43,10 @@ test.each([
   expect(renderedEnd).toBe("ready");
   expect(session.status).toBe("running");
   const observed: unknown[] = [];
-  session.on("hook:Stop", (event) => {
-    observed.push(event["prompt_id"]);
-    return undefined;
-  });
+  session.on("hook:Stop", (event) => void observed.push(event["prompt_id"]));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const interrupted = session.interrupt();
+  void interrupted.catch(() => undefined);
   await stop("p1");
   expect(observed).toEqual(["p1"]);
   expect(session.status).toBe("running");
@@ -56,6 +61,12 @@ test("C-HOOK-11 a prior Stop cannot consume or release the active turn's guidanc
   const { session, submit, stop } = await twoTurns();
   await submit("note", "p2");
   await stop("p1");
+  expect(session.statusDecisions().at(-1)).toEqual({
+    evidence: "hook_turn_ended",
+    from: "running",
+    to: undefined,
+    reason: "ignored: the Stop belongs to an earlier Claude prompt",
+  });
   await stop("p2");
   expect(session.status).toBe("running");
   expect(lastDecisionReason(session)).toBe(holdReasons.queued);
@@ -99,6 +110,8 @@ test("C-HOOK-11 a rejected or subagent submit cannot disown the current Stop", a
   const off = session.on("hook:UserPromptSubmit", () => ({ decision: "block", reason: "No" }));
   await submit("third", "p3");
   off();
+  await stop("p1");
+  expect(session.status).toBe("running");
   await hook({
     hook_event_name: "UserPromptSubmit",
     agent_id: "a",
@@ -108,6 +121,8 @@ test("C-HOOK-11 a rejected or subagent submit cannot disown the current Stop", a
     agent_id: string;
     prompt_id: string;
   });
+  await stop("p1");
+  expect(session.status).toBe("running");
   await stop("p2");
   expect(session.status).toBe("ready");
 });
@@ -144,9 +159,9 @@ test("C-HOOK-11 the previous idle paint cannot discard a submit still being scre
   pty.emitData(nativeFrameOutput(claudeWorkingComposer("working-empty")));
   await session.terminal.settled();
   expect(session.status).toBe("running");
-  await hook({ hook_event_name: "Stop", prompt_id: "p1", stop_hook_active: false });
+  await hook(stopFields("p1"));
   expect(session.status).toBe("running");
-  await hook({ hook_event_name: "Stop", prompt_id: "p2", stop_hook_active: false });
+  await hook(stopFields("p2"));
   expect(session.status).toBe("ready");
 });
 
@@ -164,4 +179,19 @@ test("C-HOOK-11 a stale Stop cannot claim an ID reused during its handler", asyn
   expect(lastDecisionReason(session)).toBe(holdReasons.queued);
   await stop("queued");
   expect(session.status).toBe("ready");
+});
+
+test("C-HOOK-11 callback input supersedes even a delayed Stop decision", async () => {
+  const { session, pty, stop } = await twoTurns();
+  pty.emitData(nativeFrameOutput(claudeWorkingComposer("working-empty")));
+  await session.terminal.settled();
+  let before = 0;
+  session.on("hook:Stop", async () => {
+    await session.sendGuidance("note");
+    before = session.statusDecisions().length;
+    return undefined;
+  });
+  await stop("p1");
+  expect(before).toBeGreaterThan(0);
+  expect(session.statusDecisions().slice(before)).toEqual([]);
 });

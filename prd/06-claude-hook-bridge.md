@@ -282,16 +282,21 @@ session is ready for the next prompt. If a `Stop` handler blocks stopping and
 returns feedback to Claude, Elwood must not mark the session ready.
 
 Claude's idle composer can end one turn before its `Stop` reaches Elwood.
-Once a later main `UserPromptSubmit` is allowed under a different prompt ID,
-a delayed `Stop` naming the earlier accepted prompt still reaches observers and
-handlers. It cannot mark the later turn ready or change its queued guidance
-(C-HOOK-11). Elwood compares the active prompt ID with the first 1,024
-distinct accepted IDs in this session. Both follow submit hook arrival order,
-even if handlers finish out of order. Readiness clears the active ID. A newer
-submit still awaiting its handler can become active when allowed. Only IDs
-of up to 1,024 UTF-16 code units count. A missing ID on either hook, the
-current ID or a Stop ID absent from that history follows the usual completion
-rules.
+Elwood tracks the active main prompt and the first 1,024 distinct accepted
+main prompt IDs in this session. Both follow `UserPromptSubmit` arrival order,
+even if handlers finish out of order. Only IDs of up to 1,024 UTF-16 code
+units count. Readiness clears the active ID. A newer submit still awaiting
+its handler can become active when allowed.
+
+Elwood checks a main `Stop` when it arrives and again after callbacks run.
+If either check finds an active ID and a different, previously accepted
+`Stop` prompt ID in the history, the `Stop` still reaches observers and
+handlers. It cannot mark the session ready or change queued guidance
+(C-HOOK-11). An unblocked `Stop` for an earlier prompt records an ignored
+`hook_turn_ended` with a reason that omits the ID, unless a newer physical
+submission superseded the `Stop` during its callbacks. If neither check
+identifies an earlier prompt, the usual completion rules apply. This
+includes missing, current and unknown IDs.
 
 An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at

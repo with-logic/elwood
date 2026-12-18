@@ -5,7 +5,7 @@ import type { TypedEmitter } from "../../events/emitter.ts";
 const maxPromptIds = 1_024;
 const maxIdLength = 1_024;
 
-export class ClaudeStopHistory {
+export class ClaudeAcceptedPromptHistory {
   private readonly accepted = new Map<string, number>();
   private firstExcluded = Number.POSITIVE_INFINITY;
   private current: string | undefined;
