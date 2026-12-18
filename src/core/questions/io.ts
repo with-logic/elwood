@@ -11,6 +11,9 @@ export type QuestionFrame = TerminalSnapshot & {
   readonly cursorCellDimmed?: boolean;
   readonly cursorLineBefore?: string;
 };
+/** "opens" only opens the queued panel. "submits" marks the submitting key. */
+export type QuestionWriteEffect = "opens" | "submits";
+
 export type QuestionIo = {
   readonly signal: AbortSignal;
   frame(): QuestionFrame | undefined;
@@ -18,12 +21,14 @@ export type QuestionIo = {
    * After a write, require completed output progress before accepting a frame. */
   wait(test: (frame: QuestionFrame) => boolean): Promise<QuestionFrame>;
   /** Await only the send; callers must wait between state-changing writes.
-   * onDispatch runs after live/frame guards, immediately before physical send. `"submits"` marks
-   * the key that submits the answer to the CLI. */
+   * onDispatch runs after live/frame guards, immediately before physical send.
+   * A request can be retried if only the opening key was sent and the request is still live.
+   * The opening guard holds until that write settles and a fresh native frame or a correlated
+   * native close resolves the uncertainty. The retry verifies the target menu separately. */
   write(
     input: string,
     matchesBeforeWrite: (frame: QuestionFrame) => boolean,
     onDispatch?: () => void,
-    effect?: "submits",
+    effect?: QuestionWriteEffect,
   ): Promise<void>;
 };

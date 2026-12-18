@@ -1,5 +1,6 @@
 /** Codex queued editors, including their wrapped titles (C-QUESTION-04). */
 import { vi } from "vitest";
+import { codexTty } from "../fixtures/trust-composer.ts";
 import { launch } from "./rollout-turns-harness.ts";
 
 // Recorded at 80 columns on Codex 0.178.0.
@@ -13,6 +14,9 @@ export const open = "\x1b[1;2D";
 const header = "• Queued follow-up inputs";
 export const badge = `${header}\r\n? 1 question · 5s\r\n⇧← to answer\r\n› Ask Codex to do anything`;
 export const choices = ["Use this repository's policy", "Apply the policy everywhere"] as const;
+export const emptyComposer = codexTty(
+  "› Ask Codex to do anything\n\n  gpt-6.1 low · ~/.coal-harbor/workspaces/example",
+);
 
 export function panel(rows: readonly string[], draft = "") {
   const editor = draft || "\x1b[2mType your answer\x1b[22m";
@@ -50,14 +54,17 @@ export async function questionSession(
   const h = await launch({ cols: 80, rows: 40 });
   await h.attach();
   const title = rows.join(" ");
-  const publish = async (prompt: string) => {
+  const recordQuestion = (prompt: string, callId = "wrapped") => {
     const item = {
       type: "AgentMessage",
-      id: "wrapped",
+      id: callId,
       delivery: "async",
       questions: [{ title: prompt, options }],
     };
-    h.append({ type: "event_msg", payload: { type: "item_completed", item } });
+    return h.append({ type: "event_msg", payload: { type: "item_completed", item } });
+  };
+  const publish = async (prompt: string, callId?: string) => {
+    recordQuestion(prompt, callId);
     await h.poll();
     await h.paint(badge);
     const [request] = await h.session.listQuestions();
@@ -75,11 +82,11 @@ export async function questionSession(
       timeoutMs: 1500,
     });
   };
-  const accept = (prompt = title) => {
+  const accept = (prompt = title, callId = "wrapped") => {
     const reply = {
       question: prompt,
       answer: options?.[0] ?? answer,
-      questionItemId: '["request_user_input_async","wrapped",0]',
+      questionItemId: JSON.stringify(["request_user_input_async", callId, 0]),
     };
     return h.append({
       type: "response_item",
@@ -95,7 +102,7 @@ export async function questionSession(
       },
     });
   };
-  return { ...h, request, sendAnswer, accept };
+  return { ...h, request, sendAnswer, accept, publish, recordQuestion };
 }
 
 export async function finishAnswer(answer: Promise<void>) {

@@ -125,3 +125,54 @@ test.each([
     expect(h.transaction.busy()).toBe(false);
   }
 });
+
+test.each([
+  "closure first",
+  "write first",
+])("C-QUESTION-02 holds the opening lane until both events settle (%s)", async (order) => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const h = setup((io) => io.write("open", () => true, undefined, "opens"));
+  const terminal = h.input.automated;
+  const send = terminal.sendInput.bind(terminal);
+  vi.spyOn(terminal, "sendInput").mockImplementationOnce(async (keys) => {
+    entered.resolve();
+    await release.promise;
+    await send(keys);
+  });
+  await h.terminal.writeOutput("question");
+  vi.useFakeTimers();
+  const answer = h.transaction.run(h.adapter, h.request.id, h.answers, { timeoutMs: 50 });
+  const failure = expect(answer).rejects.toMatchObject({ details: { state: "staged" } });
+  try {
+    await entered.promise;
+    if (order === "closure first") h.transaction.nativeClosed((key) => key === "native");
+    else release.resolve();
+    h.requests.close(h.request.id, "unavailable");
+    await vi.advanceTimersByTimeAsync(50);
+    await failure;
+    const next = h.requests.publish("next", "queued", [definitions[0]!])!;
+    // Even a malformed answer must be rejected as overlap until the opening write settles.
+    await expect(h.transaction.run(h.adapter, next.id, [])).rejects.toMatchObject({
+      code: "question_answer_failed",
+      details: {},
+    });
+    expect(h.transaction.busy()).toBe(true);
+    expect(h.writes).toEqual(order === "closure first" ? [] : ["open"]);
+    if (order === "write first") h.transaction.nativeClosed((key) => key === "native");
+    else release.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.transaction.busy()).toBe(false);
+    const successor = {
+      ...h.adapter,
+      answer: async (_request, _answers, io) => {
+        await io.write("next", () => true);
+        h.requests.close(next.id, "answered");
+      },
+    } satisfies typeof h.adapter;
+    await h.transaction.run(successor, next.id, answersFor(next));
+    expect(h.writes).toEqual(["open", "next"]);
+  } finally {
+    release.resolve();
+  }
+});

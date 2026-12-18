@@ -146,7 +146,10 @@ test("assistant quotations cannot hold an empty composer", () => {
   expect(h.adapter.blocksInput()).toBe(false);
 });
 
-test("ambiguous pending titles remain reserved until native identity acceptance", () => {
+test.each([
+  false,
+  true,
+])("ambiguous pending titles remain reserved until native identity acceptance (opener %s)", (opener) => {
   const h = harness();
   h.observe(call("first", "Q"));
   h.observe(call("second", "Q"));
@@ -159,7 +162,10 @@ test("ambiguous pending titles remain reserved until native identity acceptance"
     frame(current.slice(0, current.lastIndexOf(header)) + badge.slice(badge.lastIndexOf(header))),
   );
   const empty = frame("› Ask Codex to do anything\n\n  GPT-6-Luna low");
-  h.adapter.render({ ...empty, cursorX: 2, cursorRow: 0, cursorY: 0, cursorVisible: true });
+  h.adapter.render(
+    { ...empty, cursorX: 2, cursorRow: 0, cursorY: 0, cursorVisible: true },
+    opener ? () => queuedKey("first", 0) : undefined,
+  );
   expect(h.registry.list()).toEqual(original);
   expect(h.adapter.blocksInput()).toBe(true);
   h.observe({

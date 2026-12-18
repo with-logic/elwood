@@ -1,6 +1,11 @@
 /** Reconcile private Codex question UI and route guarded native answers (PRD §7A.5; C-QUESTION-05). */
 import type { ElwoodActivityEvent } from "../../core/activity/index.ts";
-import type { QuestionAdapter, QuestionFrame, QuestionIo } from "../../core/questions/adapter.ts";
+import type {
+  QuestionAdapter,
+  QuestionFrame,
+  QuestionIo,
+  SettleOpening,
+} from "../../core/questions/adapter.ts";
 import { questionAnswerFailed } from "../../core/questions/errors.ts";
 import type { QuestionRegistry } from "../../core/questions/registry.ts";
 import type { ElwoodQuestionRequest } from "../../core/questions/types.ts";
@@ -37,9 +42,10 @@ export class CodexQuestionAdapter implements QuestionAdapter {
       return changed;
     });
   }
-  render(frame: QuestionFrame): void {
+  render(frame: QuestionFrame, settleOpening?: SettleOpening): void {
     this.state.batchNotifications(() => {
       const view = questionView(frame);
+      if (view?.kind === "queued") settleOpening?.("menu");
       const badge = queuedBadge(frame);
       const chrome = view !== undefined || badge !== undefined || nativeQuestionFragment(frame);
       if (chrome) {
@@ -53,7 +59,7 @@ export class CodexQuestionAdapter implements QuestionAdapter {
         (badge === available.length && !this.state.hasOpaqueReservation()) ||
         (current !== undefined && view?.count === available.length);
       this.publishConfirmedCandidates(view, queuedConfirmed);
-      this.observeComposer(frame, chrome);
+      this.observeComposer(frame, chrome, settleOpening);
     });
   }
   blocksInput(): boolean {
@@ -129,7 +135,7 @@ export class CodexQuestionAdapter implements QuestionAdapter {
       this.composerEligibilityChecked = false;
     }
   }
-  private observeComposer(frame: QuestionFrame, chrome: boolean): void {
+  private observeComposer(frame: QuestionFrame, chrome: boolean, opening?: SettleOpening): void {
     if (
       chrome ||
       frame.cursorVisible !== true ||
@@ -138,18 +144,20 @@ export class CodexQuestionAdapter implements QuestionAdapter {
     )
       return;
     this.hold = false;
+    const nativeKeyToClose = opening?.("composer");
+    if (nativeKeyToClose !== undefined)
+      this.retireIfSettled(this.state.candidates.get(nativeKeyToClose));
     // Only native eligibility changes invalidate this scan; unrelated viewport redraws do not.
     if (this.composerEligibilityChecked) return;
     this.composerEligibilityChecked = true;
     for (const candidate of this.state.candidates.values()) {
-      if (
-        this.candidatesSeenInNativeUi.has(candidate) &&
-        !hasInFlightSubmission(candidate) &&
-        !this.pending.isAmbiguous(candidate)
-      )
-        this.state.close(candidate.nativeKey, "unavailable");
+      if (this.candidatesSeenInNativeUi.has(candidate)) this.retireIfSettled(candidate);
     }
     // Unknown native identities cannot be correlated to a later panel. Turn end releases them.
+  }
+  private retireIfSettled(candidate: Candidate | undefined): void {
+    if (candidate && !hasInFlightSubmission(candidate) && !this.pending.isAmbiguous(candidate))
+      this.state.closeFromScreen(candidate.nativeKey);
   }
   private observeQueued(view: QuestionView): Candidate | undefined {
     const queued = this.state.availableAcceptedQueuedCandidates();
@@ -160,13 +168,7 @@ export class CodexQuestionAdapter implements QuestionAdapter {
       // A one-item decrease or remaining singleton permits retiring another focused candidate.
       const canRetirePreviousCandidate =
         previous !== current && (this.previousQuestionCount === view.count + 1 || view.count === 1);
-      if (previous) {
-        const retirementEligible = !(
-          hasInFlightSubmission(previous) || this.pending.isAmbiguous(previous)
-        );
-        if (canRetirePreviousCandidate && retirementEligible)
-          this.state.close(previous.nativeKey, "unavailable");
-      }
+      if (canRetirePreviousCandidate) this.retireIfSettled(previous);
       this.focused = current;
     }
     this.previousQuestionCount = view.count;

@@ -130,6 +130,11 @@ export function queuedKey(callId: string, index: number): string {
   return JSON.stringify([asyncQuestionToolName, callId, index]);
 }
 
+/** The serialized tool name and complete call ID, before a queued item's index. */
+export function queuedCallKeyPrefix(callId: string): string {
+  return queuedKey(callId, 0).slice(0, -2);
+}
+
 function validReply(reply: unknown): reply is QuestionReply {
   return (
     isRecord(reply) &&
