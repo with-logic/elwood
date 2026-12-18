@@ -137,10 +137,7 @@ test("C-QUESTION-02 a replacement request does not release a pending menu opener
   expect(pty.writes).toEqual([open, "\r"]);
 });
 
-test.each([
-  "reply",
-  "turn end",
-])("C-QUESTION-02 native %s releases an opener after its API request was withdrawn", async (closure) => {
+test("C-QUESTION-02 a native reply releases an opener after API request withdrawal", async () => {
   const h = await questionSession(choices);
   const pty = ptys[0]!;
   expect(await finishAnswer(h.sendAnswer())).toHaveProperty("details.state", "staged");
@@ -148,9 +145,7 @@ test.each([
   h.recordQuestion("Changed title while Codex has not painted the menu.");
   await h.poll();
   expect(await h.session.listQuestions()).toEqual([]);
-
-  if (closure === "reply") h.accept();
-  else h.append({ type: "event_msg", payload: { type: "task_complete", turn_id: "wrapped" } });
+  h.accept();
   await h.poll();
 
   const next = await h.publish(titleRows.join(" "), "successor");
@@ -163,4 +158,27 @@ test.each([
   expect(await finishAnswer(h.sendAnswer(next))).toBeUndefined();
   expect(pty.writes).toEqual([open, open, "\r"]);
   expect(await h.session.listQuestions()).toEqual([]);
+});
+
+test("C-QUESTION-02 an uncorrelated turn end leaves a live opener reserved", async () => {
+  const h = await questionSession(choices);
+  const pty = ptys[0]!;
+  expect(await finishAnswer(h.sendAnswer())).toHaveProperty("details.state", "staged");
+  h.append({ type: "event_msg", payload: { type: "task_complete", turn_id: "prior-turn" } });
+  await h.poll();
+  expect(await h.session.listQuestions()).toEqual([h.request]);
+  expect(await finishAnswer(h.sendAnswer())).toMatchObject({
+    code: "question_answer_failed",
+    details: {},
+  });
+  expect(pty.writes).toEqual([open]);
+
+  await h.paint(choicePanel(titleRows));
+  const write = pty.write.bind(pty);
+  pty.write = (keys) => {
+    write(keys);
+    if (keys === "\r") h.accept();
+  };
+  expect(await finishAnswer(h.sendAnswer())).toBeUndefined();
+  expect(pty.writes).toEqual([open, "\r"]);
 });

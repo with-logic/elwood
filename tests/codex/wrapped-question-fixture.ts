@@ -1,5 +1,6 @@
 /** Codex queued editors, including their wrapped titles (C-QUESTION-04). */
 import { vi } from "vitest";
+import { codexTty } from "../fixtures/trust-composer.ts";
 import { launch } from "./rollout-turns-harness.ts";
 
 // Recorded at 80 columns on Codex 0.178.0.
@@ -13,6 +14,9 @@ export const open = "\x1b[1;2D";
 const header = "• Queued follow-up inputs";
 export const badge = `${header}\r\n? 1 question · 5s\r\n⇧← to answer\r\n› Ask Codex to do anything`;
 export const choices = ["Use this repository's policy", "Apply the policy everywhere"] as const;
+export const emptyComposer = codexTty(
+  "› Ask Codex to do anything\n\n  gpt-6.1 low · ~/.coal-harbor/workspaces/example",
+);
 
 export function panel(rows: readonly string[], draft = "") {
   const editor = draft || "\x1b[2mType your answer\x1b[22m";

@@ -96,10 +96,12 @@ export class CodexQuestionCandidates extends CandidateStore {
   }
   private endTurn(): boolean {
     this.mutationEpoch += 1;
-    // Authoritative turn closure can outlive an API request withdrawn by metadata.
-    this.registry.nativeClosed?.(() => true);
+    const pendingOpening = this.registry.pendingOpeningKey?.();
     const changed = this.hasReservation();
-    for (const nativeKey of [...this.candidates.keys()]) this.close(nativeKey, "unavailable");
+    // A turn boundary does not identify the queued item whose opener is still unsettled.
+    for (const nativeKey of [...this.candidates.keys()]) {
+      if (nativeKey !== pendingOpening) this.close(nativeKey, "unavailable");
+    }
     return this.clearOpaqueReservation() || changed;
   }
   private output(callId: string, payload: Record<string, unknown>): boolean {

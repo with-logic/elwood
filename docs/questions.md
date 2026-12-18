@@ -126,8 +126,8 @@ If no physical write started, the request may remain available for another
 attempt. A failed attempt that only opened a collapsed Codex menu also leaves
 the live request available. Elwood holds the input lane until the opening write
 settles and Elwood observes a settled native frame with an expanded menu or an
-empty composer, or Codex reports correlated closure. A retry checks the current
-request and menu.
+empty composer, or Codex reports closure correlated to the question item or its
+owning call. A retry checks the current request and menu.
 
 If input beyond opening may have reached the CLI without confirmed acceptance,
 Elwood closes the API request once as `unavailable` and removes it from

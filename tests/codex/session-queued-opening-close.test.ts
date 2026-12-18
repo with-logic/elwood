@@ -1,21 +1,17 @@
 /** Native closure and write settlement for Codex opening-only retries (C-QUESTION-02). */
 import { expect, test, vi } from "vitest";
 import { questionDefinitionCountLimit } from "../../src/codex/questions/limits.ts";
-import { codexTty } from "../fixtures/trust-composer.ts";
 import { ptys } from "./helpers.ts";
 import {
   badge,
   choicePanel,
   choices,
+  emptyComposer,
   finishAnswer,
   open,
   questionSession,
   titleRows,
 } from "./wrapped-question-fixture.ts";
-
-const composer = codexTty(
-  "› Ask Codex to do anything\n\n  gpt-6.1 low · ~/.coal-harbor/workspaces/example",
-);
 
 test("C-QUESTION-02 a native composer releases an opener after the API request is replaced", async () => {
   const h = await questionSession(choices);
@@ -24,7 +20,7 @@ test("C-QUESTION-02 a native composer releases an opener after the API request i
   h.recordQuestion("Changed title while Codex has not painted the menu.");
   await h.poll();
   expect(await h.session.listQuestions()).toEqual([]);
-  await h.paint(composer);
+  await h.paint(emptyComposer);
   expect(await finishAnswer(h.sendAnswer())).toHaveProperty("code", "question_not_found");
   expect(ptys[0]!.writes).toEqual([open]);
 
@@ -52,7 +48,7 @@ test.each([
       ? titleRows
       : [titleRows[0], "Changed title under the same native badge."];
   const request = requestKind === "original" ? h.request : await h.publish(rows.join(" "));
-  const paint = h.session.terminal.writeOutput(`\x1b[2J\x1b[H${composer}`);
+  const paint = h.session.terminal.writeOutput(`\x1b[2J\x1b[H${emptyComposer}`);
   await vi.advanceTimersByTimeAsync(1);
   await paint;
   expect(await h.session.listQuestions()).toEqual([request]);
@@ -86,7 +82,7 @@ test("C-QUESTION-02 a host composer cannot retire an unpublished replacement", a
   const replacementTitle = replacementRows.join(" ");
   h.recordQuestion(replacementTitle);
   await h.poll();
-  const paint = h.session.terminal.writeOutput(`\x1b[2J\x1b[H${composer}`);
+  const paint = h.session.terminal.writeOutput(`\x1b[2J\x1b[H${emptyComposer}`);
   await vi.advanceTimersByTimeAsync(1);
   await paint;
   expect(await h.session.listQuestions()).toEqual([]);
