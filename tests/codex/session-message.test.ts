@@ -10,7 +10,7 @@ import { firstKeyDelayMs } from "../../src/codex/update-prompt.ts";
 import { startCodex } from "../../src/index.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import { becomeReady, finalAnswer, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -151,14 +151,6 @@ describe("CodexSessionApi message submission", () => {
 
 function item(type: string, payload: Record<string, unknown>) {
   return { type: "response_item", payload: { type, ...payload } };
-}
-
-function finalAnswer(text: string) {
-  return item("message", {
-    role: "assistant",
-    phase: "final_answer",
-    content: [{ type: "output_text", text }],
-  });
 }
 
 function observeTranscript(elwoodSessionId: string, cwd: string, transcript: string) {

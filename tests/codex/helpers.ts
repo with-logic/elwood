@@ -104,6 +104,19 @@ export function rolloutHeader(nativeSessionId = defaultNativeSessionId): string 
   return `${JSON.stringify({ type: "session_meta", payload: { id: nativeSessionId } })}\n`;
 }
 
+/** A committed Codex final reply (§5.4). */
+export function finalAnswer(text: string) {
+  return {
+    type: "response_item",
+    payload: {
+      type: "message",
+      role: "assistant",
+      phase: "final_answer",
+      content: [{ type: "output_text", text }],
+    },
+  };
+}
+
 /** Replay ordinary Codex readiness with its native composer when no frame has painted. */
 export function becomeReady(
   elwoodSessionId: string,

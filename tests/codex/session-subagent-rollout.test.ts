@@ -2,19 +2,21 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { type CodexHookEventFor, startCodex } from "../../src/index.ts";
-import { becomeReady, installFakes, ptys, resetFakes, rolloutHeader, tempDir } from "./helpers.ts";
+import { type CodexHookEvent, type CodexHookEventFor, startCodex } from "../../src/index.ts";
+import {
+  becomeReady,
+  finalAnswer,
+  installFakes,
+  ptys,
+  resetFakes,
+  rolloutHeader,
+  tempDir,
+} from "./helpers.ts";
 
 afterEach(resetFakes);
 
 function reply(text: string) {
-  const payload = {
-    type: "message",
-    role: "assistant",
-    phase: "final_answer",
-    content: [{ type: "output_text", text }],
-  };
-  return `${JSON.stringify({ type: "response_item", payload })}\n`;
+  return `${JSON.stringify(finalAnswer(text))}\n`;
 }
 
 test("C-CODEX-23 same-session subagent hooks leave the parent rollout attached", async () => {
@@ -32,17 +34,24 @@ test("C-CODEX-23 same-session subagent hooks leave the parent rollout attached",
   writeFileSync(parent, rolloutHeader(agent.session_id));
   writeFileSync(child, rolloutHeader(agent.agent_id));
   const session = await startCodex({ cwd });
-  const id = session.elwoodSessionId;
+  const { elwoodSessionId } = session;
   const pty = ptys[0]!;
   const replies: string[] = [];
   const states: string[] = [];
+  const tools: CodexHookEvent[] = [];
+  session.on("hook", (event) => {
+    if (event.hook_event_name === "PreToolUse") tools.push(event);
+  });
   session.on("activity", (event) => {
     if (event.kind === "assistant_message" && event.final) replies.push(event.text);
     if (event.subagent) states.push(event.subagent.state);
   });
   try {
-    await becomeReady(id, cwd, { transcript_path: parent });
-    await pty.dispatchHook(id, {
+    await becomeReady(elwoodSessionId, cwd, {
+      session_id: agent.session_id,
+      transcript_path: parent,
+    });
+    await pty.dispatchHook(elwoodSessionId, {
       ...agent,
       hook_event_name: "SubagentStart",
       transcript_path: child,
@@ -51,15 +60,17 @@ test("C-CODEX-23 same-session subagent hooks leave the parent rollout attached",
     appendFileSync(child, reply("child"));
     await expect.poll(() => replies.length, { timeout: 3000 }).toBeGreaterThan(0);
 
-    await pty.dispatchHook(id, {
+    const tool = {
       ...agent,
       hook_event_name: "PreToolUse",
       transcript_path: child,
       tool_name: "Bash",
       tool_input: { command: "pwd" },
-    } satisfies CodexHookEventFor<"PreToolUse">);
+    } satisfies CodexHookEventFor<"PreToolUse">;
+    await pty.dispatchHook(elwoodSessionId, tool);
+    expect(tools).toEqual([tool]);
     appendFileSync(parent, reply("during tool use"));
-    await pty.dispatchHook(id, {
+    await pty.dispatchHook(elwoodSessionId, {
       ...agent,
       hook_event_name: "SubagentStop",
       transcript_path: parent,
