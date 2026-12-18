@@ -117,6 +117,8 @@ test("C-API-56 a Stop during paste settlement cannot bypass the working draft fe
 
 test.each([
   "caption",
+  "caption\n\nlast",
+  "caption\r\rlast",
   "",
 ])("C-API-56 a successor attachment waits before writing (%j)", async (caption) => {
   vi.clearAllMocks();

@@ -1,5 +1,4 @@
 /** Deferred draft cleanup owns a safe queue boundary, never caller-owned edits (PRD §5.3, C-API-56). */
-
 import { runContained } from "../contained.ts";
 import { elwoodError } from "../errors.ts";
 import {
@@ -28,6 +27,7 @@ export {
 type Draft = {
   rawInputSignal: AbortSignal;
   pending: boolean;
+  text: string;
   consumed?: ConsumedProof;
   emptyAfterEscape?: ModalEscapeClearance;
 };
@@ -52,11 +52,11 @@ export class ComposerCleanup {
     observeEmpty: EmptyComposerObserver,
     captureRenderProgress: () => () => boolean,
     onCleared?: () => void,
-    writeBlocked = blocked,
+    writeBlocked: (text?: string) => boolean = blocked,
     captureModalEscape?: CaptureModalEscape,
   ) {
     this.terminal = terminal;
-    this.writeBlocked = writeBlocked;
+    this.writeBlocked = () => writeBlocked(this.draft?.text);
     this.closing = closing;
     this.rawInputSignal = rawInputSignal;
     this.acknowledgeClear = prepareComposerClear(
@@ -64,7 +64,7 @@ export class ComposerCleanup {
       blocked,
       observeEmpty,
       captureRenderProgress,
-      writeBlocked,
+      this.writeBlocked,
     );
     this.onCleared = onCleared;
     this.captureModalEscape = captureModalEscape;
@@ -108,8 +108,10 @@ export class ComposerCleanup {
   stage(text: string): AbortSignal {
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
-    if (this.stagedGeneration === this.baseline)
-      this.draft ??= { rawInputSignal: this.stagedGeneration, pending: false };
+    if (this.stagedGeneration === this.baseline) {
+      if (this.draft) this.draft.text = text;
+      else this.draft = { rawInputSignal: this.stagedGeneration, pending: false, text };
+    }
     return this.stagedGeneration;
   }
   submitted(): void {

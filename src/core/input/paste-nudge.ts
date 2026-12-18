@@ -27,7 +27,7 @@ type EnterRender = { probe?: (() => boolean) | undefined };
 /**
  * Checks that a fresh frame after the latest Enter shows empty input other than the frame
  * from before the paste. Cleanup keeps the entered check as long as its draft, so these
- * closures are built here, apart from the payload that a staged predicate may hold.
+ * closures are built here, apart from the draft text that a staged predicate may hold.
  */
 function consumptionChecks(
   guard: PasteGuard,
@@ -44,16 +44,16 @@ function consumptionChecks(
   return { rendered, consumed, entered };
 }
 
-export function prepareStagedObserver(guard: PasteGuard, payload: string): () => boolean {
+export function prepareStagedObserver(guard: PasteGuard, draftText: string): () => boolean {
   return "prepareStaged" in guard
-    ? guard.prepareStaged(payload)
-    : () => guard.staged(guard.snapshot(), payload);
+    ? guard.prepareStaged(draftText)
+    : () => guard.staged(guard.snapshot(), draftText);
 }
 
 export function preparePasteNudges(
   terminal: InputTerminal,
   guard: PasteGuard | undefined,
-  payload: string,
+  draftText: string,
   signal: AbortSignal | undefined,
   delayMs: number,
   priorEmptyFrame: ReturnType<EmptyComposerObserver>,
@@ -62,7 +62,8 @@ export function preparePasteNudges(
   stagedObserver?: () => boolean,
 ) {
   if (!guard) return undefined;
-  const staged = stagedObserver ?? prepareStagedObserver(guard, payload);
+  const recovery = { blocked: () => guard.blocked?.(draftText) === true };
+  const staged = stagedObserver ?? prepareStagedObserver(guard, draftText);
   let retryAt = 0;
   const enter: EnterRender = {};
   const checks = consumptionChecks(guard, enter, priorEmptyFrame);
@@ -87,9 +88,9 @@ export function preparePasteNudges(
   };
   const observe = async (awaitInputConsumption: boolean): Promise<Observation> => {
     const sameResize = resizeWriteGuard(terminal);
-    const unsafe = await writeUnsafe(terminal, guard, signal, awaitInputConsumption);
+    const unsafe = await writeUnsafe(terminal, recovery, signal, awaitInputConsumption);
     if (signal?.aborted) return "cancelled";
-    const writeBlocked = captureWriteBlock(terminal, guard.blocked);
+    const writeBlocked = captureWriteBlock(terminal, recovery.blocked);
     // Hook evidence stops retries, but cannot itself release an awaited image draft.
     const recoveryRevoked = revoked?.();
     if (!awaitInputConsumption && recoveryRevoked) return "revoked";
