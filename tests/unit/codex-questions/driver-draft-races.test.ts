@@ -1,5 +1,6 @@
 /** Native draft ownership is rechecked before question navigation (PRD §4). */
 import { expect, test } from "vitest";
+import { draftMatches } from "../../../src/codex/questions/draft.ts";
 import { answerBlocking, answerQueued } from "../../../src/codex/questions/driver.ts";
 import { matchesQuestion, questionView } from "../../../src/codex/questions/frame.ts";
 import type { QuestionFrame, QuestionIo } from "../../../src/core/questions/adapter.ts";
@@ -56,6 +57,26 @@ test("queued listed-option answers preserve a human Other draft", async () => {
   ).rejects.toMatchObject({ code: "question_answer_failed" });
   expect(scripted.writes).toEqual([]);
 });
+test("a numbered continuation in a queued title cannot hide a person's Other draft", async () => {
+  const wrappedTitle = `${queued[0]!.prompt} 3. Other`;
+  const wrapped = editorFrame(
+    frame(
+      otherDraft.text.replace(`\n  ${queued[0]!.prompt}`, `\n  ${queued[0]!.prompt}\n  3. Other`),
+    ),
+    {
+      editorLine: "  › 3. Human reason",
+      cursorLineBefore: "  › 3. Human reason",
+      dimmed: false,
+    },
+  );
+  const questions = [{ ...queued[0]!, prompt: wrappedTitle }, ...queued.slice(1)];
+  expect(matchesQuestion(questionView(wrapped)!, questions[0]!)).toBe(true);
+  const scripted = scriptedIo(wrapped, [{ input: "\x1b[A" }]);
+  await expect(
+    answerQueued(questions, { optionIndexes: [0] }, 0, scripted.io, () => {}),
+  ).rejects.toMatchObject({ code: "question_answer_failed" });
+  expect(scripted.writes).toEqual([]);
+});
 test("queued navigation rechecks the human Other draft", async () => {
   const emptyOther = editorFrame(frame(otherDraft.text.replace("Human reason", "Other")), {
     editorLine: "  › 3. Other",
@@ -69,4 +90,25 @@ test("queued navigation rechecks the human Other draft", async () => {
     answerQueued(queued, { optionIndexes: [1] }, 0, replaced(scripted.io, otherDraft), () => {}),
   ).rejects.toMatchObject({ code: "question_answer_failed" });
   expect(scripted.writes).toEqual([]);
+});
+
+test("a caret in a wrapped title is outside the queued Other editor", () => {
+  const first = queued[0]!;
+  const continuation = "› 1. Choose the closest match.";
+  const wrapped = editorFrame(
+    frame(
+      otherDraft.text
+        .replace(`\n  ${first.prompt}`, `\n  ${first.prompt}\n  ${continuation}`)
+        .replace("Human reason", "Other"),
+    ),
+    {
+      editorLine: "  › 3. Other",
+      cursorLineBefore: "  › 3. ",
+      dimmed: true,
+    },
+  );
+  const question = { ...first, prompt: `${first.prompt} ${continuation}` };
+  const view = questionView(wrapped)!;
+  expect(matchesQuestion(view, question)).toBe(true);
+  expect(draftMatches(view, question, "")).toBe(true);
 });

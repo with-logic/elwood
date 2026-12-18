@@ -13,17 +13,20 @@ import {
 import { freeTextEditorRow } from "./draft.ts";
 import { queuedOtherLabel } from "./labels.ts";
 import { blankOrPendingMessages } from "./native-pending.ts";
-import { foldOptionRows, nativeSelection, readsAsWrapped } from "./selection.ts";
+import {
+  nativeSelection,
+  type QuestionBody,
+  readQuestionBody,
+  readsAsWrapped,
+} from "./selection.ts";
 
 /** Cursor-owned native editor with separate question, option, and body-row coordinates. */
-export type QuestionView = {
+export type QuestionView = QuestionBody & {
   readonly kind: "queued" | "blocking";
   /** Total questions in this native panel, not the number of options. */
   readonly count: number;
   /** Zero-based question position within `count`. */
   readonly index: number;
-  /** Trimmed rows between header and footer, retaining blank rows and row positions. */
-  readonly body: readonly string[];
   /** Native rows between header and footer, retaining indentation and blank rows. */
   readonly rawBody: readonly string[];
   /** Zero-based selected option; undefined for a panel without an option caret. */
@@ -81,7 +84,7 @@ export function questionView(frame: QuestionFrame): QuestionView | undefined {
     const position = lines
       .slice(start + 1, footer.firstRow)
       .map((line) => line.trim())
-      .find((line) => /^\d+ of \d+$/.test(line));
+      .find(Boolean);
     const match = position?.match(/^(\d+) of (\d+)$/);
     index = match ? Number(match[1]) - 1 : 0;
     count = match ? Number(match[2]) : 1;
@@ -94,14 +97,15 @@ export function questionView(frame: QuestionFrame): QuestionView | undefined {
   }
   if (!questionCursor(frame, lines, start, kind) || index < 0 || index >= count) return undefined;
   const rawBody = frame.lines.slice(start + 1, footer.firstRow);
-  const body = rawBody.map((line) => line.trim());
+  const paged = kind === "queued" && count > 1;
+  const parsed = readQuestionBody(rawBody, kind, paged ? `${index + 1} of ${count}` : undefined);
   return {
     kind,
     count,
     index,
-    body,
+    ...parsed,
     rawBody,
-    selected: nativeSelection(rawBody, kind === "queued" && count > 1),
+    selected: nativeSelection(parsed.choices?.rows),
     notes,
     cursor: {
       row: frame.cursorRow - start - 1,
@@ -137,37 +141,25 @@ function questionCursor(
   return hiddenQueuedCursor && cursorWithinWorkingRow && interveningRowsAllowed;
 }
 /** Correlate the prompt and complete ordered native options with a known definition. */
-// An option row, trimmed: its number, then its label and any description, folded across rows.
 const numberedOption = /^(?:› )?(\d+)\. ([\s\S]*)$/;
 export function matchesQuestion(view: QuestionView, question: QuestionDefinition): boolean {
   if (question.options.length === 0)
     return view.selected === undefined && freeTextEditorRow(view, question.prompt) >= 0;
-  const body = view.body;
-  const content = body.filter((line) => line.length > 0);
-  if (
-    view.kind === "queued" &&
-    view.count > 1 &&
-    content.shift() !== `${view.index + 1} of ${view.count}`
-  )
-    return false;
-  if (content[0] !== question.prompt) return false;
+  if (!view.choices) return false;
+  const { firstOptionBodyRow, title } = view.choices;
+  const titleMatches =
+    view.kind === "queued"
+      ? readsAsWrapped(title, question.prompt)
+      : title.length === 1 && title[0] === question.prompt;
+  if (!titleMatches) return false;
   const expected = expectedOptions(view.kind, question);
-  const promptRow = body.indexOf(question.prompt);
-  const afterPrompt = body.slice(promptRow + 1);
-  const start = afterPrompt.findIndex((line) => line.length > 0);
-  const block = afterPrompt.slice(start);
-  const end = block.findIndex((line) => line.length === 0);
-  const optionBlockStart = promptRow + 1 + start;
-  const optionBlockEnd = optionBlockStart + (end < 0 ? block.length : end);
-  // Read the option rows as drawn: a wrapped option description is known by its indentation.
-  const optionBlock = view.rawBody.slice(optionBlockStart, optionBlockEnd);
-  const rows = foldOptionRows(optionBlock).map((line) => numberedOption.exec(line.trim()));
+  const rows = view.choices.rows.map((line) => numberedOption.exec(line.trim()));
   const editingOther =
     view.kind === "queued" &&
     view.selected === question.options.length &&
     view.cursor.visible === true &&
     view.cursor.before !== undefined &&
-    view.cursor.row >= optionBlockStart + question.options.length &&
+    view.cursor.row >= firstOptionBodyRow + question.options.length &&
     view.cursor.row < view.rawBody.length;
   const tooFewOptionRows = rows.length < expected.length;
   const extraRowsOutsideOtherEditor = !editingOther && rows.length > expected.length;

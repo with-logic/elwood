@@ -5,6 +5,50 @@ import { displayColumns } from "../screen/display-columns.ts";
 // Groups: the caret or its blank, and the number.
 const optionRow = /^ {2}(› | {2})(\d+)\. /;
 
+function firstOptionRowIndex(rows: readonly string[], fromIndex: number): number {
+  return rows.findIndex((row, index) => index >= fromIndex && optionRow.test(row));
+}
+
+export type QuestionBody = {
+  readonly body: readonly string[];
+  readonly titleStart: number;
+  readonly choices:
+    | {
+        readonly firstOptionBodyRow: number;
+        readonly title: readonly string[];
+        readonly rows: readonly string[];
+      }
+    | undefined;
+};
+
+/** Find the title and numbered option block once per native panel. */
+export function readQuestionBody(
+  rawBody: readonly string[],
+  kind: "queued" | "blocking",
+  pageLabel?: string,
+): QuestionBody {
+  const body = rawBody.map((row) => row.trim());
+  const first = body.findIndex(Boolean);
+  const titleStart =
+    pageLabel === undefined
+      ? first
+      : body[first] === pageLabel
+        ? body.findIndex((row, index) => index > first && row !== "")
+        : -1;
+  if (titleStart < 0) return { body, titleStart, choices: undefined };
+  const separator = kind === "queued" ? body.indexOf("", titleStart + 1) : -1;
+  const afterSeparator =
+    separator < 0 ? -1 : body.findIndex((row, index) => index > separator && row !== "");
+  const start = afterSeparator < 0 ? firstOptionRowIndex(rawBody, titleStart + 1) : afterSeparator;
+  if (start < 0 || !optionRow.test(rawBody[start]!))
+    return { body, titleStart, choices: undefined };
+  const blank = body.findIndex((row, index) => index > start && row === "");
+  const title = body.slice(titleStart, start);
+  while (title.at(-1) === "") title.pop();
+  const rows = foldOptionRows(rawBody.slice(start, blank < 0 ? body.length : blank));
+  return { body, titleStart, choices: { firstOptionBodyRow: start, title, rows } };
+}
+
 /** The columns where an option row's text resumes after each gap of two or more spaces. */
 function gapEnds(row: string): readonly number[] {
   const optionPrefix = optionRow.exec(row)?.[0];
@@ -42,12 +86,13 @@ export function foldOptionRows(rows: readonly string[]): readonly string[] {
 }
 
 /**
- * Whether a folded description reads as `text`. Each row break stood for the space the terminal
+ * Whether wrapped terminal rows read as `text`. Each row break stood for the space the terminal
  * wrapped at or, inside a word too long for its row, for nothing.
  */
-export function readsAsWrapped(shown: string, text: string): boolean {
+export function readsAsWrapped(shown: string | readonly string[], text: string): boolean {
   let rest = text;
-  for (const [index, row] of shown.split("\n").entries()) {
+  const rows = typeof shown === "string" ? shown.split("\n") : shown;
+  for (const [index, row] of rows.entries()) {
     if (index > 0 && rest.startsWith(" ")) rest = rest.slice(1);
     if (!rest.startsWith(row)) return false;
     rest = rest.slice(row.length);
@@ -55,18 +100,11 @@ export function readsAsWrapped(shown: string, text: string): boolean {
   return rest === "";
 }
 
-/**
- * The zero-based index of the option the caret is on, or undefined when no caret is on a list of
- * at least two consecutively numbered options. `body` holds the panel rows as drawn, untrimmed:
- * a wrapped description is known by its indentation. The options follow the prompt row and,
- * when `paged` (a queued panel of several questions), the `1 of 3` position row above it.
- */
-export function nativeSelection(body: readonly string[], paged: boolean): number | undefined {
-  const content = foldOptionRows(body).filter((line) => line.trim().length > 0);
-  const rows = content.slice(paged ? 2 : 1);
+/** The caret's index in the same consecutive option rows used for identity. */
+export function nativeSelection(rows: readonly string[] | undefined): number | undefined {
   let count = 0;
   let selected: number | undefined;
-  for (const line of rows) {
+  for (const line of rows ?? []) {
     const match = optionRow.exec(line);
     if (!match || Number(match[2]) !== count + 1) break;
     if (match[1] === "› ") selected = count;

@@ -1,0 +1,1 @@
+- Fix selected answers to queued Codex questions whose titles wrap across terminal rows.

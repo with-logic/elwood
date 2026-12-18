@@ -73,7 +73,11 @@ export function draftPosition(
     case "queued": {
       if (question.options.length > 0) {
         if (view.selected !== question.options.length) return undefined;
-        const start = lines.findIndex((line) => selectedOptionPrefix.test(line));
+        // Selection is read from this same choice block.
+        const { firstOptionBodyRow } = view.choices!;
+        const start = lines.findIndex(
+          (line, index) => index >= firstOptionBodyRow && selectedOptionPrefix.test(line),
+        );
         if (start < 0) return undefined;
         const prefix = selectedOptionPrefix.exec(lines[start]!)![0];
         return { start, prefix, placeholder: queuedOtherLabel(question) };
@@ -86,14 +90,8 @@ export function draftPosition(
 
 /** The queued title occupies contiguous rows before a blank separator and the answer field. */
 export function freeTextEditorRow(view: QuestionView, prompt: string): number {
-  const { body, count, index } = view;
-  const first = body.findIndex((row) => row !== "");
-  let start = first;
-  if (count > 1) {
-    if (body[first] !== `${index + 1} of ${count}`) return -1;
-    start = body.findIndex((row, i) => i > first && row !== "");
-  }
+  const { body, titleStart: start } = view;
   const end = body.indexOf("", start + 1);
-  if (start < 0 || end < 0 || !readsAsWrapped(body.slice(start, end).join("\n"), prompt)) return -1;
+  if (start < 0 || end < 0 || !readsAsWrapped(body.slice(start, end), prompt)) return -1;
   return body.findIndex((row, i) => i > end && row !== "");
 }
