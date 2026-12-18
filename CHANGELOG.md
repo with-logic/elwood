@@ -12,6 +12,11 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.13] - 2026-12-18
+
+- Codex messages that contain a blank line now submit. Codex 0.175 and 0.178
+  draw each blank composer line as one space, and Elwood held Enter on them.
+
 ## [0.9.12] - 2026-12-18
 
 - `sendGuidance` enters a running Claude Code 2.1.341 turn right away. Before,
