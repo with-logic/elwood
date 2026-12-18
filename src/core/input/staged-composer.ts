@@ -1,16 +1,20 @@
 /** Native staged composer evidence and idle draft recovery (PRD §5.3, C-API-31). */
 import { settledCursorVisible, settledLiveSnapshot } from "../../terminal/cursor.ts";
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { type FrameFactReader, readScreenFacts, type ScreenFactTable } from "../screen-facts.ts";
+
+/** An adapter's own caret, accepted while the hardware cursor is hidden (PRD §5.4). */
+export type DrawnCaret = (terminal: ElwoodTerminal, frame: TerminalSnapshot) => boolean;
 
 export function readStagedComposer(
   terminal: ElwoodTerminal,
   matchesEmptyInput: (rows: readonly string[], cursorRow: number) => boolean,
   table: ScreenFactTable,
   emptyRow: string,
+  drawnCaret?: DrawnCaret,
 ): string | undefined {
   return readStagedComposerFrame(
-    readCandidateComposerFrame(terminal, table),
+    readCandidateComposerFrame(terminal, table, false, undefined, drawnCaret),
     matchesEmptyInput,
     emptyRow,
   );
@@ -64,10 +68,12 @@ export function readCandidateComposerFrame(
   table: ScreenFactTable,
   acceptWorking = false,
   readFacts?: FrameFactReader,
+  drawnCaret?: DrawnCaret,
 ) {
   const frame = settledLiveSnapshot(terminal);
   // The native caret prefix occupies two cells; staged text/chips advance beyond them.
-  if (!(frame && settledCursorVisible(terminal.xterm)) || frame.cursorX < 2) return undefined;
+  if (!frame || frame.cursorX < 2) return undefined;
+  if (!(settledCursorVisible(terminal.xterm) || drawnCaret?.(terminal, frame))) return undefined;
   const rendered = { text: frame.text, title: terminal.title };
   const { facts } = readFacts ? readFacts(rendered) : readScreenFacts(table, rendered);
   if (facts.blocking_prompt_visible || (!acceptWorking && facts.working_visible)) return undefined;

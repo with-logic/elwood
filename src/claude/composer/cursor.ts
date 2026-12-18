@@ -1,4 +1,7 @@
-/** Read Claude's native input cursor from a settled composer frame (PRD §5.4, C-TRUST-01). */
+/**
+ * Read Claude's native input cursor from a settled composer frame, and its drawn caret
+ * (PRD §5.4, C-TRUST-01, C-API-76).
+ */
 import { settledCursorVisible, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 
@@ -13,10 +16,21 @@ export function readClaudeInputCursor(
   if (!frame || frame.cursorX !== claudeComposerInputColumn) return undefined;
   if (settledCursorVisible(terminal.xterm)) return { frame, kind: "hardware" };
   if (frame.lines[frame.cursorY]?.trimEnd() !== "❯") return undefined;
-  // Claude 2.1.331 can hide the hardware cursor and draw a reverse-video space.
+  return claudeDrawnCaret(terminal, frame) ? { frame, kind: "software" } : undefined;
+}
+
+/**
+ * Claude can hide the hardware cursor and draw a reverse-video space at its caret instead:
+ * 2.1.331 on empty input, and 2.1.341 also after a draft's last character. The caller
+ * verifies the composer around it. Nothing may be painted after the cell on its row.
+ */
+export function claudeDrawnCaret(terminal: ElwoodTerminal, frame: TerminalSnapshot): boolean {
   const buffer = terminal.xterm.buffer.active;
-  const cell = buffer.getLine(buffer.baseY + frame.cursorY)?.getCell(frame.cursorX);
-  return cell?.getChars() === " " && cell.isInverse() !== 0
-    ? { frame, kind: "software" }
-    : undefined;
+  const line = buffer.getLine(buffer.baseY + frame.cursorY);
+  const cell = line?.getCell(frame.cursorX);
+  return (
+    cell?.getChars() === " " &&
+    cell.isInverse() !== 0 &&
+    line?.translateToString(true, frame.cursorX + 1) === ""
+  );
 }
