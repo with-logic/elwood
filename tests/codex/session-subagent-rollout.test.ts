@@ -58,7 +58,7 @@ test("C-CODEX-23 same-session subagent hooks leave the parent rollout attached",
     } satisfies CodexHookEventFor<"SubagentStart">);
     appendFileSync(parent, reply("parent"));
     appendFileSync(child, reply("child"));
-    await expect.poll(() => replies.length, { timeout: 3000 }).toBeGreaterThan(0);
+    await expect.poll(() => replies, { timeout: 3_000 }).toEqual(["parent"]);
 
     const tool = {
       ...agent,
@@ -70,6 +70,8 @@ test("C-CODEX-23 same-session subagent hooks leave the parent rollout attached",
     await pty.dispatchHook(elwoodSessionId, tool);
     expect(tools).toEqual([tool]);
     appendFileSync(parent, reply("during tool use"));
+    await expect.poll(() => replies, { timeout: 3_000 }).toEqual(["parent", "during tool use"]);
+
     await pty.dispatchHook(elwoodSessionId, {
       ...agent,
       hook_event_name: "SubagentStop",
@@ -78,6 +80,9 @@ test("C-CODEX-23 same-session subagent hooks leave the parent rollout attached",
       stop_hook_active: false,
     } satisfies CodexHookEventFor<"SubagentStop">);
     appendFileSync(parent, reply("after stop"));
+    await expect
+      .poll(() => replies, { timeout: 3_000 })
+      .toEqual(["parent", "during tool use", "after stop"]);
   } finally {
     await session.teardown();
   }

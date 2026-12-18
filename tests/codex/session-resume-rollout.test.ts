@@ -89,6 +89,7 @@ test("C-STATE-15 C-CODEX-23 a subagent hook before the parent hook preserves the
     } satisfies CodexHookEventFor<"SubagentStart">);
     appendFileSync(child, line(finalAnswer("subagent")));
     appendFileSync(rollout, line(appended));
+    await expect.poll(() => seen, { timeout: 3_000 }).toEqual([appended]);
   } finally {
     await session.teardown();
   }
