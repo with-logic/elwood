@@ -1,4 +1,4 @@
-/** Verify Codex 0.178.0's single-space blank rows against a pending paste (§5.3, C-API-76). */
+/** Verify the one-space blank rows of Codex 0.175 and 0.178 against a pending paste (§5.3, C-API-76). */
 import { displayColumns, nextWordExceedsWidth } from "../display-columns.ts";
 
 function continuation(rest: string, previous: string, row: string, cols: number) {
