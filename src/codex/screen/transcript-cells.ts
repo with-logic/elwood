@@ -8,7 +8,7 @@ export const startsTranscriptCell = (row: string): boolean =>
   /^[•?] \S/.test(row) && !codexWorkingScreen.test(row);
 // Codex 0.177.4 can show an older turn's date before its time on resume.
 const collapsedWorkSummary =
-  /^▸ Worked for (?:<1s|(?:\d+[hm] )*\d+[hms]) • (?:[A-Z][a-z]{2} \d{1,2} at )?\d{1,2}:\d{2} [AP]M$/;
+  /^▸ Worked for (?:<1s|(?:\d+[hm] )*\d+[hms]) • (?:[A-Z][a-z]{2} \d{1,2} at )?(?:\d{1,2}:\d{2} [AP]M|(?:[01]\d|2[0-3]):[0-5]\d)$/;
 
 /** A collapsed summary separates a completed multiline prompt from its final reply. */
 export function completedHistoryBoundary(rows: readonly string[], index: number): boolean {
