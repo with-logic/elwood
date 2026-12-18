@@ -2,6 +2,7 @@
 
 import type { QuestionView } from "../../../src/codex/questions/frame.ts";
 import { payloadOf, questionCall } from "../../../src/codex/questions/records.ts";
+import { readQuestionBody } from "../../../src/codex/questions/selection.ts";
 import type { QuestionFrame, QuestionIo } from "../../../src/core/questions/adapter.ts";
 import { fixture, records } from "./fixtures.ts";
 import { nativeTranscriptEvent } from "./native-transcript-event.ts";
@@ -31,7 +32,9 @@ export function emptyComposerFrame(): QuestionFrame {
 }
 /** The view with other drawn rows; `body` stays their trimmed copy, as `questionView` builds it. */
 export function withDrawnRows(view: QuestionView, rawBody: readonly string[]): QuestionView {
-  return { ...view, rawBody, body: rawBody.map((line) => line.trim()) };
+  const page =
+    view.kind === "queued" && view.count > 1 ? `${view.index + 1} of ${view.count}` : undefined;
+  return { ...view, rawBody, ...readQuestionBody(rawBody, view.kind, page) };
 }
 export function captured(name: string): QuestionFrame {
   return frame(fixture(name));

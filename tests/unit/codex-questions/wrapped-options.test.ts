@@ -5,6 +5,7 @@ import { matchesQuestion, questionView } from "../../../src/codex/questions/fram
 import {
   foldOptionRows,
   nativeSelection,
+  readQuestionBody,
   readsAsWrapped,
 } from "../../../src/codex/questions/selection.ts";
 import { withDrawnRows } from "./helpers.ts";
@@ -46,7 +47,7 @@ test("C-QUESTION-04 the caret on an option whose description wraps selects it", 
     view,
     view.rawBody.map((row) => row.replace("    3. None of the above", "  › 3. None of the above")),
   );
-  expect(nativeSelection(moved.rawBody, false)).toBe(2);
+  expect(nativeSelection(moved.choices?.rows)).toBe(2);
   expect(matchesQuestion(moved, color)).toBe(true);
 });
 
@@ -84,7 +85,7 @@ test("C-QUESTION-04 wrapped description rows join the option above them", () => 
     panel[7],
   ]);
   // The caret below a wrapped description still selects its option.
-  expect(nativeSelection(panel, false)).toBe(1);
+  expect(nativeSelection(readQuestionBody(panel, "blocking").choices?.rows)).toBe(1);
 });
 
 test("C-QUESTION-04 a description column is measured in display columns", () => {

@@ -190,9 +190,7 @@ async function stageAnswer(
 function unownedChoice(view: QuestionView, question: SupportedDriverQuestion): boolean {
   if (view.notes) return false;
   if (view.kind === "blocking" || question.options.length === 0) return true;
-  const other = view.body.find((line) =>
-    new RegExp(`^(?:› )?${question.options.length + 1}\\. `).test(line),
-  );
-  const text = other!.replace(/^(?:› )?\d+\. /, "");
+  const other = view.choices!.rows[question.options.length]!;
+  const text = other.trim().replace(/^(?:› )?\d+\. /, "");
   return text === queuedOtherLabel(question);
 }
