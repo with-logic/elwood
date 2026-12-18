@@ -73,10 +73,10 @@ export function draftPosition(
     case "queued": {
       if (question.options.length > 0) {
         if (view.selected !== question.options.length) return undefined;
+        // Selection is read from this same choice block.
+        const { firstOptionBodyRow } = view.choices!;
         const start = lines.findIndex(
-          (line, index) =>
-            index >= (view.choices?.firstOptionBodyRow ?? lines.length) &&
-            selectedOptionPrefix.test(line),
+          (line, index) => index >= firstOptionBodyRow && selectedOptionPrefix.test(line),
         );
         if (start < 0) return undefined;
         const prefix = selectedOptionPrefix.exec(lines[start]!)![0];
