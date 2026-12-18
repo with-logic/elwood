@@ -4,12 +4,12 @@
  */
 import {
   readCandidateComposerFrame,
-  readStagedComposer,
   readStagedComposerFrame,
 } from "../../core/input/staged-composer.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeScreenFactTable } from "../screen-table.ts";
+import { claudeDrawnInputCursor } from "./cursor.ts";
 import {
   claudeEmptyInputFrame,
   claudeEmptyInputRows,
@@ -24,11 +24,23 @@ const stagedFooter = new RegExp(
 );
 const matchesEmptyInputWithStagedFooter = (rows: readonly string[], cursorRow: number) =>
   claudeEmptyInputRows(rows, cursorRow, (row) => stagedFooter.test(row));
+/** Claude's candidate frame: hardware cursor, or its drawn input cursor while hidden (§5.4). */
+const readClaudeCandidateFrame = (terminal: ElwoodTerminal, acceptWorking = false) =>
+  readCandidateComposerFrame(
+    terminal,
+    claudeScreenFactTable,
+    acceptWorking,
+    undefined,
+    claudeDrawnInputCursor,
+  );
 
 export function claudeInputStaged(terminal: ElwoodTerminal): boolean {
   return /\[Pasted text|\[Image #\d+\]/.test(
-    readStagedComposer(terminal, matchesEmptyInputWithStagedFooter, claudeScreenFactTable, "❯ ") ??
-      "",
+    readStagedComposerFrame(
+      readClaudeCandidateFrame(terminal),
+      matchesEmptyInputWithStagedFooter,
+      "❯ ",
+    ) ?? "",
   );
 }
 
@@ -40,7 +52,7 @@ export function claudeInputStaged(terminal: ElwoodTerminal): boolean {
  */
 export function claudeStagedComposerClearance(readTerminal: () => ElwoodTerminal): TrustClearance {
   return (text) => {
-    const current = readCandidateComposerFrame(readTerminal(), claudeScreenFactTable);
+    const current = readClaudeCandidateFrame(readTerminal());
     return (
       current?.frame.text === text &&
       readStagedComposerFrame(current, matchesEmptyInputWithStagedFooter, "❯ ") !== undefined
@@ -54,7 +66,7 @@ export function createClaudeNativeComposerInput(terminal: ElwoodTerminal) {
     emptyFrame: () => claudeEmptyInputFrame(terminal),
     stagedFrame: () =>
       readStagedComposerFrame(
-        readCandidateComposerFrame(terminal, claudeScreenFactTable, true),
+        readClaudeCandidateFrame(terminal, true),
         matchesEmptyInputWithStagedFooter,
         "❯ ",
       ) !== undefined,
