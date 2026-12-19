@@ -23,7 +23,9 @@ export type PreparedPaste = {
   acceptance?: PromptAcceptance;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
-  queuedDraft?: { readonly stillVisible: () => boolean; cleared?: () => boolean } | undefined;
+  queue?: NativePromptQueue | undefined;
+  queuedDraft?: true | undefined;
+  finishQueuedDraft?: () => void;
   workingDraft?: WorkingDraft | undefined;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
@@ -56,10 +58,16 @@ export type PasteConfirmation = {
   readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
 };
 
+export type NativePromptQueue = {
+  readonly submissionKey: () => "\r" | "\t" | undefined;
+  readonly stillVisible: () => boolean;
+  cleared: () => boolean;
+};
+
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
-  /** A verified staged prompt advertises the native next-turn queue shortcut. */
-  readonly queuePrompt?: (payload: string) => (() => boolean) | undefined;
+  /** Capture a verified empty working composer just before the physical paste. */
+  readonly queuePrompt?: (payload: string) => NativePromptQueue | undefined;
   /** Include native attachment chips only in the draft used for screen checks. */
   readonly draftText?: (payload: string) => string;
   readonly prepareStaged: (payload: string) => () => boolean;

@@ -49,10 +49,10 @@ export class CodexNativeTurns {
     );
   }
 
-  submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
+  submitted(turnId: string, entered: SubmissionIdentity | undefined, queued = false): void {
     this.authenticatedSubmits++;
     const current = this.resolveCurrentRoot();
-    const root = current?.turnId === turnId ? current : this.bind(turnId, entered, true);
+    const root = current?.turnId === turnId ? current : this.bind(turnId, entered, !queued);
     if (root) root.submitted = true;
   }
 

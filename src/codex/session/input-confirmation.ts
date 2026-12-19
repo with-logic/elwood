@@ -6,29 +6,18 @@ import type {
   PreparedPaste,
   RecoveryCheck,
 } from "../../core/input/paste-guard.ts";
-import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
-import { outsideStopInput } from "../../core/stop-input.ts";
-import type { SessionWarningSink } from "../../core/warnings/session.ts";
-import type {
-  SubmissionIdentity,
-  SubmissionLedger,
-} from "../../runtime/session/submission-ledger.ts";
+import type { SubmissionIdentity } from "../../runtime/session/submission-ledger.ts";
 import { codexSubmittedDigest } from "../accepted-turn.ts";
-import { codexPromptConfirmationMs as confirmationMs } from "./prompt-receipt.ts";
+import { type InputConfirmationSession, prepareEnter, watchEnter } from "./physical-enter.ts";
+import { CodexQueuedPrompts } from "./queued-prompts.ts";
 import { confirmSharedEnter, type Submission } from "./shared-turn-echoes.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
-import { emitPromptStartUnconfirmed } from "./warnings.ts";
-
-type Session = SessionWarningSink & {
-  readonly elwoodSessionId: string;
-  readonly submissionLedger?: SubmissionLedger;
-  readonly closing: { readonly signal: AbortSignal };
-};
 
 type SubmitEcho = { turnId: string; prompt: string; submittedDigest?: string | undefined };
 export class CodexInputConfirmation implements PasteConfirmation {
-  private readonly session: Session;
+  private readonly session: InputConfirmationSession;
   private readonly pending = new Set<Submission>();
+  private readonly queued = new CodexQueuedPrompts();
   private readonly unmatchedStarts = new UnmatchedSubmitStarts();
   private workingEnter: Submission | undefined;
   private turnActive = false;
@@ -37,7 +26,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   private lastSubmittedTurnId: string | undefined;
   private verifiedStarts = 0;
   private distinctStarts = 0;
-  constructor(session: Session) {
+  constructor(session: InputConfirmationSession) {
     this.session = session;
     session.closing.signal.addEventListener(
       "abort",
@@ -48,19 +37,21 @@ export class CodexInputConfirmation implements PasteConfirmation {
       { once: true },
     );
   }
-
   observeWorking(): void {
-    // Work from an already active turn cannot corroborate its successor.
-    if (!this.turnActive && this.pending.size === 1) {
+    if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
       this.workingEnter = this.pending.values().next().value!;
       this.pending.delete(this.workingEnter);
     }
     this.turnActive = true;
   }
-
   identifyEnterFromStart(turnId: string): SubmissionIdentity | undefined {
-    if (this.workingEnter && this.nativeTurnId === undefined) return this.workingEnter.owner();
-    if (this.pending.size !== 1 || (this.turnActive && this.nativeTurnId === undefined))
+    if (!this.queued.hasUnmatched && this.workingEnter && this.nativeTurnId === undefined)
+      return this.workingEnter.owner();
+    if (
+      this.queued.hasUnmatched ||
+      this.pending.size !== 1 ||
+      (this.turnActive && this.nativeTurnId === undefined)
+    )
       return undefined;
     const entry = this.pending.values().next().value;
     return entry?.priorTurnId === turnId ? undefined : entry?.owner();
@@ -75,31 +66,27 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.distinctStarts++;
       this.confirmUnambiguous();
     }
-    // After a screen-only start, this ID could still belong to the rendered turn.
-    // Its submit echo can identify which physical Enter Codex accepted.
     this.turnActive = true;
     this.nativeTurnId = rootTurnId;
   }
 
-  /** Return the matching physical submission owner, if the echo identifies one. */
-  observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho, shared = false) {
+  takeQueued({ turnId, prompt, submittedDigest }: SubmitEcho): boolean {
+    return (
+      this.queued.hasUnmatched &&
+      turnId !== this.lastSubmittedTurnId &&
+      this.queued.take(turnId, submittedDigest ?? codexSubmittedDigest(this.session, prompt))
+    );
+  }
+
+  observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho, shared = false, queued = false) {
     if (turnId === this.lastEndedTurnId) return;
+    const digest = () => submittedDigest ?? codexSubmittedDigest(this.session, prompt);
     if (turnId === this.lastSubmittedTurnId) {
-      if (shared && turnId === this.nativeTurnId) {
-        const digest = submittedDigest ?? codexSubmittedDigest(this.session, prompt);
-        confirmSharedEnter(this.session, this.pending, turnId, digest);
-      }
+      if (shared && turnId === this.nativeTurnId)
+        confirmSharedEnter(this.session, this.pending, turnId, digest());
       return;
     }
-    let match: Submission | undefined;
-    if (this.pending.size || this.workingEnter) {
-      const digest = submittedDigest ?? codexSubmittedDigest(this.session, prompt);
-      const matches = (entry: Submission) =>
-        entry.priorTurnId !== turnId && entry.normalizedPromptDigest === digest;
-      match = this.pending.values().find(matches);
-      const working = this.workingEnter;
-      if (!match && working && matches(working) && this.nativeTurnId === undefined) match = working;
-    }
+    const match = queued ? undefined : this.matchEnter(turnId, digest);
     if (match) this.remove(match);
     else this.unmatchedStarts.remember(turnId);
     this.retireWorkingEnter();
@@ -109,10 +96,20 @@ export class CodexInputConfirmation implements PasteConfirmation {
     if (owner && this.session.submissionLedger!.owns(owner)) match!.acceptance?.confirmNative();
     return owner;
   }
+  private matchEnter(turnId: string, digest: () => string): Submission | undefined {
+    if (!(this.pending.size || this.workingEnter)) return undefined;
+    const submitted = digest();
+    const matches = (entry: Submission) =>
+      entry.priorTurnId !== turnId && entry.normalizedPromptDigest === submitted;
+    const working = this.workingEnter;
+    return (
+      this.pending.values().find(matches) ??
+      (working && this.nativeTurnId === undefined && matches(working) ? working : undefined)
+    );
+  }
 
   turnEnded(): void {
     this.retireWorkingEnter();
-    // Only an end without a known turn can confirm a preceding Enter.
     if (!this.turnActive) this.confirmUnambiguous(true);
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;
     this.turnActive = false;
@@ -120,8 +117,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   private confirmUnambiguous(unpairedEnd = false): void {
-    // Only the native echo distinguishes overlapping physical submissions.
-    if (this.pending.size > 1) return;
+    if (this.queued.hasUnmatched || this.pending.size > 1) return;
     const entry = this.pending.values().next().value;
     if (entry && !(unpairedEnd && entry.requiresNewStart)) this.remove(entry);
   }
@@ -137,7 +133,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   captureRecovery(recoveryCheck: RecoveryCheck, guidance: boolean): RecoveryCheck {
-    // A delayed predecessor start cannot revoke recovery during a screen-only turn.
     const needsDistinctStart = this.turnActive && (guidance || this.nativeTurnId === undefined);
     const generation = needsDistinctStart ? () => this.distinctStarts : () => this.verifiedStarts;
     const atPaste = generation();
@@ -151,9 +146,14 @@ export class CodexInputConfirmation implements PasteConfirmation {
   ): PasteDispatch {
     let entered = false;
     return (data, dispatch) => {
-      if (data !== "\r" || entered) return forward(data, dispatch);
+      if (entered || (data !== "\r" && !(data === "\t" && prepared?.queuedDraft)))
+        return forward(data, dispatch);
       entered = true;
-      return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
+      return forward(data, () => {
+        if (data === "\r") return this.observeEnter(dispatch, guidance, payload, prepared);
+        this.queued.record(this.session, payload, this.nativeTurnId, prepared!);
+        return dispatch();
+      });
     };
   }
 
@@ -164,36 +164,26 @@ export class CodexInputConfirmation implements PasteConfirmation {
     prepared?: PreparedPaste,
   ): Promise<void> {
     if ((guidance && this.turnActive) || this.session.closing.signal.aborted) return dispatch();
-    let forwarding = true;
-    let identity: SubmissionIdentity | undefined;
-    const entry: Submission = {
-      acceptance: prepared?.acceptance,
-      owner: () =>
-        identity ?? (forwarding ? this.session.submissionLedger?.pendingEnter : undefined),
-      requiresNewStart: this.turnActive,
-      priorTurnId: this.nativeTurnId,
-      normalizedPromptDigest:
-        prepared?.normalizedPromptDigest ??
-        acceptanceSignalForSession(this.session).pastedDigest(payload),
-    };
+    const capture = prepareEnter(
+      this.session,
+      prepared,
+      payload,
+      this.turnActive,
+      this.nativeTurnId,
+    );
+    const { entry } = capture;
     this.retireWorkingEnter();
     this.pending.add(entry);
     if (entry.acceptance) entry.acceptance.onConfirmed = () => this.remove(entry);
     try {
       const write = dispatch();
-      identity = this.session.submissionLedger?.pendingEnter;
-      forwarding = false;
+      capture.written();
       await write;
     } catch (error) {
       this.remove(entry);
       throw error;
     }
     if (!this.pending.has(entry) && this.workingEnter !== entry) return;
-    entry.timer = outsideStopInput(() =>
-      setTimeout(() => {
-        if (this.remove(entry)) emitPromptStartUnconfirmed(this.session, confirmationMs);
-      }, confirmationMs),
-    );
-    entry.timer.unref();
+    watchEnter(this.session, entry, () => this.remove(entry));
   }
 }

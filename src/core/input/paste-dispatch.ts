@@ -1,8 +1,9 @@
 /** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
 import type { ControlSubmitMode } from "../control-queue/traits.ts";
 import type { MessageWriteGuard } from "../control-queue/types.ts";
-import { type InputTerminal, throwIfInputAborted } from "./abort.ts";
+import { type InputTerminal, throwIfInputAborted, writeWhenSafe } from "./abort.ts";
 import { enteredComposer, stageComposer, submittedComposer } from "./composer-cleanup.ts";
+import { withDraftDeadline } from "./draft-deadline.ts";
 import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { noteSubmissionWrite } from "./submission-writes.ts";
 
@@ -10,13 +11,10 @@ export function prepareQueueDraft(
   guard: PasteGuard | undefined,
   mode: ControlSubmitMode,
   draft: string,
-  signal?: AbortSignal,
-): PreparedPaste["queuedDraft"] {
-  if (signal?.aborted) return undefined;
+): PreparedPaste["queue"] {
   if (mode !== "pasted_input" && mode !== "forced_prompt" && mode !== "unchecked_prompt")
     return undefined;
-  const stillVisible = guard?.queuePrompt?.(draft);
-  return stillVisible && { stillVisible };
+  return guard?.queuePrompt?.(draft);
 }
 
 /** A queued or awaited paste owns its draft until a native repaint clears it. */
@@ -26,20 +24,36 @@ export function recordPasteDispatch(
   awaitInputConsumption: boolean,
   consumed?: () => boolean,
 ) {
-  if (prepared.queuedDraft)
-    enteredComposer(terminal, prepared.queuedDraft.cleared, prepared.queuedDraft.stillVisible);
+  if (prepared.queuedDraft) enteredComposer(terminal);
   else if (awaitInputConsumption) enteredComposer(terminal, consumed);
   else submittedComposer(terminal);
 }
 
-/** Combine the draft and message ownership checks, if the write needs either one. */
-export function prepareFirstEnterCheck(
+/** Require the staged draft at the key boundary, even for an unchecked working prompt. */
+export function writeSubmittingKey(
+  terminal: InputTerminal,
+  guard: PasteGuard | undefined,
   prepared: PreparedPaste,
-  guard: MessageWriteGuard | undefined,
-) {
-  const draft = prepared.workingDraft;
-  if (draft === undefined && guard === undefined) return undefined;
-  return () => guard?.("enter") !== false && draft?.staged() !== false;
+  signal: AbortSignal | undefined,
+  write: () => void | Promise<void>,
+  ownership: MessageWriteGuard | undefined,
+): Promise<void> {
+  const queue = prepared.queue;
+  const staged = prepared.workingDraft?.staged;
+  const allowed =
+    queue || staged || ownership
+      ? () => {
+          const key = queue?.submissionKey();
+          prepared.queuedDraft = key === "\t" ? true : undefined;
+          return (
+            (!queue || key !== undefined) && ownership?.("enter") !== false && staged?.() !== false
+          );
+        }
+      : undefined;
+  const submit = (bounded?: AbortSignal) => writeWhenSafe(terminal, guard, bounded, write, allowed);
+  return queue
+    ? withDraftDeadline(signal, 5_000, "The pasted Codex draft could not be verified.", submit)
+    : submit(signal);
 }
 
 /** A recovery attempt is revoked by native clearance or loss of submission authority. */
@@ -75,7 +89,7 @@ export function bindPasteDispatch(
       let rawInputSignal: AbortSignal | undefined;
       await write(data, () => {
         throwIfInputAborted(signal);
-        rawInputSignal = stageComposer(terminal, payload);
+        rawInputSignal = stageComposer(terminal, payload, prepared.queue);
         noteSubmissionWrite(signal, "paste");
         return terminal.sendInput(data);
       });

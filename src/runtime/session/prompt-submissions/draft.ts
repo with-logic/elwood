@@ -23,6 +23,7 @@ export type NativePromptSubmit = {
   readonly nativePrompt: string | undefined;
   readonly displayedNativeText?: string | undefined;
   readonly replayed?: boolean;
+  readonly queued?: boolean;
   /** Record this hook once, even without a draft, and return its eligibility for shared-turn matching. */
   readonly recordSharedEcho?: (firstSubmit: boolean, activeTurnId: string | undefined) => boolean;
 };
@@ -72,7 +73,9 @@ export class PromptSubmissionDraft {
     if (this.expectedNormalizedPrompt === undefined || text.length > maxCorrelatedPromptCodeUnits)
       return;
     const tracked =
-      this.pasted && hasPromptText(this.expectedNormalizedPrompt) ? receipt : undefined;
+      !this.prepared?.queuedDraft && this.pasted && hasPromptText(this.expectedNormalizedPrompt)
+        ? receipt
+        : undefined;
     tracked?.expectEnter();
     this.api = { kind, text, receipt: tracked, ...(sendId === undefined ? {} : { sendId }) };
   }
@@ -97,7 +100,8 @@ export class PromptSubmissionDraft {
           return () => {
             if (!this.pasted || this.entered) return;
             this.entered = true;
-            if (this.prepared?.acceptance) this.explicitPromptTurnId = runningTurn();
+            if (this.prepared?.acceptance && !this.prepared.queuedDraft)
+              this.explicitPromptTurnId = runningTurn();
             if (this.api?.kind === "guidance") this.guidanceTurnId = runningTurn();
             this.api?.receipt?.track();
           };

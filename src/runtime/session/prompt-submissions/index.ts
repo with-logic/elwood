@@ -19,6 +19,7 @@ import {
 import { PromptSubmissionHistory, reusedTurnId } from "./history.ts";
 
 export type { PromptNormalizer } from "./draft.ts";
+
 export class PromptSubmissions {
   private draft: PromptSubmissionDraft | undefined;
   private readonly history = new PromptSubmissionHistory();
@@ -77,6 +78,7 @@ export class PromptSubmissions {
         : undefined;
     const draft = new PromptSubmissionDraft(expectedNormalizedPrompt, prepared);
     this.draft = draft;
+    if (prepared?.queue) prepared.finishQueuedDraft = () => this.finishQueuedDraft(draft);
     return draft.observe(
       this.terminal.xterm,
       () => this.draft === draft,
@@ -97,7 +99,6 @@ export class PromptSubmissions {
     };
   }
 
-  /** Cleanup can retire an unsubmitted draft only after native empty-composer proof. */
   cleared = (): void => {
     if (!this.draft?.entered) this.discardDraft();
   };
@@ -142,7 +143,7 @@ export class PromptSubmissions {
     if (prior === undefined) return undefined;
     const freshEcho = hook.recordSharedEcho?.(prior === "new", this.activeNativeTurnId) === true;
     const permitsReuse = this.history.permitsReuse(turnId, draft, freshEcho);
-    if (!draft?.entered) return undefined;
+    if (!draft?.entered || hook.queued) return undefined;
     const { api, expectedNormalizedPrompt } = draft;
     const reusedOrdinary = reusedTurnId[prior] && !permitsReuse;
     // A visible Claude queue hook can retire an ordinary send under a previously live ID.
@@ -177,6 +178,11 @@ export class PromptSubmissions {
 
   expire(receipt: DeliveryReceipt): void {
     if (this.draft?.api?.receipt === receipt) this.discardDraft();
+  }
+  private finishQueuedDraft(draft: PromptSubmissionDraft): void {
+    if (this.draft === draft) this.discardDraft();
+    const prompt = draft.expectedNormalizedPrompt;
+    if (prompt !== undefined && !this.history.retirePrompt(prompt)) this.revoke();
   }
   private discardDraft(): void {
     const draft = this.draft;

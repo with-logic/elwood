@@ -14,10 +14,10 @@ import { requestComposerCleanup, submittedComposer } from "./composer-cleanup.ts
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
 import {
   bindPasteDispatch,
-  prepareFirstEnterCheck,
   preparePasteRecoveryRevocation,
   prepareQueueDraft,
   recordPasteDispatch,
+  writeSubmittingKey,
 } from "./paste-dispatch.ts";
 import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
 import { preparePasteNudges, prepareStagedObserver } from "./paste-nudge.ts";
@@ -59,7 +59,7 @@ async function writePastedPrompt(
 ): Promise<void> {
   const prepared = preparePasteMode(mode);
   const awaitInputConsumption = mode === "awaited_input";
-  const { payload, draft, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
+  const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
     guard?.blockedForPaste ? { blocked: guard.blockedForPaste } : guard,
     signal,
@@ -68,6 +68,7 @@ async function writePastedPrompt(
       const payload = sanitizePasteText(prompt);
       const draft = guard?.draftText?.(payload) ?? payload;
       prepared.workingDraft = guard?.preparePaste?.(draft, mode);
+      prepared.queue = prepareQueueDraft(guard, mode, draft);
       const guidance = mode === "guidance";
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
@@ -106,28 +107,29 @@ async function writePastedPrompt(
         writeRecoveryEnter,
         staged,
       );
-      return { payload, draft, nudges, nudgeSignal, writeFirstEnter };
+      return { payload, nudges, nudgeSignal, writeFirstEnter };
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),
   );
   if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = true;
-  const trackRawInput = awaitInputConsumption || !!prepared.workingDraft || !!messageWriteGuard;
+  const trackRawInput = Boolean(
+    awaitInputConsumption || prepared.workingDraft || prepared.queue || messageWriteGuard,
+  );
   try {
     await waitForInput(settleDelayMs, signal);
-    // A blocking dialog holds Enter, and raw input revokes guarded drafts even while held.
     const entering = trackRawInput ? nudgeSignal : signal;
-    await writeWhenSafe(
+    await writeSubmittingKey(
       terminal,
       guard,
+      prepared,
       entering,
       () => {
         nudges?.beforeEnter();
         guard?.beforeEnter?.();
-        prepared.queuedDraft = prepareQueueDraft(guard, mode, draft, nudgeSignal);
         beforeEnter?.(payload, prepared);
         return writeFirstEnter();
       },
-      prepareFirstEnterCheck(prepared, messageWriteGuard),
+      messageWriteGuard,
     );
     recordPasteDispatch(terminal, prepared, awaitInputConsumption, nudges?.enteredInputConsumed);
     onSubmitted?.();
@@ -136,7 +138,6 @@ async function writePastedPrompt(
         throw elwoodError("wait_timeout", "Turn input remained staged after submission attempts.");
       throwIfInputAborted(nudgeSignal);
     }
-    // The awaited queue operation and composer share the verified input-consumption boundary.
     if (awaitInputConsumption) submittedComposer(terminal);
     else if (!prepared.queuedDraft) nudges?.start();
   } catch (error) {

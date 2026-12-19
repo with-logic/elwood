@@ -1,14 +1,19 @@
 /** The queued writer's narrow boundary with session-owned composer cleanup (C-API-56). */
 import { clearStagedComposer, type InputTerminal, resizeWriteGuard, writeUnsafe } from "./abort.ts";
 import type { ComposerCleanup } from "./composer-cleanup.ts";
+import type { NativePromptQueue } from "./paste-guard.ts";
 
 export const composerOwners = new WeakMap<InputTerminal, ComposerCleanup>();
 /** The awaited writer's acceptance check, read when cleanup runs: fresh empty input after Enter. */
 export type ConsumedProof = () => boolean;
 
 /** Register ComposerCleanup before staging `text`; unregistered terminals record no ownership. */
-export function stageComposer(terminal: InputTerminal, text = ""): AbortSignal | undefined {
-  return composerOwners.get(terminal)?.stage(text);
+export function stageComposer(
+  terminal: InputTerminal,
+  text = "",
+  queue?: NativePromptQueue,
+): AbortSignal | undefined {
+  return composerOwners.get(terminal)?.stage(text, queue);
 }
 /** Mark submission after staging; this is also a no-op without prior registration. */
 export function submittedComposer(terminal: InputTerminal): void {
@@ -18,12 +23,8 @@ export function submittedComposer(terminal: InputTerminal): void {
  * Mark awaited input's physical Enter; its draft stays owned until consumption is verified.
  * `consumed` lets later cleanup release that draft without clear keys once it holds.
  */
-export function enteredComposer(
-  terminal: InputTerminal,
-  consumed?: ConsumedProof,
-  stillVisible?: () => boolean,
-): void {
-  composerOwners.get(terminal)?.entered(consumed, stillVisible);
+export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProof): void {
+  composerOwners.get(terminal)?.entered(consumed);
 }
 
 /** Session cleanup waits for finalizers. Direct callers can only attempt a best-effort clear. */

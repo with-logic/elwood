@@ -1,0 +1,40 @@
+/** A scheduled Tab has no physical Enter owner and can start after a younger paste. */
+import type { PreparedPaste } from "../../core/input/paste-guard.ts";
+import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
+
+type Intent = { readonly digest: string; readonly priorTurnId: string | undefined };
+const maxQueuedPrompts = 64;
+
+export class CodexQueuedPrompts {
+  private readonly pending: Intent[] = [];
+  private overflow = false;
+
+  get hasUnmatched(): boolean {
+    return this.overflow || this.pending.length > 0;
+  }
+
+  record(
+    session: object,
+    payload: string,
+    priorTurnId: string | undefined,
+    prepared: PreparedPaste,
+  ) {
+    if (this.pending.length >= maxQueuedPrompts) {
+      this.overflow = true;
+      return;
+    }
+    const digest =
+      prepared.normalizedPromptDigest ?? acceptanceSignalForSession(session).pastedDigest(payload);
+    this.pending.push({ digest, priorTurnId });
+  }
+
+  /** Consume the older queued text before matching a younger Enter, including duplicate text. */
+  take(turnId: string, digest: string): boolean {
+    const index = this.pending.findIndex(
+      (entry) => entry.priorTurnId !== turnId && entry.digest === digest,
+    );
+    if (index < 0) return this.overflow;
+    this.pending.splice(index, 1);
+    return true;
+  }
+}

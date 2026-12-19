@@ -42,35 +42,41 @@ export function bindPreviousSubmissionGate(
     if (mode === "command" || mode === "awaited_input")
       return submit(input, mode, signal, onSubmitted, beforeEnter, writeGuard);
     let draft: PastedDraft | undefined;
-    await submit(
-      input,
-      mode,
-      signal,
-      () => {
-        priorDraft = draft?.queued ? undefined : draft;
-        onSubmitted?.();
-        priorDraft?.acceptance?.submitted();
-      },
-      (...args) => {
-        beforeEnter?.(...args);
-        const paintedAfterEnter = captureNativePaintGeneration(terminal);
-        const queued = args[1]?.queuedDraft;
-        const cleared = () => paintedAfterEnter() !== undefined && composerIsEmpty();
-        if (queued) queued.cleared = cleared;
-        draft = {
-          acceptance: args[1]?.acceptance,
-          queued: Boolean(queued),
-          isRawMessageSubmission: mode === "raw_message",
-          cleared,
-        };
-      },
-      writeGuard,
-    );
-    // Tab schedules a later turn. Its own fresh empty frame is the write
-    // boundary, with no wait for that later turn's submit hook.
-    if (draft?.queued) {
-      await waitForClearComposer(terminal, draft.cleared, signal);
-      submittedComposer(terminal);
+    let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
+    try {
+      await submit(
+        input,
+        mode,
+        signal,
+        () => {
+          priorDraft = draft?.queued ? undefined : draft;
+          onSubmitted?.();
+          priorDraft?.acceptance?.submitted();
+        },
+        (...args) => {
+          prepared = args[1];
+          beforeEnter?.(...args);
+          const paintedAfterEnter = captureNativePaintGeneration(terminal);
+          const queued = args[1]?.queuedDraft === true;
+          const cleared = () => paintedAfterEnter() !== undefined && composerIsEmpty();
+          if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
+          draft = {
+            acceptance: args[1]?.acceptance,
+            queued,
+            isRawMessageSubmission: mode === "raw_message",
+            cleared,
+          };
+        },
+        writeGuard,
+      );
+      // Tab schedules another turn. The fresh empty frame closes the write;
+      // the eventual submit hook cannot borrow another paste's receipt.
+      if (draft?.queued) {
+        await waitForClearComposer(terminal, draft.cleared, signal);
+        submittedComposer(terminal);
+      }
+    } finally {
+      if (prepared?.queuedDraft) prepared.finishQueuedDraft?.();
     }
   };
 

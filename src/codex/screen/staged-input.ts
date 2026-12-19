@@ -21,8 +21,9 @@ import { codexDefaultPlaceholder, codexPlaceholders } from "./clearance.ts";
 import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
-import { classifyLiveInputComposer, liveQueueShortcut } from "./live-input/composer.ts";
+import { classifyLiveInputComposer } from "./live-input/composer.ts";
 import { hasSingleSpaceRow, verifiedDraft } from "./live-input/multiline.ts";
+import { preparePromptQueue } from "./live-input/queue.ts";
 
 /** Codex draws each blank draft line as one space; `verifiedDraft` then checks the whole paste. */
 const allowSingleSpaceBlankRows = true;
@@ -170,15 +171,8 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     ),
     stagedFrame: () => readDraftEvidence() !== undefined,
     stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
-    queuePrompt: (payload: string) => {
-      const draft = readDraftEvidence(payload);
-      if (draft === undefined) return undefined;
-      const frame = lastFrame!; // Draft evidence belongs to the cached settled frame.
-      const { facts } = readFacts({ text: frame.text, title: terminal.title });
-      if (!(facts.working_visible && liveQueueShortcut(frame.lines, frame.cursorY)))
-        return undefined;
-      return () => readDraftEvidence(payload) === draft;
-    },
+    queuePrompt: (payload: string) =>
+      preparePromptQueue(terminal, payload, readFacts, readDraftEvidence, workingEmptyFrame),
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,

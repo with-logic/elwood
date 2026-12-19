@@ -16,7 +16,7 @@ function continuation(rest: string, previous: string, row: string, cols: number)
     : undefined;
 }
 
-function matchesDraftWithSingleSpaceRows(
+export function matchesRenderedDraft(
   rows: readonly string[],
   payload: string,
   cols: number,
@@ -44,7 +44,5 @@ export function verifiedDraft(
   cols: number,
 ) {
   if (!(draft && hasSingleSpaceRow(draft))) return draft;
-  return payload && matchesDraftWithSingleSpaceRows(draft.split("\n"), payload, cols)
-    ? draft
-    : undefined;
+  return payload && matchesRenderedDraft(draft.split("\n"), payload, cols) ? draft : undefined;
 }
