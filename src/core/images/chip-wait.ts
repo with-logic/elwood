@@ -12,7 +12,7 @@ import { elwoodError } from "../errors.ts";
 import { type InputTerminal, resizeWriteGuard, writeUnsafe } from "../input/abort.ts";
 import { stageComposer } from "../input/composer-cleanup.ts";
 import { unsafeWriteRetryMs } from "../input/constants.ts";
-import { noteSubmissionWrite } from "../input/submission-writes.ts";
+import { noteSubmissionWrite, throwIfImageOwnerRevoked } from "../input/submission-writes.ts";
 
 /** The terminal surface an attach needs: send bytes and read the rendered screen. */
 export type AttachTerminal = Required<Pick<InputTerminal, "settled" | "renderFailed">> &
@@ -55,8 +55,8 @@ export async function trySendObservedImage(
   const before = imageChipCount(terminal.snapshot().text);
   if (!sameResize() || blocked?.()) return undefined;
   assertAttachNotAbortedOrRenderFailed(terminal, signal);
-  stageComposer(terminal);
-  noteSubmissionWrite(signal, "paste");
+  throwIfImageOwnerRevoked(signal);
+  noteSubmissionWrite(signal, "paste", stageComposer(terminal));
   await terminal.sendInput(data);
   return before;
 }
@@ -80,12 +80,14 @@ export async function attachUnsafe(
   signal: AbortSignal,
 ): Promise<boolean> {
   assertAttachNotAbortedOrRenderFailed(terminal, signal);
+  throwIfImageOwnerRevoked(signal);
   const unsafe = await writeUnsafe(
     terminal,
     blocked === undefined ? undefined : { blocked },
     signal,
   );
   assertAttachNotAbortedOrRenderFailed(terminal, signal);
+  throwIfImageOwnerRevoked(signal);
   return unsafe;
 }
 

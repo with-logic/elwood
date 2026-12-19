@@ -4,6 +4,7 @@ import { toError } from "../errors.ts";
 import {
   type SubmissionWrites,
   submissionRejection,
+  throwIfImageOwnerRevoked,
   trackSubmissionWrites,
 } from "../input/submission-writes.ts";
 import {
@@ -133,19 +134,38 @@ export async function submitControl(
   onTurnStarted: (origin: ControlSubmissionOrigin) => void,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
-  trackSubmissionWrites(signal, operation.writes);
-  if (operation.attach) {
-    await operation.attach(signal);
-    if (signal.aborted) throw toError(signal.reason);
-    beginSubmission();
+  const mode = submissionMode(operation, traits);
+  const writes = operation.writes;
+  trackSubmissionWrites(signal, writes);
+  try {
+    let textSignal = signal;
+    if (operation.attach) {
+      if (mode === "awaited_input" && writes) writes.imageDraft = {};
+      await operation.attach(signal);
+      if (signal.aborted) throw toError(signal.reason);
+      const owner = throwIfImageOwnerRevoked(signal);
+      if (owner) {
+        textSignal = AbortSignal.any([signal, owner]);
+        trackSubmissionWrites(textSignal, writes);
+      }
+      beginSubmission();
+    }
+    const onSubmitted = submissionCallback(
+      operation,
+      traits,
+      onCallerInputSubmitted,
+      onTurnStarted,
+    );
+    await submit(
+      operation.input,
+      mode,
+      textSignal,
+      onSubmitted,
+      operation.beforeEnter,
+      ...(messageWriteGuard ? [messageWriteGuard] : []),
+    );
+  } catch (error) {
+    if (!signal.aborted) throwIfImageOwnerRevoked(signal);
+    throw error;
   }
-  const onSubmitted = submissionCallback(operation, traits, onCallerInputSubmitted, onTurnStarted);
-  await submit(
-    operation.input,
-    submissionMode(operation, traits),
-    signal,
-    onSubmitted,
-    operation.beforeEnter,
-    ...(messageWriteGuard ? [messageWriteGuard] : []),
-  );
 }

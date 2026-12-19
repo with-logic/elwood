@@ -19,6 +19,7 @@ import {
   waitUntilAttachSafe,
 } from "../../core/images/chip-wait.ts";
 import { requestComposerCleanup } from "../../core/input/composer-cleanup.ts";
+import { throwIfImageOwnerRevoked } from "../../core/input/submission-writes.ts";
 import {
   clipboardImageSupported,
   restoreClipboardText,
@@ -52,12 +53,18 @@ export async function attachCodexImages(
   try {
     while (progress.next < paths.length) {
       await waitUntilAttachSafe(terminal, blocked, signal);
+      // Drop a revoked waiter. An acquired lease still owns its read and restoration.
+      const owner = throwIfImageOwnerRevoked(signal);
+      const waiting = owner ? AbortSignal.any([signal, owner]) : signal;
       await withClipboardLock(
         async () => {
           if (await attachUnsafe(terminal, blocked, signal)) return;
           await attachUnderLock(terminal, paths, progress, signal, blocked, onRestoreFailed);
         },
-        { signal, error: () => elwoodError("image_attach_failed", "Image attach aborted.") },
+        {
+          signal: waiting,
+          error: () => elwoodError("image_attach_failed", "Image attach aborted."),
+        },
       );
     }
   } catch (error) {
@@ -90,6 +97,7 @@ async function attachUnderLock(
   try {
     while (progress.next < paths.length) {
       if ((await attachUnsafe(terminal, blocked, signal)) || blocked?.()) return;
+      throwIfImageOwnerRevoked(signal);
       const remaining = progress.next === 0 ? paths.slice(1) : [];
       try {
         await setClipboardImage(paths[progress.next]!, remaining, progress.next);
