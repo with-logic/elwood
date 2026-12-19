@@ -17,9 +17,7 @@ test("the successor waits for a fresh empty frame after owned cleanup has finish
   const cleared = vi.fn(() => false);
   const flush = vi.fn().mockResolvedValue(undefined);
   const admitted = vi.fn();
-  const ready = waitForDraftPaint({ cleared, stillVisible: () => false }, signal, flush).then(
-    admitted,
-  );
+  const ready = waitForDraftPaint(cleared, signal, flush).then(admitted);
   await vi.advanceTimersByTimeAsync(1);
   expect(flush).toHaveBeenCalledOnce();
   expect(cleared).toHaveBeenCalled();

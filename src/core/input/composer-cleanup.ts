@@ -33,7 +33,6 @@ type Draft = {
   consumed?: ConsumedProof;
   emptyAfterEscape?: ModalEscapeClearance;
 };
-
 export class ComposerCleanup {
   private draft: Draft | undefined;
   private paint: ExplicitDraftPaint | undefined;
@@ -67,7 +66,7 @@ export class ComposerCleanup {
     this.acknowledgeClear = prepareComposerClear(
       terminal,
       blocked,
-      observeEmpty,
+      () => (this.paint?.cleared() ? this.paint : observeEmpty()),
       captureRenderProgress,
       this.writeBlocked,
     );
@@ -114,7 +113,7 @@ export class ComposerCleanup {
     this.paint = paint;
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
-    if (this.stagedGeneration === this.baseline) {
+    if (paint || this.stagedGeneration === this.baseline) {
       if (this.draft) this.draft.text = text;
       else this.draft = { rawInputSignal: this.stagedGeneration, pending: false, text };
     }
@@ -137,7 +136,9 @@ export class ComposerCleanup {
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
-    await waitForDraftPaint(this.paint, preparationSignal, (signal) => this.flush(signal));
+    const cleared =
+      this.paint && (() => !this.reconcileDraftOwnership() || this.paint?.cleared() !== false);
+    await waitForDraftPaint(cleared, preparationSignal, (signal) => this.flush(signal));
     this.paint = undefined;
     throwIfInputAborted(preparationSignal);
     try {
@@ -150,15 +151,14 @@ export class ComposerCleanup {
         !(await writeUnsafe(this.terminal, { blocked: this.writeBlocked }, this.closing)) &&
         sameResize()
       ) {
-        await recoverPaintedDraft(this.paint, this.closing, (signal) =>
-          this.releaseOrClear(signal),
-        );
+        await recoverPaintedDraft(this.paint, this.closing, this.releaseOrClear.bind(this));
       }
       throw error;
     }
   }
   private reconcileDraftOwnership(): boolean {
-    if (this.closing.aborted || this.draft?.rawInputSignal.aborted) this.draft = undefined;
+    if (this.closing.aborted || this.draft?.rawInputSignal.aborted)
+      this.paint = this.draft = undefined;
     return this.draft !== undefined;
   }
   private async flush(signal: AbortSignal): Promise<void> {

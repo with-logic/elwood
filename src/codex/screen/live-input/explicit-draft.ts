@@ -33,7 +33,7 @@ export function prepareExplicitDraft(
     return undefined;
   const fresh = captureNativePaintGeneration(terminal);
   let marker: string | undefined;
-  const stillVisible = () => {
+  const matchesDraft = () => {
     if (fresh() === undefined) return false;
     const draft = readDraft(payload);
     if (draft === undefined) return false;
@@ -44,5 +44,13 @@ export function prepareExplicitDraft(
     }
     return matchesRenderedDraft(draft.split("\n"), payload, ptyDrawnCols(terminal));
   };
-  return { stillVisible, cleared: () => fresh() !== undefined && Boolean(empty()) };
+  let appeared = false;
+  return {
+    stillVisible: () => {
+      const matches = matchesDraft();
+      appeared ||= matches;
+      return matches;
+    },
+    cleared: () => appeared && fresh() !== undefined && Boolean(empty()),
+  };
 }

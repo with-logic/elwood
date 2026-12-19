@@ -107,7 +107,9 @@ async function writePastedPrompt(
     messageWriteGuard && (() => messageWriteGuard("paste")),
   );
   if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = true;
-  const trackRawInput = awaitInputConsumption || !!prepared.workingDraft || !!messageWriteGuard;
+  const trackRawInput = Boolean(
+    awaitInputConsumption || prepared.workingDraft || explicitDraft || messageWriteGuard,
+  );
   try {
     await waitForInput(settleDelayMs, signal);
     // A blocking dialog holds Enter, and raw input revokes guarded drafts even while held.
@@ -135,7 +137,6 @@ async function writePastedPrompt(
         throw elwoodError("wait_timeout", "Turn input remained staged after submission attempts.");
       throwIfInputAborted(nudgeSignal);
     }
-    // The awaited queue operation and composer share the verified input-consumption boundary.
     if (awaitInputConsumption) submittedComposer(terminal);
     else nudges?.start();
   } catch (error) {
