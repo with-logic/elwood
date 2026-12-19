@@ -1,7 +1,7 @@
 /** The queued writer's narrow boundary with session-owned composer cleanup (C-API-56). */
 import { clearStagedComposer, type InputTerminal, resizeWriteGuard, writeUnsafe } from "./abort.ts";
 import type { ComposerCleanup } from "./composer-cleanup.ts";
-import type { NativePromptQueue } from "./paste-guard.ts";
+import type { ExplicitDraftPaint, NativePromptQueue } from "./paste-guard.ts";
 
 export const composerOwners = new WeakMap<InputTerminal, ComposerCleanup>();
 /** The awaited writer's acceptance check, read when cleanup runs: fresh empty input after Enter. */
@@ -18,6 +18,18 @@ export function stageComposer(
 /** Mark submission after staging; this is also a no-op without prior registration. */
 export function submittedComposer(terminal: InputTerminal): void {
   composerOwners.get(terminal)?.submitted();
+}
+
+/** Keep a cancelled fallback paste reserved until fresh output permits safe cleanup. */
+export function requireComposerDraftPaint(
+  terminal: InputTerminal,
+  paint: ExplicitDraftPaint,
+): void {
+  composerOwners.get(terminal)?.requireDraftPaint(paint);
+}
+
+export function waitsForComposerDraftPaint(terminal: InputTerminal): boolean {
+  return composerOwners.get(terminal)?.waitsForDraftPaint === true;
 }
 /**
  * Mark awaited input's physical Enter; its draft stays owned until consumption is verified.

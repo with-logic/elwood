@@ -218,7 +218,7 @@ before reading trust fields. See
 Raw `sendMessage` is the adapter-neutral chat-loop operation. After first
 readiness, it can write to a verified native composer during an active turn.
 If either the previous pasted draft or the next operation is a raw message, the
-next operation waits for a fresh composer repaint showing the draft cleared.
+next operation ordinarily waits for a fresh composer repaint showing the draft cleared.
 This applies to follow-up prompts, model-picker operations, and messages. An
 `inputTarget: "unchecked"` prompt can pass that wait.
 An operation still waiting for clearance 15 seconds after its dispatch attempt
@@ -233,8 +233,12 @@ configured native composer.
 You can queue several Codex prompts immediately. After each prompt’s Enter,
 Elwood holds the next queued write until a matching native submit hook confirms
 the prompt or five seconds elapse. If the deadline passes without a matching
-submit, a fresh native repaint must show an empty composer before another write can
-proceed. A send with a `sendId` receives its own delivery outcome. Elwood never repastes an
+submit, a text-only successor can use a composer that is already verified empty.
+It still checks the composer before paste and Enter. An occupied composer needs
+fresh evidence that identifies the successor’s paste. Identical draft text
+requires empty-composer proof before the paste to identify an occupied successor.
+Forced prompts and image attachments still wait for a fresh empty frame. A send with a valid `sendId`
+receives its own delivery outcome. Elwood never repastes an
 uncertain prompt. Several `delivered` receipts can share the same native
 turn ID. Elwood matches each send by its owned paste and Enter and the first matching native prompt text in that
 turn. Repeated text under the same ID can remain `unconfirmed`.

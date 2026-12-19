@@ -30,6 +30,22 @@ test("C-API-76 a trailing space before blank lines does not hold Enter", async (
   await next;
 });
 
+test("C-API-73 a freshly repainted multiline draft still holds an unchecked successor", async () => {
+  const h = await stage(quoted, "sendPrompt");
+  await h.draw(frame(shown));
+  await vi.advanceTimersByTimeAsync(300);
+  await h.sent;
+  const next = h.session.sendPrompt("next", { inputTarget: "unchecked" });
+  void next.catch(() => undefined);
+  await h.draw(frame(shown));
+  await vi.advanceTimersByTimeAsync(5_200);
+  expect(h.writes()).toEqual([paste(quoted), "\r"]);
+  await h.draw(frame([idle]));
+  await vi.advanceTimersByTimeAsync(300);
+  await next;
+  expect(h.writes()).toEqual([paste(quoted), "\r", paste("next"), "\r"]);
+});
+
 test.each([
   ["a different first line", frame(shown.with(0, "› different"))],
   ["an option row for a blank line", frame(shown.with(2, " 1. Yes"))],

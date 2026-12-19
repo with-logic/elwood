@@ -37,6 +37,19 @@ export function matchesRenderedDraft(
 
 export const hasSingleSpaceRow = (draft: string) => /(?:^|\n) (?:\n|$)/.test(draft);
 
+/** Match the full visible input, including ordinary single-line drafts. */
+export function matchesCapturedDraft(
+  draft: string | undefined,
+  payload: string,
+  cols: number,
+  marker?: string,
+) {
+  return (
+    draft !== undefined &&
+    (draft.slice(2) === marker || matchesRenderedDraft(draft.split("\n"), payload, cols))
+  );
+}
+
 /** Cache only the rendered rows. Each writer must supply its own text for blank rows. */
 export function verifiedDraft(
   draft: string | undefined,

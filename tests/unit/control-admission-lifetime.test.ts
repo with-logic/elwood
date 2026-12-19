@@ -2,8 +2,8 @@
 import { expect, test, vi } from "vitest";
 import { ControlAdmissions } from "../../src/core/control-queue/admission.ts";
 import type {
-  AdmissionWrapper,
   AdmitOperation,
+  QueueAdmissionWrapper,
   QueuedOperation,
 } from "../../src/core/control-queue/types.ts";
 
@@ -18,13 +18,16 @@ function operation(): QueuedOperation {
   };
 }
 
-test("C-LOOP-08 operations without admission keep their original preparation wrapper", () => {
+test("C-LOOP-08 preparation gets the operation when there is no admission reservation", async () => {
   const op = operation();
-  const wrapper: AdmissionWrapper = (work) => work();
+  const wrapper = vi.fn<QueueAdmissionWrapper>((work) => work());
   const admissions = new ControlAdmissions(undefined, vi.fn(), vi.fn());
   expect(admissions.prepare(op)).toBe("ready");
   expect(admissions.waiting(op)).toBe(false);
-  expect(admissions.takeWrapper(op, wrapper)).toBe(wrapper);
+  const work = async () => undefined;
+  const { signal } = new AbortController();
+  await admissions.takeWrapper(op, wrapper)?.(work, signal, op.origin);
+  expect(wrapper).toHaveBeenCalledExactlyOnceWith(work, signal, op.origin, op);
   expect(admissions.takeWrapper(op, undefined)).toBeUndefined();
   admissions.cancel(op, new Error("unused"));
   const declined = new ControlAdmissions(() => undefined, vi.fn(), vi.fn());
@@ -69,9 +72,10 @@ test.each([
   expect(wake).toHaveBeenCalledOnce();
   expect(admissions.waiting(op)).toBe(false);
   expect(admissions.prepare(op)).toBe("ready");
-  const before: AdmissionWrapper = async (work, signal, origin) => {
+  const before: QueueAdmissionWrapper = async (work, signal, origin, prepared) => {
     expect(signal).toBe(active.signal);
     expect(origin).toBe(op.origin);
+    expect(prepared).toBe(op);
     signals.push(signal);
     events.push("prepare");
     await work();

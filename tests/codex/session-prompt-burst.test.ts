@@ -1,4 +1,4 @@
-/** Codex explicit prompt bursts wait for the preceding send's native acceptance (C-API-73). */
+/** Codex prompt bursts wait for native acceptance or its deadline and safe clearance (C-API-73). */
 import { afterEach, expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
@@ -15,23 +15,28 @@ afterEach(() => {
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 
 test.each([
-  true,
-  false,
-])("C-API-73 a timed-out prompt waits for a fresh empty composer (draft present: %s)", async (staged) => {
+  "empty",
+  "no repaint",
+  "draft visible before Enter",
+  "retained draft",
+])("C-API-73 a timed-out prompt admits a successor after %s", async (paint) => {
   const { send, receipts, pty, session, trySubmit } = await setup();
   vi.useFakeTimers();
   const first = send("first", "1");
   const second = send("second", "2");
+  const draft = `${codexTty(codexSmallComposer.replace("Ask Codex to do anything", "first"))}\u001b[8G`;
+  if (paint === "draft visible before Enter") await paintSettled(pty, session, draft);
   await vi.advanceTimersByTimeAsync(150);
   await first;
   const empty = codexTty(codexSmallComposer);
-  const draft = empty.replace("› Ask Codex to do anything", "› first");
-  await paintSettled(pty, session, staged ? draft : empty);
+  if (paint === "empty") await paintSettled(pty, session, empty);
+  if (paint === "retained draft") await paintSettled(pty, session, draft);
   await vi.advanceTimersByTimeAsync(4999);
   expect(pty.writes).toEqual([paste("first"), "\r"]);
   await vi.advanceTimersByTimeAsync(1);
   expect(receipts).toMatchObject([{ sendId: "1", outcome: "unconfirmed", reason: "timeout" }]);
-  if (staged) {
+  if (paint === "retained draft" || paint === "draft visible before Enter") {
+    await vi.advanceTimersByTimeAsync(350);
     expect(pty.writes).toEqual([paste("first"), "\r"]);
     await paintSettled(pty, session, empty);
   }
@@ -127,11 +132,11 @@ test("C-API-73 aborting a waiting sender preserves the gate against a foreign su
   expect(receipts.map(({ sendId }) => sendId)).toEqual(["one", "two"]);
 });
 
-test("C-API-73 a persistently staged draft makes the successor fail before writing", async () => {
+test("C-API-19 an acknowledged prompt still requires fresh clearance before a raw send", async () => {
   const { send, receipts, pty, session, trySubmit } = await setup();
   vi.useFakeTimers();
   const first = send("retained", "first");
-  const rejected = expect(send("unsafe", "second")).rejects.toMatchObject({
+  const rejected = expect(session.sendMessage("unsafe")).rejects.toMatchObject({
     code: "wait_timeout",
     details: { dispatchStage: "none" },
   });
@@ -142,17 +147,42 @@ test("C-API-73 a persistently staged draft makes the successor fail before writi
     session,
     codexTty(codexSmallComposer.replace("Ask Codex to do anything", "retained")),
   );
-  await vi.advanceTimersByTimeAsync(5_000); // Native acceptance deadline.
-  await vi.advanceTimersByTimeAsync(15_001); // Next writer’s composer-clearance deadline.
+  await vi.advanceTimersByTimeAsync(3_000);
+  await trySubmit("retained", "first-turn");
+  await vi.advanceTimersByTimeAsync(12_001);
   await rejected;
-  expect(receipts).toMatchObject([{ sendId: "first", reason: "timeout" }]);
+  expect(receipts).toMatchObject([{ sendId: "first", outcome: "delivered" }]);
   expect(pty.writes).toEqual([paste("retained"), "\r"]);
-  const retry = send("safe", "third");
+  const retry = session.sendMessage("safe");
   await vi.advanceTimersByTimeAsync(350);
   expect(pty.writes).toEqual([paste("retained"), "\r"]);
   await paintSettled(pty, session, codexTty(codexSmallComposer));
   await vi.advanceTimersByTimeAsync(350);
   await retry;
-  await trySubmit("safe", "third-turn");
-  expect(receipts.at(-1)).toMatchObject({ sendId: "third", outcome: "delivered" });
+  expect(pty.writes).toEqual([paste("retained"), "\r", paste("safe"), "\r"]);
+});
+
+test("C-API-19 fresh clearance reserves the earlier raw sender while it waits for acceptance", async () => {
+  const { send, pty, session, trySubmit } = await setup();
+  vi.useFakeTimers();
+  const first = send("first", "one");
+  const raw = session.sendMessage("raw follows");
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+  await paintSettled(pty, session, codexTty(codexSmallComposer));
+  await vi.advanceTimersByTimeAsync(100);
+  const unchecked = send("unchecked follows", "two");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(pty.writes).toEqual([paste("first"), "\r"]);
+  await trySubmit("first", "first-turn");
+  await vi.advanceTimersByTimeAsync(500);
+  await Promise.all([raw, unchecked]);
+  expect(pty.writes).toEqual([
+    paste("first"),
+    "\r",
+    paste("raw follows"),
+    "\r",
+    paste("unchecked follows"),
+    "\r",
+  ]);
 });

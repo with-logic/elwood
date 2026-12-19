@@ -1,5 +1,6 @@
 /** Cleanup cancellation and failed writes preserve draft authority (PRD §5.3, C-API-56). */
 import { expect, test, vi } from "vitest";
+import { prepareComposerClear } from "../../src/core/input/clear-ack.ts";
 import {
   ComposerCleanup,
   enteredComposer,
@@ -179,4 +180,18 @@ test.each([
   expect(owner.unsubmittedText).toBe("staged");
   await settle(terminal);
   expect(owner.unsubmittedText).toBeUndefined();
+});
+
+test("C-API-56 a fresh empty paint at the clear boundary takes no keys", async () => {
+  const terminal = { sendInput: vi.fn(), settled: () => Promise.resolve() };
+  const propose = prepareComposerClear(
+    terminal,
+    () => false,
+    () => undefined,
+    () => () => true,
+    () => false,
+  );
+  const lifetime = new AbortController();
+  await propose(lifetime.signal, { stillVisible: () => false, cleared: () => true });
+  expect(terminal.sendInput).not.toHaveBeenCalled();
 });

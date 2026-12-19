@@ -14,13 +14,13 @@ import {
 } from "./traits.ts";
 import type {
   AbortableQueueTask,
-  AdmissionWrapper,
   AdmitOperation,
   Cancel,
   ControlSendOptions,
   ControlSubmissionOrigin,
   ControlSubmitter,
   MessageWriteGuard,
+  QueueAdmissionWrapper,
   QueuedOperation,
 } from "./types.ts";
 import { UncheckedPriority, uncheckedPromptPriority } from "./unchecked-priority.ts";
@@ -35,7 +35,7 @@ export class ControlQueue extends ControlQueueState {
   private readonly onTurnStarted: (origin: ControlSubmissionOrigin) => void;
   private readonly guidanceMayBypass: () => boolean;
   private readonly onCallerInputSubmitted: (() => void) | undefined;
-  private readonly aroundOperation: AdmissionWrapper | undefined;
+  private readonly aroundOperation: QueueAdmissionWrapper | undefined;
   captureMessageWriteGuard?: () => MessageWriteGuard;
   constructor(
     submit: ControlSubmitter,
@@ -43,7 +43,7 @@ export class ControlQueue extends ControlQueueState {
     onTurnStarted: (origin: ControlSubmissionOrigin) => void,
     guidanceMayBypass: () => boolean = () => false,
     onCallerInputSubmitted?: () => void,
-    aroundOperation?: AdmissionWrapper,
+    aroundOperation?: QueueAdmissionWrapper,
     admit?: AdmitOperation,
   ) {
     super(stoppedError, admit);
