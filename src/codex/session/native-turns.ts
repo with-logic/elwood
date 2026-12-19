@@ -147,10 +147,13 @@ export class CodexNativeTurns {
     return undefined;
   }
 
+  captureHeldEnd() {
+    const end = this.resolveCurrentRoot()?.ending;
+    return end?.reportedHold ? () => this.resolveCurrentRoot()?.ending === end : undefined;
+  }
   get hasPendingEnd(): boolean {
     return this.resolveCurrentRoot()?.ending !== undefined;
   }
-
   get hasVerifiedOwner(): boolean {
     return this.resolveCurrentRoot()?.verified === true;
   }

@@ -4,12 +4,14 @@
  * last rendered, so neither the deadline nor a readiness hook marks on that composer.
  * Host output does not delay it (PRD §5.3, C-API-28).
  */
+
 import { afterEach, expect, test, vi } from "vitest";
 import { type CodexSessionApi, type ElwoodSessionStatus, startCodex } from "../../src/index.ts";
 import { ptyOutputPending } from "../../src/terminal/cursor.ts";
 import { unrecognizedStartupScreen } from "../fixtures/codex-unrecognized-startup.ts";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { approval } from "./approval-frame.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 const sessions: CodexSessionApi[] = [];
@@ -23,8 +25,6 @@ const beginSync = "\u001b[?2026h";
 const endSync = "\u001b[?2026l";
 const clear = "\u001b[2J\u001b[H";
 const unrecognized = `${clear}${tty(unrecognizedStartupScreen)}`;
-const approval =
-  "Would you like to run the following command?\r\n› 1. Yes\r\n  2. No\r\nPress enter to confirm or esc to cancel";
 /** Codex 0.164.0's boot composer: a composer, but not a configured session's. */
 const boot = capturedFrame("codex-0.164.0/boot/boot-composer").trimEnd();
 const composer = `${clear}${codexTty(codexComposer)}`;

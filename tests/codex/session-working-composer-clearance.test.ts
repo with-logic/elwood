@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/index.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { codexPickerCurrentMarkerOnly } from "../helpers/model-pickers.ts";
+import { approval } from "./approval-frame.ts";
 import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { composer, startWorkingSession } from "./working-composer-fixture.ts";
@@ -74,9 +75,7 @@ test("C-API-56 spinner and title updates cannot submit a draft that has never pa
 test("C-API-37 an approval appearing after paste holds Enter until the draft reappears", async () => {
   const h = await queueTwoGuidance(await startWorkingSession());
   await h.paint(composer({ draft: "first" }));
-  await h.paint(
-    "\x1b[2J\x1b[HWould you like to run the following command?\r\n› 1. Yes\r\n  2. No\r\nPress enter to confirm or esc to cancel",
-  );
+  await h.paint(`\x1b[2J\x1b[H${approval}`);
   await vi.advanceTimersByTimeAsync(500);
   expect(h.session.status).toBe("blocked");
   expect(h.writes()).toEqual([paste("first")]);

@@ -12,9 +12,7 @@ import type {
 } from "../core/types.ts";
 import { canClearBlocked, canTransition } from "./session/status.ts";
 
-/** The evidence kinds the engine accepts; the public alias is the source. */
 export type StatusEvidenceKind = ElwoodStatusEvidence;
-
 export type StatusDecision = ElwoodStatusDecision;
 
 const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>> = {
@@ -56,22 +54,25 @@ export type StatusEvidenceContext = {
   /** The owning Codex rollout ended and every live input gate was checked after its finalizer. */
   readonly verifiedInputClear?: true;
   readonly workingVisible?: boolean;
-  /** Why an adapter holds this turn end; evidence that would mark ready is then ignored. */
+  readonly clearToRunning?: true;
+  /** Why an adapter suppresses evidence that would mark the session ready. */
   readonly holdReason?: string;
-  /** What ended an adapter's hold on this evidence, named on the decision it applies. */
+  /** Optional context appended to the reason for an applied transition. */
   readonly cause?: string | undefined;
 };
+
+export const statusTarget = (kind: StatusEvidenceKind, context: StatusEvidenceContext) =>
+  kind === "blocking_prompt_cleared" && (context.workingVisible || context.clearToRunning)
+    ? "running"
+    : evidenceTargets[kind];
 
 export function decideStatus(
   from: ElwoodSessionStatus,
   evidence: StatusEvidenceKind,
   context: StatusEvidenceContext = {},
 ): StatusDecision {
-  const { inputBlocked, workingVisible, holdReason, cause } = context;
-  const target =
-    evidence === "blocking_prompt_cleared" && workingVisible
-      ? "running"
-      : evidenceTargets[evidence];
+  const { inputBlocked, holdReason, cause } = context;
+  const target = statusTarget(evidence, context);
   const ignored = (reason: string): StatusDecision => ({ evidence, from, to: undefined, reason });
   if (inputBlocked && target === "ready")
     return ignored("ignored: a trust gate or closing session holds input");
@@ -126,7 +127,6 @@ export type StatusEngineIo = {
   readonly queueClose: () => void;
   readonly cleanup: () => void;
 };
-
 export class SessionStatusEngine {
   private readonly io: StatusEngineIo;
   private readonly log: StatusDecision[] = [];

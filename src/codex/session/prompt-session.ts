@@ -18,6 +18,7 @@ import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
 import { CodexPromptReceipt } from "./prompt-receipt.ts";
 import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
+import { readinessHoldContext, turnEvidence } from "./turn-evidence.ts";
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
@@ -140,6 +141,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       }
     }
   }
+  readonly captureHeldEnd = () => this.nativeTurns.captureHeldEnd();
+  retryHeldEnd: (() => void) | undefined;
   settleVerifiedRollout(caughtUp: () => boolean): void {
     if (this.everReady && !this.closing.signal.aborted)
       this.nativeTurns.settleEnd({
@@ -168,27 +171,23 @@ export abstract class CodexPromptSession extends AgentSessionBase {
           holdReason: "a newer Codex submission owns the turn",
         });
     }
-    if (
-      (kind === "hook_turn_ended" || kind === "rendered_turn_ended") &&
-      this.nativeTurns.hasPendingEnd
-    )
-      return this.statusEngine.submit(kind, {
-        holdReason: "waiting for the verified rollout scan",
-      });
+    const evidence = turnEvidence(kind, this.status, workingVisible);
+    const held = this.everReady && this.permissionAttention?.holdsInput;
+    const context = readinessHoldContext(evidence, held);
+    // Only the owning rollout can retry its ending after a permission clears.
+    if (context && this.nativeTurns.hasPendingEnd) return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
-    const cleared = kind === "blocking_prompt_cleared" && this.status === "blocked";
+    const { turnEndEvidence, clearanceEvidence } = evidence;
     // Startup can clear a gate onto a boot spinner before the first prompt is writable.
-    if (cleared && workingVisible && this.everReady) confirmation.observeWorking();
-    const ended =
-      kind === "rendered_turn_ended" || kind === "hook_turn_ended" || kind === "rollout_turn_ended";
-    if ((ended && this.status !== "blocked") || (cleared && !workingVisible))
+    if (clearanceEvidence && workingVisible && this.everReady) confirmation.observeWorking();
+    if ((turnEndEvidence && this.status !== "blocked") || (clearanceEvidence && !workingVisible))
       confirmation.turnEnded();
     try {
       return super.submitEvidence(kind, workingVisible, cause);
     } finally {
       if (
-        ended &&
+        turnEndEvidence &&
         kind !== "hook_turn_ended" &&
         owner &&
         this.submissionLedger.owns(owner) &&

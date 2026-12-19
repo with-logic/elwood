@@ -9,10 +9,8 @@ import { TurnStateWatcher } from "../../core/turn-state.ts";
 import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
 
-type Session = Pick<
-  SessionLifecycle,
-  "closing" | "inputBlocking" | "submitEvidence" | "status" | "terminal" | "stopCompletion"
->;
+type SessionState = "closing" | "inputBlocking" | "status" | "terminal" | "permissionAttention";
+type Session = Pick<SessionLifecycle, SessionState | "submitEvidence" | "stopCompletion">;
 export type SessionPermissionGate = Pick<PermissionAttention, "holdsInput" | "observeScreen">;
 /** A request remains private during caller arbitration. Only undecided requests publish attention. */
 type Request<Group> = {
@@ -151,7 +149,8 @@ export class PermissionAttention<Group = never> {
       !this.screen.facts.blocking_prompt_visible
     ) {
       // Escape can commit the command completion and turn_aborted in a single scan.
-      this.session.submitEvidence(ending);
+      // A second Codex tracker can still hold input. The pending rollout retries after release.
+      if (!this.session.permissionAttention?.holdsInput) this.session.submitEvidence(ending);
     }
   }
   /** Retire receipts without publishing clearance for a different submission. */

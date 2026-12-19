@@ -21,7 +21,7 @@ import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
 import { codexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 import type { CodexTranscriptEvent } from "../transcript/types.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
-import type { CodexSessionImpl } from "./instance.ts";
+import { type RolloutSession, retainHeldEnd } from "./turn-evidence.ts";
 import type { CodexEventMap } from "./types.ts";
 import {
   codexResumeModelReadFailedWarning,
@@ -46,12 +46,7 @@ export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
   getSink: () => TranscriptWarningSink | undefined,
-  getSession?: () =>
-    | Pick<
-        CodexSessionImpl,
-        "turnCommit" | "approvals" | "observeVerifiedBoundary" | "settleVerifiedRollout"
-      >
-    | undefined,
+  getSession?: () => RolloutSession | undefined,
 ): WiredCodexTranscriptWatcher {
   const warnings = createTranscriptWarningRouter(getSink);
   let deliveryDepth = 0;
@@ -146,7 +141,10 @@ export function createCodexTranscriptWatcher(
     {
       onDrop: (notice) => route(codexDropWarning(notice)),
       onReadError: (notice) => route(codexReadErrorWarning(notice)),
-      onPollError: (error) => route(codexPollStoppedWarning(elwoodSessionId, error)),
+      onPollError: (error) => {
+        route(codexPollStoppedWarning(elwoodSessionId, error));
+        retainHeldEnd(getSession?.(), turnObservation.deliver);
+      },
       onScan: (caughtUp) =>
         turnObservation.deliver(() => getSession?.()?.settleVerifiedRollout(caughtUp)),
     },
