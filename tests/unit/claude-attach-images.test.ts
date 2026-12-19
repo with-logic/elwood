@@ -128,7 +128,10 @@ test.each([
   ["a known empty composer beside history", 0, 1, undefined],
 ] as const)("C-API-80 Claude chip observation with %s", async (_, initial, after, failure) => {
   const count = vi.fn(() => after).mockReturnValueOnce(initial);
-  const reader = { count, observeClearance: () => ({ isCurrent: () => true, release: vi.fn() }) };
+  const reader = {
+    count,
+    observeClearance: () => ({ hasValidClearance: () => true, release: vi.fn() }),
+  };
   const done = attachClaudeImages(
     fakeTerminal(1, 1),
     ["/a.png"],

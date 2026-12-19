@@ -1,4 +1,4 @@
-/** Hold successor writes for Codex prompt acceptance and raw draft clearance (C-API-19, C-API-73). */
+/** Gate writes and observe clearance for unchecked images (C-API-19, C-API-73, C-API-80). */
 import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
 import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
@@ -8,12 +8,14 @@ import type { PromptAcceptance } from "../../core/input/paste-guard.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { SessionInputOwnership } from "./session-input.ts";
 
 /** Bound how long an eligible write can wait for the composer, independently of receipts. */
 const composerClearanceTimeoutMs = 15_000;
 type PastedDraft = {
   readonly queued: boolean;
   readonly isRawMessageSubmission: boolean;
+  readonly inputOwnershipSignal: AbortSignal;
   readonly cleared: () => boolean;
   acceptance: PromptAcceptance | undefined;
 };
@@ -24,10 +26,11 @@ type PastedDraft = {
  * writer is a raw message. An unchecked prompt can pass that wait (C-API-80).
  */
 export function bindPreviousSubmissionGate(
-  terminal: ElwoodTerminal,
+  ownership: SessionInputOwnership,
   composerIsEmpty: () => boolean,
   submit: ControlSubmitter,
 ) {
+  const terminal = ownership.automated;
   let priorDraft: PastedDraft | undefined;
 
   const write: ControlSubmitter = async (
@@ -67,6 +70,7 @@ export function bindPreviousSubmissionGate(
             acceptance: args[1]?.acceptance,
             queued,
             isRawMessageSubmission: mode === "raw_message",
+            inputOwnershipSignal: ownership.signal(),
             cleared,
           };
         },
@@ -110,7 +114,20 @@ export function bindPreviousSubmissionGate(
         return cleanup(work, signal, origin);
       });
     };
-  return { submit: write, wait, beforeNext };
+  // Repaints can preserve the previous draft. Raw input can revoke clearance
+  // after the listener releases but before the next chip check.
+  const observeClearance = () => {
+    const draft = priorDraft;
+    if (!draft || draft.inputOwnershipSignal.aborted) return undefined;
+    let cleared = false;
+    const release = subscribeRender(terminal, () => {
+      if (!draft.cleared()) return;
+      cleared = true;
+      release();
+    });
+    return { hasValidClearance: () => cleared && !draft.inputOwnershipSignal.aborted, release };
+  };
+  return { submit: write, wait, beforeNext, observeClearance };
 }
 
 async function waitForClearComposer(

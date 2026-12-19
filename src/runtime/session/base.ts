@@ -30,7 +30,7 @@ import type { ElwoodScreen, ReadScreenOptions } from "../../terminal/screen.ts";
 import { readTerminalScreen } from "../../terminal/screen.ts";
 import { CommandSurface } from "./commands.ts";
 import { DeliverySessionBase } from "./delivery.ts";
-import { type AttachDriver, type AttachTask, enqueueSubmission } from "./image-attach.ts";
+import { type AttachTask, enqueueSubmission, type NativeAttachDriver } from "./image-attach.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -88,7 +88,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
           command,
           "command",
           {
-            ...this.pasteGuard,
+            ...this.controls.pasteGuard,
             blocked: () => isCallerInputIntervention(signal.reason) || this.queuedInputBlocked(),
           },
           signal,
@@ -158,7 +158,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected composerIsEmpty(text: string): boolean {
     return this.picker.isClear(text);
   }
-  protected abstract attachImages: AttachDriver;
+  protected abstract attachImages: NativeAttachDriver;
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
@@ -181,19 +181,19 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       );
       const control = { ...submissionControlOptions(options, requestedSignal), beforeEnter };
       const unchecked = () => this.queuedInputBlocked("unchecked_startup");
-      const blocked = kind === "unchecked_prompt" ? unchecked : this.pasteGuard.blocked;
+      const blocked = kind === "unchecked_prompt" ? unchecked : this.controls.pasteGuard.blocked;
       const driver = (paths: readonly string[], signal: AbortSignal) => {
         ledger?.revoke();
-        return this.attachImages(paths, signal, blocked);
+        const imageChipReader = kind === "unchecked_prompt" ? this.controls.chips : undefined;
+        return this.attachImages(paths, signal, blocked, imageChipReader);
       };
       const prepare = withStartupWait(this.terminal, this.firstReadiness.signal, startupWaitMs);
       const send = (attach?: AttachTask) =>
         this.controlQueue.send(input, kind, prepare(attach), control);
       const writable = (signal: AbortSignal) =>
         waitUntilAttachSafe(this.automatedTerminal, blocked, signal);
-      return follow(
-        enqueueSubmission(options?.images, driver, send, sessionImageBudget(this), writable),
-      );
+      const budget = sessionImageBudget(this);
+      return follow(enqueueSubmission(options?.images, driver, send, budget, writable));
     });
   }
 }

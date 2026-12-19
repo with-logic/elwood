@@ -13,6 +13,7 @@
 
 import { ElwoodError, elwoodError } from "../../core/errors.ts";
 import { capturedImageSnapshot } from "../../core/images/capture.ts";
+import type { ComposerImageChipCountReader } from "../../core/images/chip-wait.ts";
 import type { QueuedImageBudget } from "../../core/images/queued-budget.ts";
 
 export { QueuedImageBudget } from "../../core/images/queued-budget.ts";
@@ -28,11 +29,15 @@ import type { ImageInput } from "../../core/images/types.ts";
 /** An attach step run inside a queued op, before the text write. */
 export type AttachTask = (signal: AbortSignal) => Promise<void>;
 
+/** Queue callback with the submission's input guard and chip reader already bound. */
+export type AttachDriver = (paths: readonly string[], signal: AbortSignal) => Promise<void>;
+
 /** Drives an adapter's native attach for already-resolved absolute image paths. */
-export type AttachDriver = (
+export type NativeAttachDriver = (
   paths: readonly string[],
   signal: AbortSignal,
-  blocked?: () => boolean,
+  blocked: () => boolean,
+  composer: ComposerImageChipCountReader | undefined,
 ) => Promise<void>;
 
 /** Queues a submission through the control queue, optionally with an attach task. */

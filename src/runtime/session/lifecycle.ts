@@ -1,7 +1,7 @@
 /** Session lifetime, input holds and cleanup (PRD §5/§8/§9). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
-import type { NativeComposerInput, PasteGuard } from "../../core/input/index.ts";
+import type { NativeComposerInput } from "../../core/input/index.ts";
 import { registerPrivateOutputSecrets } from "../../core/private-output-secrets.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import type { ElwoodSessionStatus, ElwoodWarningEvent } from "../../core/types.ts";
@@ -50,7 +50,7 @@ export abstract class SessionLifecycle {
   private readonly cleanupLatch = new CleanupLatch(() => this.stopRuntime());
   private readonly shutdown: SessionShutdownBinding;
   protected readonly statusEngine: ReturnType<typeof createSessionStatusEngine>;
-  protected readonly pasteGuard: PasteGuard;
+  protected readonly controls: ReturnType<typeof bindSessionControl>["controls"];
   protected abstract promptNormalizer(): PromptNormalizer; // Called before subclass initialization.
   protected constructor(
     agent: ElwoodAgentKind,
@@ -74,7 +74,7 @@ export abstract class SessionLifecycle {
     this.automatedTerminal = input.automated;
     this.terminalReplay = terminalReplay;
     this.reapPolicy = new SessionReapPolicy(agent, record.elwoodSessionId, pty.pid);
-    const controls = bindSessionControl(this, input, statusEvents, {
+    const binding = bindSessionControl(this, input, statusEvents, {
       agent,
       emitWarnings: (warnings) => this.emitWarnings(warnings),
       resumed: record[agent].resumeId !== undefined,
@@ -87,9 +87,9 @@ export abstract class SessionLifecycle {
         this.submitEvidence("caller_submitted");
       },
     });
-    this.controlQueue = controls.controlQueue;
-    this.pasteGuard = controls.pasteGuard;
-    this.promptSubmissions = controls.promptSubmissions;
+    this.controlQueue = binding.controlQueue;
+    this.controls = binding.controls;
+    this.promptSubmissions = binding.promptSubmissions;
     this.loops = new SessionLoops({
       stateDir,
       elwoodSessionId: record.elwoodSessionId,

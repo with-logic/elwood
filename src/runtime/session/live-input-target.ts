@@ -73,16 +73,17 @@ export function bindLiveInputTarget({
   const timeout = new InputTargetTimeout(warn);
   let classified: TerminalSnapshot | undefined;
   let empty = false;
-  let staged = false;
+  let staged: boolean | undefined;
   let preparing: WorkingDraft | undefined;
   let entered: { paint: () => number | undefined; draft: WorkingDraft } | undefined;
-  const classifyTarget = (frame: TerminalSnapshot | undefined) => {
+  const classifyTarget = (frame: TerminalSnapshot | undefined, emptyOnly = false) => {
     if (classified !== frame) {
       classified = frame;
       const native = composer();
       empty = frame !== undefined && Boolean(native.emptyFrame() ?? native.workingEmptyFrame?.());
-      staged = frame !== undefined && !empty && native.stagedFrame();
+      staged = undefined;
     }
+    if (!emptyOnly) staged ??= frame !== undefined && !empty && composer().stagedFrame();
   };
   const observeHold = (
     frame: TerminalSnapshot | undefined,
@@ -154,7 +155,7 @@ export function bindLiveInputTarget({
       // Clear a retained protected-screen hold as soon as a verified composer returns.
       const frame = settledPtySnapshot(terminal);
       classifyTarget(frame);
-      updateProtectedTargetHold(terminal, frame, empty || staged);
+      updateProtectedTargetHold(terminal, frame, empty || staged === true);
     });
   });
   closing.addEventListener("abort", off, { once: true });
@@ -165,7 +166,7 @@ export function bindLiveInputTarget({
   return {
     blocked: (ownedText?: string) => update({}, ownedText),
     isEmpty: () => {
-      classifyTarget(settledPtySnapshot(terminal));
+      classifyTarget(settledPtySnapshot(terminal), true);
       return empty;
     },
     blockedForPaste,

@@ -255,10 +255,13 @@ modes use the normal startup checks. An invalid value rejects with
 
 **`inputTarget: "unchecked"` is for a human's explicit override. It can type into
 any screen, including a sign-in screen.** The host takes responsibility for the
-target. After first readiness, this mode sends text and images without checking
-the composer, cursor, bracketed paste mode, or credential and setup screens.
+target. After first readiness, this mode can paste text or an image without
+checking the composer, cursor, bracketed paste mode, or credential and setup
+screens. Each image still needs a [native chip increase](images.md#confirmation)
+before the next paste or submission. On timeout, Elwood rejects with
+`image_attach_failed` and withholds the caption.
 Recognized blocking dialogs still hold each write. Elwood sends the usual
-bracketed-paste bytes and one delayed Enter. The application on screen decides
+bracketed-paste bytes and a delayed Enter (Tab for Codex queueing). The CLI decides
 how to interpret those bytes, including any embedded newlines when paste mode
 is off. The prompt can pass an ordinary message still waiting for its input
 target or for a prior draft to clear. The ordinary send stays queued with its
