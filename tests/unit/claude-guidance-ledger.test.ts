@@ -18,6 +18,17 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
     expect(subject.holdRenderedEnd()).toBeUndefined();
   });
 
+  test("a second late approval cannot replace the note for the first prompt", () => {
+    const { subject } = running();
+    const first = subject.heard("p1");
+    subject.heard("p2");
+    const second = subject.heard("p2");
+    subject.heard("p3");
+    first?.(false);
+    second?.(false);
+    expect(subject.holdStop("p1")).toBe("queued");
+  });
+
   test("allowed guidance holds the Stop until the next Stop, the queued turn's", () => {
     const { subject, releases } = running();
     subject.heard("p1")?.(false);

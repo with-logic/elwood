@@ -14,6 +14,9 @@ export type SubmitResult =
   | undefined;
 type StopResult = ClaudeHookResultForEvent<ClaudeHookEventFor<"Stop">> | undefined;
 
+export const blockedReleaseReason =
+  "applied: running became ready; the guidance held at the Stop was blocked";
+
 export const holdReasons = {
   queued: "ignored: Claude runs the guidance queued at this Stop as a new turn",
   screening: "ignored: a UserPromptSubmit handler is still screening guidance",
