@@ -139,3 +139,16 @@ test("C-ATTN-02 only an attributable completed command can match a Bash invocati
     Date.parse(timestamp),
   );
 });
+
+test("C-ATTN-02 malformed hook paths do not replace an authenticated rollout path", () => {
+  const { approvals, attention } = harness();
+  approvals.hook(submit);
+  approvals.hook({ ...submit, transcript_path: 42 });
+  approvals.hook({ ...permission, transcript_path: {} })?.(undefined);
+  const finish = approvals.hook({ ...stop, transcript_path: false });
+  approvals.record(path, row({ ...ending, turn_attribution: { parent_turn_id: "parent" } }))?.();
+  expect(attention.end).not.toHaveBeenCalled();
+  approvals.record(path, row(ending))?.();
+  expect(attention.end).toHaveBeenCalledExactlyOnceWith("transcript", true, "rollout_turn_ended");
+  expect(finish?.(undefined)).toBe(true);
+});

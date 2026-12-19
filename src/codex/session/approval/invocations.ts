@@ -1,9 +1,26 @@
 /** Bound and correlate native Codex permission invocation keys (PRD §7A.3). */
 import { isRecord } from "../../../core/predicates.ts";
+import type { CodexHookEvent, CodexToolEvent } from "../../hooks/index.ts";
+import { isNativeQuestionTool } from "../../questions/records.ts";
+
+// Keep hook variants distinct before the bridge normalizes native tool names and malformed paths.
+type NativeFields<Event> = Event extends CodexToolEvent
+  ? Omit<Event, "tool_name" | "transcript_path"> & { readonly tool_name: string }
+  : Omit<Event, "transcript_path">;
+export type RawApprovalHook = NativeFields<CodexHookEvent> & { readonly transcript_path?: unknown };
+
+/** Native questions have a separate input gate. */
+export function permissionTool(event: RawApprovalHook, inferredToolUseId?: string) {
+  if (!("tool_name" in event) || isNativeQuestionTool(event.tool_name)) return;
+  const key = invocationKey(event.tool_name, event.tool_use_id ?? inferredToolUseId);
+  return { turnId: event.turn_id, hook: event.hook_event_name, key };
+}
+
+export type PermissionTool = NonNullable<ReturnType<typeof permissionTool>>;
 
 const maxInvocationFieldCodeUnits = 256;
 // Tool names disambiguate reused IDs across tools. Bound both native strings before retaining them.
-export function invocationKey(toolName: string, toolUseId: unknown): string | undefined {
+function invocationKey(toolName: string, toolUseId: unknown): string | undefined {
   if (typeof toolUseId !== "string" || !toolUseId || !toolName) return;
   if (
     toolUseId.length > maxInvocationFieldCodeUnits ||

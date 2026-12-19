@@ -1,8 +1,8 @@
 /** Hook-only permission evidence belongs to its native turn and invocation (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
-import type { CodexHookEvent } from "../../src/codex/hooks/index.ts";
 import { isCodexHookEvent } from "../../src/codex/hooks/validate.ts";
 import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
+import type { RawApprovalHook } from "../../src/codex/session/approval/invocations.ts";
 import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 
 const base = { cwd: "/project", session_id: "native", turn_id: "turn" };
@@ -31,7 +31,7 @@ function assertableHooks() {
     () => "native",
     (turnId) => (active && turnId === submit.turn_id ? owner : undefined),
   );
-  function hook(event: CodexHookEvent, inferredId?: string) {
+  function hook(event: RawApprovalHook, inferredId?: string) {
     if (event === submit) active = true;
     return tracker.hook(event, inferredId);
   }
@@ -60,7 +60,8 @@ test("C-ATTN-01 question, foreign and unowned requests never raise permission at
   expect(h.hook({ ...request, turn_id: "" })).toBeUndefined();
   expect(h.hook({ ...request, turn_id: "other" })).toBeUndefined();
   // The raw bridge can carry a subagent marker on a tool event.
-  expect(h.hook({ ...request, agent_id: "child" } as CodexHookEvent)).toBeUndefined();
+  const child = { ...request, agent_id: "child" };
+  expect(h.hook(child)).toBeUndefined();
   expect(h.attention.begin).not.toHaveBeenCalled();
 });
 
@@ -121,4 +122,19 @@ test("C-ATTN-02 untracked and reused IDs fall back to owning turn clearance", ()
     preTool: true,
     ownsInvocation: expect.any(Function),
   });
+});
+
+test("C-ATTN-02 native tool names and explicit invocation IDs take precedence over inference", () => {
+  const h = assertableHooks();
+  h.hook(submit);
+  const native = { tool_name: "custom.run", tool_use_id: "actual" };
+  h.hook({ ...pre, ...native }, "inferred");
+  h.hook({ ...request, ...native }, "inferred")?.(undefined);
+  h.hook({ ...post, ...native }, "inferred");
+  const key = JSON.stringify(["custom.run", "actual"]);
+  expect(h.attention.begin).toHaveBeenCalledExactlyOnceWith(key, {
+    preTool: true,
+    ownsInvocation: expect.any(Function),
+  });
+  expect(h.attention.complete).toHaveBeenCalledExactlyOnceWith(key, "hook", expect.any(Number));
 });
