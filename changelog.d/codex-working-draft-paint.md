@@ -1,0 +1,1 @@
+- Codex waits for the working composer to show the staged prompt before submitting it. A later send can continue after a failed draft disappears.

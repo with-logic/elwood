@@ -6,15 +6,15 @@ import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
+import { codexLegacyDraft } from "../fixtures/owned-turn/composer.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
 
-const working = codexTty(capturedFrame("codex-0.174.0/composer/working-70").trimEnd());
+const workingFrame = capturedFrame("codex-0.174.0/composer/working-70").trimEnd();
 const idle = capturedFrame("codex-0.174.0/composer/idle-70").trimEnd();
-const draft = idle.replace(/^›.*$/m, "› draft");
-const draftFrame = `${codexTty(draft)}\u001b[${draft.split("\n").findIndex((row) => row.startsWith("›")) + 1};8H`;
+const draftFrame = codexLegacyDraft(idle, "draft");
 const recording = new URL("../fixtures/codex-0.175.0/signals/rejected-turn.jsonl", import.meta.url);
 const rows = readFileSync(recording, "utf8")
   .trimEnd()
@@ -64,15 +64,16 @@ test.each([
   steps,
 }) => {
   const { session, paint, writes, hook, warnings, appendStart } = await launch();
-  await paint(working);
+  await paint(codexTty(workingFrame));
   expect(session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: "rendered_turn_started" }),
   );
   const sent = session.sendPrompt("successor");
-  await vi.advanceTimersByTimeAsync(150);
+  await vi.advanceTimersByTimeAsync(50);
+  await paint(codexLegacyDraft(workingFrame, "successor"));
+  await vi.advanceTimersByTimeAsync(100);
   await sent;
   expect(writes()).toEqual([paste("successor"), "\r"]);
-
   const signals = {
     start: () => {
       appendStart();
@@ -85,7 +86,6 @@ test.each([
   expect(warnings.map(({ code }) => code)).not.toContain("prompt_start_unconfirmed");
   expect(writes()).toEqual([paste("successor"), "\r"]);
 });
-
 test.each([
   { laterStarts: [], expectedEnters: 2 },
   { laterStarts: ["distinct-successor"], expectedEnters: 1 },
@@ -96,10 +96,11 @@ test.each([
   const { session, paint, writes, appendStart } = await launch();
   const observed = vi.fn<() => void>();
   session.on("codex:transcript", observed);
-  await paint(working);
+  await paint(codexTty(workingFrame));
   const sent = session.sendPrompt("draft");
   await vi.advanceTimersByTimeAsync(100);
   appendStart(); // The first 250-ms poll is after the 150-ms Enter.
+  await paint(codexLegacyDraft(workingFrame, "draft"));
   await vi.advanceTimersByTimeAsync(50);
   await sent;
   expect(observed).not.toHaveBeenCalled();
@@ -161,7 +162,6 @@ test("C-API-31 a root start replayed after truncation stays public and leaves En
   const sent = session.sendPrompt("draft");
   await vi.advanceTimersByTimeAsync(150);
   await sent;
-
   const records: unknown[] = [];
   session.on("codex:transcript", ({ item }) => records.push(item));
   writeFileSync(file, rolloutHeader());

@@ -5,6 +5,7 @@ import type {
   ElwoodDeliveryEvent,
   ElwoodSessionStatus,
 } from "../../src/index.ts";
+import { codexLegacyDraft } from "../fixtures/owned-turn/composer.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { ptys } from "./helpers.ts";
@@ -26,13 +27,18 @@ export async function workingTurn(initial: "verified" | "submit_only" = "verifie
   session.on("activity", (event) => {
     if (event.kind === "turn_failure") events.push("failure");
   });
+  let workingFrame: string | undefined;
   const enter = async (text: string) => {
     const sent = session.sendPrompt(text, {
       inputTarget: "unchecked",
       sendId: text,
     });
-    await vi.advanceTimersByTimeAsync(250);
+    void sent.catch(() => {});
+    await vi.advanceTimersByTimeAsync(1);
+    if (workingFrame) await h.paint(codexLegacyDraft(workingFrame, text));
+    await vi.advanceTimersByTimeAsync(249);
     await sent;
+    if (workingFrame) await h.paint(codexTty(workingFrame));
   };
   const common = { session_id: "codex-1", cwd: h.cwd, turn_id: turnId };
   const submit = (prompt: string) =>
@@ -50,7 +56,8 @@ export async function workingTurn(initial: "verified" | "submit_only" = "verifie
   if (initial === "verified") {
     h.append(root.start);
     await h.poll();
-    await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/working-70")));
+    workingFrame = capturedFrame("codex-0.174.0/composer/working-70");
+    await h.paint(codexTty(workingFrame));
   }
   return { ...h, enter, submit, sendAndEcho, turnId, root, events, receipts };
 }

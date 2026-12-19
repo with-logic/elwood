@@ -16,6 +16,8 @@ import {
 } from "./clear-ack.ts";
 import { type ConsumedProof, composerOwners } from "./composer-owner.ts";
 import { unsafeWriteRetryMs } from "./constants.ts";
+import { recoverPaintedDraft, waitForDraftPaint } from "./owned-draft-paint.ts";
+import type { ExplicitDraftPaint } from "./paste-guard.ts";
 
 export {
   enteredComposer,
@@ -31,16 +33,16 @@ type Draft = {
   consumed?: ConsumedProof;
   emptyAfterEscape?: ModalEscapeClearance;
 };
-
 export class ComposerCleanup {
   private draft: Draft | undefined;
+  private paint: ExplicitDraftPaint | undefined;
   private staged: string | undefined;
   private baseline: AbortSignal;
   private stagedGeneration: AbortSignal | undefined;
   private readonly terminal: InputTerminal;
-  private readonly writeBlocked: () => boolean;
   private readonly closing: AbortSignal;
   private readonly rawInputSignal: () => AbortSignal;
+  private readonly writeBlocked: () => boolean;
   private readonly acknowledgeClear: (signal: AbortSignal) => Promise<void>;
   private readonly onCleared: (() => void) | undefined;
   private readonly captureModalEscape: CaptureModalEscape | undefined;
@@ -56,13 +58,15 @@ export class ComposerCleanup {
     captureModalEscape?: CaptureModalEscape,
   ) {
     this.terminal = terminal;
-    this.writeBlocked = () => writeBlocked(this.draft?.text);
     this.closing = closing;
     this.rawInputSignal = rawInputSignal;
+    this.writeBlocked = () =>
+      (this.paint !== undefined && !this.paint.cleared() && !this.paint.stillVisible()) ||
+      writeBlocked(this.draft?.text);
     this.acknowledgeClear = prepareComposerClear(
       terminal,
       blocked,
-      observeEmpty,
+      () => (this.paint?.cleared() ? this.paint : observeEmpty()),
       captureRenderProgress,
       this.writeBlocked,
     );
@@ -74,15 +78,14 @@ export class ComposerCleanup {
       "abort",
       () => {
         this.draft = undefined;
+        this.paint = undefined;
       },
       { once: true },
     );
   }
-  /** Staged input a dialog can hold until its Enter or abandonment (C-ATTN-09); "" for an image. */
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
-  /** A cancelled paste can still be in the native composer after a dialog closes. */
   get hasStagedInput(): boolean {
     const draft = this.draft;
     return (
@@ -106,18 +109,19 @@ export class ComposerCleanup {
     draft.rawInputSignal = next;
     draft.emptyAfterEscape = emptyAfterEscape;
   }
-  stage(text: string): AbortSignal {
+  stage(text: string, paint?: ExplicitDraftPaint): AbortSignal {
+    this.paint = paint;
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
-    if (this.stagedGeneration === this.baseline) {
+    if (paint || this.stagedGeneration === this.baseline) {
       if (this.draft) this.draft.text = text;
       else this.draft = { rawInputSignal: this.stagedGeneration, pending: false, text };
     }
     return this.stagedGeneration;
   }
   submitted(): void {
+    this.paint = undefined;
     this.staged = undefined;
-    // Only an uninterrupted submission establishes a fresh composer after raw edits.
     if (this.stagedGeneration === this.rawInputSignal()) this.baseline = this.stagedGeneration;
     this.stagedGeneration = undefined;
     this.draft = undefined;
@@ -131,9 +135,11 @@ export class ComposerCleanup {
     this.stagedGeneration = undefined;
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
-  /** Preparation may cancel before work; once invoked exactly once, work owns its task lifetime. */
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
-    await this.flush(preparationSignal);
+    const paint = this.paint;
+    const cleared = paint && (() => this.paint !== paint || paint.cleared());
+    await waitForDraftPaint(cleared, preparationSignal, (signal) => this.flush(signal));
+    this.paint = undefined;
     throwIfInputAborted(preparationSignal);
     try {
       await work();
@@ -145,20 +151,16 @@ export class ComposerCleanup {
         !(await writeUnsafe(this.terminal, { blocked: this.writeBlocked }, this.closing)) &&
         sameResize()
       ) {
-        try {
-          await this.releaseOrClear();
-        } catch {
-          /* The next operation must retry or reject. */
-        }
+        await recoverPaintedDraft(this.paint, this.closing, this.releaseOrClear.bind(this));
       }
       throw error;
     }
   }
   private reconcileDraftOwnership(): boolean {
-    if (this.closing.aborted || this.draft?.rawInputSignal.aborted) this.draft = undefined;
+    if (this.closing.aborted || this.draft?.rawInputSignal.aborted)
+      this.paint = this.draft = undefined;
     return this.draft !== undefined;
   }
-
   private async flush(signal: AbortSignal): Promise<void> {
     while (this.reconcileDraftOwnership() && this.draft!.pending) {
       const observe = AbortSignal.any([signal, this.closing, this.draft!.rawInputSignal]);
@@ -179,16 +181,14 @@ export class ComposerCleanup {
     throwIfInputAborted(signal);
     throwIfInputAborted(this.closing);
   }
-
-  /** Taken input needs no clear keys, which no fresh frame could confirm on empty input. */
-  private async releaseOrClear(preparationSignal = this.closing): Promise<void> {
+  private async releaseOrClear(preparationSignal: AbortSignal): Promise<void> {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;
     if (draft.emptyAfterEscape) {
       if (!draft.emptyAfterEscape.isCleared())
         throw elwoodError("wait_timeout", "Cancelled draft still needs an empty composer.");
       this.baseline = draft.rawInputSignal;
-    } else if (!draft.consumed?.()) {
+    } else if (!(draft.consumed?.() || this.paint?.cleared())) {
       await this.acknowledgeClear(
         AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]),
       );

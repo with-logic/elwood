@@ -45,9 +45,12 @@ test("C-ATTN-02 only a current matching command record clears its own request", 
     await scan();
     expect(h.session.status).toBe("running");
     const before = h.pty.writes.length;
-    const queued = h.session.sendPrompt("after verified tool completion");
+    const prompt = "after verified tool completion";
+    const queued = h.session.sendPrompt(prompt);
     void queued.catch(() => {});
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(250);
+    h.paintDraft(prompt);
+    await vi.advanceTimersByTimeAsync(250);
     await queued;
     expect(h.pty.writes.slice(before)).toEqual([
       "\u001b[200~after verified tool completion\u001b[201~",

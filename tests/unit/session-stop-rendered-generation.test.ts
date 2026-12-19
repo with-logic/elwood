@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { startClaude, startCodex } from "../../src/index.ts";
 import * as claude from "../claude/helpers.ts";
 import * as codex from "../codex/helpers.ts";
+import { codexLegacyDraft } from "../fixtures/owned-turn/composer.ts";
 import { nativeHooks } from "../fixtures/owned-turn/session.ts";
 import {
   claudeComposer,
@@ -115,7 +116,12 @@ for (const agent of ["claude", "codex"] as const) {
           await paint(banner);
           pendingPaint.resolve();
         }
-        await session.sendPrompt("next");
+        const next = session.sendPrompt("next");
+        if (agent === "codex" && !retainsBanner && mode !== "pending-banner") {
+          await vi.advanceTimersByTimeAsync(100);
+          pty.emitData(codexLegacyDraft(`${working}\n${idle}`, "next"));
+        }
+        await next;
       };
       if (mode === "write-working") {
         const write = pty.write.bind(pty);
