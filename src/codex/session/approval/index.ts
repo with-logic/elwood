@@ -20,7 +20,7 @@ import {
 
 type EarlyRequests = Pick<
   AmbiguousPermissionRequests,
-  "hook" | "holdsInput" | "discardHoldsIfAllMatchStop" | "noteHookPath" | "captureEnding"
+  "hook" | "holdsInput" | "discardHoldsIfAllMatchStop" | "observeHookPath" | "captureEnding"
 >;
 
 export class CodexApprovals {
@@ -53,9 +53,14 @@ export class CodexApprovals {
     const tool = permissionTool(event, inferredToolUseId);
     const settleEarly = tool && this.ambiguousRequests?.hook(tool, owner, event.session_id);
     const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
-    if (path) this.ambiguousRequests?.noteHookPath(event.turn_id, event.session_id, owner, path);
+    const earlyPath = this.ambiguousRequests?.observeHookPath(
+      event.turn_id,
+      event.session_id,
+      owner,
+      path,
+    );
     if (!owner) return settleEarly ?? this.unmatchedStop(event);
-    const turn = this.admit(owner, event.turn_id, event.session_id, path);
+    const turn = this.admit(owner, event.turn_id, event.session_id, path ?? earlyPath);
     if (event.hook_event_name === "UserPromptSubmit") {
       turn.finalizerRevision++;
       return;

@@ -53,20 +53,25 @@ export class AmbiguousPermissionRequests {
   }
 
   /** A verified rollout start identifies a turn but cannot speak for its hooks. */
-  noteHookPath(
+  observeHookPath(
     turnId: string,
     nativeSessionId: string,
     owner: SubmissionIdentity | undefined,
-    path: string,
+    path: string | undefined,
   ) {
     if (!this.holdsInput) return;
     const submission = owner ?? this.resolve(turnId);
     if (!submission) return;
-    for (const group of this.attention.groups())
-      if (group && this.matches(group, { owner: submission, nativeSessionId, turnId }))
-        group.rolloutPath = path;
+    const group = this.attention
+      .groups()
+      .find((held) => this.matches(held, { owner: submission, nativeSessionId, turnId }));
+    if (!group) return;
+    if (path) group.rolloutPath = path;
+    return group.rolloutPath;
   }
 
+  /** After public delivery, recheck ownership before retiring private holds.
+   * The caller still decides whether the session can publish readiness. */
   captureEnding(turn: Turn, path: string, at: number) {
     const ownsHolds = () =>
       this.attention.acceptsEndingAt(at) &&

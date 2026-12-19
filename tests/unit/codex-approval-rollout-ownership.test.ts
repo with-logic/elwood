@@ -118,7 +118,7 @@ test.each([
   const early = {
     holdsInput: false,
     hook: vi.fn<EarlyRequests["hook"]>(),
-    noteHookPath: vi.fn<EarlyRequests["noteHookPath"]>(),
+    observeHookPath: vi.fn<EarlyRequests["observeHookPath"]>(),
     captureEnding: vi.fn<EarlyRequests["captureEnding"]>(),
     discardHoldsIfAllMatchStop: vi.fn<EarlyRequests["discardHoldsIfAllMatchStop"]>(),
   } satisfies EarlyRequests;
