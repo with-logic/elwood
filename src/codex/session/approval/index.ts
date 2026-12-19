@@ -20,7 +20,7 @@ import {
 
 type EarlyRequests = Pick<
   AmbiguousPermissionRequests,
-  "hook" | "holdsInput" | "discardHoldsIfAllMatchStop"
+  "hook" | "holdsInput" | "discardHoldsIfAllMatchStop" | "noteHookPath" | "captureEnding"
 >;
 
 export class CodexApprovals {
@@ -51,12 +51,10 @@ export class CodexApprovals {
     if (!isCurrentMainTurnEvent) return this.unmatchedStop(event);
     const owner = this.resolveOwner(event.turn_id);
     const tool = permissionTool(event, inferredToolUseId);
-    if (tool) {
-      const settle = this.ambiguousRequests?.hook(tool, owner, event.session_id);
-      if (!owner) return settle;
-    }
-    if (!owner) return this.unmatchedStop(event);
+    const settleEarly = tool && this.ambiguousRequests?.hook(tool, owner, event.session_id);
     const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
+    if (path) this.ambiguousRequests?.noteHookPath(event.turn_id, event.session_id, owner, path);
+    if (!owner) return settleEarly ?? this.unmatchedStop(event);
     const turn = this.admit(owner, event.turn_id, event.session_id, path);
     if (event.hook_event_name === "UserPromptSubmit") {
       turn.finalizerRevision++;
@@ -113,11 +111,12 @@ export class CodexApprovals {
       return;
     }
     const turn = this.turn;
-    if (!turn || turn.turnId !== turnId || turn.rolloutPath !== path || !this.isLive(turn)) return;
+    if (!turn || turn.turnId !== turnId || !this.isLive(turn)) return;
     if (typeof timestamp !== "string") return;
     const at = Date.parse(timestamp);
     if (!Number.isFinite(at)) return;
     if (isTurnEndPayload(payload)) return this.captureRolloutEnd(turn, path, at);
+    if (turn.rolloutPath !== path) return;
     const key = threadId === undefined ? undefined : rolloutCommandKey(payload);
     if (key)
       this.attention.complete(
@@ -128,16 +127,16 @@ export class CodexApprovals {
     return undefined;
   }
   private captureRolloutEnd(turn: Turn, path: string, at: number): (() => void) | undefined {
-    if (!(this.attention.tracksTurnEnd && this.attention.acceptsEndingAt(at))) return;
+    const releaseEarly = this.ambiguousRequests?.captureEnding(turn, path, at);
+    const tracked = this.attention.tracksTurnEnd;
+    const accepts = () => turn.rolloutPath === path && this.attention.acceptsEndingAt(at);
+    if (tracked ? !accepts() : !releaseEarly) return;
     const revision = turn.finalizerRevision;
     return () => {
-      if (
-        turn.finalizerRevision !== revision ||
-        turn.rolloutPath !== path ||
-        !this.isLive(turn) ||
-        !this.attention.acceptsEndingAt(at)
-      )
+      if (turn.finalizerRevision !== revision || !this.isLive(turn) || (tracked && !accepts()))
         return;
+      releaseEarly?.();
+      if (!tracked) return;
       this.turn = undefined;
       this.lastRolloutEnd = turn;
       this.attention.end("transcript", true, "rollout_turn_ended");

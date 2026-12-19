@@ -13,7 +13,10 @@ import {
 import type { Turn } from "./types.ts";
 
 type RequestOwner = Pick<Turn, "turnId" | "nativeSessionId" | "owner">;
-export type PermissionGroup = RequestOwner & { readonly enterToken: symbol };
+export type PermissionGroup = RequestOwner & {
+  readonly enterToken: symbol;
+  rolloutPath?: string;
+};
 
 export class AmbiguousPermissionRequests {
   private readonly invocations: PermissionInvocations = new Map();
@@ -47,6 +50,33 @@ export class AmbiguousPermissionRequests {
   discardHoldsIfAllMatchStop(turn: Turn) {
     if (this.attention.groups().every((group) => this.matches(group, turn)))
       this.attention.discard();
+  }
+
+  /** A verified rollout start identifies a turn but cannot speak for its hooks. */
+  noteHookPath(
+    turnId: string,
+    nativeSessionId: string,
+    owner: SubmissionIdentity | undefined,
+    path: string,
+  ) {
+    if (!this.holdsInput) return;
+    const submission = owner ?? this.resolve(turnId);
+    if (!submission) return;
+    for (const group of this.attention.groups())
+      if (group && this.matches(group, { owner: submission, nativeSessionId, turnId }))
+        group.rolloutPath = path;
+  }
+
+  captureEnding(turn: Turn, path: string, at: number) {
+    const ownsHolds = () =>
+      this.attention.acceptsEndingAt(at) &&
+      this.attention
+        .groups()
+        .every((group) => group?.rolloutPath === path && this.matches(group, turn));
+    if (!ownsHolds()) return;
+    return () => {
+      if (ownsHolds()) this.attention.discard();
+    };
   }
 
   hook(tool: PermissionTool, owner: SubmissionIdentity | undefined, nativeSessionId: string) {

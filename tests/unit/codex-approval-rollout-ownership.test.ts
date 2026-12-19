@@ -118,6 +118,8 @@ test.each([
   const early = {
     holdsInput: false,
     hook: vi.fn<EarlyRequests["hook"]>(),
+    noteHookPath: vi.fn<EarlyRequests["noteHookPath"]>(),
+    captureEnding: vi.fn<EarlyRequests["captureEnding"]>(),
     discardHoldsIfAllMatchStop: vi.fn<EarlyRequests["discardHoldsIfAllMatchStop"]>(),
   } satisfies EarlyRequests;
   const { approvals, attention, advance } = harness(true, early);
@@ -137,6 +139,7 @@ test("C-ATTN-02 only an attributable completed command can match a Bash invocati
   approvals.hook(submit);
   const item = { type: "CommandExecution", id: "tool", status: "completed" };
   const payload = { type: "item_completed", turn_id: "turn", thread_id: "native", item };
+  approvals.record("/foreign", row(payload));
   approvals.record(path, row({ ...payload, thread_id: undefined }));
   approvals.record(path, row({ ...payload, type: "item_started" }));
   approvals.record(path, row({ ...payload, item: "malformed" }));
@@ -164,4 +167,10 @@ test("C-ATTN-02 malformed hook paths do not replace an authenticated rollout pat
   approvals.record(path, row(ending))?.();
   expect(attention.end).toHaveBeenCalledExactlyOnceWith("transcript", true, "rollout_turn_ended");
   expect(finish?.(undefined)).toBe(true);
+});
+
+test("C-ATTN-02 an unmatched Stop respects a published permission", () => {
+  const { approvals } = harness();
+  const stopOther = { ...stop, turn_id: "other" };
+  expect(approvals.hook(stopOther)?.(undefined)).toBe(false);
 });
