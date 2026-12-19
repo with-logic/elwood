@@ -45,7 +45,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.turnActive = true;
   }
   identifyEnterFromStart(turnId: string): SubmissionIdentity | undefined {
-    if (this.unmatchedStarts.wasQueued(turnId)) return undefined;
+    if (this.unmatchedStarts.blocksEnterOwner(turnId)) return undefined;
     if (!this.queued.hasUnmatched && this.workingEnter && this.nativeTurnId === undefined)
       return this.workingEnter.owner();
     if (
@@ -70,15 +70,15 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.turnActive = true;
     this.nativeTurnId = rootTurnId;
   }
-
   takeQueued(echo: SubmitEcho): boolean {
     const { turnId, prompt } = echo;
-    if (this.unmatchedStarts.wasQueued(turnId)) return true;
-    if (!this.queued.hasUnmatched) return false;
+    const prior = this.unmatchedStarts.queuedDigest(turnId);
+    if (prior === undefined && !this.queued.hasUnmatched) return false;
     echo.submittedDigest ??= codexSubmittedDigest(this.session, prompt);
+    if (prior === echo.submittedDigest) return true;
     const repeated = turnId === this.lastSubmittedTurnId;
     const queued = this.queued.take(turnId, echo.submittedDigest, prompt, repeated);
-    if (queued) this.unmatchedStarts.remember(turnId, true);
+    if (queued) this.unmatchedStarts.remember(turnId, echo.submittedDigest);
     return queued;
   }
   observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho, shared = false, queued = false) {
