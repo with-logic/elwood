@@ -45,43 +45,46 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     );
   }
   abstract readonly rootNativeSessionId: () => string | undefined;
-
   readonly acceptsRolloutSession = (nativeSessionId: string): boolean => {
     const root = this.rootNativeSessionId();
     return !root || root === nativeSessionId;
   };
 
-  /** An eligible root hook may proceed to API prompt matching and activity attribution. */
-  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): boolean {
+  observePromptSubmit(
+    event: CodexHookEventFor<"UserPromptSubmit">,
+  ): "ordinary" | "queued" | undefined {
     const { session_id, turn_id, prompt } = event;
     const root = this.rootNativeSessionId();
-    if ((root && root !== session_id) || !this.nativeTurns.acceptsRootTurnId(turn_id)) return false;
+    if ((root && root !== session_id) || !this.nativeTurns.acceptsRootTurnId(turn_id))
+      return undefined;
     const digest = this.expiredPrompts.candidateDigest(this, prompt);
-    const expired = digest === undefined ? undefined : this.expiredPrompts.classify(digest);
+    const echo = { turnId: turn_id, prompt, submittedDigest: digest };
+    const queued = this.inputConfirmation.takeQueued(echo);
+    const expired =
+      queued || digest === undefined ? undefined : this.expiredPrompts.classify(digest);
     if (expired === "superseded") {
       this.nativeTurns.disown(turn_id);
-      return false;
+      return undefined;
     }
     recordNativeTurn(this, turn_id);
     const shared = !this.promptSubmissions && this.sharedTurnEchoes.resumedEcho(event, root);
-    const echo = { turnId: turn_id, prompt, submittedDigest: digest };
     const matched =
-      this.inputConfirmation.observeSubmit(echo, shared) ??
+      this.inputConfirmation.observeSubmit(echo, shared, queued) ??
       (expired === "still_owned" ? this.submissionLedger.current : undefined);
-    if (matched) this.expiredPrompts.confirmedEnter = matched;
-    this.nativeTurns.submitted(turn_id, matched);
-    if (matched && this.deferredStarts.confirm(matched, turn_id))
-      this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId: turn_id });
-    return true;
+    this.nativeTurns.submitted(turn_id, matched, queued);
+    if (matched) {
+      this.expiredPrompts.confirmedEnter = matched;
+      if (this.deferredStarts.confirm(matched, turn_id))
+        this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId: turn_id });
+    }
+    return queued ? "queued" : "ordinary";
   }
-
   readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveLiveOwner(turnId);
   readonly ambiguousPermissionOwner = (turnId: string) =>
     this.nativeTurns.ambiguousPermissionOwner(turnId) ??
     (this.nativeTurns.acceptsRootTurnId(turnId)
       ? this.expiredPrompts.unidentifiedEnter(this.submissionLedger)
       : undefined);
-
   captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
     const ownsTurn = this.nativeTurns.captureStop(event.turn_id);
     const ownsWriteFence = this.stopCompletion.captureCallerWriteFence();
@@ -91,13 +94,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       ownsWriteFence() &&
       ownsTurn();
   }
-
   ignoreStaleStop(): void {
     this.statusEngine.submit("hook_turn_ended", {
       holdReason: "the Stop no longer owns the current Codex submission",
     });
   }
-
   settleOwnedStop(ownsStop: () => boolean): void {
     try {
       this.submitEvidence("hook_turn_ended");
@@ -105,7 +106,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       if (this.status === "ready" && ownsStop()) this.nativeTurns.markEnded();
     }
   }
-
   observeVerifiedBoundary(
     boundary: CodexRolloutBoundary,
     finalize?: () => void,

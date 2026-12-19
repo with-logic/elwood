@@ -1,0 +1,122 @@
+/** Codex queue intent lifetimes are independent of ordinary Enter dispatch (C-API-73). */
+import { expect, test } from "vitest";
+import { CodexInputConfirmation } from "../../src/codex/session/input-confirmation.ts";
+import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
+import { CodexQueuedPrompts } from "../../src/codex/session/queued-prompts.ts";
+import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
+import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
+
+test.each([
+  false,
+  true,
+])("a rejected Tab retains intent only if its write began (%s)", async (started) => {
+  const monitor = new CodexInputConfirmation({
+    elwoodSessionId: "queue",
+    closing: new AbortController(),
+    emitWarnings: () => {},
+  });
+  const prepared: PreparedPaste = { queuedDraft: true };
+  if (started) prepared.queuedWriteStarted = true;
+  const observe = monitor.observePaste((_data, write) => write(), "again", false, prepared);
+  await expect(observe("\t", () => Promise.reject(new Error("failed")))).rejects.toThrow("failed");
+  expect(monitor.takeQueued({ turnId: "next", prompt: "again" })).toBe(started);
+});
+
+test("queue capacity rejects one write and clears as matching native turns arrive", () => {
+  const queued = new CodexQueuedPrompts();
+  const session = {};
+  const ready = { normalizedPromptDigest: "one" };
+  const erase = queued.record(session, "again", "prior", ready);
+  expect(queued.take("prior", "one", "again")).toBe(true);
+  expect(queued.hasUnmatched).toBe(true);
+  expect(queued.take("next", "one", "again", true)).toBe(true);
+  expect(queued.hasUnmatched).toBe(true);
+  expect(queued.take("next", "one", "again")).toBe(true);
+  erase?.(); // The echo already retired this intent.
+  expect(queued.hasUnmatched).toBe(false);
+  for (let i = 0; i < 64; i++) queued.record(session, "again", "prior", ready);
+  expect(() => queued.record(session, "overflow", "prior", {})).toThrow(
+    "Too many Codex prompts are waiting",
+  );
+  for (let i = 0; i < 64; i++) expect(queued.take("next", "one", "again")).toBe(true);
+  expect(queued.take("next", "unknown", "unknown")).toBe(false);
+  expect(queued.hasUnmatched).toBe(false);
+  queued.record(session, "again", "prior", ready);
+  expect(queued.take("next", "one", "again")).toBe(true);
+});
+
+test("a matched queued echo does not classify different guidance on its turn as queued", async () => {
+  const monitor = new CodexInputConfirmation({
+    elwoodSessionId: "queue",
+    closing: new AbortController(),
+    emitWarnings: () => {},
+  });
+  const observe = monitor.observePaste((_data, write) => write(), "queued", false, {
+    queuedDraft: true,
+  });
+  await observe("\t", () => {});
+  const echo = { turnId: "running", prompt: "queued" };
+  expect(monitor.takeQueued(echo)).toBe(true);
+  monitor.observeVerifiedRootStart("running");
+  expect(monitor.takeQueued({ ...echo })).toBe(true);
+  for (const prompt of ["guidance", "guide!"]) {
+    const different: typeof echo & { submittedDigest?: string } = { turnId: "running", prompt };
+    expect(monitor.takeQueued(different)).toBe(false);
+    expect(different.submittedDigest).toBeUndefined();
+  }
+});
+
+test("an evicted unobserved queued start defers ownership to a later exact Enter echo", async () => {
+  const ledger = new SubmissionLedger();
+  const monitor = new CodexInputConfirmation({
+    elwoodSessionId: "queue",
+    closing: new AbortController(),
+    emitWarnings: () => {},
+    submissionLedger: ledger,
+  });
+  const forward = (_data: string, write: () => void | Promise<void>) => write();
+  for (let index = 0; index < 65; index++) {
+    const echo = { turnId: `queued-${index}`, prompt: `scheduled ${index}` };
+    const write = monitor.observePaste(forward, echo.prompt, false, { queuedDraft: true });
+    await write("\t", () => {});
+    expect(monitor.takeQueued(echo)).toBe(true);
+    monitor.observeSubmit(echo, false, true);
+  }
+  const enter = monitor.observePaste(forward, "ordinary", false);
+  await enter("\r", () => ledger.forwardEnter(() => {}));
+  expect(monitor.identifyEnterFromStart("queued-0")).toBeUndefined();
+  const ordinary = { turnId: "ordinary", prompt: "ordinary" };
+  expect(monitor.takeQueued(ordinary)).toBe(false);
+  expect(monitor.observeSubmit(ordinary)).toBe(ledger.current);
+});
+
+test("a delayed Tab echo reusing its prior ID cannot own a younger identical Enter", async () => {
+  const ledger = new SubmissionLedger();
+  const turns = new CodexNativeTurns(ledger);
+  const monitor = new CodexInputConfirmation({
+    elwoodSessionId: "queue",
+    closing: new AbortController(),
+    emitWarnings: () => {},
+    submissionLedger: ledger,
+  });
+  const forward = (_data: string, write: () => void | Promise<void>) => write();
+  const submit = (turnId: string, prompt: string) => {
+    expect(turns.acceptsRootTurnId(turnId)).toBe(true);
+    const echo = { turnId, prompt };
+    const queued = monitor.takeQueued(echo);
+    turns.submitted(turnId, monitor.observeSubmit(echo, false, queued), queued);
+    return queued;
+  };
+  await ledger.forwardEnter(() => {});
+  turns.submitted("known-root", ledger.current);
+  await ledger.forwardEnter(() => {});
+  submit("prior-id", "active prompt");
+  const tab = monitor.observePaste(forward, "repeated", false, { queuedDraft: true });
+  await tab("\t", () => {});
+  submit("intervening-id", "unrelated guidance");
+  const enter = monitor.observePaste(forward, "repeated", false);
+  await enter("\r", () => ledger.forwardEnter(() => {}));
+
+  expect(submit("prior-id", "repeated")).toBe(true);
+  expect(turns.resolveLiveOwner("prior-id")).toBeUndefined();
+});

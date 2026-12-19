@@ -24,9 +24,11 @@ export function prepareExplicitDraft(
   terminal: ElwoodTerminal,
   payload: string,
   readFacts: FrameFactReader,
-  readDraft: (payload: string) => string | undefined,
+  readDraft: () => string | undefined,
   empty: () => object | undefined,
-): ExplicitDraftPaint | undefined {
+):
+  | (ExplicitDraftPaint & { readonly fresh: ReturnType<typeof captureNativePaintGeneration> })
+  | undefined {
   const frame = settledPtySnapshot(terminal);
   if (!(frame && empty())) return undefined;
   if (!readFacts({ text: frame.text, title: terminal.title }).facts.working_visible)
@@ -35,7 +37,7 @@ export function prepareExplicitDraft(
   let marker: string | undefined;
   const stillVisible = () => {
     if (fresh() === undefined) return false;
-    const draft = readDraft(payload);
+    const draft = readDraft();
     if (draft === undefined) return false;
     const text = draft.slice(2);
     if (payload.length > 1_000 && text.startsWith("[Pasted Content ")) {
@@ -44,5 +46,5 @@ export function prepareExplicitDraft(
     }
     return matchesRenderedDraft(draft.split("\n"), payload, ptyDrawnCols(terminal));
   };
-  return { stillVisible, cleared: () => fresh() !== undefined && Boolean(empty()) };
+  return { fresh, stillVisible, cleared: () => fresh() !== undefined && Boolean(empty()) };
 }

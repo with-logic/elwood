@@ -22,8 +22,8 @@ import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
-import { prepareExplicitDraft } from "./live-input/explicit-draft.ts";
 import { hasSingleSpaceRow, verifiedDraft } from "./live-input/multiline.ts";
+import { preparePromptQueue } from "./live-input/queue.ts";
 
 /** Codex draws each blank draft line as one space; `verifiedDraft` then checks the whole paste. */
 const allowSingleSpaceBlankRows = true;
@@ -61,7 +61,6 @@ function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => bo
 
 function normalizedLastLine(payload: string): string {
   const trimmed = payload.trim();
-  // CR/LF delimit native rows; tabs and other whitespace normalize only within the last row.
   const start = Math.max(trimmed.lastIndexOf("\r"), trimmed.lastIndexOf("\n")) + 1;
   return trimmed.slice(start).trim().replace(/\s+/gu, " ");
 }
@@ -141,14 +140,16 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   const emptyMatcher = liveComposerMatcher(terminal, false, warnFooter);
   let lastFrame: TerminalSnapshot | undefined;
   let evidence: string | undefined;
-  const readDraftEvidence = (payload?: string) => {
+  const readDraftRows = () => {
     const frame = settledPtySnapshot(terminal);
     if (frame !== lastFrame) {
       lastFrame = frame;
       evidence = frame && readComposerDraftEvidence(terminal, readFacts, stagedMatcher);
     }
-    return verifiedDraft(evidence, payload, ptyDrawnCols(terminal));
+    return evidence;
   };
+  const readDraftEvidence = (payload?: string) =>
+    verifiedDraft(readDraftRows(), payload, ptyDrawnCols(terminal));
   const emptyFrame = () => codexEmptyInputFrame(terminal);
   const workingEmptyFrame = () => emptyInputFrame(terminal, emptyMatcher);
   return {
@@ -172,8 +173,8 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     ),
     stagedFrame: () => readDraftEvidence() !== undefined,
     stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
-    prepareExplicitDraft: (payload: string) =>
-      prepareExplicitDraft(terminal, payload, readFacts, readDraftEvidence, workingEmptyFrame),
+    queuePrompt: (payload: string) =>
+      preparePromptQueue(terminal, payload, readFacts, readDraftRows, workingEmptyFrame),
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,
