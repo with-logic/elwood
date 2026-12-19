@@ -108,7 +108,10 @@ test("C-API-31 a fresh working frame confirms Enter when rollout records are una
   expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
 });
 
-test("C-API-73 a late repaint of a retained draft cannot merge it with a raw successor", async () => {
+test.each([
+  "clears",
+  "stays occupied",
+])("C-API-73 a late retained draft holds the raw successor until it %s", async (scenario) => {
   const { session, writes, paint } = await start();
   await paint(codexTty(codexSmallComposer));
   await becomeReady(session.elwoodSessionId, session.cwd);
@@ -123,17 +126,25 @@ test("C-API-73 a late repaint of a retained draft cannot merge it with a raw suc
   const draft = codexTty(codexSmallComposer.replace("Ask Codex to do anything", "first"));
   await paint(`${draft}\u001b[8G`);
   await vi.advanceTimersByTimeAsync(500);
-  expect(await result).toMatchObject({ code: "wait_timeout", details: { dispatchStage: "none" } });
   expect(writes()).toEqual([paste("first"), "\r"]);
-
-  const retry = session.sendMessage("retry");
+  let next = result;
+  let text = "successor";
+  if (scenario === "stays occupied") {
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await result).toMatchObject({
+      code: "wait_timeout",
+      details: { dispatchStage: "none" },
+    });
+    text = "retry";
+    next = session.sendMessage(text);
+  }
   await paint("Another unfamiliar screen");
   await vi.advanceTimersByTimeAsync(500);
   expect(writes()).toEqual([paste("first"), "\r"]);
   await paint(codexTty(codexSmallComposer));
   await vi.advanceTimersByTimeAsync(500);
-  await retry;
-  expect(writes()).toEqual([paste("first"), "\r", paste("retry"), "\r"]);
+  await expect(next).resolves.toBeUndefined();
+  expect(writes()).toEqual([paste("first"), "\r", paste(text), "\r"]);
 });
 
 test("C-API-19 a raw batch writes only after each fresh verified Codex composer during work", async () => {

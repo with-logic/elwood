@@ -1,10 +1,6 @@
 /** Gate writes and observe clearance for unchecked images (C-API-19, C-API-73, C-API-80). */
 import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
-import type {
-  AdmissionWrapper,
-  ControlSubmitter,
-  MessageWriteGuard,
-} from "../../core/control-queue/types.ts";
+import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
 import { submittedComposer } from "../../core/input/composer-cleanup.ts";
@@ -12,9 +8,9 @@ import type { NativeComposerInput, PromptAcceptance } from "../../core/input/pas
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { composerClearanceTimeoutMs, guardFollowingPaste } from "./previous-draft-write-guard.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
-const composerClearanceTimeoutMs = 15_000;
 type PastedDraft = {
   readonly queued: boolean;
   readonly isRawMessageSubmission: boolean;
@@ -52,14 +48,8 @@ export function bindPreviousSubmissionGate(
     let draft: PastedDraft | undefined;
     let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
     const predecessor = priorDraft;
-    const guardedWrite: MessageWriteGuard | undefined = predecessor?.acceptanceUnconfirmed
-      ? (phase) => {
-          if (phase === "paste" && predecessor.retained(false))
-            throw elwoodError("wait_timeout", "The previous message draft is still visible.", {
-              dispatchStage: "none",
-            });
-          return writeGuard?.(phase) !== false;
-        }
+    const guardedWrite = predecessor?.acceptanceUnconfirmed
+      ? guardFollowingPaste(predecessor.retained, writeGuard)
       : writeGuard;
     try {
       await submit(
@@ -82,7 +72,6 @@ export function bindPreviousSubmissionGate(
           };
           let occupied = false;
           const retained = (checkOtherDrafts = true) => {
-            if (paintedAfterEnter() === undefined) return occupied;
             if (cleared()) occupied = false;
             else if (!occupied) {
               const native = composer();

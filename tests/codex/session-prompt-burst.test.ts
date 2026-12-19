@@ -17,25 +17,25 @@ const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
 test.each([
   "empty",
   "no repaint",
+  "draft visible before Enter",
   "retained draft",
 ])("C-API-73 a timed-out prompt admits a successor after %s", async (paint) => {
   const { send, receipts, pty, session, trySubmit } = await setup();
   vi.useFakeTimers();
   const first = send("first", "1");
   const second = send("second", "2");
+  const draft = `${codexTty(codexSmallComposer.replace("Ask Codex to do anything", "first"))}\u001b[8G`;
+  if (paint === "draft visible before Enter") await paintSettled(pty, session, draft);
   await vi.advanceTimersByTimeAsync(150);
   await first;
   const empty = codexTty(codexSmallComposer);
   if (paint === "empty") await paintSettled(pty, session, empty);
-  if (paint === "retained draft") {
-    const draft = codexTty(codexSmallComposer.replace("Ask Codex to do anything", "first"));
-    await paintSettled(pty, session, `${draft}\u001b[8G`);
-  }
+  if (paint === "retained draft") await paintSettled(pty, session, draft);
   await vi.advanceTimersByTimeAsync(4999);
   expect(pty.writes).toEqual([paste("first"), "\r"]);
   await vi.advanceTimersByTimeAsync(1);
   expect(receipts).toMatchObject([{ sendId: "1", outcome: "unconfirmed", reason: "timeout" }]);
-  if (paint === "retained draft") {
+  if (paint === "retained draft" || paint === "draft visible before Enter") {
     await vi.advanceTimersByTimeAsync(350);
     expect(pty.writes).toEqual([paste("first"), "\r"]);
     await paintSettled(pty, session, empty);
