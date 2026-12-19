@@ -53,6 +53,35 @@ for (const [agent, attach] of [
   ["claude", attachClaudeImages],
   ["codex", attachCodexImages],
 ] as const) {
+  test(`C-API-80 the second ${agent} paste needs two chips after the first disappears`, async () => {
+    const visible = vi.fn(() => 1);
+    const reader = {
+      // First paste, first confirmation, then an empty composer before paste two.
+      samples: [0, 1, 0],
+      count() {
+        return this.samples.shift() ?? visible();
+      },
+      observeClearance: vi.fn(),
+    };
+    const term = fakeTerminal();
+    const signal = new AbortController().signal;
+    const confirmed = vi.fn();
+    const paths = ["/a.png", "/b.png"];
+    const done =
+      agent === "claude"
+        ? attach(term, paths, signal, undefined, reader)
+        : attach(term, paths, signal, undefined, undefined, reader);
+    void done.then(confirmed, () => undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(term.sendInput).toHaveBeenCalledTimes(2);
+    expect(visible).toHaveReturnedWith(1);
+    expect(confirmed).not.toHaveBeenCalled();
+    visible.mockReturnValue(2);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(confirmed).toHaveBeenCalledOnce();
+  });
+
   for (const repaint of ["adds old chip", "clears old chip"] as const) {
     test(`C-API-44 ${agent} uses the observed baseline when pending output ${repaint}`, async () => {
       const rendered = Promise.withResolvers<void>();

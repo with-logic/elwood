@@ -145,27 +145,3 @@ test.each([
   await vi.runAllTimersAsync();
   await checked;
 });
-
-test("C-API-80 the second Claude paste still needs two chips after the first disappears", async () => {
-  let visible = 1;
-  const reader = {
-    // First paste, first confirmation, then an empty composer before paste two.
-    samples: [0, 1, 0],
-    count() {
-      return this.samples.shift() ?? visible;
-    },
-    observeClearance: vi.fn(),
-  };
-  const term = fakeTerminal();
-  const signal = new AbortController().signal;
-  const confirmed = vi.fn();
-  const done = attachClaudeImages(term, ["/a.png", "/b.png"], signal, undefined, reader);
-  void done.then(confirmed, () => undefined);
-  await vi.advanceTimersByTimeAsync(500);
-  expect(term.writes).toHaveLength(2);
-  expect(confirmed).not.toHaveBeenCalled();
-  visible = 2;
-  await vi.runAllTimersAsync();
-  await done;
-  expect(confirmed).toHaveBeenCalledOnce();
-});
