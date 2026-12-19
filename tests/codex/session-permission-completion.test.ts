@@ -63,7 +63,7 @@ test.each([
     void queued.catch(() => {});
     const completion = { ...request, hook_event_name: "PostToolUse", tool_response: "" };
     expect((await h.dispatch(completion)).exitCode).toBe(0);
-    expect.soft(h.session.status).toBe(afterCompletion);
+    expect(h.session.status).toBe(afterCompletion);
     if (afterCompletion === "blocked") {
       await vi.advanceTimersByTimeAsync(500);
       expect(h.pty.writes.slice(before)).toEqual([]);
