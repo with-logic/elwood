@@ -2,14 +2,19 @@
 import { expect, onTestFinished, test } from "vitest";
 import { createClaudeNativeComposerInput } from "../../src/claude/composer/staged-input.ts";
 import { createCodexNativeComposerInput } from "../../src/codex/screen/staged-input.ts";
+import type { TerminalSize } from "../../src/index.ts";
 import { attachPtyTerminal } from "../../src/terminal/headless.ts";
 import { capturedComposer } from "../codex/working-composer-fixture.ts";
-import { drawnCursorOutput, stagedDraftFrame } from "../fixtures/claude-drawn-cursor.ts";
+import {
+  drawnCursorOutput,
+  drawnWorkingComposerFrame,
+  stagedDraftFrame,
+} from "../fixtures/claude-drawn-cursor.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
 
-function pane(size: { cols: number; rows: number }) {
+function pane(size: TerminalSize) {
   const pty = new FakePty({ command: "fixture", args: [], cwd: ".", env: {}, size });
   const terminal = attachPtyTerminal(size, pty, () => {});
   onTestFinished(() => terminal.dispose());
@@ -20,7 +25,7 @@ function pane(size: { cols: number; rows: number }) {
   return { terminal, paint, pty };
 }
 
-test("C-API-44 Codex distinguishes zero chips from an unverified composer on resume", async () => {
+test("C-API-44 Codex distinguishes zero chips from an unknown count with image history", async () => {
   const { terminal, paint, pty } = pane({ cols: 70, rows: 40 });
   const { imageChipCount } = createCodexNativeComposerInput(terminal, () => {});
   const idle = capturedFrame("codex-0.174.0/composer/after-turn-70").trimEnd();
@@ -82,4 +87,14 @@ test("C-API-44 Claude counts a chip only on the verified draft at its drawn curs
   expect(quoted).not.toBe(multiline.text);
   await paint(drawnCursorOutput({ ...multiline, text: quoted }));
   expect(imageChipCount()).toBe(0);
+});
+
+test("C-API-44 Claude counts zero chips in a verified empty working composer", async () => {
+  const frame = drawnWorkingComposerFrame("working-empty");
+  const { terminal, paint } = pane(frame);
+  const composer = createClaudeNativeComposerInput(terminal);
+  await paint(drawnCursorOutput(frame));
+  expect(composer.emptyFrame()).toBeUndefined();
+  expect(composer.stagedFrame()).toBe(false);
+  expect(composer.imageChipCount()).toBe(0);
 });
