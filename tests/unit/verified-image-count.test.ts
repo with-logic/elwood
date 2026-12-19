@@ -11,7 +11,7 @@ import {
   drawnWorkingComposerFrame,
   stagedDraftFrame,
 } from "../fixtures/claude-drawn-cursor.ts";
-import { claudeImageHistory, codexImageHistory } from "../fixtures/image-history.ts";
+import { codexImageHistory } from "../fixtures/image-history.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
 
@@ -67,9 +67,10 @@ test("C-API-44 Codex uses the adapter's verified prompt when only the caret wrap
 });
 
 test("C-API-44 Claude counts a chip only on the verified draft at its drawn cursor", async () => {
-  const { empty, old } = claudeImageHistory();
+  const empty = stagedDraftFrame("empty");
   const { terminal, paint } = pane(empty);
   const { imageChipCount } = createClaudeNativeComposerInput(terminal);
+  const old = empty.text.replace("\n\n\n\n", "\n❯ [Image #1]\n\n⏺ prior answer\n");
   const previous = old.split("\n").findIndex((row) => row.startsWith("❯ [Image #1]"));
   expect(previous).toBeGreaterThanOrEqual(0);
   await paint(drawnCursorOutput({ ...empty, text: old }));
