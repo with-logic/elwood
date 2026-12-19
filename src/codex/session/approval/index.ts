@@ -10,6 +10,7 @@ import { isTurnEndPayload } from "../../transcript/rollout-boundary.ts";
 import { rootTurnId } from "../../transcript/root-turn-id.ts";
 import type { CodexSessionImpl } from "../instance.ts";
 import type { AmbiguousPermissionRequests } from "./ambiguous.ts";
+import type { EarlyPermissionPaths } from "./early-paths.ts";
 import {
   invocationKey,
   observeInvocation,
@@ -38,32 +39,36 @@ export class CodexApprovals {
   private readonly attention: ApprovalAttention;
   private readonly nativeSessionId: () => string | undefined;
   private readonly resolveOwner: CodexSessionImpl["resolvePermissionOwner"];
+  private readonly earlyPaths: EarlyPermissionPaths;
   private readonly ambiguousRequests: AmbiguousPermissionRequests | undefined;
   constructor(
     attention: ApprovalAttention,
     nativeSessionId: () => string | undefined,
     resolveOwner: CodexSessionImpl["resolvePermissionOwner"],
+    earlyPaths: EarlyPermissionPaths,
     ambiguousRequests?: AmbiguousPermissionRequests,
   ) {
     this.attention = attention;
     this.nativeSessionId = nativeSessionId;
     this.resolveOwner = resolveOwner;
+    this.earlyPaths = earlyPaths;
     this.ambiguousRequests = ambiguousRequests;
   }
 
   /** Observe the validated raw hook and settle permissions with the arbitrated result.
    * Run a Stop callback only after accepting that Stop. False vetoes its native turn boundary. */
   hook(event: CodexHookEvent, inferredToolUseId?: string): HookFinalizer | undefined {
-    const isCurrentMainTurnEvent =
-      !("agent_id" in event) && "turn_id" in event && event.session_id === this.nativeSessionId();
-    if (!isCurrentMainTurnEvent) return this.unmatchedStop(event);
+    if (event.hook_event_name === "SessionStart") return;
+    if ("agent_id" in event || event.session_id !== this.nativeSessionId())
+      return this.unmatchedStop(event);
     const owner = this.resolveOwner(event.turn_id);
+    const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
+    if (!owner && path) this.earlyPaths.remember(event.session_id, event.turn_id, path);
     if ("tool_name" in event && !isNativeQuestionTool(event.tool_name)) {
       const settle = this.ambiguousRequests?.hook(event, inferredToolUseId, owner);
       if (!owner) return settle;
     }
     if (!owner) return this.unmatchedStop(event);
-    const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
     const turn = this.admit(owner, event.turn_id, event.session_id, path);
     if (event.hook_event_name === "UserPromptSubmit") {
       turn.finalizerRevision++;
@@ -117,7 +122,8 @@ export class CodexApprovals {
     if (!turnId || (threadId !== undefined && threadId !== nativeSessionId)) return;
     if (payload["type"] === "task_started") {
       const owner = this.resolveOwner(turnId);
-      if (owner && owner !== this.turn?.owner) this.admit(owner, turnId, nativeSessionId, path);
+      // A verified start identifies the turn. Only an authenticated hook can name its path.
+      if (owner && owner !== this.turn?.owner) this.admit(owner, turnId, nativeSessionId);
       return;
     }
     const turn = this.turn;
@@ -169,7 +175,7 @@ export class CodexApprovals {
     owner: SubmissionIdentity,
     turnId: string,
     nativeSessionId: string,
-    rolloutPath: string | undefined,
+    rolloutPath?: string,
   ): Turn {
     if (this.turn?.owner === owner) {
       this.turn.rolloutPath = rolloutPath ?? this.turn.rolloutPath;
@@ -178,11 +184,12 @@ export class CodexApprovals {
     // A proved successor retires the old hold without publishing status or clearing a menu.
     if (this.turn) this.attention.discard();
     this.lastRolloutEnd = undefined;
+    const earlyPath = this.earlyPaths.take(nativeSessionId, turnId);
     this.turn = {
       owner,
       turnId,
       nativeSessionId,
-      rolloutPath,
+      rolloutPath: rolloutPath ?? earlyPath,
       finalizerRevision: 0,
       invocations: new Map(),
     };

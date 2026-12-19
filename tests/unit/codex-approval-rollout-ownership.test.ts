@@ -1,7 +1,9 @@
 /** Codex rollout permission receipts must belong to the current root turn (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
+import { EarlyPermissionPaths } from "../../src/codex/session/approval/early-paths.ts";
 import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
 import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
+import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
 
 const path = "/owned/rollout.jsonl";
 const base = { cwd: "/project", session_id: "native", turn_id: "turn", transcript_path: path };
@@ -36,6 +38,7 @@ function harness(tracksTurnEnd = true) {
     attention,
     () => nativeSessionId,
     (turnId) => (turnId === current.turnId ? current.owner : undefined),
+    new EarlyPermissionPaths(new SubmissionLedger()),
   );
   return {
     approvals,
@@ -138,4 +141,37 @@ test("C-ATTN-02 only an attributable completed command can match a Bash invocati
     "transcript",
     Date.parse(timestamp),
   );
+});
+
+test("C-ATTN-02 early hook paths are bounded by the 64 most recent usable turn IDs", () => {
+  const paths = new EarlyPermissionPaths(new SubmissionLedger());
+  for (let i = 0; i < 64; i++) paths.remember("native", String(i), path);
+  paths.remember("native", "0", "/updated");
+  paths.remember("native", "64", "/new");
+  paths.remember("native", " ", path);
+  paths.remember("native", "x".repeat(129), path);
+  expect(paths.take("native", "0")).toBe("/updated");
+  expect(paths.take("native", "1")).toBeUndefined();
+  expect(paths.take("native", "2")).toBe(path);
+  expect(paths.take("native", "64")).toBe("/new");
+  expect(paths.take("native", "64")).toBeUndefined();
+  expect(paths.take("foreign", "3")).toBeUndefined();
+});
+
+test("C-ATTN-02 hook paths follow physical Enters across successful and failed writes", async () => {
+  const ledger = new SubmissionLedger();
+  const paths = new EarlyPermissionPaths(ledger);
+  await ledger.forwardEnter(() => paths.remember("native", "first", path));
+  await expect(
+    ledger.forwardEnter(() => {
+      paths.remember("native", "failed", "/failed");
+      throw new Error("write failed");
+    }),
+  ).rejects.toThrow("write failed");
+  expect(paths.take("native", "failed")).toBeUndefined();
+  ledger.admitNativeStart(ledger.current);
+  expect(paths.take("native", "first")).toBe(path);
+  paths.remember("native", "old", "/old");
+  await ledger.forwardEnter(() => {});
+  expect(paths.take("native", "old")).toBeUndefined();
 });

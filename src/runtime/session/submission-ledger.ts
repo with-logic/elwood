@@ -8,6 +8,7 @@ type EnterWrite = () => void | Promise<void>;
 export class SubmissionLedger {
   private nextGeneration = 0;
   private committed: SubmissionIdentity | undefined;
+  private lastEnter: SubmissionIdentity | undefined;
   private forwarding: SubmissionIdentity | undefined;
   // Guidance is still a new caller write for the legacy Stop and permission fences.
   private callerWrite = Symbol();
@@ -15,6 +16,11 @@ export class SubmissionLedger {
   /** Latest committed physical Enter or admitted native start in this live session. */
   get current(): SubmissionIdentity | undefined {
     return this.committed;
+  }
+
+  /** Native admission can change the owner without a new physical Enter. */
+  get physicalEnter(): SubmissionIdentity | undefined {
+    return this.forwarding ?? this.lastEnter;
   }
 
   /** Available to synchronous observers during the first Enter write. */
@@ -39,6 +45,7 @@ export class SubmissionLedger {
     this.forwarding = identity;
     try {
       await dispatch();
+      this.lastEnter = identity;
       this.committed = identity;
     } finally {
       this.forwarding = undefined;

@@ -5,6 +5,7 @@ import { bindTurnSubmission } from "../../../runtime/session/turn-submission.ts"
 import { codexApprovalRuleId } from "../../screen-table.ts";
 import type { CodexSessionImpl } from "../instance.ts";
 import { AmbiguousPermissionRequests } from "./ambiguous.ts";
+import { EarlyPermissionPaths } from "./early-paths.ts";
 import { CodexApprovals } from "./index.ts";
 
 export function bindCodexTurnObservers(
@@ -26,6 +27,7 @@ export function bindCodexTurnObservers(
     attention,
     session.rootNativeSessionId,
     session.resolvePermissionOwner,
+    new EarlyPermissionPaths(session.submissionLedger),
     new AmbiguousPermissionRequests(unattributed, session.ambiguousPermissionOwner),
   );
   return bindTurnSubmission(session, observers);

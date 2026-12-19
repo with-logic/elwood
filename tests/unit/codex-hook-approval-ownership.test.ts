@@ -2,8 +2,10 @@
 import { expect, test, vi } from "vitest";
 import type { CodexHookEvent } from "../../src/codex/hooks/index.ts";
 import { isCodexHookEvent } from "../../src/codex/hooks/validate.ts";
+import { EarlyPermissionPaths } from "../../src/codex/session/approval/early-paths.ts";
 import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
 import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
+import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
 
 const base = { cwd: "/project", session_id: "native", turn_id: "turn" };
 const submit = { ...base, hook_event_name: "UserPromptSubmit", prompt: "inspect" } as const;
@@ -30,6 +32,7 @@ function assertableHooks() {
     attention,
     () => "native",
     (turnId) => (active && turnId === submit.turn_id ? owner : undefined),
+    new EarlyPermissionPaths(new SubmissionLedger()),
   );
   function hook(event: CodexHookEvent, inferredId?: string) {
     if (event === submit) active = true;
