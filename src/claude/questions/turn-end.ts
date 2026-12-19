@@ -1,6 +1,6 @@
 /** Select the native question generations a Claude turn-ending signal can retire (PRD §5.10). */
 import {
-  boundedQuestionPromptId,
+  boundedClaudePromptId,
   claudePromptId,
   type QuestionPromptId,
   questionPromptIdsCompatible,
@@ -82,7 +82,7 @@ export class QuestionTurnHistory {
   }
 
   captureHookOwner(rawPromptId: unknown): QuestionHookOwner {
-    const promptId = boundedQuestionPromptId(claudePromptId(rawPromptId) ?? this.activePromptId());
+    const promptId = boundedClaudePromptId(claudePromptId(rawPromptId) ?? this.activePromptId());
     const generation = this.captureSubmissionGeneration();
     this.observe(promptId, generation, "question");
     return { promptId, isSubmissionGenerationCurrent: generation };
@@ -96,7 +96,7 @@ export class QuestionTurnHistory {
   ): void {
     if (kind === "main") this.currentGeneration = undefined;
     const generation = this.captureSubmissionGeneration();
-    const id = boundedQuestionPromptId(promptId);
+    const id = boundedClaudePromptId(promptId);
     if (generation) this.authenticatedPrompt = { id: id ?? undefined, generation };
     this.observe(id, generation, kind);
   }
