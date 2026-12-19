@@ -59,8 +59,9 @@ export class CodexNativeTurns {
   started(turnId: string, entered: SubmissionIdentity | undefined): boolean {
     let root = this.resolveCurrentRoot();
     if (root?.turnId !== turnId) {
-      // A different rollout start may precede the still-unverified submitted hook owner.
-      if (root && !root.verified && !root.ended) return false;
+      // A different start can predate the submit hook, but a matching end in this
+      // scan establishes that the next start belongs to a successor.
+      if (root && !root.verified && !root.ended && !root.ending) return false;
       root = this.bind(turnId, entered);
     }
     if (!root || root.verified || root.ended) return false;

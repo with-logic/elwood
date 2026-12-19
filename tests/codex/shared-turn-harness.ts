@@ -1,4 +1,4 @@
-/** Lifecycle ownership after a Codex explicit prompt under the active root (C-CODEX-31). */
+/** Codex turns identified by a submit hook or a verified rollout start (C-CODEX-31). */
 import { vi } from "vitest";
 import type {
   CodexHookEventFor,
@@ -11,7 +11,7 @@ import { ptys } from "./helpers.ts";
 import { boundaries } from "./rollout-successor-fixture.ts";
 import { launch } from "./rollout-turns-harness.ts";
 
-export async function workingTurn() {
+export async function workingTurn(initial: "verified" | "submit_only" = "verified") {
   const h = await launch();
   const { session } = h;
   const root = boundaries("plain-turn");
@@ -47,8 +47,10 @@ export async function workingTurn() {
     await submit(prompt);
   };
   await sendAndEcho("start");
-  h.append(root.start);
-  await h.poll();
-  await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/working-70")));
+  if (initial === "verified") {
+    h.append(root.start);
+    await h.poll();
+    await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/working-70")));
+  }
   return { ...h, enter, submit, sendAndEcho, turnId, root, events, receipts };
 }
