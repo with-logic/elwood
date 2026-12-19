@@ -66,25 +66,32 @@ test("a verified start can adopt the hook alias reserved during its Enter", asyn
   expect(turns.captureStop("entered")()).toBe(true);
 });
 
-test("an end waiting behind a hold runs its finalizer once and keeps the end for release", () => {
+test("C-API-33 a held end reports once after catch-up and applies once on release", () => {
   const turns = new CodexNativeTurns(new SubmissionLedger());
   const applied: Extract<CodexRolloutBoundary, { phase: "end" }>["type"][] = [];
-  let finalizations = 0;
+  const recordHold = vi.fn();
+  const finalize = vi.fn();
+  const settle = ({ caughtUp, blocked }: { caughtUp: boolean; blocked: boolean }) =>
+    turns.settleEnd({
+      isCaughtUp: () => caughtUp,
+      isInputBlocked: () => blocked,
+      recordHold,
+      apply: (cause) => applied.push(cause),
+    });
   turns.started("first", undefined);
-  turns.observeEnd({ phase: "end", type: "task_complete", turnId: "first" }, () => finalizations++);
-  turns.settleEnd({
-    isCaughtUp: () => true,
-    isInputBlocked: () => true,
-    apply: (cause) => applied.push(cause),
-  });
-  expect(finalizations).toBe(1);
+  turns.observeEnd({ phase: "end", type: "task_complete", turnId: "first" }, finalize);
+  settle({ caughtUp: false, blocked: true });
+  expect(finalize).not.toHaveBeenCalled();
+  expect(recordHold).not.toHaveBeenCalled();
+  settle({ caughtUp: true, blocked: true });
+  expect(finalize).toHaveBeenCalledOnce();
+  expect(recordHold).toHaveBeenCalledOnce();
+  settle({ caughtUp: true, blocked: true });
   expect(applied).toEqual([]);
-  turns.settleEnd({
-    isCaughtUp: () => true,
-    isInputBlocked: () => false,
-    apply: (cause) => applied.push(cause),
-  });
-  expect(finalizations).toBe(1);
+  settle({ caughtUp: true, blocked: false });
+  settle({ caughtUp: true, blocked: false });
+  expect(finalize).toHaveBeenCalledOnce();
+  expect(recordHold).toHaveBeenCalledOnce();
   expect(applied).toEqual(["task_complete"]);
 });
 

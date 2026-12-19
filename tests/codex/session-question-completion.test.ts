@@ -55,6 +55,8 @@ async function unconfirmedQuestion() {
   };
   return {
     session: h.session,
+    endingDecisions: () =>
+      h.session.statusDecisions().filter(({ evidence }) => evidence === "rollout_turn_ended"),
     poll: h.poll,
     complete,
     restoreComposer,
@@ -64,19 +66,29 @@ async function unconfirmedQuestion() {
   };
 }
 
-test("C-CODEX-31 a verified completion waits for the live question panel to clear", async () => {
+test("C-API-33 C-CODEX-31 a question panel causes one ignored completion decision before release", async () => {
   const h = await unconfirmedQuestion();
   expect(h.answerOutcome).toMatchObject({ code: "question_answer_failed" });
   expect(await h.session.listQuestions()).not.toContainEqual(h.request);
   expect(h.session.status).toBe("blocked");
   expect(ptys[0]!.writes).toEqual(["\r"]);
   await h.complete();
+  await h.poll();
+  expect(h.endingDecisions()).toStrictEqual([
+    {
+      evidence: "rollout_turn_ended",
+      from: "blocked",
+      to: undefined,
+      reason: "ignored: input is still blocked",
+    },
+  ]);
   expect(await h.session.listQuestions()).toEqual([]);
   expect(h.session.status).toBe("blocked");
   expect(ptys[0]!.writes).toEqual(["\r"]);
   await h.restoreComposer();
   await vi.advanceTimersByTimeAsync(800);
-  expect(h.session.statusDecisions()).toContainEqual(
+  expect(h.endingDecisions()).toHaveLength(2);
+  expect(h.endingDecisions()).toContainEqual(
     expect.objectContaining({
       evidence: "rollout_turn_ended",
       from: "blocked",
@@ -88,7 +100,7 @@ test("C-CODEX-31 a verified completion waits for the live question panel to clea
   expect(ptys[0]!.writes).toEqual(["\r", "\x1b[200~after the question\x1b[201~", "\r"]);
 });
 
-test("C-CODEX-31 a verified completion clears stale question status on an idle composer", async () => {
+test("C-API-33 C-CODEX-31 an idle composer allows completion without an input hold", async () => {
   const h = await unconfirmedQuestion();
   expect(h.answerOutcome).toMatchObject({ code: "question_answer_failed" });
   expect(await h.session.listQuestions()).not.toContainEqual(h.request);
@@ -100,13 +112,13 @@ test("C-CODEX-31 a verified completion clears stale question status on an idle c
   expect(ptys[0]!.writes).toEqual(["\r"]);
   await h.complete();
   await vi.advanceTimersByTimeAsync(800);
-  expect(h.session.statusDecisions()).toContainEqual(
+  expect(h.endingDecisions()).toEqual([
     expect.objectContaining({
       evidence: "rollout_turn_ended",
       from: "blocked",
       to: "ready",
     }),
-  );
+  ]);
   expect(await h.session.listQuestions()).toEqual([]);
   await h.queued;
   expect(ptys[0]!.writes).toEqual(["\r", "\x1b[200~after the question\x1b[201~", "\r"]);

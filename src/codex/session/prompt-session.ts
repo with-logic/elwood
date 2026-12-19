@@ -1,5 +1,4 @@
 /** Bind prompt confirmation to Codex hooks and fresh rendered edges (PRD §5.3, §5.7). */
-
 import { runContained } from "../../core/contained.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import { recordNativeTurn } from "../../core/simple/submission-context.ts";
@@ -74,7 +73,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   }
 
   readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveLiveOwner(turnId);
-
   readonly ambiguousPermissionOwner = (turnId: string) =>
     this.nativeTurns.ambiguousPermissionOwner(turnId) ??
     (this.nativeTurns.acceptsRootTurnId(turnId)
@@ -147,6 +145,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       this.nativeTurns.settleEnd({
         isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
         isInputBlocked: () => this.queuedInputBlocked("verified_rollout_end"),
+        recordHold: () =>
+          this.statusEngine.submit("rollout_turn_ended", { holdReason: "input is still blocked" }),
         apply: (cause) => {
           this.inputConfirmation.turnEnded();
           this.statusEngine.submit("rollout_turn_ended", { cause, verifiedInputClear: true });
