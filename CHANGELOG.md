@@ -12,6 +12,45 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.15] - 2026-12-19
+
+- Late Codex submit hooks from recently completed turns can no longer confirm
+  input or delivery for a newer prompt. Callers still receive the hooks.
+
+- Codex protects newer prompts from stale submit and Stop hooks when it
+  recognizes the older turn.
+
+- Codex no longer briefly reports `ready` when a new turn starts as the
+  previous turn ends.
+
+- After first readiness, Codex waits for other permission holds to clear
+  before reporting a verified turn ending as ready.
+
+- Claude can finish a new prompt when the previous prompt’s guidance handler answers late.
+
+- A delayed Claude `Stop` no longer ends a newer accepted turn, consumes its queued guidance or cancels its interrupt retry.
+
+- Codex can accept the next prompt after a verified interruption ends
+  a turn whose permission requests arrived before its submit hook.
+
+- A matching Codex Stop can now release queued input when permission
+  requests arrived before the submit hook identified their turn.
+
+- When a delivered follow-up shares the active Codex turn ID, an unblocked
+  Stop can restore `ready` while input is clear. A verified turn end can
+  restore `ready` after all input holds have cleared. Neither needs another
+  screen update.
+
+- Codex waits for the working composer to show the staged prompt before submitting it. A later send can continue after a failed draft disappears.
+
+- Elwood automatically presses Tab when a verified working Codex draft offers
+  to queue an explicit prompt. A stuck queued draft can be cleared before
+  the next send while preserving caller edits.
+
+- After each unchecked image paste, Elwood waits for the image chip count to increase
+  in the verified Claude or Codex composer. Repainting an old prompt with an image
+  no longer releases the caption.
+
 ## [0.9.14] - 2026-12-19
 
 - Codex accepts the next message after a completed multiline prompt when

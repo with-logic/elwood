@@ -1,1 +1,0 @@
-- A delayed Claude `Stop` no longer ends a newer accepted turn, consumes its queued guidance or cancels its interrupt retry.

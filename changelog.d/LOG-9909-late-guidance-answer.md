@@ -1,1 +1,0 @@
-- Claude can finish a new prompt when the previous prompt’s guidance handler answers late.
