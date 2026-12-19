@@ -39,8 +39,9 @@ export function preparePromptQueue(
     cleared: () => fresh() !== undefined && Boolean(empty()),
     submissionKey: () => {
       const current = settledPtySnapshot(terminal);
-      if (!(current && stillVisible())) return undefined;
-      return liveQueueShortcut(current.lines, current.cursorY) ? "\t" : "\r";
+      if (!current) return undefined;
+      if (!liveQueueShortcut(current.lines, current.cursorY)) return "\r";
+      return stillVisible() ? "\t" : undefined;
     },
   };
 }

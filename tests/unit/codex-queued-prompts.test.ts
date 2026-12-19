@@ -1,0 +1,37 @@
+/** Codex queue intent lifetimes are independent of ordinary Enter dispatch (C-API-73). */
+import { expect, test } from "vitest";
+import { CodexInputConfirmation } from "../../src/codex/session/input-confirmation.ts";
+import { CodexQueuedPrompts } from "../../src/codex/session/queued-prompts.ts";
+import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
+
+test.each([
+  false,
+  true,
+])("a rejected Tab retains intent only if its write began (%s)", async (started) => {
+  const monitor = new CodexInputConfirmation({
+    elwoodSessionId: "queue",
+    closing: new AbortController(),
+    emitWarnings: () => {},
+  });
+  const prepared: PreparedPaste = { queuedDraft: true };
+  if (started) prepared.queuedWriteStarted = true;
+  const observe = monitor.observePaste((_data, write) => write(), "again", false, prepared);
+  await expect(observe("\t", () => Promise.reject(new Error("failed")))).rejects.toThrow("failed");
+  expect(monitor.takeQueued({ turnId: "next", prompt: "again" })).toBe(started);
+});
+
+test("queue intents ignore their active turn and overflowing the history prevents bare association", () => {
+  const queued = new CodexQueuedPrompts();
+  const session = {};
+  const ready = { normalizedPromptDigest: "one" };
+  const erase = queued.record(session, "again", "prior", ready);
+  expect(queued.take("prior", "one")).toBe(false);
+  expect(queued.take("next", "one")).toBe(true);
+  erase?.(); // The echo already retired this intent.
+  expect(queued.hasUnmatched).toBe(false);
+  for (let i = 0; i < 64; i++) queued.record(session, "again", "prior", ready);
+  expect(queued.record(session, "overflow", "prior", {})).toBeUndefined();
+  for (let i = 0; i < 64; i++) expect(queued.take("next", "one")).toBe(true);
+  expect(queued.take("next", "unknown")).toBe(true);
+  expect(queued.hasUnmatched).toBe(true);
+});

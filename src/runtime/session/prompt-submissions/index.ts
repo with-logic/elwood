@@ -78,7 +78,10 @@ export class PromptSubmissions {
         : undefined;
     const draft = new PromptSubmissionDraft(expectedNormalizedPrompt, prepared);
     this.draft = draft;
-    if (prepared?.queue) prepared.finishQueuedDraft = () => this.finishQueuedDraft(draft);
+    if (prepared?.queue)
+      prepared.finishQueuedDraft = () => {
+        if (this.draft === draft) this.discardDraft();
+      };
     return draft.observe(
       this.terminal.xterm,
       () => this.draft === draft,
@@ -178,11 +181,6 @@ export class PromptSubmissions {
 
   expire(receipt: DeliveryReceipt): void {
     if (this.draft?.api?.receipt === receipt) this.discardDraft();
-  }
-  private finishQueuedDraft(draft: PromptSubmissionDraft): void {
-    if (this.draft === draft) this.discardDraft();
-    const prompt = draft.expectedNormalizedPrompt;
-    if (prompt !== undefined && !this.history.retirePrompt(prompt)) this.revoke();
   }
   private discardDraft(): void {
     const draft = this.draft;

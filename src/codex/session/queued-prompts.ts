@@ -25,7 +25,12 @@ export class CodexQueuedPrompts {
     }
     const digest =
       prepared.normalizedPromptDigest ?? acceptanceSignalForSession(session).pastedDigest(payload);
-    this.pending.push({ digest, priorTurnId });
+    const intent = { digest, priorTurnId };
+    this.pending.push(intent);
+    return () => {
+      const index = this.pending.indexOf(intent);
+      if (index >= 0) this.pending.splice(index, 1);
+    };
   }
 
   /** Consume the older queued text before matching a younger Enter, including duplicate text. */

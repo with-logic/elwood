@@ -123,7 +123,6 @@ export class ComposerCleanup {
   submitted(): void {
     this.queue = undefined;
     this.staged = undefined;
-    // Only an uninterrupted submission establishes a fresh composer after raw edits.
     if (this.stagedGeneration === this.rawInputSignal()) this.baseline = this.stagedGeneration;
     this.stagedGeneration = undefined;
     this.draft = undefined;
@@ -192,6 +191,7 @@ export class ComposerCleanup {
       await this.acknowledgeClear(
         AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]),
       );
+      this.queue?.onErased?.();
     }
     if (this.draft !== draft) return;
     this.draft = undefined;

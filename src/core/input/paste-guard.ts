@@ -25,6 +25,7 @@ export type PreparedPaste = {
   enteredFromOwningStop?: true;
   queue?: NativePromptQueue | undefined;
   queuedDraft?: true | undefined;
+  queuedWriteStarted?: true;
   finishQueuedDraft?: () => void;
   workingDraft?: WorkingDraft | undefined;
 };
@@ -60,6 +61,7 @@ export type PasteConfirmation = {
 
 export type NativePromptQueue = {
   readonly submissionKey: () => "\r" | "\t" | undefined;
+  onErased?: () => void;
   readonly stillVisible: () => boolean;
   cleared: () => boolean;
 };
