@@ -52,6 +52,15 @@ test("C-API-44 Codex distinguishes zero chips from an unknown count with image h
   expect(imageChipCount()).toBeUndefined();
 });
 
+test("C-API-44 Codex counts zero chips in a verified empty working composer", async () => {
+  const { terminal, paint } = pane({ cols: 100, rows: 40 });
+  const composer = createCodexNativeComposerInput(terminal, () => {});
+  await paint(capturedComposer());
+  expect(composer.emptyFrame()).toBeUndefined();
+  expect(composer.stagedFrame()).toBe(false);
+  expect(composer.imageChipCount()).toBe(0);
+});
+
 test("C-API-44 Codex uses the adapter's verified prompt when only the caret wraps", async () => {
   const { terminal, paint } = pane({ cols: 100, rows: 40 });
   const { imageChipCount } = createCodexNativeComposerInput(terminal, () => {});
