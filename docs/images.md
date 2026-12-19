@@ -49,7 +49,11 @@ can still send raw keys. [Sending input](api.md#sending-input)
 Attachment is confirmed, never assumed. Each image waits for the CLI's
 `[Image #N]` chip on the composer line. If the chip is not confirmed within
 10 s, or the clipboard cannot be read or written, the call rejects with
-`image_attach_failed` and no text is submitted. If the session terminates
+`image_attach_failed` and no text is submitted. If you take over a `send`
+or `stream` draft with raw input after the first image paste and before
+Enter, Elwood stops that operation's remaining image pastes, caption and
+Enter. After pending cleanup, the input error `wait_timeout` takes
+precedence over an attachment error. If the session terminates
 mid-attach the call rejects with `session_not_running`, like any queued
 operation. An attach rejection leaves queue readiness unchanged.
 
