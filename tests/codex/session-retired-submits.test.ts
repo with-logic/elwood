@@ -28,22 +28,23 @@ async function setup() {
       hook_event_name: "UserPromptSubmit",
       prompt,
     } satisfies CodexHookEventFor<"UserPromptSubmit">);
-  const enter = async () => {
-    const sent = h.session.sendPrompt("current", { inputTarget: "unchecked", sendId: "new" });
+  const enter = async (prompt: string) => {
+    const sent = h.session.sendPrompt(prompt, { inputTarget: "unchecked", sendId: "new" });
     await vi.advanceTimersByTimeAsync(250);
     await sent;
   };
   return { ...h, root, id, submit, enter };
 }
 
-test("C-API-73 the first submit of an ended rollout cannot deliver a new prompt", async () => {
+async function afterLateSubmit() {
+  const prompt = "current";
   const h = await setup();
   h.append(h.root.start);
   await h.poll();
-  expect(h.session.status).toBe("running");
+  const started = h.session.status;
   h.append(h.root.end);
   await h.poll();
-  expect(h.session.status).toBe("ready");
+  const ended = h.session.status;
   const receipts: ElwoodDeliveryEvent[] = [];
   const warnings: string[] = [];
   const submits: string[] = [];
@@ -52,11 +53,29 @@ test("C-API-73 the first submit of an ended rollout cannot deliver a new prompt"
   h.session.on("hook", (event) => {
     if (event.hook_event_name === "UserPromptSubmit") submits.push(event.turn_id);
   });
-  await h.enter();
-  await h.submit("current");
-  await vi.advanceTimersByTimeAsync(5000);
+  await h.enter(prompt);
+  await h.submit(prompt);
+  return { h, receipts, warnings, submits, prompt, started, ended };
+}
+
+test("C-API-73 a completed turn's first submit cannot confirm a later prompt", async () => {
+  const { h, receipts, warnings, submits, started, ended } = await afterLateSubmit();
+  expect(started).toBe("running");
+  expect(ended).toBe("ready");
   expect(submits).toEqual([h.id]);
+  expect(receipts).toEqual([]);
+  await vi.advanceTimersByTimeAsync(5000);
   const expected: ElwoodDeliveryOutcome = { outcome: "unconfirmed", reason: "timeout" };
   expect(receipts).toMatchObject([{ sendId: "new", ...expected }]);
   expect(warnings).toContain("prompt_start_unconfirmed");
+});
+
+test("C-API-73 a fresh submit still confirms the matching successor", async () => {
+  const { h, receipts, warnings, submits, prompt } = await afterLateSubmit();
+  expect(receipts).toEqual([]);
+  await h.submit(prompt, "successor");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(submits).toEqual([h.id, "successor"]);
+  expect(receipts).toMatchObject([{ sendId: "new", outcome: "delivered", turnId: "successor" }]);
+  expect(warnings).not.toContain("prompt_start_unconfirmed");
 });
