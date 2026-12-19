@@ -24,7 +24,7 @@ function harness() {
       () => true,
       send,
       1_000,
-      250,
+      { delayMs: 250, canRetry: () => true },
     );
   const setStatus = (next: ElwoodSessionStatus, emit = true) => {
     status = next;
@@ -119,6 +119,29 @@ test("C-API-38 leaving running while the first write is pending permanently canc
   finish();
   await vi.advanceTimersByTimeAsync(500);
   expect(h.send).toHaveBeenCalledTimes(1);
+  h.setStatus("ready");
+  await result;
+});
+
+test("C-API-38 dismissing a dialog never retries into the resumed turn", async () => {
+  const h = harness();
+  h.setStatus("blocked");
+  const result = h.interrupt();
+  h.setStatus("running");
+  await vi.advanceTimersByTimeAsync(250);
+  expect(h.send).toHaveBeenCalledTimes(1);
+  h.setStatus("ready");
+  await result;
+});
+
+test("C-API-38 entering blocked cancels an armed retry even after running resumes", async () => {
+  const h = harness();
+  const result = h.interrupt();
+  await vi.advanceTimersByTimeAsync(100);
+  h.setStatus("blocked");
+  h.setStatus("running");
+  await vi.advanceTimersByTimeAsync(150);
+  expect(h.send).toHaveBeenCalledOnce();
   h.setStatus("ready");
   await result;
 });

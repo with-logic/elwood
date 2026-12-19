@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { claudeModelPicker } from "../../src/claude/model-picker.ts";
 import { codexModelPicker } from "../../src/codex/model-picker.ts";
+import { clearReadingGapMs } from "../../src/core/models/clearance.ts";
 import { setPickerModel } from "../../src/core/models/picker.ts";
 import { claudeClosedPickerViewport } from "../helpers/model-dialog-viewports.ts";
 import {
@@ -64,7 +65,7 @@ test.each([
     (input: string) =>
       input === escapeKey ? Promise.reject(new Error("write failed")) : undefined,
   ],
-] as const)("C-API-55 a dialog that survives cleanup holds input until it clears (the CLI %s)", async (_name, react) => {
+] as const)("C-API-38 C-API-55 a dialog that survives cleanup holds input until it clears (the CLI %s)", async (_name, react) => {
   const { screen, writes, queue, picker, failWith } = setup(claudeModelPicker, react);
   const failed = expect(failWith(claudePicker)).rejects.toBe(failure);
   await vi.advanceTimersByTimeAsync(1100);
@@ -75,7 +76,10 @@ test.each([
   // ONE clear frame is not proof: a picker repainting between stages is briefly
   // unrecognizable, and releasing queued input there would type into the frame that
   // follows. The hold persists for the full measured streak.
+  expect(picker.holdsInterruptRetry).toBe(true);
+  vi.advanceTimersByTime(clearReadingGapMs);
   expect(releasesAfterClearStreak(() => picker.blocksInput())).toBe(true);
+  expect(picker.holdsInterruptRetry).toBe(false);
   // The hold is forgotten: the same text reappearing later belongs to someone else.
   screen.text = claudePicker;
   expect(picker.blocksInput()).toBe(false);

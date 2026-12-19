@@ -53,7 +53,7 @@ export function onNativeRenderEvidenceInvalidated(
   return renderCursorOf(terminal.xterm)?.nativeEvidence.subscribe(listener) ?? (() => undefined);
 }
 
-function renderIsSettled(terminal: ElwoodTerminal): boolean {
+export function renderIsSettled(terminal: ElwoodTerminal): boolean {
   return (
     !terminal.renderFailed &&
     renderCursorOf(terminal.xterm)?.settled === true &&

@@ -45,9 +45,6 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
   protected override promptNormalizer() {
     return normalizeClaudePastedPayload;
   }
-  protected override get interruptRetryMs(): number {
-    return 250;
-  }
   protected readonly picker: ReturnType<typeof claudeSessionModelPicker>;
   protected override composerIsEmpty(text: string): boolean {
     return liveClaudeIdleComposer(() => this.terminal)(text);

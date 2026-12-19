@@ -2,6 +2,7 @@
 import { expect, test, vi } from "vitest";
 import {
   ComposerCleanup,
+  enteredComposer,
   stageComposer,
   submittedComposer,
 } from "../../src/core/input/composer-cleanup.ts";
@@ -35,10 +36,16 @@ test.each([
     }, signal);
   await expect(failed()).rejects.toThrow("staging failed");
   expect(terminal.sendInput).not.toHaveBeenCalled();
+  expect(owner.holdsInput).toBe(false);
 
   await owner.run(() => {
     stageComposer(terminal);
-    if (duringEnter) intervene();
+    enteredComposer(terminal);
+    expect(owner.holdsInput).toBe(true);
+    if (duringEnter) {
+      intervene();
+      expect(owner.holdsInput).toBe(false);
+    }
     submittedComposer(terminal);
     return Promise.resolve();
   }, signal);

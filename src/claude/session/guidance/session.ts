@@ -9,7 +9,9 @@
  */
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
+import { composerHoldsInput } from "../../../runtime/session/session-input.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
+import { renderIsSettled } from "../../../terminal/cursor.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
@@ -44,6 +46,32 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
+  private interruptOwner = Symbol();
+  /** Claude can start another turn without a non-running status in between (C-API-38). */
+  cancelInterruptRetry(): void {
+    this.interruptOwner = Symbol();
+  }
+
+  protected override captureInterruptRetry(caller: AbortSignal) {
+    if (this.ledger?.awaitingQueuedTurn) return undefined;
+    const owner = this.interruptOwner;
+    const noLaterCallerSubmission = this.stopCompletion.captureCallerWriteFence();
+    return {
+      delayMs: 250,
+      canRetry: () =>
+        owner === this.interruptOwner &&
+        noLaterCallerSubmission() &&
+        !caller.aborted &&
+        this.controlQueue.activeKind !== "login" &&
+        !composerHoldsInput(this.terminal) &&
+        renderIsSettled(this.terminal) &&
+        // Polling queued input would advance picker clearance and turn-end warnings.
+        !this.isInputBlocked("interrupt_retry") &&
+        // A dropped Enter can leave an ordinary message staged after its writer has released it.
+        !this.composerInput.stagedFrame(),
+    };
+  }
+
   readonly suspendGuidanceTurn = claudePromptStopBoundary(this.promptSubmissions);
 
   /**
@@ -53,6 +81,16 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private get guidance(): ClaudeGuidanceLedger {
     this.ledger ??= openGuidanceLedger(this.closing.signal, (cause) => this.releaseHeldStop(cause));
     return this.ledger;
+  }
+
+  /** Claude can start a queued turn without firing a second submit hook. */
+  get interruptTurnId(): string | undefined {
+    return this.ledger?.queuedTurnPromptId ?? this.promptSubmissions?.activeNativeTurnId;
+  }
+
+  observeMainPreToolUse(event: ClaudeHookEvent): void {
+    if (event.hook_event_name === "PreToolUse" && event["agent_id"] === undefined)
+      this.ledger?.observeMainPreToolUse(claudePromptId(event["prompt_id"]));
   }
 
   /** Records a hook as it arrives; a queued `UserPromptSubmit` returns its handler's answer. */
@@ -67,9 +105,10 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     this.guidance.written();
   }
 
-  /** An unblocked `Stop`. One that a newer submission superseded only updates the ledger. */
+  /** A superseded Stop can still hold queued guidance, but cannot change readiness. */
   submitStop(promptId: string | undefined, superseded: boolean): void {
     const hold = this.guidance.holdStop(promptId);
+    if (!superseded || hold !== undefined) this.cancelInterruptRetry();
     if (superseded) return;
     if (hold === undefined) this.submitEvidence("hook_turn_ended");
     else this.statusEngine.submit("hook_turn_ended", { holdReason: holdReasons[hold] });

@@ -127,7 +127,10 @@ export class PromptSubmissions {
 
   /** Associate the authenticated submit before notifying receipt listeners. Only a verified
    * match returns an API presentation. An unresolved draft can be retired without one. */
-  observeNativeSubmit(hook: NativePromptSubmit): ApiPromptPresentation | undefined {
+  observeNativeSubmit(
+    hook: NativePromptSubmit,
+    onVerifiedEcho?: () => void,
+  ): ApiPromptPresentation | undefined {
     const { turnId, nativePrompt, displayedNativeText, replayed } = hook;
     if (!this.track) return undefined;
     const prior = this.history.recordTurnId(turnId, replayed);
@@ -160,11 +163,10 @@ export class PromptSubmissions {
       return undefined;
     }
     // A new-ID hook can replay retired text while a later identical send is pending.
-    const missingPresentation = api === undefined;
-    const replaysRetiredPrompt =
-      !(reusedOrdinary || missingPresentation) &&
-      this.history.hasRetiredPrompt(expectedNormalizedPrompt);
-    if (reusedOrdinary || missingPresentation || replaysRetiredPrompt) {
+    const verified = !(reusedOrdinary || this.history.hasRetiredPrompt(expectedNormalizedPrompt));
+    // Ergonomic input can match its native echo without requesting API presentation.
+    if (verified) onVerifiedEcho?.();
+    if (!verified || api === undefined) {
       this.discardDraft();
       if (reusedOrdinary && !this.history.retirePrompt(expectedNormalizedPrompt)) this.revoke();
       return undefined;

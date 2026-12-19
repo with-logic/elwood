@@ -3,12 +3,15 @@
  * Covers PRD §5.7 and C-API-38.
  */
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/index.ts";
 import { startCodex } from "../../src/index.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
-afterEach(resetFakes);
+afterEach(() => {
+  vi.useRealTimers();
+  resetFakes();
+});
 
 const stopHook = (cwd: string) =>
   ({
@@ -29,9 +32,13 @@ describe("CodexSessionApi interrupt", () => {
     await expect.poll(() => session.status).toBe("ready");
     await session.sendMessage("write a long essay");
     expect(session.status).toBe("running");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const interrupted = session.interrupt();
     // Escape bypasses the readiness queue: it lands while the turn still runs.
-    await expect.poll(() => ptys[0]!.writes.includes("\u001b")).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ptys[0]!.writes.at(-1)).toBe("\u001b");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(ptys[0]!.writes.filter((key) => key === "\u001b")).toHaveLength(1);
     await ptys[0]!.dispatchHook(session.elwoodSessionId, stopHook(cwd));
     await interrupted;
     expect(session.status).toBe("ready");

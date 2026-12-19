@@ -6,6 +6,7 @@ import { claudeTty } from "../fixtures/trust-composer.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
 import { questionSession } from "./question-session-helpers.ts";
+import { promptFields } from "./session-user-activity-helpers.ts";
 
 type Ending = "Stop" | "StopFailure";
 
@@ -48,4 +49,14 @@ export async function questionTurnSession(hooks?: ClaudeHookHandlers) {
     await h.session.terminal.settled();
   };
   return { ...h, ask, end, idle };
+}
+
+/** The native prompt has been confirmed and its composer repainted. */
+export async function runningTurn(promptId: string) {
+  const h = await questionTurnSession();
+  await h.idle();
+  await h.session.sendMessage("first");
+  await h.hook("UserPromptSubmit", promptFields(promptId, "first"));
+  await h.idle();
+  return h;
 }

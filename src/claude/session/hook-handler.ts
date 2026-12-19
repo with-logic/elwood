@@ -121,6 +121,8 @@ export function buildClaudeHookHandler(
     const boundary = captureQuestionBoundary(event, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
+    // A host may interrupt synchronously when it first hears about work on the queued turn.
+    deps.getSession()?.observeMainPreToolUse(event);
     const finishDeferred = publish(event, observation, question.publish);
     if (event.hook_event_name === "StopFailure") {
       observation.run("activity", () =>

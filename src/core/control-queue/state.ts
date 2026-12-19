@@ -72,18 +72,19 @@ export abstract class ControlQueueState {
       : -1;
   }
 
+  get activeKind() {
+    return this.inFlight?.kind;
+  }
   protected setReady(ready: boolean): void {
     if (this.ready !== ready) this.scan.reset();
     this.ready = ready;
   }
-
   protected takeQueued(index: number): QueuedOperation {
     this.scan.removed(index);
     const operation = this.queue.splice(index, 1)[0] as QueuedOperation;
     this.queuedUncheckedPromptCount -= Number(operation.kind === "unchecked_prompt");
     return operation;
   }
-
   protected restoreRawTargetWait(operation: QueuedOperation, index: number): void {
     this.inFlight = undefined;
     this.queue.splice(index, 0, operation);

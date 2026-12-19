@@ -82,7 +82,6 @@ export class ComposerCleanup {
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
-
   /** A cancelled paste can still be in the native composer after a dialog closes. */
   get hasStagedInput(): boolean {
     const draft = this.draft;
@@ -91,7 +90,10 @@ export class ComposerCleanup {
       (draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted)
     );
   }
-
+  get holdsInput(): boolean {
+    const writing = this.staged !== undefined || this.stagedGeneration?.aborted === false;
+    return writing || this.draft?.rawInputSignal.aborted === false;
+  }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
     const draft = this.draft;
     if (!draft) return;
@@ -104,7 +106,6 @@ export class ComposerCleanup {
     draft.rawInputSignal = next;
     draft.emptyAfterEscape = emptyAfterEscape;
   }
-
   stage(text: string): AbortSignal {
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
@@ -127,9 +128,9 @@ export class ComposerCleanup {
   }
   defer(): void {
     this.staged = undefined;
+    this.stagedGeneration = undefined;
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
-
   /** Preparation may cancel before work; once invoked exactly once, work owns its task lifetime. */
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
     await this.flush(preparationSignal);
@@ -153,7 +154,6 @@ export class ComposerCleanup {
       throw error;
     }
   }
-
   private reconcileDraftOwnership(): boolean {
     if (this.closing.aborted || this.draft?.rawInputSignal.aborted) this.draft = undefined;
     return this.draft !== undefined;

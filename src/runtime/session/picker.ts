@@ -40,8 +40,10 @@ export class PickerTransactions {
     this.deps = deps;
     deps.observeRendered?.((read) => this.foreignPickerHoldsInput(read));
   }
-
-  /** Hold input for a picker that survived Elwood's cleanup until verified clearance. */
+  /** Read existing holds without advancing picker clearance (C-API-38/55). */
+  get holdsInterruptRetry(): boolean {
+    return Boolean(this.active || this.survivor || this.foreign.holdsInput);
+  }
   blocksInput(): boolean {
     if (this.survivor === undefined) return false;
     const text = this.deps.terminal.snapshot().text;
@@ -49,8 +51,7 @@ export class PickerTransactions {
       this.survivorHold.hold();
       return true;
     }
-    // Once a complete confirmation requires a caller decision, the picker operation
-    // can relinquish its hold. Normal session rules still govern the open dialog.
+    // A caller-owned confirmation passes to the ordinary session dialog rules.
     if (this.survivor.requiresCallerDecision(text)) {
       this.survivor = undefined;
       return false;
@@ -62,7 +63,6 @@ export class PickerTransactions {
     this.survivor = undefined;
     return false;
   }
-
   /**
    * Observe a human-opened model picker and hold ordinary writes through ambiguous
    * redraws until the live composer verifies clearance. Picker ownership and

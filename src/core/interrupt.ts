@@ -11,6 +11,11 @@ export const defaultInterruptTimeoutMs = 10_000;
 /** Both adapters cancel a running turn with a bare Escape keypress. */
 export const interruptKey = "\u001b";
 
+export type InterruptRetry = {
+  readonly delayMs: number;
+  readonly canRetry: () => boolean;
+};
+
 export type InterruptEmitter = {
   on(
     event: "status",
@@ -41,7 +46,7 @@ export function sessionInterrupt(
   everReady: () => boolean,
   sendEscape: () => Promise<void>,
   timeoutMs: number | undefined,
-  retryMs?: number,
+  retryPolicy?: InterruptRetry,
 ): Promise<void> {
   // No turn in flight: resolve without touching the terminal. This covers both
   // an idle-ready session and the pre-readiness startup window, where `running`
@@ -49,7 +54,7 @@ export function sessionInterrupt(
   if (!(everReady() && interruptibleStatuses.has(status()))) return Promise.resolve();
   return new Promise((resolve, reject) => {
     let settled = false;
-    let retryAllowed = true;
+    let retryAllowed = status() === "running";
     let retry: ReturnType<typeof setTimeout> | undefined;
     const settle = (finish: () => void): void => {
       if (settled) return;
@@ -81,15 +86,11 @@ export function sessionInterrupt(
     sendEscape().then(() => {
       // Claude can swallow the first Escape. Wait for its physical write before
       // arming one retry; never send it to an idle composer or a blocking dialog.
-      if (settled || !retryAllowed || retryMs === undefined) return;
-      retry = setTimeout(() => {
-        void Promise.resolve()
-          .then(() => {
-            if (status() === "running") return sendEscape();
-            return undefined;
-          })
-          .catch(fail);
-      }, retryMs);
+      if (settled || !retryAllowed || !retryPolicy) return;
+      const retryEscape = async () => {
+        if (status() === "running" && retryPolicy.canRetry()) await sendEscape();
+      };
+      retry = setTimeout(() => void retryEscape().catch(fail), retryPolicy.delayMs);
     }, fail);
   });
 }
