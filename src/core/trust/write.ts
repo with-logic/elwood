@@ -61,7 +61,13 @@ export class TrustAttempt {
     deadline: Pick<GateDeadline, "deadlineAtMs">,
     guarded?: ScopedTrustWriter,
   ): Promise<StartupWriteCompletion> {
-    const send = guarded ? (input: string) => guarded(input, this.controller.signal) : write;
+    const send = guarded
+      ? (input: string) =>
+          guarded(input, this.controller.signal, () => {
+            this.lostChoice = true;
+            this.controller.abort();
+          })
+      : write;
     const operation = read === undefined ? this.atomic(send) : this.run(send, read, deadline);
     return operation.catch((error: unknown) => {
       if (this.controller.signal.aborted) return this.completion();

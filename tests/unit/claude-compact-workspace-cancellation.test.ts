@@ -4,12 +4,16 @@ import { join } from "node:path";
 import { expect, test, vi } from "vitest";
 import { createCompactWorkspaceTrustVerifier } from "../../src/claude/workspace-trust/compact-proof.ts";
 import { captureClaudeLaunchTrustEvidence } from "../../src/claude/workspace-trust/target.ts";
+import { TrustPromptResponder } from "../../src/core/trust/responder.ts";
 import { trustView } from "../../src/core/trust/view.ts";
 import { checkLaunchDirectory } from "../../src/runtime/session/launch-directory.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
-test("cancelled compact trust exits when its native frame is unavailable", async () => {
+test.each([
+  true,
+  false,
+])("unavailable compact trust writes no key (cancelled=%s)", async (cancelled) => {
   const terminal = createHeadlessTerminal({ cols: 120, rows: 40 }, () => {});
   try {
     const proof = createCompactWorkspaceTrustVerifier(
@@ -29,10 +33,42 @@ test("cancelled compact trust exits when its native frame is unavailable", async
     if (view.kind !== "candidate") return;
     const write = vi.fn<(input: string) => void>();
     const guard = proof.guard(view, write)!;
-    await guard("\r", AbortSignal.abort());
+    const signal = cancelled ? AbortSignal.abort() : new AbortController().signal;
+    const revoke = vi.fn();
+    await guard("\r", signal, revoke);
     expect(write).not.toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledTimes(cancelled ? 0 : 1);
   } finally {
     terminal.dispose();
+  }
+});
+
+test("revoked trust proof completes quietly before the write", async () => {
+  const responder = new TrustPromptResponder("claude", () => false, true, {
+    guardWrite: () => (_input, _signal, revoke) => revoke(),
+  });
+  const screen = [
+    "Trust this folder?",
+    "",
+    " /work/project",
+    "",
+    " Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions",
+    "",
+    " ❯ No, exit",
+    "   Yes, I trust this folder",
+    "",
+    " enter to confirm · esc to cancel",
+  ].join("\n");
+  try {
+    const write = vi.fn();
+    const answer = responder.handle(screen, write, () => screen);
+    expect(answer?.kind).toBe("attempted");
+    if (answer?.kind !== "attempted") throw new Error("Expected guarded trust attempt");
+    await expect(answer.settled).resolves.toBe("cancelled");
+    expect(write).not.toHaveBeenCalled();
+    expect(responder.inputBlocking).toBe(true);
+  } finally {
+    responder.dispose();
   }
 });
 

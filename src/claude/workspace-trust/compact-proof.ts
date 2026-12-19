@@ -27,12 +27,11 @@ export function createCompactWorkspaceTrustVerifier(
     matches: () => checkedFrame() !== undefined,
     guard: (view, write) => {
       if (!isClaudeCompactWorkspaceHeading(view.dialog.rows[0])) return undefined;
-      return async (keys, cancelled) => {
+      return async (keys, cancelled, revoke) => {
         const frame = checkedFrame();
         const current = frame && (await boundedTrustEvidence(evidence.isCurrent, cancelled));
         if (cancelled.aborted) return;
-        if (!current || frame !== checkedFrame() || !evidence.sameDirectories())
-          throw new Error("Claude workspace trust proof changed");
+        if (!current || frame !== checkedFrame() || !evidence.sameDirectories()) return revoke();
         await write(keys);
       };
     },

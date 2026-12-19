@@ -1541,6 +1541,24 @@ tail. That is an empty composer when the cursor, fence and footer agree.
 The same CLI's folder trust menu puts its absolute path below `Trust this folder?`
 and uses the permissions link in its disclosure. Automation matches that
 path to the checked launch and reads the native two-choice menu and footer.
+
+The operator also saw this Autocompact menu on the migrated Mac during
+Claude Code 2.1.353 startup and closed it with Escape. The reported screen
+excerpt was:
+
+```text
+Autocompact now defaults to 400k tokens
+
+Apply (all models)
+Apply (Fable 5.2 only)
+Keep 1M
+
+enter to confirm · esc to close
+```
+
+The matcher holds queued input on this menu so the operator owns the choice.
+The replay uses the reported text with a reconstructed cursor and border.
+
 Claude Code 2.1.341 in manual mode kept the hardware cursor hidden for a whole
 loopback session (2026-12-18), with drafts too. After a paste it drew the
 reverse-video space right after the draft's last character: column 15 after
