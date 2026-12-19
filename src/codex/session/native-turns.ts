@@ -36,13 +36,15 @@ export class CodexNativeTurns {
   private resolveCurrentRoot(): RootTurn | undefined {
     const provisional = this.provisional;
     if (provisional && provisional.owner === this.ledger.pendingEnter) return provisional;
-    this.provisional = undefined;
     if (provisional && provisional.owner === this.ledger.current) this.promote(provisional);
+    else if (provisional) this.retireId(provisional.turnId);
+    this.provisional = undefined;
     const root = this.root;
     return root && this.ledger.owns(root.owner) ? root : undefined;
   }
 
   acceptsRootTurnId(turnId: string): boolean {
+    this.resolveCurrentRoot();
     return this.history.accepts(turnId);
   }
 
@@ -73,7 +75,7 @@ export class CodexNativeTurns {
     authenticatedSubmit = false,
   ): RootTurn | undefined {
     const prior = this.root;
-    if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId) return undefined;
+    if (!this.history.accepts(turnId) || prior?.turnId === turnId) return undefined;
     const current = this.ledger.current;
     // A physical Enter without a native root ID needs evidence identifying that Enter.
     const canAdmit =
@@ -81,8 +83,10 @@ export class CodexNativeTurns {
     const owner = entered ?? (canAdmit ? this.ledger.admitNativeStart(current) : undefined);
     if (!(owner && this.ledger.owns(owner)) || prior?.owner === owner) return undefined;
     const root: RootTurn = { turnId, owner, verified: false, ended: false, ending: undefined };
-    if (owner === this.ledger.pendingEnter) this.provisional = root;
-    else this.promote(root);
+    if (owner === this.ledger.pendingEnter) {
+      if (this.provisional) this.retireId(this.provisional.turnId);
+      this.provisional = root;
+    } else this.promote(root);
     return root;
   }
   private promote(root: RootTurn): void {
@@ -90,7 +94,7 @@ export class CodexNativeTurns {
     this.root = root;
   }
   private retireId(turnId: string, owner?: SubmissionIdentity): void {
-    const root = this.root;
+    const root = this.provisional?.turnId === turnId ? this.provisional : this.root;
     const retainForLaunch =
       root?.turnId === turnId && !root.ended && (root.submitted || root.ending);
     this.history.retire(turnId, retainForLaunch ? "launch" : "recent", owner);
@@ -111,21 +115,19 @@ export class CodexNativeTurns {
 
   captureStop(turnId: string): () => boolean {
     const currentAtReceipt = this.resolveCurrentRoot();
-    // Only the original submit can arrive late. Once observed, even one more
-    // submit during Stop is ambiguous, including the same turn ID and text.
+    // Only the original submit can arrive late. Even a repeat during Stop is ambiguous.
     const submitLimit = this.authenticatedSubmits + (currentAtReceipt?.submitted ? 0 : 1);
     const root = currentAtReceipt ?? this.root;
     const owner = this.ledger.pendingEnter ?? this.ledger.current;
     if (
-      !this.acceptsRootTurnId(turnId) ||
+      !this.history.accepts(turnId) ||
       (root && (root !== currentAtReceipt || root.turnId !== turnId || root.ended))
     )
       return () => false;
     return () => {
-      if (this.authenticatedSubmits > submitLimit || !this.acceptsRootTurnId(turnId)) return false;
       const current = this.resolveCurrentRoot();
-      if (current)
-        return current.turnId === turnId && (owner === undefined || current.owner === owner);
+      if (this.authenticatedSubmits > submitLimit || !this.history.accepts(turnId)) return false;
+      if (current) return current.turnId === turnId && (!owner || current.owner === owner);
       return (
         root === undefined &&
         (owner
@@ -135,8 +137,7 @@ export class CodexNativeTurns {
     };
   }
 
-  /** Defer a matching root’s finalizer until the scan settles. Return it directly
-   * before a root ID is bound to a submission, and discard it for a mismatched owner. */
+  /** Defer owned endings until catch-up. Only fresh, unbound IDs can finalize directly. */
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
     const root = this.resolveCurrentRoot();
     if (root?.turnId === end.turnId) {

@@ -1,5 +1,6 @@
 /** A replayed Codex turn cannot identify a newer physical Enter (C-API-73, C-CODEX-31). */
 import { afterEach, expect, test, vi } from "vitest";
+import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import type { ElwoodDeliveryOutcome } from "../../src/index.ts";
 import { resetFakes } from "./helpers.ts";
 import {
@@ -93,4 +94,27 @@ test("C-CODEX-31 resuming a conversation starts with empty root histories", asyn
   await resumed.trySubmit("second", "reused");
   await resumed.tryStop("reused");
   expect(resumed.session.status).toBe("ready");
+});
+
+test("C-CODEX-31 Stop from a provisional submit cannot release the next prompt", async () => {
+  const { session, trySubmit, tryStop, send, paint } = await startCodexPromptSessionWithReceipts();
+  if (!(session instanceof CodexSessionImpl)) throw new Error("Expected a Codex session");
+  // Deliver the hook before the physical write resolves its reserved owner.
+  const ledger = session.submissionLedger;
+  const enter = ledger.forwardEnter;
+  vi.spyOn(ledger, "forwardEnter").mockImplementationOnce((dispatch, steer) =>
+    enter(async () => {
+      await dispatch();
+      await trySubmit("first", "early");
+    }, steer),
+  );
+  await send("first", "a");
+  await paint();
+  await send("next", "b");
+  expect(session.status).toBe("running");
+  await tryStop("early");
+  expect(session.status).toBe("running");
+  await trySubmit("next", "latest");
+  await tryStop("latest");
+  expect(session.status).toBe("ready");
 });

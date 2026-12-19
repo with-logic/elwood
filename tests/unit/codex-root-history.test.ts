@@ -77,3 +77,23 @@ test("C-CODEX-31 an end without an owner cannot authorize a retired alias", () =
   expect(turns.observeEnd(end, finalize)).toBeUndefined();
   expect(turns.observeEnd({ ...end, turnId: "fresh" }, finalize)).toBe(finalize);
 });
+
+test.each([
+  "disown",
+  "supersede",
+  "replace",
+])("C-CODEX-31 a provisional submit cannot authorize Stop for its successor (%s)", async (mode) => {
+  const ledger = new SubmissionLedger();
+  const turns = new CodexNativeTurns(ledger);
+  await ledger.forwardEnter(() => {
+    turns.submitted("early", ledger.pendingEnter);
+    if (mode === "disown") turns.disown("early");
+    if (mode === "replace") turns.submitted("later", ledger.pendingEnter);
+  });
+  await ledger.forwardEnter(() => {});
+  expect(turns.acceptsRootTurnId("early")).toBe(false);
+  expect(turns.captureStop("early")()).toBe(false);
+  for (let i = 0; i < 65; i++) turns.disown(`other-${i}`);
+  expect(turns.captureStop("early")()).toBe(false);
+  expect(turns.captureStop("fresh")()).toBe(true);
+});
