@@ -109,7 +109,7 @@ export class SessionInputOwnership {
         origin = writing;
       }
     };
-    const writeAs = (writing: "automation" | "caller", work: AutomatedWork) => {
+    const writeAs = (writing: typeof origin, work: AutomatedWork) => {
       const prior = origin;
       origin = writing;
       try {
@@ -122,8 +122,11 @@ export class SessionInputOwnership {
     automationScopes.set(inner.xterm, automate);
     const send = (input: string | Uint8Array) => automate(() => inner.sendInput(input));
     this.automated = view(inner, send, () => cachedLiveSnapshot(inner));
+    // Bytes bypass xterm.input, so a reentrant key needs its own caller notification.
     this.caller = view(inner, (input) =>
-      callerWrite(input, () => writeAs("caller", () => inner.sendInput(input))),
+      callerWrite(input, () =>
+        writeAs(typeof input === "string" ? "caller" : undefined, () => inner.sendInput(input)),
+      ),
     );
   }
 

@@ -1,5 +1,6 @@
 /** Recognize a single raw Escape targeted at a native Claude dialog (C-API-56). */
 import type { CaptureModalEscape } from "../../core/input/clear-ack.ts";
+import { isSingleEscape } from "../../core/input/single-escape.ts";
 import { readScreenFacts } from "../../core/screen-facts.ts";
 import { captureNativePaintGeneration, settledPtySnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
@@ -11,9 +12,7 @@ const dismissalHintRows = 6;
 
 export function createClaudeModalEscapeCapture(terminal: ElwoodTerminal): CaptureModalEscape {
   return (input) => {
-    const singleEscape =
-      typeof input === "string" ? input === "\x1b" : input.length === 1 && input[0] === 27;
-    if (!singleEscape) return undefined;
+    if (!isSingleEscape(input)) return undefined;
     const frame = settledPtySnapshot(terminal);
     if (!frame) return undefined;
     const { facts } = readScreenFacts(claudeScreenFactTable, {

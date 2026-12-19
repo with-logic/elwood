@@ -1,4 +1,4 @@
-/** Raw input revokes automation before the write. Confirmation follows success (C-API-56, C-TURN-04). */
+/** Raw input revokes automation before the write. Confirmation follows success (C-API-56). */
 import { expect, onTestFinished, test, vi } from "vitest";
 import { onCallerInput, SessionInputOwnership } from "../../src/runtime/session/session-input.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
@@ -26,27 +26,17 @@ test("C-API-56 successful raw writes confirm only after forwarding, including di
   caller.xterm.input("\x1b");
   await caller.sendInput(Buffer.from([27]));
   await caller.sendInput(Buffer.from([27, 91, 65]));
-  expect(events).toEqual([
-    "revoked",
-    "write",
-    "other",
-    "revoked",
-    "write",
-    "escape",
-    "revoked",
-    "write",
-    "escape",
-    "revoked",
-    "write",
-    "other",
-  ]);
+  await caller.sendInput(Uint8Array.of(65));
+  caller.xterm.input("\x1b[A");
+  const keys = ["other", "escape", "escape", "other", "other", "other"];
+  expect(events).toEqual(keys.flatMap((key) => ["revoked", "write", key]));
   off();
   events.length = 0;
   await caller.sendInput("later");
   expect(events).toEqual(["write"]);
 });
 
-test("C-TURN-04 failed writes still revoke and cannot confirm or leak into a later attempt", async () => {
+test("C-API-56 failed writes still revoke and cannot confirm or leak into a later attempt", async () => {
   const { caller, events } = input();
   await expect(caller.sendInput("fail")).rejects.toThrow("failed write");
   caller.xterm.input("fail");
@@ -85,4 +75,15 @@ test("C-API-56 a failed confirmation cannot change forwarding or suppress anothe
   await caller.sendInput("raw");
   expect(events).toEqual(["revoked", "write", "other"]);
   expect(confirm).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+test("C-API-56 a reentrant edit after raw bytes revokes and confirms separately", async () => {
+  const { caller, events } = input();
+  onCallerInput(caller, (onWrite) =>
+    onWrite((singleEscape) => {
+      if (singleEscape) caller.xterm.input("edit");
+    }),
+  );
+  await caller.sendInput(Uint8Array.of(27));
+  expect(events).toEqual(["revoked", "write", "escape", "revoked", "write", "other"]);
 });

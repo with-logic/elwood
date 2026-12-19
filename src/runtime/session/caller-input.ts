@@ -1,5 +1,6 @@
 /** Distinguish raw caller intervention from a successful terminal write (PRD §5.3, C-API-56). */
 import { runContained } from "../../core/contained.ts";
+import { isSingleEscape } from "../../core/input/single-escape.ts";
 import { observeInputWrite } from "../../terminal/forwarded-input.ts";
 import type { XtermTerminal } from "../../terminal/headless.ts";
 
@@ -33,8 +34,7 @@ export function bindCallerInput(xterm: XtermTerminal) {
     return observeInputWrite(
       xterm,
       (input) => () => {
-        const singleEscape =
-          typeof input === "string" ? input === "\x1b" : input.length === 1 && input[0] === 27;
+        const singleEscape = isSingleEscape(input);
         for (const confirm of confirmations) {
           runContained(() => void Promise.resolve(confirm(singleEscape)).catch(() => undefined));
         }
