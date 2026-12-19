@@ -166,7 +166,7 @@ export function bindSessionControl(
   };
   const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
-  const submissionGate = bindPreviousSubmissionGate(input.automated, target.isEmpty, submit);
+  const submissionGate = bindPreviousSubmissionGate(input, target.isEmpty, submit);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
   const native = bindNativeInput(session, events, submissionGate);
   const cleanup = input.composerCleanup(
@@ -194,5 +194,7 @@ export function bindSessionControl(
   controlQueue.waitForInputTarget = target.wait;
   controlQueue.waitForComposerClearance = submissionGate.wait;
   registerTurnLoopHold(session, () => controlQueue.holdLoops());
-  return { controlQueue, pasteGuard: guarded, promptSubmissions: prompts };
+  const count = () => options.composer().imageChipCount();
+  const chips = { count, observeClearance: submissionGate.observeClearance };
+  return { controlQueue, controls: { pasteGuard: guarded, chips }, promptSubmissions: prompts };
 }

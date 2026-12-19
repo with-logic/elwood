@@ -112,7 +112,7 @@ describe("sendObservedImage (C-API-37)", () => {
     const terminal = { ...term, sendInput: () => Promise.reject(failure) };
     const reader = {
       count: () => 1,
-      observeClearance: () => ({ release, isCurrent: () => false }),
+      observeClearance: () => ({ release, hasValidClearance: () => false }),
     };
     const done = sendObservedImage(terminal, "x", undefined, new AbortController().signal, reader);
     await expect(done).rejects.toBe(failure);
@@ -128,7 +128,7 @@ describe("sendObservedImage (C-API-37)", () => {
     const controller = new AbortController();
     const { signal } = controller;
     const count = vi.fn(() => 1);
-    const reader = { count, observeClearance: () => ({ release, isCurrent: () => false }) };
+    const reader = { count, observeClearance: () => ({ release, hasValidClearance: () => false }) };
     const before = await sendObservedImage(term, "x", undefined, signal, reader);
     expect(release).not.toHaveBeenCalled();
     const done = waitForImageChip(term, before, signal, opts);
@@ -146,7 +146,7 @@ describe("sendObservedImage (C-API-37)", () => {
   test.each([0, undefined])("C-API-80 ignores late clearance (%s)", async (last) => {
     let cleared = false;
     const count = vi.fn<() => number | undefined>().mockReturnValueOnce(1).mockReturnValue(last);
-    const observeClearance = () => ({ release: vi.fn(), isCurrent: () => cleared });
+    const observeClearance = () => ({ release: vi.fn(), hasValidClearance: () => cleared });
     const { signal } = new AbortController();
     const reader = { count, observeClearance };
     const before = await sendObservedImage(term, "x", undefined, signal, reader);

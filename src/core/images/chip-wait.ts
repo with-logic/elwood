@@ -22,7 +22,7 @@ export type ComposerImageChipCountReader = {
   /** Watch a submitted draft until it visibly clears. Caller input can revoke
    * even an observed clearance. Release the watch on paste failure or after the wait. */
   readonly observeClearance: () =>
-    | { readonly isCurrent: () => boolean; readonly release: () => void }
+    | { readonly hasValidClearance: () => boolean; readonly release: () => void }
     | undefined;
 };
 
@@ -167,7 +167,7 @@ export async function waitForImageChip(
       assertAttachNotAbortedOrRenderFailed(terminal, signal);
       const count = ordinary ? countVisiblePromptChips(terminal.snapshot().text) : before.read();
       if (count !== undefined) {
-        usedClearance = clearance?.isCurrent();
+        usedClearance = clearance?.hasValidClearance();
         if (count > (usedClearance ? 0 : threshold)) return;
         maximum = Math.max(maximum ?? 0, count);
       }

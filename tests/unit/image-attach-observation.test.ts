@@ -25,9 +25,9 @@ function fakeTerminal() {
 test("C-API-80 caller input revokes an observed clearance between chip polls", async () => {
   const terminal = fakeTerminal();
   const ownership = new AbortController();
-  const isCurrent = vi.fn(() => !ownership.signal.aborted);
+  const hasValidClearance = vi.fn(() => !ownership.signal.aborted);
   const count = vi.fn(() => 1);
-  const reader = { count, observeClearance: () => ({ isCurrent, release: vi.fn() }) };
+  const reader = { count, observeClearance: () => ({ hasValidClearance, release: vi.fn() }) };
   const { signal } = new AbortController();
   const before = await sendObservedImage(terminal, "x", undefined, signal, reader);
   const options = { settleMs: 10, pollMs: 20, timeoutMs: 100 };
@@ -36,7 +36,7 @@ test("C-API-80 caller input revokes an observed clearance between chip polls", a
   const done = waitForImageChip(terminal, before, signal, options);
   void done.then(confirmed, () => undefined);
   await vi.advanceTimersByTimeAsync(options.settleMs);
-  expect(isCurrent).toHaveReturnedWith(true);
+  expect(hasValidClearance).toHaveReturnedWith(true);
 
   ownership.abort();
   count.mockReturnValue(1);

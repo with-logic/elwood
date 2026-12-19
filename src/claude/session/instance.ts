@@ -19,7 +19,6 @@ import { resizeRestoreFailedWarning } from "../../core/warnings/resize-restore.t
 import { emitSessionWarningsWithRejectionHandling } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import type { PtyProcess } from "../../pty/types.ts";
-import type { AttachDriver } from "../../runtime/session/image-attach.ts";
 import type { PersistedLoopDefinition } from "../../state/loop-store.ts";
 import type { SessionRuntime } from "../../state/runtime-paths.ts";
 import { type SessionRecord, updateSessionResumeId } from "../../state/store.ts";
@@ -118,8 +117,8 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     return sessionWaitForActivity(this, match, timeoutMs);
   }
   protected readonly composerInput = createClaudeNativeComposerInput(this.terminal);
-  protected attachImages: AttachDriver = (paths, signal, blocked) =>
-    attachClaudeImages(this.automatedTerminal, paths, signal, blocked);
+  protected attachImages: ClaudeGuidanceSession["attachImages"] = (...args) =>
+    attachClaudeImages(this.automatedTerminal, ...args);
   // Narrow sessions defer the physical resize until readiness. Wide sessions resize immediately.
   override resize(size: TerminalSize): Promise<void> {
     if (!(this.awaitingInitialReady && !terminalStatuses.has(this.status))) {
@@ -187,7 +186,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
       blocked: () => this.queuedInputBlocked(),
       onReady: (handler: () => void) =>
         this.emitter.on("status", (e) => e.status === "ready" && handler()),
-      beforeCommand: this.pasteGuard.beforeCommand,
+      beforeCommand: this.controls.pasteGuard.beforeCommand,
     };
     return this.inSession(() => runSessionLogin(deps, options));
   }

@@ -11,7 +11,7 @@ import {
   drawnWorkingComposerFrame,
   stagedDraftFrame,
 } from "../fixtures/claude-drawn-cursor.ts";
-import { codexImageHistory } from "../fixtures/image-history.ts";
+import { claudeImageHistory, codexImageHistory } from "../fixtures/image-history.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
 
@@ -67,16 +67,15 @@ test("C-API-44 Codex uses the adapter's verified prompt when only the caret wrap
 });
 
 test("C-API-44 Claude counts a chip only on the verified draft at its drawn cursor", async () => {
-  const empty = stagedDraftFrame("empty");
+  const { empty, history } = claudeImageHistory();
   const { terminal, paint } = pane(empty);
   const { imageChipCount } = createClaudeNativeComposerInput(terminal);
-  const old = empty.text.replace("\n\n\n\n", "\n❯ [Image #1]\n\n⏺ prior answer\n");
-  const previous = old.split("\n").findIndex((row) => row.startsWith("❯ [Image #1]"));
+  const previous = history.split("\n").findIndex((row) => row.startsWith("❯ [Image #1]"));
   expect(previous).toBeGreaterThanOrEqual(0);
-  await paint(drawnCursorOutput({ ...empty, text: old }));
+  await paint(drawnCursorOutput({ ...empty, text: history }));
   expect(imageChipCount()).toBe(0);
-  const erased = old.replace("\n❯\n", "\n\n");
-  expect(erased).not.toBe(old);
+  const erased = history.replace("\n❯\n", "\n\n");
+  expect(erased).not.toBe(history);
   await paint(drawnCursorOutput({ ...empty, text: erased, cursorY: previous, cursorX: 12 }));
   expect(imageChipCount()).toBeUndefined();
   const live = stagedDraftFrame("one-line");

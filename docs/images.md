@@ -41,13 +41,22 @@ short-lived temp file that is removed once the submission is attached.
 
 ## Confirmation
 
-Each image write waits for a verified native composer. On an unfamiliar
+By default each image write waits for a verified native composer. On an unfamiliar
 screen Elwood warns after two minutes. By default the held send rejects with
 `wait_timeout` after ten minutes. Hosts can opt into an indefinite hold and
 can still send raw keys. [Sending input](api.md#sending-input)
 
-Attachment is confirmed, never assumed. Each image waits for the CLI's
-`[Image #N]` chip on the composer line. If the chip is not confirmed within
+An unchecked `sendPrompt` can paste on an unfamiliar screen. It requires more
+`[Image #N]` chips in the verified composer than at paste time. For an unknown
+composer, all visible prompt chips form the baseline, so history can mask new
+chips. A hidden draft can also reappear with an old chip. The first image
+can count from zero if the previous draft visibly clears
+after paste and no raw input intervenes between Enter and confirmation. Later
+counts must also exceed the number of earlier pastes in this send.
+
+Other sends count all visible prompt chips, so history can mimic an attachment.
+Counts cannot identify individual images and may miss wrapped chips.
+If the chip is not confirmed within
 10 s, or the clipboard cannot be read or written, the call rejects with
 `image_attach_failed` and no text is submitted. If you take over a `send`
 or `stream` draft with raw input after the first image paste and before
@@ -56,6 +65,12 @@ Enter. After pending cleanup, the input error `wait_timeout` takes
 precedence over an attachment error. If the session terminates
 mid-attach the call rejects with `session_not_running`, like any queued
 operation. An attach rejection leaves queue readiness unchanged.
+A later send can still fail with `wait_timeout` before writing if cleanup
+lacks fresh confirmation of an empty composer, even when the session is ready.
+
+On unchecked chip timeouts, `details.baselineSource` reports the last comparison
+(`composer`, `visible` or `cleared`) and `details.maxComposerChips` the highest
+verified count. Without a verified count they report the initial source and `null`.
 
 ## Adapter mechanics
 
