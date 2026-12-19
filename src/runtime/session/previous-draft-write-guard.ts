@@ -2,10 +2,12 @@
 import { controlOperationTraits } from "../../core/control-queue/traits.ts";
 import type { MessageWriteGuard, QueuedOperation } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
-import { submittedComposer } from "../../core/input/composer-owner.ts";
+import { throwIfInputAborted } from "../../core/input/abort.ts";
+import { requireComposerDraftPaint } from "../../core/input/composer-owner.ts";
 import type { NativeComposerInput } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
-import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
+import { RenderWakeup } from "../../core/input/render-wakeup.ts";
+import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
 export const composerClearanceTimeoutMs = 15_000;
@@ -27,31 +29,36 @@ export function visibleDraftIdentity(text: string): string {
 export type SuccessorProof = {
   readonly isStaged: () => boolean;
   readonly observePaste: () => void;
-  readonly preserveUnownedDraft: (work: () => Promise<void>) => () => Promise<void>;
+  readonly deferCleanupOnFailure: (work: () => Promise<void>) => Promise<void>;
 };
 
 export function prepareSuccessorProof(
   terminal: ElwoodTerminal,
   composer: () => NativeComposerInput,
+  isEmpty: () => boolean,
   predecessor: { readonly identity: string | undefined; readonly cleared: () => boolean },
   text: string,
   marker: string | undefined,
 ): SuccessorProof {
   const distinct = visibleDraftIdentity(text) !== predecessor.identity;
-  let repainted: (() => boolean) | undefined;
+  let freshPaint: (() => number | undefined) | undefined;
+  let unambiguous = false;
   const isStaged = () =>
-    repainted?.() === true && composer().matchesVisibleDraft?.(text, marker) === true;
+    unambiguous &&
+    freshPaint?.() !== undefined &&
+    composer().matchesVisibleDraft?.(text, marker) === true;
   return {
     isStaged,
     observePaste: () => {
-      const unambiguous = distinct || predecessor.cleared();
-      const paintedAfterPaste = captureNativePaintGeneration(terminal);
-      repainted = () => unambiguous && paintedAfterPaste() !== undefined;
+      unambiguous = distinct || predecessor.cleared();
+      freshPaint = captureNativePaintGeneration(terminal);
     },
-    preserveUnownedDraft: (work) => () =>
+    deferCleanupOnFailure: (work) =>
       work().catch((error: unknown) => {
-        // Release cleanup bookkeeping without erasing a draft we cannot attribute.
-        if (!isStaged()) submittedComposer(terminal);
+        requireComposerDraftPaint(terminal, {
+          stillVisible: isStaged,
+          cleared: () => freshPaint?.() !== undefined && isEmpty(),
+        });
         throw error;
       }),
   };
@@ -75,4 +82,35 @@ export function guardUnconfirmedSuccessor(
     if (phase === "paste") proof.observePaste();
     return true;
   };
+}
+
+export async function waitForDraftRelease(
+  terminal: ElwoodTerminal,
+  canProceed: () => boolean,
+  signal: AbortSignal,
+  waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined,
+): Promise<void> {
+  const deadline = new AbortController();
+  const bounded = AbortSignal.any([signal, deadline.signal]);
+  const timer = setTimeout(() => {
+    deadline.abort(elwoodError("wait_timeout", "The previous message draft did not clear."));
+  }, composerClearanceTimeoutMs);
+  timer.unref?.();
+  const frame = new RenderWakeup((listener) => {
+    // Native clearance and the confirmation deadline can each wake the parked writer.
+    void waitForAcceptance?.(bounded)?.then(listener, listener);
+    return subscribeRender(terminal, listener);
+  });
+  try {
+    for (;;) {
+      frame.consume();
+      throwIfInputAborted(bounded);
+      if (canProceed()) return;
+      await frame.wait(bounded);
+    }
+  } finally {
+    clearTimeout(timer);
+    deadline.abort();
+    frame.dispose();
+  }
 }

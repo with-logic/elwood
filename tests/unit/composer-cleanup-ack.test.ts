@@ -71,6 +71,30 @@ test("C-API-56 an unchanged old empty snapshot cannot acknowledge a swallowed cl
   expect(work).toHaveBeenCalledOnce();
 });
 
+test("C-API-56 postponed cleanup is released by fresh empty paint without an erase", async () => {
+  const { terminal, owner, lifetime, renderEmpty } = setup(true);
+  let repainted = false;
+  const paint = { cleared: () => repainted, stillVisible: () => false };
+  owner.requireDraftPaint(paint);
+  await expect(
+    owner.run(() => {
+      stageComposer(terminal);
+      owner.requireDraftPaint(paint);
+      throw new Error("cancelled draft");
+    }, lifetime.signal),
+  ).rejects.toThrow("cancelled draft");
+  const work = vi.fn(async () => {});
+  const next = owner.run(work, lifetime.signal);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(work).not.toHaveBeenCalled();
+  renderEmpty();
+  repainted = true;
+  await vi.advanceTimersByTimeAsync(100);
+  await next;
+  expect(work).toHaveBeenCalledOnce();
+  expect(terminal.sendInput).not.toHaveBeenCalled();
+});
+
 test.each([
   "blocked",
   "render",

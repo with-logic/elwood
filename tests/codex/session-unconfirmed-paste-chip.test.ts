@@ -44,7 +44,10 @@ test.each([
   expect(writes()).toEqual([paste(predecessor), "\r", paste(payload), "\r"]);
 });
 
-test("C-API-73 a cancelled successor can still clear its verified draft", async () => {
+test.each([
+  false,
+  true,
+])("C-API-73 a cancelled successor clears its verified draft (late paint: %s)", async (latePaint) => {
   const { session, writes, paint } = await start();
   await paint(empty);
   await becomeReady(session.elwoodSessionId, session.cwd);
@@ -61,8 +64,34 @@ test("C-API-73 a cancelled successor can still clear its verified draft", async 
   expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
 
   const occupied = codexTty(codexSmallComposer.replace("Ask Codex to do anything", "successor"));
-  await paint(`${occupied}\u001b[12G`);
+  if (!latePaint) await paint(`${occupied}\u001b[12G`);
   controller.abort();
+  if (latePaint) {
+    await vi.advanceTimersByTimeAsync(500);
+    expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
+    await expect(outcome).resolves.toMatchObject({
+      code: "submission_aborted",
+      details: { dispatchStage: "paste" },
+    });
+    const later = session.sendMessage("later");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
+    await paint(`${occupied}\u001b[12G`);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(writes()).toEqual([paste("earlier"), "\r", paste("successor"), composerClearKeys]);
+    await paint(empty);
+    await vi.advanceTimersByTimeAsync(500);
+    await later;
+    expect(writes()).toEqual([
+      paste("earlier"),
+      "\r",
+      paste("successor"),
+      composerClearKeys,
+      paste("later"),
+      "\r",
+    ]);
+    return;
+  }
   await vi.advanceTimersByTimeAsync(500);
   expect(writes()).toEqual([paste("earlier"), "\r", paste("successor"), composerClearKeys]);
   await paint(empty);

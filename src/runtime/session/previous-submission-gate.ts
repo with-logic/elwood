@@ -5,21 +5,18 @@ import type {
   ControlSubmitter,
   QueueAdmissionWrapper,
 } from "../../core/control-queue/types.ts";
-import { elwoodError } from "../../core/errors.ts";
-import { throwIfInputAborted } from "../../core/input/abort.ts";
 import { submittedComposer } from "../../core/input/composer-cleanup.ts";
+import { waitsForComposerDraftPaint } from "../../core/input/composer-owner.ts";
 import type { NativeComposerInput, PromptAcceptance } from "../../core/input/paste-guard.ts";
-import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { sanitizePasteText } from "../../core/input/sanitize.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
-import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import {
-  composerClearanceTimeoutMs,
   guardUnconfirmedSuccessor,
   needsFreshComposer,
   prepareSuccessorProof,
   type SuccessorProof,
   visibleDraftIdentity,
+  waitForDraftRelease,
 } from "./previous-draft-write-guard.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
@@ -80,14 +77,15 @@ export function bindPreviousSubmissionGate(
             return paintedAfterEnter() !== undefined && composerIsEmpty();
           };
           if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
+          const acceptance = prepared?.acceptance;
           draft = {
-            confirmation: args[1]?.acceptance,
+            confirmation: acceptance,
             queued,
             isRawMessageSubmission: mode === "raw_message",
             inputOwnershipSignal: ownership.signal(),
             cleared,
-            renderedMarker: composer().renderedPasteMarker?.(args[0]),
-            identity: prepared?.acceptance && visibleDraftIdentity(args[0]),
+            renderedMarker: acceptance && composer().renderedPasteMarker?.(args[0]),
+            identity: acceptance && visibleDraftIdentity(args[0]),
           };
         },
         guardedWrite,
@@ -114,6 +112,8 @@ export function bindPreviousSubmissionGate(
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {
     const draft = priorDraft;
     if (!draft || kind === "unchecked_prompt") return undefined;
+    // A cancelled fallback paste must reach the cleanup slot before testing emptiness.
+    if (waitsForComposerDraftPaint(terminal)) return undefined;
     const needsClearance = draft.isRawMessageSubmission || kind === "raw_message";
     if (!needsClearance) return undefined;
     const canProceed = () => {
@@ -130,27 +130,36 @@ export function bindPreviousSubmissionGate(
     (cleanup: AdmissionWrapper): QueueAdmissionWrapper =>
     (work, signal, origin, operation) => {
       const draft = priorDraft;
-      const run = () => cleanup(work, signal, origin);
-      if (!draft) return run();
+      if (!draft) return cleanup(work, signal, origin);
       const admit = async () => {
-        if (draft.confirmation !== "unconfirmed") return run();
+        if (draft.confirmation !== "unconfirmed") return work();
+        if (needsFreshComposer(operation)) {
+          await waitForDraftRelease(terminal, draft.cleared, signal);
+          return work();
+        }
         const text = sanitizePasteText(operation.input);
         const marker = composer().renderedPasteMarker?.(text);
         const sameMarker = marker !== undefined && marker === draft.renderedMarker;
-        const needsFresh = needsFreshComposer(operation);
-        const clear = needsFresh || sameMarker ? draft.cleared : composerIsEmpty;
+        const clear = sameMarker ? draft.cleared : composerIsEmpty;
         if (!clear()) await waitForDraftRelease(terminal, clear, signal);
-        if (needsFresh) return run();
-        const proof = prepareSuccessorProof(terminal, composer, draft, text, marker);
+        const proof = prepareSuccessorProof(
+          terminal,
+          composer,
+          composerIsEmpty,
+          draft,
+          text,
+          marker,
+        );
         successor = proof;
         try {
-          await cleanup(proof.preserveUnownedDraft(work), signal, origin);
+          await proof.deferCleanupOnFailure(work);
         } finally {
           successor = undefined;
         }
       };
+      const run = () => cleanup(admit, signal, origin);
       const pending = waitForAcceptance(draft, signal);
-      return pending ? pending.then(admit) : admit();
+      return pending ? pending.then(run) : run();
     };
   // Raw input can revoke clearance before the next image chip check.
   const observeClearance = () => {
@@ -166,35 +175,4 @@ export function bindPreviousSubmissionGate(
     return { hasValidClearance: () => cleared && !draft.inputOwnershipSignal.aborted, release };
   };
   return { submit: write, wait, beforeNext, observeClearance };
-}
-
-async function waitForDraftRelease(
-  terminal: ElwoodTerminal,
-  canProceed: () => boolean,
-  signal: AbortSignal,
-  waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined,
-): Promise<void> {
-  const deadline = new AbortController();
-  const bounded = AbortSignal.any([signal, deadline.signal]);
-  const timer = setTimeout(() => {
-    deadline.abort(elwoodError("wait_timeout", "The previous message draft did not clear."));
-  }, composerClearanceTimeoutMs);
-  timer.unref?.();
-  const frame = new RenderWakeup((listener) => {
-    // Native clearance and the confirmation deadline can each wake the parked writer.
-    void waitForAcceptance?.(bounded)?.then(listener, listener);
-    return subscribeRender(terminal, listener);
-  });
-  try {
-    for (;;) {
-      frame.consume();
-      throwIfInputAborted(bounded);
-      if (canProceed()) return;
-      await frame.wait(bounded);
-    }
-  } finally {
-    clearTimeout(timer);
-    deadline.abort();
-    frame.dispose();
-  }
 }

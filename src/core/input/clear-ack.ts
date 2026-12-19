@@ -9,6 +9,7 @@ import {
   writeWhenSafe,
 } from "./abort.ts";
 import { composerClearKeys, unsafeWriteRetryMs } from "./constants.ts";
+import type { ExplicitDraftPaint } from "./paste-guard.ts";
 
 /**
  * Positive empty-composer evidence. The same cached rows and geometry share a
@@ -29,8 +30,8 @@ export function prepareComposerClear(
   observeEmpty: EmptyComposerObserver,
   captureRenderProgress: () => () => boolean,
   writeBlocked: () => boolean,
-): (signal: AbortSignal) => Promise<void> {
-  return async (signal) => {
+): (signal: AbortSignal, paint?: ExplicitDraftPaint) => Promise<void> {
+  return async (signal, paint) => {
     try {
       await clearAndObserveComposer(
         terminal,
@@ -39,6 +40,7 @@ export function prepareComposerClear(
         signal,
         captureRenderProgress,
         writeBlocked,
+        paint,
       );
     } catch {
       throwIfInputAborted(signal);
@@ -54,13 +56,16 @@ async function clearAndObserveComposer(
   signal: AbortSignal,
   captureRenderProgress: () => () => boolean,
   writeBlocked: () => boolean,
+  paint: ExplicitDraftPaint | undefined,
 ): Promise<void> {
   const before = observeEmpty();
   throwIfInputAborted(signal);
   const progressed = await writeWhenSafe(terminal, { blocked: writeBlocked }, signal, () => {
+    if (paint?.cleared()) return undefined;
     const proof = captureRenderProgress();
     return Promise.resolve(terminal.sendInput(composerClearKeys)).then(() => proof);
   });
+  if (!progressed) return;
   const deadline = new AbortController();
   const timer = setTimeout(
     () => deadline.abort(new Error("Composer clear was not observed.")),
