@@ -98,3 +98,25 @@ test.each([
   expect(turns.captureStop("early")()).toBe(false);
   expect(turns.captureStop("fresh")()).toBe(true);
 });
+
+test("C-CODEX-31 a held completion can retry only while its shared Enter owns the root", async () => {
+  const ledger = new SubmissionLedger();
+  const turns = new CodexNativeTurns(ledger);
+  turns.submitted("shared", undefined);
+  await ledger.forwardEnter(() => {});
+  turns.noteSharedEnter("shared", ledger.current);
+  expect(turns.resolveLiveOwner("shared")).toBeUndefined();
+  turns.observeEnd({ phase: "end", type: "turn_aborted", turnId: "shared" });
+  turns.settleEnd({
+    isCaughtUp: () => true,
+    isInputBlocked: () => true,
+    recordHold: () => {},
+    apply: () => {
+      throw new Error("the hold should prevent readiness");
+    },
+  });
+  const held = turns.captureHeldEnd();
+  expect(held?.()).toBe(true);
+  await ledger.forwardEnter(() => {});
+  expect(held?.()).toBe(false);
+});

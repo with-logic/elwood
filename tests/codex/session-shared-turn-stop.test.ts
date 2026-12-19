@@ -1,6 +1,6 @@
 /** A delivered explicit Enter can share the active Codex root (C-CODEX-31). */
 import { expect, test } from "vitest";
-import { approvalRequest } from "../helpers/codex-approval-survey.ts";
+import type { CodexHookEventFor } from "../../src/index.ts";
 import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { recordedSuccessor } from "./rollout-successor-fixture.ts";
@@ -59,24 +59,40 @@ test.each(roots)("C-CODEX-31 Stop scans for a successor (%s)", async (initial) =
   expect(h.events).toEqual(["running", "ready"]);
 });
 
-test("C-CODEX-31 a shared Stop cannot clear a live permission hold", async () => {
+test.each([
+  "Stop",
+  "rollout",
+])("C-CODEX-31 a shared %s cannot clear a live permission hold", async (source) => {
   const h = await workingTurn();
   await h.sendAndEcho("follow-up");
   const tool = (hook_event_name: "PermissionRequest" | "PostToolUse") =>
     ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
-      ...approvalRequest,
+      tool_name: "Bash",
+      tool_input: { command: "pwd" },
       tool_use_id: "tool-1",
       cwd: h.cwd,
       session_id: "codex-1",
       transcript_path: h.path,
       turn_id: h.turnId,
       hook_event_name,
-    });
+    } satisfies CodexHookEventFor<"PermissionRequest" | "PostToolUse">);
+  const endings = () =>
+    h.session.statusDecisions().filter((d) => d.evidence === "rollout_turn_ended");
   expect((await tool("PermissionRequest")).exitCode).toBe(0);
-  await h.stopHook(h.turnId);
+  if (source === "Stop") await h.stopHook(h.turnId);
+  else {
+    h.append(h.root.end);
+    await h.poll();
+    await h.poll();
+    expect(endings()).toMatchObject([{ to: undefined, reason: "ignored: input is still blocked" }]);
+  }
   expect(h.events).toEqual(["running"]);
   expect((await tool("PostToolUse")).exitCode).toBe(0);
-  await h.stopHook(h.turnId);
+  if (source === "Stop") await h.stopHook(h.turnId);
+  else {
+    await h.poll();
+    expect(endings()).toMatchObject([{ to: undefined }, { to: "ready" }]);
+  }
   expect(h.events).toEqual(["running", "ready"]);
 });
 
@@ -105,6 +121,43 @@ test("C-CODEX-31 a delayed start cannot replace a shared prompt awaiting its ver
   h.append(recordedSuccessor("delayed").start);
   await h.stopHook("delayed");
   expect(h.events).toEqual(["running"]);
+  await h.stopHook(h.turnId);
+  expect(h.events).toEqual(["running", "ready"]);
+});
+
+test("C-CODEX-31 an authorized shared Stop loses ownership while its handler waits", async () => {
+  const h = await workingTurn();
+  await h.sendAndEcho("follow-up");
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<undefined>();
+  const off = h.session.on("hook:Stop", () => {
+    entered.resolve();
+    return release.promise;
+  });
+  const stop = h.stopHook(h.turnId);
+  try {
+    await entered.promise;
+    await h.enter("next");
+  } finally {
+    off();
+    release.resolve(undefined);
+    expect((await stop).exitCode).toBe(0);
+  }
+  expect(h.events).toEqual(["running"]);
+  await h.submit("next");
+  await h.stopHook(h.turnId);
+  expect(h.events).toEqual(["running", "ready"]);
+});
+
+test("C-CODEX-31 the matching start verifies a shared root after its echo", async () => {
+  const h = await workingTurn("submit_only");
+  await h.sendAndEcho("follow-up");
+  const before = h.session.statusDecisions().length;
+  h.append(h.root.start);
+  await h.poll();
+  expect(h.session.statusDecisions().slice(before)).toMatchObject([
+    { evidence: "rollout_turn_started" },
+  ]);
   await h.stopHook(h.turnId);
   expect(h.events).toEqual(["running", "ready"]);
 });
