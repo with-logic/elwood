@@ -49,14 +49,17 @@ test.each([
   try {
     expect(await entered.promise).toBe(expected);
     const before = [...h.pty.writes];
-    const pending = h.session.sendPrompt("after the decision");
+    const prompt = "after the decision";
+    const pending = h.session.sendPrompt(prompt);
     void pending.catch(() => {});
     await h.session.sendKeys("\u001b[B");
     await vi.advanceTimersByTimeAsync(500);
     expect(h.pty.writes.slice(before.length)).toEqual(["\u001b[B"]);
     decision.resolve({ behavior: "allow" });
     expect((await pendingHook).exitCode).toBe(0);
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(250);
+    h.paintDraft(prompt);
+    await vi.advanceTimersByTimeAsync(250);
     await pending;
     expect(h.pty.writes.slice(before.length)).toEqual([
       "\u001b[B",

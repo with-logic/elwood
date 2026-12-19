@@ -48,18 +48,18 @@ export function capturedComposer({
   draft,
   additionalFooterRow,
   wrappedCaret = false,
+  queueHint = draft !== undefined,
 }: {
   draft?: string;
   additionalFooterRow?: string;
   wrappedCaret?: boolean;
+  queueHint?: boolean;
 } = {}) {
   const rows = nativeWorking.slice(0, -1);
   if (draft !== undefined) rows[livePromptRow] = `› ${draft}`;
   if (wrappedCaret) rows.splice(livePromptRow + 1, 0, " ");
   if (additionalFooterRow !== undefined) rows.push(additionalFooterRow);
-  rows.push(
-    draft === undefined ? nativeWorking.at(-1)! : "  tab to queue message · esc to interrupt",
-  );
+  rows.push(queueHint ? "  tab to queue message · esc to interrupt" : nativeWorking.at(-1)!);
   return nativeFrameOutput({
     text: rows.join("\n"),
     title: "⠋ Run shell probe | project",
@@ -69,8 +69,8 @@ export function capturedComposer({
   });
 }
 
-export async function startWorkingSession() {
-  const h = await start({ initialSize: size }, { version: "0.175.0" });
+export async function startWorkingSession(version = "0.175.0") {
+  const h = await start({ initialSize: size }, { version });
   await becomeReady(h.session.elwoodSessionId, h.cwd);
   const anchor = h.session.sendPrompt("Run shell probe");
   await vi.advanceTimersByTimeAsync(150);

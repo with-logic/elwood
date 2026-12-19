@@ -1,0 +1,48 @@
+/** Own-draft proof from a completed native working-composer paint (PRD §5.7). */
+import type { ExplicitDraftPaint } from "../../../core/input/paste-guard.ts";
+import type { FrameFactReader } from "../../../core/screen-facts.ts";
+import {
+  captureNativePaintGeneration,
+  ptyDrawnCols,
+  settledPtySnapshot,
+} from "../../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../../terminal/headless.ts";
+import { matchesRenderedDraft } from "./multiline.ts";
+
+/** Codex counts Unicode scalar values with CRLF folded to one newline. */
+function pastedContentMarker(payload: string): string {
+  let length = 0;
+  let previousCr = false;
+  for (const char of payload) {
+    if (!(previousCr && char === "\n")) length++;
+    previousCr = char === "\r";
+  }
+  return length > 1_000 ? `[Pasted Content ${length} chars]` : "";
+}
+
+export function prepareExplicitDraft(
+  terminal: ElwoodTerminal,
+  payload: string,
+  readFacts: FrameFactReader,
+  readDraft: (payload: string) => string | undefined,
+  empty: () => object | undefined,
+): ExplicitDraftPaint | undefined {
+  const frame = settledPtySnapshot(terminal);
+  if (!(frame && empty())) return undefined;
+  if (!readFacts({ text: frame.text, title: terminal.title }).facts.working_visible)
+    return undefined;
+  const fresh = captureNativePaintGeneration(terminal);
+  let marker: string | undefined;
+  const stillVisible = () => {
+    if (fresh() === undefined) return false;
+    const draft = readDraft(payload);
+    if (draft === undefined) return false;
+    const text = draft.slice(2);
+    if (payload.length > 1_000 && text.startsWith("[Pasted Content ")) {
+      marker ??= pastedContentMarker(payload);
+      if (text === marker) return true;
+    }
+    return matchesRenderedDraft(draft.split("\n"), payload, ptyDrawnCols(terminal));
+  };
+  return { stillVisible, cleared: () => fresh() !== undefined && Boolean(empty()) };
+}

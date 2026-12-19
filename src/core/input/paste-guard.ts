@@ -17,6 +17,11 @@ export type PromptAcceptance = {
   accepted(signal: AbortSignal): Promise<boolean>;
 };
 
+export type ExplicitDraftPaint = {
+  readonly stillVisible: () => boolean;
+  readonly cleared: () => boolean;
+};
+
 /** Evidence shared by the paste observer and the first physical Enter. */
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
@@ -72,10 +77,12 @@ export type NativeComposerInput = {
   readonly workingEmptyFrame?: EmptyComposerObserver;
   /** Capture the draft paint evidence required by a paste made during native work. */
   readonly prepareWorkingDraft?: (payload: string) => (() => boolean) | undefined;
+  /** Capture proof for an explicit prompt targeting a working composer. */
+  readonly prepareExplicitDraft?: (payload: string) => ExplicitDraftPaint | undefined;
 };
 
 /** Adapter view of "the paste is still staged in the composer". */
-export type PasteGuard = Pick<NativeComposerInput, "draftText"> & {
+export type PasteGuard = Pick<NativeComposerInput, "draftText" | "prepareExplicitDraft"> & {
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */

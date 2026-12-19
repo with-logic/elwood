@@ -22,6 +22,7 @@ import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
+import { prepareExplicitDraft } from "./live-input/explicit-draft.ts";
 import { hasSingleSpaceRow, verifiedDraft } from "./live-input/multiline.ts";
 
 /** Codex draws each blank draft line as one space; `verifiedDraft` then checks the whole paste. */
@@ -171,6 +172,8 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     ),
     stagedFrame: () => readDraftEvidence() !== undefined,
     stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
+    prepareExplicitDraft: (payload: string) =>
+      prepareExplicitDraft(terminal, payload, readFacts, readDraftEvidence, workingEmptyFrame),
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,

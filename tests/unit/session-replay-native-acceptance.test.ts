@@ -178,6 +178,12 @@ test("C-API-56 captured Codex whitespace-only input cannot release awaited repla
     paint(empty);
     await vi.advanceTimersByTimeAsync(1_200);
     await replay;
+    expect(pty.writes.some((value) => value.includes("next"))).toBe(true);
+    expect(pty.writes.filter((value) => value === "\r")).toHaveLength(2);
+    const rows = empty.text.split("\n");
+    rows[empty.cursorY] = "› next";
+    paint({ ...empty, text: rows.join("\n"), cursorX: 6 });
+    await vi.advanceTimersByTimeAsync(200);
     await next;
     expect(accepted).toBe(true);
   } finally {

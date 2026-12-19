@@ -14,8 +14,9 @@ import { enteredComposer, requestComposerCleanup, submittedComposer } from "./co
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
 import {
   bindPasteDispatch,
-  prepareFirstEnterCheck,
+  captureExplicitDraft,
   preparePasteRecoveryRevocation,
+  writeSubmittingEnter,
 } from "./paste-dispatch.ts";
 import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
 import { preparePasteNudges, prepareStagedObserver } from "./paste-nudge.ts";
@@ -33,16 +34,10 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
 }
 
 /**
- * The TUIs ingest bracketed pastes asynchronously; an Enter concatenated into
- * the same PTY write races that ingestion and can be dropped, leaving the prompt
- * staged but never submitted (long personas hit this reliably). The Enter
- * follows after a settle delay; bounded re-Enters require staged content.
- * An authenticated UserPromptSubmit hook permanently revokes recovery, including when textless.
- *
- * Blocking dialogs hold the paste and all Enter attempts until they clear (C-API-37).
- * Ordinary sends release composer ownership on Enter while recovery runs in the
- * background. Awaited input retains ownership until a fresh empty frame. Raw input
- * revokes recovery and cleanup, and cancels an Enter that requires draft evidence.
+ * Enter follows the asynchronous bracketed paste. Recovery requires a staged
+ * draft and ends on a native submit hook or caller input. Blocking dialogs
+ * hold writes until they clear (C-API-37). Awaited input retains ownership
+ * through a fresh empty frame. Ordinary sends release ownership on Enter.
  */
 async function writePastedPrompt(
   terminal: InputTerminal,
@@ -58,7 +53,7 @@ async function writePastedPrompt(
 ): Promise<void> {
   const prepared = preparePasteMode(mode);
   const awaitInputConsumption = mode === "awaited_input";
-  const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
+  const { payload, nudges, nudgeSignal, writeFirstEnter, explicitDraft } = await writeWhenSafe(
     terminal,
     guard?.blockedForPaste ? { blocked: guard.blockedForPaste } : guard,
     signal,
@@ -66,6 +61,7 @@ async function writePastedPrompt(
       // Keep caller text inside bracketed paste, including embedded end sentinels (§5.3).
       const payload = sanitizePasteText(prompt);
       const draft = guard?.draftText?.(payload) ?? payload;
+      const explicitDraft = captureExplicitDraft(guard, mode, draft);
       prepared.workingDraft = guard?.preparePaste?.(draft, mode);
       const guidance = mode === "guidance";
       const recovery = guard?.captureRecovery?.(guidance);
@@ -78,6 +74,7 @@ async function writePastedPrompt(
         guidance,
         prepared,
         signal,
+        explicitDraft,
       );
       // An unchecked submission gets one Enter. Force needs a verified starting composer for retries.
       const recoveryGuard =
@@ -105,7 +102,7 @@ async function writePastedPrompt(
         writeRecoveryEnter,
         staged,
       );
-      return { payload, nudges, nudgeSignal, writeFirstEnter };
+      return { payload, nudges, nudgeSignal, writeFirstEnter, explicitDraft };
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),
   );
@@ -115,9 +112,10 @@ async function writePastedPrompt(
     await waitForInput(settleDelayMs, signal);
     // A blocking dialog holds Enter, and raw input revokes guarded drafts even while held.
     const entering = trackRawInput ? nudgeSignal : signal;
-    await writeWhenSafe(
+    await writeSubmittingEnter(
       terminal,
       guard,
+      prepared,
       entering,
       () => {
         nudges?.beforeEnter();
@@ -125,7 +123,9 @@ async function writePastedPrompt(
         beforeEnter?.(payload, prepared);
         return writeFirstEnter();
       },
-      prepareFirstEnterCheck(prepared, messageWriteGuard),
+      messageWriteGuard,
+      explicitDraft,
+      nudgeSignal,
     );
     if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
     else submittedComposer(terminal);
