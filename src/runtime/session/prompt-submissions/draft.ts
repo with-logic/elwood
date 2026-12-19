@@ -116,6 +116,7 @@ export class PromptSubmissionDraft {
     nativePrompt: string,
     turnId: string,
   ): ApiPromptPresentation {
+    if (turnId === this.explicitPromptTurnId) this.prepared?.onSharedTurn?.(turnId);
     this.prepared?.acceptance?.confirmNative();
     api.receipt?.settle({ outcome: "delivered", turnId });
     return {

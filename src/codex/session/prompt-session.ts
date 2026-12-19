@@ -34,9 +34,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   readonly sharedTurnEchoes = new CodexSharedTurnEchoes();
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
+  readonly noteSharedEnter = this.nativeTurns.noteSharedEnter;
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
-
   protected override createPromptReceipt(publish: (outcome: ElwoodDeliveryOutcome) => void) {
     return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest, hint) =>
       this.expiredPrompts.captureExpiry(this.submissionLedger, digest, hint, () =>
@@ -49,7 +49,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     const root = this.rootNativeSessionId();
     return !root || root === nativeSessionId;
   };
-
   observePromptSubmit(
     event: CodexHookEventFor<"UserPromptSubmit">,
   ): "ordinary" | "queued" | undefined {
@@ -85,20 +84,22 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     (this.nativeTurns.acceptsRootTurnId(turnId)
       ? this.expiredPrompts.unidentifiedEnter(this.submissionLedger)
       : undefined);
-  captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
-    const ownsTurn = this.nativeTurns.captureStop(event.turn_id);
+  captureStop(event: CodexHookEventFor<"Stop">) {
+    const canShare = () => !("agent_id" in event || this.permissionAttention?.holdsInput);
+    const ownsTurn = this.nativeTurns.captureStop(event.turn_id, canShare);
+    const matchesRoot = this.nativeTurns.captureStop(event.turn_id);
     const ownsWriteFence = this.stopCompletion.captureCallerWriteFence();
-    return () =>
-      this.acceptsRolloutSession(event.session_id) &&
-      !this.deferredStarts.waiting &&
-      ownsWriteFence() &&
-      ownsTurn();
+    return () => {
+      const live = this.acceptsRolloutSession(event.session_id);
+      const eligible = live && !this.deferredStarts.waiting && ownsWriteFence();
+      if (eligible && ownsTurn()) return undefined;
+      if (eligible && !("agent_id" in event) && matchesRoot())
+        return "a permission held input during Stop";
+      return "the Stop no longer owns the current Codex submission";
+    };
   }
-  ignoreStaleStop(): void {
-    this.statusEngine.submit("hook_turn_ended", {
-      holdReason: "the Stop no longer owns the current Codex submission",
-    });
-  }
+  readonly ignoreStop = (holdReason: string) =>
+    void this.statusEngine.submit("hook_turn_ended", { holdReason });
   settleOwnedStop(ownsStop: () => boolean): void {
     try {
       this.submitEvidence("hook_turn_ended");
@@ -163,7 +164,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     cause?: string,
   ): StatusDecision {
     const owner = this.submissionLedger.pendingEnter ?? this.submissionLedger.current;
-    if (kind === "rendered_turn_ended" && owner && this.nativeTurns.hasVerifiedOwner) {
+    if (kind === "rendered_turn_ended" && owner && this.nativeTurns.hasVerifiedCompletionRoot) {
       // Give the verified end the same bounded scan opportunity as a Stop.
       runContained(this.scanTranscript);
       if (!this.submissionLedger.owns(owner))

@@ -7,19 +7,14 @@ import { boundaries } from "./rollout-successor-fixture.ts";
 import { launch } from "./rollout-turns-harness.ts";
 
 export const idle = codexTty(capturedFrame("codex-0.174.0/composer/idle-70"));
-export async function permissionTurn(scenario: Parameters<typeof boundaries>[0] = "esc-interrupt") {
-  const h = await launch();
+
+export function permissionHooks(h: Awaited<ReturnType<typeof launch>>, turn_id: string) {
   const { session } = h;
   const pty = ptys[0]!;
-  const root = boundaries(scenario);
-  const turn_id = root.start.payload.turn_id;
   const common = { session_id: "codex-1", cwd: h.cwd, transcript_path: h.path };
   const dispatch = (event: CodexToolEvent | CodexHookEventFor<"UserPromptSubmit">) =>
     pty.dispatchHook(session.elwoodSessionId, event);
   return {
-    ...h,
-    pty,
-    turn: turn_id,
     tool(hook_event_name: "PermissionRequest" | "PostToolUse", id = turn_id) {
       return dispatch({
         ...common,
@@ -32,6 +27,18 @@ export async function permissionTurn(scenario: Parameters<typeof boundaries>[0] 
     },
     submit: () =>
       dispatch({ ...common, turn_id, hook_event_name: "UserPromptSubmit", prompt: "first" }),
+  };
+}
+
+export async function permissionTurn(scenario: Parameters<typeof boundaries>[0] = "esc-interrupt") {
+  const h = await launch();
+  const root = boundaries(scenario);
+  const turn = root.start.payload.turn_id;
+  return {
+    ...h,
+    ...permissionHooks(h, turn),
+    pty: ptys[0]!,
+    turn,
     async start() {
       h.append(root.start);
       await h.poll();

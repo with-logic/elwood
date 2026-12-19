@@ -14,6 +14,7 @@ import { emitPromptStartUnconfirmed } from "./warnings.ts";
 export type InputConfirmationSession = SessionWarningSink & {
   readonly elwoodSessionId: string;
   readonly submissionLedger?: SubmissionLedger;
+  readonly noteSharedEnter?: (turnId: string, owner: SubmissionIdentity | undefined) => void;
   readonly closing: { readonly signal: AbortSignal };
 };
 
@@ -34,6 +35,9 @@ export function prepareEnter(
     normalizedPromptDigest:
       prepared?.normalizedPromptDigest ?? acceptanceSignalForSession(session).pastedDigest(payload),
   };
+  const { noteSharedEnter } = session;
+  if (prepared?.acceptance && noteSharedEnter)
+    prepared.onSharedTurn = (turnId) => noteSharedEnter(turnId, entry.owner());
   return {
     entry,
     write(dispatch: () => void | Promise<void>, reserve: () => (() => void) | undefined) {
