@@ -4,7 +4,6 @@ import type { PermissionAttention } from "../../../runtime/session/permission-at
 import type { SubmissionIdentity } from "../../../runtime/session/submission-ledger.ts";
 import { isValidCodexRolloutPath } from "../../../state/codex-rollout.ts";
 import type { CodexHookEvent, CodexHookResult } from "../../hooks/index.ts";
-import { isNativeQuestionTool } from "../../questions/records.ts";
 import { payloadOf } from "../../transcript/payload.ts";
 import { isTurnEndPayload } from "../../transcript/rollout-boundary.ts";
 import { rootTurnId } from "../../transcript/root-turn-id.ts";
@@ -15,6 +14,7 @@ import {
   invocationKey,
   observeInvocation,
   type PermissionInvocations,
+  permissionTool,
   rolloutCommandKey,
 } from "./invocations.ts";
 
@@ -63,9 +63,11 @@ export class CodexApprovals {
       return this.unmatchedStop(event);
     const owner = this.resolveOwner(event.turn_id);
     const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
-    if (!owner) this.earlyHooks.observe(event, path, inferredToolUseId);
-    if ("tool_name" in event && !isNativeQuestionTool(event.tool_name)) {
-      const settle = this.ambiguousRequests?.hook(event, inferredToolUseId, owner);
+    const tool = permissionTool(event);
+    const key = tool && invocationKey(tool.tool_name, tool.tool_use_id ?? inferredToolUseId);
+    if (!owner) this.earlyHooks.observe(event, path, key);
+    if (tool) {
+      const settle = this.ambiguousRequests?.hook(tool, key, owner);
       if (!owner) return settle;
     }
     if (!owner) return this.unmatchedStop(event);
@@ -90,8 +92,7 @@ export class CodexApprovals {
         return true;
       };
     }
-    if (!("tool_name" in event) || isNativeQuestionTool(event.tool_name)) return;
-    const key = invocationKey(event.tool_name, event.tool_use_id ?? inferredToolUseId);
+    if (!tool) return;
     if (event.hook_event_name === "PreToolUse") observeInvocation(turn.invocations, key, "pre");
     if (event.hook_event_name === "PostToolUse")
       this.attention.complete(

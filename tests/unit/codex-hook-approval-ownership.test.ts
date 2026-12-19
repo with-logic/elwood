@@ -124,3 +124,15 @@ test("C-ATTN-02 untracked and reused IDs fall back to owning turn clearance", ()
     ownsInvocation: expect.any(Function),
   });
 });
+
+test("C-ATTN-02 a permission ID reused across identification requires turn clearance", () => {
+  const h = assertableHooks();
+  const early = { ...request, tool_use_id: "same" };
+  expect(h.hook(early)).toBeUndefined();
+  h.hook(submit);
+  h.hook(early);
+  expect(h.attention.begin).toHaveBeenCalledWith(undefined, {
+    preTool: true,
+    ownsInvocation: expect.any(Function),
+  });
+});

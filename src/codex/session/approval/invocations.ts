@@ -1,6 +1,17 @@
 /** Bound and correlate native Codex permission invocation keys (PRD §7A.3). */
 import { isRecord } from "../../../core/predicates.ts";
 
+import type { CodexHookEvent } from "../../hooks/index.ts";
+import { isNativeQuestionTool } from "../../questions/records.ts";
+
+/** Native questions have a separate input gate. */
+export function permissionTool(event: CodexHookEvent) {
+  const name = event.hook_event_name;
+  if (name === "PreToolUse" || name === "PostToolUse" || name === "PermissionRequest")
+    return isNativeQuestionTool(event.tool_name) ? undefined : event;
+  return undefined;
+}
+
 const maxInvocationFieldCodeUnits = 256;
 // Tool names disambiguate reused IDs across tools. Bound both native strings before retaining them.
 export function invocationKey(toolName: string, toolUseId: unknown): string | undefined {

@@ -18,12 +18,13 @@ export class SubmissionLedger {
     return this.committed;
   }
 
-  /** First Enter of a paste, including steering guidance that keeps the same turn owner. */
-  get physicalEnter(): symbol {
+  /** The initial token covers the period before the first write. Each first Enter, including
+   * steering guidance, replaces it before dispatch. A failed write restores the prior token. */
+  get physicalEnterToken(): symbol {
     return this.physicalWrite;
   }
 
-  /** Available to synchronous observers during the first Enter write. */
+  /** A first Enter reserves a new owner only when it does not steer the active turn. */
   get pendingEnter(): SubmissionIdentity | undefined {
     return this.forwarding;
   }
