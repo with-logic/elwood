@@ -17,4 +17,8 @@ export type ApprovalAttention = Pick<
   PermissionAttention,
   "begin" | "complete" | "discard" | "end" | "holdsInput" | "tracksTurnEnd" | "acceptsEndingAt"
 >;
-export type HookFinalizer = (result: CodexHookResult) => boolean | undefined;
+/** An unmatched Stop can be vetoed with the reason to record in status decisions. */
+export const permissionStopReason = "a permission held input during Stop";
+export type HookFinalizer = (
+  result: CodexHookResult,
+) => boolean | typeof permissionStopReason | undefined;

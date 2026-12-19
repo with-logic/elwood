@@ -11,7 +11,17 @@ import {
   rolloutCommandKey,
 } from "./invocations.ts";
 import { permissionRecord } from "./rollout.ts";
-import type { ApprovalAttention, HookFinalizer, Turn } from "./types.ts";
+import {
+  type ApprovalAttention,
+  type HookFinalizer,
+  permissionStopReason,
+  type Turn,
+} from "./types.ts";
+
+type EarlyRequests = Pick<
+  AmbiguousPermissionRequests,
+  "hook" | "holdsInput" | "discardHoldsIfAllMatchStop"
+>;
 
 export class CodexApprovals {
   private turn: Turn | undefined;
@@ -19,12 +29,12 @@ export class CodexApprovals {
   private readonly attention: ApprovalAttention;
   private readonly nativeSessionId: () => string | undefined;
   private readonly resolveOwner: CodexSessionImpl["resolvePermissionOwner"];
-  private readonly ambiguousRequests: AmbiguousPermissionRequests | undefined;
+  private readonly ambiguousRequests: EarlyRequests | undefined;
   constructor(
     attention: ApprovalAttention,
     nativeSessionId: () => string | undefined,
     resolveOwner: CodexSessionImpl["resolvePermissionOwner"],
-    ambiguousRequests?: AmbiguousPermissionRequests,
+    ambiguousRequests?: EarlyRequests,
   ) {
     this.attention = attention;
     this.nativeSessionId = nativeSessionId;
@@ -33,7 +43,8 @@ export class CodexApprovals {
   }
 
   /** Observe the validated raw hook and settle permissions with the arbitrated result.
-   * Run a Stop callback only after accepting that Stop. False vetoes its native turn boundary. */
+   * Run a Stop callback only after accepting that Stop. A false result vetoes its native
+   * turn boundary silently. A reason vetoes it and is recorded in status decisions. */
   hook(event: RawApprovalHook, inferredToolUseId?: string): HookFinalizer | undefined {
     const isCurrentMainTurnEvent =
       !("agent_id" in event) && "turn_id" in event && event.session_id === this.nativeSessionId();
@@ -41,7 +52,7 @@ export class CodexApprovals {
     const owner = this.resolveOwner(event.turn_id);
     const tool = permissionTool(event, inferredToolUseId);
     if (tool) {
-      const settle = this.ambiguousRequests?.hook(tool, owner);
+      const settle = this.ambiguousRequests?.hook(tool, owner, event.session_id);
       if (!owner) return settle;
     }
     if (!owner) return this.unmatchedStop(event);
@@ -59,9 +70,13 @@ export class CodexApprovals {
         if (this.turn !== turn) {
           if (this.lastRolloutEnd !== turn) return false;
           this.lastRolloutEnd = undefined;
+          // A verified ending can retire the published request yet leave
+          // the same native turn live behind an earlier, unidentified one.
+          if (this.ownsNativeTurn(turn)) this.ambiguousRequests?.discardHoldsIfAllMatchStop(turn);
           return true;
         }
         if (!this.isLive(turn)) return false;
+        this.ambiguousRequests?.discardHoldsIfAllMatchStop(turn);
         this.turn = undefined;
         this.attention.end("hook", false);
         return true;
@@ -130,16 +145,23 @@ export class CodexApprovals {
   }
 
   private isLive(turn: Turn): boolean {
+    return this.turn === turn && this.ownsNativeTurn(turn);
+  }
+
+  private ownsNativeTurn(turn: Turn): boolean {
     return (
-      this.turn === turn &&
       turn.nativeSessionId === this.nativeSessionId() &&
       this.resolveOwner(turn.turnId) === turn.owner
     );
   }
 
   private unmatchedStop(event: RawApprovalHook): HookFinalizer | undefined {
-    // Preserve ordinary Stop behavior when there is no permission owned by a live request.
-    return event.hook_event_name === "Stop" ? () => !this.attention.holdsInput : undefined;
+    // An early Stop may finish its listener after identification. Ending the
+    // turn here would prevent its next, identified Stop from releasing input.
+    return event.hook_event_name === "Stop"
+      ? () =>
+          this.ambiguousRequests?.holdsInput ? permissionStopReason : !this.attention.holdsInput
+      : undefined;
   }
 
   private admit(
