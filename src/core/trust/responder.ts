@@ -55,7 +55,6 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     const id = this.episode?.blocked ? this.episode.candidate.spec.id : undefined;
     return (this.humanPrompt ?? id) as TrustPromptIdFor<A> | undefined;
   }
-  /** A rearmed automatic attempt can retain the public blocked status. */
   get humanOwnedPrompt(): TrustPromptIdFor<A> | undefined {
     const episode = this.episode;
     const needsHuman = episode?.callerOwned || episode?.expired;
@@ -99,7 +98,8 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     episode.attempt = attempt;
     episode.attemptedIdentity = identity;
     this.attempts.add(attempt);
-    const settled = attempt.start(write, read, this.deadline).then(
+    const guardedWrite = this.hooks.guardWrite?.(view, write);
+    const settled = attempt.start(write, read, this.deadline, guardedWrite).then(
       (completion) => {
         this.attempts.delete(attempt);
         if (this.disposed || attempt.invalidated) return "cancelled" as const;

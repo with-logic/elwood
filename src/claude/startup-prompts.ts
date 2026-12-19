@@ -31,7 +31,6 @@ export class ClaudeStartupPromptResponder {
   private readonly lifetime = new AbortController();
   private readonly autoModeOfferDecliner = new ClaudeAutoModeOfferDecliner(this.lifetime.signal);
   private readonly onWorkspaceTrustTakeover: (() => void) | undefined;
-  private readonly compactWorkspace: CompactWorkspaceProof | undefined;
 
   constructor(
     autotrust: boolean,
@@ -43,7 +42,6 @@ export class ClaudeStartupPromptResponder {
     compactWorkspace?: CompactWorkspaceProof,
   ) {
     this.onWorkspaceTrustTakeover = onWorkspaceTrustTakeover;
-    this.compactWorkspace = compactWorkspace;
     const policy = probeTrust && probeTrustPolicy(probeTrust);
     this.trust = new TrustPromptResponder("claude", clearance, autotrust, {
       onStateChange: () => {
@@ -51,6 +49,7 @@ export class ClaudeStartupPromptResponder {
         onStateChange?.();
       },
       claimCallerOwnership: policy?.claim,
+      guardWrite: compactWorkspace?.guard,
       admitAutomatic: (view) =>
         isClaudeCompactWorkspaceHeading(view.dialog.rows[0]) && !compactWorkspace?.matches()
           ? "wait"
@@ -128,12 +127,7 @@ export class ClaudeStartupPromptResponder {
   ): readonly SettledStartupOutcome<"claude">[] {
     const settled: SettledStartupOutcome<"claude">[] = [];
     if (this.closing) return settled;
-    const trust = this.trust.handle(
-      screenText,
-      this.compactWorkspace?.guard(screenText, write) ?? write,
-      readSettledFrame ?? readFrame,
-      evidence,
-    );
+    const trust = this.trust.handle(screenText, write, readSettledFrame ?? readFrame, evidence);
     if (trust?.kind === "attempted") {
       settled.push({ outcome: { kind: "attempted", ...trust.automation }, settled: trust.settled });
     } else if (trust?.kind === "option_pending") {

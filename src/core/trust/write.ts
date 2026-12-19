@@ -14,7 +14,7 @@ import {
   type TrustStep,
   trustStep,
 } from "./step.ts";
-import type { TrustWriteResult, TrustWriter } from "./types.ts";
+import type { ScopedTrustWriter, TrustWriteResult, TrustWriter } from "./types.ts";
 import { choiceIdentity, type TrustCandidate, type TrustView } from "./view.ts";
 
 export class TrustAttempt {
@@ -59,8 +59,10 @@ export class TrustAttempt {
     write: TrustWriter,
     read: (() => TrustView | undefined) | undefined,
     deadline: Pick<GateDeadline, "deadlineAtMs">,
+    guarded?: ScopedTrustWriter,
   ): Promise<StartupWriteCompletion> {
-    const operation = read === undefined ? this.atomic(write) : this.run(write, read, deadline);
+    const send = guarded ? (input: string) => guarded(input, this.controller.signal) : write;
+    const operation = read === undefined ? this.atomic(send) : this.run(send, read, deadline);
     return operation.catch((error: unknown) => {
       if (this.controller.signal.aborted) return this.completion();
       throw error;
@@ -85,7 +87,7 @@ export class TrustAttempt {
   private async atomic(write: TrustWriter): Promise<StartupWriteCompletion> {
     const option = this.candidate.option!;
     if (option.style !== "numbered") return "cancelled";
-    const fulfilled = await this.own(write(`${option.number}\r`, this.controller.signal));
+    const fulfilled = await this.own(write(`${option.number}\r`));
     return fulfilled ? "answered" : "cancelled";
   }
 
@@ -164,7 +166,7 @@ export class TrustAttempt {
       this.phase.writeEvidence = "awaiting_draw";
       this.phase.confirmationWriteAttempted ||= step.confirm;
       const epoch = suspendAnswer(this.phase);
-      const result = write(step.keys, this.controller.signal);
+      const result = write(step.keys);
       // A void writer has already fulfilled before an observer can replace the frame.
       if (result === undefined && step.confirm) confirmAnswer(this.phase, epoch);
       const fulfilled = await this.own(result);
