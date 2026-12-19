@@ -73,18 +73,35 @@ describe.each(["claude", "codex"] as const)("C-HOOK-11 C-HOOK-15 %s steering", (
   });
 });
 
-test("C-HOOK-11 C-HOOK-15 a rejected Enter restores the last write across native starts", async () => {
+test("C-HOOK-11 C-HOOK-15 a rejected first Enter restores the initial token after a native start", async () => {
   const ledger = new SubmissionLedger();
-  const first = ledger.physicalEnterToken;
+  const initial = ledger.physicalEnterToken;
   const owner = ledger.admitNativeStart(undefined);
-  expect(ledger.physicalEnterToken).toBe(first);
+  expect(ledger.physicalEnterToken).toBe(initial);
   const write = Promise.withResolvers<void>();
   const pending = ledger.forwardEnter(() => write.promise);
-  expect(ledger.physicalEnterToken).not.toBe(first);
+  expect(ledger.physicalEnterToken).not.toBe(initial);
   const failure = new Error("failed Enter");
   write.reject(failure);
   await expect(pending).rejects.toBe(failure);
-  expect(ledger.physicalEnterToken).toBe(first);
+  expect(ledger.physicalEnterToken).toBe(initial);
   expect(ledger.current).toBe(owner);
   expect(ledger.pendingEnter).toBeUndefined();
+});
+
+test("C-HOOK-11 C-HOOK-15 consecutive steering writes have distinct tokens and one owner", async () => {
+  const ledger = new SubmissionLedger();
+  const owner = ledger.admitNativeStart(undefined);
+  expect(owner).toBeDefined();
+  await ledger.forwardEnter(() => {}, true);
+  const first = ledger.physicalEnterToken;
+  expect(ledger.current).toBe(owner);
+  await ledger.forwardEnter(() => {}, true);
+  const second = ledger.physicalEnterToken;
+  expect(second).not.toBe(first);
+  expect(ledger.current).toBe(owner);
+  const failure = new Error("failed steering Enter");
+  await expect(ledger.forwardEnter(() => Promise.reject(failure), true)).rejects.toBe(failure);
+  expect(ledger.physicalEnterToken).toBe(second);
+  expect(ledger.current).toBe(owner);
 });

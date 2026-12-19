@@ -13,7 +13,7 @@ export class SubmissionLedger {
   // Guidance is still a new caller write for the legacy Stop and permission fences.
   private callerWrite = Symbol();
 
-  /** Latest committed physical Enter or admitted native start in this live session. */
+  /** Current committed submission owner. Guidance that steers the active turn preserves it. */
   get current(): SubmissionIdentity | undefined {
     return this.committed;
   }
