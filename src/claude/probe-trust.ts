@@ -3,6 +3,7 @@
  * human, and why. Implements PRD §5.3, C-CLAUDE-26, and C-CLAUDE-29.
  */
 
+import { isClaudeCompactWorkspaceHeading } from "../core/trust/allowlist.ts";
 import {
   type ClaudeWorkspaceDisclosure,
   claudeWorkspaceStrongestDisclosure,
@@ -104,7 +105,8 @@ function probeTrustRefusal(
   // A workspace body may still be painting into the plain prompt, so an unverified one waits
   // for its budget (`onStateChange`).
   if (!view.valid) return undefined;
-  if (!canDiscloseHooks) return "hooks_undisclosable";
+  if (!canDiscloseHooks || isClaudeCompactWorkspaceHeading(view.dialog.rows[0]))
+    return "hooks_undisclosable";
   const disclosure = claudeWorkspaceStrongestDisclosure(view.dialog.header);
   return disclosure && disclosureRefusals[disclosure];
 }

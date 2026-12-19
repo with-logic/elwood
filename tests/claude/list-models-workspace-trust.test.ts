@@ -28,6 +28,25 @@ import {
 
 afterEach(resetFakes);
 
+test("C-CLAUDE-26 compact workspace copy does not establish that a model probe can trust a folder", async () => {
+  const shown = await probeShownScreen("2.1.353", (cwd) =>
+    [
+      "────────────────────────────────────────────────────────",
+      " Trust this folder?",
+      "",
+      ` ${cwd}`,
+      "",
+      " Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions",
+      "",
+      " ❯ No, exit",
+      "   Yes, I trust this folder",
+      "",
+      " enter to confirm · esc to cancel",
+    ].join("\n"),
+  );
+  expect(await probeEnd(shown)).toEqual(refused(/cannot say whether this folder has hooks/));
+});
+
 /** Starts the probe on a fake Claude that shows a plain workspace prompt. */
 const plainPrompt = (version: string | CommandRunner, autoupdate = false) =>
   probeShownScreen(version, claudeWorkspaceTrustScreen, { autoupdate });

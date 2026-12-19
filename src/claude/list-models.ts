@@ -7,7 +7,6 @@ import { ElwoodError } from "../core/errors.ts";
 import { type ListModelsOptions, probeModels } from "../core/models/list.ts";
 import { ownedProbeStateDir } from "../core/models/probe-state.ts";
 import type { AgentModelOption } from "../core/models/rows.ts";
-import { claudeHooksDisclosureVersion } from "./preflight.ts";
 import type { ProbeTrustRefusal } from "./probe-trust.ts";
 import { startClaudeWithId } from "./session/index.ts";
 
@@ -69,7 +68,7 @@ const refusals: Readonly<
   ],
   hooks_undisclosable: [
     "workspace_hooks",
-    `Claude older than ${claudeHooksDisclosureVersion}, or of an unknown version, shows a workspace trust prompt that cannot say whether this folder has hooks`,
+    "Claude shows a workspace trust prompt that cannot say whether this folder has hooks",
   ],
   mcp_servers_disclosed: [
     "workspace_mcp_servers",
