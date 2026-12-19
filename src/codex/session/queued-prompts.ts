@@ -1,4 +1,5 @@
 /** A scheduled Tab has no physical Enter owner and can start after a younger paste. */
+import { elwoodError } from "../../core/errors.ts";
 import type { PreparedPaste } from "../../core/input/paste-guard.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
 
@@ -7,10 +8,9 @@ const maxQueuedPrompts = 64;
 
 export class CodexQueuedPrompts {
   private readonly pending: Intent[] = [];
-  private overflow = false;
 
   get hasUnmatched(): boolean {
-    return this.overflow || this.pending.length > 0;
+    return this.pending.length > 0;
   }
 
   record(
@@ -19,10 +19,8 @@ export class CodexQueuedPrompts {
     priorTurnId: string | undefined,
     prepared: PreparedPaste,
   ) {
-    if (this.pending.length >= maxQueuedPrompts) {
-      this.overflow = true;
-      return;
-    }
+    if (this.pending.length >= maxQueuedPrompts)
+      throw elwoodError("wait_timeout", "Too many Codex prompts are waiting for a native turn.");
     const digest =
       prepared.normalizedPromptDigest ?? acceptanceSignalForSession(session).pastedDigest(payload);
     const intent = { digest, priorTurnId };
@@ -38,7 +36,7 @@ export class CodexQueuedPrompts {
     const index = this.pending.findIndex(
       (entry) => entry.priorTurnId !== turnId && entry.digest === digest,
     );
-    if (index < 0) return this.overflow;
+    if (index < 0) return false;
     this.pending.splice(index, 1);
     return true;
   }

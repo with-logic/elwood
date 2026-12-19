@@ -20,7 +20,7 @@ test.each([
   expect(monitor.takeQueued({ turnId: "next", prompt: "again" })).toBe(started);
 });
 
-test("queue intents ignore their active turn and overflowing the history prevents bare association", () => {
+test("queue capacity rejects one write and clears as matching native turns arrive", () => {
   const queued = new CodexQueuedPrompts();
   const session = {};
   const ready = { normalizedPromptDigest: "one" };
@@ -30,8 +30,12 @@ test("queue intents ignore their active turn and overflowing the history prevent
   erase?.(); // The echo already retired this intent.
   expect(queued.hasUnmatched).toBe(false);
   for (let i = 0; i < 64; i++) queued.record(session, "again", "prior", ready);
-  expect(queued.record(session, "overflow", "prior", {})).toBeUndefined();
+  expect(() => queued.record(session, "overflow", "prior", {})).toThrow(
+    "Too many Codex prompts are waiting",
+  );
   for (let i = 0; i < 64; i++) expect(queued.take("next", "one")).toBe(true);
-  expect(queued.take("next", "unknown")).toBe(true);
-  expect(queued.hasUnmatched).toBe(true);
+  expect(queued.take("next", "unknown")).toBe(false);
+  expect(queued.hasUnmatched).toBe(false);
+  queued.record(session, "again", "prior", ready);
+  expect(queued.take("next", "one")).toBe(true);
 });
