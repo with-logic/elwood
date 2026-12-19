@@ -2,8 +2,7 @@
  * Hold Claude's Stop for queued guidance using only owned writes and authenticated hook
  * decisions (PRD §6.5, C-HOOK-24). A tool boundary delivers allowed guidance in the current
  * turn. Guidance still queued at Stop runs as a new turn. The hold ends on completion,
- * rejection, expired input, a settled idle composer or the queued turn's hang
- * limit.
+ * rejection, expired input, a settled idle composer or the queued turn's hang limit.
  */
 import { type DeadlineClock, deadlineClock } from "../../../core/timers.ts";
 
@@ -37,7 +36,7 @@ export class ClaudeGuidanceLedger {
   private runningTurnPromptId: string | undefined;
   private held: { readonly ended: string; queued?: string } | undefined;
   private disposed = false;
-  private screening = 0;
+  private screening = { count: 0 };
   /** Late answers retain their prompt ID. Current guidance, including another allow
    * behind a held Stop's queued turn, waits for the next Stop regardless of ID. */
   private readonly undelivered = new Set<string | typeof guidanceForNextStop>();
@@ -91,9 +90,11 @@ export class ClaudeGuidanceLedger {
       this.undelivered.clear();
       return undefined;
     }
-    this.screening += 1;
+    const screening = this.screening;
+    screening.count += 1;
     return (blocked) => {
-      this.screening -= 1;
+      if (screening !== this.screening) return;
+      screening.count -= 1;
       if (blocked) return this.settle("blocked");
       if (this.held && !this.queuedTurnAllowed) this.queuedTurnAllowed = true;
       else {
@@ -149,7 +150,7 @@ export class ClaudeGuidanceLedger {
   }
 
   private undecided(): GuidanceHold | undefined {
-    if (this.screening > 0) return "screening";
+    if (this.screening.count > 0) return "screening";
     return this.unheardWriteTimesMs.length > 0 ? "unheard" : undefined;
   }
 
@@ -178,6 +179,7 @@ export class ClaudeGuidanceLedger {
    * while a user `Stop` hook still runs, and that send starts a new turn.
    */
   private reset(): void {
+    this.screening = { count: 0 };
     this.runningTurnPromptId = undefined;
     this.clearTimers();
     this.held = undefined;
