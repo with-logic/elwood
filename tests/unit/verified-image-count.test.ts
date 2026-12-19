@@ -11,8 +11,8 @@ import {
   drawnWorkingComposerFrame,
   stagedDraftFrame,
 } from "../fixtures/claude-drawn-cursor.ts";
-import { claudeImageHistory, codexImageHistory } from "../fixtures/image-history.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
 
 function pane(size: TerminalSize) {
@@ -29,9 +29,13 @@ function pane(size: TerminalSize) {
 test("C-API-44 Codex distinguishes zero chips from an unknown count with image history", async () => {
   const { terminal, paint, pty } = pane({ cols: 70, rows: 40 });
   const { imageChipCount } = createCodexNativeComposerInput(terminal, () => {});
-  const { history, previous, frame } = codexImageHistory();
+  const idle = capturedFrame("codex-0.174.0/composer/after-turn-70").trimEnd();
+  const history = idle.replace("› Reply", "› [Image #1] Reply");
+  const cursorY = idle.split("\n").findLastIndex((row) => row.startsWith("› "));
+  const previous = history.split("\n").findIndex((row) => row.startsWith("› [Image #1]"));
   expect(previous).toBeGreaterThanOrEqual(0);
-  expect(frame.cursorY).toBeGreaterThan(previous);
+  expect(cursorY).toBeGreaterThan(previous);
+  const frame = { text: history, cursorX: 2, cursorY, visible: true, title: "project" };
   await paint(nativeFrameOutput(frame));
   expect(imageChipCount()).toBe(0);
   await paint(nativeFrameOutput({ ...frame, cursorY: previous, cursorX: 12 }));
@@ -67,9 +71,10 @@ test("C-API-44 Codex uses the adapter's verified prompt when only the caret wrap
 });
 
 test("C-API-44 Claude counts a chip only on the verified draft at its drawn cursor", async () => {
-  const { empty, old } = claudeImageHistory();
+  const empty = stagedDraftFrame("empty");
   const { terminal, paint } = pane(empty);
   const { imageChipCount } = createClaudeNativeComposerInput(terminal);
+  const old = empty.text.replace("\n\n\n\n", "\n❯ [Image #1]\n\n⏺ prior answer\n");
   const previous = old.split("\n").findIndex((row) => row.startsWith("❯ [Image #1]"));
   expect(previous).toBeGreaterThanOrEqual(0);
   await paint(drawnCursorOutput({ ...empty, text: old }));
