@@ -2,16 +2,13 @@
 import { deepStrictEqual } from "node:assert";
 import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
+import { codexTty } from "../fixtures/trust-composer.ts";
+import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste } from "./backstop-harness.ts";
-import { idle, permissionTurn } from "./permission-turn-harness.ts";
+import { firstPermissionPrompt } from "./permission-turn-harness.ts";
 
 async function enter() {
-  const h = await permissionTurn();
-  await h.attach();
-  await h.paint(idle);
-  const send = h.session.sendPrompt("first", { inputTarget: "unchecked", sendId: "first" });
-  await h.poll();
-  await send;
+  const h = await firstPermissionPrompt("esc-interrupt", "first");
   const identify = async () => {
     await h.submit();
     await h.start();
@@ -35,10 +32,11 @@ async function enter() {
   return { ...h, identify, next, stop: () => h.stopHook(h.turn) };
 }
 
+const oversizedId = "x".repeat(256 + 1);
 test.each([
-  "early",
-  "x".repeat(257),
-])("C-ATTN-02 an owning Stop releases early holds %#", async (key) => {
+  ["keyed", "early"],
+  ["oversized tool ID", oversizedId],
+])("C-ATTN-02 an owning Stop releases early holds (%s)", async (_case, key) => {
   const h = await enter();
   await h.tool("PermissionRequest", h.turn, key);
   await h.tool("PermissionRequest", h.turn, `${key}2`);
@@ -47,6 +45,31 @@ test.each([
   await next.held();
   await h.stop();
   expect(h.session.status).toBe("ready");
+  await next.released();
+});
+
+test("C-ATTN-02 an owning Stop releases early holds when its scan ends a later request", async () => {
+  const h = await enter();
+  await h.tool("PermissionRequest", h.turn, "early");
+  await h.identify();
+  await h.tool("PermissionRequest", h.turn, "later");
+  expect(h.session.status).toBe("blocked");
+  const next = h.next();
+  await next.held();
+  h.end();
+  await h.stop();
+  await next.released();
+});
+
+test("C-ATTN-02 a matching Stop cannot discard mixed unkeyed holds", async () => {
+  const h = await enter();
+  await h.tool("PermissionRequest", h.turn, oversizedId);
+  await h.tool("PermissionRequest", "other", oversizedId);
+  await h.identify();
+  await h.stop();
+  const next = h.next();
+  await next.held();
+  await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/interrupted-70")));
   await next.released();
 });
 
@@ -72,6 +95,12 @@ test("C-ATTN-02 a Stop received before identification cannot release early reque
   });
   await h.stop();
   off();
+  expect(h.session.statusDecisions()).toContainEqual(
+    expect.objectContaining({
+      evidence: "hook_turn_ended",
+      reason: "ignored: a permission held input during Stop",
+    }),
+  );
   const next = h.next();
   await next.held();
   await h.stop();

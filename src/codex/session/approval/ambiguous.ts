@@ -44,7 +44,7 @@ export class AmbiguousPermissionRequests {
   }
 
   /** An accepted Stop cannot retire requests from another Enter or a mixed hold. */
-  discardOwnedHoldsOnStop(turn: Turn) {
+  discardHoldsIfAllMatchStop(turn: Turn) {
     if (this.attention.groups().every((group) => this.matches(group, turn)))
       this.attention.discard();
   }
@@ -62,7 +62,8 @@ export class AmbiguousPermissionRequests {
     if (!candidate) return;
     if (tool.hook === "PreToolUse") observeInvocation(this.invocations, key, "pre");
     if (tool.hook !== "PermissionRequest") return;
-    // Reuse the live group so unkeyed requests for one Enter can end together.
+    // PermissionAttention compares groups by reference when collapsing
+    // unkeyed holds. Only requests for this same Enter can share that group.
     const request = { owner: candidate, turnId: tool.turnId, nativeSessionId };
     const group = this.attention.groups().find((held) => this.matches(held, request)) ?? {
       ...request,

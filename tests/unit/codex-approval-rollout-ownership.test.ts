@@ -108,12 +108,16 @@ test("C-ATTN-02 a Stop cannot clear a hold once the ledger has admitted another 
   expect(attention.end).not.toHaveBeenCalled();
 });
 
-test("C-ATTN-02 the rollout ending preserves one already-owning Stop boundary", () => {
-  const { approvals, attention } = harness();
+test.each([
+  true,
+  false,
+])("C-ATTN-02 the rollout ending preserves one owning Stop (root ended: %s)", (ended) => {
+  const { approvals, attention, advance } = harness();
   approvals.hook(submit);
   const owner = approvals.hook(stop)!;
   const duplicate = approvals.hook(stop)!;
   approvals.record(path, row(ending))!();
+  if (ended) advance("successor");
   expect(owner(undefined)).toBe(true);
   expect(duplicate(undefined)).toBe(false);
   expect(attention.end).toHaveBeenLastCalledWith("transcript", true, "rollout_turn_ended");

@@ -163,7 +163,9 @@ async function observeAndRequest(
       observation.run("lifecycle", () => {
         const before = stopHold();
         if (before) return session.ignoreStop(before);
-        if (settle?.(outcome.result) === false) return;
+        const approval = settle?.(outcome.result);
+        if (approval === false) return;
+        if (typeof approval === "string") return session.ignoreStop(approval);
         const signal = event.last_assistant_message ?? "";
         confirmNativeBoundary(session, { kind: "stop", turnId: event.turn_id, signal });
         const after = stopHold();

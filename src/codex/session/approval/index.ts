@@ -11,7 +11,12 @@ import {
   rolloutCommandKey,
 } from "./invocations.ts";
 import { permissionRecord } from "./rollout.ts";
-import type { ApprovalAttention, HookFinalizer, Turn } from "./types.ts";
+import {
+  type ApprovalAttention,
+  type HookFinalizer,
+  permissionStopReason,
+  type Turn,
+} from "./types.ts";
 
 export class CodexApprovals {
   private turn: Turn | undefined;
@@ -59,10 +64,13 @@ export class CodexApprovals {
         if (this.turn !== turn) {
           if (this.lastRolloutEnd !== turn) return false;
           this.lastRolloutEnd = undefined;
+          // A verified ending can retire the published request yet leave
+          // the same native turn live behind an earlier, unidentified one.
+          if (this.ownsNativeTurn(turn)) this.ambiguousRequests?.discardHoldsIfAllMatchStop(turn);
           return true;
         }
         if (!this.isLive(turn)) return false;
-        this.ambiguousRequests?.discardOwnedHoldsOnStop(turn);
+        this.ambiguousRequests?.discardHoldsIfAllMatchStop(turn);
         this.turn = undefined;
         this.attention.end("hook", false);
         return true;
@@ -131,8 +139,11 @@ export class CodexApprovals {
   }
 
   private isLive(turn: Turn): boolean {
+    return this.turn === turn && this.ownsNativeTurn(turn);
+  }
+
+  private ownsNativeTurn(turn: Turn): boolean {
     return (
-      this.turn === turn &&
       turn.nativeSessionId === this.nativeSessionId() &&
       this.resolveOwner(turn.turnId) === turn.owner
     );
@@ -142,7 +153,8 @@ export class CodexApprovals {
     // An early Stop may finish its listener after identification. Ending the
     // turn here would prevent its next, identified Stop from releasing input.
     return event.hook_event_name === "Stop"
-      ? () => !(this.attention.holdsInput || this.ambiguousRequests?.holdsInput)
+      ? () =>
+          this.ambiguousRequests?.holdsInput ? permissionStopReason : !this.attention.holdsInput
       : undefined;
   }
 
