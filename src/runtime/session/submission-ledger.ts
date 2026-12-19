@@ -8,6 +8,7 @@ type EnterWrite = () => void | Promise<void>;
 export class SubmissionLedger {
   private nextGeneration = 0;
   private committed: SubmissionIdentity | undefined;
+  private physicalWrite = Symbol();
   private forwarding: SubmissionIdentity | undefined;
   // Guidance is still a new caller write for the legacy Stop and permission fences.
   private callerWrite = Symbol();
@@ -17,7 +18,13 @@ export class SubmissionLedger {
     return this.committed;
   }
 
-  /** Available to synchronous observers during the first Enter write. */
+  /** The initial token covers the period before the first write. Each first Enter, including
+   * steering guidance, replaces it before dispatch. A failed write restores the prior token. */
+  get physicalEnterToken(): symbol {
+    return this.physicalWrite;
+  }
+
+  /** A first Enter reserves a new owner only when it does not steer the active turn. */
   get pendingEnter(): SubmissionIdentity | undefined {
     return this.forwarding;
   }
@@ -34,12 +41,19 @@ export class SubmissionLedger {
   }
 
   /** The physical queue serializes writes. A failed Enter retires only its reservation. */
-  readonly forwardEnter = async (dispatch: EnterWrite): Promise<void> => {
-    const identity = Object.freeze({ generation: ++this.nextGeneration });
+  readonly forwardEnter = async (dispatch: EnterWrite, steersActiveTurn = false): Promise<void> => {
+    const previous = this.physicalWrite;
+    this.physicalWrite = Symbol();
+    const identity = steersActiveTurn
+      ? undefined
+      : Object.freeze({ generation: ++this.nextGeneration });
     this.forwarding = identity;
     try {
       await dispatch();
-      this.committed = identity;
+      if (identity) this.committed = identity;
+    } catch (error) {
+      this.physicalWrite = previous;
+      throw error;
     } finally {
       this.forwarding = undefined;
     }

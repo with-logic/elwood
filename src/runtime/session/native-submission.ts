@@ -121,9 +121,7 @@ export function bindSessionControl(
       blockedForCommand: () => target.blockedForCommand(),
       forwardFirstEnter: (forward, guidance, prepared) => {
         const steersActiveTurn = guidance && startedDuringTurn && session.status === "running";
-        const dispatch = steersActiveTurn
-          ? forward
-          : () => session.submissionLedger.forwardEnter(forward);
+        const dispatch = () => session.submissionLedger.forwardEnter(forward, steersActiveTurn);
         const draft = prepared.workingDraft;
         return draft ? target.forwardWorkingEnter(draft, dispatch) : dispatch();
       },
