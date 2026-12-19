@@ -77,13 +77,13 @@ export function bindPasteDispatch(
   prepared: PreparedPaste,
   signal?: AbortSignal,
 ) {
-  const submit = (key: "\r" | "\t") => {
+  const submit = (key: "\r" | "\t", queue?: NonNullable<PreparedPaste["queue"]>) => {
     throwIfInputAborted(signal);
     noteSubmissionWrite(signal, "submitted");
     const write = terminal.sendInput(key);
-    if (key === "\t") {
+    if (queue) {
       prepared.queuedWriteStarted = true;
-      if (prepared.queue) prepared.queue.submitted = true;
+      queue.submitted = true;
     }
     return write;
   };
@@ -105,8 +105,9 @@ export function bindPasteDispatch(
     writeRecoveryEnter: () => write("\r", () => submit("\r")),
     /** Dispatch the submitting Enter through the session’s identity boundary. */
     writeFirstEnter: () => {
-      const key = prepared.queuedDraft ? "\t" : "\r";
-      const sendEnter = () => submit(key);
+      const queue = prepared.queuedDraft ? prepared.queue : undefined;
+      const key = queue ? "\t" : "\r";
+      const sendEnter = () => submit(key, queue);
       return write(
         key,
         forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance, prepared) : sendEnter,
