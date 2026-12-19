@@ -18,7 +18,10 @@ export function associateClaudePrompt(
   session:
     | Pick<
         ClaudeSessionImpl,
-        "promptSubmissions" | "noteQuestionPromptSubmit" | "cancelInterruptRetry"
+        | "promptSubmissions"
+        | "noteQuestionPromptSubmit"
+        | "cancelInterruptRetry"
+        | "interruptTurnId"
       >
     | undefined,
   event: ClaudeHookEventFor<"UserPromptSubmit">,
@@ -30,16 +33,22 @@ export function associateClaudePrompt(
   const turnId = displayed.turnId ?? "";
   const ledger = session?.promptSubmissions;
   const guidanceTurnAtEnter = ledger?.pendingGuidanceTurnId;
-  const priorTurn = ledger?.activeNativeTurnId;
-  const prompt = ledger?.observeNativeSubmit({
-    turnId,
-    nativePrompt: body === undefined ? undefined : event.prompt,
-    displayedNativeText: body,
-    replayed: !visible,
-  });
+  const priorTurn = session?.interruptTurnId;
+  let verified = false;
+  const prompt = ledger?.observeNativeSubmit(
+    {
+      turnId,
+      nativePrompt: body === undefined ? undefined : event.prompt,
+      displayedNativeText: body,
+      replayed: !visible,
+    },
+    () => {
+      verified = true;
+    },
+  );
   if (event["agent_id"] === undefined) {
     // A submit hook can arrive after the interrupt for the very prompt it confirms.
-    if (!prompt || (priorTurn !== undefined && priorTurn !== turnId))
+    if (!verified || (priorTurn !== undefined && priorTurn !== turnId))
       session?.cancelInterruptRetry();
     // The ledger has just verified whether this submit is guidance on the running turn.
     // Capture its owner before transcript scans or public hook listeners can reenter.

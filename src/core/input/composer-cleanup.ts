@@ -93,7 +93,7 @@ export class ComposerCleanup {
   }
   get holdsInput(): boolean {
     const draft = this.draft;
-    return this.hasStagedInput || (draft?.pending === true && !draft.rawInputSignal.aborted);
+    return this.staged !== undefined || (draft !== undefined && !draft.rawInputSignal.aborted);
   }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
     const draft = this.draft;

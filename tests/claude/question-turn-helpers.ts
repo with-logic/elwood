@@ -1,7 +1,7 @@
 /** Recorded Claude question screen and terminal turn hooks (PRD §5.10, C-QUESTION-03). */
 import { readFileSync } from "node:fs";
 import { isRecord } from "../../src/core/predicates.ts";
-import type { ClaudeHookHandlers } from "../../src/index.ts";
+import type { ClaudeHookEventFor, ClaudeHookHandlers } from "../../src/index.ts";
 import { claudeTty } from "../fixtures/trust-composer.ts";
 import { fixture } from "../unit/questions/helpers.ts";
 import { composer, singleQuestionToolInput } from "../unit/questions/lifecycle-helpers.ts";
@@ -48,4 +48,21 @@ export async function questionTurnSession(hooks?: ClaudeHookHandlers) {
     await h.session.terminal.settled();
   };
   return { ...h, ask, end, idle };
+}
+
+/** Require both the original text and the native ID in a simulated Claude submit. */
+export function promptFields(prompt_id: string, prompt: string) {
+  return { prompt_id, prompt } satisfies Pick<ClaudeHookEventFor<"UserPromptSubmit">, "prompt"> & {
+    prompt_id: string;
+  };
+}
+
+/** The native prompt has been confirmed and its composer repainted. */
+export async function runningTurn(promptId: string) {
+  const h = await questionTurnSession();
+  await h.idle();
+  await h.session.sendMessage("first");
+  await h.hook("UserPromptSubmit", promptFields(promptId, "first"));
+  await h.idle();
+  return h;
 }

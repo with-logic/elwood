@@ -24,12 +24,11 @@ const callerInputListeners = new WeakMap<object, Set<() => void>>();
 /** Each session's composer owner, keyed the same way. */
 const composerOwners = new WeakMap<object, ComposerCleanup>();
 
-/**
- * A native dialog may close over a pending paste or its retained cleanup reservation.
- */
+/** Dialog clearance protects a paste and its retained modal Escape reservation. */
 export function stagedInputPending(terminal: { readonly xterm: object }): boolean {
   return composerOwners.get(terminal.xterm)?.hasStagedInput === true;
 }
+/** Interrupts also respect drafts awaiting consumption and ordinary deferred cleanup. */
 export function composerHoldsInput(terminal: { readonly xterm: object }): boolean {
   return composerOwners.get(terminal.xterm)?.holdsInput === true;
 }

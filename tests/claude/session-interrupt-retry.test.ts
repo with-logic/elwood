@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { startClaude } from "../../src/index.ts";
 import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
-import { questionTurnSession } from "./question-turn-helpers.ts";
+import { runningTurn } from "./question-turn-helpers.ts";
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -49,11 +49,7 @@ test.each([
   "cancelled paste",
   "cleared paste",
 ])("C-API-38 checks who owns the composer at 250 ms (%s)", async (owner) => {
-  const h = await questionTurnSession();
-  await h.idle();
-  await h.session.sendMessage("first");
-  await h.hook("UserPromptSubmit", { prompt_id: "p1", prompt: "first" });
-  await h.idle();
+  const h = await runningTurn("p1");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const interrupted = h.session.interrupt();
   const offset = h.pty.writes.length;

@@ -66,7 +66,9 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
         !composerHoldsInput(this.terminal) &&
         renderIsSettled(this.terminal) &&
         // Polling queued input would advance picker clearance and turn-end warnings.
-        !this.isInputBlocked("interrupt_retry"),
+        !this.isInputBlocked("interrupt_retry") &&
+        // A dropped Enter can leave an ordinary message staged after its writer has released it.
+        !this.composerInput.stagedFrame(),
     };
   }
 
@@ -81,10 +83,18 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     return this.ledger;
   }
 
+  /** Claude can start a queued turn without firing a second submit hook. */
+  get interruptTurnId(): string | undefined {
+    return this.ledger?.queuedTurnPromptId ?? this.promptSubmissions?.activeNativeTurnId;
+  }
+
+  observeMainPreToolUse(event: ClaudeHookEvent): void {
+    if (event.hook_event_name === "PreToolUse" && event["agent_id"] === undefined)
+      this.ledger?.observeMainPreToolUse(claudePromptId(event["prompt_id"]));
+  }
+
   /** Records a hook as it arrives; a queued `UserPromptSubmit` returns its handler's answer. */
   recordGuidanceHook(event: ClaudeHookEvent): GuidanceAnswer | undefined {
-    if (event.hook_event_name === "PreToolUse" && event["agent_id"] === undefined)
-      this.ledger?.toolStarted(claudePromptId(event["prompt_id"]));
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit") return undefined;
     return this.guidance.heard(claudePromptId(event["prompt_id"]));

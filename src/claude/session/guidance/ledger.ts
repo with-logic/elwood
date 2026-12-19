@@ -36,8 +36,7 @@ export function openGuidanceLedger(
 
 export class ClaudeGuidanceLedger {
   private runningTurnPromptId: string | undefined;
-  private held = false;
-  private awaitingTurnAfter: string | undefined;
+  private held: { readonly ended: string; queued?: string } | undefined;
   private disposed = false;
   private screening = 0;
   /** Allowed guidance that neither a tool boundary nor a queued turn has delivered yet. */
@@ -58,12 +57,21 @@ export class ClaudeGuidanceLedger {
 
   /** An allow precedes Claude receiving the answer. Wait for work under a new prompt ID. */
   get awaitingQueuedTurn(): boolean {
-    return this.awaitingTurnAfter !== undefined;
+    return this.held !== undefined && this.held.queued === undefined;
   }
 
-  toolStarted(promptId: string | undefined): void {
-    if (this.queuedTurnAllowed && promptId !== undefined && promptId !== this.awaitingTurnAfter)
-      this.awaitingTurnAfter = undefined;
+  get queuedTurnPromptId(): string | undefined {
+    return this.held?.queued;
+  }
+
+  observeMainPreToolUse(promptId: string | undefined): void {
+    if (
+      this.held &&
+      this.queuedTurnAllowed &&
+      promptId !== undefined &&
+      promptId !== this.held.ended
+    )
+      this.held.queued ??= promptId;
   }
 
   /** Elwood submitted input inside a Claude turn: the prompt that started it, or guidance. */
@@ -104,13 +112,12 @@ export class ClaudeGuidanceLedger {
   holdStop(promptId: string | undefined): GuidanceHold | undefined {
     this.clearTimers();
     this.pruneUnheard();
-    const hold = this.disposed || promptId === undefined ? undefined : this.waitingOn();
-    if (hold === undefined) {
+    const hold = this.waitingOn();
+    if (this.disposed || promptId === undefined || hold === undefined) {
       this.reset();
       return undefined;
     }
-    this.held = true;
-    this.awaitingTurnAfter = promptId;
+    this.held = { ended: promptId };
     this.queuedTurnAllowed = this.undelivered;
     this.undelivered = false;
     this.hangTimer = this.clock.setTimer(() => this.end("hung"), queuedTurnHangLimitMs);
@@ -170,8 +177,7 @@ export class ClaudeGuidanceLedger {
   private reset(): void {
     this.runningTurnPromptId = undefined;
     this.clearTimers();
-    this.held = false;
-    this.awaitingTurnAfter = undefined;
+    this.held = undefined;
     this.queuedTurnAllowed = false;
     this.undelivered = false;
   }

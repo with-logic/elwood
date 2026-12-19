@@ -4,7 +4,7 @@ import { turnEndPaintLimitMs } from "../../src/claude/session/turn-end-hold.ts";
 import { idleScreen } from "../fixtures/offer-frames.ts";
 import { asScreen, claudePicker } from "../helpers/model-pickers.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
-import { questionTurnSession } from "./question-turn-helpers.ts";
+import { promptFields, questionTurnSession, runningTurn } from "./question-turn-helpers.ts";
 
 const escapes = (writes: readonly string[]) => writes.filter((key) => key === "\x1b");
 
@@ -29,7 +29,7 @@ test.each([
   await h.session.sendMessage("first");
   expect(h.session.status).toBe("running");
   if (scenario === "successor" || scenario === "reused ID")
-    await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "first" });
+    await h.hook("UserPromptSubmit", promptFields("turn", "first"));
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const settled = vi.fn();
   const interrupted = h.session.interrupt({ timeoutMs: 400 }).finally(settled);
@@ -48,12 +48,10 @@ test.each([
     expect(await h.session.listQuestions()).toEqual([]);
   }
   if (scenario === "raw input") await h.session.sendKeys("my draft");
-  if (scenario === "successor")
-    await h.hook("UserPromptSubmit", { prompt_id: "second", prompt: "next" });
-  if (scenario === "reused ID")
-    await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "next" });
+  if (scenario === "successor") await h.hook("UserPromptSubmit", promptFields("second", "next"));
+  if (scenario === "reused ID") await h.hook("UserPromptSubmit", promptFields("turn", "next"));
   if (scenario === "verified original echo")
-    await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "first" });
+    await h.hook("UserPromptSubmit", promptFields("turn", "first"));
   if (scenario === "pending render") h.pty.emitData(asScreen(claudePicker));
   await vi.advanceTimersByTimeAsync(1);
   expect(h.session.status).toBe("running");
@@ -67,20 +65,11 @@ test.each([
   expect(escapes(h.pty.writes)).toEqual(atDeadline);
 });
 
-async function pickerTurn() {
-  const h = await questionTurnSession();
-  await h.idle();
-  await h.session.sendMessage("first");
-  await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "first" });
-  await h.idle();
-  return h;
-}
-
 test.each([
   "human",
   "session",
 ])("C-API-38 C-API-55 a picker opened by the %s keeps input during a blank repaint", async (owner) => {
-  const h = await pickerTurn();
+  const h = await runningTurn("turn");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const ready = vi.fn();
   const interrupted = h.session.interrupt({ timeoutMs: 400 }).then(ready);
@@ -119,7 +108,7 @@ test("C-ATTN-10 C-API-38 retry without queued input does not issue a hold expiry
   });
   await h.idle();
   await h.session.sendMessage("first");
-  await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "first" });
+  await h.hook("UserPromptSubmit", promptFields("turn", "first"));
   const owner = { prompt_id: "turn", tool_use_id: "ask" };
   await h.hook("PermissionRequest", owner);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
@@ -156,7 +145,7 @@ test("C-ATTN-10 C-API-38 retry without queued input does not issue a hold expiry
 });
 
 test("C-API-38 a picker reserves input between writing /model and its Enter", async () => {
-  const h = await pickerTurn();
+  const h = await runningTurn("turn");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const interrupted = h.session.interrupt();
   await vi.advanceTimersByTimeAsync(240);
@@ -177,7 +166,7 @@ test("C-API-38 a picker reserves input between writing /model and its Enter", as
 });
 
 test.each([4, 5])("C-API-38 C-API-55 retry after %i picker clearance readings", async (count) => {
-  const h = await pickerTurn();
+  const h = await runningTurn("turn");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   const interrupted = h.session.interrupt();
   h.pty.emitData(asScreen(claudePicker));
