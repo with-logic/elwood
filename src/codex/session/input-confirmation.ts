@@ -76,8 +76,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     if (prior === undefined && !this.queued.hasUnmatched) return false;
     echo.submittedDigest ??= codexSubmittedDigest(this.session, prompt);
     if (prior === echo.submittedDigest) return true;
-    const repeated = turnId === this.lastSubmittedTurnId;
-    const queued = this.queued.take(turnId, echo.submittedDigest, prompt, repeated);
+    const queued = this.queued.take(echo.submittedDigest, prompt);
     if (queued) this.unmatchedStarts.rememberQueued(turnId, prompt, echo.submittedDigest);
     return queued;
   }
@@ -155,7 +154,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
       if (data === "\r")
         return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
       return forward(data, async () => {
-        const erase = this.queued.record(this.session, payload, this.nativeTurnId, prepared!);
+        const erase = this.queued.record(this.session, payload, prepared!);
         if (prepared?.queue) prepared.queue.onErased = erase;
         try {
           await dispatch();

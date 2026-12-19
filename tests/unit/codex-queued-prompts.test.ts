@@ -27,23 +27,19 @@ test("queue capacity rejects one write and clears as matching native turns arriv
   const queued = new CodexQueuedPrompts();
   const session = {};
   const ready = { normalizedPromptDigest: "one" };
-  const erase = queued.record(session, "again", "prior", ready);
-  expect(queued.take("prior", "one", "again")).toBe(true);
-  expect(queued.hasUnmatched).toBe(true);
-  expect(queued.take("next", "one", "again", true)).toBe(true);
-  expect(queued.hasUnmatched).toBe(true);
-  expect(queued.take("next", "one", "again")).toBe(true);
+  const erase = queued.record(session, "again", ready);
+  expect(queued.take("one", "again")).toBe(true);
   erase?.(); // The echo already retired this intent.
   expect(queued.hasUnmatched).toBe(false);
-  for (let i = 0; i < 64; i++) queued.record(session, "again", "prior", ready);
-  expect(() => queued.record(session, "overflow", "prior", {})).toThrow(
+  for (let i = 0; i < 64; i++) queued.record(session, "again", ready);
+  expect(() => queued.record(session, "overflow", {})).toThrow(
     "Too many Codex prompts are waiting",
   );
-  for (let i = 0; i < 64; i++) expect(queued.take("next", "one", "again")).toBe(true);
-  expect(queued.take("next", "unknown", "unknown")).toBe(false);
+  for (let i = 0; i < 64; i++) expect(queued.take("one", "again")).toBe(true);
+  expect(queued.take("unknown", "unknown")).toBe(false);
   expect(queued.hasUnmatched).toBe(false);
-  queued.record(session, "again", "prior", ready);
-  expect(queued.take("next", "one", "again")).toBe(true);
+  queued.record(session, "again", ready);
+  expect(queued.take("one", "again")).toBe(true);
 });
 
 test("a matched queued echo does not classify different guidance on its turn as queued", async () => {
@@ -165,6 +161,30 @@ test.each([
     }
     const next = monitor.observePaste(forward, "next", false, { queuedDraft: true });
     await expect(next("\t", () => {})).resolves.toBeUndefined();
+  } finally {
+    closing.abort();
+  }
+});
+
+test("reusing the active native ID frees a completed Tab slot", async () => {
+  const closing = new AbortController();
+  const monitor = new CodexInputConfirmation({
+    elwoodSessionId: "reused-native-id",
+    closing,
+    emitWarnings: () => {},
+  });
+  const forward = (_data: string, write: () => void | Promise<void>) => write();
+  try {
+    monitor.observeSubmit({ turnId: "working", prompt: "initial prompt" });
+    for (let i = 0; i < 65; i++) {
+      const prompt = `Queued ${i}`;
+      const tab = monitor.observePaste(forward, prompt, false, { queuedDraft: true });
+      await tab("\t", () => {});
+      const echo = { turnId: "working", prompt };
+      expect(monitor.takeQueued(echo)).toBe(true);
+      expect(monitor.observeSubmit(echo, false, true)).toBeUndefined();
+      expect(monitor.takeQueued({ ...echo })).toBe(true);
+    }
   } finally {
     closing.abort();
   }

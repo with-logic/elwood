@@ -5,7 +5,6 @@ import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.
 
 type Intent = {
   readonly digest: string;
-  readonly priorTurnId: string | undefined;
   readonly matchesEditedPrompt: ((payload: string) => boolean) | undefined;
   readonly competingEnters: Set<symbol>;
 };
@@ -18,19 +17,13 @@ export class CodexQueuedPrompts {
     return this.pending.length > 0;
   }
 
-  record(
-    session: object,
-    payload: string,
-    priorTurnId: string | undefined,
-    prepared: PreparedPaste,
-  ) {
+  record(session: object, payload: string, prepared: PreparedPaste) {
     if (this.pending.length >= maxQueuedPrompts)
       throw elwoodError("wait_timeout", "Too many Codex prompts are waiting for a native turn.");
     const digest =
       prepared.normalizedPromptDigest ?? acceptanceSignalForSession(session).pastedDigest(payload);
     const intent: Intent = {
       digest,
-      priorTurnId,
       matchesEditedPrompt: prepared.queue?.matchesEditedPrompt,
       competingEnters: new Set(),
     };
@@ -51,13 +44,11 @@ export class CodexQueuedPrompts {
   }
 
   /** Unresolved or edited Tab text cannot corroborate a younger physical Enter. */
-  take(turnId: string, digest: string, payload: string, repeated = false): boolean {
+  take(digest: string, payload: string): boolean {
     const index = this.pending.findIndex((entry) => matches(entry, digest, payload));
     if (index < 0) return false;
     const intent = this.pending[index]!;
-    // Codex may reuse the active ID. This could be a same-turn echo, so keep the
-    // intent without letting its text identify a younger physical Enter.
-    if (repeated || intent.priorTurnId === turnId) return true;
+    // The caller retains seen echo identity independently from queue admission.
     const claim = intent.competingEnters.values().next().value;
     if (claim === undefined) this.pending.splice(index, 1);
     else intent.competingEnters.delete(claim);
