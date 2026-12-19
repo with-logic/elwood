@@ -31,9 +31,18 @@ export type TrustHooks = {
    * not judge returns `"answer"`; anything else writes no key (C-TRUST-02).
    */
   readonly admitAutomatic?: ((view: TrustCandidate) => TrustAdmission) | undefined;
+  readonly guardWrite?:
+    | ((view: TrustCandidate, write: TrustWriter) => ScopedTrustWriter | undefined)
+    | undefined;
 };
 /** Raw PTY result; the coordinator separately owns cancellation and clearance. */
 export type TrustWriteResult = void | Promise<void>;
+export type TrustWriter = (input: string) => TrustWriteResult;
+export type ScopedTrustWriter = (
+  input: string,
+  signal: AbortSignal,
+  revoke: () => void,
+) => TrustWriteResult;
 export type TrustPromptResult<A extends ElwoodAgentKind = ElwoodAgentKind> =
   | {
       readonly kind: "attempted";

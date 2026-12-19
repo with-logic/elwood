@@ -15,6 +15,7 @@ import { withAutomatedInput } from "../../runtime/session/session-input.ts";
 import { repaintGeneration, settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
+import { isClaudeAutocompactMenu } from "../autocompact-menu.ts";
 import {
   browserToolsPromptVisible,
   type ClaudeStartupPromptResponder,
@@ -38,7 +39,9 @@ export function guardedClaudeAutomationWrite(
     write,
     readFrame,
     "claude",
-    (frameText) => browserToolsPromptVisible(frameText) || isClaudeAutoModeOfferMenu(frameText),
+    (frameText) =>
+      !isClaudeAutocompactMenu(frameText) &&
+      (browserToolsPromptVisible(frameText) || isClaudeAutoModeOfferMenu(frameText)),
     cancelled,
     signal,
   );

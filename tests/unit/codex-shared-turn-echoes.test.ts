@@ -1,11 +1,42 @@
 /** Codex shared-turn prompt history is bounded and scoped to one complete live turn (C-API-73). */
-import { expect, test } from "vitest";
-import { CodexSharedTurnEchoes } from "../../src/codex/session/shared-turn-echoes.ts";
+import { expect, test, vi } from "vitest";
+import {
+  CodexSharedTurnEchoes,
+  confirmSharedEnter,
+} from "../../src/codex/session/shared-turn-echoes.ts";
 import {
   maxCorrelatedPromptCodeUnits,
   PromptSubmissionDraft,
 } from "../../src/runtime/session/prompt-submissions/draft.ts";
 import { PromptSubmissionHistory } from "../../src/runtime/session/prompt-submissions/history.ts";
+import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
+
+test("a shared root echo cannot confirm a superseded Enter", async () => {
+  const submissionLedger = new SubmissionLedger();
+  await submissionLedger.forwardEnter(() => {});
+  const superseded = submissionLedger.current;
+  await submissionLedger.forwardEnter(() => {});
+  const acceptance = {
+    confirmNative: vi.fn(),
+    submitted: vi.fn(),
+    accepted: vi.fn(async () => false),
+  };
+  confirmSharedEnter(
+    { submissionLedger },
+    new Set([
+      {
+        acceptance,
+        owner: () => superseded,
+        priorTurnId: "active",
+        requiresNewStart: true,
+        normalizedPromptDigest: "matching",
+      },
+    ]),
+    "active",
+    "matching",
+  );
+  expect(acceptance.confirmNative).not.toHaveBeenCalled();
+});
 
 test("shared echo proof stops at its bound and starts fresh only on a new verified root", () => {
   const history = new PromptSubmissionHistory();

@@ -19,7 +19,7 @@ import type {
   TrustFrameEvidence,
   TrustHooks,
   TrustPromptResult,
-  TrustWriteResult,
+  TrustWriter,
 } from "./types.ts";
 import { attempted, leaveFrame, newEpisode, noteFrame } from "./types.ts";
 import { choiceIdentity, readTrustView, type TrustView, trustView } from "./view.ts";
@@ -55,7 +55,6 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     const id = this.episode?.blocked ? this.episode.candidate.spec.id : undefined;
     return (this.humanPrompt ?? id) as TrustPromptIdFor<A> | undefined;
   }
-  /** A rearmed automatic attempt can retain the public blocked status. */
   get humanOwnedPrompt(): TrustPromptIdFor<A> | undefined {
     const episode = this.episode;
     const needsHuman = episode?.callerOwned || episode?.expired;
@@ -65,7 +64,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   /** `readFrame` returns current settled text, or undefined while live evidence is unavailable. */
   handle(
     frame: string,
-    write: (input: string) => TrustWriteResult,
+    write: TrustWriter,
     readFrame?: () => string | undefined,
     evidence: TrustFrameEvidence = {},
   ): TrustPromptResult<A> {
@@ -99,7 +98,8 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
     episode.attempt = attempt;
     episode.attemptedIdentity = identity;
     this.attempts.add(attempt);
-    const settled = attempt.start(write, read, this.deadline).then(
+    const guardedWrite = this.hooks.guardWrite?.(view, write);
+    const settled = attempt.start(write, read, this.deadline, guardedWrite).then(
       (completion) => {
         this.attempts.delete(attempt);
         if (this.disposed || attempt.invalidated) return "cancelled" as const;

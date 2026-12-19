@@ -19,7 +19,7 @@ async function countChecks() {
     const evidence = await actual.captureClaudeStartupTrustEvidence(directory);
     if (!evidence) return undefined;
     return {
-      scope: evidence.scope,
+      ...evidence,
       isCurrent: (signal) => {
         checks();
         return evidence.isCurrent(signal);

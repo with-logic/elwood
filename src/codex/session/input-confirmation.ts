@@ -15,6 +15,7 @@ import type {
 } from "../../runtime/session/submission-ledger.ts";
 import { codexSubmittedDigest } from "../accepted-turn.ts";
 import { codexPromptConfirmationMs as confirmationMs } from "./prompt-receipt.ts";
+import { confirmSharedEnter, type Submission } from "./shared-turn-echoes.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 import { emitPromptStartUnconfirmed } from "./warnings.ts";
 
@@ -25,15 +26,6 @@ type Session = SessionWarningSink & {
 };
 
 type SubmitEcho = { turnId: string; prompt: string; submittedDigest?: string | undefined };
-type Submission = {
-  readonly acceptance: PreparedPaste["acceptance"];
-  readonly owner: () => SubmissionIdentity | undefined;
-  readonly requiresNewStart: boolean;
-  readonly priorTurnId: string | undefined;
-  readonly normalizedPromptDigest: string;
-  timer?: NodeJS.Timeout;
-};
-
 export class CodexInputConfirmation implements PasteConfirmation {
   private readonly session: Session;
   private readonly pending = new Set<Submission>();
@@ -90,8 +82,15 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   /** Return the matching physical submission owner, if the echo identifies one. */
-  observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho) {
-    if (turnId === this.lastEndedTurnId || turnId === this.lastSubmittedTurnId) return;
+  observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho, shared = false) {
+    if (turnId === this.lastEndedTurnId) return;
+    if (turnId === this.lastSubmittedTurnId) {
+      if (shared && turnId === this.nativeTurnId) {
+        const digest = submittedDigest ?? codexSubmittedDigest(this.session, prompt);
+        confirmSharedEnter(this.session, this.pending, turnId, digest);
+      }
+      return;
+    }
     let match: Submission | undefined;
     if (this.pending.size || this.workingEnter) {
       const digest = submittedDigest ?? codexSubmittedDigest(this.session, prompt);

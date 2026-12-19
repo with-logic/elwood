@@ -12,6 +12,9 @@ const queuedMessagesPlaceholder = "Press up to edit queued messages";
 /** Claude's composer row while messages it queued during a turn wait to run (C-API-71). */
 export const claudeQueuedMessagesText = String.raw`❯\s+${queuedMessagesPlaceholder}`;
 const queuedMessagesRow = new RegExp(`^${claudeQueuedMessagesText}$`);
+const retryPlaceholder = "Send a message to try again";
+export const claudeIdlePlaceholder = String.raw`(?:Try "[^"\n]+"|${retryPlaceholder})`;
+const idlePlaceholderRow = new RegExp(`^❯[ \\t ]${claudeIdlePlaceholder}$`);
 
 /** The caller verifies the composer around this cursor in the returned live frame. */
 export function readClaudeInputCursor(
@@ -19,13 +22,20 @@ export function readClaudeInputCursor(
 ): { readonly frame: TerminalSnapshot; readonly kind: "hardware" | "software" } | undefined {
   const frame = settledLiveSnapshot(terminal);
   if (!frame || frame.cursorX !== claudeComposerInputColumn) return undefined;
-  if (settledCursorVisible(terminal.xterm)) return { frame, kind: "hardware" };
   // The live snapshot has xterm's actual row count, which bounds cursorY.
   const row = frame.lines[frame.cursorY]!.trimEnd();
+  const hardware = settledCursorVisible(terminal.xterm);
+  if (hardware && !row.endsWith(retryPlaceholder)) return { frame, kind: "hardware" };
+  if (idlePlaceholderRow.test(row)) {
+    return dimPlaceholderTail(terminal, frame, row.length) &&
+      (hardware || claudeDrawnPlaceholderCursor(terminal, frame, row[frame.cursorX]!))
+      ? { frame, kind: hardware ? "hardware" : "software" }
+      : undefined;
+  }
   const drawn =
     row === "❯"
       ? claudeDrawnInputCursor(terminal, frame)
-      : queuedMessagesRow.test(row) && claudeDrawnPlaceholderCursor(terminal, frame);
+      : queuedMessagesRow.test(row) && claudeDrawnPlaceholderCursor(terminal, frame, "P");
   return drawn ? { frame, kind: "software" } : undefined;
 }
 
@@ -33,10 +43,27 @@ export function readClaudeInputCursor(
  * Claude 2.1.341 draws its input cursor over the queued-messages placeholder as that
  * placeholder's first letter in reverse video, not as a space (PRD §5.4).
  */
-function claudeDrawnPlaceholderCursor(terminal: ElwoodTerminal, frame: TerminalSnapshot): boolean {
+function claudeDrawnPlaceholderCursor(
+  terminal: ElwoodTerminal,
+  frame: TerminalSnapshot,
+  first: string,
+): boolean {
   const buffer = terminal.xterm.buffer.active;
   const cell = buffer.getLine(buffer.baseY + frame.cursorY)?.getCell(frame.cursorX);
-  return cell?.getChars() === queuedMessagesPlaceholder.charAt(0) && cell.isInverse() !== 0;
+  return cell?.getChars() === first && cell.isInverse() !== 0;
+}
+
+function dimPlaceholderTail(
+  terminal: ElwoodTerminal,
+  frame: TerminalSnapshot,
+  end: number,
+): boolean {
+  const buffer = terminal.xterm.buffer.active;
+  const line = buffer.getLine(buffer.baseY + frame.cursorY);
+  for (let x = frame.cursorX + 1; x < end; x++) {
+    if (!line?.getCell(x)?.isDim()) return false;
+  }
+  return true;
 }
 
 /**

@@ -6,6 +6,7 @@
  */
 
 import {
+  claudeCompactWorkspaceCopy,
   claudePermissionsCloseIsNative,
   claudeWorkspaceDescription,
 } from "./copy/claude-workspace.ts";
@@ -56,15 +57,22 @@ const acceptOption = new RegExp(`^${notDecline}.*\\byes\\b.*\\baccept\\b`, "i");
 // standalone header inside the active dialog; option and transcript wording
 // cannot supply authority to another dialog (PRD §5.4).
 const claudeFolderQuestion = "Do you trust this folder?";
+export const claudeCompactWorkspaceHeading = "Trust this folder?";
+export function isClaudeCompactWorkspaceHeading(row: string | undefined): boolean {
+  return (
+    row?.trim().replace(/\s+/g, " ").toLowerCase() === claudeCompactWorkspaceHeading.toLowerCase()
+  );
+}
 const claudeProjectQuestion = "Is this a project you created or one you trust?";
 const claudeSafetyPrefix = "Quick safety check:";
 const claudeWorkspaceQuestion = new RegExp(
-  `^(?:${RegExp.escape(claudeFolderQuestion)}|(?:${RegExp.escape(claudeSafetyPrefix)}\\s*)?${RegExp.escape(claudeProjectQuestion)})(?:\\s|$)`,
+  `^(?:${RegExp.escape(claudeFolderQuestion)}|${RegExp.escape(claudeCompactWorkspaceHeading)}|(?:${RegExp.escape(claudeSafetyPrefix)}\\s*)?${RegExp.escape(claudeProjectQuestion)})(?:\\s|$)`,
   "i",
 );
 const claudeSafetyPrefixPattern = new RegExp(`^${RegExp.escape(claudeSafetyPrefix)}\\s*`, "i");
 const claudeQuestionHeadings = [
   claudeFolderQuestion,
+  claudeCompactWorkspaceHeading,
   claudeProjectQuestion,
   `${claudeSafetyPrefix} ${claudeProjectQuestion}`,
 ].map((heading) => heading.toLowerCase());
@@ -86,7 +94,13 @@ export const trustPromptAllowlist = [
     optionPattern: claudeWorkspaceOptions,
     accept: yesOption,
     answerPolicy: "autotrust",
-    nativeRows: claudePermissionsCloseIsNative,
+    nativeRows: (rows: readonly string[]) => {
+      const text = rows.join(" ").trim().replace(/\s+/g, " ").toLowerCase();
+      const compact = text.startsWith(claudeCompactWorkspaceHeading.toLowerCase());
+      return compact
+        ? isClaudeCompactWorkspaceHeading(rows[0]) && claudeCompactWorkspaceCopy(rows)
+        : !claudeCompactWorkspaceCopy(rows) && claudePermissionsCloseIsNative(rows);
+    },
   },
   {
     id: "skill_trust",

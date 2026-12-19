@@ -1,0 +1,39 @@
+/** Keep compact trust automation tied to the native menu and the checked launch scope. */
+import { isClaudeCompactWorkspaceHeading } from "../../core/trust/allowlist.ts";
+import { boundedTrustEvidence } from "../../core/trust/evidence-deadline.ts";
+import type { TrustHooks } from "../../core/trust/types.ts";
+import { settledPtySnapshot } from "../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { createClaudeWorkspaceTrustMenuMatcher } from "./menu.ts";
+import type { ClaudeLaunchTrustEvidence } from "./target.ts";
+
+export type CompactWorkspaceProof = {
+  matches: () => boolean;
+  guard: NonNullable<TrustHooks["guardWrite"]>;
+};
+
+export function createCompactWorkspaceTrustVerifier(
+  evidence: ClaudeLaunchTrustEvidence | undefined,
+  readTerminal: () => ElwoodTerminal,
+): CompactWorkspaceProof | undefined {
+  if (!evidence) return undefined;
+  const match = createClaudeWorkspaceTrustMenuMatcher(evidence.scope);
+  const checkedFrame = () => {
+    const terminal = readTerminal();
+    const frame = settledPtySnapshot(terminal);
+    return frame && match(terminal, frame) ? frame : undefined;
+  };
+  return {
+    matches: () => checkedFrame() !== undefined,
+    guard: (view, write) => {
+      if (!isClaudeCompactWorkspaceHeading(view.dialog.rows[0])) return undefined;
+      return async (keys, cancelled, revoke) => {
+        const frame = checkedFrame();
+        const current = frame && (await boundedTrustEvidence(evidence.isCurrent, cancelled));
+        if (cancelled.aborted) return;
+        if (!current || frame !== checkedFrame() || !evidence.sameDirectories()) return revoke();
+        await write(keys);
+      };
+    },
+  };
+}
