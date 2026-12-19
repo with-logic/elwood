@@ -34,6 +34,8 @@ test.each([
   const text = edited ? "messagex" : "message";
   const next = session.sendPrompt(text, { inputTarget: "unchecked", sendId: "next" });
   void next.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: text, queueHint: false }));
   await vi.advanceTimersByTimeAsync(200);
   expect(h.writes().slice(-2)).toEqual([paste(text), "\r"]);
   await next;
@@ -86,11 +88,52 @@ test.each([
   await h.paint(codexTty(codexSmallComposer));
   const next = session.sendPrompt("different", { inputTarget: "unchecked" });
   void next.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "different", queueHint: false }));
   await vi.advanceTimersByTimeAsync(200);
   expect(h.writes().slice(-2)).toEqual([paste("different"), "\r"]);
   await next;
   session.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId: "next-turn" });
   if (beforeClearance) expect(session.resolvePermissionOwner("next-turn")).toBeDefined();
+  await submit("different", "next-turn");
+  expect(session.resolvePermissionOwner("next-turn")).toBeDefined();
+});
+
+test("a queued submit hook before its rollout start cannot bind a younger Enter", async () => {
+  const h = await startWorkingSession("0.179.0");
+  const { session } = h;
+  if (!(session instanceof CodexSessionImpl)) throw new Error("Expected the Codex adapter");
+  const submit = (prompt: string, turn_id: string) =>
+    ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      cwd: h.cwd,
+      session_id: "codex-1",
+      hook_event_name: "UserPromptSubmit",
+      turn_id,
+      prompt,
+    });
+  await h.paint(composer());
+  const queued = session.sendPrompt("queued", { inputTarget: "unchecked" });
+  void queued.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "queued" }));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("queued"), "\t"]);
+  await h.paint(composer());
+  await queued;
+
+  await h.paint(codexTty(codexSmallComposer));
+  const next = session.sendPrompt("different", { inputTarget: "unchecked" });
+  void next.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "different", queueHint: false }));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes().slice(-2)).toEqual([paste("different"), "\r"]);
+  await next;
+
+  await submit("queued", "queue-turn");
+  session.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId: "queue-turn" });
+  expect(session.resolvePermissionOwner("queue-turn")).toBeUndefined();
+  await submit("queued", "queue-turn");
   await submit("different", "next-turn");
   expect(session.resolvePermissionOwner("next-turn")).toBeDefined();
 });

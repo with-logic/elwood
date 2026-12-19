@@ -34,6 +34,8 @@ test("clearing an ignored Tab leaves the same text eligible for a later Enter", 
   await h.paint(codexTty(codexSmallComposer));
   const next = session.sendPrompt("again", { inputTarget: "unchecked", sendId: "next" });
   void next.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "again", queueHint: false }));
   await vi.advanceTimersByTimeAsync(200);
   expect(h.writes()).toHaveLength(5);
   await next;

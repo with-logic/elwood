@@ -4,7 +4,7 @@ import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { paste } from "./backstop-harness.ts";
 import { startWorkingSession } from "./working-composer-fixture.ts";
 
-function frame(panel: boolean, draft?: string) {
+function frame(panel: boolean, draft?: string, queueHint = draft !== undefined) {
   const header = panel
     ? [
         "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)",
@@ -21,7 +21,7 @@ function frame(panel: boolean, draft?: string) {
     `› ${draft ?? "Ask Codex to do anything"}`,
     rule,
     "  GPT-6.3-Astra high · /project · Review cleanup",
-    draft
+    queueHint
       ? "  tab to queue message · esc to interrupt"
       : "  ← for agents · ? for shortcuts      ⚠ 3 warnings · f2 to view",
   ];
@@ -41,7 +41,11 @@ test("working Codex releases the paste slot with and without the native pending 
   const first = send("first");
   const second = send("second");
   void Promise.all([first, second]).catch(() => {});
-  await vi.advanceTimersByTimeAsync(1);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("first")]);
+  await h.paint(frame(false));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("first")]);
   await h.paint(frame(false, "first"));
   await vi.advanceTimersByTimeAsync(200);
   expect(h.writes()).toEqual([paste("first"), "\t"]);
@@ -65,4 +69,16 @@ test("working Codex releases the paste slot with and without the native pending 
   await vi.advanceTimersByTimeAsync(200);
   await h.paint(frame(false));
   await third;
+});
+
+test("a verified legacy working draft without the queue hint still uses Enter", async () => {
+  const h = await startWorkingSession("0.179.0");
+  await h.paint(frame(false));
+  const sent = h.session.sendPrompt("legacy", { inputTarget: "unchecked" });
+  void sent.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(frame(false, "legacy", false));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("legacy"), "\r"]);
+  await sent;
 });
