@@ -34,7 +34,7 @@ test("C-API-73 each write checks the composer and an unrelated draft cancels rec
     const existing = vi.fn().mockReturnValue(true);
     const guard = guardUnconfirmedSuccessor(
       () => state === "empty",
-      () => state === "ours",
+      { isStaged: () => state === "ours", observePaste: () => undefined },
       existing,
     );
     expect(guard("paste")).toBe(true);

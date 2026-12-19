@@ -17,6 +17,9 @@ import {
   composerClearanceTimeoutMs,
   guardUnconfirmedSuccessor,
   needsFreshComposer,
+  prepareSuccessorProof,
+  type SuccessorProof,
+  visibleDraftIdentity,
 } from "./previous-draft-write-guard.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
@@ -26,6 +29,7 @@ type PastedDraft = {
   readonly inputOwnershipSignal: AbortSignal;
   readonly cleared: () => boolean;
   readonly renderedMarker: string | undefined;
+  readonly identity: string | undefined;
   confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
 /** Track physical Enter and keep raw composer clearance outside the input slot (C-API-80). */
@@ -37,7 +41,7 @@ export function bindPreviousSubmissionGate(
 ) {
   const terminal = ownership.automated;
   let priorDraft: PastedDraft | undefined;
-  let successor: { readonly text: string; readonly marker: string | undefined } | undefined;
+  let successor: SuccessorProof | undefined;
 
   const write: ControlSubmitter = async (
     input,
@@ -52,15 +56,10 @@ export function bindPreviousSubmissionGate(
       return submit(input, mode, signal, onSubmitted, beforeEnter, writeGuard);
     let draft: PastedDraft | undefined;
     let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
-    const expected = successor;
     const guardedWrite =
-      expected === undefined
+      successor === undefined
         ? writeGuard
-        : guardUnconfirmedSuccessor(
-            composerIsEmpty,
-            () => composer().matchesVisibleDraft?.(expected.text, expected.marker) === true,
-            writeGuard,
-          );
+        : guardUnconfirmedSuccessor(composerIsEmpty, successor, writeGuard);
     try {
       await submit(
         input,
@@ -88,12 +87,12 @@ export function bindPreviousSubmissionGate(
             inputOwnershipSignal: ownership.signal(),
             cleared,
             renderedMarker: composer().renderedPasteMarker?.(args[0]),
+            identity: prepared?.acceptance && visibleDraftIdentity(args[0]),
           };
         },
         guardedWrite,
       );
-      // Tab schedules another turn. The fresh empty frame closes the write;
-      // the eventual submit hook cannot borrow another paste's receipt.
+      // Tab holds the input slot until native clearance, independently of receipt attribution.
       if (draft?.queued) {
         await waitForDraftRelease(terminal, draft.cleared, signal);
         submittedComposer(terminal);
@@ -119,7 +118,7 @@ export function bindPreviousSubmissionGate(
     if (!needsClearance) return undefined;
     const canProceed = () => {
       if (!draft.cleared()) return draft.confirmation === "unconfirmed" && composerIsEmpty();
-      if (priorDraft === draft && typeof draft.confirmation !== "object") priorDraft = undefined;
+      if (priorDraft === draft && draft.confirmation === undefined) priorDraft = undefined;
       return true;
     };
     if (canProceed()) return undefined;
@@ -134,15 +133,18 @@ export function bindPreviousSubmissionGate(
       const run = () => cleanup(work, signal, origin);
       if (!draft) return run();
       const admit = async () => {
-        if (draft.confirmation !== "unconfirmed" || draft.cleared()) return run();
+        if (draft.confirmation !== "unconfirmed") return run();
         const text = sanitizePasteText(operation.input);
         const marker = composer().renderedPasteMarker?.(text);
         const sameMarker = marker !== undefined && marker === draft.renderedMarker;
-        const clear = needsFreshComposer(operation) || sameMarker ? draft.cleared : composerIsEmpty;
+        const needsFresh = needsFreshComposer(operation);
+        const clear = needsFresh || sameMarker ? draft.cleared : composerIsEmpty;
         if (!clear()) await waitForDraftRelease(terminal, clear, signal);
-        if (!draft.cleared()) successor = { text, marker };
+        if (needsFresh) return run();
+        const proof = prepareSuccessorProof(terminal, composer, draft, text, marker);
+        successor = proof;
         try {
-          await run();
+          await cleanup(proof.preserveUnownedDraft(work), signal, origin);
         } finally {
           successor = undefined;
         }
@@ -150,8 +152,7 @@ export function bindPreviousSubmissionGate(
       const pending = waitForAcceptance(draft, signal);
       return pending ? pending.then(admit) : admit();
     };
-  // Repaints can preserve the previous draft. Raw input can revoke clearance
-  // after the listener releases but before the next chip check.
+  // Raw input can revoke clearance before the next image chip check.
   const observeClearance = () => {
     const draft = priorDraft;
     if (!draft || draft.inputOwnershipSignal.aborted) return undefined;
