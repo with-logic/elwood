@@ -76,6 +76,7 @@ test("C-CODEX-31 an end without an owner cannot authorize a retired alias", () =
   turns.disown("earlier");
   expect(turns.observeEnd(end, finalize)).toBeUndefined();
   expect(turns.observeEnd({ ...end, turnId: "fresh" }, finalize)).toBe(finalize);
+  expect(turns.acceptsRootTurnId("fresh")).toBe(true);
 });
 
 test.each([

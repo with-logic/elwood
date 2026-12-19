@@ -21,13 +21,13 @@ export class CodexRootHistory {
     retention: "launch" | "recent",
     ambiguousPermissionOwner?: SubmissionIdentity,
   ): void {
-    if (retention === "launch") this.retain(turnId);
+    if (retention === "launch") this.retainForLaunchIfSpace(turnId);
     this.recent.delete(turnId);
     this.recent.set(turnId, ambiguousPermissionOwner);
     if (this.recent.size > recentTurnLimit) this.recent.delete(this.recent.keys().next().value!);
   }
 
-  retain(turnId: string): void {
+  retainForLaunchIfSpace(turnId: string): void {
     if (this.pastRoots.size < launchRootLimit) this.pastRoots.add(turnId);
   }
 

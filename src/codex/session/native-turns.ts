@@ -42,7 +42,7 @@ export class CodexNativeTurns {
     const root = this.root;
     return root && this.ledger.owns(root.owner) ? root : undefined;
   }
-
+  /** Resolve provisional ownership before testing the ID against history. */
   acceptsRootTurnId(turnId: string): boolean {
     this.resolveCurrentRoot();
     return this.history.accepts(turnId);
@@ -141,7 +141,7 @@ export class CodexNativeTurns {
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
     const root = this.resolveCurrentRoot();
     if (root?.turnId === end.turnId) {
-      if (root.ended) this.history.retain(end.turnId);
+      if (root.ended) this.history.retainForLaunchIfSpace(end.turnId);
       else root.ending = { cause: end.type, finalize };
     } else if (!(this.root || this.provisional) && this.history.accepts(end.turnId))
       return finalize;
@@ -193,7 +193,7 @@ export class CodexNativeTurns {
       this.unaliasedEndOwner = this.ledger.pendingEnter ?? this.ledger.current;
       return;
     }
-    this.history.retire(root.turnId, root.submitted || root.ending ? "launch" : "recent");
+    this.retireId(root.turnId);
     root.ended = true;
     root.ending = undefined;
   }
