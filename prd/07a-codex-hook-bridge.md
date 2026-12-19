@@ -103,11 +103,14 @@ A fresh root start from the verified live rollout identifies a submission in
 the session ledger and projects `running`. An authenticated `UserPromptSubmit`
 can identify its physical Enter or establish a hook-only owner. A delayed
 predecessor start cannot replace a newer authenticated submit awaiting its
-verified start. When a distinct explicit prompt matches the active root at
-its Enter and at its submit hook (§5.4), a subsequent unblocked Stop or a
-verified completion or interruption of that root can restore readiness without
-another screen update. The Enter must still own the input, including when
-retrying a held completion. This match grants no new permission clearance.
+verified start. When a distinct explicit prompt matches the active root ID at
+its Enter and submit hook and reports `delivered` (§5.4), an unblocked Stop
+while input is clear or a verified completion or interruption of that root
+can restore readiness without another screen update. The Enter must still
+own the input, including when retrying a held verified completion. This
+match grants no new permission clearance. If a permission holds input when
+a Stop otherwise matches the shared Enter, `statusDecisions()` identifies
+the permission hold as the reason for ignoring the Stop.
 Stops check their root and submission at receipt and again
 after callbacks and the scan. A Stop for an older or ambiguous owner leaves the
 current turn and its queued input held. Before any competing owner is known,

@@ -1,8 +1,9 @@
 /** A delivered explicit Enter can share the active Codex root (C-CODEX-31). */
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/index.ts";
 import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
+import { idle, permissionHooks } from "./permission-turn-harness.ts";
 import { recordedSuccessor } from "./rollout-successor-fixture.ts";
 import { workingTurn } from "./shared-turn-harness.ts";
 
@@ -65,22 +66,19 @@ test.each([
 ])("C-CODEX-31 a shared %s cannot clear a live permission hold", async (source) => {
   const h = await workingTurn();
   await h.sendAndEcho("follow-up");
-  const tool = (hook_event_name: "PermissionRequest" | "PostToolUse") =>
-    ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
-      tool_name: "Bash",
-      tool_input: { command: "pwd" },
-      tool_use_id: "tool-1",
-      cwd: h.cwd,
-      session_id: "codex-1",
-      transcript_path: h.path,
-      turn_id: h.turnId,
-      hook_event_name,
-    } satisfies CodexHookEventFor<"PermissionRequest" | "PostToolUse">);
+  const { tool } = permissionHooks(h, h.turnId);
   const endings = () =>
     h.session.statusDecisions().filter((d) => d.evidence === "rollout_turn_ended");
   expect((await tool("PermissionRequest")).exitCode).toBe(0);
-  if (source === "Stop") await h.stopHook(h.turnId);
-  else {
+  if (source === "Stop") {
+    await h.stopHook("other");
+    await h.stopHook(h.turnId);
+    const stops = h.session.statusDecisions().filter((d) => d.evidence === "hook_turn_ended");
+    expect(stops).toMatchObject([
+      { to: undefined, reason: "ignored: the Stop no longer owns the current Codex submission" },
+      { to: undefined, reason: "ignored: a permission held input during Stop" },
+    ]);
+  } else {
     h.append(h.root.end);
     await h.poll();
     await h.poll();
@@ -88,8 +86,10 @@ test.each([
   }
   expect(h.events).toEqual(["running"]);
   expect((await tool("PostToolUse")).exitCode).toBe(0);
-  if (source === "Stop") await h.stopHook(h.turnId);
-  else {
+  if (source === "Stop") {
+    expect(h.events).toEqual(["running"]);
+    await h.stopHook(h.turnId);
+  } else {
     await h.poll();
     expect(endings()).toMatchObject([{ to: undefined }, { to: "ready" }]);
   }
@@ -99,14 +99,20 @@ test.each([
 test("C-CODEX-31 another agent's Stop and a blocked Stop cannot finish the shared prompt", async () => {
   const h = await workingTurn();
   await h.sendAndEcho("follow-up");
-  await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
+  const observe = vi.fn(() => undefined);
+  const offChild = h.session.on("hook:Stop", observe);
+  const reply = await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
     hook_event_name: "Stop",
     session_id: "codex-1",
     cwd: h.cwd,
     turn_id: h.turnId,
     agent_id: "child",
     stop_hook_active: false,
-  });
+  } satisfies CodexHookEventFor<"Stop"> & { readonly agent_id: string });
+  offChild();
+  expect(reply.exitCode).toBe(0);
+  expect(observe).toHaveBeenCalledWith(expect.objectContaining({ agent_id: "child" }));
+  expect(h.events).toEqual(["running"]);
   const off = h.session.on("hook:Stop", () => ({ decision: "block", reason: "continue" }));
   await h.stopHook(h.turnId);
   off();
@@ -158,6 +164,37 @@ test("C-CODEX-31 the matching start verifies a shared root after its echo", asyn
   expect(h.session.statusDecisions().slice(before)).toMatchObject([
     { evidence: "rollout_turn_started" },
   ]);
+  const next = recordedSuccessor();
+  h.append(next.start);
+  await h.poll();
+  await h.stopHook(h.turnId);
+  expect(h.events).toEqual(["running"]);
+  await h.stopHook(next.start.payload.turn_id);
+  expect(h.events).toEqual(["running", "ready"]);
+});
+
+test("C-CODEX-31 clearing a permission inside Stop keeps queued input held", async () => {
+  const h = await workingTurn("submit_only");
+  await h.sendAndEcho("follow-up");
+  const { tool } = permissionHooks(h, h.turnId);
+  await tool("PermissionRequest");
+  const before = ptys[0]!.writes.length;
+  const next = h.session.sendMessage("next");
+  const off = h.session.on("hook:Stop", async () => {
+    await tool("PostToolUse");
+    return undefined;
+  });
+  await h.stopHook(h.turnId);
+  off();
+  const decision = h.session.statusDecisions().at(-1);
+  expect(decision?.reason).toBe("ignored: a permission held input during Stop");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(h.events).toEqual(["running"]);
+  expect(ptys[0]!.writes).toHaveLength(before);
   await h.stopHook(h.turnId);
   expect(h.events).toEqual(["running", "ready"]);
+  await h.paint(idle);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(ptys[0]!.writes.slice(before)).toEqual([paste("next"), "\r"]);
+  await next;
 });

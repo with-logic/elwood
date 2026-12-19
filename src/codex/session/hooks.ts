@@ -82,7 +82,7 @@ async function observeAndRequest(
   session: CodexSessionImpl | undefined,
   hookMetadata: { raw: CodexHookEvent; toolUseId: string | undefined; malformedPath: boolean },
 ) {
-  const ownsStop = event.hook_event_name === "Stop" ? session?.captureStop(event) : undefined;
+  const stopHold = event.hook_event_name === "Stop" ? session?.captureStop(event) : undefined;
   const turnCommit = () =>
     session?.acceptsRolloutSession(event.session_id) ? session.turnCommit : undefined;
   // Before any observer runs: one may stop the session at once, and Codex records the
@@ -159,17 +159,16 @@ async function observeAndRequest(
     observation.run("transcript", () => session?.scanTranscript());
     // Diagnostic callbacks may submit input before the Stop checks its owner.
     observation.report();
-    if (session && ownsStop)
+    if (session && stopHold)
       observation.run("lifecycle", () => {
-        if (!ownsStop()) return session.ignoreStaleStop();
+        const before = stopHold();
+        if (before) return session.ignoreStop(before);
         if (settle?.(outcome.result) === false) return;
-        confirmNativeBoundary(session, {
-          kind: "stop",
-          turnId: event.turn_id,
-          signal: event.last_assistant_message ?? "",
-        });
-        if (ownsStop()) session.settleOwnedStop(ownsStop);
-        else session.ignoreStaleStop();
+        const signal = event.last_assistant_message ?? "";
+        confirmNativeBoundary(session, { kind: "stop", turnId: event.turn_id, signal });
+        const after = stopHold();
+        if (after) session.ignoreStop(after);
+        else session.settleOwnedStop(() => !stopHold());
       });
   }
   session?.retryHeldEnd?.();

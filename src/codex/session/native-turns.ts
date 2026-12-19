@@ -151,7 +151,7 @@ export class CodexNativeTurns {
   get hasPendingEnd(): boolean {
     return this.resolveCompletionRoot()?.ending !== undefined;
   }
-  get hasVerifiedOwner(): boolean {
+  get hasVerifiedCompletionRoot(): boolean {
     return this.resolveCompletionRoot()?.verified === true;
   }
   resolveLiveOwner(turnId: string): SubmissionIdentity | undefined {

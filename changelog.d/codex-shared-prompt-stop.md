@@ -1,3 +1,3 @@
 - When a delivered follow-up shares the active Codex turn ID, an unblocked
-  Stop or verified turn end restores `ready` after input holds clear, even
-  without another screen update.
+  Stop can restore `ready` while input is clear. A verified turn end can
+  restore `ready` after input holds clear. Neither needs another screen update.
