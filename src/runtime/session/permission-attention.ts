@@ -138,14 +138,14 @@ export class PermissionAttention<Group = never> {
       for (const request of bucket) if (evidenceTimeMs < request.requestedAtMs) return false;
     return true;
   }
-  /** Retire the owning turn. Verified transcript endings can also clear after tool completion. */
+  /** Callers must verify ownership of every live group before ending all holds. */
   end(...[source, idle, ending]: TurnEnd): void {
-    const hadPublishedAttention = this.minimumEndTimeMs !== undefined;
+    const hadTurnWideMinimum = this.minimumEndTimeMs !== undefined;
     const stillPublished = this.publishedCount > 0;
     this.discard();
     if (stillPublished) this.clear(source, idle);
     else if (
-      hadPublishedAttention &&
+      hadTurnWideMinimum &&
       ending &&
       this.session.status === "running" &&
       !this.screen.facts.blocking_prompt_visible

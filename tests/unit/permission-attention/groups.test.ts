@@ -1,6 +1,6 @@
 /** Keep private permission ownership and freshness scoped to outstanding requests (C-ATTN-02). */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { harness } from "../helpers/permission-attention-state.ts";
+import { harness } from "../../helpers/permission-attention-state.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -38,6 +38,21 @@ test("C-ATTN-02 only a fresh completion for the same group releases the key", ()
   expect(tracker.holdsInput).toBe(false);
 });
 
+test("C-ATTN-02 completion checks the owner of the specified key while another is held", () => {
+  const { tracker } = harness<symbol>("private");
+  const older = Symbol();
+  const newer = Symbol();
+  tracker.begin("first", { preTool: true, group: older })(true);
+  tracker.begin("second", { preTool: true, group: newer })(true);
+  tracker.complete("first", "transcript", Date.now(), (owner) => owner === newer);
+  expect([...tracker.groups()]).toEqual([older, newer]);
+  tracker.complete("first", "transcript", Date.now(), (owner) => owner === older);
+  expect([...tracker.groups()]).toEqual([newer]);
+  expect(tracker.holdsInput).toBe(true);
+  tracker.complete("second", "transcript", Date.now(), (owner) => owner === newer);
+  expect(tracker.holdsInput).toBe(false);
+});
+
 test("C-ATTN-02 group membership follows pending, decided and discarded requests", () => {
   const { tracker } = harness<symbol>("private");
   const first = Symbol();
@@ -59,6 +74,7 @@ test("C-ATTN-02 an unkeyed hold keeps the latest timestamp and only a shared own
   const earlier = tracker.begin(undefined, { preTool: true, group });
   vi.advanceTimersByTime(1);
   tracker.begin(undefined, { preTool: true, group })(true);
+  expect([...tracker.groups()]).toEqual([group, group]);
   earlier(true);
   expect([...tracker.groups()]).toEqual([group]);
   expect(tracker.acceptsEndingAt(Date.now() - 1)).toBe(false);
