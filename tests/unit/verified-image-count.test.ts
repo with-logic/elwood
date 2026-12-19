@@ -11,8 +11,8 @@ import {
   drawnWorkingComposerFrame,
   stagedDraftFrame,
 } from "../fixtures/claude-drawn-cursor.ts";
+import { codexImageHistory } from "../fixtures/image-history.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
-import { capturedFrame } from "../helpers/captured-frames.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
 
 function pane(size: TerminalSize) {
@@ -27,18 +27,14 @@ function pane(size: TerminalSize) {
 }
 
 test("C-API-44 Codex distinguishes zero chips from an unknown count with image history", async () => {
-  const { terminal, paint, pty } = pane({ cols: 70, rows: 40 });
+  const { history, historyChipRow, frame, initialSize } = codexImageHistory();
+  const { terminal, paint, pty } = pane(initialSize);
   const { imageChipCount } = createCodexNativeComposerInput(terminal, () => {});
-  const idle = capturedFrame("codex-0.174.0/composer/after-turn-70").trimEnd();
-  const history = idle.replace("› Reply", "› [Image #1] Reply");
-  const cursorY = idle.split("\n").findLastIndex((row) => row.startsWith("› "));
-  const previous = history.split("\n").findIndex((row) => row.startsWith("› [Image #1]"));
-  expect(previous).toBeGreaterThanOrEqual(0);
-  expect(cursorY).toBeGreaterThan(previous);
-  const frame = { text: history, cursorX: 2, cursorY, visible: true, title: "project" };
+  expect(historyChipRow).toBeGreaterThanOrEqual(0);
+  expect(frame.cursorY).toBeGreaterThan(historyChipRow);
   await paint(nativeFrameOutput(frame));
   expect(imageChipCount()).toBe(0);
-  await paint(nativeFrameOutput({ ...frame, cursorY: previous, cursorX: 12 }));
+  await paint(nativeFrameOutput({ ...frame, cursorY: historyChipRow, cursorX: 12 }));
   expect(imageChipCount()).toBeUndefined();
   const text = history.replace("Ask Codex to do anything", "[Image #1] [Image #2]");
   pty.emitData(nativeFrameOutput({ ...frame, text, cursorX: 23 }));

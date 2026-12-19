@@ -6,34 +6,52 @@ import {
   type ElwoodDeliveryEvent,
   resumeCodex,
   startCodex,
+  type TerminalSize,
 } from "../../src/index.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { becomeReady, dispatchStop, installFakes, ptys, tempDir } from "./helpers.ts";
 
 const nativeSessionId = "codex-id";
 
-export async function startCodexPromptSession({ resumed = false } = {}) {
-  installFakes();
+type PromptDisplay = {
+  readonly initialSize?: TerminalSize;
+  readonly composerFrameOutput?: string;
+};
+
+type PromptSessionOptions = PromptDisplay & {
+  readonly resumed?: boolean;
+  readonly version?: string;
+};
+
+export async function startCodexPromptSession(options: PromptSessionOptions = {}) {
+  const { resumed, version, ...display } = options;
+  installFakes(version === undefined ? {} : { version });
+  const { composerFrameOutput, initialSize } = display;
   const cwd = tempDir();
-  const initial = await startCodex({ cwd });
+  const initial = await startCodex({ cwd, ...(initialSize && { initialSize }) });
   onTestFinished(() => initial.teardown());
   await becomeReady(initial.elwoodSessionId, cwd, { session_id: nativeSessionId }, ptys.at(-1)!);
-  return resumed ? resumeCodexPromptSession(initial) : promptFixture(initial);
+  return resumed
+    ? resumeCodexPromptSession(initial, display)
+    : promptFixture(initial, composerFrameOutput);
 }
 
-export async function resumeCodexPromptSession(previous: CodexSessionApi) {
+export async function resumeCodexPromptSession(
+  previous: CodexSessionApi,
+  { initialSize, composerFrameOutput }: PromptDisplay = {},
+) {
   const { cwd, elwoodSessionId } = previous;
   await previous.stop();
-  const session = await resumeCodex({ cwd, elwoodSessionId });
+  const session = await resumeCodex({ cwd, elwoodSessionId, ...(initialSize && { initialSize }) });
   onTestFinished(() => session.teardown());
-  return promptFixture(session);
+  return promptFixture(session, composerFrameOutput);
 }
 
-async function promptFixture(session: CodexSessionApi) {
+async function promptFixture(session: CodexSessionApi, composerFrameOutput?: string) {
   const { cwd } = session;
   const pty = ptys.at(-1)!;
   const paint = async () => {
-    pty.emitData(`\x1b[2J\x1b[H${codexTty(codexSmallComposer)}`);
+    pty.emitData(composerFrameOutput ?? `\x1b[2J\x1b[H${codexTty(codexSmallComposer)}`);
     await session.terminal.settled();
   };
   await paint();
