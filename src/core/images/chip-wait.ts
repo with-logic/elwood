@@ -1,10 +1,9 @@
 /**
- * Shared `[Image #N]` chip confirmation used by both adapter attach paths. An
- * attach is CONFIRMED only when the composer's image-chip count increases; an
- * unconfirmed image (timeout) or abort (session closing) REJECTS with
- * `image_attach_failed`. A detected permanent render failure rejects immediately
- * with that error, without waiting for confirmation timeout. No text is submitted
- * for an unconfirmed image.
+ * Both adapters confirm an image only when the composer gains an `[Image #N]` chip.
+ * If confirmation times out, the attachment signal aborts or rendering fails
+ * permanently, the helper rejects with `image_attach_failed` and no text is sent.
+ * If raw caller input takes over a staged ergonomic image draft before Enter,
+ * `wait_timeout` takes precedence after cleanup.
  * Implements PRD §5.3 (C-API-44/45/46/56).
  */
 
@@ -27,8 +26,8 @@ export type BlockedGuard = () => boolean;
 /**
  * Observe received output and wait for dialogs before an image key. Capture the
  * chip baseline in the same turn as that key, so the observation cannot confirm
- * this image using an older chip. Cancellation or permanent render failure rejects
- * with `image_attach_failed`; a failed Codex session must release its clipboard lease.
+ * this image using an older chip. An aborted attachment signal or permanent render
+ * failure rejects with `image_attach_failed`. Codex must release its clipboard lease.
  */
 export async function sendObservedImage(
   terminal: AttachTerminal,
@@ -62,8 +61,8 @@ export async function trySendObservedImage(
 }
 
 /**
- * Waits, observing received output, until an image key could be written. Cancellation or
- * a permanent render failure rejects with `image_attach_failed`.
+ * Wait for a safe image target while observing received output. An aborted attachment
+ * signal or permanent render failure rejects with `image_attach_failed`.
  */
 export async function waitUntilAttachSafe(
   terminal: AttachTerminal,

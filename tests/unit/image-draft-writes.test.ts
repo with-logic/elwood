@@ -2,6 +2,7 @@
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
 import { withClipboardLock } from "../../src/codex/images/clipboard-lock.ts";
+import { FALLBACK_QUIET_MS } from "../../src/core/simple/turn/defaults.ts";
 import { imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
@@ -44,21 +45,28 @@ async function readyFacade(agent: "claude" | "codex") {
     initialSize: { cols: 200, rows: 35 },
   });
   const live = await facade.start();
-  const pty = helper.ptys[0]!;
-  const native = nativeHooks(agent, live, cwd, pty);
-  const screen = (text = "") => imageComposer(agent, text, true, "");
-  pty.emitData(screen());
-  await live.terminal.settled();
-  await native.ready();
-  await live.waitForStatus((status) => status === "ready");
-  vi.useFakeTimers();
-  const paint = (text = "") => paintSettled(pty, live, screen(text));
-  return { facade, live, pty, native, paint, screen };
+  try {
+    const pty = helper.ptys[0]!;
+    const native = nativeHooks(agent, live, cwd, pty);
+    const screen = (text = "") => imageComposer(agent, text, true, "");
+    pty.emitData(screen());
+    await live.terminal.settled();
+    await native.ready();
+    await live.waitForStatus((status) => status === "ready", 5_000);
+    vi.useFakeTimers();
+    const paint = (text = "") => paintSettled(pty, live, screen(text));
+    return { facade, live, pty, native, paint };
+  } catch (error) {
+    await facade.teardown();
+    throw error;
+  }
 }
 
 test.each([
   ["claude", "send", "chip"],
   ["codex", "send", "chip"],
+  ["claude", "send", "after Enter"],
+  ["codex", "stream", "after Enter"],
   ["claude", "stream", "first chip with another image queued"],
   ["codex", "stream", "first chip with another image queued"],
   ["codex", "send", "restore"],
@@ -66,13 +74,14 @@ test.each([
   ["claude", "send", "missing chip"],
   ["codex", "send", "caption hold"],
   ["codex", "send", "missing chip"],
-] as const)("C-API-56 %s %s stops the submission on raw takeover at %s", async (agent, method, phase) => {
-  const { facade, live, pty, screen } = await readyFacade(agent);
+] as const)("C-API-56 C-API-76 %s %s stops writes on raw takeover (%s)", async (agent, method, phase) => {
+  const { facade, live, pty, paint } = await readyFacade(agent);
   const restore = Promise.withResolvers<boolean>();
   board.restore.mockImplementation(() => restore.promise);
   const holdRestore = phase === "restore" || phase === "caption hold";
   if (!holdRestore) restore.resolve(true);
   let pending: Promise<unknown> | undefined;
+  let probe: Promise<void> | undefined;
   try {
     const options = {
       images: phase === "first chip with another image queued" ? [{ path }, { path }] : [{ path }],
@@ -83,18 +92,20 @@ test.each([
         : (async () => {
             for await (const event of facade.stream("caption", options)) void event;
           })();
-    let settled = false;
-    pending = work
-      .catch((error: unknown) => error)
-      .finally(() => {
-        settled = true;
-      });
+    const settled = vi.fn<() => void>();
+    pending = work.catch((error: unknown) => error).finally(settled);
     const key = agent === "claude" ? imageKey : "\x16";
-    await vi.waitFor(() => expect(pty.writes).toEqual([key]), { timeout: 5000 });
-    if (holdRestore) {
-      await paintSettled(pty, live, screen("[Image #1]"));
-      await vi.waitFor(() => expect(board.restore).toHaveBeenCalledOnce());
+    const writes = [key];
+    await vi.waitFor(() => expect(pty.writes).toEqual(writes), { timeout: 5000 });
+    if (holdRestore || phase === "after Enter") await paint("[Image #1]");
+    if (holdRestore) await vi.waitFor(() => expect(board.restore).toHaveBeenCalledOnce());
+    if (phase === "after Enter") {
+      writes.push("\x1b[200~caption\x1b[201~", "\r");
+      await vi.waitFor(() => expect(pty.writes).toEqual(writes), { timeout: 5000 });
+      expect(settled).not.toHaveBeenCalled();
     }
+    const entered = vi.fn(async () => {});
+    if (phase === "restore") probe = withClipboardLock(entered);
     if (phase === "caption hold") {
       await paintSettled(pty, live, "An unfamiliar approval");
       restore.resolve(true);
@@ -106,28 +117,32 @@ test.each([
     if (agent === "codex" && phase === "chip") {
       await vi.advanceTimersByTimeAsync(500);
       expect(board.restore).not.toHaveBeenCalled();
-      expect(settled).toBe(false);
+      expect(settled).not.toHaveBeenCalled();
     }
-    await paintSettled(pty, live, screen(phase === "missing chip" ? "x" : "[Image #1] x"));
-    if (phase === "restore") {
+    await paint(phase === "missing chip" ? "x" : "[Image #1] x");
+    if (probe) {
       await vi.advanceTimersByTimeAsync(500);
-      expect(settled).toBe(false);
+      expect(settled).not.toHaveBeenCalled();
+      expect(entered).not.toHaveBeenCalled();
       restore.resolve(true);
+      await probe;
+      expect(entered).toHaveBeenCalledOnce();
     }
     await vi.advanceTimersByTimeAsync(12_000);
-    expect(pty.writes).toEqual([key, "x"]);
+    expect(pty.writes).toEqual([...writes, "x"]);
     if (agent === "codex") {
       expect(board.place).toHaveBeenCalledOnce();
       expect(board.restore).toHaveBeenCalledExactlyOnceWith("previous");
     }
-    expect(settled).toBe(true);
+    expect(settled).toHaveBeenCalledOnce();
     expect(await pending).toMatchObject({
-      ...pasteTimeout,
+      code: "wait_timeout",
+      details: { dispatchStage: phase === "after Enter" ? "submitted" : "paste" },
       message: "Raw input replaced the staged turn input.",
     });
   } finally {
     restore.resolve(true);
-    await finishImageSend(facade.teardown(), pending);
+    await finishImageSend(facade.teardown(), pending, probe);
   }
 });
 
@@ -141,7 +156,7 @@ test("C-API-56 a caller edit after the replay image prevents a second caption or
     await vi.waitFor(() => expect(pty.writes).toEqual(initial), { timeout: 5000 });
     await paint();
     await native.stop("unaccepted");
-    await vi.advanceTimersByTimeAsync(2100);
+    await vi.advanceTimersByTimeAsync(FALLBACK_QUIET_MS);
     await vi.waitFor(() => expect(pty.writes).toEqual([...initial, "\x16"]), { timeout: 5000 });
     await live.sendKeys("x");
     await paint("[Image #1] x");
