@@ -289,7 +289,10 @@ and from the `prompt_id` on Claude's hooks, never from the transcript:
 
 - A `UserPromptSubmit` is guidance when it names the running turn's prompt ID, or
   arrives while a `Stop` is held. The caller's handler decides it: blocked
-  guidance never runs, and allowed guidance is queued.
+  guidance never runs, and allowed guidance is queued. Before a hold, an
+  answer that allows guidance for an earlier prompt can hold only that
+  prompt's `Stop`. A note for the running prompt still counts in either
+  answer order.
 - A `Stop` that is not held, and any release of a held one, ends the turn. A later
   `UserPromptSubmit` starts a new turn even under the ended turn's prompt ID,
   which Claude reuses for a send made while a user `Stop` hook still runs.

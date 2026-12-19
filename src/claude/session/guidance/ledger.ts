@@ -1,11 +1,8 @@
 /**
- * Claude guidance queued behind a running turn, tracked only from what Elwood owns or already
- * receives: the input it writes into a turn, the caller handler's answer to each queued
- * `UserPromptSubmit`, and the prompt ID on Claude's hooks, never the transcript (PRD §6.5,
- * C-HOOK-24). A tool boundary delivers allowed guidance inside the running turn. Guidance still
- * queued at a `Stop` runs at once as a new turn, so that `Stop` is usually held until the next
- * one. A hold ends sooner when all its guidance is blocked, when an unheard write passes its
- * limit, or at Claude's idle composer once nothing is undecided, and at the latest at the hang
+ * Hold Claude's Stop for queued guidance using only owned writes and authenticated hook
+ * decisions (PRD §6.5, C-HOOK-24). A tool boundary delivers allowed guidance in the current
+ * turn. Guidance still queued at Stop runs as a new turn. The hold ends on completion,
+ * rejection, expired input, a settled idle composer or the queued turn's hang
  * limit.
  */
 import { type DeadlineClock, deadlineClock } from "../../../core/timers.ts";
@@ -14,6 +11,8 @@ import { type DeadlineClock, deadlineClock } from "../../../core/timers.ts";
 export const unheardInputLimitMs = 2_000;
 /** The longest a `Stop` is held with neither the queued turn's `Stop` nor an idle composer. */
 export const queuedTurnHangLimitMs = 120_000;
+
+const activeTurn = Symbol("active Claude turn");
 
 /** What a hold waits on: allowed guidance still queued, a handler still screening, or a write. */
 export type GuidanceHold = "queued" | "screening" | "unheard";
@@ -39,8 +38,8 @@ export class ClaudeGuidanceLedger {
   private held: { readonly ended: string; queued?: string } | undefined;
   private disposed = false;
   private screening = 0;
-  /** Allowed guidance that neither a tool boundary nor a queued turn has delivered yet. */
-  private undelivered = false;
+  /** Only answers overlapping a newer prompt need their earlier ID until the next boundary. */
+  private readonly undelivered = new Set<string | typeof activeTurn>();
   /** Allowed guidance starts the held `Stop`'s queued turn; later allows wait behind it. */
   private queuedTurnAllowed = false;
   /** When each input write still waiting for its hook happened, oldest first; none is stale. */
@@ -88,7 +87,7 @@ export class ClaudeGuidanceLedger {
     // this way as it runs it, so that message is no longer queued.
     if (!this.held && promptId !== this.runningTurnPromptId) {
       this.runningTurnPromptId = promptId;
-      this.undelivered = false;
+      this.undelivered.clear();
       return undefined;
     }
     this.screening += 1;
@@ -96,13 +95,16 @@ export class ClaudeGuidanceLedger {
       this.screening -= 1;
       if (blocked) return this.settle("blocked");
       if (this.held && !this.queuedTurnAllowed) this.queuedTurnAllowed = true;
-      else this.undelivered = true;
+      else {
+        const current = this.held !== undefined || promptId === this.runningTurnPromptId;
+        this.undelivered.add(current ? activeTurn : promptId);
+      }
     };
   }
 
   /** A tool finished: Claude delivers allowed guidance before its next model request. */
   toolBoundary(): void {
-    this.undelivered = false;
+    this.undelivered.clear();
   }
 
   /**
@@ -112,14 +114,18 @@ export class ClaudeGuidanceLedger {
   holdStop(promptId: string | undefined): GuidanceHold | undefined {
     this.clearTimers();
     this.pruneUnheard();
-    const hold = this.waitingOn();
+    // A late allow still counts at the earlier Stop, including after a vetoed successor.
+    const queued =
+      this.undelivered.has(activeTurn) ||
+      (promptId !== undefined && this.undelivered.has(promptId));
+    const hold = queued ? "queued" : this.undecided();
     if (this.disposed || promptId === undefined || hold === undefined) {
       this.reset();
       return undefined;
     }
     this.held = { ended: promptId };
-    this.queuedTurnAllowed = this.undelivered;
-    this.undelivered = false;
+    this.queuedTurnAllowed = queued;
+    this.undelivered.clear();
     this.hangTimer = this.clock.setTimer(() => this.end("hung"), queuedTurnHangLimitMs);
     this.expireUnheard();
     return hold;
@@ -139,10 +145,6 @@ export class ClaudeGuidanceLedger {
     this.disposed = true;
     this.unheardWriteTimesMs.length = 0;
     this.reset();
-  }
-
-  private waitingOn(): GuidanceHold | undefined {
-    return this.undelivered ? "queued" : this.undecided();
   }
 
   private undecided(): GuidanceHold | undefined {
@@ -179,7 +181,7 @@ export class ClaudeGuidanceLedger {
     this.clearTimers();
     this.held = undefined;
     this.queuedTurnAllowed = false;
-    this.undelivered = false;
+    this.undelivered.clear();
   }
 
   private pruneUnheard(): void {
