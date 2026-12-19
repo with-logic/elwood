@@ -25,7 +25,7 @@ import {
   publishClaudeHookActivity,
   withClaudeStopBoundary,
 } from "./prompt-activity.ts";
-import { captureQuestionBoundary } from "./questions/boundary.ts";
+import { capturePromptTurn, captureQuestionBoundary } from "./questions/boundary.ts";
 
 /** Session and turn watcher are assigned after construction of the bridge. */
 export type ClaudeHookHandlerDeps = {
@@ -118,9 +118,9 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
-    using guidance = deps.getSession()?.recordGuidanceHook(event);
-    const boundary = captureQuestionBoundary(event, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
+    using promptTurn = capturePromptTurn(event, deps.getSession, observation);
+    const boundary = captureQuestionBoundary(event, deps.getSession());
     const question = captureQuestionHook(event, deps.withQuestionHook);
     // A host may interrupt synchronously when it first hears about work on the queued turn.
     deps.getSession()?.observeMainPreToolUse(event);
@@ -145,16 +145,9 @@ export function buildClaudeHookHandler(
       record.elwoodSessionId,
     );
     const blocked = isBlock(outcome.result);
-    observation.run("lifecycle", () => guidance?.settle(blocked));
+    promptTurn?.settle(blocked);
     const completingStop = boundary.mainStop && !blocked;
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
-    // Claude can emit SessionStart before a conversation transcript exists.
-    // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).
-    if (event.hook_event_name === "UserPromptSubmit" && !blocked) {
-      const session = deps.getSession();
-      observation.run("lifecycle", () => session?.rememberClaudeSessionId(event.session_id));
-      observation.run("lifecycle", () => session?.confirmQuestionTurnStart(event));
-    }
     if (completingStop) boundary.startClosing();
     const finishStop = completingStop
       ? afterCommittedQuestionResults(

@@ -1,6 +1,11 @@
 /** A delayed Claude Stop cannot end the accepted successor (PRD §6.5, §5.3). */
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
-import { holdReasons, lastDecisionReason, paintTurnEnd } from "./guidance-session-helpers.ts";
+import {
+  failWithUnreadableMessage,
+  holdReasons,
+  lastDecisionReason,
+  paintTurnEnd,
+} from "./guidance-session-helpers.ts";
 import { resetFakes } from "./helpers.ts";
 import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
 
@@ -98,14 +103,7 @@ test.each([
     if (prompt === "second") {
       await stop("p1");
       await submit("next note", "p2");
-      if (outcome === "failed open") {
-        // Even formatting the handler error fails, so the bridge allows the prompt.
-        throw Object.defineProperty(new Error("handler failure"), "message", {
-          get() {
-            throw new Error("unreadable");
-          },
-        });
-      }
+      if (outcome === "failed open") failWithUnreadableMessage();
     }
     return undefined;
   });

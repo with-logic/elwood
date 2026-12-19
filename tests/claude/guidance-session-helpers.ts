@@ -100,3 +100,12 @@ export async function paintTurnEnd(session: { terminal: { settled(): Promise<voi
 
 export const lastDecisionReason = (session: { statusDecisions(): readonly { reason: string }[] }) =>
   session.statusDecisions().at(-1)?.reason;
+
+/** The bridge fails open if even reading a thrown handler error fails. */
+export function failWithUnreadableMessage(): never {
+  throw Object.defineProperty(new Error("handler failure"), "message", {
+    get() {
+      throw new Error("unreadable");
+    },
+  });
+}

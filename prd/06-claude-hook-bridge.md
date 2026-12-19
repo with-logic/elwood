@@ -285,10 +285,14 @@ A delayed main `Stop` must leave a newer accepted prompt running, including
 its queued guidance and any pending interrupt retry (C-HOOK-11). The latest
 accepted main `UserPromptSubmit` by arrival order owns the turn. Elwood
 retains the last 1,024 distinct accepted prompt IDs of at most 1,024 UTF-16
-code units each. On `Stop` arrival and after callbacks, a remembered ID
-different from the current accepted ID identifies an earlier turn. A
-missing, oversized or unfamiliar ID alone cannot establish this. Claude
-can run queued guidance under a fresh ID without another submit.
+code units each. On `Stop` arrival and after callbacks, the ID comparison
+requires both a remembered `Stop` ID and a different, known current
+accepted ID. A missing, oversized or unfamiliar ID alone cannot establish
+an earlier turn. Claude can run queued guidance under a fresh ID without
+another submit.
+
+When the bridge fails open, Elwood treats the submit as accepted for both
+guidance ownership and question status (§5.10).
 
 A new main submit that arrives and is accepted during `Stop` callbacks also
 supersedes the `Stop`, even without a caller write. An earlier `Stop` still

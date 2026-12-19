@@ -32,7 +32,7 @@ export function openGuidanceLedger(
 }
 
 export class ClaudeGuidanceLedger {
-  readonly accepted = new AcceptedPrompts();
+  private readonly accepted = new AcceptedPrompts();
   private turn = new PromptGuidance();
   private held: { readonly ended: string; queued?: string } | undefined;
   private disposed = false;
@@ -48,6 +48,10 @@ export class ClaudeGuidanceLedger {
   constructor(release: (cause: GuidanceRelease) => void, clock: DeadlineClock) {
     this.release = release;
     this.clock = clock;
+  }
+
+  captureEarlierStop(id: string | undefined) {
+    return this.accepted.captureEarlierStop(id);
   }
 
   /** An allow precedes Claude receiving the answer. Wait for work under a new prompt ID. */

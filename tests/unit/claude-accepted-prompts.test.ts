@@ -63,11 +63,12 @@ test("C-HOOK-11 an earlier Stop stays stale after the current prompt ends", () =
   expect(earlier()).toBe(true);
 });
 
-test("C-HOOK-11 a named Stop becomes stale when its callbacks accept a successor", () => {
+test("C-HOOK-11 a named Stop becomes stale when a pending successor is accepted", () => {
   const history = new AcceptedPrompts();
   history.captureSubmit("p1")?.(false);
+  const second = history.captureSubmit("p2");
   const earlier = history.captureEarlierStop("p1");
-  history.captureSubmit("p2")?.(false);
+  second?.(false);
   expect(earlier()).toBe(true);
 });
 

@@ -92,26 +92,16 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
       this.ledger?.observeMainPreToolUse(claudePromptId(event["prompt_id"]));
   }
 
-  /** Reserve before listeners run. The bridge fails open if dispatch exits without an answer. */
-  recordGuidanceHook(event: ClaudeHookEvent) {
+  /** Reserve a main prompt or guidance before listeners run. Settlement establishes ownership. */
+  reservePromptTurn(event: ClaudeHookEvent) {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit" || event["agent_id"] !== undefined)
       return undefined;
-    let answer = this.guidance.heard(claudePromptId(event["prompt_id"]));
-    return {
-      settle(blocked: boolean) {
-        const finish = answer;
-        answer = undefined;
-        finish?.(blocked);
-      },
-      [Symbol.dispose]() {
-        answer?.(false);
-      },
-    };
+    return this.guidance.heard(claudePromptId(event["prompt_id"]));
   }
 
   captureEarlierStop(id: string | undefined) {
-    return this.guidance.accepted.captureEarlierStop(id);
+    return this.guidance.captureEarlierStop(id);
   }
 
   ignoreEarlierStop(): void {
