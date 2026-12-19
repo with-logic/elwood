@@ -79,3 +79,24 @@ test("C-API-73 a fresh submit still confirms the matching successor", async () =
   expect(receipts).toMatchObject([{ sendId: "new", outcome: "delivered", turnId: "successor" }]);
   expect(warnings).not.toContain("prompt_start_unconfirmed");
 });
+
+test.each([
+  false,
+  true,
+])("C-CODEX-31 start and Stop require a matching verified end for longer retention (end %s)", async (verified) => {
+  const h = await setup();
+  h.append(h.root.start);
+  await h.poll();
+  await h.stopHook(h.id);
+  expect(h.session.status).toBe("ready");
+  if (verified) {
+    h.append(h.root.end);
+    await h.poll();
+  }
+  for (let i = 0; i < 65; i++) await h.submit("later", `later-${i}`);
+  await h.stopHook("later-64");
+  await h.enter("current");
+  await h.submit("current");
+  await h.stopHook(h.id);
+  expect(h.session.status).toBe(verified ? "running" : "ready");
+});

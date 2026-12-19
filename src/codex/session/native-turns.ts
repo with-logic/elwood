@@ -1,12 +1,11 @@
 /** Resolve Codex root IDs to session submission owners (PRD §7A.3). */
-import { maxNativeTurnIdCodeUnits } from "../../runtime/session/prompt-submissions/history.ts";
 import type {
   SubmissionIdentity,
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
+import { CodexRootHistory } from "./root-history.ts";
 
-const recentTurnLimit = 64;
 type End = Extract<CodexRolloutBoundary, { phase: "end" }>;
 type Ending = {
   reportedHold?: true;
@@ -27,7 +26,7 @@ export class CodexNativeTurns {
   private root: RootTurn | undefined;
   private provisional: RootTurn | undefined;
   private unaliasedEndOwner: SubmissionIdentity | undefined;
-  private readonly retired = new Map<string, SubmissionIdentity | undefined>();
+  private readonly history = new CodexRootHistory();
   private readonly ledger: SubmissionLedger;
 
   constructor(ledger: SubmissionLedger) {
@@ -37,16 +36,16 @@ export class CodexNativeTurns {
   private resolveCurrentRoot(): RootTurn | undefined {
     const provisional = this.provisional;
     if (provisional && provisional.owner === this.ledger.pendingEnter) return provisional;
-    this.provisional = undefined;
     if (provisional && provisional.owner === this.ledger.current) this.promote(provisional);
+    else if (provisional) this.retireId(provisional.turnId);
+    this.provisional = undefined;
     const root = this.root;
     return root && this.ledger.owns(root.owner) ? root : undefined;
   }
-
+  /** Resolve provisional ownership before testing the ID against history. */
   acceptsRootTurnId(turnId: string): boolean {
-    return (
-      turnId.length <= maxNativeTurnIdCodeUnits && turnId.trim() !== "" && !this.retired.has(turnId)
-    );
+    this.resolveCurrentRoot();
+    return this.history.accepts(turnId);
   }
 
   submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
@@ -76,7 +75,7 @@ export class CodexNativeTurns {
     authenticatedSubmit = false,
   ): RootTurn | undefined {
     const prior = this.root;
-    if (!this.acceptsRootTurnId(turnId) || prior?.turnId === turnId) return undefined;
+    if (!this.history.accepts(turnId) || prior?.turnId === turnId) return undefined;
     const current = this.ledger.current;
     // A physical Enter without a native root ID needs evidence identifying that Enter.
     const canAdmit =
@@ -84,19 +83,21 @@ export class CodexNativeTurns {
     const owner = entered ?? (canAdmit ? this.ledger.admitNativeStart(current) : undefined);
     if (!(owner && this.ledger.owns(owner)) || prior?.owner === owner) return undefined;
     const root: RootTurn = { turnId, owner, verified: false, ended: false, ending: undefined };
-    if (owner === this.ledger.pendingEnter) this.provisional = root;
-    else this.promote(root);
+    if (owner === this.ledger.pendingEnter) {
+      if (this.provisional) this.retireId(this.provisional.turnId);
+      this.provisional = root;
+    } else this.promote(root);
     return root;
   }
-
   private promote(root: RootTurn): void {
     if (this.root) this.retireId(this.root.turnId);
     this.root = root;
   }
-
-  private retireId(turnId: string, ambiguousAt?: SubmissionIdentity): void {
-    this.retired.set(turnId, ambiguousAt);
-    if (this.retired.size > recentTurnLimit) this.retired.delete(this.retired.keys().next().value!);
+  private retireId(turnId: string, owner?: SubmissionIdentity): void {
+    const root = this.provisional?.turnId === turnId ? this.provisional : this.root;
+    const retainForLaunch =
+      root?.turnId === turnId && !root.ended && (root.submitted || root.ending);
+    this.history.retire(turnId, retainForLaunch ? "launch" : "recent", owner);
   }
 
   /** The submit echo disproved ownership, even if its rollout start arrived first. */
@@ -108,27 +109,25 @@ export class CodexNativeTurns {
 
   /** This hook can hold input for a permission without gaining receipt or Stop authority. */
   ambiguousPermissionOwner(turnId: string) {
-    const owner = this.retired.get(turnId);
+    const owner = this.history.ambiguousPermissionOwner(turnId);
     return owner && this.ledger.owns(owner) ? owner : undefined;
   }
 
   captureStop(turnId: string): () => boolean {
     const currentAtReceipt = this.resolveCurrentRoot();
-    // Only the original submit can arrive late. Once observed, even one more
-    // submit during Stop is ambiguous, including the same turn ID and text.
+    // Only the original submit can arrive late. Even a repeat during Stop is ambiguous.
     const submitLimit = this.authenticatedSubmits + (currentAtReceipt?.submitted ? 0 : 1);
     const root = currentAtReceipt ?? this.root;
     const owner = this.ledger.pendingEnter ?? this.ledger.current;
     if (
-      !this.acceptsRootTurnId(turnId) ||
+      !this.history.accepts(turnId) ||
       (root && (root !== currentAtReceipt || root.turnId !== turnId || root.ended))
     )
       return () => false;
     return () => {
-      if (this.authenticatedSubmits > submitLimit || this.retired.has(turnId)) return false;
       const current = this.resolveCurrentRoot();
-      if (current)
-        return current.turnId === turnId && (owner === undefined || current.owner === owner);
+      if (this.authenticatedSubmits > submitLimit || !this.history.accepts(turnId)) return false;
+      if (current) return current.turnId === turnId && (!owner || current.owner === owner);
       return (
         root === undefined &&
         (owner
@@ -138,12 +137,14 @@ export class CodexNativeTurns {
     };
   }
 
-  /** Defer a matching root’s finalizer until the scan settles. Return it directly
-   * before a root ID is bound to a submission, and discard it for a mismatched owner. */
+  /** Defer owned endings until catch-up. Only fresh, unbound IDs can finalize directly. */
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
     const root = this.resolveCurrentRoot();
-    if (root?.turnId === end.turnId && !root.ended) root.ending = { cause: end.type, finalize };
-    else if (!(this.root || this.provisional)) return finalize;
+    if (root?.turnId === end.turnId) {
+      if (root.ended) this.history.retainForLaunchIfSpace(end.turnId);
+      else root.ending = { cause: end.type, finalize };
+    } else if (!(this.root || this.provisional) && this.history.accepts(end.turnId))
+      return finalize;
     return undefined;
   }
 
@@ -157,7 +158,6 @@ export class CodexNativeTurns {
   get hasVerifiedOwner(): boolean {
     return this.resolveCurrentRoot()?.verified === true;
   }
-
   resolveLiveOwner(turnId: string): SubmissionIdentity | undefined {
     const root = this.resolveCurrentRoot();
     return root?.turnId === turnId && !root.ended ? root.owner : undefined;
@@ -193,8 +193,8 @@ export class CodexNativeTurns {
       this.unaliasedEndOwner = this.ledger.pendingEnter ?? this.ledger.current;
       return;
     }
-    root.ended = true;
     this.retireId(root.turnId);
+    root.ended = true;
     root.ending = undefined;
   }
 }

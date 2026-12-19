@@ -2,11 +2,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
-import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
 import { resetFakes } from "./helpers.ts";
-import { startCodexPromptSession } from "./session-prompt-fixture.ts";
+import { startCodexPromptSessionWithReceipts as setup } from "./session-prompt-fixture.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -14,14 +13,6 @@ afterEach(() => {
 });
 
 const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
-async function setup() {
-  const h = await startCodexPromptSession();
-  const receipts: ElwoodDeliveryEvent[] = [];
-  h.session.on("delivery", (event) => receipts.push(event));
-  const send = (text: string, sendId: string) =>
-    h.session.sendPrompt(text, { inputTarget: "unchecked", sendId });
-  return { ...h, receipts, send };
-}
 
 test.each([
   true,
@@ -77,7 +68,7 @@ test("C-API-73 one session's unconfirmed prompt does not occupy another session'
 });
 
 test("C-API-73 a late identical echo cannot deliver the successor or admit another paste", async () => {
-  const { send, receipts, pty, session, trySubmit } = await setup();
+  const { send, receipts, pty, session, trySubmit, tryStop } = await setup();
   vi.useFakeTimers();
   const sends = [send("same", "first"), send("same", "second"), send("third", "third")];
   await vi.advanceTimersByTimeAsync(150);
@@ -88,13 +79,7 @@ test("C-API-73 a late identical echo cannot deliver the successor or admit anoth
   await trySubmit("same", "late-turn");
   if (!(session instanceof CodexSessionImpl)) throw new Error("Expected Codex session");
   expect(session.resolvePermissionOwner("late-turn")).toBeUndefined();
-  await pty.dispatchHook(session.elwoodSessionId, {
-    cwd: session.cwd,
-    session_id: "codex-id",
-    hook_event_name: "Stop",
-    turn_id: "late-turn",
-    stop_hook_active: false,
-  } satisfies CodexHookEventFor<"Stop">);
+  expect((await tryStop("late-turn")).exitCode).toBe(0);
   expect(session.status).toBe("running");
   await vi.advanceTimersByTimeAsync(500);
   expect(receipts).toMatchObject([{ sendId: "first", reason: "timeout" }]);
