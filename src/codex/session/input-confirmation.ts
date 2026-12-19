@@ -182,14 +182,13 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.nativeTurnId,
     );
     const { entry } = capture;
-    this.queued.noteEnter(entry.normalizedPromptDigest, payload);
     this.retireWorkingEnter();
     this.pending.add(entry);
     if (entry.acceptance) entry.acceptance.onConfirmed = () => this.remove(entry);
     try {
-      const write = dispatch();
-      capture.written();
-      await write;
+      await capture.write(dispatch, () =>
+        this.queued.noteEnter(entry.normalizedPromptDigest, payload),
+      );
     } catch (error) {
       this.remove(entry);
       throw error;

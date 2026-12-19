@@ -36,9 +36,19 @@ export function prepareEnter(
   };
   return {
     entry,
-    written() {
+    write(dispatch: () => void | Promise<void>, reserve: () => (() => void) | undefined) {
+      const release = reserve();
+      let write: void | Promise<void>;
+      try {
+        write = dispatch();
+      } catch (error) {
+        // A synchronous refusal is before the key handoff. An async failure may follow it.
+        release?.();
+        throw error;
+      }
       identity = session.submissionLedger?.pendingEnter;
       forwarding = false;
+      return write;
     },
   };
 }

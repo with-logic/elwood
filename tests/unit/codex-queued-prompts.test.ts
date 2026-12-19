@@ -122,7 +122,10 @@ test("a delayed Tab echo reusing its prior ID cannot own a younger identical Ent
   expect(turns.resolveLiveOwner("prior-id")).toBeUndefined();
 });
 
-test("completed same-text Tab and Enter pairs leave capacity for another prompt", async () => {
+test.each([
+  true,
+  false,
+])("completed same-text pairs free capacity when Enter writes (%s)", async (enterWrites) => {
   const submissionLedger = new SubmissionLedger();
   const closing = new AbortController();
   const session = {
@@ -148,10 +151,17 @@ test("completed same-text Tab and Enter pairs leave capacity for another prompt"
       const tab = monitor.observePaste(forward, prompt, false, { queuedDraft: true });
       await tab("\t", () => {});
       const enter = monitor.observePaste(forward, prompt, false);
-      await enter("\r", () => submissionLedger.forwardEnter(() => {}));
+      if (enterWrites) await enter("\r", () => submissionLedger.forwardEnter(() => {}));
+      else {
+        await expect(
+          enter("\r", () => {
+            throw new Error("rejected before the physical key");
+          }),
+        ).rejects.toThrow("rejected before the physical key");
+      }
       submit(`ambiguous-first-${i}`, prompt);
       expect(monitor.takeQueued({ turnId: `ambiguous-first-${i}`, prompt })).toBe(true);
-      submit(`ambiguous-second-${i}`, prompt);
+      if (enterWrites) submit(`ambiguous-second-${i}`, prompt);
     }
     const next = monitor.observePaste(forward, "next", false, { queuedDraft: true });
     await expect(next("\t", () => {})).resolves.toBeUndefined();

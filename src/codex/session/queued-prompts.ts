@@ -7,7 +7,7 @@ type Intent = {
   readonly digest: string;
   readonly priorTurnId: string | undefined;
   readonly matchesEditedPrompt: ((payload: string) => boolean) | undefined;
-  competingEnters: number;
+  readonly competingEnters: Set<symbol>;
 };
 const maxQueuedPrompts = 64;
 
@@ -32,7 +32,7 @@ export class CodexQueuedPrompts {
       digest,
       priorTurnId,
       matchesEditedPrompt: prepared.queue?.matchesEditedPrompt,
-      competingEnters: 0,
+      competingEnters: new Set(),
     };
     this.pending.push(intent);
     return () => {
@@ -42,9 +42,12 @@ export class CodexQueuedPrompts {
   }
 
   /** Each younger Enter can explain one distinct echo of the same text. */
-  noteEnter(digest: string, payload: string): void {
+  noteEnter(digest: string, payload: string): (() => void) | undefined {
     const intent = this.pending.find((entry) => matches(entry, digest, payload));
-    if (intent) intent.competingEnters++;
+    if (!intent) return;
+    const claim = Symbol();
+    intent.competingEnters.add(claim);
+    return () => intent.competingEnters.delete(claim);
   }
 
   /** Unresolved or edited Tab text cannot corroborate a younger physical Enter. */
@@ -55,8 +58,9 @@ export class CodexQueuedPrompts {
     // Codex may reuse the active ID. This could be a same-turn echo, so keep the
     // intent without letting its text identify a younger physical Enter.
     if (repeated || intent.priorTurnId === turnId) return true;
-    if (intent.competingEnters > 0) intent.competingEnters--;
-    else this.pending.splice(index, 1);
+    const claim = intent.competingEnters.values().next().value;
+    if (claim === undefined) this.pending.splice(index, 1);
+    else intent.competingEnters.delete(claim);
     return true;
   }
 }
