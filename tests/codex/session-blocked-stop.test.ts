@@ -1,13 +1,12 @@
 /** A late Stop cannot clear an unchanged human prompt (PRD §5.3, C-ATTN-01/02). */
+
 import { afterEach, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { approval } from "./approval-frame.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
-
-const approval =
-  "Would you like to run the following command?\r\n› 1. Yes\r\n  2. No\r\nPress enter to confirm or esc to cancel";
 
 test("C-ATTN-01 a late Stop preserves blocking until the unchanged prompt clears", async () => {
   installFakes();

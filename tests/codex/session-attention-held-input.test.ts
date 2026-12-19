@@ -1,12 +1,12 @@
 /** Held submission and startup readiness never release a busy turn (C-ATTN-02, PRD §5.3). */
+
 import { afterEach, expect, test } from "vitest";
 import { startCodex } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { approval } from "./approval-frame.ts";
 import { installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
-const approval =
-  "Would you like to run the following command?\r\n› 1. Yes\r\n  2. No\r\nPress enter to confirm or esc to cancel";
 const frame = (text: string) => `\u001b[2J\u001b[H${text}`;
 const working = "• Working (3s • esc to interrupt)\r\n› ";
 const paste = (text: string) => `\u001b[200~${text}\u001b[201~`;

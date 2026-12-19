@@ -56,9 +56,10 @@ export type StatusEvidenceContext = {
   /** The owning Codex rollout ended and every live input gate was checked after its finalizer. */
   readonly verifiedInputClear?: true;
   readonly workingVisible?: boolean;
-  /** Why an adapter holds this turn end; evidence that would mark ready is then ignored. */
+  readonly clearToRunning?: true;
+  /** Why an adapter suppresses evidence that would mark the session ready. */
   readonly holdReason?: string;
-  /** What ended an adapter's hold on this evidence, named on the decision it applies. */
+  /** Optional context appended to the reason for an applied transition. */
   readonly cause?: string | undefined;
 };
 
@@ -69,7 +70,7 @@ export function decideStatus(
 ): StatusDecision {
   const { inputBlocked, workingVisible, holdReason, cause } = context;
   const target =
-    evidence === "blocking_prompt_cleared" && workingVisible
+    evidence === "blocking_prompt_cleared" && (workingVisible || context.clearToRunning)
       ? "running"
       : evidenceTargets[evidence];
   const ignored = (reason: string): StatusDecision => ({ evidence, from, to: undefined, reason });
@@ -126,7 +127,6 @@ export type StatusEngineIo = {
   readonly queueClose: () => void;
   readonly cleanup: () => void;
 };
-
 export class SessionStatusEngine {
   private readonly io: StatusEngineIo;
   private readonly log: StatusDecision[] = [];
