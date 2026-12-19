@@ -4,7 +4,7 @@ import { record } from "../../core/activity/meta.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { claudeIdentifier } from "../hooks/identifier.ts";
 import {
-  boundedQuestionPromptId,
+  boundedClaudePromptId,
   type QuestionPromptId,
   questionPromptIdsCompatible,
 } from "../hooks/prompt-id.ts";
@@ -92,7 +92,7 @@ function hookIdentity(
   turns: QuestionTurnHistory,
 ): HookIdentity {
   const rawPromptId = claudeIdentifier(hook["prompt_id"]) ?? turns.activePromptId();
-  const boundedPromptId = boundedQuestionPromptId(rawPromptId);
+  const boundedPromptId = boundedClaudePromptId(rawPromptId);
   return {
     toolUseId: claudeIdentifier(hook["tool_use_id"]),
     promptId: boundedPromptId,

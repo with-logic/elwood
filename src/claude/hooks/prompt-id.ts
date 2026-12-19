@@ -1,3 +1,4 @@
+/** Compare Claude prompt identities and bound retained IDs (PRD §5.10, §6.5). */
 import { claudeIdentifier } from "./identifier.ts";
 
 export { claudeIdentifier, claudeIdentifier as claudePromptId };
@@ -9,12 +10,14 @@ export function claudePromptIdsCompatible(left: unknown, right: unknown): boolea
   return a === undefined || b === undefined || a === b;
 }
 
+const maxRetainedClaudePromptIdCodeUnits = 1_024;
+
 /** Undefined means an older hook omitted the ID. Null marks an ID too large to retain or match. */
-export type QuestionPromptId = string | undefined | null;
-export function boundedQuestionPromptId(id: string | undefined): QuestionPromptId {
-  // Bound the text retained per unresolved question and per session history entry.
-  return id !== undefined && id.length > 1_024 ? null : id;
+export function boundedClaudePromptId(id: string | undefined): string | undefined | null {
+  return id !== undefined && id.length > maxRetainedClaudePromptIdCodeUnits ? null : id;
 }
+
+export type QuestionPromptId = ReturnType<typeof boundedClaudePromptId>;
 
 /** Older hooks omit IDs. Where both exist the native prompt IDs must agree. */
 export function questionPromptIdsCompatible(a: QuestionPromptId, b: QuestionPromptId): boolean {
