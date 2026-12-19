@@ -1,6 +1,6 @@
 /** Native permission ownership and clearance independently of adapter hooks (C-ATTN-01/02). */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { harness } from "../helpers/permission-attention-state.ts";
+import { harness } from "../../helpers/permission-attention-state.ts";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
