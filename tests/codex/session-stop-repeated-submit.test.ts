@@ -12,6 +12,9 @@ import { watchSettlement } from "./workspace-trust-answer-helpers.ts";
 
 test.each([
   "replacement",
+  "first already submitted",
+  "first already submitted and verified",
+  "first already submitted before SessionStart",
   "replacement after verified start",
   "same text",
   "later Stop",
@@ -23,9 +26,11 @@ test.each([
   const { session } = h;
   const root = boundaries("plain-turn");
   const turn_id = root.start.payload.turn_id;
-  await h.attach();
+  const unattached = scenario.endsWith("before SessionStart");
+  if (!unattached) await h.attach();
   const idle = () => h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
   await idle();
+  if (unattached) await vi.advanceTimersByTimeAsync(20000);
   const pty = ptys[0]!;
   const first = session.sendPrompt("first", { inputTarget: "unchecked" });
   await vi.advanceTimersByTimeAsync(250);
@@ -38,7 +43,6 @@ test.each([
     entered.resolve();
     return finish.promise;
   });
-  const stop = h.stopHook(turn_id);
   const submit = async (prompt: string, session_id = "codex-1", child = false) => {
     const event = {
       hook_event_name: "UserPromptSubmit",
@@ -55,7 +59,9 @@ test.each([
   };
   const original =
     scenario === "original only" || scenario === "foreign session" || scenario === "subagent";
-  const earlyStart = scenario === "replacement after verified start";
+  const earlyStart =
+    scenario === "replacement after verified start" ||
+    scenario === "first already submitted and verified";
   const start = async () => {
     h.append(root.start);
     await h.poll();
@@ -63,6 +69,10 @@ test.each([
       expect.objectContaining({ evidence: "rollout_turn_started" }),
     );
   };
+  const firstSubmitted = scenario.startsWith("first already");
+  if (firstSubmitted) await submit("first");
+  if (earlyStart && firstSubmitted) await start();
+  const stop = h.stopHook(turn_id);
   let next: Promise<void>;
   let before: number;
   try {
@@ -72,11 +82,11 @@ test.each([
         throw new Error("Stop returned before handler entry");
       }),
     ]);
-    await submit("first");
-    if (earlyStart) await start();
+    if (!firstSubmitted) await submit("first");
+    if (earlyStart && !firstSubmitted) await start();
     if (!original) {
       const replacement = scenario === "same text" ? "first" : "second";
-      await session.sendKeys(`${replacement}\r`);
+      if (!firstSubmitted) await session.sendKeys(`${replacement}\r`);
       await submit(replacement);
     }
     if (scenario === "foreign session") await submit("second", "foreign");
@@ -102,6 +112,7 @@ test.each([
     if (scenario === "later Stop") {
       expect((await h.stopHook(turn_id)).exitCode).toBe(0);
     } else {
+      if (unattached) await h.attach();
       if (!earlyStart) await start();
       await idle();
       expect(pty.writes).toHaveLength(before);

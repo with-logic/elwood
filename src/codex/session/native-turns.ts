@@ -16,6 +16,7 @@ type Ending = {
 type RootTurn = {
   readonly turnId: string;
   readonly owner: SubmissionIdentity;
+  submitted?: true;
   verified: boolean;
   ended: boolean;
   ending: Ending | undefined;
@@ -50,7 +51,9 @@ export class CodexNativeTurns {
 
   submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
     this.authenticatedSubmits++;
-    if (this.resolveCurrentRoot()?.turnId !== turnId) this.bind(turnId, entered, true);
+    const current = this.resolveCurrentRoot();
+    const root = current?.turnId === turnId ? current : this.bind(turnId, entered, true);
+    if (root) root.submitted = true;
   }
 
   started(turnId: string, entered: SubmissionIdentity | undefined): boolean {
@@ -108,10 +111,10 @@ export class CodexNativeTurns {
   }
 
   captureStop(turnId: string): () => boolean {
-    // A Stop can arrive before its own submit echo. A second submit while it waits
-    // makes ownership ambiguous, even when Codex reuses both the turn ID and text.
-    const firstLateSubmit = this.authenticatedSubmits + 1;
     const currentAtReceipt = this.resolveCurrentRoot();
+    // Only the original submit can arrive late. Once observed, even one more
+    // submit during Stop is ambiguous, including the same turn ID and text.
+    const submitLimit = this.authenticatedSubmits + (currentAtReceipt?.submitted ? 0 : 1);
     const root = currentAtReceipt ?? this.root;
     const owner = this.ledger.pendingEnter ?? this.ledger.current;
     if (
@@ -120,7 +123,7 @@ export class CodexNativeTurns {
     )
       return () => false;
     return () => {
-      if (this.authenticatedSubmits > firstLateSubmit || this.retired.has(turnId)) return false;
+      if (this.authenticatedSubmits > submitLimit || this.retired.has(turnId)) return false;
       const current = this.resolveCurrentRoot();
       if (current)
         return current.turnId === turnId && (owner === undefined || current.owner === owner);
