@@ -11,7 +11,7 @@ import { StopCompletion } from "../../src/runtime/session/stop-completion.ts";
 import { decideStatus } from "../../src/runtime/status-evidence.ts";
 import { createHeadlessTerminal } from "../../src/terminal/headless.ts";
 
-export function harness() {
+export function harness<Group = never>(visibility: "public" | "private" = "public") {
   const terminal = createHeadlessTerminal({ cols: 90, rows: 24 }, () => {});
   onTestFinished(() => terminal.dispose());
   const session = {
@@ -34,10 +34,10 @@ export function harness() {
     emitActivity: vi.fn<(event: ElwoodActivityEvent) => void>(),
   };
   const generation = new StopCompletion(session);
-  const tracker = new PermissionAttention(
+  const tracker = new PermissionAttention<Group>(
     Object.assign(session, { stopCompletion: generation }),
     observers,
-    "approval",
+    visibility === "public" ? "approval" : undefined,
   );
   const empty = readScreenFacts(observers.table, { text: "", title: "" });
   function screen(facts: Partial<ScreenFactReading["facts"]> = {}, otherGate = false) {

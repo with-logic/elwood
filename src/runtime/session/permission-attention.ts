@@ -4,7 +4,7 @@ import {
   type RenderedObservers,
   withBlockingRules,
 } from "../../core/rendered-observers.ts";
-import type { ScreenFactReading } from "../../core/screen-facts.ts";
+import { emptyScreen, type ScreenFactReading } from "../../core/screen-facts.ts";
 import { TurnStateWatcher } from "../../core/turn-state.ts";
 import { captureNativePaintGeneration } from "../../terminal/cursor.ts";
 import type { SessionLifecycle } from "./lifecycle.ts";
@@ -13,33 +13,28 @@ type Session = Pick<
   SessionLifecycle,
   "closing" | "inputBlocking" | "submitEvidence" | "status" | "terminal" | "stopCompletion"
 >;
-const emptyScreen: ScreenFactReading = {
-  matched: [],
-  facts: {
-    blocking_prompt_visible: false,
-    working_visible: false,
-    composer_visible: false,
-    interrupt_complete_visible: false,
-    resume_loading_visible: false,
-  },
-};
 export type SessionPermissionGate = Pick<PermissionAttention, "holdsInput" | "observeScreen">;
 /** A request remains private during caller arbitration. Only undecided requests publish attention. */
-type Request = { requestedAtMs: number; attentionPublished: boolean; preTool: boolean };
+type Request<Group> = {
+  requestedAtMs: number;
+  attentionPublished: boolean;
+  preTool: boolean;
+  group: Group | undefined;
+};
 type TurnEnd =
   | [source: "hook", idle: boolean]
   | [source: "transcript", idle: true, ending: "rollout_turn_ended"];
-export class PermissionAttention {
-  private readonly requestsByInvocation = new Map<string | undefined, Set<Request>>();
+export class PermissionAttention<Group = never> {
+  private readonly requestsByInvocation = new Map<string | undefined, Set<Request<Group>>>();
   private publishedCount = 0;
-  private unkeyedPublished = false; // One settled hold per turn for requests without keys.
+  private unkeyedHold: { group: Group | undefined } | undefined;
   private unpublishedPreToolRequestCount = 0;
   private readonly session: Session;
   private readonly observers: RenderedObservers;
   private readonly label: string | undefined;
   private screen = emptyScreen;
   private readonly permissionTurn = new TurnStateWatcher();
-  private latestPublishedRequestAtMs: number | undefined;
+  private minimumEndTimeMs: number | undefined;
   private nativePaint!: () => number | undefined;
   private ownsClearance: (() => boolean) | undefined;
 
@@ -51,16 +46,21 @@ export class PermissionAttention {
   get holdsInput(): boolean {
     return this.publishedCount > 0 || this.requestsByInvocation.size !== 0;
   }
-
+  /** One entry per live hold or pending decision. Mixed unkeyed holds have no single group. */
+  *groups() {
+    if (this.unkeyedHold) yield this.unkeyedHold.group;
+    for (const bucket of this.requestsByInvocation.values())
+      for (const request of bucket) yield request.group;
+  }
   begin(
     invocationKey: string | undefined,
-    options?: { preTool: true; ownsInvocation?: () => boolean },
+    options?: { preTool: true; ownsInvocation?: () => boolean; group?: Group },
   ) {
-    const ownsInvocation = options?.ownsInvocation;
+    const { group, ownsInvocation } = options ?? {};
     const preTool = options?.preTool === true;
-    const request = { requestedAtMs: Date.now(), attentionPublished: false, preTool };
+    const request = { requestedAtMs: Date.now(), attentionPublished: false, preTool, group };
     if (preTool) this.unpublishedPreToolRequestCount++;
-    const bucket = this.requestsByInvocation.get(invocationKey) ?? new Set<Request>();
+    const bucket = this.requestsByInvocation.get(invocationKey) ?? new Set<Request<Group>>();
     bucket.add(request);
     this.requestsByInvocation.set(invocationKey, bucket);
     this.ownsClearance = ownsInvocation ?? this.session.stopCompletion.captureCallerWriteFence();
@@ -78,14 +78,14 @@ export class PermissionAttention {
         this.remove(invocationKey, pending, request);
         return;
       }
-      this.latestPublishedRequestAtMs = Math.max(
-        this.latestPublishedRequestAtMs ?? request.requestedAtMs,
-        request.requestedAtMs,
-      );
+      this.recordMinimumEndTime(invocationKey, request);
+      // One settled hold covers unkeyed requests. Mixed groups lose turn ownership.
       if (invocationKey === undefined) {
         this.remove(invocationKey, pending, request);
-        if (!this.unkeyedPublished) this.publishedCount++;
-        this.unkeyedPublished = true;
+        if (!this.unkeyedHold) {
+          this.publishedCount++;
+          this.unkeyedHold = { group: request.group };
+        } else if (this.unkeyedHold.group !== request.group) this.unkeyedHold.group = undefined;
       } else {
         if (request.preTool) this.unpublishedPreToolRequestCount--;
         request.attentionPublished = true;
@@ -101,46 +101,46 @@ export class PermissionAttention {
       );
     };
   }
-  private remove(invocationKey: string | undefined, bucket: Set<Request>, request: Request) {
+  // A private tracker can span turns. Completed grouped keys cannot constrain other turns.
+  private recordMinimumEndTime(key: string | undefined, request: Request<Group>) {
+    const at = request.requestedAtMs;
+    if (this.label || request.group === undefined || key === undefined)
+      this.minimumEndTimeMs = Math.max(this.minimumEndTimeMs ?? at, at);
+  }
+  private remove(key: string | undefined, bucket: Set<Request<Group>>, request: Request<Group>) {
     bucket.delete(request);
-    if (!bucket.size) this.requestsByInvocation.delete(invocationKey);
+    if (!bucket.size) this.requestsByInvocation.delete(key);
     if (request.attentionPublished) this.publishedCount--;
     else if (request.preTool) this.unpublishedPreToolRequestCount--;
   }
-
   complete(
     invocationKey: string | undefined,
     source: "hook" | "transcript",
     evidenceTimeMs: number,
+    acceptsGroup?: (group: Group | undefined) => boolean,
   ): void {
     if (!invocationKey || (source === "transcript" && !this.ownsClearance?.())) return;
     // A reused key is ambiguous, and a transcript record can predate the current request.
     const bucket = this.requestsByInvocation.get(invocationKey);
     if (bucket?.size !== 1) return;
     const request = bucket.values().next().value!;
-    if (evidenceTimeMs < request.requestedAtMs) return;
+    if (evidenceTimeMs < request.requestedAtMs || acceptsGroup?.(request.group) === false) return;
     this.remove(invocationKey, bucket, request);
     if (request.attentionPublished) this.clear(source, false);
   }
   get tracksTurnEnd(): boolean {
-    return this.latestPublishedRequestAtMs !== undefined || this.holdsInput;
+    return this.minimumEndTimeMs !== undefined || this.holdsInput;
   }
   acceptsEndingAt(evidenceTimeMs: number): boolean {
-    if (
-      !(
-        this.ownsClearance?.() &&
-        evidenceTimeMs >= (this.latestPublishedRequestAtMs ?? Number.NEGATIVE_INFINITY)
-      )
-    )
-      return false;
+    const latest = this.minimumEndTimeMs ?? Number.NEGATIVE_INFINITY;
+    if (!(this.ownsClearance?.() && evidenceTimeMs >= latest)) return false;
     for (const bucket of this.requestsByInvocation.values())
       for (const request of bucket) if (evidenceTimeMs < request.requestedAtMs) return false;
     return true;
   }
-
   /** Retire the owning turn. Verified transcript endings can also clear after tool completion. */
   end(...[source, idle, ending]: TurnEnd): void {
-    const hadPublishedAttention = this.latestPublishedRequestAtMs !== undefined;
+    const hadPublishedAttention = this.minimumEndTimeMs !== undefined;
     const stillPublished = this.publishedCount > 0;
     this.discard();
     if (stillPublished) this.clear(source, idle);
@@ -157,10 +157,10 @@ export class PermissionAttention {
   /** Retire receipts without publishing clearance for a different submission. */
   discard() {
     this.ownsClearance = undefined;
-    this.latestPublishedRequestAtMs = undefined;
+    this.minimumEndTimeMs = undefined;
     this.requestsByInvocation.clear();
     this.publishedCount = 0;
-    this.unkeyedPublished = false;
+    this.unkeyedHold = undefined;
     this.unpublishedPreToolRequestCount = 0;
   }
   private clear(source: "hook" | "transcript", idle: boolean) {

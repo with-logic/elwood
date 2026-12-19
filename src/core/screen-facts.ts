@@ -63,6 +63,17 @@ export type ScreenFactReading = {
   readonly matched: readonly MatchedScreenRule[];
 };
 
+export const emptyScreen: ScreenFactReading = {
+  matched: [],
+  facts: {
+    composer_visible: false,
+    working_visible: false,
+    interrupt_complete_visible: false,
+    blocking_prompt_visible: false,
+    resume_loading_visible: false,
+  },
+};
+
 export type RenderedFrame = {
   readonly text: string;
   /** Width when this frame was painted, when the adapter supplies it. */
@@ -89,13 +100,7 @@ export function readScreenFacts(
   frame: RenderedFrame,
   suppressedRule?: string,
 ): ScreenFactReading {
-  const facts: Record<ScreenFactKind, boolean> = {
-    composer_visible: false,
-    working_visible: false,
-    interrupt_complete_visible: false,
-    blocking_prompt_visible: false,
-    resume_loading_visible: false,
-  };
+  const facts = { ...emptyScreen.facts };
   const matched: MatchedScreenRule[] = [];
   for (const rule of table.rules) {
     if (rule.id === suppressedRule) continue;
