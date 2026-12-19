@@ -71,6 +71,19 @@ test.each([
   expect(session.status).toBe("ready");
 });
 
+test("C-HOOK-11 a submit without an ID supersedes a Stop during its callbacks", async () => {
+  const { session, stop, hook } = await running();
+  const off = session.on("hook:Stop", async () => {
+    await hook({ hook_event_name: "UserPromptSubmit", prompt: "second" });
+    return undefined;
+  });
+  await stop();
+  off();
+  expect(session.status).toBe("running");
+  await stop();
+  expect(session.status).toBe("ready");
+});
+
 test.each([
   "p2",
   undefined,

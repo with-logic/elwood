@@ -6,6 +6,7 @@
  * unheard, or the hang limit ends the turn. The last two name their cause on the decision that
  * marks the session ready, unless a prompt has blocked it, and the hang limit also reports
  * `queued_turn_unconfirmed`.
+ * An accepted successor retires the hold without making the session ready.
  */
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";

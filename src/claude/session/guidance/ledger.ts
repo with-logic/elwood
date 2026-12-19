@@ -3,6 +3,7 @@
  * decisions (PRD §6.5, C-HOOK-24). A tool boundary delivers allowed guidance in the current
  * turn. Guidance still queued at Stop runs as a new turn. The hold ends on completion,
  * rejection, expired input, a settled idle composer or the queued turn's hang limit.
+ * An accepted successor retires the hold without making the session ready.
  */
 import { type DeadlineClock, deadlineClock } from "../../../core/timers.ts";
 import { AcceptedPrompts, PromptGuidance } from "./accepted.ts";
