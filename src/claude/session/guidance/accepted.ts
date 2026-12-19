@@ -1,4 +1,7 @@
-/** Identify delayed Claude Stops from accepted main submits (PRD §6.5, C-HOOK-11). */
+/**
+ * Track accepted main prompts for the Claude guidance ledger (PRD §6.5, C-HOOK-11).
+ * A follow-up connects the ledger to this history during submit and Stop dispatch.
+ */
 import { boundedClaudePromptId } from "../../hooks/prompt-id.ts";
 
 const maxIds = 1_024;
@@ -35,13 +38,16 @@ export class AcceptedPrompts {
     };
   }
 
-  /** A write during Stop can be guidance. Even an unnamed Stop predates the new
-   * prompt if an accepted main submit also arrived during its callbacks. */
+  /** Capture before Stop listeners run. After callbacks, check whether the caller
+   * physically wrote input during the Stop. A write alone can be guidance. For an
+   * unnamed Stop, a newer accepted main submit must also have arrived. */
   captureEarlierStop(id: string | undefined) {
     const arrivalAtStop = this.submitArrival;
     const earlier = this.isEarlier(id);
-    return (submitted: boolean) =>
-      earlier || this.isEarlier(id) || (submitted && this.latestAcceptedArrival > arrivalAtStop);
+    return (callerInputWrittenDuringStop: boolean) =>
+      earlier ||
+      this.isEarlier(id) ||
+      (callerInputWrittenDuringStop && this.latestAcceptedArrival > arrivalAtStop);
   }
 
   /** A queued turn can use a fresh ID without a submit. A mismatch alone proves nothing. */

@@ -10,9 +10,11 @@ export function claudePromptIdsCompatible(left: unknown, right: unknown): boolea
   return a === undefined || b === undefined || a === b;
 }
 
+const maxRetainedClaudePromptIdCodeUnits = 1_024;
+
 /** Undefined means an older hook omitted the ID. Null marks an ID too large to retain or match. */
 export function boundedClaudePromptId(id: string | undefined): string | undefined | null {
-  return id !== undefined && id.length > 1_024 ? null : id;
+  return id !== undefined && id.length > maxRetainedClaudePromptIdCodeUnits ? null : id;
 }
 
 export type QuestionPromptId = ReturnType<typeof boundedClaudePromptId>;
