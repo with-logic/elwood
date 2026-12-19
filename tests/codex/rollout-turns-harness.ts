@@ -2,9 +2,8 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { vi } from "vitest";
-import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { start } from "./backstop-harness.ts";
-import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
+import { becomeReady, dispatchStop, ptys, rolloutHeader } from "./helpers.ts";
 
 export async function launch(initialSize = { cols: 70, rows: 40 }) {
   const { cwd, session, paint } = await start({ initialSize }, { version: "0.175.0" });
@@ -15,13 +14,6 @@ export async function launch(initialSize = { cols: 70, rows: 40 }) {
     for (const item of items) appendFileSync(path, `${JSON.stringify(item)}\n`);
   };
   const poll = () => vi.advanceTimersByTimeAsync(300);
-  const stopHook = (turnId: string) =>
-    ptys[0]!.dispatchHook(session.elwoodSessionId, {
-      hook_event_name: "Stop",
-      session_id: "codex-1",
-      turn_id: turnId,
-      stop_hook_active: false,
-      cwd,
-    } satisfies CodexHookEventFor<"Stop">);
+  const stopHook = (turnId: string) => dispatchStop(ptys[0]!, session, turnId);
   return { session, cwd, path, attach, append, poll, paint, stopHook };
 }

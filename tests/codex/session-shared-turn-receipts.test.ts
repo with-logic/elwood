@@ -1,9 +1,8 @@
 /** Distinguish a new explicit Codex prompt from a replay under one native turn ID (C-API-73). */
 import { afterEach, expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
-import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { resetFakes } from "./helpers.ts";
-import { startCodexPromptSession } from "./session-prompt-fixture.ts";
+import { startExplicitPrompts } from "./session-prompt-fixture.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -11,13 +10,9 @@ afterEach(() => {
 });
 
 async function setup() {
-  const h = await startCodexPromptSession();
-  const receipts: ElwoodDeliveryEvent[] = [];
-  h.session.on("delivery", (e) => receipts.push(e));
+  const h = await startExplicitPrompts();
   vi.useFakeTimers();
-  const send = (text: string, sendId: string) =>
-    h.session.sendPrompt(text, { inputTarget: "unchecked", sendId });
-  return { ...h, receipts, send };
+  return h;
 }
 
 test("C-API-73 replayed text under an active ID cannot deliver a second send or release its successor", async () => {

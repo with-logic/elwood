@@ -9,7 +9,7 @@ import { afterEach } from "vitest";
 import { resetCodexPreflightCacheForTests } from "../../src/codex/preflight.ts";
 import { resetCodexSessionSeamsForTests, startCodex } from "../../src/codex/session/index.ts";
 import { unsafeWriteRetryMs } from "../../src/core/input/constants.ts";
-import type { CodexHookEventFor } from "../../src/index.ts";
+import type { CodexHookEventFor, CodexSessionApi } from "../../src/index.ts";
 import {
   resetRuntimeSeamsForTests,
   setCommandRunnerForTests,
@@ -98,6 +98,21 @@ export async function startAutotrustCodex(cwd: string, cols = 100) {
 }
 
 const defaultNativeSessionId = "codex-1";
+
+export function dispatchStop(
+  pty: FakePty,
+  session: CodexSessionApi,
+  turn_id: string,
+  session_id = defaultNativeSessionId,
+) {
+  return pty.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "Stop",
+    session_id,
+    turn_id,
+    stop_hook_active: false,
+    cwd: session.cwd,
+  } satisfies CodexHookEventFor<"Stop">);
+}
 
 /** The committed session_meta record at the start of Codex's rollout (PRD §7A.4, C-CODEX-23). */
 export function rolloutHeader(nativeSessionId = defaultNativeSessionId): string {
