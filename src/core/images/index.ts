@@ -6,7 +6,7 @@
 export {
   type AttachTerminal,
   type ChipWaitOptions,
-  imageChipCount,
+  countVisiblePromptChips,
   waitForImageChip,
 } from "./chip-wait.ts";
 export { type MaterializedImages, materializeImages } from "./materialize.ts";

@@ -6,7 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
-  imageChipCount,
+  countVisiblePromptChips,
   sendObservedImage,
   waitForImageChip,
 } from "../../src/core/images/chip-wait.ts";
@@ -17,17 +17,17 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("waitForImageChip (C-API-44)", () => {
-  test("C-API-44 imageChipCount counts visible prompt rows, including history", () => {
-    expect(imageChipCount("")).toBe(0);
+  test("C-API-44 countVisiblePromptChips counts visible prompt rows, including history", () => {
+    expect(countVisiblePromptChips("")).toBe(0);
     // Chips on the composer prompt line (Codex `›`/`»`, Claude `❯`) count.
-    expect(imageChipCount("› [Image #1] [Image #2]")).toBe(2);
-    expect(imageChipCount("❯ [Image #1] previous\n❯ ")).toBe(1);
-    expect(imageChipCount("» [Image #1] [Image #2]")).toBe(2);
+    expect(countVisiblePromptChips("› [Image #1] [Image #2]")).toBe(2);
+    expect(countVisiblePromptChips("❯ [Image #1] previous\n❯ ")).toBe(1);
+    expect(countVisiblePromptChips("» [Image #1] [Image #2]")).toBe(2);
     // An empty composer prompt line (no chip yet) counts zero, not a crash.
-    expect(imageChipCount("› ")).toBe(0);
+    expect(countVisiblePromptChips("› ")).toBe(0);
     // A chip-like string on a NON-prompt line (assistant/transcript output) does not.
     const transcript = `assistant output: [Image #99]\n${"\n".repeat(20)}› composer`;
-    expect(imageChipCount(transcript)).toBe(0);
+    expect(countVisiblePromptChips(transcript)).toBe(0);
   });
 
   test("C-API-44 does not confirm on a chip that appears only in non-composer output", async () => {
@@ -141,6 +141,22 @@ describe("sendObservedImage (C-API-37)", () => {
     await vi.runAllTimersAsync();
     await checked;
     expect(release).toHaveBeenCalledOnce();
+  });
+
+  test.each([0, undefined])("C-API-80 ignores late clearance (%s)", async (last) => {
+    let cleared = false;
+    const count = vi.fn<() => number | undefined>().mockReturnValueOnce(1).mockReturnValue(last);
+    const observeClearance = () => ({ release: vi.fn(), isCurrent: () => cleared });
+    const { signal } = new AbortController();
+    const reader = { count, observeClearance };
+    const before = await sendObservedImage(term, "x", undefined, signal, reader);
+    const done = waitForImageChip(term, before, signal, opts);
+    const details = { baselineSource: "composer", maxComposerChips: last ?? null };
+    const checked = expect(done).rejects.toMatchObject({ code: "image_attach_failed", details });
+    await vi.advanceTimersByTimeAsync(opts.settleMs + opts.timeoutMs - 1);
+    cleared = true;
+    await vi.runAllTimersAsync();
+    await checked;
   });
 
   test("C-API-37 holds while blocked, then sends once cleared", async () => {

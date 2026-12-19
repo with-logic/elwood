@@ -1,5 +1,5 @@
 /** Codex working draft evidence and idle recovery (PRD §5.3, C-API-56). */
-import { imageChipCount } from "../../core/images/chip-wait.ts";
+import { countVisiblePromptChips } from "../../core/images/chip-wait.ts";
 import { createVerifiedImageCountReader } from "../../core/images/verified-count.ts";
 import { emptyInputFrame } from "../../core/input/empty-frame.ts";
 import {
@@ -51,7 +51,7 @@ function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => bo
       ptyDrawnCols(terminal),
     );
     if (draft === undefined) return false;
-    if (hasSingleSpaceRow(draft) || imageChipCount(draft) > 0) return true;
+    if (hasSingleSpaceRow(draft) || countVisiblePromptChips(draft) > 0) return true;
     // Derive only after a live draft exists; retain only for this recovery sequence.
     lastLine ??= normalizedLastLine(payload);
     return lastLine.length > 0 && draft.slice(2).replace(/\s+/gu, " ").includes(lastLine);

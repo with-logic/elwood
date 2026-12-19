@@ -109,12 +109,15 @@ describe("attachCodexImages (C-API-46)", () => {
     expect(state.restored).toEqual(["prior-text"]);
   });
 
-  test("C-API-46 rejects image_attach_failed on chip timeout, still restoring", async () => {
-    const term = fakeTerminal(0);
-    const done = attachCodexImages(term, ["/a.png"], new AbortController().signal);
+  test.each([false, true])("C-API-46 restores on timeout (unknown %s)", async (unknown) => {
+    const term = fakeTerminal(unknown ? 1 : 0);
+    const reader = unknown ? { count: () => undefined, observeClearance: vi.fn() } : undefined;
+    const signal = new AbortController().signal;
+    const done = attachCodexImages(term, ["/a.png"], signal, undefined, undefined, reader);
     const settled = expect(done).rejects.toMatchObject({ code: "image_attach_failed" });
     await vi.runAllTimersAsync();
     await settled;
+    expect(term.writes[0]).toBe(CTRL_V);
     expect(state.restored).toEqual(["prior-text"]);
   });
 

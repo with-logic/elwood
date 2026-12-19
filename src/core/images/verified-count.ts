@@ -2,7 +2,7 @@
 import { settledPtySnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import type { EmptyComposerObserver } from "../input/clear-ack.ts";
-import { imageChipCount } from "./chip-wait.ts";
+import { countVisiblePromptChips } from "./chip-wait.ts";
 
 export function createVerifiedImageCountReader(
   terminal: ElwoodTerminal,
@@ -13,7 +13,8 @@ export function createVerifiedImageCountReader(
   let lastFrame: TerminalSnapshot | undefined;
   let count: number | undefined;
   return () => {
-    // Recheck native eligibility on every poll, including when the last count was unknown.
+    // RenderCursor reuses the snapshot object until output or geometry changes.
+    // Check eligibility first because pending output can revoke the same frame.
     const frame = settledPtySnapshot(terminal);
     if (!frame) return undefined;
     if (frame !== lastFrame) {
@@ -28,5 +29,5 @@ function draftCount(draft: string | undefined): number | undefined {
   if (draft === undefined) return undefined;
   // Only the adapter's prompt row counts, including when the caret itself has wrapped.
   const end = draft.indexOf("\n");
-  return imageChipCount(end === -1 ? draft : draft.slice(0, end));
+  return countVisiblePromptChips(end === -1 ? draft : draft.slice(0, end));
 }

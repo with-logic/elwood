@@ -14,9 +14,9 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 /** A fake terminal whose snapshot text adds a chip per paste (or never). */
-function fakeTerminal(chipsPerPaste = 1) {
+function fakeTerminal(chipsPerPaste = 1, previous = 0) {
   const writes: string[] = [];
-  let chips = 0;
+  let chips = previous;
   return {
     writes,
     settled: () => Promise.resolve(),
@@ -123,11 +123,14 @@ test.each([
   ["new chip after clearance", 1, 1, undefined],
   ["empty after clearance", 1, 0, "cleared"],
   ["unrecognized composer", undefined, undefined, "visible"],
+  ["one visible marker and one returning chip", undefined, 1, "visible"],
+  ["two verified chips over one visible marker", undefined, 2, undefined],
+  ["a known empty composer beside history", 0, 1, undefined],
 ] as const)("C-API-80 Claude chip observation with %s", async (_, initial, after, failure) => {
   const count = vi.fn(() => after).mockReturnValueOnce(initial);
   const reader = { count, observeClearance: () => ({ isCurrent: () => true, release: vi.fn() }) };
   const done = attachClaudeImages(
-    fakeTerminal(),
+    fakeTerminal(1, 1),
     ["/a.png"],
     new AbortController().signal,
     undefined,
@@ -141,4 +144,28 @@ test.each([
     : expect(done).resolves.toBeUndefined();
   await vi.runAllTimersAsync();
   await checked;
+});
+
+test("C-API-80 the second Claude paste still needs two chips after the first disappears", async () => {
+  let visible = 1;
+  const reader = {
+    // First paste, first confirmation, then an empty composer before paste two.
+    samples: [0, 1, 0],
+    count() {
+      return this.samples.shift() ?? visible;
+    },
+    observeClearance: vi.fn(),
+  };
+  const term = fakeTerminal();
+  const signal = new AbortController().signal;
+  const confirmed = vi.fn();
+  const done = attachClaudeImages(term, ["/a.png", "/b.png"], signal, undefined, reader);
+  void done.then(confirmed, () => undefined);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(term.writes).toHaveLength(2);
+  expect(confirmed).not.toHaveBeenCalled();
+  visible = 2;
+  await vi.runAllTimersAsync();
+  await done;
+  expect(confirmed).toHaveBeenCalledOnce();
 });

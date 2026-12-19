@@ -34,10 +34,9 @@ type UncheckedBaseline = {
 };
 
 /**
- * Observe received output and wait for dialogs before an image key. Capture the
- * visible baseline immediately before paste. A hidden draft that reappears can
- * contribute an older chip. An aborted attachment signal or permanent render
- * failure rejects with `image_attach_failed`. Codex must release its clipboard lease.
+ * Before the paste, sample the verified composer if available, otherwise all
+ * visible prompts. An unknown composer can hide older chips or include history.
+ * Pass the result to waitForImageChip, which releases any clearance observer.
  */
 export async function sendObservedImage(
   terminal: AttachTerminal,
@@ -68,13 +67,13 @@ export async function trySendObservedImage(
   // When unchecked input pastes onto an unknown surface, keep the existing
   // visible count as its baseline. Only a verified composer can confirm it.
   const known = composer?.count();
-  const count = known ?? imageChipCount(terminal.snapshot().text);
+  const count = known ?? countVisiblePromptChips(terminal.snapshot().text);
   if (!sameResize() || blocked?.()) return undefined;
   assertAttachNotAbortedOrRenderFailed(terminal, signal);
   throwIfImageOwnerRevoked(signal);
   noteSubmissionWrite(signal, "paste", stageComposer(terminal));
   const before: UncheckedBaseline | undefined = composer && {
-    read: composer.count,
+    read: () => composer.count(),
     count: Math.max(count, index),
     source: known === undefined ? "visible" : "composer",
     clearance: known && index === 0 ? composer.observeClearance() : undefined,
@@ -138,23 +137,17 @@ const promptLine = /^[^\S\r\n]*[›»❯]/;
 const chip = /\[Image #\d+\]/g;
 
 /** Counts `[Image #N]` chips on visible prompt-glyph rows, including history. */
-export function imageChipCount(text: string): number {
+export function countVisiblePromptChips(text: string): number {
   return text
     .split("\n")
     .filter((line) => promptLine.test(line))
     .reduce((sum, line) => sum + (line.match(chip)?.length ?? 0), 0);
 }
 
-function requiredBaseline(before: number | UncheckedBaseline): number {
-  if (typeof before === "number") return before;
-  return before.clearance?.isCurrent() ? 0 : before.count;
-}
-
 /**
- * Resolves once the chip count rises above `before`; rejects with
- * `image_attach_failed` on the confirmation timeout or an aborted signal, so an
- * unconfirmed attach never silently degrades to a text-only turn. A detected permanent
- * render failure rejects immediately with that error rather than awaiting the timeout.
+ * A verified count must exceed both the sample and the number of earlier pastes.
+ * Only the first image can count from zero after a still-valid draft clearance.
+ * Ordinary sends compare visible counts. An unconfirmed image withholds the caption.
  */
 export async function waitForImageChip(
   terminal: AttachTerminal,
@@ -163,23 +156,28 @@ export async function waitForImageChip(
   options: ChipWaitOptions,
 ): Promise<void> {
   const ordinary = typeof before === "number";
+  const threshold = ordinary ? before : before.count;
+  const clearance = ordinary ? undefined : before.clearance;
+  let usedClearance: boolean | undefined;
   let maximum: number | null = null;
   try {
     await delay(options.settleMs);
     const attempts = Math.max(1, Math.ceil(options.timeoutMs / options.pollMs));
     for (let i = 0; i < attempts; i++) {
       assertAttachNotAbortedOrRenderFailed(terminal, signal);
-      const count = ordinary ? imageChipCount(terminal.snapshot().text) : before.read();
+      const count = ordinary ? countVisiblePromptChips(terminal.snapshot().text) : before.read();
       if (count !== undefined) {
-        if (count > requiredBaseline(before)) return;
+        usedClearance = clearance?.isCurrent();
+        if (count > (usedClearance ? 0 : threshold)) return;
         maximum = Math.max(maximum ?? 0, count);
       }
       await delay(options.pollMs);
     }
+    // Report the last comparison, or the initial sample source if no count was verified.
     const details = ordinary
       ? {}
       : {
-          baselineSource: before.clearance?.isCurrent() ? "cleared" : before.source,
+          baselineSource: usedClearance ? "cleared" : before.source,
           maxComposerChips: maximum,
         };
     throw elwoodError(
@@ -188,7 +186,7 @@ export async function waitForImageChip(
       details,
     );
   } finally {
-    if (!ordinary) before.clearance?.release();
+    clearance?.release();
   }
 }
 
