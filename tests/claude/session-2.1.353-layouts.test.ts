@@ -56,6 +56,9 @@ test("C-CLAUDE-10 Claude's compact trust menu only automates the checked launch 
   await vi.advanceTimersByTimeAsync(100);
   expect(h.writes()).toEqual([]);
   const compact = compactTrust(realpathSync(h.session.cwd));
+  await h.draw(screen([shape, " Trust this folder?"]));
+  await h.draw(compact.replaceAll("\r\n\r\n", "\r\n"));
+  expect(h.writes()).toEqual([]);
   await h.draw(
     compact.replace(
       "Files here can run code",
@@ -118,9 +121,10 @@ test("C-ATTN-14 Claude's autocompact menu holds unchecked input through backstop
 });
 
 test.each([
-  "Send a message to try again",
-  'Try "how does <filepath> work?"',
-])("C-API-76 Claude recognizes a drawn placeholder after a native hold (%s)", async (placeholder) => {
+  ["Send a message to try again", true],
+  ["Send a message to try again", false],
+  ['Try "how does <filepath> work?"', false],
+] as const)("C-API-76 Claude recognizes a placeholder after a native hold (%s, hardware=%s)", async (placeholder, hardware) => {
   const h = await start({ initialSize: { cols: 140, rows: 40 } }, { version: "2.1.353" });
   await h.draw(compactTrust(realpathSync(h.session.cwd)));
   const sent = h.session.sendPrompt("retry", { inputTarget: "unchecked", startupWaitMs: 5000 });
@@ -128,7 +132,7 @@ test.each([
   await h.draw(composer(placeholder, false));
   await vi.advanceTimersByTimeAsync(6_000);
   expect(h.writes()).toEqual([]);
-  await h.draw(composer(placeholder));
+  await h.draw(hardware ? `${composer(placeholder)}\x1b[?25h` : composer(placeholder));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(h.writes()).toEqual([paste("retry"), "\r"]);
   await sent;

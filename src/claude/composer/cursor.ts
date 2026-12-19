@@ -60,9 +60,8 @@ function dimPlaceholderTail(
 ): boolean {
   const buffer = terminal.xterm.buffer.active;
   const line = buffer.getLine(buffer.baseY + frame.cursorY);
-  if (!line) return false;
   for (let x = frame.cursorX + 1; x < end; x++) {
-    if (!line.getCell(x)?.isDim()) return false;
+    if (!line?.getCell(x)?.isDim()) return false;
   }
   return true;
 }

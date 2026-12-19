@@ -17,7 +17,6 @@ export function verifyCompactPath(
   heading: number,
   bodyEnd: number,
 ): boolean {
-  if (hasTrustConversationBefore(frame.lines, heading)) return false;
   const tail = frame.lines.slice(heading + 1, bodyEnd);
   const path = tail.findIndex((row) => row.trim() !== "");
   if (path < 0) return false;
