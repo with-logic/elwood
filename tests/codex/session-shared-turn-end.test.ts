@@ -1,8 +1,9 @@
 /** A verified Codex completion can own the latest shared Enter (PRD §7A.3, C-CODEX-31). */
 import { appendFileSync } from "node:fs";
-import { expect, test } from "vitest";
-import { codexTty } from "../fixtures/trust-composer.ts";
-import { capturedFrame } from "../helpers/captured-frames.ts";
+import { expect, test, vi } from "vitest";
+import { paste } from "./backstop-harness.ts";
+import { ptys } from "./helpers.ts";
+import { idle, permissionHooks } from "./permission-turn-harness.ts";
 import { recordedSuccessor } from "./rollout-successor-fixture.ts";
 import { workingTurn } from "./shared-turn-harness.ts";
 
@@ -49,7 +50,7 @@ test("C-CODEX-31 a rendered end scans for a successor after a shared Enter", asy
   await h.sendAndEcho("follow-up");
   const next = recordedSuccessor();
   h.append(h.root.end, next.start);
-  await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
+  await h.paint(idle);
   expect(h.session.statusDecisions()).toContainEqual(
     expect.objectContaining({
       evidence: "rendered_turn_ended",
@@ -60,4 +61,33 @@ test("C-CODEX-31 a rendered end scans for a successor after a shared Enter", asy
   h.append(next.end);
   await h.poll();
   expect(h.events).toEqual(["running", "ready"]);
+});
+
+test("C-CODEX-31 a shared verified end releases one queued send at a safe composer", async () => {
+  const h = await workingTurn();
+  await h.sendAndEcho("follow-up");
+  const { tool } = permissionHooks(h, h.turnId);
+  await tool("PermissionRequest");
+  const before = ptys[0]!.writes.length;
+  const next = h.session.sendMessage("next");
+  h.append(h.root.end);
+  await h.poll();
+  await h.paint(idle);
+  expect(h.events).toEqual(["running"]);
+  expect(ptys[0]!.writes).toHaveLength(before);
+  await tool("PostToolUse");
+  await vi.advanceTimersByTimeAsync(750);
+  expect(h.events).toContain("ready");
+  expect(ptys[0]!.writes.slice(before)).toEqual([paste("next"), "\r"]);
+  await next;
+});
+
+test("C-CODEX-31 a clean rendered end restores readiness after a shared Enter", async () => {
+  const h = await workingTurn();
+  await h.sendAndEcho("follow-up");
+  await h.paint(idle);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.session.statusDecisions()).toContainEqual(
+    expect.objectContaining({ evidence: "rendered_turn_ended", from: "running", to: "ready" }),
+  );
 });
