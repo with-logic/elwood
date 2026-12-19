@@ -8,7 +8,11 @@ import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 
 const recentTurnLimit = 64;
 type End = Extract<CodexRolloutBoundary, { phase: "end" }>;
-type Ending = { readonly cause: End["type"]; finalize: (() => void) | undefined };
+type Ending = {
+  reportedHold?: true;
+  readonly cause: End["type"];
+  finalize: (() => void) | undefined;
+};
 type RootTurn = {
   readonly turnId: string;
   readonly owner: SubmissionIdentity;
@@ -149,10 +153,12 @@ export class CodexNativeTurns {
   settleEnd({
     isCaughtUp,
     isInputBlocked,
+    recordHold,
     apply,
   }: {
     readonly isCaughtUp: () => boolean;
     readonly isInputBlocked: () => boolean;
+    readonly recordHold: () => void;
     readonly apply: (cause: End["type"]) => void;
   }): void {
     const root = this.resolveCurrentRoot();
@@ -161,7 +167,14 @@ export class CodexNativeTurns {
     const finalize = end.finalize;
     end.finalize = undefined;
     finalize?.();
-    if (this.resolveCurrentRoot() !== root || root.ending !== end || isInputBlocked()) return;
+    if (this.resolveCurrentRoot() !== root || root.ending !== end) return;
+    if (isInputBlocked()) {
+      if (!end.reportedHold) {
+        end.reportedHold = true;
+        recordHold();
+      }
+      return;
+    }
     this.markEnded();
     apply(end.cause);
   }

@@ -64,19 +64,31 @@ async function unconfirmedQuestion() {
   };
 }
 
-test("C-CODEX-31 a verified completion waits for the live question panel to clear", async () => {
+test("C-API-33 C-CODEX-31 a completion held by a live question reports once", async () => {
   const h = await unconfirmedQuestion();
   expect(h.answerOutcome).toMatchObject({ code: "question_answer_failed" });
   expect(await h.session.listQuestions()).not.toContainEqual(h.request);
   expect(h.session.status).toBe("blocked");
   expect(ptys[0]!.writes).toEqual(["\r"]);
   await h.complete();
+  await h.poll();
+  const endingDecisions = () =>
+    h.session.statusDecisions().filter(({ evidence }) => evidence === "rollout_turn_ended");
+  expect(endingDecisions()).toStrictEqual([
+    {
+      evidence: "rollout_turn_ended",
+      from: "blocked",
+      to: undefined,
+      reason: "ignored: input is still blocked",
+    },
+  ]);
   expect(await h.session.listQuestions()).toEqual([]);
   expect(h.session.status).toBe("blocked");
   expect(ptys[0]!.writes).toEqual(["\r"]);
   await h.restoreComposer();
   await vi.advanceTimersByTimeAsync(800);
-  expect(h.session.statusDecisions()).toContainEqual(
+  expect(endingDecisions()).toHaveLength(2);
+  expect(endingDecisions()).toContainEqual(
     expect.objectContaining({
       evidence: "rollout_turn_ended",
       from: "blocked",
