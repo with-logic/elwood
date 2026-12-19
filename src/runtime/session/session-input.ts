@@ -12,6 +12,9 @@ import { ComposerCleanup } from "../../core/input/composer-cleanup.ts";
 import { callerInputIntervention } from "../../core/models/intervention.ts";
 import { cachedLiveSnapshot, captureRenderProgress } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { bindCallerInput } from "./caller-input.ts";
+
+export { onCallerInput } from "./caller-input.ts";
 
 type AutomatedWork = () => Promise<void>;
 const automationScopes = new WeakMap<
@@ -19,9 +22,7 @@ const automationScopes = new WeakMap<
   (work: AutomatedWork) => Promise<void>
 >();
 
-/** Keyed by the session's xterm, which every terminal view of that session shares. */
-const callerInputListeners = new WeakMap<object, Set<() => void>>();
-/** Each session's composer owner, keyed the same way. */
+/** Each session's composer owner, shared by all views of its xterm. */
 const composerOwners = new WeakMap<object, ComposerCleanup>();
 
 /** Dialog clearance protects a paste and its retained modal Escape reservation. */
@@ -35,21 +36,6 @@ export function composerHoldsInput(terminal: { readonly xterm: object }): boolea
 /** The text of that staged input, which the CLI echoes in its composer until it is submitted. */
 export function stagedInputText(terminal: { readonly xterm: object }): string | undefined {
   return composerOwners.get(terminal.xterm)?.unsubmittedText;
-}
-
-/**
- * Run `listener` whenever caller input revokes automation in this terminal's session,
- * until the returned function unsubscribes it.
- */
-export function onCallerInput(
-  terminal: { readonly xterm: object },
-  listener: () => void,
-): () => void {
-  const listeners = callerInputListeners.get(terminal.xterm);
-  listeners?.add(listener);
-  return () => {
-    listeners?.delete(listener);
-  };
 }
 
 /** Keyed the same way: what a host's `answerDialog` call re-arms (C-API-76). */
@@ -94,16 +80,15 @@ export class SessionInputOwnership {
 
   constructor(inner: ElwoodTerminal) {
     let origin: "automation" | "caller" | undefined;
-    const listeners = new Set<() => void>();
-    callerInputListeners.set(inner.xterm, listeners);
+    const notify = bindCallerInput(inner.xterm);
     // Runs before the caller's keys are written: picker operations and the startup
     // answers registered through onCallerInput stop, so none of their writes follow them.
-    const revoke = (data: string | Uint8Array) => {
+    const callerWrite = <T>(data: string | Uint8Array, dispatch: () => T): T => {
       const previous = this.current;
       this.current = new AbortController();
       composerOwners.get(inner.xterm)?.noteCallerInput(data, this.current.signal);
       previous.abort(callerInputIntervention());
-      for (const listener of listeners) listener();
+      return notify(dispatch);
     };
     // onData also carries parser-generated protocol replies; only input invocations
     // represent caller keys. Native startup queries must not revoke draft ownership.
@@ -114,7 +99,7 @@ export class SessionInputOwnership {
       const writing = origin;
       origin = undefined;
       try {
-        if (writing === undefined) revoke(data);
+        if (writing === undefined) return callerWrite(data, () => input(data, wasUserInput));
         // Suppress xterm's scroll to live when automation runs with scrollback selected.
         const buffer = inner.xterm.buffer.active;
         const preserveSelectedViewport =
@@ -137,10 +122,9 @@ export class SessionInputOwnership {
     automationScopes.set(inner.xterm, automate);
     const send = (input: string | Uint8Array) => automate(() => inner.sendInput(input));
     this.automated = view(inner, send, () => cachedLiveSnapshot(inner));
-    this.caller = view(inner, (input) => {
-      revoke(input);
-      return writeAs("caller", () => inner.sendInput(input));
-    });
+    this.caller = view(inner, (input) =>
+      callerWrite(input, () => writeAs("caller", () => inner.sendInput(input))),
+    );
   }
 
   composerCleanup(
