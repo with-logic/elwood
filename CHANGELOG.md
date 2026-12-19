@@ -44,12 +44,13 @@ back each entry are listed in `prd/14-conformance.md`.
 
 - Codex waits for the working composer to show the staged prompt before submitting it. A later send can continue after a failed draft disappears.
 
-- Use the native Tab shortcut for explicit prompts on a working Codex composer
-  that offers to queue a message. A stuck queued draft can be cleared before
+- Elwood automatically presses Tab when a verified working Codex draft offers
+  to queue an explicit prompt. A stuck queued draft can be cleared before
   the next send while preserving caller edits.
 
-- Unchecked Claude and Codex prompts with images now wait for an image chip in the active
-  composer. Repainting an old prompt with an image no longer releases the caption.
+- After each unchecked image paste, Elwood waits for the image chip count to increase
+  in the verified Claude or Codex composer. Repainting an old prompt with an image
+  no longer releases the caption.
 
 ## [0.9.14] - 2026-12-19
 
