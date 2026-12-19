@@ -13,6 +13,7 @@ import { captureRenderProgress } from "../../terminal/cursor.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { createCodexNativeComposerInput } from "../screen/staged-input.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
+import { EarlyPermissionHooks } from "./approval/early-hooks.ts";
 import { DeferredRootStarts } from "./deferred-root-starts.ts";
 import { ExpiredCodexPrompts } from "./expired-prompts.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
@@ -34,6 +35,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   readonly sharedTurnEchoes = new CodexSharedTurnEchoes();
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
+  readonly earlyHooks = new EarlyPermissionHooks(this.submissionLedger, this.nativeTurns);
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
 
@@ -74,7 +76,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   }
 
   readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveLiveOwner(turnId);
-
   readonly ambiguousPermissionOwner = (turnId: string) =>
     this.nativeTurns.ambiguousPermissionOwner(turnId) ??
     (this.nativeTurns.acceptsRootTurnId(turnId)
@@ -92,9 +93,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   }
 
   ignoreStaleStop(): void {
-    this.statusEngine.submit("hook_turn_ended", {
-      holdReason: "the Stop no longer owns the current Codex submission",
-    });
+    const holdReason = "the Stop no longer owns the current Codex submission";
+    this.statusEngine.submit("hook_turn_ended", { holdReason });
   }
 
   settleOwnedStop(ownsStop: () => boolean): void {

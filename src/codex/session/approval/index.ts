@@ -10,7 +10,7 @@ import { isTurnEndPayload } from "../../transcript/rollout-boundary.ts";
 import { rootTurnId } from "../../transcript/root-turn-id.ts";
 import type { CodexSessionImpl } from "../instance.ts";
 import type { AmbiguousPermissionRequests } from "./ambiguous.ts";
-import type { EarlyPermissionPaths } from "./early-paths.ts";
+import type { EarlyPermissionHooks } from "./early-hooks.ts";
 import {
   invocationKey,
   observeInvocation,
@@ -39,19 +39,19 @@ export class CodexApprovals {
   private readonly attention: ApprovalAttention;
   private readonly nativeSessionId: () => string | undefined;
   private readonly resolveOwner: CodexSessionImpl["resolvePermissionOwner"];
-  private readonly earlyPaths: EarlyPermissionPaths;
+  private readonly earlyHooks: EarlyPermissionHooks;
   private readonly ambiguousRequests: AmbiguousPermissionRequests | undefined;
   constructor(
     attention: ApprovalAttention,
     nativeSessionId: () => string | undefined,
     resolveOwner: CodexSessionImpl["resolvePermissionOwner"],
-    earlyPaths: EarlyPermissionPaths,
+    earlyHooks: EarlyPermissionHooks,
     ambiguousRequests?: AmbiguousPermissionRequests,
   ) {
     this.attention = attention;
     this.nativeSessionId = nativeSessionId;
     this.resolveOwner = resolveOwner;
-    this.earlyPaths = earlyPaths;
+    this.earlyHooks = earlyHooks;
     this.ambiguousRequests = ambiguousRequests;
   }
 
@@ -63,7 +63,7 @@ export class CodexApprovals {
       return this.unmatchedStop(event);
     const owner = this.resolveOwner(event.turn_id);
     const path = isValidCodexRolloutPath(event.transcript_path) ? event.transcript_path : undefined;
-    if (!owner && path) this.earlyPaths.remember(event.session_id, event.turn_id, path);
+    if (!owner) this.earlyHooks.observe(event, path, inferredToolUseId);
     if ("tool_name" in event && !isNativeQuestionTool(event.tool_name)) {
       const settle = this.ambiguousRequests?.hook(event, inferredToolUseId, owner);
       if (!owner) return settle;
@@ -184,14 +184,14 @@ export class CodexApprovals {
     // A proved successor retires the old hold without publishing status or clearing a menu.
     if (this.turn) this.attention.discard();
     this.lastRolloutEnd = undefined;
-    const earlyPath = this.earlyPaths.take(nativeSessionId, turnId);
+    const early = this.earlyHooks.take(nativeSessionId, turnId);
     this.turn = {
       owner,
       turnId,
       nativeSessionId,
-      rolloutPath: rolloutPath ?? earlyPath,
+      rolloutPath: rolloutPath ?? early?.path,
       finalizerRevision: 0,
-      invocations: new Map(),
+      invocations: early?.invocations ?? new Map(),
     };
     return this.turn;
   }

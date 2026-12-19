@@ -1,7 +1,8 @@
 /** Codex rollout permission receipts must belong to the current root turn (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
-import { EarlyPermissionPaths } from "../../src/codex/session/approval/early-paths.ts";
+import { EarlyPermissionHooks } from "../../src/codex/session/approval/early-hooks.ts";
 import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
+import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
 import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
 
@@ -21,6 +22,7 @@ const timestamp = "2026-12-11T12:00:03.000Z";
 const row = (payload: unknown) => ({ type: "event_msg", timestamp, payload });
 
 function harness(tracksTurnEnd = true) {
+  const ledger = new SubmissionLedger();
   const attention = {
     begin: vi.fn<PermissionAttention["begin"]>(() =>
       vi.fn<ReturnType<PermissionAttention["begin"]>>(),
@@ -38,7 +40,7 @@ function harness(tracksTurnEnd = true) {
     attention,
     () => nativeSessionId,
     (turnId) => (turnId === current.turnId ? current.owner : undefined),
-    new EarlyPermissionPaths(new SubmissionLedger()),
+    new EarlyPermissionHooks(ledger, new CodexNativeTurns(ledger)),
   );
   return {
     approvals,
@@ -143,35 +145,51 @@ test("C-ATTN-02 only an attributable completed command can match a Bash invocati
   );
 });
 
-test("C-ATTN-02 early hook paths are bounded by the 64 most recent usable turn IDs", () => {
-  const paths = new EarlyPermissionPaths(new SubmissionLedger());
-  for (let i = 0; i < 64; i++) paths.remember("native", String(i), path);
-  paths.remember("native", "0", "/updated");
-  paths.remember("native", "64", "/new");
-  paths.remember("native", " ", path);
-  paths.remember("native", "x".repeat(129), path);
-  expect(paths.take("native", "0")).toBe("/updated");
-  expect(paths.take("native", "1")).toBeUndefined();
-  expect(paths.take("native", "2")).toBe(path);
-  expect(paths.take("native", "64")).toBe("/new");
-  expect(paths.take("native", "64")).toBeUndefined();
-  expect(paths.take("foreign", "3")).toBeUndefined();
+test("C-ATTN-02 early hooks retain the 64 most recent eligible turn IDs", () => {
+  const ledger = new SubmissionLedger();
+  const turns = new CodexNativeTurns(ledger);
+  const hooks = new EarlyPermissionHooks(ledger, turns);
+  const remember = (turn_id: string, name = path) => hooks.observe({ ...submit, turn_id }, name);
+  turns.disown("retired");
+  for (let i = 0; i < 64; i++) remember(String(i));
+  remember("0", "/updated");
+  remember("64", "/new");
+  remember("retired");
+  remember(" ");
+  remember("x".repeat(129));
+  expect(hooks.take("native", "0")?.path).toBe("/updated");
+  expect(hooks.take("native", "1")).toBeUndefined();
+  expect(hooks.take("native", "2")?.path).toBe(path);
+  expect(hooks.take("native", "64")?.path).toBe("/new");
+  expect(hooks.take("native", "64")).toBeUndefined();
+  expect(hooks.take("foreign", "3")).toBeUndefined();
 });
 
-test("C-ATTN-02 hook paths follow physical Enters across successful and failed writes", async () => {
+test("C-ATTN-02 early hooks follow physical Enters across successful and failed writes", async () => {
   const ledger = new SubmissionLedger();
-  const paths = new EarlyPermissionPaths(ledger);
-  await ledger.forwardEnter(() => paths.remember("native", "first", path));
+  const hooks = new EarlyPermissionHooks(ledger, new CodexNativeTurns(ledger));
+  const remember = (turn_id: string) => hooks.observe({ ...submit, turn_id }, path);
+  await ledger.forwardEnter(() => remember("first"));
   await expect(
     ledger.forwardEnter(() => {
-      paths.remember("native", "failed", "/failed");
+      remember("failed");
       throw new Error("write failed");
     }),
   ).rejects.toThrow("write failed");
-  expect(paths.take("native", "failed")).toBeUndefined();
+  expect(hooks.take("native", "failed")).toBeUndefined();
   ledger.admitNativeStart(ledger.current);
-  expect(paths.take("native", "first")).toBe(path);
-  paths.remember("native", "old", "/old");
+  expect(hooks.take("native", "first")?.path).toBe(path);
+  remember("old");
   await ledger.forwardEnter(() => {});
-  expect(paths.take("native", "old")).toBeUndefined();
+  expect(hooks.take("native", "old")).toBeUndefined();
+});
+
+test("C-ATTN-02 a newer submit path supersedes an early hook path", () => {
+  const { approvals, advance } = harness();
+  advance("earlier");
+  approvals.hook({ ...permission, hook_event_name: "PreToolUse" });
+  advance("turn");
+  approvals.hook({ ...submit, transcript_path: "/updated" });
+  expect(approvals.record(path, row(ending))).toBeUndefined();
+  expect(approvals.record("/updated", row(ending))).toBeTypeOf("function");
 });

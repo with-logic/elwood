@@ -8,7 +8,7 @@ type EnterWrite = () => void | Promise<void>;
 export class SubmissionLedger {
   private nextGeneration = 0;
   private committed: SubmissionIdentity | undefined;
-  private lastEnter: SubmissionIdentity | undefined;
+  private physicalWrite = Symbol();
   private forwarding: SubmissionIdentity | undefined;
   // Guidance is still a new caller write for the legacy Stop and permission fences.
   private callerWrite = Symbol();
@@ -18,9 +18,9 @@ export class SubmissionLedger {
     return this.committed;
   }
 
-  /** Native admission can change the owner without a new physical Enter. */
-  get physicalEnter(): SubmissionIdentity | undefined {
-    return this.forwarding ?? this.lastEnter;
+  /** First Enter of a paste, including steering guidance that keeps the same turn owner. */
+  get physicalEnter(): symbol {
+    return this.physicalWrite;
   }
 
   /** Available to synchronous observers during the first Enter write. */
@@ -40,13 +40,19 @@ export class SubmissionLedger {
   }
 
   /** The physical queue serializes writes. A failed Enter retires only its reservation. */
-  readonly forwardEnter = async (dispatch: EnterWrite): Promise<void> => {
-    const identity = Object.freeze({ generation: ++this.nextGeneration });
+  readonly forwardEnter = async (dispatch: EnterWrite, steersActiveTurn = false): Promise<void> => {
+    const previous = this.physicalWrite;
+    this.physicalWrite = Symbol();
+    const identity = steersActiveTurn
+      ? undefined
+      : Object.freeze({ generation: ++this.nextGeneration });
     this.forwarding = identity;
     try {
       await dispatch();
-      this.lastEnter = identity;
-      this.committed = identity;
+      if (identity) this.committed = identity;
+    } catch (error) {
+      this.physicalWrite = previous;
+      throw error;
     } finally {
       this.forwarding = undefined;
     }

@@ -2,8 +2,9 @@
 import { expect, test, vi } from "vitest";
 import type { CodexHookEvent } from "../../src/codex/hooks/index.ts";
 import { isCodexHookEvent } from "../../src/codex/hooks/validate.ts";
-import { EarlyPermissionPaths } from "../../src/codex/session/approval/early-paths.ts";
+import { EarlyPermissionHooks } from "../../src/codex/session/approval/early-hooks.ts";
 import { CodexApprovals } from "../../src/codex/session/approval/index.ts";
+import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
 import type { PermissionAttention } from "../../src/runtime/session/permission-attention.ts";
 import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
 
@@ -17,6 +18,7 @@ const stop = { ...base, hook_event_name: "Stop", stop_hook_active: false } as co
 
 function assertableHooks() {
   const settle = vi.fn<(requiresHuman: boolean) => void>();
+  const ledger = new SubmissionLedger();
   const attention = {
     holdsInput: false,
     tracksTurnEnd: false,
@@ -32,7 +34,7 @@ function assertableHooks() {
     attention,
     () => "native",
     (turnId) => (active && turnId === submit.turn_id ? owner : undefined),
-    new EarlyPermissionPaths(new SubmissionLedger()),
+    new EarlyPermissionHooks(ledger, new CodexNativeTurns(ledger)),
   );
   function hook(event: CodexHookEvent, inferredId?: string) {
     if (event === submit) active = true;
