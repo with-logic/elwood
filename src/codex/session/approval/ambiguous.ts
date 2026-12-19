@@ -13,7 +13,10 @@ import {
 import type { Turn } from "./types.ts";
 
 type RequestOwner = Pick<Turn, "turnId" | "nativeSessionId" | "owner">;
-export type PermissionGroup = RequestOwner & { readonly enterToken: symbol };
+export type PermissionGroup = RequestOwner & {
+  readonly enterToken: symbol;
+  rolloutPath?: string;
+};
 
 export class AmbiguousPermissionRequests {
   private readonly invocations: PermissionInvocations = new Map();
@@ -49,6 +52,41 @@ export class AmbiguousPermissionRequests {
       this.attention.discard();
   }
 
+  private findGroup(request: RequestOwner) {
+    return this.attention.groups().find((held) => this.matches(held, request));
+  }
+
+  /** Update only this Enter's matching group. Return its last usable hook path
+   * when a later hook omits it. A rollout start cannot supply a hook path. */
+  observeHookPath(
+    turnId: string,
+    nativeSessionId: string,
+    owner: SubmissionIdentity | undefined,
+    path: string | undefined,
+  ) {
+    if (!this.holdsInput) return;
+    const submission = owner ?? this.resolve(turnId);
+    if (!submission) return;
+    const group = this.findGroup({ owner: submission, nativeSessionId, turnId });
+    if (!group) return;
+    if (path) group.rolloutPath = path;
+    return group.rolloutPath;
+  }
+
+  /** After public delivery, recheck ownership before retiring private holds.
+   * The caller still decides whether the session can publish readiness. */
+  captureEnding(turn: Turn, path: string, at: number) {
+    const canReleaseHolds = () =>
+      this.attention.acceptsEndingAt(at) &&
+      this.attention
+        .groups()
+        .every((group) => group?.rolloutPath === path && this.matches(group, turn));
+    if (!canReleaseHolds()) return;
+    return () => {
+      if (canReleaseHolds()) this.attention.discard();
+    };
+  }
+
   hook(tool: PermissionTool, owner: SubmissionIdentity | undefined, nativeSessionId: string) {
     const key = tool.key && JSON.stringify([tool.turnId, tool.key]);
     // A native ID may have gained an owner since its permission request.
@@ -65,7 +103,7 @@ export class AmbiguousPermissionRequests {
     // PermissionAttention compares groups by reference when collapsing
     // unkeyed holds. Only requests for this same Enter can share that group.
     const request = { owner: candidate, turnId: tool.turnId, nativeSessionId };
-    const group = this.attention.groups().find((held) => this.matches(held, request)) ?? {
+    const group = this.findGroup(request) ?? {
       ...request,
       enterToken: this.ledger.physicalEnterToken,
     };

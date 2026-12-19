@@ -1,7 +1,10 @@
 /** A physical Codex prompt with independently ordered native hooks and rollout (C-ATTN-02). */
+import { deepStrictEqual } from "node:assert";
+import { vi } from "vitest";
 import type { CodexHookEventFor, CodexToolEvent } from "../../src/codex/hooks/index.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { boundaries } from "./rollout-successor-fixture.ts";
 import { launch } from "./rollout-turns-harness.ts";
@@ -11,7 +14,11 @@ export const idle = codexTty(capturedFrame("codex-0.174.0/composer/idle-70"));
 export function permissionHooks(h: Awaited<ReturnType<typeof launch>>, turn_id: string) {
   const { session } = h;
   const pty = ptys[0]!;
-  const common = { session_id: "codex-1", cwd: h.cwd, transcript_path: h.path };
+  const common = (withPath: boolean) => ({
+    session_id: "codex-1",
+    cwd: h.cwd,
+    ...(withPath && { transcript_path: h.path }),
+  });
   const dispatch = (event: CodexToolEvent | CodexHookEventFor<"UserPromptSubmit">) =>
     pty.dispatchHook(session.elwoodSessionId, event);
   return {
@@ -19,9 +26,10 @@ export function permissionHooks(h: Awaited<ReturnType<typeof launch>>, turn_id: 
       hook_event_name: "PermissionRequest" | "PostToolUse",
       turnId = turn_id,
       toolUseId = turnId,
+      withPath = true,
     ) {
       return dispatch({
-        ...common,
+        ...common(withPath),
         hook_event_name,
         turn_id: turnId,
         tool_name: "Bash",
@@ -29,8 +37,13 @@ export function permissionHooks(h: Awaited<ReturnType<typeof launch>>, turn_id: 
         tool_input: { command: "pwd" },
       });
     },
-    submit: () =>
-      dispatch({ ...common, turn_id, hook_event_name: "UserPromptSubmit", prompt: "first" }),
+    submit: (withPath = true) =>
+      dispatch({
+        ...common(withPath),
+        turn_id,
+        hook_event_name: "UserPromptSubmit",
+        prompt: "first",
+      }),
   };
 }
 
@@ -47,7 +60,7 @@ export async function permissionTurn(scenario: Parameters<typeof boundaries>[0] 
       h.append(root.start);
       await h.poll();
     },
-    end: () => h.append({ ...root.end, timestamp: new Date().toISOString() }),
+    end: (at = Date.now()) => h.append({ ...root.end, timestamp: new Date(at).toISOString() }),
   };
 }
 
@@ -61,5 +74,23 @@ export async function firstPermissionPrompt(scenario?: Parameters<typeof permiss
   });
   await h.poll();
   await send;
-  return h;
+  const next = () => {
+    const before = h.pty.writes.length;
+    const sent = h.session.sendPrompt("next", { inputTarget: "unchecked" });
+    void sent.catch(() => undefined);
+    const heldNow = () => deepStrictEqual(h.pty.writes.slice(before), []);
+    return {
+      heldNow,
+      async held() {
+        await vi.advanceTimersByTimeAsync(500);
+        heldNow();
+      },
+      async released() {
+        await vi.advanceTimersByTimeAsync(500);
+        deepStrictEqual(h.pty.writes.slice(before), [paste("next"), "\r"]);
+        await sent;
+      },
+    };
+  };
+  return { ...h, next };
 }

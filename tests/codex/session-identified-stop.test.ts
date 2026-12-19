@@ -1,10 +1,8 @@
 /** A Codex Stop can own permissions received before the submit hook (C-ATTN-02). */
-import { deepStrictEqual } from "node:assert";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
-import { paste } from "./backstop-harness.ts";
 import { firstPermissionPrompt } from "./permission-turn-harness.ts";
 
 async function enter() {
@@ -13,23 +11,7 @@ async function enter() {
     await h.submit();
     await h.start();
   };
-  const next = () => {
-    const before = h.pty.writes.length;
-    const sent = h.session.sendPrompt("next", { inputTarget: "unchecked" });
-    void sent.catch(() => undefined);
-    return {
-      async held() {
-        await vi.advanceTimersByTimeAsync(500);
-        deepStrictEqual(h.pty.writes.slice(before), []);
-      },
-      async released() {
-        await vi.advanceTimersByTimeAsync(500);
-        deepStrictEqual(h.pty.writes.slice(before), [paste("next"), "\r"]);
-        await sent;
-      },
-    };
-  };
-  return { ...h, identify, next, stop: () => h.stopHook(h.turn) };
+  return { ...h, identify, stop: () => h.stopHook(h.turn) };
 }
 
 const oversizedId = "x".repeat(256 + 1);
