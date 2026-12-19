@@ -35,13 +35,14 @@ test("C-API-73 replayed text under an active ID cannot deliver a second send or 
   await b;
   await trySubmit("same", "root");
   expect(receipts).toMatchObject([{ sendId: "1", outcome: "delivered" }]);
-  await vi.advanceTimersByTimeAsync(5_000);
+  await vi.advanceTimersByTimeAsync(4_600);
+  controller.abort();
+  await aborted;
+  await vi.advanceTimersByTimeAsync(400);
   expect(receipts).toMatchObject([
     { sendId: "1", outcome: "delivered" },
     { sendId: "2", outcome: "unconfirmed", reason: "timeout" },
   ]);
-  controller.abort();
-  await aborted;
   expect(pty.writes).toEqual(["\x1b[200~same\x1b[201~", "\r", "\x1b[200~same\x1b[201~", "\r"]);
 });
 

@@ -42,6 +42,51 @@ test("C-API-31 five seconds after the physical Enter, a warning for a lost promp
   expect(session.status).toBe("running");
 });
 
+test.each([
+  "unchecked",
+  "raw",
+  "raw on unfamiliar screen",
+] as const)("C-API-73 admits successive %s messages after unconfirmed Enters without a repaint", async (route) => {
+  const { session, writes, paint } = await start();
+  await paint(codexTty(codexSmallComposer));
+  await becomeReady(session.elwoodSessionId, session.cwd);
+  const receipts: unknown[] = [];
+  session.on("delivery", (receipt) => receipts.push(receipt));
+
+  const send = (prompt: string) =>
+    route === "unchecked"
+      ? session.sendPrompt(prompt, { inputTarget: "unchecked", sendId: prompt })
+      : session.sendMessage(prompt);
+  const first = session.sendPrompt("first", { inputTarget: "unchecked", sendId: "first" });
+  const second = send("second");
+  void second.catch(() => {});
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+  if (route === "raw on unfamiliar screen") await paint("A screen with no recognized composer");
+
+  await vi.advanceTimersByTimeAsync(4_999);
+  expect(writes()).toEqual([paste("first"), "\r"]);
+  await vi.advanceTimersByTimeAsync(201);
+  expect(receipts).toContainEqual(
+    expect.objectContaining({ sendId: "first", outcome: "unconfirmed", reason: "timeout" }),
+  );
+  if (route === "raw on unfamiliar screen") {
+    expect(writes()).toEqual([paste("first"), "\r"]);
+    await paint(codexTty(codexSmallComposer));
+    await vi.advanceTimersByTimeAsync(201);
+  }
+  expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r"]);
+  await second;
+
+  if (route === "unchecked") {
+    const third = send("third");
+    void third.catch(() => {});
+    await vi.advanceTimersByTimeAsync(5_200);
+    expect(writes()).toEqual([paste("first"), "\r", paste("second"), "\r", paste("third"), "\r"]);
+    await third;
+  }
+});
+
 test("C-API-31 a fresh working frame confirms Enter when rollout records are unavailable", async () => {
   const { session, warnings, paint } = await start();
   await paint(codexTty(codexSmallComposer));
@@ -61,6 +106,31 @@ test("C-API-31 a fresh working frame confirms Enter when rollout records are una
   await missed;
   await vi.advanceTimersByTimeAsync(5_000);
   expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
+});
+
+test("C-API-73 a late repaint of a retained draft cannot merge it with a raw successor", async () => {
+  const { session, writes, paint } = await start();
+  await paint(codexTty(codexSmallComposer));
+  await becomeReady(session.elwoodSessionId, session.cwd);
+  const first = session.sendPrompt("first", { inputTarget: "unchecked" });
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+  const result = session.sendMessage("successor").catch((error: unknown) => error);
+  await paint("An unfamiliar screen");
+  await vi.advanceTimersByTimeAsync(5_200);
+  expect(writes()).toEqual([paste("first"), "\r"]);
+
+  const draft = codexTty(codexSmallComposer.replace("Ask Codex to do anything", "first"));
+  await paint(`${draft}\u001b[8G`);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(await result).toMatchObject({ code: "wait_timeout", details: { dispatchStage: "none" } });
+  expect(writes()).toEqual([paste("first"), "\r"]);
+
+  await paint(codexTty(codexSmallComposer));
+  const retry = session.sendMessage("retry");
+  await vi.advanceTimersByTimeAsync(500);
+  await retry;
+  expect(writes()).toEqual([paste("first"), "\r", paste("retry"), "\r"]);
 });
 
 test("C-API-19 a raw batch writes only after each fresh verified Codex composer during work", async () => {

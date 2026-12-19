@@ -97,7 +97,7 @@ export function bindSessionControl(
     readonly turnStarted: ConstructorParameters<typeof ControlQueue>[2];
   },
 ) {
-  const { blocked: sessionBlocked } = options;
+  const { blocked: sessionBlocked, composer } = options;
   const { signal: closing } = session.closing;
   const prompts = options.resumed
     ? undefined
@@ -105,7 +105,7 @@ export function bindSessionControl(
   const submissions = new PasteSubmissionTracker(events, closing);
   const guard = submissions.createGuard(
     input.caller,
-    options.composer,
+    composer,
     sessionBlocked,
     session.stopCompletion.prepareRenderedReset,
   );
@@ -132,7 +132,7 @@ export function bindSessionControl(
   const target = bindLiveInputTarget({
     terminal: input.caller,
     closing,
-    composer: options.composer,
+    composer,
     isInputBlocked: sessionBlocked,
     hasOwnedHold: () =>
       session.automationInputBlocking || session.permissionAttention?.holdsInput === true,
@@ -153,7 +153,7 @@ export function bindSessionControl(
     preparePaste: (payload, mode) => {
       target.beginTextWrite();
       if (mode !== "guidance" && mode !== "raw_message") return undefined;
-      const staged = options.composer().prepareWorkingDraft?.(payload);
+      const staged = composer().prepareWorkingDraft?.(payload);
       return staged && target.prepareWorkingDraft(staged);
     },
   } satisfies PasteGuard;
@@ -166,13 +166,13 @@ export function bindSessionControl(
   };
   const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
-  const submissionGate = bindPreviousSubmissionGate(input, target.isEmpty, submit);
+  const submissionGate = bindPreviousSubmissionGate(input, target.isEmpty, composer, submit);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
   const native = bindNativeInput(session, events, submissionGate);
   const cleanup = input.composerCleanup(
     sessionBlocked,
     closing,
-    () => options.readEmpty() ?? options.composer().workingEmptyFrame?.(),
+    () => options.readEmpty() ?? composer().workingEmptyFrame?.(),
     prompts?.cleared,
     target.blocked,
     (keys) => options.composer().captureModalEscape?.(keys),

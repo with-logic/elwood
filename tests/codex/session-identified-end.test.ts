@@ -1,7 +1,7 @@
 /** Verified Codex endings can own requests made before prompt identification (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
-import { firstPermissionPrompt, idle } from "./permission-turn-harness.ts";
+import { firstPermissionPrompt } from "./permission-turn-harness.ts";
 
 test.each([
   { path: "submit", later: false },
@@ -70,10 +70,7 @@ test("C-ATTN-02 a verified start can identify an early permission without a subm
   h.end();
   await h.poll();
   expect(statuses.filter((status) => status === "ready")).toHaveLength(1);
-  // Without a submit hook, the separate draft gate needs both expiry and
-  // a fresh empty composer (§5.3). Neither event identifies the permission.
+  // Without a submit hook, the draft gate expires without identifying the permission.
   await vi.advanceTimersByTimeAsync(5_000);
-  next.heldNow();
-  await h.paint(idle);
   await next.released();
 });
