@@ -101,9 +101,11 @@ async function observeAndRequest(
   observation.run("lifecycle", () => {
     settle = session?.approvals?.hook(hookMetadata.raw, hookMetadata.toolUseId);
   });
-  observation.run("transcript", () =>
-    session?.observeTranscript(event, hookMetadata.malformedPath),
-  );
+  // Subagent hooks can name their own rollout under the parent's session_id.
+  if (!("agent_id" in event))
+    observation.run("transcript", () =>
+      session?.observeTranscript(event, hookMetadata.malformedPath),
+    );
   if (event.hook_event_name === "SessionStart") {
     session?.captureSessionStartMetadata(event, observation);
     session?.markInitialReadyFromHook(observation);

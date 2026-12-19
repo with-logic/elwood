@@ -6,7 +6,15 @@ import { type CodexHookEventFor, resumeCodex, startCodex } from "../../src/index
 import { currentPtyFactory, setPtyFactoryForTests } from "../../src/runtime/seams.ts";
 import { setStartupWaitMsForTests } from "../../src/runtime/startup/index.ts";
 import { codexSettingsFixture } from "../helpers/codex-applied-settings-fixture.ts";
-import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
+import {
+  becomeReady,
+  finalAnswer,
+  installFakes,
+  ptys,
+  resetFakes,
+  rolloutHeader,
+  tempDir,
+} from "./helpers.ts";
 
 afterEach(resetFakes);
 
@@ -16,30 +24,18 @@ function line(item: unknown): string {
   return `${JSON.stringify(item)}\n`;
 }
 
-function message(text: string) {
-  return {
-    type: "response_item",
-    payload: {
-      type: "message",
-      role: "assistant",
-      phase: "final_answer",
-      content: [{ type: "output_text", text }],
-    },
-  };
-}
-
 async function saveRollout() {
   installFakes();
   const cwd = tempDir();
   const rollout = join(cwd, "rollout.jsonl");
-  writeFileSync(rollout, line({ type: "session_meta", payload: { id: nativeSessionId } }));
+  writeFileSync(rollout, rolloutHeader(nativeSessionId));
   const initial = await startCodex({ cwd });
   try {
     await becomeReady(initial.elwoodSessionId, cwd, {
       session_id: nativeSessionId,
       transcript_path: rollout,
     });
-    appendFileSync(rollout, line(message("previous launch")));
+    appendFileSync(rollout, line(finalAnswer("previous launch")));
   } finally {
     await initial.stop();
   }
@@ -48,7 +44,7 @@ async function saveRollout() {
 
 test("C-STATE-15 delivers immediate resumed appends with no path-bearing hook or history", async () => {
   const { rollout, ...resume } = await saveRollout();
-  const appended = message("appended at PTY spawn");
+  const appended = finalAnswer("appended at PTY spawn");
   const factory = currentPtyFactory();
   setPtyFactoryForTests((options) => {
     appendFileSync(rollout, line(appended));
@@ -73,6 +69,33 @@ test("C-STATE-15 delivers immediate resumed appends with no path-bearing hook or
   }
 });
 
+test("C-STATE-15 C-CODEX-23 a subagent hook before the parent hook preserves the resumed rollout", async () => {
+  const { rollout, ...resume } = await saveRollout();
+  const child = join(resume.cwd, "child.jsonl");
+  writeFileSync(child, rolloutHeader("worker"));
+  const session = await resumeCodex(resume);
+  const seen: unknown[] = [];
+  session.on("codex:transcript", ({ item }) => seen.push(item));
+  const appended = finalAnswer("resumed parent");
+  try {
+    await ptys[1]!.dispatchHook(session.elwoodSessionId, {
+      cwd: resume.cwd,
+      session_id: nativeSessionId,
+      turn_id: "turn-2",
+      hook_event_name: "SubagentStart",
+      transcript_path: child,
+      agent_id: "worker",
+      agent_type: "explorer",
+    } satisfies CodexHookEventFor<"SubagentStart">);
+    appendFileSync(child, line(finalAnswer("subagent")));
+    appendFileSync(rollout, line(appended));
+    await expect.poll(() => seen, { timeout: 3_000 }).toEqual([appended]);
+  } finally {
+    await session.teardown();
+  }
+  expect(seen).toEqual([appended]);
+});
+
 test("C-STATE-15 an unusable locator falls back to authenticated hook discovery", async () => {
   const { rollout, ...resume } = await saveRollout();
   const { cwd, elwoodSessionId } = resume;
@@ -82,7 +105,7 @@ test("C-STATE-15 an unusable locator falls back to authenticated hook discovery"
   const seen: unknown[] = [];
   session.on("codex:transcript", ({ item }) => seen.push(item));
   try {
-    appendFileSync(rollout, line(message("before a path-bearing hook")));
+    appendFileSync(rollout, line(finalAnswer("before a path-bearing hook")));
     await ptys[1]!.dispatchHook(elwoodSessionId, {
       hook_event_name: "SessionStart",
       session_id: nativeSessionId,
@@ -90,7 +113,7 @@ test("C-STATE-15 an unusable locator falls back to authenticated hook discovery"
       cwd,
       source: "startup",
     } satisfies CodexHookEventFor<"SessionStart">);
-    const appended = message("after a path-bearing hook");
+    const appended = finalAnswer("after a path-bearing hook");
     appendFileSync(rollout, line(appended));
     await expect.poll(() => seen, { timeout: 3_000 }).toEqual([appended]);
   } finally {
