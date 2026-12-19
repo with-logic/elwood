@@ -58,7 +58,10 @@ export function bindPreviousSubmissionGate(
           beforeEnter?.(...args);
           const paintedAfterEnter = captureNativePaintGeneration(terminal);
           const queued = args[1]?.queuedDraft === true;
-          const cleared = () => paintedAfterEnter() !== undefined && composerIsEmpty();
+          const cleared = () => {
+            if (queued) prepared?.queue?.observeCallerDraft();
+            return paintedAfterEnter() !== undefined && composerIsEmpty();
+          };
           if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
           draft = {
             acceptance: args[1]?.acceptance,

@@ -6,7 +6,7 @@ import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.
 type Intent = {
   readonly digest: string;
   readonly priorTurnId: string | undefined;
-  readonly callerInput: AbortSignal | undefined;
+  readonly matchesEditedPrompt: ((payload: string) => boolean) | undefined;
   contested?: true;
 };
 const maxQueuedPrompts = 64;
@@ -28,7 +28,11 @@ export class CodexQueuedPrompts {
       throw elwoodError("wait_timeout", "Too many Codex prompts are waiting for a native turn.");
     const digest =
       prepared.normalizedPromptDigest ?? acceptanceSignalForSession(session).pastedDigest(payload);
-    const intent: Intent = { digest, priorTurnId, callerInput: prepared.queue?.callerInput };
+    const intent: Intent = {
+      digest,
+      priorTurnId,
+      matchesEditedPrompt: prepared.queue?.matchesEditedPrompt,
+    };
     this.pending.push(intent);
     return () => {
       const index = this.pending.indexOf(intent);
@@ -37,19 +41,23 @@ export class CodexQueuedPrompts {
   }
 
   /** The first hook with duplicate text does not tell us which write Codex used. */
-  noteEnter(digest: string): void {
-    for (const entry of this.pending) if (entry.digest === digest) entry.contested = true;
+  noteEnter(digest: string, payload: string): void {
+    for (const entry of this.pending) if (matches(entry, digest, payload)) entry.contested = true;
   }
 
   /** Unresolved or edited Tab text cannot corroborate a younger physical Enter. */
-  take(turnId: string, digest: string, repeated = false): boolean {
+  take(turnId: string, digest: string, payload: string, repeated = false): boolean {
     const index = this.pending.findIndex(
-      (entry) => entry.priorTurnId !== turnId && entry.digest === digest,
+      (entry) => entry.priorTurnId !== turnId && matches(entry, digest, payload),
     );
-    if (index < 0) return this.pending.some((entry) => entry.callerInput?.aborted === true);
+    if (index < 0) return false;
     // Keep ambiguous text in the bounded history. A later identical echo still
     // cannot establish which native turn actually came from Tab.
     if (!(repeated || this.pending[index]!.contested)) this.pending.splice(index, 1);
     return true;
   }
+}
+
+function matches(entry: Intent, digest: string, payload: string): boolean {
+  return entry.digest === digest || entry.matchesEditedPrompt?.(payload) === true;
 }

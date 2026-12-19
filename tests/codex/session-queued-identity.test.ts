@@ -52,3 +52,45 @@ test.each([
   }
   expect(receipts).not.toContainEqual(expect.objectContaining({ outcome: "delivered" }));
 });
+
+test.each([
+  false,
+  true,
+])("queue edits do not classify unrelated later Enters as queued (edited before clearance: %s)", async (beforeClearance) => {
+  const h = await startWorkingSession("0.179.0");
+  const { session } = h;
+  if (!(session instanceof CodexSessionImpl)) throw new Error("Expected the Codex adapter");
+  const submit = (prompt: string, turn_id: string) =>
+    ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      cwd: h.cwd,
+      session_id: "codex-1",
+      hook_event_name: "UserPromptSubmit",
+      turn_id,
+      prompt,
+    });
+  await h.paint(composer());
+  const queued = session.sendPrompt("message", { inputTarget: "unchecked" });
+  void queued.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "message" }));
+  await vi.advanceTimersByTimeAsync(200);
+  if (beforeClearance) {
+    await session.sendKeys("x");
+    await h.paint(composer({ draft: "messagex" }));
+  }
+  await h.paint(composer());
+  await queued;
+  if (beforeClearance) await submit("messagex", "edited-queue-turn");
+  else await session.sendKeys("x");
+
+  await h.paint(codexTty(codexSmallComposer));
+  const next = session.sendPrompt("different", { inputTarget: "unchecked" });
+  void next.catch(() => {});
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes().slice(-2)).toEqual([paste("different"), "\r"]);
+  await next;
+  session.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId: "next-turn" });
+  if (beforeClearance) expect(session.resolvePermissionOwner("next-turn")).toBeDefined();
+  await submit("different", "next-turn");
+  expect(session.resolvePermissionOwner("next-turn")).toBeDefined();
+});

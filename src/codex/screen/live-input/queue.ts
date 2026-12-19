@@ -14,7 +14,7 @@ export function preparePromptQueue(
   terminal: ElwoodTerminal,
   payload: string,
   readFacts: FrameFactReader,
-  readDraft: (payload: string) => string | undefined,
+  readDraft: () => string | undefined,
   empty: () => object | undefined,
 ): NativePromptQueue | undefined {
   const frame = settledPtySnapshot(terminal);
@@ -28,15 +28,23 @@ export function preparePromptQueue(
   const marker = length > 1_000 ? `[Pasted Content ${length} chars]` : undefined;
   const stillVisible = () => {
     if (fresh() === undefined) return false;
-    const draft = readDraft(payload);
+    const draft = readDraft();
     return (
       draft !== undefined &&
       ((marker !== undefined && draft.slice(2) === marker) ||
         matchesRenderedDraft(draft.split("\n"), payload, ptyDrawnCols(terminal)))
     );
   };
-  return {
+  let edited: { readonly rows: string[]; readonly cols: number } | undefined;
+  const queue: NativePromptQueue = {
     stillVisible,
+    observeCallerDraft: () => {
+      if (!queue.callerInput?.aborted || fresh() === undefined) return;
+      const draft = readDraft();
+      if (draft) edited = { rows: draft.split("\n"), cols: ptyDrawnCols(terminal) };
+    },
+    matchesEditedPrompt: (text) =>
+      edited !== undefined && matchesRenderedDraft(edited.rows, text, edited.cols),
     cleared: () => fresh() !== undefined && Boolean(empty()),
     submissionKey: () => {
       const current = settledPtySnapshot(terminal);
@@ -45,4 +53,5 @@ export function preparePromptQueue(
       return stillVisible() ? "\t" : undefined;
     },
   };
+  return queue;
 }

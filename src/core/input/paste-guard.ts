@@ -63,6 +63,8 @@ export type NativePromptQueue = {
   readonly submissionKey: () => "\r" | "\t" | undefined;
   onErased?: () => void;
   callerInput?: AbortSignal | undefined;
+  readonly observeCallerDraft: () => void;
+  readonly matchesEditedPrompt: (payload: string) => boolean;
   readonly stillVisible: () => boolean;
   cleared: () => boolean;
 };

@@ -76,11 +76,11 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.queued.take(
         turnId,
         submittedDigest ?? codexSubmittedDigest(this.session, prompt),
+        prompt,
         turnId === this.lastSubmittedTurnId,
       )
     );
   }
-
   observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho, shared = false, queued = false) {
     if (turnId === this.lastEndedTurnId) return;
     const digest = () => submittedDigest ?? codexSubmittedDigest(this.session, prompt);
@@ -182,7 +182,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.nativeTurnId,
     );
     const { entry } = capture;
-    this.queued.noteEnter(entry.normalizedPromptDigest);
+    this.queued.noteEnter(entry.normalizedPromptDigest, payload);
     this.retireWorkingEnter();
     this.pending.add(entry);
     if (entry.acceptance) entry.acceptance.onConfirmed = () => this.remove(entry);

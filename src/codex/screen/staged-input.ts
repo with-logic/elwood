@@ -140,14 +140,16 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   const emptyMatcher = liveComposerMatcher(terminal, false, warnFooter);
   let lastFrame: TerminalSnapshot | undefined;
   let evidence: string | undefined;
-  const readDraftEvidence = (payload?: string) => {
+  const readDraftRows = () => {
     const frame = settledPtySnapshot(terminal);
     if (frame !== lastFrame) {
       lastFrame = frame;
       evidence = frame && readComposerDraftEvidence(terminal, readFacts, stagedMatcher);
     }
-    return verifiedDraft(evidence, payload, ptyDrawnCols(terminal));
+    return evidence;
   };
+  const readDraftEvidence = (payload?: string) =>
+    verifiedDraft(readDraftRows(), payload, ptyDrawnCols(terminal));
   const emptyFrame = () => codexEmptyInputFrame(terminal);
   const workingEmptyFrame = () => emptyInputFrame(terminal, emptyMatcher);
   return {
@@ -172,7 +174,7 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     stagedFrame: () => readDraftEvidence() !== undefined,
     stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
     queuePrompt: (payload: string) =>
-      preparePromptQueue(terminal, payload, readFacts, readDraftEvidence, workingEmptyFrame),
+      preparePromptQueue(terminal, payload, readFacts, readDraftRows, workingEmptyFrame),
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,
