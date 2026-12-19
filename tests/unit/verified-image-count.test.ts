@@ -123,3 +123,15 @@ test("C-API-44 a settled frame reuses its chip count, including an unknown count
   expect(count()).toBeUndefined();
   expect(draft).toHaveBeenCalledTimes(2);
 });
+
+test("C-API-73 queued draft authority requires received output to finish painting", async () => {
+  const { terminal, paint, pty } = pane({ cols: 100, rows: 40 });
+  const { queuePrompt } = createCodexNativeComposerInput(terminal, () => {});
+  await paint(capturedComposer());
+  const queue = queuePrompt("message");
+  expect(queue?.stillVisible()).toBe(false);
+  pty.emitData(capturedComposer({ draft: "message" }));
+  expect(queue?.submissionKey()).toBeUndefined();
+  await terminal.settled();
+  expect(queue?.submissionKey()).toBe("\t");
+});
