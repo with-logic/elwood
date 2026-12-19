@@ -1,5 +1,6 @@
 /** Verify Claude's two native trust path layouts against the checked launch (C-ATTN-07). */
 import type { IBufferCell } from "@xterm/headless";
+import { claudeCompactTrustDisclosure } from "../../core/trust/copy/claude-workspace.ts";
 import { hasTrustConversationBefore } from "../../core/trust/dialog.ts";
 import type { ElwoodTerminal, TerminalSnapshot, XtermTerminal } from "../../terminal/headless.ts";
 import { hasUnwrappedRowEndPadding } from "../../terminal/snapshot.ts";
@@ -14,17 +15,18 @@ export function verifyCompactPath(
   terminal: ElwoodTerminal,
   frame: TerminalSnapshot,
   heading: number,
+  bodyEnd: number,
 ): boolean {
   if (hasTrustConversationBefore(frame.lines, heading)) return false;
-  const tail = frame.lines.slice(heading + 1);
+  const tail = frame.lines.slice(heading + 1, bodyEnd);
   const path = tail.findIndex((row) => row.trim() !== "");
   if (path < 0) return false;
   const below = tail.slice(path);
   const end = below.findIndex((row) => row.trim() === "");
   if (end <= 0) return false;
-  const body = below.slice(end).find((row) => row.trim() !== "");
+  const body = below.slice(end).join(" ").trim().replace(/\s+/g, " ");
   return (
-    body?.trimStart().startsWith("Files here can run code without asking.") === true &&
+    body === claudeCompactTrustDisclosure &&
     matchesWorkspacePath(
       terminal.xterm,
       heading + 1 + path,

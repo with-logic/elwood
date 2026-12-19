@@ -58,6 +58,11 @@ const acceptOption = new RegExp(`^${notDecline}.*\\byes\\b.*\\baccept\\b`, "i");
 // cannot supply authority to another dialog (PRD §5.4).
 const claudeFolderQuestion = "Do you trust this folder?";
 export const claudeCompactWorkspaceHeading = "Trust this folder?";
+export function isClaudeCompactWorkspaceHeading(row: string | undefined): boolean {
+  return (
+    row?.trim().replace(/\s+/g, " ").toLowerCase() === claudeCompactWorkspaceHeading.toLowerCase()
+  );
+}
 const claudeProjectQuestion = "Is this a project you created or one you trust?";
 const claudeSafetyPrefix = "Quick safety check:";
 const claudeWorkspaceQuestion = new RegExp(
@@ -89,9 +94,13 @@ export const trustPromptAllowlist = [
     optionPattern: claudeWorkspaceOptions,
     accept: yesOption,
     answerPolicy: "autotrust",
-    nativeRows: (rows: readonly string[]) =>
-      (rows[0] === claudeCompactWorkspaceHeading) === claudeCompactWorkspaceCopy(rows) &&
-      claudePermissionsCloseIsNative(rows),
+    nativeRows: (rows: readonly string[]) => {
+      const text = rows.join(" ").trim().replace(/\s+/g, " ").toLowerCase();
+      const compact = text.startsWith(claudeCompactWorkspaceHeading.toLowerCase());
+      return compact
+        ? isClaudeCompactWorkspaceHeading(rows[0]) && claudeCompactWorkspaceCopy(rows)
+        : !claudeCompactWorkspaceCopy(rows) && claudePermissionsCloseIsNative(rows);
+    },
   },
   {
     id: "skill_trust",

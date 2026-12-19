@@ -4,7 +4,7 @@ import { workspaceTrustMenuIdentity } from "../../core/dialogs/workspace-trust-r
 import { matchesFooter } from "../../core/footer-text.ts";
 import type { SelectableOption } from "../../core/terminal-options.ts";
 import {
-  claudeCompactWorkspaceHeading,
+  isClaudeCompactWorkspaceHeading,
   isClaudeWorkspaceQuestionPrefix,
 } from "../../core/trust/allowlist.ts";
 import { claudeWorkspaceDisclosesHooks } from "../../core/trust/copy/claude-workspace.ts";
@@ -89,10 +89,9 @@ function workspaceTrustCandidate(
   const candidate = trustView(frame.text, "claude", () => false);
   if (candidate.kind !== "candidate" || candidate.spec.id !== "workspace_trust") return undefined;
   const row = candidate.headerRow;
-  const matches =
-    frame.lines[row]?.trim() === claudeCompactWorkspaceHeading
-      ? verifyCompactPath(scope, terminal, frame, row)
-      : verifyPrelude(scope, terminal, frame, row);
+  const matches = isClaudeCompactWorkspaceHeading(frame.lines[row])
+    ? verifyCompactPath(scope, terminal, frame, row, row + candidate.dialog.rows.length)
+    : verifyPrelude(scope, terminal, frame, row);
   return matches ? candidate : undefined;
 }
 

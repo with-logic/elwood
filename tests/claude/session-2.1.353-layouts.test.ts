@@ -1,5 +1,5 @@
 /** Claude 2.1.353 workspace and composer layouts (C-CLAUDE-10, C-ATTN-14). */
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, renameSync, rmdirSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { tty } from "../fixtures/trust-composer.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
@@ -53,18 +53,42 @@ test("C-CLAUDE-10 Claude's compact trust menu only automates the checked launch 
     { version: "2.1.353" },
   );
   await h.draw(compactTrust(`${realpathSync(h.session.cwd)}-other`));
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.writes()).toEqual([]);
+  const compact = compactTrust(realpathSync(h.session.cwd));
+  await h.draw(
+    compact.replace(
+      "Files here can run code",
+      "Files here can run code elsewhere.\r\n Files here can run code",
+    ),
+  );
   await vi.advanceTimersByTimeAsync(1_000);
   expect(h.writes()).toEqual([]);
-  await h.draw(compactTrust(realpathSync(h.session.cwd)));
-  await vi.advanceTimersByTimeAsync(200);
-  expect(h.writes()).toEqual([navigate]);
+  await h.draw(compact);
+
+  await vi.waitFor(() => expect(h.writes()).toEqual([navigate]), { interval: 10 });
   await h.draw(compactTrust(realpathSync(h.session.cwd), true));
-  await vi.advanceTimersByTimeAsync(100);
-  expect(h.writes()).toEqual([navigate, `${navigate}\r`]);
+  await vi.waitFor(() => expect(h.writes()).toEqual([navigate, `${navigate}\r`]), { interval: 10 });
   await h.draw(composer(""));
   await vi.advanceTimersByTimeAsync(1_000);
   expect(h.session.status).toBe("ready");
   expect(h.warnings).not.toContainEqual(expect.objectContaining({ check: "dialog" }));
+});
+
+test("C-CLAUDE-10 a replaced launch directory with the same name cannot be trusted", async () => {
+  const h = await start({ autotrust: true, initialSize: { cols: 140, rows: 40 } });
+  const path = realpathSync(h.session.cwd);
+  const moved = `${path}-old`;
+  renameSync(path, moved);
+  mkdirSync(path);
+  try {
+    await h.draw(compactTrust(path, true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.writes()).toEqual([]);
+  } finally {
+    rmdirSync(path);
+    renameSync(moved, path);
+  }
 });
 
 test("C-ATTN-14 Claude's autocompact menu holds unchecked input through backstop", async () => {

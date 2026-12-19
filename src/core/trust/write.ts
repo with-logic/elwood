@@ -14,7 +14,7 @@ import {
   type TrustStep,
   trustStep,
 } from "./step.ts";
-import type { TrustWriteResult } from "./types.ts";
+import type { TrustWriteResult, TrustWriter } from "./types.ts";
 import { choiceIdentity, type TrustCandidate, type TrustView } from "./view.ts";
 
 export class TrustAttempt {
@@ -56,7 +56,7 @@ export class TrustAttempt {
 
   /** The deadline is read live, so a gate that returns writes within its resumed budget. */
   start(
-    write: (input: string) => TrustWriteResult,
+    write: TrustWriter,
     read: (() => TrustView | undefined) | undefined,
     deadline: Pick<GateDeadline, "deadlineAtMs">,
   ): Promise<StartupWriteCompletion> {
@@ -82,17 +82,15 @@ export class TrustAttempt {
     return answered ? "answered" : "cancelled";
   }
 
-  private async atomic(
-    write: (input: string) => TrustWriteResult,
-  ): Promise<StartupWriteCompletion> {
+  private async atomic(write: TrustWriter): Promise<StartupWriteCompletion> {
     const option = this.candidate.option!;
     if (option.style !== "numbered") return "cancelled";
-    const fulfilled = await this.own(write(`${option.number}\r`));
+    const fulfilled = await this.own(write(`${option.number}\r`, this.controller.signal));
     return fulfilled ? "answered" : "cancelled";
   }
 
   private async run(
-    write: (input: string) => TrustWriteResult,
+    write: TrustWriter,
     read: () => TrustView | undefined,
     deadline: Pick<GateDeadline, "deadlineAtMs">,
   ): Promise<StartupWriteCompletion> {
@@ -119,10 +117,7 @@ export class TrustAttempt {
   }
 
   /** Wait for the next read, or return the outcome. A rejected write reaches `run` directly. */
-  private answer(
-    write: (input: string) => TrustWriteResult,
-    view: TrustView,
-  ): StartupWriteCompletion | Promise<boolean> {
+  private answer(write: TrustWriter, view: TrustView): StartupWriteCompletion | Promise<boolean> {
     const option = this.readChoice(view);
     if (typeof option === "string") return option;
     const step = this.stepFor(option);
@@ -163,16 +158,13 @@ export class TrustAttempt {
   }
 
   /** Write `step` unless it repeats the last input within the retry interval, then pause. */
-  private async send(
-    write: (input: string) => TrustWriteResult,
-    step: TrustStep,
-  ): Promise<boolean> {
+  private async send(write: TrustWriter, step: TrustStep): Promise<boolean> {
     if (Date.now() >= this.retryAt || step.keys !== this.previousKeys) {
       if (this.controller.signal.aborted) return false;
       this.phase.writeEvidence = "awaiting_draw";
       this.phase.confirmationWriteAttempted ||= step.confirm;
       const epoch = suspendAnswer(this.phase);
-      const result = write(step.keys);
+      const result = write(step.keys, this.controller.signal);
       // A void writer has already fulfilled before an observer can replace the frame.
       if (result === undefined && step.confirm) confirmAnswer(this.phase, epoch);
       const fulfilled = await this.own(result);

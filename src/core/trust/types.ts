@@ -34,6 +34,7 @@ export type TrustHooks = {
 };
 /** Raw PTY result; the coordinator separately owns cancellation and clearance. */
 export type TrustWriteResult = void | Promise<void>;
+export type TrustWriter = (input: string, signal?: AbortSignal) => TrustWriteResult;
 export type TrustPromptResult<A extends ElwoodAgentKind = ElwoodAgentKind> =
   | {
       readonly kind: "attempted";

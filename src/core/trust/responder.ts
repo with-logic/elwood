@@ -19,7 +19,7 @@ import type {
   TrustFrameEvidence,
   TrustHooks,
   TrustPromptResult,
-  TrustWriteResult,
+  TrustWriter,
 } from "./types.ts";
 import { attempted, leaveFrame, newEpisode, noteFrame } from "./types.ts";
 import { choiceIdentity, readTrustView, type TrustView, trustView } from "./view.ts";
@@ -65,7 +65,7 @@ export class TrustPromptResponder<A extends ElwoodAgentKind> {
   /** `readFrame` returns current settled text, or undefined while live evidence is unavailable. */
   handle(
     frame: string,
-    write: (input: string) => TrustWriteResult,
+    write: TrustWriter,
     readFrame?: () => string | undefined,
     evidence: TrustFrameEvidence = {},
   ): TrustPromptResult<A> {

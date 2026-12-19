@@ -46,14 +46,15 @@ test.each([
   "first",
   "early",
   "late",
-])("C-API-31 a replay or delayed echo still warns once (%s)", async (text) => {
+  "unrelated",
+])("C-API-31 a replay, delayed or unrelated echo still warns once (%s)", async (text) => {
   const { send, trySubmit, warnings, pty } = await resume();
   const next = send(text);
   await vi.advanceTimersByTimeAsync(0);
   if (text === "early") await trySubmit(text, "active");
   await vi.advanceTimersByTimeAsync(500);
   await next;
-  if (text !== "late") await trySubmit(text, "active");
+  if (text !== "late") await trySubmit(text === "unrelated" ? "other" : text, "active");
   await vi.advanceTimersByTimeAsync(5_000);
   if (text === "late") {
     await vi.advanceTimersByTimeAsync(72_000);

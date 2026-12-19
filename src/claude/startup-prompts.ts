@@ -7,17 +7,23 @@
  */
 
 import type { SettledStartupOutcome, StartupWriteCompletion } from "../core/startup/write.ts";
-import { claudeCompactWorkspaceHeading } from "../core/trust/allowlist.ts";
+import { isClaudeCompactWorkspaceHeading } from "../core/trust/allowlist.ts";
 import { type AutomationHolds, holdsFromBackstop } from "../core/trust/answered.ts";
 import { trustGateVisible } from "../core/trust/blocking.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
-import { TrustPromptResponder, type TrustWriteResult } from "../core/trust/responder.ts";
-import type { ReportUnverifiedTrust, TrustFrameEvidence } from "../core/trust/types.ts";
+import { TrustPromptResponder } from "../core/trust/responder.ts";
+import type {
+  ReportUnverifiedTrust,
+  TrustFrameEvidence,
+  TrustWriter,
+} from "../core/trust/types.ts";
 import { type DeclineWriter, declineKey } from "./auto-mode/appearance.ts";
 import { ClaudeAutoModeOfferDecliner } from "./auto-mode/decline.ts";
 import { isClaudeAutoModeOfferMenu } from "./auto-mode/offer.ts";
+import { isClaudeAutocompactMenu } from "./autocompact-menu.ts";
 import { type ProbeTrustOptions, probeTrustPolicy } from "./probe-trust.ts";
 import { claudeTrustClearance } from "./screen-table.ts";
+import type { CompactWorkspaceProof } from "./workspace-trust/compact-proof.ts";
 
 export class ClaudeStartupPromptResponder {
   private readonly trust: TrustPromptResponder<"claude">;
@@ -25,6 +31,7 @@ export class ClaudeStartupPromptResponder {
   private readonly lifetime = new AbortController();
   private readonly autoModeOfferDecliner = new ClaudeAutoModeOfferDecliner(this.lifetime.signal);
   private readonly onWorkspaceTrustTakeover: (() => void) | undefined;
+  private readonly compactWorkspace: CompactWorkspaceProof | undefined;
 
   constructor(
     autotrust: boolean,
@@ -33,9 +40,10 @@ export class ClaudeStartupPromptResponder {
     onWorkspaceTrustTakeover?: () => void,
     probeTrust?: ProbeTrustOptions,
     onUnverified?: ReportUnverifiedTrust,
-    compactWorkspaceVerified?: () => boolean,
+    compactWorkspace?: CompactWorkspaceProof,
   ) {
     this.onWorkspaceTrustTakeover = onWorkspaceTrustTakeover;
+    this.compactWorkspace = compactWorkspace;
     const policy = probeTrust && probeTrustPolicy(probeTrust);
     this.trust = new TrustPromptResponder("claude", clearance, autotrust, {
       onStateChange: () => {
@@ -44,7 +52,7 @@ export class ClaudeStartupPromptResponder {
       },
       claimCallerOwnership: policy?.claim,
       admitAutomatic: (view) =>
-        view.dialog.rows[0] === claudeCompactWorkspaceHeading && !compactWorkspaceVerified?.()
+        isClaudeCompactWorkspaceHeading(view.dialog.rows[0]) && !compactWorkspace?.matches()
           ? "wait"
           : "answer",
       onUnverified,
@@ -107,21 +115,12 @@ export class ClaudeStartupPromptResponder {
     return this.lifetime.signal;
   }
 
-  /**
-   * `write` answers trust; `writeAutomation` (default `write`) handles other prompts, where a
-   * trust gate must withhold unrelated automated keys. Live adapters must supply
-   * `readSettledFrame` from `settledLiveSnapshot`, returning undefined for pending rendering,
-   * synchronized output, or render failure. Trust reads it. The auto-mode offer's decline runs
-   * only when both it and `writeAutomation` are supplied, since only the guarded writer can
-   * withhold an Esc after caller input. The fallback to `readFrame` preserves static/direct
-   * callers; a snapshot-only reader must not replace the settlement-aware reader in a live
-   * session. After a resize, trust needs fresh printable PTY output to count a frame as
-   * drawn. Rereads and control-only output can wake it. Each decline types once per
-   * appearance, and the auto-mode decline reads settled frames to verify and to rearm.
-   */
+  /** Trust uses settled native frames. Other startup keys use the guarded writer
+   * so a replacement dialog or a caller's keystroke can revoke a pending decline.
+   * A direct responder without a terminal may still supply a synchronous reader. */
   handle(
     screenText: string,
-    write: (input: string) => TrustWriteResult,
+    write: TrustWriter,
     readFrame?: () => string,
     writeAutomation?: DeclineWriter,
     readSettledFrame?: () => string | undefined,
@@ -129,7 +128,12 @@ export class ClaudeStartupPromptResponder {
   ): readonly SettledStartupOutcome<"claude">[] {
     const settled: SettledStartupOutcome<"claude">[] = [];
     if (this.closing) return settled;
-    const trust = this.trust.handle(screenText, write, readSettledFrame ?? readFrame, evidence);
+    const trust = this.trust.handle(
+      screenText,
+      this.compactWorkspace?.guard(screenText, write) ?? write,
+      readSettledFrame ?? readFrame,
+      evidence,
+    );
     if (trust?.kind === "attempted") {
       settled.push({ outcome: { kind: "attempted", ...trust.automation }, settled: trust.settled });
     } else if (trust?.kind === "option_pending") {
@@ -147,7 +151,7 @@ export class ClaudeStartupPromptResponder {
       // A WITHHELD write never reached the PTY, so it claims nothing: un-latch and settle as
       // `cancelled`, with no activity, so a later frame retries only while still live.
       const writeSettled = Promise.resolve(
-        (writeAutomation ?? write)(declineKey, browserToolsDeclinable),
+        writeAutomation ? writeAutomation(declineKey, browserToolsDeclinable) : write(declineKey),
       )
         .then((result): StartupWriteCompletion => {
           // Disposal DURING the write wins: the session is gone, so report neither a success
@@ -186,5 +190,9 @@ export function browserToolsPromptVisible(text: string): boolean {
  * Escape while it shows: the browser-tools phrases can also appear in the transcript.
  */
 function browserToolsDeclinable(text: string): boolean {
-  return browserToolsPromptVisible(text) && !isClaudeAutoModeOfferMenu(text);
+  return (
+    browserToolsPromptVisible(text) &&
+    !isClaudeAutoModeOfferMenu(text) &&
+    !isClaudeAutocompactMenu(text)
+  );
 }

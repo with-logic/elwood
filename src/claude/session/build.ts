@@ -21,11 +21,12 @@ import { liveClaudeAttentionClearance, liveClaudeIdleComposer } from "../compose
 import { LoginExpiringWatcher } from "../login/renewal.ts";
 import { ClaudeStartupPromptResponder } from "../startup-prompts.ts";
 import { claudeStartupSize } from "../startup-size.ts";
+import { createCompactWorkspaceTrustVerifier } from "../workspace-trust/compact-proof.ts";
 import { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
 import { startClaudeHookBridge } from "./bridge.ts";
 import { buildClaudeHookErrorHandler, buildClaudeHookHandler } from "./hook-handler.ts";
 import { ClaudeSessionImpl } from "./instance.ts";
-import { answerClaudeFramePrompts, verifyCompactWorkspace } from "./prompt-writers.ts";
+import { answerClaudeFramePrompts } from "./prompt-writers.ts";
 import { createClaudeReadinessGate } from "./readiness.ts";
 import {
   type BuildClaudeSessionInput,
@@ -124,20 +125,18 @@ export async function buildClaudeSession(
     dialogs.onWorkspaceTrustTakeover,
     options.probeTrust,
     createUnverifiedTrustReporter(elwoodSessionId, warnGate),
-    verifyCompactWorkspace(input.workspaceTrustEvidence, () => terminal),
+    createCompactWorkspaceTrustVerifier(input.workspaceTrustEvidence, () => terminal),
   );
-  let latestRenderedText = "";
   const loginExpiring = new LoginExpiringWatcher();
   const terminal = attachPtyTerminal(startupSize, pty, (data, renderedTerminal, freshPaint) => {
     dialogs.discovery.recordConfirmation(); // A ready listener can clear the native frame.
     if (data !== undefined) terminalReplay.push(data); // A resize rereads the frame (C-PTY-09).
     const snapshot = readiness.observeStartupFrame(renderedTerminal, data !== undefined);
-    latestRenderedText = snapshot.text;
     const autos = answerClaudeFramePrompts(
       promptResponder,
       renderedTerminal,
       snapshot.text,
-      () => latestRenderedText,
+      () => renderedTerminal.snapshot().text,
       freshPaint,
     );
     dialogs.reconcile();

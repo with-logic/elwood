@@ -14,6 +14,7 @@ import type { CodexHookEventFor } from "../hooks/index.ts";
 
 const maxSharedTurnEchoes = 64;
 type Submit = Pick<CodexHookEventFor<"UserPromptSubmit">, "session_id" | "turn_id" | "prompt">;
+type SharedSubmit = NativePromptSubmit & Required<Pick<NativePromptSubmit, "recordSharedEcho">>;
 
 /** Only a turn whose first observed submit came from the verified root has complete history. */
 export class CodexSharedTurnEchoes {
@@ -24,14 +25,14 @@ export class CodexSharedTurnEchoes {
   /** Resume has no API attribution. Retain the same bounded proof for physical Enter only. */
   resumedEcho(event: Submit, root: string | undefined): boolean {
     const prior = this.resumed.recordTurnId(event.turn_id);
-    const fresh = this.submit(event, root).recordSharedEcho!(
+    const fresh = this.submit(event, root).recordSharedEcho(
       prior === "new",
       this.resumed.runningTurnId,
     );
     return prior === "live" && fresh;
   }
 
-  submit(event: Submit, rootSessionId: string | undefined): NativePromptSubmit {
+  submit(event: Submit, rootSessionId: string | undefined): SharedSubmit {
     const { turn_id: turnId, prompt, session_id } = event;
     const verifiedRoot = session_id === rootSessionId;
     return {

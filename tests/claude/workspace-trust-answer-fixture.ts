@@ -38,7 +38,7 @@ export async function setupClaudeAnswer({ repository = false, autotrust = false 
       const evidence = await captureTrust(launch);
       if (!evidence) throw new Error("Expected valid launch evidence.");
       return {
-        scope: evidence.scope,
+        ...evidence,
         isCurrent: async (signal) => (await beforeProof()) ?? evidence.isCurrent(signal),
       };
     },

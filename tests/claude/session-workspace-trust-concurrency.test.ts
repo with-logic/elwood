@@ -35,7 +35,7 @@ test("C-ATTN-08 a pending Claude list cannot return proof that spans a raised li
     if (!evidence) throw new Error("Expected checked workspace evidence.");
     let reads = 0;
     return {
-      scope: evidence.scope,
+      ...evidence,
       isCurrent: async (signal) => {
         const read = ++reads;
         if (read === 1) publisherStarted.resolve();
