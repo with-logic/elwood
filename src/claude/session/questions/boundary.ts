@@ -10,7 +10,7 @@ export function capturePromptTurn(
   getSession: () => ClaudeSessionImpl | undefined,
   observation: HookObservation,
 ) {
-  const answer = getSession()?.reservePromptTurn(event);
+  const answer = getSession()?.recordPromptTurnHook(event);
   if (event.hook_event_name !== "UserPromptSubmit") return undefined;
   let settled = false;
   const settle = (blocked: boolean) => {

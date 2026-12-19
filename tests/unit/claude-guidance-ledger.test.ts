@@ -15,15 +15,15 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
     expect(subject.holdRenderedEnd()).toBeUndefined();
   });
 
-  test("a second late approval cannot replace the note for the first prompt", () => {
+  test.each([true, false])("a vetoed prompt's late note stays separate (own note %s)", (own) => {
     const { subject } = running();
-    const first = subject.heard("p1");
+    const first = own ? subject.heard("p1") : undefined;
     const successor = subject.heard("p2");
     const second = subject.heard("p2");
     successor?.(true);
     first?.(false);
     second?.(false);
-    expect(subject.holdStop("p1")).toBe("queued");
+    expect(subject.holdStop("p1")).toBe(own ? "queued" : undefined);
   });
 
   test("allowed guidance holds the Stop until the next Stop, the queued turn's", () => {

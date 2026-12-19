@@ -92,8 +92,9 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
       this.ledger?.observeMainPreToolUse(claudePromptId(event["prompt_id"]));
   }
 
-  /** Reserve a main prompt or guidance before listeners run. Settlement establishes ownership. */
-  reservePromptTurn(event: ClaudeHookEvent) {
+  /** Tool ends clear delivered guidance. For a main submit, reserve its prompt or guidance
+   * before listeners run and return the callback that settles ownership. */
+  recordPromptTurnHook(event: ClaudeHookEvent) {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit" || event["agent_id"] !== undefined)
       return undefined;

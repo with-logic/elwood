@@ -146,10 +146,10 @@ export function buildClaudeHookHandler(
     );
     const blocked = isBlock(outcome.result);
     promptTurn?.settle(blocked);
-    const completingStop = boundary.mainStop && !blocked;
+    const unblockedMainStop = boundary.mainStop && !blocked;
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
-    if (completingStop) boundary.startClosing();
-    const finishStop = completingStop
+    if (unblockedMainStop) boundary.startClosing();
+    const finishStop = unblockedMainStop
       ? afterCommittedQuestionResults(
           transcriptWatcher,
           observation,

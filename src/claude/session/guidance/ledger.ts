@@ -144,7 +144,7 @@ export class ClaudeGuidanceLedger {
     this.disposed = true;
     this.accepted.dispose();
     this.unheardWriteTimesMs.length = 0;
-    this.reset();
+    this.replaceTurn(new PromptGuidance());
   }
 
   private undecided(): GuidanceHold | undefined {
