@@ -46,7 +46,7 @@ test.each([
   "unchecked",
   "raw",
   "raw on unfamiliar screen",
-] as const)("C-API-73 admits successive %s messages after unconfirmed Enters without a repaint", async (route) => {
+] as const)("C-API-73 releases the previous Enter hold while preserving target checks for %s messages", async (route) => {
   const { session, writes, paint } = await start();
   await paint(codexTty(codexSmallComposer));
   await becomeReady(session.elwoodSessionId, session.cwd);
@@ -126,8 +126,11 @@ test("C-API-73 a late repaint of a retained draft cannot merge it with a raw suc
   expect(await result).toMatchObject({ code: "wait_timeout", details: { dispatchStage: "none" } });
   expect(writes()).toEqual([paste("first"), "\r"]);
 
-  await paint(codexTty(codexSmallComposer));
   const retry = session.sendMessage("retry");
+  await paint("Another unfamiliar screen");
+  await vi.advanceTimersByTimeAsync(500);
+  expect(writes()).toEqual([paste("first"), "\r"]);
+  await paint(codexTty(codexSmallComposer));
   await vi.advanceTimersByTimeAsync(500);
   await retry;
   expect(writes()).toEqual([paste("first"), "\r", paste("retry"), "\r"]);

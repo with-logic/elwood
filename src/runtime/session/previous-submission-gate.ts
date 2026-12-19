@@ -22,7 +22,7 @@ type PastedDraft = {
   readonly cleared: () => boolean;
   readonly retained: (checkOtherDrafts?: boolean) => boolean;
   acceptance: PromptAcceptance | undefined;
-  assumedSubmitted?: true;
+  acceptanceUnconfirmed?: true;
 };
 /**
  * `submit` records the draft's first physical Enter. Call `wait` before every queued
@@ -52,7 +52,7 @@ export function bindPreviousSubmissionGate(
     let draft: PastedDraft | undefined;
     let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
     const predecessor = priorDraft;
-    const guardedWrite: MessageWriteGuard | undefined = predecessor?.assumedSubmitted
+    const guardedWrite: MessageWriteGuard | undefined = predecessor?.acceptanceUnconfirmed
       ? (phase) => {
           if (phase === "paste" && predecessor.retained(false))
             throw elwoodError("wait_timeout", "The previous message draft is still visible.", {
@@ -107,7 +107,7 @@ export function bindPreviousSubmissionGate(
       // Tab schedules another turn. The fresh empty frame closes the write;
       // the eventual submit hook cannot borrow another paste's receipt.
       if (draft?.queued) {
-        await waitForClearComposer(terminal, draft.cleared, signal);
+        await waitForDraftRelease(terminal, draft.cleared, signal);
         submittedComposer(terminal);
       }
     } finally {
@@ -119,7 +119,7 @@ export function bindPreviousSubmissionGate(
     draft.acceptance?.accepted(signal).then((accepted) => {
       signal.throwIfAborted();
       draft.acceptance = undefined;
-      if (!accepted) draft.assumedSubmitted = true;
+      if (!accepted) draft.acceptanceUnconfirmed = true;
     });
 
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {
@@ -127,13 +127,13 @@ export function bindPreviousSubmissionGate(
     if (!draft || kind === "unchecked_prompt") return undefined;
     const needsClearance = draft.isRawMessageSubmission || kind === "raw_message";
     if (!needsClearance) return undefined;
-    const cleared = () => {
-      if (!draft.cleared()) return draft.assumedSubmitted === true && !draft.retained();
+    const canProceed = () => {
+      if (!draft.cleared()) return draft.acceptanceUnconfirmed === true && !draft.retained();
       if (priorDraft === draft && !draft.acceptance) priorDraft = undefined;
       return true;
     };
-    if (cleared()) return undefined;
-    return waitForClearComposer(terminal, cleared, signal, (waiting) =>
+    if (canProceed()) return undefined;
+    return waitForDraftRelease(terminal, canProceed, signal, (waiting) =>
       waitForAcceptance(draft, waiting),
     );
   };
@@ -145,8 +145,8 @@ export function bindPreviousSubmissionGate(
       const run = () => cleanup(work, signal, origin);
       if (!draft) return run();
       const admit = () =>
-        draft.assumedSubmitted && draft.retained()
-          ? waitForClearComposer(terminal, draft.cleared, signal).then(run)
+        draft.acceptanceUnconfirmed && draft.retained()
+          ? waitForDraftRelease(terminal, draft.cleared, signal).then(run)
           : run();
       const pending = waitForAcceptance(draft, signal);
       return pending ? pending.then(admit) : admit();
@@ -168,9 +168,9 @@ export function bindPreviousSubmissionGate(
   return { submit: write, wait, beforeNext, observeClearance };
 }
 
-async function waitForClearComposer(
+async function waitForDraftRelease(
   terminal: ElwoodTerminal,
-  cleared: () => boolean,
+  canProceed: () => boolean,
   signal: AbortSignal,
   waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined,
 ): Promise<void> {
@@ -189,7 +189,7 @@ async function waitForClearComposer(
     for (;;) {
       frame.consume();
       throwIfInputAborted(bounded);
-      if (cleared()) return;
+      if (canProceed()) return;
       await frame.wait(bounded);
     }
   } finally {
