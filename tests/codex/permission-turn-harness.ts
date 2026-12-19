@@ -1,7 +1,10 @@
 /** A physical Codex prompt with independently ordered native hooks and rollout (C-ATTN-02). */
+import { deepStrictEqual } from "node:assert";
+import { vi } from "vitest";
 import type { CodexHookEventFor, CodexToolEvent } from "../../src/codex/hooks/index.ts";
 import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { boundaries } from "./rollout-successor-fixture.ts";
 import { launch } from "./rollout-turns-harness.ts";
@@ -71,5 +74,23 @@ export async function firstPermissionPrompt(scenario?: Parameters<typeof permiss
   });
   await h.poll();
   await send;
-  return h;
+  const next = () => {
+    const before = h.pty.writes.length;
+    const sent = h.session.sendPrompt("next", { inputTarget: "unchecked" });
+    void sent.catch(() => undefined);
+    const heldNow = () => deepStrictEqual(h.pty.writes.slice(before), []);
+    return {
+      heldNow,
+      async held() {
+        await vi.advanceTimersByTimeAsync(500);
+        heldNow();
+      },
+      async released() {
+        await vi.advanceTimersByTimeAsync(500);
+        deepStrictEqual(h.pty.writes.slice(before), [paste("next"), "\r"]);
+        await sent;
+      },
+    };
+  };
+  return { ...h, next };
 }

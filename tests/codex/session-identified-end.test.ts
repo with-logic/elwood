@@ -1,8 +1,7 @@
 /** Verified Codex endings can own requests made before prompt identification (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
-import { paste } from "./backstop-harness.ts";
-import { firstPermissionPrompt } from "./permission-turn-harness.ts";
+import { firstPermissionPrompt, idle } from "./permission-turn-harness.ts";
 
 test.each([
   { path: "submit", later: false },
@@ -21,20 +20,16 @@ test.each([
   if (later) await h.tool("PermissionRequest", h.turn, "third", path === "later permission");
   const statuses: string[] = [];
   h.session.on("status", ({ status }) => statuses.push(status));
-  const before = h.pty.writes.length;
-  const next = h.session.sendPrompt("next", { inputTarget: "unchecked" });
-  void next.catch(() => undefined);
+  const next = h.next();
   h.end(Date.now() - 1000);
   await h.poll();
   expect(h.session.status).toBe(later ? "blocked" : "running");
-  expect(h.pty.writes.slice(before)).toEqual([]);
+  next.heldNow();
   expect(statuses).not.toContain("ready");
   h.end();
   await h.poll();
   expect(statuses.filter((value) => value === "ready")).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(500);
-  expect(h.pty.writes.slice(before)).toEqual([paste("next"), "\r"]);
-  await next;
+  await next.released();
 });
 
 test.each([
@@ -58,13 +53,27 @@ test.each([
   off();
   if (guard === "mixed holds") await h.tool("PostToolUse", "other");
   expect(h.session.status).toBe("running");
-  const before = h.pty.writes.length;
-  const next = h.session.sendPrompt("next", { inputTarget: "unchecked" });
-  void next.catch(() => undefined);
-  await vi.advanceTimersByTimeAsync(500);
-  expect(h.pty.writes.slice(before)).toEqual([]);
+  const next = h.next();
+  await next.held();
   await h.tool("PostToolUse");
-  await vi.advanceTimersByTimeAsync(500);
-  expect(h.pty.writes.slice(before)).toEqual([paste("next"), "\r"]);
-  await next;
+  await next.released();
+});
+
+test("C-ATTN-02 a verified start can identify an early permission without a submit hook", async () => {
+  const h = await firstPermissionPrompt();
+  await h.tool("PermissionRequest");
+  await h.start();
+  const statuses: string[] = [];
+  h.session.on("status", ({ status }) => statuses.push(status));
+  const next = h.next();
+  await next.held();
+  h.end();
+  await h.poll();
+  expect(statuses.filter((status) => status === "ready")).toHaveLength(1);
+  // Without a submit hook, the separate draft gate needs both expiry and
+  // a fresh empty composer (§5.3). Neither event identifies the permission.
+  await vi.advanceTimersByTimeAsync(5_000);
+  next.heldNow();
+  await h.paint(idle);
+  await next.released();
 });

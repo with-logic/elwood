@@ -52,7 +52,12 @@ export class AmbiguousPermissionRequests {
       this.attention.discard();
   }
 
-  /** A verified rollout start identifies a turn but cannot speak for its hooks. */
+  private findGroup(request: RequestOwner) {
+    return this.attention.groups().find((held) => this.matches(held, request));
+  }
+
+  /** Update only this Enter's matching group. Return its last usable hook path
+   * when a later hook omits it. A rollout start cannot supply a hook path. */
   observeHookPath(
     turnId: string,
     nativeSessionId: string,
@@ -62,9 +67,7 @@ export class AmbiguousPermissionRequests {
     if (!this.holdsInput) return;
     const submission = owner ?? this.resolve(turnId);
     if (!submission) return;
-    const group = this.attention
-      .groups()
-      .find((held) => this.matches(held, { owner: submission, nativeSessionId, turnId }));
+    const group = this.findGroup({ owner: submission, nativeSessionId, turnId });
     if (!group) return;
     if (path) group.rolloutPath = path;
     return group.rolloutPath;
@@ -73,14 +76,14 @@ export class AmbiguousPermissionRequests {
   /** After public delivery, recheck ownership before retiring private holds.
    * The caller still decides whether the session can publish readiness. */
   captureEnding(turn: Turn, path: string, at: number) {
-    const ownsHolds = () =>
+    const canReleaseHolds = () =>
       this.attention.acceptsEndingAt(at) &&
       this.attention
         .groups()
         .every((group) => group?.rolloutPath === path && this.matches(group, turn));
-    if (!ownsHolds()) return;
+    if (!canReleaseHolds()) return;
     return () => {
-      if (ownsHolds()) this.attention.discard();
+      if (canReleaseHolds()) this.attention.discard();
     };
   }
 
@@ -100,7 +103,7 @@ export class AmbiguousPermissionRequests {
     // PermissionAttention compares groups by reference when collapsing
     // unkeyed holds. Only requests for this same Enter can share that group.
     const request = { owner: candidate, turnId: tool.turnId, nativeSessionId };
-    const group = this.attention.groups().find((held) => this.matches(held, request)) ?? {
+    const group = this.findGroup(request) ?? {
       ...request,
       enterToken: this.ledger.physicalEnterToken,
     };
