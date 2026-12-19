@@ -2,10 +2,12 @@
  * An idle staged Claude draft can clear attention. Queued input can also target a
  * verified staged composer during work (PRD §5.3, C-ATTN-02, C-ATTN-09).
  */
+import { verifiedImageCount } from "../../core/images/verified-count.ts";
 import {
   readCandidateComposerFrame,
   readStagedComposerFrame,
 } from "../../core/input/staged-composer.ts";
+import { createFrameFactReader, type FrameFactReader } from "../../core/screen-facts.ts";
 import type { TrustClearance } from "../../core/trust/clearance.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { claudeScreenFactTable } from "../screen-table.ts";
@@ -25,12 +27,16 @@ const stagedFooter = new RegExp(
 const matchesEmptyInputWithStagedFooter = (rows: readonly string[], cursorRow: number) =>
   claudeEmptyInputRows(rows, cursorRow, (row) => stagedFooter.test(row));
 /** Claude's candidate frame: hardware cursor, or its drawn input cursor while hidden (§5.4). */
-const readClaudeCandidateFrame = (terminal: ElwoodTerminal, acceptWorking = false) =>
+const readClaudeCandidateFrame = (
+  terminal: ElwoodTerminal,
+  acceptWorking = false,
+  readFacts?: FrameFactReader,
+) =>
   readCandidateComposerFrame(
     terminal,
     claudeScreenFactTable,
     acceptWorking,
-    undefined,
+    readFacts,
     claudeDrawnInputCursor,
   );
 
@@ -61,16 +67,21 @@ export function claudeStagedComposerClearance(readTerminal: () => ElwoodTerminal
 }
 
 export function createClaudeNativeComposerInput(terminal: ElwoodTerminal) {
+  const readFacts = createFrameFactReader(claudeScreenFactTable);
+  const emptyFrame = () => claudeEmptyInputFrame(terminal);
+  const workingEmptyFrame = () => claudeWorkingEmptyInputFrame(terminal);
+  const stagedDraft = () =>
+    readStagedComposerFrame(
+      readClaudeCandidateFrame(terminal, true, readFacts),
+      matchesEmptyInputWithStagedFooter,
+      "❯ ",
+    );
   return {
     prepareStaged: () => () => claudeInputStaged(terminal),
-    emptyFrame: () => claudeEmptyInputFrame(terminal),
-    stagedFrame: () =>
-      readStagedComposerFrame(
-        readClaudeCandidateFrame(terminal, true),
-        matchesEmptyInputWithStagedFooter,
-        "❯ ",
-      ) !== undefined,
+    emptyFrame,
+    workingEmptyFrame,
+    stagedFrame: () => stagedDraft() !== undefined,
+    imageChipCount: () => verifiedImageCount(terminal, emptyFrame, workingEmptyFrame, stagedDraft),
     captureModalEscape: createClaudeModalEscapeCapture(terminal),
-    workingEmptyFrame: () => claudeWorkingEmptyInputFrame(terminal),
   };
 }
