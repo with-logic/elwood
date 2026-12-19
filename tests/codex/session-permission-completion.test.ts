@@ -69,7 +69,9 @@ test.each([
       expect(h.pty.writes.slice(before)).toEqual([]);
       expect((await h.dispatch(h.stop)).exitCode).toBe(0);
     }
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(250);
+    h.paintDraft("next");
+    await vi.advanceTimersByTimeAsync(250);
     await queued;
     expect(h.pty.writes.slice(before)).toEqual(["\x1b[200~next\x1b[201~", "\r"]);
   } finally {

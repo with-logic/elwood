@@ -39,3 +39,11 @@ export function cursorFrame(
 ): string {
   return `\u001b[2J\u001b[H${text.replaceAll("\n", "\r\n")}\u001b[${y + 1};${x + 1}H\u001b[?25${visible ? "h" : "l"}\u001b]0;${title}\u0007`;
 }
+
+/** Paint a plain Codex draft with a legacy footer that does not advertise Tab. */
+export function codexLegacyDraft(frame: string, draft: string): string {
+  const rows = frame.split("\n");
+  const cursor = rows.findLastIndex((row) => row.startsWith("›"));
+  rows[cursor] = `› ${draft}`;
+  return cursorFrame(rows.join("\n"), draft.length + 2, cursor, true, "");
+}
