@@ -18,6 +18,8 @@ export function bindCodexTurnObservers(
       return attention.holdsInput || unattributed.holdsInput;
     },
     observeScreen(screen, idleComposer) {
+      // Recheck after the frame observer publishes all live input gates.
+      if (session.retryHeldEnd) queueMicrotask(session.retryHeldEnd);
       unattributed.observeScreen(screen, idleComposer);
       return attention.observeScreen(screen, idleComposer);
     },

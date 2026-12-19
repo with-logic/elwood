@@ -153,11 +153,10 @@ async function observeAndRequest(
       ),
     ),
   );
-  if (event.hook_event_name !== "Stop")
+  if (event.hook_event_name !== "Stop") {
     observation.run("lifecycle", () => settle?.(outcome.result));
-  if (event.hook_event_name === "Stop" && !blocked) {
-    // A bounded per-pass scan (like Claude's): the terminal drain budget is reserved
-    // for finish(), so hundreds of turns never exhaust it into false backlog drops.
+  } else if (!blocked) {
+    // Reserve the terminal drain budget for finish(), even after hundreds of turns.
     observation.run("transcript", () => session?.scanTranscript());
     // Diagnostic callbacks may submit input before the Stop checks its owner.
     observation.report();
@@ -174,6 +173,7 @@ async function observeAndRequest(
         else session.ignoreStaleStop();
       });
   }
+  session?.retryHeldEnd?.();
   observation.report();
   return serialized;
 }

@@ -5,6 +5,34 @@ import {
   type StatusEvidenceKind,
   statusTarget,
 } from "../../runtime/status-evidence.ts";
+import type { CodexSessionImpl } from "./instance.ts";
+
+export type RolloutSession = Pick<
+  CodexSessionImpl,
+  | "turnCommit"
+  | "approvals"
+  | "observeVerifiedBoundary"
+  | "settleVerifiedRollout"
+  | "captureHeldEnd"
+  | "retryHeldEnd"
+>;
+
+/** Polling has stopped. Only retry an ending which already passed the committed
+ * EOF check, and only while that exact ending still belongs to the live turn. */
+export function retainHeldEnd(
+  session: RolloutSession | undefined,
+  deliver: (work: () => void) => void,
+) {
+  if (!session) return;
+  const stillHeld = session.captureHeldEnd();
+  if (!stillHeld) return;
+  session.retryHeldEnd = () =>
+    deliver(() => {
+      session.settleVerifiedRollout(stillHeld);
+      if (!stillHeld()) session.retryHeldEnd = undefined;
+    });
+  session.retryHeldEnd();
+}
 
 export function turnEvidence(
   kind: StatusEvidenceKind,

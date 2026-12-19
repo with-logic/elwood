@@ -141,6 +141,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       }
     }
   }
+  readonly captureHeldEnd = () => this.nativeTurns.captureHeldEnd();
+  retryHeldEnd: (() => void) | undefined;
   settleVerifiedRollout(caughtUp: () => boolean): void {
     if (this.everReady && !this.closing.signal.aborted)
       this.nativeTurns.settleEnd({

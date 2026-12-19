@@ -51,6 +51,8 @@ function fixture() {
   const session = {
     observeVerifiedBoundary: (): (() => void) | undefined => undefined,
     settleVerifiedRollout: () => {},
+    captureHeldEnd: () => undefined,
+    retryHeldEnd: undefined,
     turnCommit: new CodexTurnCommit(() => {}, { within: () => Promise.resolve(false) }, sink),
   };
   const wired = createCodexTranscriptWatcher(
