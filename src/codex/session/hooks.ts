@@ -165,11 +165,10 @@ async function observeAndRequest(
       observation.run("lifecycle", () => {
         if (!ownsStop()) return session.ignoreStaleStop();
         if (settle?.(outcome.result) === false) return;
-        confirmNativeBoundary(session, {
-          kind: "stop",
-          turnId: event.turn_id,
-          signal: event.last_assistant_message ?? "",
-        });
+        if (session.permissionAttention?.holdsInput)
+          return session.submitEvidence("hook_turn_ended");
+        const signal = event.last_assistant_message ?? "";
+        confirmNativeBoundary(session, { kind: "stop", turnId: event.turn_id, signal });
         if (ownsStop()) session.settleOwnedStop(ownsStop);
         else session.ignoreStaleStop();
       });
