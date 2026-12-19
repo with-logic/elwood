@@ -21,7 +21,7 @@ export function createCompactWorkspaceTrustVerifier(
   const checkedFrame = () => {
     const terminal = readTerminal();
     const frame = settledPtySnapshot(terminal);
-    return frame && match(terminal, frame) && evidence.sameDirectories() ? frame : undefined;
+    return frame && match(terminal, frame) ? frame : undefined;
   };
   return {
     matches: () => checkedFrame() !== undefined,
@@ -31,7 +31,7 @@ export function createCompactWorkspaceTrustVerifier(
         const frame = checkedFrame();
         const current = frame && (await boundedTrustEvidence(evidence.isCurrent, cancelled));
         if (cancelled?.aborted) return;
-        if (!current || frame !== checkedFrame())
+        if (!current || frame !== checkedFrame() || !evidence.sameDirectories())
           throw new Error("Claude workspace trust proof changed");
         await write(keys, cancelled);
       };
