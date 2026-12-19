@@ -2,7 +2,7 @@
  * An idle staged Claude draft can clear attention. Queued input can also target a
  * verified staged composer during work (PRD §5.3, C-ATTN-02, C-ATTN-09).
  */
-import { verifiedImageCount } from "../../core/images/verified-count.ts";
+import { createVerifiedImageCountReader } from "../../core/images/verified-count.ts";
 import {
   readCandidateComposerFrame,
   readStagedComposerFrame,
@@ -81,7 +81,12 @@ export function createClaudeNativeComposerInput(terminal: ElwoodTerminal) {
     emptyFrame,
     workingEmptyFrame,
     stagedFrame: () => stagedDraft() !== undefined,
-    imageChipCount: () => verifiedImageCount(terminal, emptyFrame, workingEmptyFrame, stagedDraft),
+    imageChipCount: createVerifiedImageCountReader(
+      terminal,
+      emptyFrame,
+      workingEmptyFrame,
+      stagedDraft,
+    ),
     captureModalEscape: createClaudeModalEscapeCapture(terminal),
   };
 }

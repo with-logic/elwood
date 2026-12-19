@@ -1,7 +1,8 @@
 /** C-API-44. Count only images on the verified native draft's prompt row. */
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { createClaudeNativeComposerInput } from "../../src/claude/composer/staged-input.ts";
 import { createCodexNativeComposerInput } from "../../src/codex/screen/staged-input.ts";
+import { createVerifiedImageCountReader } from "../../src/core/images/verified-count.ts";
 import type { TerminalSize } from "../../src/index.ts";
 import { attachPtyTerminal } from "../../src/terminal/headless.ts";
 import { capturedComposer } from "../codex/working-composer-fixture.ts";
@@ -106,4 +107,19 @@ test("C-API-44 Claude counts zero chips in a verified empty working composer", a
   expect(composer.emptyFrame()).toBeUndefined();
   expect(composer.stagedFrame()).toBe(false);
   expect(composer.imageChipCount()).toBe(0);
+});
+
+test("C-API-44 a settled frame reuses its chip count, including an unknown count", async () => {
+  const { terminal, paint } = pane({ cols: 70, rows: 40 });
+  const empty = () => undefined;
+  const draft = vi.fn<() => string | undefined>().mockReturnValue("❯ [Image #1]");
+  const count = createVerifiedImageCountReader(terminal, empty, empty, draft);
+  await paint("first");
+  expect(count()).toBe(1);
+  expect(count()).toBe(1);
+  await paint("second");
+  draft.mockReturnValue(undefined);
+  expect(count()).toBeUndefined();
+  expect(count()).toBeUndefined();
+  expect(draft).toHaveBeenCalledTimes(2);
 });

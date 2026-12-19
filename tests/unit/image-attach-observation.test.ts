@@ -1,7 +1,8 @@
-/** Image observation owns the baseline and releases failed clipboard leases (C-API-44/46/56). */
+/** Image observation owns the baseline and releases failed clipboard leases (C-API-44/46/56/80). */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { attachClaudeImages } from "../../src/claude/attach-images.ts";
 import { attachCodexImages } from "../../src/codex/images/attach.ts";
+import { sendObservedImage, waitForImageChip } from "../../src/core/images/chip-wait.ts";
 
 vi.mock("../../src/codex/images/clipboard.ts", () => ({
   clipboardImageSupported: () => true,
@@ -12,10 +13,75 @@ vi.mock("../../src/codex/images/clipboard.ts", () => ({
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+function fakeTerminal() {
+  return {
+    settled: () => Promise.resolve(),
+    renderFailed: false,
+    snapshot: () => ({ text: "› " }),
+    sendInput: vi.fn(),
+  };
+}
+
+test("C-API-80 caller input revokes an observed clearance between chip polls", async () => {
+  const terminal = fakeTerminal();
+  const ownership = new AbortController();
+  const isCurrent = vi.fn(() => !ownership.signal.aborted);
+  const count = vi.fn(() => 1);
+  const reader = { count, observeClearance: () => ({ isCurrent, release: vi.fn() }) };
+  const { signal } = new AbortController();
+  const before = await sendObservedImage(terminal, "x", undefined, signal, reader);
+  const options = { settleMs: 10, pollMs: 20, timeoutMs: 100 };
+  const confirmed = vi.fn();
+  count.mockReturnValue(0);
+  const done = waitForImageChip(terminal, before, signal, options);
+  void done.then(confirmed, () => undefined);
+  await vi.advanceTimersByTimeAsync(options.settleMs);
+  expect(isCurrent).toHaveReturnedWith(true);
+
+  ownership.abort();
+  count.mockReturnValue(1);
+  await vi.advanceTimersByTimeAsync(options.pollMs);
+  expect(confirmed).not.toHaveBeenCalled();
+
+  count.mockReturnValue(2);
+  await vi.runAllTimersAsync();
+  await done;
+  expect(confirmed).toHaveBeenCalledOnce();
+});
+
 for (const [agent, attach] of [
   ["claude", attachClaudeImages],
   ["codex", attachCodexImages],
 ] as const) {
+  test(`C-API-80 the second ${agent} paste needs two chips after the first disappears`, async () => {
+    const visible = vi.fn(() => 1);
+    const reader = {
+      // First paste, first confirmation, then an empty composer before paste two.
+      samples: [0, 1, 0],
+      count() {
+        return this.samples.shift() ?? visible();
+      },
+      observeClearance: vi.fn(),
+    };
+    const term = fakeTerminal();
+    const signal = new AbortController().signal;
+    const confirmed = vi.fn();
+    const paths = ["/a.png", "/b.png"];
+    const done =
+      agent === "claude"
+        ? attach(term, paths, signal, undefined, reader)
+        : attach(term, paths, signal, undefined, undefined, reader);
+    void done.then(confirmed, () => undefined);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(term.sendInput).toHaveBeenCalledTimes(2);
+    expect(visible).toHaveReturnedWith(1);
+    expect(confirmed).not.toHaveBeenCalled();
+    visible.mockReturnValue(2);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(confirmed).toHaveBeenCalledOnce();
+  });
+
   for (const repaint of ["adds old chip", "clears old chip"] as const) {
     test(`C-API-44 ${agent} uses the observed baseline when pending output ${repaint}`, async () => {
       const rendered = Promise.withResolvers<void>();

@@ -11,6 +11,7 @@ import {
   type AttachTerminal,
   type BlockedGuard,
   type ChipWaitOptions,
+  type ComposerImageChipCountReader,
   sendObservedImage,
   waitForImageChip,
 } from "../core/images/chip-wait.ts";
@@ -34,13 +35,14 @@ export async function attachClaudeImages(
   paths: readonly string[],
   signal: AbortSignal,
   blocked?: BlockedGuard,
+  composer?: ComposerImageChipCountReader,
 ): Promise<void> {
   let staged = false;
   try {
-    for (const path of paths) {
+    for (const [index, path] of paths.entries()) {
       if (signal.aborted) throw elwoodError("image_attach_failed", "Image attach aborted.");
       const paste = `${bracketedPasteStart}${sanitizePasteText(path)}${bracketedPasteEnd}`;
-      const before = await sendObservedImage(terminal, paste, blocked, signal);
+      const before = await sendObservedImage(terminal, paste, blocked, signal, composer, index);
       staged = true;
       await waitForImageChip(terminal, before, signal, chipWait);
     }

@@ -1,11 +1,4 @@
-/**
- * Both adapters confirm an image only when the composer gains an `[Image #N]` chip.
- * If confirmation times out, the attachment signal aborts or rendering fails
- * permanently, the helper rejects with `image_attach_failed` and no text is sent.
- * If raw caller input takes over a staged ergonomic image draft before Enter,
- * `wait_timeout` takes precedence after cleanup.
- * Implements PRD §5.3 (C-API-44/45/46/56).
- */
+/** Observe native image-chip increases before the caption (PRD §5.3, C-API-44/45/46/56/80). */
 
 import { elwoodError } from "../errors.ts";
 import { type InputTerminal, resizeWriteGuard, writeUnsafe } from "../input/abort.ts";
@@ -23,20 +16,38 @@ export type AttachTerminal = Required<Pick<InputTerminal, "settled" | "renderFai
 /** True when the current input target cannot safely receive an image (C-API-37/76). */
 export type BlockedGuard = () => boolean;
 
+/** Verified prompt chips, or undefined for an unrecognized composer (C-API-80). */
+export type ComposerImageChipCountReader = {
+  readonly count: () => number | undefined;
+  /** Watch a submitted draft until it visibly clears. Caller input can revoke
+   * even an observed clearance. Release the watch on paste failure or after the wait. */
+  readonly observeClearance: () =>
+    | { readonly isCurrent: () => boolean; readonly release: () => void }
+    | undefined;
+};
+
+type UncheckedBaseline = {
+  readonly read: () => number | undefined;
+  readonly count: number;
+  readonly source: "composer" | "visible";
+  readonly clearance: ReturnType<ComposerImageChipCountReader["observeClearance"]>;
+};
+
 /**
- * Observe received output and wait for dialogs before an image key. Capture the
- * chip baseline in the same turn as that key, so the observation cannot confirm
- * this image using an older chip. An aborted attachment signal or permanent render
- * failure rejects with `image_attach_failed`. Codex must release its clipboard lease.
+ * Before the paste, sample the verified composer if available, otherwise all
+ * visible prompts. An unknown composer can hide older chips or include history.
+ * Pass the result to waitForImageChip, which releases any clearance observer.
  */
 export async function sendObservedImage(
   terminal: AttachTerminal,
   data: string,
   blocked: BlockedGuard | undefined,
   signal: AbortSignal,
-): Promise<number> {
+  composer?: ComposerImageChipCountReader,
+  index = 0,
+): Promise<number | UncheckedBaseline> {
   for (;;) {
-    const before = await trySendObservedImage(terminal, data, blocked, signal);
+    const before = await trySendObservedImage(terminal, data, blocked, signal, composer, index);
     if (before !== undefined) return before;
     await delay(unsafeWriteRetryMs);
   }
@@ -48,16 +59,32 @@ export async function trySendObservedImage(
   data: string,
   blocked: BlockedGuard | undefined,
   signal: AbortSignal,
-): Promise<number | undefined> {
+  composer?: ComposerImageChipCountReader,
+  index = 0,
+): Promise<number | UncheckedBaseline | undefined> {
   const sameResize = resizeWriteGuard(terminal);
   if (await attachUnsafe(terminal, blocked, signal)) return undefined;
-  const before = imageChipCount(terminal.snapshot().text);
+  // When unchecked input pastes onto an unknown surface, keep the existing
+  // visible count as its baseline. Only a verified composer can confirm it.
+  const known = composer?.count();
+  const count = known ?? countVisiblePromptChips(terminal.snapshot().text);
   if (!sameResize() || blocked?.()) return undefined;
   assertAttachNotAbortedOrRenderFailed(terminal, signal);
   throwIfImageOwnerRevoked(signal);
   noteSubmissionWrite(signal, "paste", stageComposer(terminal));
-  await terminal.sendInput(data);
-  return before;
+  const before: UncheckedBaseline | undefined = composer && {
+    read: () => composer.count(),
+    count: Math.max(count, index),
+    source: known === undefined ? "visible" : "composer",
+    clearance: known && index === 0 ? composer.observeClearance() : undefined,
+  };
+  try {
+    await terminal.sendInput(data);
+    return before ?? count;
+  } catch (error) {
+    before?.clearance?.release();
+    throw error;
+  }
 }
 
 /**
@@ -105,15 +132,12 @@ export type ChipWaitOptions = {
   readonly pollMs: number;
 };
 
-// Both CLIs render the image chip on the composer PROMPT line (Codex `›`/`»`, Claude
-// `❯`), e.g. `› [Image #1]`. Counting chips only on lines bearing a prompt marker
-// means assistant/tool/transcript output elsewhere that happens to contain a
-// literal `[Image #N]` cannot spoof a confirmation (C-API-44/45/46).
+// A marker on an ordinary assistant or tool output line is not a prompt (C-API-44/45/46).
 const promptLine = /^[^\S\r\n]*[›»❯]/;
 const chip = /\[Image #\d+\]/g;
 
-/** Counts `[Image #N]` chips on the composer prompt line(s) only. */
-export function imageChipCount(text: string): number {
+/** Counts `[Image #N]` chips on visible prompt-glyph rows, including history. */
+export function countVisiblePromptChips(text: string): number {
   return text
     .split("\n")
     .filter((line) => promptLine.test(line))
@@ -121,25 +145,49 @@ export function imageChipCount(text: string): number {
 }
 
 /**
- * Resolves once the chip count rises above `before`; rejects with
- * `image_attach_failed` on the confirmation timeout or an aborted signal, so an
- * unconfirmed attach never silently degrades to a text-only turn. A detected permanent
- * render failure rejects immediately with that error rather than awaiting the timeout.
+ * A verified count must exceed both the sample and the number of earlier pastes.
+ * Only the first image can count from zero after a still-valid draft clearance.
+ * Ordinary sends compare visible counts. An unconfirmed image withholds the caption.
  */
 export async function waitForImageChip(
   terminal: AttachTerminal,
-  before: number,
+  before: number | UncheckedBaseline,
   signal: AbortSignal,
   options: ChipWaitOptions,
 ): Promise<void> {
-  await delay(options.settleMs);
-  const attempts = Math.max(1, Math.ceil(options.timeoutMs / options.pollMs));
-  for (let i = 0; i < attempts; i++) {
-    assertAttachNotAbortedOrRenderFailed(terminal, signal);
-    if (imageChipCount(terminal.snapshot().text) > before) return;
-    await delay(options.pollMs);
+  const ordinary = typeof before === "number";
+  const threshold = ordinary ? before : before.count;
+  const clearance = ordinary ? undefined : before.clearance;
+  let usedClearance: boolean | undefined;
+  let maximum: number | null = null;
+  try {
+    await delay(options.settleMs);
+    const attempts = Math.max(1, Math.ceil(options.timeoutMs / options.pollMs));
+    for (let i = 0; i < attempts; i++) {
+      assertAttachNotAbortedOrRenderFailed(terminal, signal);
+      const count = ordinary ? countVisiblePromptChips(terminal.snapshot().text) : before.read();
+      if (count !== undefined) {
+        usedClearance = clearance?.isCurrent();
+        if (count > (usedClearance ? 0 : threshold)) return;
+        maximum = Math.max(maximum ?? 0, count);
+      }
+      await delay(options.pollMs);
+    }
+    // Report the last comparison, or the initial sample source if no count was verified.
+    const details = ordinary
+      ? {}
+      : {
+          baselineSource: usedClearance ? "cleared" : before.source,
+          maxComposerChips: maximum,
+        };
+    throw elwoodError(
+      "image_attach_failed",
+      "Image attach was not confirmed before the timeout.",
+      details,
+    );
+  } finally {
+    clearance?.release();
   }
-  throw elwoodError("image_attach_failed", "Image attach was not confirmed before the timeout.");
 }
 
 function delay(ms: number): Promise<void> {
