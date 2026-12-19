@@ -1,5 +1,5 @@
 /** Bounds and uncertain IDs for accepted Claude submits (PRD §6.5, C-HOOK-11). */
-import { expect, test } from "vitest";
+import { assert, expect, test } from "vitest";
 import { AcceptedPrompts } from "../../src/claude/session/guidance/accepted.ts";
 
 test("C-HOOK-11 unknown or oversized prompt IDs cannot establish a delayed Stop", () => {
@@ -29,12 +29,56 @@ test("C-HOOK-11 a note for the active prompt cannot overtake its pending success
   expect(history.isEarlier("p2")).toBe(false);
 });
 
-test("C-HOOK-11 answering a pending submit during its Stop leaves guidance eligible", () => {
+test("C-HOOK-11 a blocked submit releases its pending ID for a retry without taking over", () => {
+  const history = new AcceptedPrompts();
+  history.captureSubmit("p1")?.(false);
+  const pending = history.captureSubmit("p2");
+  assert.isDefined(pending);
+  expect(history.captureSubmit("p2")).toBeUndefined();
+  pending(true);
+  expect(history.captureSubmit("p1")).toBeUndefined();
+  expect(history.isEarlier("p2")).toBe(false);
+  const retry = history.captureSubmit("p2");
+  assert.isDefined(retry);
+  retry(false);
+  expect(history.isEarlier("p1")).toBe(true);
+  expect(history.isEarlier("p2")).toBe(false);
+});
+
+test("C-HOOK-11 accepting a pending submit during its own Stop leaves that Stop current", () => {
   const history = new AcceptedPrompts();
   const pending = history.captureSubmit("p1");
+  assert.isDefined(pending);
   const earlier = history.captureEarlierStop("p1");
-  pending?.(false);
+  pending(false);
   expect(earlier(true)).toBe(false);
+});
+
+test("C-HOOK-11 an earlier Stop stays stale after the current prompt ends", () => {
+  const history = new AcceptedPrompts();
+  history.captureSubmit("p1")?.(false);
+  history.captureSubmit("p2")?.(false);
+  const earlier = history.captureEarlierStop("p1");
+  history.end();
+  expect(earlier(false)).toBe(true);
+});
+
+test("C-HOOK-11 a named Stop becomes stale when its callbacks accept a successor", () => {
+  const history = new AcceptedPrompts();
+  history.captureSubmit("p1")?.(false);
+  const earlier = history.captureEarlierStop("p1");
+  history.captureSubmit("p2")?.(false);
+  expect(earlier(false)).toBe(true);
+});
+
+test("C-HOOK-11 an unnamed Stop needs both a caller write and a newer accepted prompt", () => {
+  const history = new AcceptedPrompts();
+  history.captureSubmit("p1")?.(false);
+  const earlier = history.captureEarlierStop(undefined);
+  expect(earlier(true)).toBe(false);
+  history.captureSubmit("p2")?.(false);
+  expect(earlier(false)).toBe(false);
+  expect(earlier(true)).toBe(true);
 });
 
 test("C-HOOK-11 a late acceptance refreshes a reused ID without changing the owner", () => {
