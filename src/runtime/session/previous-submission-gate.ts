@@ -17,8 +17,7 @@ type PastedDraft = {
   readonly inputOwnershipSignal: AbortSignal;
   readonly cleared: () => boolean;
   readonly retained: (checkOtherDrafts?: boolean) => boolean;
-  acceptance: PromptAcceptance | undefined;
-  acceptanceUnconfirmed?: true;
+  confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
 /**
  * `submit` records the draft's first physical Enter. Call `wait` before every queued
@@ -48,9 +47,10 @@ export function bindPreviousSubmissionGate(
     let draft: PastedDraft | undefined;
     let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
     const predecessor = priorDraft;
-    const guardedWrite = predecessor?.acceptanceUnconfirmed
-      ? guardFollowingPaste(predecessor.retained, writeGuard)
-      : writeGuard;
+    const guardedWrite =
+      predecessor?.confirmation === "unconfirmed"
+        ? guardFollowingPaste(predecessor.retained, writeGuard)
+        : writeGuard;
     try {
       await submit(
         input,
@@ -59,7 +59,7 @@ export function bindPreviousSubmissionGate(
         () => {
           priorDraft = draft?.queued ? undefined : draft;
           onSubmitted?.();
-          priorDraft?.acceptance?.submitted();
+          if (priorDraft) prepared?.acceptance?.submitted();
         },
         (...args) => {
           prepared = args[1];
@@ -83,7 +83,7 @@ export function bindPreviousSubmissionGate(
           };
           if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
           draft = {
-            acceptance: args[1]?.acceptance,
+            confirmation: args[1]?.acceptance,
             queued,
             isRawMessageSubmission: mode === "raw_message",
             inputOwnershipSignal: ownership.signal(),
@@ -104,12 +104,14 @@ export function bindPreviousSubmissionGate(
     }
   };
 
-  const waitForAcceptance = (draft: PastedDraft, signal: AbortSignal) =>
-    draft.acceptance?.accepted(signal).then((accepted) => {
+  const waitForAcceptance = (draft: PastedDraft, signal: AbortSignal) => {
+    const confirmation = draft.confirmation;
+    if (typeof confirmation !== "object") return undefined;
+    return confirmation.accepted(signal).then((accepted) => {
       signal.throwIfAborted();
-      draft.acceptance = undefined;
-      if (!accepted) draft.acceptanceUnconfirmed = true;
+      draft.confirmation = accepted ? undefined : "unconfirmed";
     });
+  };
 
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {
     const draft = priorDraft;
@@ -117,8 +119,8 @@ export function bindPreviousSubmissionGate(
     const needsClearance = draft.isRawMessageSubmission || kind === "raw_message";
     if (!needsClearance) return undefined;
     const canProceed = () => {
-      if (!draft.cleared()) return draft.acceptanceUnconfirmed === true && !draft.retained();
-      if (priorDraft === draft && !draft.acceptance) priorDraft = undefined;
+      if (!draft.cleared()) return draft.confirmation === "unconfirmed" && !draft.retained();
+      if (priorDraft === draft && typeof draft.confirmation !== "object") priorDraft = undefined;
       return true;
     };
     if (canProceed()) return undefined;
@@ -134,7 +136,7 @@ export function bindPreviousSubmissionGate(
       const run = () => cleanup(work, signal, origin);
       if (!draft) return run();
       const admit = () =>
-        draft.acceptanceUnconfirmed && draft.retained()
+        draft.confirmation === "unconfirmed" && draft.retained()
           ? waitForDraftRelease(terminal, draft.cleared, signal).then(run)
           : run();
       const pending = waitForAcceptance(draft, signal);
