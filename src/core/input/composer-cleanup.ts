@@ -33,7 +33,6 @@ type Draft = {
   consumed?: ConsumedProof;
   emptyAfterEscape?: ModalEscapeClearance;
 };
-
 export class ComposerCleanup {
   private draft: Draft | undefined;
   private queue: NativePromptQueue | undefined;
@@ -67,7 +66,7 @@ export class ComposerCleanup {
     this.acknowledgeClear = prepareComposerClear(
       terminal,
       blocked,
-      observeEmpty,
+      () => (this.queue?.cleared() ? this.queue : observeEmpty()),
       captureRenderProgress,
       this.writeBlocked,
     );
@@ -114,7 +113,7 @@ export class ComposerCleanup {
     this.queue = queue;
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
-    if (this.stagedGeneration === this.baseline) {
+    if (queue || this.stagedGeneration === this.baseline) {
       if (this.draft) this.draft.text = text;
       else this.draft = { rawInputSignal: this.stagedGeneration, pending: false, text };
     }
@@ -137,7 +136,9 @@ export class ComposerCleanup {
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
-    await waitForDraftPaint(this.queue, preparationSignal, (signal) => this.flush(signal));
+    const cleared =
+      this.queue && (() => !this.reconcileDraftOwnership() || this.queue?.cleared() !== false);
+    await waitForDraftPaint(cleared, preparationSignal, (signal) => this.flush(signal));
     this.queue = undefined;
     throwIfInputAborted(preparationSignal);
     try {
@@ -156,7 +157,8 @@ export class ComposerCleanup {
     }
   }
   private reconcileDraftOwnership(): boolean {
-    if (this.closing.aborted || this.draft?.rawInputSignal.aborted) this.draft = undefined;
+    if (this.closing.aborted || this.draft?.rawInputSignal.aborted)
+      this.queue = this.draft = undefined;
     return this.draft !== undefined;
   }
   private async flush(signal: AbortSignal): Promise<void> {
@@ -179,7 +181,6 @@ export class ComposerCleanup {
     throwIfInputAborted(signal);
     throwIfInputAborted(this.closing);
   }
-
   private async releaseOrClear(preparationSignal: AbortSignal): Promise<void> {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;
@@ -188,9 +189,8 @@ export class ComposerCleanup {
         throw elwoodError("wait_timeout", "Cancelled draft still needs an empty composer.");
       this.baseline = draft.rawInputSignal;
     } else if (!(draft.consumed?.() || this.queue?.cleared())) {
-      await this.acknowledgeClear(
-        AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]),
-      );
+      const signal = AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]);
+      await this.acknowledgeClear(signal);
       this.queue?.onErased?.();
     }
     if (this.draft !== draft) return;

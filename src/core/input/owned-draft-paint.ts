@@ -5,18 +5,18 @@ import { withDraftDeadline } from "./draft-deadline.ts";
 import type { ExplicitDraftPaint } from "./paste-guard.ts";
 
 export function waitForDraftPaint(
-  draft: ExplicitDraftPaint | undefined,
+  cleared: (() => boolean) | undefined,
   signal: AbortSignal,
   flush: (signal: AbortSignal) => Promise<void>,
 ): Promise<void> {
-  if (!draft) return flush(signal);
+  if (!cleared) return flush(signal);
   return withDraftDeadline(
     signal,
     15_000,
     "The previous message draft did not clear.",
     async (bounded) => {
       await flush(bounded);
-      while (!draft.cleared()) await waitForInput(unsafeWriteRetryMs, bounded);
+      while (!cleared()) await waitForInput(unsafeWriteRetryMs, bounded);
     },
   );
 }
