@@ -63,6 +63,8 @@ export type NativeComposerInput = {
   readonly emptyFrame: EmptyComposerObserver;
   /** Current native geometry of a staged composer, including during work. */
   readonly stagedFrame: () => boolean;
+  /** Verified prompt chips, zero for empty input and undefined for an unknown composer. */
+  readonly imageChipCount: () => number | undefined;
   /** Only ambiguous layouts require a text match. Other drafts use native geometry. */
   readonly stagedFrameWithPayload?: (payload: string) => boolean;
   readonly captureModalEscape?: CaptureModalEscape;

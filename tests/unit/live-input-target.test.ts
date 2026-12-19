@@ -14,6 +14,7 @@ test("C-API-76 a render notification queued before close cannot classify input a
     composer: () => ({
       emptyFrame: () => undefined,
       stagedFrame: () => false,
+      imageChipCount: () => undefined,
       prepareStaged: () => () => false,
     }),
     isInputBlocked: blocked,

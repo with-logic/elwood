@@ -1,5 +1,6 @@
 /** Codex working draft evidence and idle recovery (PRD §5.3, C-API-56). */
 import { imageChipCount } from "../../core/images/chip-wait.ts";
+import { verifiedImageCount } from "../../core/images/verified-count.ts";
 import { emptyInputFrame } from "../../core/input/empty-frame.ts";
 import {
   readCandidateComposerFrame,
@@ -147,6 +148,8 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     }
     return verifiedDraft(evidence, payload, ptyDrawnCols(terminal));
   };
+  const emptyFrame = () => codexEmptyInputFrame(terminal);
+  const workingEmptyFrame = () => emptyInputFrame(terminal, emptyMatcher);
   return {
     draftText: (payload: string) => {
       // Attached chips with no text yet stage "", unlike no staged input at all.
@@ -158,8 +161,10 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
         : payload;
     },
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
-    emptyFrame: () => codexEmptyInputFrame(terminal),
-    workingEmptyFrame: () => emptyInputFrame(terminal, emptyMatcher),
+    emptyFrame,
+    workingEmptyFrame,
+    imageChipCount: () =>
+      verifiedImageCount(terminal, emptyFrame, workingEmptyFrame, readDraftEvidence),
     stagedFrame: () => readDraftEvidence() !== undefined,
     stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
     prepareWorkingDraft: (payload: string) => {
