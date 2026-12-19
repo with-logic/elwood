@@ -34,9 +34,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   readonly sharedTurnEchoes = new CodexSharedTurnEchoes();
   readonly inputConfirmation = new CodexInputConfirmation(this);
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
+  readonly noteSharedEnter = this.nativeTurns.noteSharedEnter;
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
-
   protected override createPromptReceipt(publish: (outcome: ElwoodDeliveryOutcome) => void) {
     return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest, hint) =>
       this.expiredPrompts.captureExpiry(this.submissionLedger, digest, hint, () =>
@@ -86,7 +86,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       ? this.expiredPrompts.unidentifiedEnter(this.submissionLedger)
       : undefined);
   captureStop(event: CodexHookEventFor<"Stop">): () => boolean {
-    const ownsTurn = this.nativeTurns.captureStop(event.turn_id);
+    const canShare = () => !("agent_id" in event || this.permissionAttention?.holdsInput);
+    const ownsTurn = this.nativeTurns.captureStop(event.turn_id, canShare);
     const ownsWriteFence = this.stopCompletion.captureCallerWriteFence();
     return () =>
       this.acceptsRolloutSession(event.session_id) &&

@@ -26,6 +26,8 @@ export type ExplicitDraftPaint = {
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
   acceptance?: PromptAcceptance;
+  /** Called only for a verified match under the native turn active at this Enter. */
+  onSharedTurn?: (turnId: string) => void;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
   queue?: NativePromptQueue | undefined;
