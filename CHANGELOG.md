@@ -12,6 +12,41 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-19
+
+- Codex accepts the next message after a completed multiline prompt when
+  the work summary shows a 24-hour time, including on resume.
+
+- Codex keeps reporting the parent session's replies while subagents run,
+  even when their hooks share the parent's session ID.
+
+- Claude skips the delayed interrupt Escape when another submission, raw
+  input or a pending question has taken over while the session stays running.
+
+- Codex checks that every image can load before pasting the first. An
+  `invalid_image` rejection leaves the composer untouched. A file that becomes
+  unreadable after clipboard placement now fails with `image_attach_failed`.
+
+- Codex keeps queued input on hold until turn clearance when an undecided
+  permission request has an empty tool name.
+
+- Codex no longer reports ready from a Stop when another root prompt arrives
+  during that Stop after the original submit, even if the prompts share a turn ID.
+
+- Codex `statusDecisions()` now records when an input hold prevents a verified
+  turn end from restoring readiness. Repeated polls do not repeat the entry.
+
+- Recognize Claude Code 2.1.353's compact folder trust menu, autocompact
+  settings prompt and drawn composer placeholders. Folder trust automation
+  checks the launch path. The autocompact choice remains with the user.
+
+- Suppress false prompt warnings when a resumed Codex session promptly
+  echoes a distinct submission under the active native turn ID.
+
+- If you edit a `send` or `stream` draft after its first image paste and
+  before Enter, Elwood stops the remaining image pastes, caption and Enter
+  for that submission. Codex finishes any active clipboard restoration.
+
 ## [0.9.13] - 2026-12-18
 
 - Codex messages that contain a blank line now submit. Codex 0.175 and 0.178
