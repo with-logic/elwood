@@ -351,10 +351,13 @@ calls coalesce into one interrupt sequence. Claude retries once 250 ms after the
 first Escape write settles if the session has stayed `running`. The retry is
 skipped if caller input or another submission intervenes, an unblocked
 `Stop` ends the interrupted turn, or a held `Stop` awaits its queued turn’s
-first main `PreToolUse` under a new prompt ID. Pending output, a question,
-a dialog, login and a draft awaiting consumption or cleanup also prevent
-the retry. The original readiness wait and timeout still apply. Codex
-receives one Escape.
+first main `PreToolUse` under a new prompt ID. A main `UserPromptSubmit`
+hook also cancels the retry unless Elwood verifies it as the original
+prompt or guidance on the same turn. On resume this verification is
+unavailable, so even a delayed hook for the original prompt cancels the
+retry. Pending output, a question, a dialog, login and a draft awaiting
+consumption or cleanup also prevent the retry. The original readiness wait
+and timeout still apply. Codex receives one Escape.
 
 `compact` types the adapter's `/compact` command and resolves when the adapter
 reports completion through its `PostCompact` hook.

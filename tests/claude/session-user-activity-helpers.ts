@@ -1,11 +1,18 @@
 /** Authenticated Claude hook and transcript fixtures for user activity (PRD §5.4). */
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type ElwoodActivityEvent, startClaude } from "../../src/index.ts";
+import { type ClaudeHookEventFor, type ElwoodActivityEvent, startClaude } from "../../src/index.ts";
 import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
 import { installFakes, ptys, tempDir } from "./helpers.ts";
 
 const nativeClaudeSessionId = "claude-native";
+
+/** Require both the original text and the native ID in a simulated Claude submit. */
+export function promptFields(prompt_id: string, prompt: string) {
+  return { prompt_id, prompt } satisfies Pick<ClaudeHookEventFor<"UserPromptSubmit">, "prompt"> & {
+    prompt_id: string;
+  };
+}
 
 export function user(promptId: string, content: unknown) {
   return { type: "user", uuid: `user-${promptId}`, promptId, message: { content } };

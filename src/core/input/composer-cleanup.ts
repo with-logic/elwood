@@ -82,7 +82,6 @@ export class ComposerCleanup {
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
-
   /** A cancelled paste can still be in the native composer after a dialog closes. */
   get hasStagedInput(): boolean {
     const draft = this.draft;
@@ -92,8 +91,8 @@ export class ComposerCleanup {
     );
   }
   get holdsInput(): boolean {
-    const draft = this.draft;
-    return this.staged !== undefined || (draft !== undefined && !draft.rawInputSignal.aborted);
+    const writing = this.staged !== undefined || this.stagedGeneration?.aborted === false;
+    return writing || this.draft?.rawInputSignal.aborted === false;
   }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
     const draft = this.draft;
@@ -129,6 +128,7 @@ export class ComposerCleanup {
   }
   defer(): void {
     this.staged = undefined;
+    this.stagedGeneration = undefined;
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
   /** Preparation may cancel before work; once invoked exactly once, work owns its task lifetime. */

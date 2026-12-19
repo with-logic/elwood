@@ -1,9 +1,12 @@
 /** Claude interrupt ownership during and after awaited Enter (PRD §5.3, C-API-38/56). */
 import { afterEach, expect, test, vi } from "vitest";
-import { emptyComposer } from "../fixtures/owned-turn/composer.ts";
-import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
-import { promptFields } from "./question-turn-helpers.ts";
-import { startPromptActivitySession } from "./session-user-activity-helpers.ts";
+import { emptyComposer } from "../../fixtures/owned-turn/composer.ts";
+import {
+  createFacadeFixture,
+  nativeHooks,
+  resetAdapters,
+} from "../../fixtures/owned-turn/session.ts";
+import { promptFields, startPromptActivitySession } from "../session-user-activity-helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -12,11 +15,16 @@ afterEach(() => {
 
 for (const method of ["send", "stream"]) {
   test.each([
-    "awaiting",
-    "consumed",
-    "matched",
-    "other",
-  ])(`C-API-38 C-API-56 Claude ${method} draft after Enter (%s)`, async (stage) => {
+    { stage: "awaiting", priorArrow: false },
+    { stage: "awaiting", priorArrow: true },
+    { stage: "consumed", priorArrow: false },
+    { stage: "consumed", priorArrow: true },
+    { stage: "matched", priorArrow: false },
+    { stage: "other", priorArrow: false },
+  ])(`C-API-38 C-API-56 Claude ${method} draft after Enter ($stage, prior arrow $priorArrow)`, async ({
+    stage,
+    priorArrow,
+  }) => {
     const { facade, cwd, helper } = createFacadeFixture("claude");
     const session = await facade.start();
     const pty = helper.ptys[0];
@@ -26,6 +34,12 @@ for (const method of ["send", "stream"]) {
     try {
       await hooks.ready();
       await expect.poll(() => session.status).toBe("ready");
+      const left = "\x1b[D";
+      if (priorArrow) {
+        await session.sendKeys(left);
+        pty.emitData(emptyComposer("claude"));
+        await session.terminal.settled();
+      }
       vi.useFakeTimers();
       const operation =
         method === "send"
@@ -35,7 +49,7 @@ for (const method of ["send", "stream"]) {
             })();
       work = operation.catch((error: unknown) => error);
       await vi.advanceTimersByTimeAsync(200);
-      expect(pty.writes).toEqual(["\x1b[200~first\x1b[201~", "\r"]);
+      expect(pty.writes).toEqual([...(priorArrow ? [left] : []), "\x1b[200~first\x1b[201~", "\r"]);
       expect(session.status).toBe("running");
       const interrupted = expect(facade.interrupt({ timeoutMs: 400 })).rejects.toMatchObject({
         code: "interrupt_failed",
@@ -49,6 +63,7 @@ for (const method of ["send", "stream"]) {
           ...promptFields("p1", stage === "matched" ? "first" : "other"),
         });
       await vi.advanceTimersByTimeAsync(170);
+      expect(session.status).toBe("running");
       const escapes = pty.writes.filter((key) => key === "\x1b");
       await vi.advanceTimersByTimeAsync(150);
       await interrupted;

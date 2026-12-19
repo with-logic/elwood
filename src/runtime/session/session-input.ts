@@ -28,7 +28,7 @@ const composerOwners = new WeakMap<object, ComposerCleanup>();
 export function stagedInputPending(terminal: { readonly xterm: object }): boolean {
   return composerOwners.get(terminal.xterm)?.hasStagedInput === true;
 }
-/** Interrupts also respect drafts awaiting consumption and ordinary deferred cleanup. */
+/** Claude's delayed interrupt retry respects drafts awaiting consumption or deferred cleanup. */
 export function composerHoldsInput(terminal: { readonly xterm: object }): boolean {
   return composerOwners.get(terminal.xterm)?.holdsInput === true;
 }

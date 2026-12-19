@@ -1,10 +1,11 @@
 /** Pending questions and dialogs hold Claude's interrupt retry (PRD §5.3, C-API-38). */
 import { afterEach, expect, test, vi } from "vitest";
-import { turnEndPaintLimitMs } from "../../src/claude/session/turn-end-hold.ts";
-import { idleScreen } from "../fixtures/offer-frames.ts";
-import { asScreen, claudePicker } from "../helpers/model-pickers.ts";
-import { disposeQuestionSessions } from "./question-session-helpers.ts";
-import { promptFields, questionTurnSession, runningTurn } from "./question-turn-helpers.ts";
+import { turnEndPaintLimitMs } from "../../../src/claude/session/turn-end-hold.ts";
+import { idleScreen } from "../../fixtures/offer-frames.ts";
+import { asScreen, claudePicker } from "../../helpers/model-pickers.ts";
+import { disposeQuestionSessions } from "../question-session-helpers.ts";
+import { questionTurnSession, runningTurn } from "../question-turn-helpers.ts";
+import { promptFields } from "../session-user-activity-helpers.ts";
 
 const escapes = (writes: readonly string[]) => writes.filter((key) => key === "\x1b");
 

@@ -1,9 +1,11 @@
 /** Claude can change turns without leaving running (PRD §5.3, C-API-38). */
 import { afterEach, expect, test, vi } from "vitest";
-import { runningWithGuidance } from "./guidance-session-helpers.ts";
-import { ptys } from "./helpers.ts";
-import { disposeQuestionSessions } from "./question-session-helpers.ts";
-import { promptFields, runningTurn } from "./question-turn-helpers.ts";
+import type { BashInput } from "../../../src/index.ts";
+import { runningWithGuidance } from "../guidance-session-helpers.ts";
+import { ptys } from "../helpers.ts";
+import { disposeQuestionSessions } from "../question-session-helpers.ts";
+import { runningTurn } from "../question-turn-helpers.ts";
+import { promptFields } from "../session-user-activity-helpers.ts";
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -62,6 +64,7 @@ test.each([
 
 test.each([
   "screening",
+  "screening before new tool",
   "allow callback",
   "allowed",
   "new tool",
@@ -88,7 +91,7 @@ test.each([
     await stop("p1");
     expect(session.status).toBe("running");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    let interrupted = when === "screening" ? session.interrupt() : undefined;
+    let interrupted = when.startsWith("screening") ? session.interrupt() : undefined;
     if (when === "allow callback")
       session.on("activity", (event) => {
         if (event.kind === "hook_result" && event.hookEventName === "UserPromptSubmit")
@@ -104,7 +107,7 @@ test.each([
     if (when.endsWith("tool") || when === "no ID")
       await hook("PreToolUse", {
         tool_name: "Bash",
-        tool_input: { command: "true" },
+        tool_input: { command: "true" } satisfies BashInput,
         tool_use_id: "tool",
         prompt_id: when === "no ID" ? undefined : when === "old tool" ? "p1" : "q1",
         ...(when === "child tool" ? { agent_id: "child" } : {}),
@@ -124,12 +127,13 @@ test.each([
       );
     await vi.advanceTimersByTimeAsync(250);
     expect(session.status).toBe("running");
+    const escapes = pty.writes.filter((key) => key === "\x1b");
     if (another) await hook("PostToolBatch", { prompt_id: "q1", tool_calls: [] });
     await stop("q1");
     await interrupted;
     const retry =
       when === "new tool" || when === "callback tool" || when === "guidance on queued tool";
-    expect(pty.writes.filter((key) => key === "\x1b")).toHaveLength(retry ? 2 : 1);
+    expect(escapes).toHaveLength(retry ? 2 : 1);
   } finally {
     allow.resolve(undefined);
     vi.useRealTimers();
