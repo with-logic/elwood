@@ -56,13 +56,14 @@ export class CodexNativeTurns {
     if (root) root.submitted = true;
   }
 
-  started(turnId: string, entered: SubmissionIdentity | undefined): boolean {
+  started(turnId: string, entered: SubmissionIdentity | undefined, onSupersededEnd?: () => void) {
     let root = this.resolveCurrentRoot();
     if (root?.turnId !== turnId) {
-      // A different start can predate the submit hook, but a matching end in this
-      // scan establishes that the next start belongs to a successor.
-      if (root && !root.verified && !root.ended && !root.ending) return false;
+      // Until a matching end, a different start can predate the submit hook.
+      const end = root?.ending;
+      if (root && !root.verified && !root.ended && !end) return false;
       root = this.bind(turnId, entered);
+      if (root && end && !end.reportedHold) onSupersededEnd?.();
     }
     if (!root || root.verified || root.ended) return false;
     root.verified = true;
@@ -159,12 +160,7 @@ export class CodexNativeTurns {
     return root?.turnId === turnId && !root.ended ? root.owner : undefined;
   }
 
-  settleEnd({
-    isCaughtUp,
-    isInputBlocked,
-    recordHold,
-    apply,
-  }: {
+  settleEnd(checks: {
     readonly isCaughtUp: () => boolean;
     readonly isInputBlocked: () => boolean;
     readonly recordHold: () => void;
@@ -172,20 +168,20 @@ export class CodexNativeTurns {
   }): void {
     const root = this.resolveCurrentRoot();
     const end = root?.ending;
-    if (!(end && isCaughtUp()) || this.resolveCurrentRoot() !== root) return;
+    if (!(end && checks.isCaughtUp()) || this.resolveCurrentRoot() !== root) return;
     const finalize = end.finalize;
     end.finalize = undefined;
     finalize?.();
     if (this.resolveCurrentRoot() !== root || root.ending !== end) return;
-    if (isInputBlocked()) {
+    if (checks.isInputBlocked()) {
       if (!end.reportedHold) {
         end.reportedHold = true;
-        recordHold();
+        checks.recordHold();
       }
       return;
     }
     this.markEnded();
-    apply(end.cause);
+    checks.apply(end.cause);
   }
 
   markEnded(): void {

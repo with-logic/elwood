@@ -126,20 +126,20 @@ export abstract class CodexPromptSession extends AgentSessionBase {
           this.deferredStarts.remember(physicalEnter, turnId);
           return undefined;
         }
-        const admitted = this.nativeTurns.started(turnId, physicalEnter);
+        const admitted = this.nativeTurns.started(turnId, physicalEnter, () => {
+          const holdReason = "a successor started in the same rollout";
+          this.statusEngine.submit("rollout_turn_ended", { holdReason });
+        });
         this.inputConfirmation.observeVerifiedRootStart(turnId, admitted);
         if (admitted) {
-          this.renderedTurn.verifiedRootStarted(
-            turnId,
-            captureRenderProgress(this.terminal, "pty"),
-          );
+          const progress = captureRenderProgress(this.terminal, "pty");
+          this.renderedTurn.verifiedRootStarted(turnId, progress);
           this.submitEvidence("rollout_turn_started", false, boundary.type);
         }
         return undefined;
       }
     }
   }
-
   settleVerifiedRollout(caughtUp: () => boolean): void {
     if (this.everReady && !this.closing.signal.aborted)
       this.nativeTurns.settleEnd({
