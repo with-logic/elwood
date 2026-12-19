@@ -12,6 +12,13 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.16] - 2026-12-19
+
+- After five seconds without Codex Enter confirmation, Elwood can send the
+  next text prompt when the composer is verifiably empty. Forced sends and
+  attachments still need a fresh empty frame. A keyed receipt stays unconfirmed,
+  and Elwood does not resend the earlier prompt.
+
 ## [0.9.15] - 2026-12-19
 
 - Late Codex submit hooks from recently completed turns can no longer confirm
