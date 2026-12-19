@@ -1,36 +1,17 @@
 /** Hold Codex input for native tool permission hooks (PRD §5.3). */
-import { isRecord } from "../../../core/predicates.ts";
-import type { PermissionAttention } from "../../../runtime/session/permission-attention.ts";
 import type { SubmissionIdentity } from "../../../runtime/session/submission-ledger.ts";
 import { isValidCodexRolloutPath } from "../../../state/codex-rollout.ts";
-import type { CodexHookEvent, CodexHookResult } from "../../hooks/index.ts";
-import { isNativeQuestionTool } from "../../questions/records.ts";
-import { payloadOf } from "../../transcript/payload.ts";
 import { isTurnEndPayload } from "../../transcript/rollout-boundary.ts";
-import { rootTurnId } from "../../transcript/root-turn-id.ts";
 import type { CodexSessionImpl } from "../instance.ts";
 import type { AmbiguousPermissionRequests } from "./ambiguous.ts";
 import {
-  invocationKey,
   observeInvocation,
-  type PermissionInvocations,
+  permissionTool,
+  type RawApprovalHook,
   rolloutCommandKey,
 } from "./invocations.ts";
-
-type Turn = {
-  owner: SubmissionIdentity;
-  turnId: string;
-  nativeSessionId: string;
-  rolloutPath: string | undefined;
-  invocations: PermissionInvocations;
-  finalizerRevision: number; // Supersedes pending Stop and rollout finalizers.
-};
-
-type ApprovalAttention = Pick<
-  PermissionAttention,
-  "begin" | "complete" | "discard" | "end" | "holdsInput" | "tracksTurnEnd" | "acceptsEndingAt"
->;
-type HookFinalizer = (result: CodexHookResult) => boolean | undefined;
+import { permissionRecord } from "./rollout.ts";
+import type { ApprovalAttention, HookFinalizer, Turn } from "./types.ts";
 
 export class CodexApprovals {
   private turn: Turn | undefined;
@@ -53,13 +34,14 @@ export class CodexApprovals {
 
   /** Observe the validated raw hook and settle permissions with the arbitrated result.
    * Run a Stop callback only after accepting that Stop. False vetoes its native turn boundary. */
-  hook(event: CodexHookEvent, inferredToolUseId?: string): HookFinalizer | undefined {
+  hook(event: RawApprovalHook, inferredToolUseId?: string): HookFinalizer | undefined {
     const isCurrentMainTurnEvent =
       !("agent_id" in event) && "turn_id" in event && event.session_id === this.nativeSessionId();
     if (!isCurrentMainTurnEvent) return this.unmatchedStop(event);
     const owner = this.resolveOwner(event.turn_id);
-    if ("tool_name" in event && !isNativeQuestionTool(event.tool_name)) {
-      const settle = this.ambiguousRequests?.hook(event, inferredToolUseId, owner);
+    const tool = permissionTool(event, inferredToolUseId);
+    if (tool) {
+      const settle = this.ambiguousRequests?.hook(tool, owner);
       if (!owner) return settle;
     }
     if (!owner) return this.unmatchedStop(event);
@@ -85,19 +67,18 @@ export class CodexApprovals {
         return true;
       };
     }
-    if (!("tool_name" in event) || isNativeQuestionTool(event.tool_name)) return;
-    const key = invocationKey(event.tool_name, event.tool_use_id ?? inferredToolUseId);
-    if (event.hook_event_name === "PreToolUse") observeInvocation(turn.invocations, key, "pre");
-    if (event.hook_event_name === "PostToolUse")
+    if (!tool) return;
+    if (tool.hook === "PreToolUse") observeInvocation(turn.invocations, tool.key, "pre");
+    if (tool.hook === "PostToolUse")
       this.attention.complete(
-        observeInvocation(turn.invocations, key, "complete"),
+        observeInvocation(turn.invocations, tool.key, "complete"),
         "hook",
         Date.now(),
       );
-    if (event.hook_event_name !== "PermissionRequest") return;
+    if (tool.hook !== "PermissionRequest") return;
     turn.finalizerRevision++;
     // This hold starts before execution. A fresh interrupt may retire it during arbitration.
-    const settle = this.attention.begin(observeInvocation(turn.invocations, key, "request"), {
+    const settle = this.attention.begin(observeInvocation(turn.invocations, tool.key, "request"), {
       preTool: true,
       ownsInvocation: () => this.isLive(turn),
     });
@@ -108,13 +89,9 @@ export class CodexApprovals {
   }
   /** Read a forward verified row. Publish turn readiness after its public activities. */
   record(path: string, row: unknown): (() => void) | undefined {
-    if (!isRecord(row) || row["type"] !== "event_msg") return;
-    const payload = payloadOf(row);
-    const nativeSessionId = this.nativeSessionId();
-    if (!payload || nativeSessionId === undefined) return;
-    const turnId = rootTurnId(payload);
-    const threadId = payload["thread_id"];
-    if (!turnId || (threadId !== undefined && threadId !== nativeSessionId)) return;
+    const record = permissionRecord(this.nativeSessionId(), row);
+    if (!record) return;
+    const { nativeSessionId, turnId, threadId, payload, timestamp } = record;
     if (payload["type"] === "task_started") {
       const owner = this.resolveOwner(turnId);
       if (owner && owner !== this.turn?.owner) this.admit(owner, turnId, nativeSessionId, path);
@@ -122,8 +99,8 @@ export class CodexApprovals {
     }
     const turn = this.turn;
     if (!turn || turn.turnId !== turnId || turn.rolloutPath !== path || !this.isLive(turn)) return;
-    if (typeof row["timestamp"] !== "string") return;
-    const at = Date.parse(row["timestamp"]);
+    if (typeof timestamp !== "string") return;
+    const at = Date.parse(timestamp);
     if (!Number.isFinite(at)) return;
     if (isTurnEndPayload(payload)) return this.captureRolloutEnd(turn, path, at);
     const key = threadId === undefined ? undefined : rolloutCommandKey(payload);
@@ -160,7 +137,7 @@ export class CodexApprovals {
     );
   }
 
-  private unmatchedStop(event: CodexHookEvent): HookFinalizer | undefined {
+  private unmatchedStop(event: RawApprovalHook): HookFinalizer | undefined {
     // Preserve ordinary Stop behavior when there is no permission owned by a live request.
     return event.hook_event_name === "Stop" ? () => !this.attention.holdsInput : undefined;
   }
