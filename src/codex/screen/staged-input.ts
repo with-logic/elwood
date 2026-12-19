@@ -22,7 +22,7 @@ import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
-import { hasSingleSpaceRow, verifiedDraft } from "./live-input/multiline.ts";
+import { hasSingleSpaceRow, matchesCapturedDraft, verifiedDraft } from "./live-input/multiline.ts";
 import { preparePromptQueue } from "./live-input/queue.ts";
 
 /** Codex draws each blank draft line as one space; `verifiedDraft` then checks the whole paste. */
@@ -76,8 +76,7 @@ function readComposerDraftEvidence(
   const current = lastPaintedDraftRow(observed, ptyDrawnCols(terminal));
   for (const prefix of ["›", "»"]) {
     const empty = `${prefix} ${codexDefaultPlaceholder}`;
-    // An empty caret sits at column 2. A one-space draft advances it to column 3.
-    // Use that position as a comparison token when there is no visible text.
+    // A one-space draft advances the empty caret from column 2 to column 3.
     if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
     const draft = readStagedComposerFrame(current, matcher, empty, allowSingleSpaceBlankRows);
     if (draft !== undefined) return draft;
@@ -93,7 +92,6 @@ function lastPaintedDraftRow(
   const { frame, cursorRow, cursorLine } = current;
   if (frame.cursorX !== 2 || cursorLine.trim() !== "" || cursorRow === 0) return current;
   const previous = frame.lines[cursorRow - 1]!;
-  // The composer leaves one terminal column at the right edge.
   if (displayColumns(previous.trimEnd()) < cols - 1) return current;
   if (
     !frame.lines
@@ -172,7 +170,8 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
       readDraftEvidence,
     ),
     stagedFrame: () => readDraftEvidence() !== undefined,
-    stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
+    stagedFrameWithPayload: (payload: string) =>
+      matchesCapturedDraft(readDraftRows(), payload, ptyDrawnCols(terminal)),
     queuePrompt: (payload: string) =>
       preparePromptQueue(terminal, payload, readFacts, readDraftRows, workingEmptyFrame),
     prepareWorkingDraft: (payload: string) => {

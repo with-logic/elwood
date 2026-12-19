@@ -87,7 +87,7 @@ export type NativeComposerInput = {
   readonly stagedFrame: () => boolean;
   /** Verified prompt chips, zero for empty input and undefined for an unknown composer. */
   readonly imageChipCount: () => number | undefined;
-  /** Only ambiguous layouts require a text match. Other drafts use native geometry. */
+  /** Match the supplied text against a native composer draft. */
   readonly stagedFrameWithPayload?: (payload: string) => boolean;
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */

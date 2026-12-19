@@ -1,14 +1,23 @@
 /** Gate writes and observe clearance for unchecked images (C-API-19, C-API-73, C-API-80). */
 import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
-import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
+import type {
+  AdmissionWrapper,
+  ControlSubmitter,
+  QueueAdmissionWrapper,
+} from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
 import { submittedComposer } from "../../core/input/composer-cleanup.ts";
 import type { NativeComposerInput, PromptAcceptance } from "../../core/input/paste-guard.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
+import { sanitizePasteText } from "../../core/input/sanitize.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
-import { composerClearanceTimeoutMs, guardFollowingPaste } from "./previous-draft-write-guard.ts";
+import {
+  composerClearanceTimeoutMs,
+  guardUnconfirmedSuccessor,
+  needsFreshComposer,
+} from "./previous-draft-write-guard.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
 type PastedDraft = {
@@ -16,14 +25,9 @@ type PastedDraft = {
   readonly isRawMessageSubmission: boolean;
   readonly inputOwnershipSignal: AbortSignal;
   readonly cleared: () => boolean;
-  readonly retained: (checkOtherDrafts?: boolean) => boolean;
   confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
-/**
- * `submit` records the draft's first physical Enter. Call `wait` before every queued
- * writer takes the input slot. Ordinary operations check clearance when either
- * writer is a raw message. An unchecked prompt can pass that wait (C-API-80).
- */
+/** Track physical Enter and keep raw composer clearance outside the input slot (C-API-80). */
 export function bindPreviousSubmissionGate(
   ownership: SessionInputOwnership,
   composerIsEmpty: () => boolean,
@@ -32,6 +36,7 @@ export function bindPreviousSubmissionGate(
 ) {
   const terminal = ownership.automated;
   let priorDraft: PastedDraft | undefined;
+  let verifySuccessor = false;
 
   const write: ControlSubmitter = async (
     input,
@@ -46,11 +51,15 @@ export function bindPreviousSubmissionGate(
       return submit(input, mode, signal, onSubmitted, beforeEnter, writeGuard);
     let draft: PastedDraft | undefined;
     let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
-    const predecessor = priorDraft;
+    const expectedText = verifySuccessor ? sanitizePasteText(input) : undefined;
     const guardedWrite =
-      predecessor?.confirmation === "unconfirmed"
-        ? guardFollowingPaste(predecessor.retained, writeGuard)
-        : writeGuard;
+      expectedText === undefined
+        ? writeGuard
+        : guardUnconfirmedSuccessor(
+            composerIsEmpty,
+            () => composer().stagedFrameWithPayload?.(expectedText) === true,
+            writeGuard,
+          );
     try {
       await submit(
         input,
@@ -70,17 +79,6 @@ export function bindPreviousSubmissionGate(
             if (queued) prepared?.queue?.observeCallerDraft();
             return paintedAfterEnter() !== undefined && composerIsEmpty();
           };
-          let occupied = false;
-          const retained = (checkOtherDrafts = true) => {
-            if (cleared()) occupied = false;
-            else if (!occupied) {
-              const native = composer();
-              occupied =
-                native.stagedFrameWithPayload?.(args[0]) === true ||
-                (checkOtherDrafts && native.stagedFrame());
-            }
-            return occupied;
-          };
           if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
           draft = {
             confirmation: args[1]?.acceptance,
@@ -88,7 +86,6 @@ export function bindPreviousSubmissionGate(
             isRawMessageSubmission: mode === "raw_message",
             inputOwnershipSignal: ownership.signal(),
             cleared,
-            retained,
           };
         },
         guardedWrite,
@@ -119,7 +116,7 @@ export function bindPreviousSubmissionGate(
     const needsClearance = draft.isRawMessageSubmission || kind === "raw_message";
     if (!needsClearance) return undefined;
     const canProceed = () => {
-      if (!draft.cleared()) return draft.confirmation === "unconfirmed" && !draft.retained();
+      if (!draft.cleared()) return draft.confirmation === "unconfirmed" && composerIsEmpty();
       if (priorDraft === draft && typeof draft.confirmation !== "object") priorDraft = undefined;
       return true;
     };
@@ -128,17 +125,23 @@ export function bindPreviousSubmissionGate(
       waitForAcceptance(draft, waiting),
     );
   };
-  // After the confirmation deadline, only positive draft evidence keeps the hold.
   const beforeNext =
-    (cleanup: AdmissionWrapper): AdmissionWrapper =>
-    (work, signal, origin) => {
+    (cleanup: AdmissionWrapper): QueueAdmissionWrapper =>
+    (work, signal, origin, operation) => {
       const draft = priorDraft;
       const run = () => cleanup(work, signal, origin);
       if (!draft) return run();
-      const admit = () =>
-        draft.confirmation === "unconfirmed" && draft.retained()
-          ? waitForDraftRelease(terminal, draft.cleared, signal).then(run)
-          : run();
+      const admit = async () => {
+        if (draft.confirmation !== "unconfirmed" || draft.cleared()) return run();
+        const clear = needsFreshComposer(operation) ? draft.cleared : composerIsEmpty;
+        if (!clear()) await waitForDraftRelease(terminal, clear, signal);
+        verifySuccessor = !draft.cleared();
+        try {
+          await run();
+        } finally {
+          verifySuccessor = false;
+        }
+      };
       const pending = waitForAcceptance(draft, signal);
       return pending ? pending.then(admit) : admit();
     };

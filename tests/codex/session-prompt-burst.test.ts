@@ -1,4 +1,4 @@
-/** Codex explicit prompt bursts wait for the preceding send's native acceptance (C-API-73). */
+/** Codex prompt bursts wait for native acceptance or its deadline and safe clearance (C-API-73). */
 import { afterEach, expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";

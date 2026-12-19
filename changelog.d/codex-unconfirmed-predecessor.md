@@ -1,3 +1,4 @@
-- Elwood stops waiting for Codex Enter confirmation after five seconds.
-  A visible draft and the next send's target checks still apply. The receipt
-  stays unconfirmed, and Elwood does not resend the earlier prompt.
+- After five seconds without Codex Enter confirmation, Elwood can send the
+  next text prompt when the composer is verifiably empty. Forced sends and
+  attachments still need a fresh empty frame. A keyed receipt stays unconfirmed,
+  and Elwood does not resend the earlier prompt.

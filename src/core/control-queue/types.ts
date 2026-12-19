@@ -102,6 +102,11 @@ export type AdmissionWrapper = (
   origin: ControlSubmissionOrigin,
 ) => Promise<void>;
 
+/** Queue-level preparation can inspect whether the next operation attaches or runs a command. */
+export type QueueAdmissionWrapper = (
+  ...args: [...Parameters<AdmissionWrapper>, operation: QueuedOperation]
+) => Promise<void>;
+
 /** Reserve queue order without occupying the physical input slot. */
 export type ControlAdmission = {
   /** Fulfillment permits physical dispatch; rejection rejects and cancels the reservation. */

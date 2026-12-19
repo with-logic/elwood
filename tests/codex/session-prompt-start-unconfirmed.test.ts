@@ -108,6 +108,28 @@ test("C-API-31 a fresh working frame confirms Enter when rollout records are una
   expect(warnings.filter(({ code }) => code === "prompt_start_unconfirmed")).toHaveLength(1);
 });
 
+test("C-API-73 after fallback, a late prior draft cannot take the successor's Enter", async () => {
+  const { session, writes, paint } = await start();
+  await paint(codexTty(codexSmallComposer));
+  await becomeReady(session.elwoodSessionId, session.cwd);
+  const first = session.sendPrompt("earlier", { inputTarget: "unchecked" });
+  const next = session.sendPrompt("successor", { inputTarget: "unchecked" });
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+  await vi.advanceTimersByTimeAsync(5_020);
+  expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
+
+  const draft = (text: string) =>
+    `${codexTty(codexSmallComposer.replace("Ask Codex to do anything", text))}\u001b[${text.length + 3}G`;
+  await paint(draft("earlier"));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
+  await paint(draft("successor"));
+  await vi.advanceTimersByTimeAsync(500);
+  await next;
+  expect(writes()).toEqual([paste("earlier"), "\r", paste("successor"), "\r"]);
+});
+
 test.each([
   "clears",
   "stays occupied",

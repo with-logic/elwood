@@ -2,6 +2,7 @@
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { startPromptActivitySession } from "../claude/session-user-activity-helpers.ts";
+import { frame, idle } from "../codex/blank-lines-fixture.ts";
 import { startCodexPromptSession } from "../codex/session-prompt-fixture.ts";
 import { imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { resetAdapters } from "../fixtures/owned-turn/session.ts";
@@ -40,6 +41,46 @@ test("C-API-44 a rapid ordinary Claude image prompt can follow Enter before a re
   await vi.advanceTimersByTimeAsync(800);
   await both;
   expect(pty.writes).toEqual([...writes, paste("second"), "\r"]);
+});
+
+test("C-API-73 a successor image waits for fresh empty paint after an unconfirmed Codex Enter", async () => {
+  const { session, pty } = await startCodexPromptSession();
+  vi.useFakeTimers();
+  const first = session.sendPrompt("first", { inputTarget: "unchecked" });
+  const next = session.sendPrompt("next", options);
+  await vi.advanceTimersByTimeAsync(5_500);
+  await first;
+  expect(pty.writes).toEqual([paste("first"), "\r"]);
+
+  await paintSettled(pty, session, imageComposer("codex", "", true, ""));
+  await vi.waitFor(() => expect(pty.writes).toEqual([paste("first"), "\r", "\x16"]));
+  await paintSettled(pty, session, imageComposer("codex", chip, true, ""));
+  await vi.advanceTimersByTimeAsync(600);
+  await next;
+  expect(pty.writes).toEqual([paste("first"), "\r", "\x16", paste("next"), "\r"]);
+});
+
+test("C-API-78 force waits for a retained image caption after an unconfirmed Enter", async () => {
+  const { session, pty } = await startCodexPromptSession({
+    initialSize: { cols: 80, rows: 20 },
+    composerFrameOutput: frame([idle]),
+  });
+  const caption = "first\n\nlast";
+  vi.useFakeTimers();
+  const first = session.sendPrompt(caption, options);
+  await vi.waitFor(() => expect(pty.writes).toEqual(["\x16"]));
+  await paintSettled(pty, session, frame([`› ${chip}`]));
+  await vi.advanceTimersByTimeAsync(500);
+  await first;
+  await paintSettled(pty, session, frame([`› ${chip} first`, " ", "  last"]));
+
+  const forced = session.sendPrompt("forced", { inputTarget: "force" });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(pty.writes).toEqual(["\x16", paste(caption), "\r"]);
+  await paintSettled(pty, session, frame([idle]));
+  await vi.advanceTimersByTimeAsync(500);
+  await forced;
+  expect(pty.writes).toEqual(["\x16", paste(caption), "\r", paste("forced"), "\r"]);
 });
 
 for (const agent of ["claude", "codex"] as const) {

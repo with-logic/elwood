@@ -5,6 +5,7 @@ import type {
   AdmissionWrapper,
   AdmitOperation,
   ControlAdmission,
+  QueueAdmissionWrapper,
   QueuedOperation,
 } from "./types.ts";
 
@@ -107,13 +108,15 @@ export class ControlAdmissions {
 
   takeWrapper(
     operation: QueuedOperation,
-    around: AdmissionWrapper | undefined,
+    around: QueueAdmissionWrapper | undefined,
   ): AdmissionWrapper | undefined {
     const ticket = this.pending.get(operation)?.ticket;
     this.pending.delete(operation);
-    if (!ticket) return around;
+    const prepare: AdmissionWrapper | undefined =
+      around && ((work, signal, origin) => around(work, signal, origin, operation));
+    if (!ticket) return prepare;
     return (work, signal, origin) =>
-      ticket.run(() => (around ? around(work, signal, origin) : work()), signal, origin);
+      ticket.run(() => (prepare ? prepare(work, signal, origin) : work()), signal, origin);
   }
 
   cancel(operation: QueuedOperation, error: Error): void {
