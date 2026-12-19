@@ -1,5 +1,6 @@
 /** Codex queue intent lifetimes are independent of ordinary Enter dispatch (C-API-73). */
 import { expect, test } from "vitest";
+import { registerCodexTurnReaders } from "../../src/codex/accepted-turn.ts";
 import { CodexInputConfirmation } from "../../src/codex/session/input-confirmation.ts";
 import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
 import { CodexQueuedPrompts } from "../../src/codex/session/queued-prompts.ts";
@@ -119,4 +120,42 @@ test("a delayed Tab echo reusing its prior ID cannot own a younger identical Ent
 
   expect(submit("prior-id", "repeated")).toBe(true);
   expect(turns.resolveLiveOwner("prior-id")).toBeUndefined();
+});
+
+test("completed same-text Tab and Enter pairs leave capacity for another prompt", async () => {
+  const submissionLedger = new SubmissionLedger();
+  const closing = new AbortController();
+  const session = {
+    elwoodSessionId: "capacity",
+    closing,
+    submissionLedger,
+    emitWarnings: () => {},
+  };
+  registerCodexTurnReaders(session);
+  const monitor = new CodexInputConfirmation(session);
+  const forward = (_data: string, write: () => void | Promise<void>) => write();
+  const submit = (turnId: string, prompt: string) => {
+    const echo = { turnId, prompt };
+    const queued = monitor.takeQueued(echo);
+    expect(queued).toBe(true);
+    expect(monitor.observeSubmit(echo, false, queued)).toBeUndefined();
+    monitor.observeVerifiedRootStart(turnId);
+    monitor.turnEnded();
+  };
+  try {
+    for (let i = 0; i < 64; i++) {
+      const prompt = `Message ${i}`;
+      const tab = monitor.observePaste(forward, prompt, false, { queuedDraft: true });
+      await tab("\t", () => {});
+      const enter = monitor.observePaste(forward, prompt, false);
+      await enter("\r", () => submissionLedger.forwardEnter(() => {}));
+      submit(`ambiguous-first-${i}`, prompt);
+      expect(monitor.takeQueued({ turnId: `ambiguous-first-${i}`, prompt })).toBe(true);
+      submit(`ambiguous-second-${i}`, prompt);
+    }
+    const next = monitor.observePaste(forward, "next", false, { queuedDraft: true });
+    await expect(next("\t", () => {})).resolves.toBeUndefined();
+  } finally {
+    closing.abort();
+  }
 });
