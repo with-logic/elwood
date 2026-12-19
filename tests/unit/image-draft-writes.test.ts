@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
 import { withClipboardLock } from "../../src/codex/images/clipboard-lock.ts";
 import { FALLBACK_QUIET_MS } from "../../src/core/simple/turn/defaults.ts";
+import { AgentSessionBase } from "../../src/runtime/session/base.ts";
+import { codexCommandApprovalRender } from "../fixtures/codex-command-approval-render.ts";
 import { imageComposer } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks, resetAdapters } from "../fixtures/owned-turn/session.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
@@ -35,15 +37,11 @@ async function finishImageSend(closing: Promise<void>, ...work: (Promise<unknown
   await closing;
   await Promise.allSettled(work);
 }
-
 const imageKey = `\x1b[200~${path}\x1b[201~`;
-
 const pasteTimeout = { code: "wait_timeout", details: { dispatchStage: "paste" } };
-
 async function readyFacade(agent: "claude" | "codex") {
-  const { helper, cwd, facade } = createFacadeFixture(agent, {
-    initialSize: { cols: 200, rows: 35 },
-  });
+  const initialSize = { cols: 200, rows: 35 };
+  const { helper, cwd, facade } = createFacadeFixture(agent, { initialSize });
   const live = await facade.start();
   try {
     const pty = helper.ptys[0]!;
@@ -55,7 +53,8 @@ async function readyFacade(agent: "claude" | "codex") {
     await live.waitForStatus((status) => status === "ready", 5_000);
     vi.useFakeTimers();
     const paint = (text = "") => paintSettled(pty, live, screen(text));
-    return { facade, live, pty, native, paint };
+    const key = agent === "claude" ? imageKey : "\x16";
+    return { facade, live, pty, native, paint, key };
   } catch (error) {
     await facade.teardown();
     throw error;
@@ -75,7 +74,7 @@ test.each([
   ["codex", "send", "caption hold"],
   ["codex", "send", "missing chip"],
 ] as const)("C-API-56 C-API-76 %s %s stops writes on raw takeover (%s)", async (agent, method, phase) => {
-  const { facade, live, pty, paint } = await readyFacade(agent);
+  const { facade, live, pty, paint, key } = await readyFacade(agent);
   const restore = Promise.withResolvers<boolean>();
   board.restore.mockImplementation(() => restore.promise);
   const holdRestore = phase === "restore" || phase === "caption hold";
@@ -83,9 +82,8 @@ test.each([
   let pending: Promise<unknown> | undefined;
   let probe: Promise<void> | undefined;
   try {
-    const options = {
-      images: phase === "first chip with another image queued" ? [{ path }, { path }] : [{ path }],
-    };
+    const multi = phase === "first chip with another image queued";
+    const options = { images: multi ? [{ path }, { path }] : [{ path }] };
     const work =
       method === "send"
         ? facade.send("caption", options)
@@ -94,7 +92,6 @@ test.each([
           })();
     const settled = vi.fn<() => void>();
     pending = work.catch((error: unknown) => error).finally(settled);
-    const key = agent === "claude" ? imageKey : "\x16";
     const writes = [key];
     await vi.waitFor(() => expect(pty.writes).toEqual(writes), { timeout: 5000 });
     if (holdRestore || phase === "after Enter") await paint("[Image #1]");
@@ -107,7 +104,8 @@ test.each([
     const entered = vi.fn(async () => {});
     if (phase === "restore") probe = withClipboardLock(entered);
     if (phase === "caption hold") {
-      await paintSettled(pty, live, "An unfamiliar approval");
+      await paintSettled(pty, live, codexCommandApprovalRender);
+      expect(live.status).toBe("blocked");
       restore.resolve(true);
       await vi.advanceTimersByTimeAsync(500);
       expect(pty.writes).toEqual([key]);
@@ -146,24 +144,29 @@ test.each([
   }
 });
 
-test("C-API-56 a caller edit after the replay image prevents a second caption or Enter", async () => {
-  const { facade, live, pty, native, paint } = await readyFacade("codex");
+test.each(["claude", "codex"] as const)("C-API-56 %s takeover stops replay", async (agent) => {
+  const { facade, live, pty, native, paint, key } = await readyFacade(agent);
   const send = facade.send("first", { images: [{ path }] }).catch((e: unknown) => e);
-  const initial = ["\x16", "\x1b[200~first\x1b[201~", "\r"];
+  const initial = [key, "\x1b[200~first\x1b[201~", "\r"];
   try {
-    await vi.waitFor(() => expect(pty.writes).toEqual(["\x16"]), { timeout: 5000 });
+    await vi.waitFor(() => expect(pty.writes).toEqual([key]), { timeout: 5000 });
     await paint("[Image #1]");
     await vi.waitFor(() => expect(pty.writes).toEqual(initial), { timeout: 5000 });
     await paint();
-    await native.stop("unaccepted");
+    if (agent === "codex") await native.stop("unaccepted");
+    else {
+      if (!(live instanceof AgentSessionBase)) throw new Error("Expected actual adapter");
+      // End the unaccepted attempt without providing native Claude acceptance.
+      live.submitEvidence("hook_turn_ended");
+    }
     await vi.advanceTimersByTimeAsync(FALLBACK_QUIET_MS);
-    await vi.waitFor(() => expect(pty.writes).toEqual([...initial, "\x16"]), { timeout: 5000 });
+    await vi.waitFor(() => expect(pty.writes).toEqual([...initial, key]), { timeout: 5000 });
     await live.sendKeys("x");
     await paint("[Image #1] x");
     await vi.advanceTimersByTimeAsync(1000);
-    expect(pty.writes).toEqual([...initial, "\x16", "x"]);
+    expect(pty.writes).toEqual([...initial, key, "x"]);
     await expect(send).resolves.toMatchObject(pasteTimeout);
-    expect(board.restore).toHaveBeenCalledTimes(2);
+    expect(board.restore).toHaveBeenCalledTimes(agent === "codex" ? 2 : 0);
   } finally {
     await finishImageSend(facade.teardown(), send);
   }
