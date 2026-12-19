@@ -64,16 +64,21 @@ test("C-API-56 a nested raw write owns its confirmation even during automated in
 
 test("C-API-56 a failed confirmation cannot change forwarding or suppress another", async () => {
   const { caller, events } = input();
-  const confirm = vi.fn();
+  type Confirmation = (singleEscape: boolean) => unknown;
+  const throws = vi.fn<Confirmation>(() => {
+    throw new Error("observer failure");
+  });
+  const rejects = vi.fn<Confirmation>(() => Promise.reject(new Error("async observer failure")));
+  const confirm = vi.fn<Confirmation>();
   onCallerInput(caller, (onWrite) => {
-    onWrite(() => {
-      throw new Error("observer failure");
-    });
-    onWrite(() => Promise.reject(new Error("async observer failure")));
+    onWrite(throws);
+    onWrite(rejects);
   });
   onCallerInput(caller, (onWrite) => onWrite(confirm));
   await caller.sendInput("raw");
   expect(events).toEqual(["revoked", "write", "other"]);
+  expect(throws).toHaveBeenCalledExactlyOnceWith(false);
+  expect(rejects).toHaveBeenCalledExactlyOnceWith(false);
   expect(confirm).toHaveBeenCalledExactlyOnceWith(false);
 });
 
