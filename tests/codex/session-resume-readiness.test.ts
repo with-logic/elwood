@@ -13,6 +13,7 @@ import {
 } from "../../src/index.ts";
 import { codexComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
+import { approval } from "./approval-frame.ts";
 import { becomeReady, installFakes, ptys, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(() => {
@@ -21,8 +22,6 @@ afterEach(() => {
 });
 
 const composer = `\u001b[2J\u001b[H${codexTty(codexComposer)}`;
-const approval =
-  "\u001b[2J\u001b[HWould you like to run the following command?\r\n› 1. Yes\r\n  2. No\r\nPress enter to confirm or esc to cancel";
 
 async function resumeWithQueuedMessage() {
   const cwd = tempDir();
@@ -66,7 +65,7 @@ test("C-API-28 resume does not mark on a configured composer that received PTY o
   // Each staged batch reaches xterm, where it is held.
   ptys[1]!.emitData(composer);
   await vi.waitFor(() => expect(held).toHaveLength(1));
-  ptys[1]!.emitData(approval);
+  ptys[1]!.emitData(`\u001b[2J\u001b[H${approval}`);
   await vi.waitFor(() => expect(held).toHaveLength(2));
   hold.mockRestore();
   // The composer draws while the dialog that replaces it is still undrawn.

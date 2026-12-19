@@ -149,6 +149,7 @@ export class PermissionAttention<Group = never> {
       !this.screen.facts.blocking_prompt_visible
     ) {
       // Escape can commit the command completion and turn_aborted in a single scan.
+      // A second Codex tracker can still hold input. The pending rollout retries after release.
       if (!this.session.permissionAttention?.holdsInput) this.session.submitEvidence(ending);
     }
   }

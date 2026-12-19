@@ -176,16 +176,16 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (context && this.nativeTurns.hasPendingEnd) return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
-    const { ended, cleared } = evidence;
+    const { turnEndEvidence, clearanceEvidence } = evidence;
     // Startup can clear a gate onto a boot spinner before the first prompt is writable.
-    if (cleared && workingVisible && this.everReady) confirmation.observeWorking();
-    if ((ended && this.status !== "blocked") || (cleared && !workingVisible))
+    if (clearanceEvidence && workingVisible && this.everReady) confirmation.observeWorking();
+    if ((turnEndEvidence && this.status !== "blocked") || (clearanceEvidence && !workingVisible))
       confirmation.turnEnded();
     try {
       return super.submitEvidence(kind, workingVisible, cause);
     } finally {
       if (
-        ended &&
+        turnEndEvidence &&
         kind !== "hook_turn_ended" &&
         owner &&
         this.submissionLedger.owns(owner) &&

@@ -1,25 +1,26 @@
 /** Live Codex turn evidence cannot release input held by another permission (C-ATTN-02). */
 import { expect, test, vi } from "vitest";
+import type { ElwoodSessionStatus } from "../../src/index.ts";
 import { workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { approval } from "./approval-frame.ts";
 import { paste } from "./backstop-harness.ts";
 import { idle, permissionTurn } from "./permission-turn-harness.ts";
 
-async function liveTurn() {
-  const h = await permissionTurn();
+async function liveTurn(scenario?: Parameters<typeof permissionTurn>[0]) {
+  const h = await permissionTurn(scenario);
   await h.attach();
   await h.paint(idle);
   const first = h.session.sendPrompt("first", { inputTarget: "unchecked" });
   await h.poll();
   await first;
-  const statuses: string[] = [];
+  const statuses: ElwoodSessionStatus[] = [];
   h.session.on("status", ({ status }) => statuses.push(status));
   return { ...h, statuses };
 }
 
 const sources = ["rollout", "menu", "tool", "stop"] as const;
 test.each(sources)("C-ATTN-02 another permission outlives %s clearance", async (source) => {
-  const h = await liveTurn();
+  const h = await liveTurn(source === "stop" ? "plain-turn" : "esc-interrupt");
   await h.tool("PermissionRequest", "other");
   await h.submit();
   await h.start();
@@ -51,7 +52,7 @@ test.each(sources)("C-ATTN-02 another permission outlives %s clearance", async (
       break;
   }
   if (source === "menu") await h.paint(idle);
-  expect(h.statuses).not.toContain("ready");
+  expect(h.statuses.includes("ready")).toBe(false);
   expect(h.session.status).toBe("running");
   expect(h.pty.writes.slice(before)).toEqual([]);
   if (source === "tool")
@@ -60,7 +61,7 @@ test.each(sources)("C-ATTN-02 another permission outlives %s clearance", async (
     ).toHaveLength(1);
   await h.tool("PostToolUse", "other");
   await vi.advanceTimersByTimeAsync(750);
-  expect(h.statuses).toContain("ready");
+  expect(h.statuses.includes("ready")).toBe(true);
   expect(h.pty.writes.slice(before)).toEqual([paste("next"), "\r"]);
   await next;
 });
@@ -88,14 +89,20 @@ test.each([
     if (verified) h.end();
     await h.paint(idle);
     await h.poll();
-    if (verified) expect(h.statuses).not.toContain("ready");
+    const rendered = h.session
+      .statusDecisions()
+      .findLast((d) => d.evidence === "rendered_turn_ended");
+    expect(rendered).toMatchObject(
+      verified ? { to: undefined, reason: expect.stringContaining("permission") } : { to: "ready" },
+    );
+    expect(h.statuses.includes("ready")).toBe(!verified);
     expect(h.pty.writes.slice(before)).toEqual([]);
   } finally {
     decision.resolve({ behavior: "allow" });
     await pending;
   }
   await vi.advanceTimersByTimeAsync(750);
-  expect(h.statuses).toContain("ready");
+  expect(h.statuses.includes("ready")).toBe(true);
   expect(h.pty.writes.slice(before)).toEqual([paste("next"), "\r"]);
   await next;
 });

@@ -7,11 +7,11 @@ import { boundaries } from "./rollout-successor-fixture.ts";
 import { launch } from "./rollout-turns-harness.ts";
 
 export const idle = codexTty(capturedFrame("codex-0.174.0/composer/idle-70"));
-export async function permissionTurn() {
+export async function permissionTurn(scenario: Parameters<typeof boundaries>[0] = "esc-interrupt") {
   const h = await launch();
   const { session } = h;
   const pty = ptys[0]!;
-  const root = boundaries("esc-interrupt");
+  const root = boundaries(scenario);
   const turn_id = root.start.payload.turn_id;
   const common = { session_id: "codex-1", cwd: h.cwd, transcript_path: h.path };
   const dispatch = (event: CodexToolEvent | CodexHookEventFor<"UserPromptSubmit">) =>

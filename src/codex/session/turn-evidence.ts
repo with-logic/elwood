@@ -12,12 +12,12 @@ export function turnEvidence(
   workingVisible: boolean,
 ) {
   const ordinaryEnd = kind === "hook_turn_ended" || kind === "rendered_turn_ended";
-  const ended = ordinaryEnd || kind === "rollout_turn_ended";
-  const cleared = kind === "blocking_prompt_cleared" && status === "blocked";
+  const turnEndEvidence = ordinaryEnd || kind === "rollout_turn_ended";
+  const clearanceEvidence = kind === "blocking_prompt_cleared" && status === "blocked";
   const targetsReady =
-    (kind !== "blocking_prompt_cleared" || cleared) &&
+    (kind !== "blocking_prompt_cleared" || clearanceEvidence) &&
     statusTarget(kind, { workingVisible }) === "ready";
-  return { ordinaryEnd, ended, cleared, targetsReady };
+  return { ordinaryEnd, turnEndEvidence, clearanceEvidence, targetsReady };
 }
 
 export function readinessHoldContext(
@@ -28,6 +28,6 @@ export function readinessHoldContext(
   const reason = permissionHeld
     ? "a permission still holds input"
     : "waiting for the verified rollout scan";
-  if (evidence.cleared) return { clearToRunning: true, cause: reason };
+  if (evidence.clearanceEvidence) return { clearToRunning: true, cause: reason };
   return { holdReason: reason };
 }
