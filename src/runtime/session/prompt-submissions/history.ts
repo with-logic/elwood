@@ -2,7 +2,7 @@
 import { digestPrompt } from "../../../core/input/prompt-digest.ts";
 import type { PromptSubmissionDraft } from "./draft.ts";
 
-const maxNativeTurnIds = 1_024;
+export const maxNativeTurnIds = 1_024;
 export const maxNativeTurnIdCodeUnits = 128;
 const maxRetiredPrompts = 64;
 

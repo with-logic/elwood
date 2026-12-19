@@ -1,12 +1,11 @@
 /** Resolve Codex root IDs to session submission owners (PRD §7A.3). */
-import { maxNativeTurnIdCodeUnits } from "../../runtime/session/prompt-submissions/history.ts";
 import type {
   SubmissionIdentity,
   SubmissionLedger,
 } from "../../runtime/session/submission-ledger.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
+import { CodexRootHistory } from "./root-history.ts";
 
-const recentTurnLimit = 64;
 type End = Extract<CodexRolloutBoundary, { phase: "end" }>;
 type Ending = {
   reportedHold?: true;
@@ -27,7 +26,7 @@ export class CodexNativeTurns {
   private root: RootTurn | undefined;
   private provisional: RootTurn | undefined;
   private unaliasedEndOwner: SubmissionIdentity | undefined;
-  private readonly retired = new Map<string, SubmissionIdentity | undefined>();
+  private readonly history = new CodexRootHistory();
   private readonly ledger: SubmissionLedger;
 
   constructor(ledger: SubmissionLedger) {
@@ -44,9 +43,7 @@ export class CodexNativeTurns {
   }
 
   acceptsRootTurnId(turnId: string): boolean {
-    return (
-      turnId.length <= maxNativeTurnIdCodeUnits && turnId.trim() !== "" && !this.retired.has(turnId)
-    );
+    return this.history.accepts(turnId);
   }
 
   submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
@@ -94,9 +91,11 @@ export class CodexNativeTurns {
     this.root = root;
   }
 
-  private retireId(turnId: string, ambiguousAt?: SubmissionIdentity): void {
-    this.retired.set(turnId, ambiguousAt);
-    if (this.retired.size > recentTurnLimit) this.retired.delete(this.retired.keys().next().value!);
+  private retireId(turnId: string, owner?: SubmissionIdentity): void {
+    const root = this.root;
+    const retainForSession =
+      root?.turnId === turnId && !root.ended && (root.submitted || root.ending);
+    this.history.retire(turnId, retainForSession ? "session" : "recent", owner);
   }
 
   /** The submit echo disproved ownership, even if its rollout start arrived first. */
@@ -108,7 +107,7 @@ export class CodexNativeTurns {
 
   /** This hook can hold input for a permission without gaining receipt or Stop authority. */
   ambiguousPermissionOwner(turnId: string) {
-    const owner = this.retired.get(turnId);
+    const owner = this.history.ambiguousPermissionOwner(turnId);
     return owner && this.ledger.owns(owner) ? owner : undefined;
   }
 
@@ -125,7 +124,7 @@ export class CodexNativeTurns {
     )
       return () => false;
     return () => {
-      if (this.authenticatedSubmits > submitLimit || this.retired.has(turnId)) return false;
+      if (this.authenticatedSubmits > submitLimit || !this.acceptsRootTurnId(turnId)) return false;
       const current = this.resolveCurrentRoot();
       if (current)
         return current.turnId === turnId && (owner === undefined || current.owner === owner);
@@ -194,7 +193,7 @@ export class CodexNativeTurns {
       return;
     }
     root.ended = true;
-    this.retireId(root.turnId);
+    this.history.retire(root.turnId, "session");
     root.ending = undefined;
   }
 }
