@@ -89,7 +89,7 @@ export class PromptSubmissionDraft {
         terminal,
         (actual) => {
           if (actual !== data || !current()) return undefined;
-          if (data !== "\r") {
+          if (data !== (this.prepared?.queuedDraft ? "\t" : "\r")) {
             return () => {
               this.pasted = true;
             };

@@ -10,12 +10,14 @@ import {
   writeWhenSafe,
 } from "./abort.ts";
 import { writeCommand } from "./command.ts";
-import { enteredComposer, requestComposerCleanup, submittedComposer } from "./composer-cleanup.ts";
+import { requestComposerCleanup, submittedComposer } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
 import {
   bindPasteDispatch,
   prepareFirstEnterCheck,
   preparePasteRecoveryRevocation,
+  prepareQueueDraft,
+  recordPasteDispatch,
 } from "./paste-dispatch.ts";
 import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
 import { preparePasteNudges, prepareStagedObserver } from "./paste-nudge.ts";
@@ -36,8 +38,7 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
  * The TUIs ingest bracketed pastes asynchronously; an Enter concatenated into
  * the same PTY write races that ingestion and can be dropped, leaving the prompt
  * staged but never submitted (long personas hit this reliably). The Enter
- * follows after a settle delay; bounded re-Enters require staged content.
- * An authenticated UserPromptSubmit hook permanently revokes recovery, including when textless.
+ * follows after a settle delay; a native submit hook revokes bounded recovery Enters.
  *
  * Blocking dialogs hold the paste and all Enter attempts until they clear (C-API-37).
  * Ordinary sends release composer ownership on Enter while recovery runs in the
@@ -58,7 +59,7 @@ async function writePastedPrompt(
 ): Promise<void> {
   const prepared = preparePasteMode(mode);
   const awaitInputConsumption = mode === "awaited_input";
-  const { payload, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
+  const { payload, draft, nudges, nudgeSignal, writeFirstEnter } = await writeWhenSafe(
     terminal,
     guard?.blockedForPaste ? { blocked: guard.blockedForPaste } : guard,
     signal,
@@ -105,7 +106,7 @@ async function writePastedPrompt(
         writeRecoveryEnter,
         staged,
       );
-      return { payload, nudges, nudgeSignal, writeFirstEnter };
+      return { payload, draft, nudges, nudgeSignal, writeFirstEnter };
     },
     messageWriteGuard && (() => messageWriteGuard("paste")),
   );
@@ -122,13 +123,13 @@ async function writePastedPrompt(
       () => {
         nudges?.beforeEnter();
         guard?.beforeEnter?.();
+        prepared.queuedDraft = prepareQueueDraft(guard, mode, draft, nudgeSignal);
         beforeEnter?.(payload, prepared);
         return writeFirstEnter();
       },
       prepareFirstEnterCheck(prepared, messageWriteGuard),
     );
-    if (awaitInputConsumption) enteredComposer(terminal, nudges?.enteredInputConsumed);
-    else submittedComposer(terminal);
+    recordPasteDispatch(terminal, prepared, awaitInputConsumption, nudges?.enteredInputConsumed);
     onSubmitted?.();
     if (awaitInputConsumption) {
       if (!(await nudges?.awaitEmptyInput()))
@@ -137,7 +138,7 @@ async function writePastedPrompt(
     }
     // The awaited queue operation and composer share the verified input-consumption boundary.
     if (awaitInputConsumption) submittedComposer(terminal);
-    else nudges?.start();
+    else if (!prepared.queuedDraft) nudges?.start();
   } catch (error) {
     if (trackRawInput || signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);
     throw trackRawInput ? submissionError(error) : error;
@@ -182,7 +183,6 @@ export async function writeQueuedInput(
   await submitters[mode]();
 }
 
-/** Bind the session terminal while preserving physical-submission evidence (C-ATTN-02). */
 export function queuedInputSubmitter(terminal: InputTerminal, guard: PasteGuard): ControlSubmitter {
   return (input, mode, signal, onSubmitted, beforeEnter, messageWriteGuard) =>
     writeQueuedInput(

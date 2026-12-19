@@ -69,8 +69,8 @@ export function capturedComposer({
   });
 }
 
-export async function startWorkingSession() {
-  const h = await start({ initialSize: size }, { version: "0.175.0" });
+export async function startWorkingSession(version = "0.175.0") {
+  const h = await start({ initialSize: size }, { version });
   await becomeReady(h.session.elwoodSessionId, h.cwd);
   const anchor = h.session.sendPrompt("Run shell probe");
   await vi.advanceTimersByTimeAsync(150);

@@ -18,8 +18,12 @@ export function submittedComposer(terminal: InputTerminal): void {
  * Mark awaited input's physical Enter; its draft stays owned until consumption is verified.
  * `consumed` lets later cleanup release that draft without clear keys once it holds.
  */
-export function enteredComposer(terminal: InputTerminal, consumed?: ConsumedProof): void {
-  composerOwners.get(terminal)?.entered(consumed);
+export function enteredComposer(
+  terminal: InputTerminal,
+  consumed?: ConsumedProof,
+  stillVisible?: () => boolean,
+): void {
+  composerOwners.get(terminal)?.entered(consumed, stillVisible);
 }
 
 /** Session cleanup waits for finalizers. Direct callers can only attempt a best-effort clear. */

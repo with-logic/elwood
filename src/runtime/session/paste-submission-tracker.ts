@@ -30,6 +30,7 @@ export class PasteSubmissionTracker {
       prepareStaged: (payload) => composer().prepareStaged(payload),
       emptyFrame: () => composer().emptyFrame(),
       workingEmptyFrame: () => composer().workingEmptyFrame?.(),
+      queuePrompt: (payload) => composer().queuePrompt?.(payload),
       blocked,
     };
   }

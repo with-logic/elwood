@@ -23,6 +23,7 @@ export type PreparedPaste = {
   acceptance?: PromptAcceptance;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
+  queuedDraft?: { readonly stillVisible: () => boolean; cleared?: () => boolean } | undefined;
   workingDraft?: WorkingDraft | undefined;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
@@ -57,6 +58,8 @@ export type PasteConfirmation = {
 
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
+  /** A verified staged prompt advertises the native next-turn queue shortcut. */
+  readonly queuePrompt?: (payload: string) => (() => boolean) | undefined;
   /** Include native attachment chips only in the draft used for screen checks. */
   readonly draftText?: (payload: string) => string;
   readonly prepareStaged: (payload: string) => () => boolean;
@@ -75,7 +78,7 @@ export type NativeComposerInput = {
 };
 
 /** Adapter view of "the paste is still staged in the composer". */
-export type PasteGuard = Pick<NativeComposerInput, "draftText"> & {
+export type PasteGuard = Pick<NativeComposerInput, "draftText" | "queuePrompt"> & {
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */

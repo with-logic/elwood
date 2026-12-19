@@ -1,9 +1,36 @@
 /** Keep the first physical Enter separate from paste and recovery writes (C-API-31). */
+import type { ControlSubmitMode } from "../control-queue/traits.ts";
 import type { MessageWriteGuard } from "../control-queue/types.ts";
 import { type InputTerminal, throwIfInputAborted } from "./abort.ts";
-import { stageComposer } from "./composer-cleanup.ts";
+import { enteredComposer, stageComposer, submittedComposer } from "./composer-cleanup.ts";
 import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { noteSubmissionWrite } from "./submission-writes.ts";
+
+export function prepareQueueDraft(
+  guard: PasteGuard | undefined,
+  mode: ControlSubmitMode,
+  draft: string,
+  signal?: AbortSignal,
+): PreparedPaste["queuedDraft"] {
+  if (signal?.aborted) return undefined;
+  if (mode !== "pasted_input" && mode !== "forced_prompt" && mode !== "unchecked_prompt")
+    return undefined;
+  const stillVisible = guard?.queuePrompt?.(draft);
+  return stillVisible && { stillVisible };
+}
+
+/** A queued or awaited paste owns its draft until a native repaint clears it. */
+export function recordPasteDispatch(
+  terminal: InputTerminal,
+  prepared: PreparedPaste,
+  awaitInputConsumption: boolean,
+  consumed?: () => boolean,
+) {
+  if (prepared.queuedDraft)
+    enteredComposer(terminal, prepared.queuedDraft.cleared, prepared.queuedDraft.stillVisible);
+  else if (awaitInputConsumption) enteredComposer(terminal, consumed);
+  else submittedComposer(terminal);
+}
 
 /** Combine the draft and message ownership checks, if the write needs either one. */
 export function prepareFirstEnterCheck(
@@ -36,10 +63,10 @@ export function bindPasteDispatch(
   prepared: PreparedPaste,
   signal?: AbortSignal,
 ) {
-  const sendEnter = () => {
+  const submit = (key: "\r" | "\t") => {
     throwIfInputAborted(signal);
     noteSubmissionWrite(signal, "submitted");
-    return terminal.sendInput("\r");
+    return terminal.sendInput(key);
   };
   const write = (data: string, dispatch: () => void | Promise<void>) =>
     observe ? observe(data, dispatch) : dispatch();
@@ -55,12 +82,15 @@ export function bindPasteDispatch(
       return rawInputSignal;
     },
     /** A retry of the same paste consumes no first-Enter authority. */
-    writeRecoveryEnter: () => write("\r", sendEnter),
+    writeRecoveryEnter: () => write("\r", () => submit("\r")),
     /** Dispatch the submitting Enter through the session’s identity boundary. */
-    writeFirstEnter: () =>
-      write(
-        "\r",
+    writeFirstEnter: () => {
+      const key = prepared.queuedDraft ? "\t" : "\r";
+      const sendEnter = () => submit(key);
+      return write(
+        key,
         forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance, prepared) : sendEnter,
-      ),
+      );
+    },
   };
 }

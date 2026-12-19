@@ -29,6 +29,7 @@ type Draft = {
   pending: boolean;
   text: string;
   consumed?: ConsumedProof;
+  stillVisible?: () => boolean;
   emptyAfterEscape?: ModalEscapeClearance;
 };
 
@@ -56,7 +57,9 @@ export class ComposerCleanup {
     captureModalEscape?: CaptureModalEscape,
   ) {
     this.terminal = terminal;
-    this.writeBlocked = () => writeBlocked(this.draft?.text);
+    this.writeBlocked = () =>
+      (this.draft?.stillVisible?.() === false && !this.draft.consumed?.()) ||
+      writeBlocked(this.draft?.text);
     this.closing = closing;
     this.rawInputSignal = rawInputSignal;
     this.acknowledgeClear = prepareComposerClear(
@@ -78,11 +81,9 @@ export class ComposerCleanup {
       { once: true },
     );
   }
-  /** Staged input a dialog can hold until its Enter or abandonment (C-ATTN-09); "" for an image. */
   get unsubmittedText(): string | undefined {
     return this.staged;
   }
-  /** A cancelled paste can still be in the native composer after a dialog closes. */
   get hasStagedInput(): boolean {
     const draft = this.draft;
     return (
@@ -122,16 +123,16 @@ export class ComposerCleanup {
     this.stagedGeneration = undefined;
     this.draft = undefined;
   }
-  entered(consumed?: ConsumedProof): void {
+  entered(consumed?: ConsumedProof, stillVisible?: () => boolean): void {
     this.staged = undefined;
     if (this.draft && consumed) this.draft.consumed = consumed;
+    if (this.draft && stillVisible) this.draft.stillVisible = stillVisible;
   }
   defer(): void {
     this.staged = undefined;
     this.stagedGeneration = undefined;
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
-  /** Preparation may cancel before work; once invoked exactly once, work owns its task lifetime. */
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
     await this.flush(preparationSignal);
     throwIfInputAborted(preparationSignal);
@@ -180,7 +181,6 @@ export class ComposerCleanup {
     throwIfInputAborted(this.closing);
   }
 
-  /** Taken input needs no clear keys, which no fresh frame could confirm on empty input. */
   private async releaseOrClear(preparationSignal = this.closing): Promise<void> {
     if (!this.reconcileDraftOwnership()) return;
     const draft = this.draft!;
