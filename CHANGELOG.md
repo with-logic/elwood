@@ -14,15 +14,14 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [0.9.15] - 2026-12-19
 
-- Low-level Codex input confirmation and delivery receipts ignore late
-  submits for recently retired turns. Hook events remain visible.
+- Late Codex submit hooks from recently completed turns can no longer confirm
+  input or delivery for a newer prompt. Callers still receive the hooks.
 
-- Codex rejects stale submit and Stop evidence for the first 1,024 root IDs
-  retired on completion, replacement or loss of ownership after a submit
-  or matching end, plus the 64 most recently retired aliases per launch.
+- Codex protects newer prompts from stale submit and Stop hooks when it
+  recognizes the older turn.
 
-- Codex stays running when the same rollout scan ends a turn identified by
-  its submit hook and starts the next turn.
+- Codex no longer briefly reports `ready` when a new turn starts as the
+  previous turn ends.
 
 - After first readiness, Codex waits for other permission holds to clear
   before reporting a verified turn ending as ready.
