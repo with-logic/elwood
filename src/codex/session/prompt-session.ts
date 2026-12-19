@@ -142,7 +142,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   }
 
   settleVerifiedRollout(caughtUp: () => boolean): void {
-    if (this.everReady && !this.closing.signal.aborted)
+    const entered = this.expiredPrompts.confirmedEnter;
+    if (!(this.everReady || (entered && this.submissionLedger.owns(entered)))) return;
+    if (!this.closing.signal.aborted)
       this.nativeTurns.settleEnd({
         isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
         isInputBlocked: () => this.queuedInputBlocked("verified_rollout_end"),
@@ -173,7 +175,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       blocked: this.status === "blocked",
       workingVisible,
       permissionHeld: this.permissionAttention?.holdsInput,
-      pendingEnd: this.nativeTurns.hasPendingEnd,
+      turns: this.nativeTurns,
     });
     if (hold) return this.statusEngine.submit(kind, hold);
     const confirmation = this.inputConfirmation;

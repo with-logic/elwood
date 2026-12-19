@@ -11,19 +11,27 @@ import { launch } from "./rollout-turns-harness.ts";
 
 const approval =
   "Would you like to run the following command?\r\n› 1. Yes\r\n  2. No\r\nPress enter to confirm or esc to cancel";
-for (const menu of [false, true]) {
+const root = boundaries("esc-interrupt");
+const idle = codexTty(capturedFrame("codex-0.174.0/composer/idle-70"));
+for (const variant of ["plain", "menu", "startup"] as const) {
+  const startup = variant === "startup";
+  const menu = variant !== "plain";
   test.each([
     ["rollout", false],
     ["rollout", true],
     ["Stop", false],
     ["Stop", true],
     ["scan", true],
-  ] as const)(`C-ATTN-02 %s with another private hold: %s and menu: ${menu}`, async (source, other) => {
+    ["tool", true],
+  ] as const)(`C-ATTN-02 %s with another private hold: %s (${variant})`, async (source, other) => {
     const h = await launch();
     const { session } = h;
-    const root = boundaries("esc-interrupt");
-    await h.attach();
-    await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
+    if (!startup) await h.attach();
+    await h.paint(idle);
+    const attention: string[] = [];
+    session.on("activity", (event) => {
+      if (event.kind === "attention") attention.push(event.label);
+    });
     const pty = ptys[0]!;
     const common = { session_id: "codex-1", cwd: h.cwd, transcript_path: h.path };
     const turn_id = root.start.payload.turn_id;
@@ -38,9 +46,17 @@ for (const menu of [false, true]) {
       } satisfies CodexToolEvent);
       expect(result.exitCode).toBe(0);
     }
-    const first = session.sendPrompt("first", { inputTarget: "unchecked", sendId: "first" });
+    const first = session.sendPrompt("first", {
+      inputTarget: "unchecked",
+      sendId: "first",
+      ...(startup && { startupWaitMs: 0 }),
+    });
     await vi.advanceTimersByTimeAsync(250);
     await first;
+    if (startup) {
+      await h.paint(approval);
+      await h.attach();
+    }
     const stops: string[] = [];
     const off = onNativeBoundary(session, (edge) => {
       if (edge.kind === "stop") stops.push(edge.kind);
@@ -61,7 +77,9 @@ for (const menu of [false, true]) {
     } satisfies CodexHookEventFor<"UserPromptSubmit">);
     h.append(root.start);
     await h.poll();
+    if (!startup) expect(attention).toEqual([]);
     await tool("PermissionRequest", turn_id);
+    expect(attention).toEqual(["codex-approval-dialog"]);
     if (menu) await h.paint(approval);
     expect(session.status).toBe("blocked");
     const before = pty.writes.length;
@@ -69,18 +87,28 @@ for (const menu of [false, true]) {
     void next.catch(() => undefined);
     await h.poll();
     expect(pty.writes.slice(before)).toEqual([]);
+    if (source === "tool") await tool("PostToolUse", turn_id);
     if (source !== "Stop") h.append({ ...root.end, timestamp: new Date().toISOString() });
     const decisionOffset = session.statusDecisions().length;
-    if (source !== "rollout") await h.stopHook(turn_id);
+    const stop = source === "Stop" || source === "scan";
+    if (stop) await h.stopHook(turn_id);
     await h.poll();
-    if (menu) await h.paint(codexTty(capturedFrame("codex-0.174.0/composer/idle-70")));
+    if (menu) {
+      expect(session.status).toBe("blocked");
+      expect(statuses).not.toContain("ready");
+      expect(pty.writes.slice(before)).toEqual([]);
+      await h.paint(idle);
+    }
     if (other) {
       expect(statuses).not.toContain("ready");
       expect(session.status).toBe("running");
       expect(stops).toEqual([]);
       expect(pty.writes.slice(before)).toEqual([]);
-      if (source !== "rollout")
-        expect(session.statusDecisions().slice(decisionOffset)).toContainEqual(
+      const decisions = session.statusDecisions().slice(decisionOffset);
+      if (source === "tool")
+        expect(decisions.filter((d) => d.evidence === "rollout_turn_ended")).toHaveLength(1);
+      if (stop)
+        expect(decisions).toContainEqual(
           expect.objectContaining({
             evidence: "hook_turn_ended",
             to: undefined,

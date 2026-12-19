@@ -59,7 +59,7 @@ export type StatusEvidenceContext = {
   readonly permissionHeld?: true;
   /** Why an adapter holds this turn end; evidence that would mark ready is then ignored. */
   readonly holdReason?: string;
-  /** What ended an adapter's hold on this evidence, named on the decision it applies. */
+  /** Optional context appended to the reason for an applied transition. */
   readonly cause?: string | undefined;
 };
 
