@@ -12,6 +12,45 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.15] - 2026-12-19
+
+- Low-level Codex input confirmation and delivery receipts ignore late
+  submits for recently retired turns. Hook events remain visible.
+
+- Codex rejects stale submit and Stop evidence for the first 1,024 root IDs
+  retired on completion, replacement or loss of ownership after a submit
+  or matching end, plus the 64 most recently retired aliases per launch.
+
+- Codex stays running when the same rollout scan ends a turn identified by
+  its submit hook and starts the next turn.
+
+- After first readiness, Codex waits for other permission holds to clear
+  before reporting a verified turn ending as ready.
+
+- Claude can finish a new prompt when the previous prompt’s guidance handler answers late.
+
+- A delayed Claude `Stop` no longer ends a newer accepted turn, consumes its queued guidance or cancels its interrupt retry.
+
+- Codex can accept the next prompt after a verified interruption ends
+  a turn whose permission requests arrived before its submit hook.
+
+- A matching Codex Stop can now release queued input when permission
+  requests arrived before the submit hook identified their turn.
+
+- When a delivered follow-up shares the active Codex turn ID, an unblocked
+  Stop can restore `ready` while input is clear. A verified turn end can
+  restore `ready` after all input holds have cleared. Neither needs another
+  screen update.
+
+- Codex waits for the working composer to show the staged prompt before submitting it. A later send can continue after a failed draft disappears.
+
+- Use the native Tab shortcut for explicit prompts on a working Codex composer
+  that offers to queue a message. A stuck queued draft can be cleared before
+  the next send while preserving caller edits.
+
+- Unchecked Claude and Codex prompts with images now wait for an image chip in the active
+  composer. Repainting an old prompt with an image no longer releases the caption.
+
 ## [0.9.14] - 2026-12-19
 
 - Codex accepts the next message after a completed multiline prompt when
