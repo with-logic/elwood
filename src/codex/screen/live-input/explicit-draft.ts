@@ -20,6 +20,14 @@ function pastedContentMarker(payload: string): string {
   return length > 1_000 ? `[Pasted Content ${length} chars]` : "";
 }
 
+/** Literal chip labels can look identical to native collapsed paste summaries. */
+export function renderedPasteMarker(payload: string): string | undefined {
+  const literal = payload.trimEnd();
+  return /^\[Pasted Content \d+ chars\]$/.test(literal)
+    ? literal
+    : (payload.length > 1_000 && pastedContentMarker(payload)) || undefined;
+}
+
 export function prepareExplicitDraft(
   terminal: ElwoodTerminal,
   payload: string,

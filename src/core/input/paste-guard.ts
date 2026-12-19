@@ -87,8 +87,12 @@ export type NativeComposerInput = {
   readonly stagedFrame: () => boolean;
   /** Verified prompt chips, zero for empty input and undefined for an unknown composer. */
   readonly imageChipCount: () => number | undefined;
-  /** Match the supplied text against a native composer draft. */
+  /** Only ambiguous layouts require a text match. Other drafts use native geometry. */
   readonly stagedFrameWithPayload?: (payload: string) => boolean;
+  /** Exact text or a separately authorized native summary for a fallback send. */
+  readonly matchesVisibleDraft?: (payload: string, marker: string | undefined) => boolean;
+  /** Native collapsed-paste display, which can alias distinct payloads. */
+  readonly renderedPasteMarker?: (payload: string) => string | undefined;
   readonly captureModalEscape?: CaptureModalEscape;
   /** Empty input while a turn runs, when `emptyFrame` cannot see it. */
   readonly workingEmptyFrame?: EmptyComposerObserver;

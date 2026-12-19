@@ -25,6 +25,7 @@ type PastedDraft = {
   readonly isRawMessageSubmission: boolean;
   readonly inputOwnershipSignal: AbortSignal;
   readonly cleared: () => boolean;
+  readonly renderedMarker: string | undefined;
   confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
 /** Track physical Enter and keep raw composer clearance outside the input slot (C-API-80). */
@@ -36,7 +37,7 @@ export function bindPreviousSubmissionGate(
 ) {
   const terminal = ownership.automated;
   let priorDraft: PastedDraft | undefined;
-  let verifySuccessor = false;
+  let successor: { readonly text: string; readonly marker: string | undefined } | undefined;
 
   const write: ControlSubmitter = async (
     input,
@@ -51,13 +52,13 @@ export function bindPreviousSubmissionGate(
       return submit(input, mode, signal, onSubmitted, beforeEnter, writeGuard);
     let draft: PastedDraft | undefined;
     let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
-    const expectedText = verifySuccessor ? sanitizePasteText(input) : undefined;
+    const expected = successor;
     const guardedWrite =
-      expectedText === undefined
+      expected === undefined
         ? writeGuard
         : guardUnconfirmedSuccessor(
             composerIsEmpty,
-            () => composer().stagedFrameWithPayload?.(expectedText) === true,
+            () => composer().matchesVisibleDraft?.(expected.text, expected.marker) === true,
             writeGuard,
           );
     try {
@@ -86,6 +87,7 @@ export function bindPreviousSubmissionGate(
             isRawMessageSubmission: mode === "raw_message",
             inputOwnershipSignal: ownership.signal(),
             cleared,
+            renderedMarker: composer().renderedPasteMarker?.(args[0]),
           };
         },
         guardedWrite,
@@ -133,13 +135,16 @@ export function bindPreviousSubmissionGate(
       if (!draft) return run();
       const admit = async () => {
         if (draft.confirmation !== "unconfirmed" || draft.cleared()) return run();
-        const clear = needsFreshComposer(operation) ? draft.cleared : composerIsEmpty;
+        const text = sanitizePasteText(operation.input);
+        const marker = composer().renderedPasteMarker?.(text);
+        const sameMarker = marker !== undefined && marker === draft.renderedMarker;
+        const clear = needsFreshComposer(operation) || sameMarker ? draft.cleared : composerIsEmpty;
         if (!clear()) await waitForDraftRelease(terminal, clear, signal);
-        verifySuccessor = !draft.cleared();
+        if (!draft.cleared()) successor = { text, marker };
         try {
           await run();
         } finally {
-          verifySuccessor = false;
+          successor = undefined;
         }
       };
       const pending = waitForAcceptance(draft, signal);

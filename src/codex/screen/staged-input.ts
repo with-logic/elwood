@@ -22,10 +22,10 @@ import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
+import { renderedPasteMarker } from "./live-input/explicit-draft.ts";
 import { hasSingleSpaceRow, matchesCapturedDraft, verifiedDraft } from "./live-input/multiline.ts";
 import { preparePromptQueue } from "./live-input/queue.ts";
 
-/** Codex draws each blank draft line as one space; `verifiedDraft` then checks the whole paste. */
 const allowSingleSpaceBlankRows = true;
 
 export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
@@ -131,7 +131,6 @@ function placeholderDraftVisible(
   );
 }
 
-/** Share the working draft observed by the target check and the first physical Enter. */
 export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFooter: () => void) {
   const readFacts = createFrameFactReader(codexScreenFactTable);
   const stagedMatcher = liveComposerMatcher(terminal, true, warnFooter);
@@ -170,8 +169,10 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
       readDraftEvidence,
     ),
     stagedFrame: () => readDraftEvidence() !== undefined,
-    stagedFrameWithPayload: (payload: string) =>
-      matchesCapturedDraft(readDraftRows(), payload, ptyDrawnCols(terminal)),
+    stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
+    matchesVisibleDraft: (payload: string, marker: string | undefined) =>
+      matchesCapturedDraft(readDraftRows(), payload, ptyDrawnCols(terminal), marker),
+    renderedPasteMarker,
     queuePrompt: (payload: string) =>
       preparePromptQueue(terminal, payload, readFacts, readDraftRows, workingEmptyFrame),
     prepareWorkingDraft: (payload: string) => {
