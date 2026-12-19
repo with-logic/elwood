@@ -37,6 +37,7 @@ export function openGuidanceLedger(
 export class ClaudeGuidanceLedger {
   private runningTurnPromptId: string | undefined;
   private held = false;
+  private awaitingTurnAfter: string | undefined;
   private disposed = false;
   private screening = 0;
   /** Allowed guidance that neither a tool boundary nor a queued turn has delivered yet. */
@@ -55,9 +56,14 @@ export class ClaudeGuidanceLedger {
     this.clock = clock;
   }
 
-  /** A queued turn can start on the pending answer without another submit hook. */
+  /** An allow precedes Claude receiving the answer. Wait for work under a new prompt ID. */
   get awaitingQueuedTurn(): boolean {
-    return this.held && !this.queuedTurnAllowed;
+    return this.awaitingTurnAfter !== undefined;
+  }
+
+  toolStarted(promptId: string | undefined): void {
+    if (this.queuedTurnAllowed && promptId !== undefined && promptId !== this.awaitingTurnAfter)
+      this.awaitingTurnAfter = undefined;
   }
 
   /** Elwood submitted input inside a Claude turn: the prompt that started it, or guidance. */
@@ -104,6 +110,7 @@ export class ClaudeGuidanceLedger {
       return undefined;
     }
     this.held = true;
+    this.awaitingTurnAfter = promptId;
     this.queuedTurnAllowed = this.undelivered;
     this.undelivered = false;
     this.hangTimer = this.clock.setTimer(() => this.end("hung"), queuedTurnHangLimitMs);
@@ -164,6 +171,7 @@ export class ClaudeGuidanceLedger {
     this.runningTurnPromptId = undefined;
     this.clearTimers();
     this.held = false;
+    this.awaitingTurnAfter = undefined;
     this.queuedTurnAllowed = false;
     this.undelivered = false;
   }

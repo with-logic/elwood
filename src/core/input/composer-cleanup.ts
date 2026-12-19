@@ -91,7 +91,10 @@ export class ComposerCleanup {
       (draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted)
     );
   }
-
+  get holdsInput(): boolean {
+    const draft = this.draft;
+    return this.hasStagedInput || (draft?.pending === true && !draft.rawInputSignal.aborted);
+  }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
     const draft = this.draft;
     if (!draft) return;
@@ -104,7 +107,6 @@ export class ComposerCleanup {
     draft.rawInputSignal = next;
     draft.emptyAfterEscape = emptyAfterEscape;
   }
-
   stage(text: string): AbortSignal {
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
@@ -129,7 +131,6 @@ export class ComposerCleanup {
     this.staged = undefined;
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
-
   /** Preparation may cancel before work; once invoked exactly once, work owns its task lifetime. */
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
     await this.flush(preparationSignal);
@@ -153,7 +154,6 @@ export class ComposerCleanup {
       throw error;
     }
   }
-
   private reconcileDraftOwnership(): boolean {
     if (this.closing.aborted || this.draft?.rawInputSignal.aborted) this.draft = undefined;
     return this.draft !== undefined;

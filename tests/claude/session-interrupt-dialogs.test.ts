@@ -17,6 +17,7 @@ test.each([
   "pending question",
   "raw input",
   "successor",
+  "reused ID",
   "verified original echo",
   "unrendered dialog",
   "model picker",
@@ -27,7 +28,7 @@ test.each([
   await h.idle();
   await h.session.sendMessage("first");
   expect(h.session.status).toBe("running");
-  if (scenario === "successor")
+  if (scenario === "successor" || scenario === "reused ID")
     await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "first" });
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const settled = vi.fn();
@@ -49,6 +50,8 @@ test.each([
   if (scenario === "raw input") await h.session.sendKeys("my draft");
   if (scenario === "successor")
     await h.hook("UserPromptSubmit", { prompt_id: "second", prompt: "next" });
+  if (scenario === "reused ID")
+    await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "next" });
   if (scenario === "verified original echo")
     await h.hook("UserPromptSubmit", { prompt_id: "turn", prompt: "first" });
   if (scenario === "pending render") h.pty.emitData(asScreen(claudePicker));

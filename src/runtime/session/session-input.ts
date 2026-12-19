@@ -30,6 +30,9 @@ const composerOwners = new WeakMap<object, ComposerCleanup>();
 export function stagedInputPending(terminal: { readonly xterm: object }): boolean {
   return composerOwners.get(terminal.xterm)?.hasStagedInput === true;
 }
+export function composerHoldsInput(terminal: { readonly xterm: object }): boolean {
+  return composerOwners.get(terminal.xterm)?.holdsInput === true;
+}
 /** The text of that staged input, which the CLI echoes in its composer until it is submitted. */
 export function stagedInputText(terminal: { readonly xterm: object }): string | undefined {
   return composerOwners.get(terminal.xterm)?.unsubmittedText;

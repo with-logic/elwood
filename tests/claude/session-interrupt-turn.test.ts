@@ -1,5 +1,6 @@
 /** Claude can change turns without leaving running (PRD §5.3, C-API-38). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ClaudeHookEventFor } from "../../src/index.ts";
 import { runningWithGuidance } from "./guidance-session-helpers.ts";
 import { ptys } from "./helpers.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
@@ -36,8 +37,8 @@ test.each([
 
 test.each([
   "held Stop",
-  "new guidance ID",
-  "same guidance ID",
+  "new prompt ID",
+  "same prompt ID",
 ])("C-API-38 checks %s while Claude stays running", async (change) => {
   const { session, hook, submit, stop } = await runningWithGuidance();
   try {
@@ -48,26 +49,38 @@ test.each([
     const done = vi.fn();
     const interrupted = session.interrupt().then(done);
     if (change === "held Stop") await stop("p1");
-    else if (change === "same guidance ID") await submit("note");
-    else await hook("UserPromptSubmit", { prompt_id: "q1", prompt: "note" });
+    else if (change === "same prompt ID") await submit("note");
+    else
+      await hook("UserPromptSubmit", { prompt_id: "q1", prompt: "note" } satisfies Pick<
+        ClaudeHookEventFor<"UserPromptSubmit">,
+        "prompt"
+      > & { prompt_id: string });
     await vi.advanceTimersByTimeAsync(250);
     expect(session.status).toBe("running");
     expect(done).not.toHaveBeenCalled();
-    if (change === "same guidance ID") await stop("p1");
+    if (change === "same prompt ID") await stop("p1");
     await stop("q1");
     await interrupted;
     const escapes = pty.writes.filter((key) => key === "\x1b");
-    expect(escapes).toHaveLength(change === "same guidance ID" ? 2 : 1);
+    expect(escapes).toHaveLength(change === "same prompt ID" ? 2 : 1);
   } finally {
     vi.useRealTimers();
     await session.teardown();
   }
 });
 
-test("C-API-38 a guidance turn can start after an interrupt without a second submit hook", async () => {
+test.each([
+  "screening",
+  "allow callback",
+  "allowed",
+  "new tool",
+  "old tool",
+  "child tool",
+  "no ID",
+])("C-API-38 a held Stop needs evidence that the queued turn started (%s)", async (when) => {
   const screening = Promise.withResolvers<void>();
   const allow = Promise.withResolvers<undefined>();
-  const { session, submit, stop } = await runningWithGuidance({
+  const { session, submit, stop, hook } = await runningWithGuidance({
     screen: () => {
       screening.resolve();
       return allow.promise;
@@ -81,15 +94,77 @@ test("C-API-38 a guidance turn can start after an interrupt without a second sub
     await stop("p1");
     expect(session.status).toBe("running");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const interrupted = session.interrupt();
+    let interrupted = when === "screening" ? session.interrupt() : undefined;
+    if (when === "allow callback")
+      session.on("activity", (event) => {
+        if (event.kind === "hook_result" && event.hookEventName === "UserPromptSubmit")
+          interrupted = session.interrupt();
+      });
     allow.resolve(undefined);
     await screened;
+    if (when === "allow callback") expect(interrupted).toBeDefined();
+    if (when.endsWith("tool") || when === "no ID")
+      await hook("PreToolUse", {
+        tool_name: "Bash",
+        tool_input: { command: "true" },
+        tool_use_id: "tool",
+        prompt_id: when === "no ID" ? undefined : when === "old tool" ? "p1" : "q1",
+        ...(when === "child tool" ? { agent_id: "child" } : {}),
+      });
+    interrupted ??= session.interrupt();
     await vi.advanceTimersByTimeAsync(250);
     expect(session.status).toBe("running");
     await stop("q1");
     await interrupted;
-    expect(pty.writes.filter((key) => key === "\x1b")).toHaveLength(1);
+    expect(pty.writes.filter((key) => key === "\x1b")).toHaveLength(when === "new tool" ? 2 : 1);
   } finally {
+    allow.resolve(undefined);
+    vi.useRealTimers();
+    await session.teardown();
+  }
+});
+
+test("C-API-38 a superseded Stop still holds pending guidance across the retry", async () => {
+  const stopping = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<undefined>();
+  const screening = Promise.withResolvers<void>();
+  const allow = Promise.withResolvers<undefined>();
+  const { session, submit, guide, hook, stop } = await runningWithGuidance({
+    stop: () => {
+      stopping.resolve();
+      return finish.promise;
+    },
+    screen: async (prompt) => {
+      if (prompt === "more") {
+        screening.resolve();
+        await allow.promise;
+      }
+      return undefined;
+    },
+  });
+  try {
+    await submit("note");
+    await hook("PostToolBatch", { prompt_id: "p1", tool_calls: [] });
+    const first = stop("p1");
+    await stopping.promise;
+    await guide("more");
+    const next = submit("more");
+    await screening.promise;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const before = session.statusDecisions().length;
+    const interrupted = session.interrupt();
+    finish.resolve(undefined);
+    await first;
+    expect(session.statusDecisions()).toHaveLength(before);
+    allow.resolve(undefined);
+    await next;
+    await vi.advanceTimersByTimeAsync(250);
+    expect(session.status).toBe("running");
+    await stop("q1");
+    await interrupted;
+    expect(ptys[0]?.writes.filter((key) => key === "\x1b")).toHaveLength(1);
+  } finally {
+    finish.resolve(undefined);
     allow.resolve(undefined);
     vi.useRealTimers();
     await session.teardown();

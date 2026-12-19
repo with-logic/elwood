@@ -9,7 +9,7 @@
  */
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
-import { stagedInputPending } from "../../../runtime/session/session-input.ts";
+import { composerHoldsInput } from "../../../runtime/session/session-input.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
 import { renderIsSettled } from "../../../terminal/cursor.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
@@ -62,7 +62,8 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
         owner === this.interruptOwner &&
         noLaterWrite() &&
         !caller.aborted &&
-        !stagedInputPending(this.terminal) &&
+        this.controlQueue.activeKind !== "login" &&
+        !composerHoldsInput(this.terminal) &&
         renderIsSettled(this.terminal) &&
         // Polling queued input would advance picker clearance and turn-end warnings.
         !this.isInputBlocked("interrupt_retry"),
@@ -82,6 +83,8 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
 
   /** Records a hook as it arrives; a queued `UserPromptSubmit` returns its handler's answer. */
   recordGuidanceHook(event: ClaudeHookEvent): GuidanceAnswer | undefined {
+    if (event.hook_event_name === "PreToolUse" && event["agent_id"] === undefined)
+      this.ledger?.toolStarted(claudePromptId(event["prompt_id"]));
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit") return undefined;
     return this.guidance.heard(claudePromptId(event["prompt_id"]));
@@ -92,11 +95,11 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     this.guidance.written();
   }
 
-  /** An unblocked `Stop`. One that a newer submission superseded only updates the ledger. */
+  /** A superseded Stop can still hold queued guidance, but cannot change readiness. */
   submitStop(promptId: string | undefined, superseded: boolean): void {
     const hold = this.guidance.holdStop(promptId);
+    if (!superseded || hold !== undefined) this.cancelInterruptRetry();
     if (superseded) return;
-    this.cancelInterruptRetry();
     if (hold === undefined) this.submitEvidence("hook_turn_ended");
     else this.statusEngine.submit("hook_turn_ended", { holdReason: holdReasons[hold] });
   }

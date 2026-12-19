@@ -349,9 +349,11 @@ again, or rejects with `interrupt_failed` after `timeoutMs` (default 10 s).
 With no turn in flight it resolves without touching the terminal. Concurrent
 calls coalesce into one interrupt sequence. Claude retries once 250 ms after the
 first Escape write settles if the session has stayed `running`. The retry is
-skipped if caller input or another submission intervenes, output is pending,
-or a question, dialog or staged message holds input. The original readiness
-wait and timeout still apply. Codex receives one Escape.
+skipped if caller input or another submission intervenes, the interrupted
+turn ends, or a held Stop awaits evidence that its queued turn started.
+Pending output, a question, a dialog, login and a staged message or its
+cleanup also prevent the retry. The original readiness wait and timeout
+still apply. Codex receives one Escape.
 
 `compact` types the adapter's `/compact` command and resolves when the adapter
 reports completion through its `PostCompact` hook.
