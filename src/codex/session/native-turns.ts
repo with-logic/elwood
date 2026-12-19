@@ -22,6 +22,7 @@ type RootTurn = {
 };
 
 export class CodexNativeTurns {
+  private authenticatedSubmits = 0;
   private root: RootTurn | undefined;
   private provisional: RootTurn | undefined;
   private unaliasedEndOwner: SubmissionIdentity | undefined;
@@ -48,6 +49,7 @@ export class CodexNativeTurns {
   }
 
   submitted(turnId: string, entered: SubmissionIdentity | undefined): void {
+    this.authenticatedSubmits++;
     if (this.resolveCurrentRoot()?.turnId !== turnId) this.bind(turnId, entered, true);
   }
 
@@ -106,6 +108,9 @@ export class CodexNativeTurns {
   }
 
   captureStop(turnId: string): () => boolean {
+    // A Stop can arrive before its own submit echo. A second submit while it waits
+    // makes ownership ambiguous, even when Codex reuses both the turn ID and text.
+    const firstLateSubmit = this.authenticatedSubmits + 1;
     const currentAtReceipt = this.resolveCurrentRoot();
     const root = currentAtReceipt ?? this.root;
     const owner = this.ledger.pendingEnter ?? this.ledger.current;
@@ -115,7 +120,7 @@ export class CodexNativeTurns {
     )
       return () => false;
     return () => {
-      if (this.retired.has(turnId)) return false;
+      if (this.authenticatedSubmits > firstLateSubmit || this.retired.has(turnId)) return false;
       const current = this.resolveCurrentRoot();
       if (current)
         return current.turnId === turnId && (owner === undefined || current.owner === owner);
