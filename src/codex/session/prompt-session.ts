@@ -12,6 +12,7 @@ import { captureRenderProgress } from "../../terminal/cursor.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { createCodexNativeComposerInput } from "../screen/staged-input.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
+import { permissionStopReason } from "./approval/types.ts";
 import { DeferredRootStarts } from "./deferred-root-starts.ts";
 import { ExpiredCodexPrompts } from "./expired-prompts.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
@@ -93,8 +94,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       const live = this.acceptsRolloutSession(event.session_id);
       const eligible = live && !this.deferredStarts.waiting && ownsWriteFence();
       if (eligible && ownsTurn()) return undefined;
-      if (eligible && !("agent_id" in event) && matchesRoot())
-        return "a permission held input during Stop";
+      if (eligible && !("agent_id" in event) && matchesRoot()) return permissionStopReason;
       return "the Stop no longer owns the current Codex submission";
     };
   }

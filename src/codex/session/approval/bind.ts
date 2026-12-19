@@ -4,7 +4,7 @@ import { PermissionAttention } from "../../../runtime/session/permission-attenti
 import { bindTurnSubmission } from "../../../runtime/session/turn-submission.ts";
 import { codexApprovalRuleId } from "../../screen-table.ts";
 import type { CodexSessionImpl } from "../instance.ts";
-import { AmbiguousPermissionRequests } from "./ambiguous.ts";
+import { AmbiguousPermissionRequests, type PermissionGroup } from "./ambiguous.ts";
 import { CodexApprovals } from "./index.ts";
 
 export function bindCodexTurnObservers(
@@ -12,7 +12,7 @@ export function bindCodexTurnObservers(
   observers: RenderedObservers<"codex">,
 ) {
   const attention = new PermissionAttention(session, observers, codexApprovalRuleId);
-  const unattributed = new PermissionAttention(session, observers);
+  const unattributed = new PermissionAttention<PermissionGroup>(session, observers);
   session.permissionAttention = {
     get holdsInput() {
       return attention.holdsInput || unattributed.holdsInput;
@@ -28,7 +28,11 @@ export function bindCodexTurnObservers(
     attention,
     session.rootNativeSessionId,
     session.resolvePermissionOwner,
-    new AmbiguousPermissionRequests(unattributed, session.ambiguousPermissionOwner),
+    new AmbiguousPermissionRequests(
+      unattributed,
+      session.submissionLedger,
+      session.ambiguousPermissionOwner,
+    ),
   );
   return bindTurnSubmission(session, observers);
 }

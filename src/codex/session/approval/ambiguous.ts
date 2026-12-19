@@ -1,26 +1,55 @@
 /** Track hook-only input holds without attributing identical Codex prompts to a native turn (PRD §5.7, C-ATTN-02). */
 import type { PermissionAttention } from "../../../runtime/session/permission-attention.ts";
-import type { SubmissionIdentity } from "../../../runtime/session/submission-ledger.ts";
+import type {
+  SubmissionIdentity,
+  SubmissionLedger,
+} from "../../../runtime/session/submission-ledger.ts";
 import type { CodexHookResult } from "../../hooks/index.ts";
 import {
   observeInvocation,
   type PermissionInvocations,
   type PermissionTool,
 } from "./invocations.ts";
+import type { Turn } from "./types.ts";
+
+type RequestOwner = Pick<Turn, "turnId" | "nativeSessionId" | "owner">;
+export type PermissionGroup = RequestOwner & { readonly enterToken: symbol };
 
 export class AmbiguousPermissionRequests {
   private readonly invocations: PermissionInvocations = new Map();
-  private readonly attention: PermissionAttention;
+  private readonly attention: PermissionAttention<PermissionGroup>;
+  private readonly ledger: SubmissionLedger;
   private readonly resolve: (turnId: string) => SubmissionIdentity | undefined;
   constructor(
-    attention: PermissionAttention,
+    attention: PermissionAttention<PermissionGroup>,
+    ledger: SubmissionLedger,
     resolve: (turnId: string) => SubmissionIdentity | undefined,
   ) {
     this.attention = attention;
+    this.ledger = ledger;
     this.resolve = resolve;
   }
 
-  hook(tool: PermissionTool, owner: SubmissionIdentity | undefined) {
+  get holdsInput(): boolean {
+    return this.attention.holdsInput;
+  }
+
+  private matches(group: PermissionGroup | undefined, turn: RequestOwner) {
+    return (
+      group?.owner === turn.owner &&
+      group.turnId === turn.turnId &&
+      group.nativeSessionId === turn.nativeSessionId &&
+      group.enterToken === this.ledger.physicalEnterToken
+    );
+  }
+
+  /** An accepted Stop cannot retire requests from another Enter or a mixed hold. */
+  discardHoldsIfAllMatchStop(turn: Turn) {
+    if (this.attention.groups().every((group) => this.matches(group, turn)))
+      this.attention.discard();
+  }
+
+  hook(tool: PermissionTool, owner: SubmissionIdentity | undefined, nativeSessionId: string) {
     const key = tool.key && JSON.stringify([tool.turnId, tool.key]);
     // A native ID may have gained an owner since its permission request.
     if (tool.hook === "PostToolUse" && key && this.invocations.has(key))
@@ -29,10 +58,19 @@ export class AmbiguousPermissionRequests {
         "hook",
         Date.now(),
       );
-    if (owner || !this.resolve(tool.turnId)) return;
+    const candidate = !owner && this.resolve(tool.turnId);
+    if (!candidate) return;
     if (tool.hook === "PreToolUse") observeInvocation(this.invocations, key, "pre");
     if (tool.hook !== "PermissionRequest") return;
+    // PermissionAttention compares groups by reference when collapsing
+    // unkeyed holds. Only requests for this same Enter can share that group.
+    const request = { owner: candidate, turnId: tool.turnId, nativeSessionId };
+    const group = this.attention.groups().find((held) => this.matches(held, request)) ?? {
+      ...request,
+      enterToken: this.ledger.physicalEnterToken,
+    };
     const settle = this.attention.begin(observeInvocation(this.invocations, key, "request"), {
+      group,
       preTool: true,
       // Fresh terminal clearance can retire a hold without granting it turn ownership.
       ownsInvocation: () => true,

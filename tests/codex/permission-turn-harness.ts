@@ -15,13 +15,17 @@ export function permissionHooks(h: Awaited<ReturnType<typeof launch>>, turn_id: 
   const dispatch = (event: CodexToolEvent | CodexHookEventFor<"UserPromptSubmit">) =>
     pty.dispatchHook(session.elwoodSessionId, event);
   return {
-    tool(hook_event_name: "PermissionRequest" | "PostToolUse", id = turn_id) {
+    tool(
+      hook_event_name: "PermissionRequest" | "PostToolUse",
+      turnId = turn_id,
+      toolUseId = turnId,
+    ) {
       return dispatch({
         ...common,
         hook_event_name,
-        turn_id: id,
+        turn_id: turnId,
         tool_name: "Bash",
-        tool_use_id: id,
+        tool_use_id: toolUseId,
         tool_input: { command: "pwd" },
       });
     },
@@ -45,4 +49,17 @@ export async function permissionTurn(scenario: Parameters<typeof boundaries>[0] 
     },
     end: () => h.append({ ...root.end, timestamp: new Date().toISOString() }),
   };
+}
+
+/** Stop before the first submit hook so the test can order it against permission requests. */
+export async function firstPermissionPrompt(scenario?: Parameters<typeof permissionTurn>[0]) {
+  const h = await permissionTurn(scenario);
+  await h.attach();
+  await h.paint(idle);
+  const send = h.session.sendPrompt("first", {
+    inputTarget: "unchecked",
+  });
+  await h.poll();
+  await send;
+  return h;
 }
