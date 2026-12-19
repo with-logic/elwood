@@ -43,6 +43,18 @@ test.each([
   expect(order).toEqual(expected);
 });
 
+test("C-HOOK-11 an earlier Stop closes its own question while the successor runs", async () => {
+  const h = await setup();
+  await showQuestion(h);
+  await h.hook("UserPromptSubmit", { prompt_id: "next", prompt: "continue" });
+  expect(await h.session.listQuestions()).toHaveLength(1);
+  await h.hook("Stop", { prompt_id, stop_hook_active: false });
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect(h.session.status).toBe("running");
+  await h.hook("Stop", { prompt_id: "next", stop_hook_active: false });
+  expect(h.session.status).toBe("ready");
+});
+
 test("C-QUESTION-03 the former picker keeps status blocked until the successor is accepted", async () => {
   const h = await setup({
     UserPromptSubmit: ({ prompt }) =>

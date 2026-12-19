@@ -51,7 +51,7 @@ test("C-HOOK-11 accepting a pending submit during its own Stop leaves that Stop 
   assert.isDefined(pending);
   const earlier = history.captureEarlierStop("p1");
   pending(false);
-  expect(earlier(true)).toBe(false);
+  expect(earlier()).toBe(false);
 });
 
 test("C-HOOK-11 an earlier Stop stays stale after the current prompt ends", () => {
@@ -60,7 +60,7 @@ test("C-HOOK-11 an earlier Stop stays stale after the current prompt ends", () =
   history.captureSubmit("p2")?.(false);
   const earlier = history.captureEarlierStop("p1");
   history.end();
-  expect(earlier(false)).toBe(true);
+  expect(earlier()).toBe(true);
 });
 
 test("C-HOOK-11 a named Stop becomes stale when its callbacks accept a successor", () => {
@@ -68,17 +68,16 @@ test("C-HOOK-11 a named Stop becomes stale when its callbacks accept a successor
   history.captureSubmit("p1")?.(false);
   const earlier = history.captureEarlierStop("p1");
   history.captureSubmit("p2")?.(false);
-  expect(earlier(false)).toBe(true);
+  expect(earlier()).toBe(true);
 });
 
-test("C-HOOK-11 an unnamed Stop needs both a caller write and a newer accepted prompt", () => {
+test("C-HOOK-11 a new accepted submit supersedes an unnamed Stop without a caller write", () => {
   const history = new AcceptedPrompts();
   history.captureSubmit("p1")?.(false);
   const earlier = history.captureEarlierStop(undefined);
-  expect(earlier(true)).toBe(false);
+  expect(earlier()).toBe(false);
   history.captureSubmit("p2")?.(false);
-  expect(earlier(false)).toBe(false);
-  expect(earlier(true)).toBe(true);
+  expect(earlier()).toBe(true);
 });
 
 test("C-HOOK-11 a late acceptance refreshes a reused ID without changing the owner", () => {
@@ -99,7 +98,7 @@ test("C-HOOK-11 closing discards accepted and pending IDs even when an answer ar
   subject.captureSubmit("first")?.(false);
   const answer = subject.captureSubmit("second");
   subject.dispose();
-  const empty = { current: undefined, recent: new Set(), pending: new Set() };
+  const empty = { current: undefined, recent: new Set(), pending: new Map() };
   expect(subject).toMatchObject(empty);
   answer?.(false);
   expect(subject).toMatchObject(empty);

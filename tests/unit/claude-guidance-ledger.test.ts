@@ -1,7 +1,4 @@
-/**
- * The ledger of Claude guidance queued behind a running turn (PRD §6.5, C-HOOK-24): which
- * `Stop` it holds and why, and what ends that hold.
- */
+/** Guidance queued behind a running Claude turn and its Stop holds (PRD §6.5, C-HOOK-24). */
 import { describe, expect, test } from "vitest";
 import {
   openGuidanceLedger,
@@ -13,7 +10,7 @@ import { fakeClock, ledger, running } from "../helpers/guidance-ledger.ts";
 describe("C-HOOK-24 Claude guidance ledger", () => {
   test("a turn's own prompt is not guidance, and its Stop with nothing queued is not held", () => {
     const { subject } = ledger();
-    expect(subject.heard("p1")).toBeUndefined();
+    subject.heard("p1")?.(false);
     expect(subject.holdStop("p1")).toBeUndefined();
     expect(subject.holdRenderedEnd()).toBeUndefined();
   });
@@ -21,9 +18,9 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
   test("a second late approval cannot replace the note for the first prompt", () => {
     const { subject } = running();
     const first = subject.heard("p1");
-    subject.heard("p2");
+    const successor = subject.heard("p2");
     const second = subject.heard("p2");
-    subject.heard("p3");
+    successor?.(true);
     first?.(false);
     second?.(false);
     expect(subject.holdStop("p1")).toBe("queued");
@@ -48,6 +45,7 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
     const { subject, releases } = running();
     subject.heard("p1")?.(true);
     expect(subject.holdStop("p1")).toBeUndefined();
+    subject.heard("p1")?.(false);
     const first = subject.heard("p1");
     const second = subject.heard("p1");
     expect(subject.holdStop("p1")).toBe("screening");
@@ -56,6 +54,21 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
     second?.(true);
     expect(releases).toEqual(["blocked"]);
     expect(subject.holdRenderedEnd()).toBeUndefined();
+  });
+
+  test("a pending note follows its prompt while the previous hold retires", () => {
+    const { subject, pending, releases } = running();
+    const old = subject.heard("p1");
+    const accept = subject.heard("p2");
+    expect(subject.holdStop("p1")).toBe("screening");
+    const note = subject.heard("p2");
+    accept?.(false);
+    expect(pending()).toBe(0);
+    expect(subject.holdStop("p2")).toBe("screening");
+    old?.(true);
+    expect(releases).toEqual([]);
+    note?.(true);
+    expect(releases).toEqual(["blocked"]);
   });
 
   test("the idle composer cannot end a held turn while a handler screens", () => {
@@ -126,16 +139,17 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
 
   test("a submit or Stop without a prompt ID is never held", () => {
     const { subject } = running();
-    expect(subject.heard(undefined)).toBeUndefined();
     subject.heard("p1")?.(false);
+    expect(subject.holdStop("p1")).toBe("queued");
+    expect(subject.heard(undefined)).toBeUndefined();
     expect(subject.holdStop(undefined)).toBeUndefined();
   });
 
   test("a message an interrupt re-fires as its own turn is no longer queued", () => {
     const { subject } = running();
     subject.heard("p1")?.(false);
-    expect(subject.heard("p2")).toBeUndefined();
-    expect(subject.holdStop("p1")).toBeUndefined();
+    subject.heard("p2")?.(false);
+    expect(subject.holdStop("p2")).toBeUndefined();
   });
 
   test("closing the session stops every timer, and a later Stop holds nothing", () => {
@@ -154,11 +168,11 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
   test("a send after the turn ended starts a new turn, even under that turn's prompt ID", () => {
     const { subject } = running();
     expect(subject.holdStop("p1")).toBeUndefined();
-    expect(subject.heard("p1")).toBeUndefined();
+    subject.heard("p1")?.(false);
     subject.heard("p1")?.(false);
     expect(subject.holdStop("p1")).toBe("queued");
     expect(subject.holdRenderedEnd()).toBeUndefined();
-    expect(subject.heard("p1")).toBeUndefined();
+    subject.heard("p1")?.(false);
     expect(subject.holdStop("p1")).toBeUndefined();
   });
 
@@ -167,7 +181,7 @@ describe("C-HOOK-24 Claude guidance ledger", () => {
     subject.written();
     advance(unheardInputLimitMs);
     subject.written();
-    subject.heard("p2");
+    subject.heard("p2")?.(false);
     expect(subject.holdStop("p2")).toBeUndefined();
   });
 

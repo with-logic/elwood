@@ -118,6 +118,7 @@ export function buildClaudeHookHandler(
     return deferred;
   }
   async function observeAndRequest(event: ClaudeHookEvent): Promise<BridgeProcessResult> {
+    using guidance = deps.getSession()?.recordGuidanceHook(event);
     const boundary = captureQuestionBoundary(event, deps.getSession());
     const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "claude");
     const question = captureQuestionHook(event, deps.withQuestionHook);
@@ -130,8 +131,6 @@ export function buildClaudeHookHandler(
       );
       observation.run("activity", () => boundary.questionTurnEnd?.finish());
     }
-    // Only the dispatcher, which fails open rather than throw, runs before the answer is recorded.
-    const answerGuidance = deps.getSession()?.recordGuidanceHook(event);
     const outcome = await requestHook(
       {
         hasListeners: (name) => emitter.hasListeners(name),
@@ -146,9 +145,8 @@ export function buildClaudeHookHandler(
       record.elwoodSessionId,
     );
     const blocked = isBlock(outcome.result);
-    observation.run("lifecycle", () => answerGuidance?.(blocked));
-    const completingStop =
-      event.hook_event_name === "Stop" && event["agent_id"] === undefined && !blocked;
+    observation.run("lifecycle", () => guidance?.settle(blocked));
+    const completingStop = boundary.mainStop && !blocked;
     const serialized = serializeHookResult(event.hook_event_name, outcome.result);
     // Claude can emit SessionStart before a conversation transcript exists.
     // Persist its native resume ID after an unblocked UserPromptSubmit (C-CLAUDE-08).

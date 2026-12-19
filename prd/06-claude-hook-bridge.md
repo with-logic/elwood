@@ -281,19 +281,36 @@ The `Stop` hook is the canonical signal that a Claude turn completed and the
 session is ready for the next prompt. If a `Stop` handler blocks stopping and
 returns feedback to Claude, Elwood must not mark the session ready.
 
+A delayed main `Stop` must leave a newer accepted prompt running, including
+its queued guidance and any pending interrupt retry (C-HOOK-11). The latest
+accepted main `UserPromptSubmit` by arrival order owns the turn. Elwood
+retains the last 1,024 distinct accepted prompt IDs of at most 1,024 UTF-16
+code units each. On `Stop` arrival and after callbacks, a remembered ID
+different from the current accepted ID identifies an earlier turn. A
+missing, oversized or unfamiliar ID alone cannot establish this. Claude
+can run queued guidance under a fresh ID without another submit.
+
+A new main submit that arrives and is accepted during `Stop` callbacks also
+supersedes the `Stop`, even without a caller write. An earlier `Stop` still
+reaches listeners and can close its own questions (§5.10). For an unblocked
+earlier `Stop`, Elwood records `hook_turn_ended` as ignored unless a physical
+submission already suppressed readiness.
+
 An unblocked `Stop` does not mark the session ready while guidance is still
 queued behind the turn it ends (C-HOOK-24). Claude runs guidance still queued at
 a `Stop` at once, as a new turn under a new prompt ID with its own `Stop`, so the
 session stays `running` until that turn. Elwood decides this from state it owns
 and from the `prompt_id` on Claude's hooks, never from the transcript:
 
-- A `UserPromptSubmit` is guidance when it names the running turn's prompt ID, or
-  arrives while a `Stop` is held. The caller's handler decides it: blocked
-  guidance never runs, and allowed guidance is queued. Before a hold, an
-  answer that allows guidance for an earlier prompt can hold only that
-  prompt's `Stop`. A note for the running prompt still counts in either
-  answer order.
-- A `Stop` that is not held, and any release of a held one, ends the turn. A later
+- Before listeners run, a main submit whose bounded ID matches a pending
+  or current prompt counts as guidance for that prompt. During a hold, any
+  other named main submit counts as guidance for the held turn. Child
+  submits do not change main guidance.
+- Blocked guidance never runs. Allowed guidance stays queued with its
+  original prompt, even if handlers answer out of order. A vetoed successor
+  leaves current guidance in place. When a successor takes over it keeps
+  its own guidance and retires the previous hold without signaling readiness.
+- An unheld `Stop` for the current turn or a release ends that turn. A later
   `UserPromptSubmit` starts a new turn even under the ended turn's prompt ID,
   which Claude reuses for a send made while a user `Stop` hook still runs.
 - A tool boundary delivers allowed guidance inside the running turn: a
@@ -307,8 +324,10 @@ A held `Stop`'s `hook_turn_ended` is an ignored status decision whose reason
 names what the hold waits on: queued guidance, a handler still screening, or
 written input not yet heard. The hold ends when:
 
-- the next unblocked `Stop` arrives: the queued turn's. It marks the session
-  ready unless guidance is queued behind that turn too.
+- the next unblocked main `Stop` passes the earlier-turn check. A named
+  `Stop` renews the hold for queued or screening guidance or unheard input.
+  Otherwise the hold ends, even for an unnamed `Stop`. A physical submission
+  or a change of question turn during callbacks still suppresses readiness.
 - all of the held guidance is blocked, or its unheard input passes 2 s. The
   session becomes ready at once, and that decision's reason names the cause.
 - Claude's idle composer ends the rendered turn (`rendered_turn_ended`) while no
