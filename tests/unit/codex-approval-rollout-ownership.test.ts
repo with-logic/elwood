@@ -18,7 +18,9 @@ const ending = { type: "turn_aborted", turn_id: "turn" };
 const timestamp = "2026-12-11T12:00:03.000Z";
 const row = (payload: unknown) => ({ type: "event_msg", timestamp, payload });
 
-function harness(tracksTurnEnd = true, early?: ConstructorParameters<typeof CodexApprovals>[3]) {
+type EarlyRequests = NonNullable<ConstructorParameters<typeof CodexApprovals>[3]>;
+
+function harness(tracksTurnEnd = true, early?: EarlyRequests) {
   const attention = {
     begin: vi.fn<PermissionAttention["begin"]>(() =>
       vi.fn<ReturnType<PermissionAttention["begin"]>>(),
@@ -113,7 +115,11 @@ test.each([
   true,
   false,
 ])("C-ATTN-02 the rollout ending preserves one owning Stop (successor admitted: %s)", (hasSuccessor) => {
-  const early = { holdsInput: false, hook: vi.fn(), discardHoldsIfAllMatchStop: vi.fn() };
+  const early = {
+    holdsInput: false,
+    hook: vi.fn<EarlyRequests["hook"]>(),
+    discardHoldsIfAllMatchStop: vi.fn<EarlyRequests["discardHoldsIfAllMatchStop"]>(),
+  } satisfies EarlyRequests;
   const { approvals, attention, advance } = harness(true, early);
   approvals.hook(submit);
   const owner = approvals.hook(stop)!;
