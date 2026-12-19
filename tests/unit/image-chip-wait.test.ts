@@ -17,11 +17,11 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("waitForImageChip (C-API-44)", () => {
-  test("C-API-44 imageChipCount counts chips only on the composer prompt line", () => {
+  test("C-API-44 imageChipCount counts visible prompt rows, including history", () => {
     expect(imageChipCount("")).toBe(0);
     // Chips on the composer prompt line (Codex `›`/`»`, Claude `❯`) count.
     expect(imageChipCount("› [Image #1] [Image #2]")).toBe(2);
-    expect(imageChipCount("❯ [Image #1]")).toBe(1);
+    expect(imageChipCount("❯ [Image #1] previous\n❯ ")).toBe(1);
     expect(imageChipCount("» [Image #1] [Image #2]")).toBe(2);
     // An empty composer prompt line (no chip yet) counts zero, not a crash.
     expect(imageChipCount("› ")).toBe(0);
@@ -104,6 +104,43 @@ describe("sendObservedImage (C-API-37)", () => {
     term.sendInput.mockClear();
     await sendObservedImage(term, "x", undefined, new AbortController().signal);
     expect(term.sendInput).toHaveBeenCalledWith("x");
+  });
+
+  test("C-API-80 cancels the preceding draft observer if the paste fails", async () => {
+    const failure = new Error("paste failed");
+    const release = vi.fn();
+    const terminal = { ...term, sendInput: () => Promise.reject(failure) };
+    const reader = {
+      count: () => 1,
+      observeClearance: () => ({ release, isCurrent: () => false }),
+    };
+    const done = sendObservedImage(terminal, "x", undefined, new AbortController().signal, reader);
+    await expect(done).rejects.toBe(failure);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    "confirmation",
+    "timeout",
+    "abort",
+  ])("C-API-80 releases the prior draft observer after %s", async (outcome) => {
+    const release = vi.fn();
+    const controller = new AbortController();
+    const { signal } = controller;
+    const count = vi.fn(() => 1);
+    const reader = { count, observeClearance: () => ({ release, isCurrent: () => false }) };
+    const before = await sendObservedImage(term, "x", undefined, signal, reader);
+    expect(release).not.toHaveBeenCalled();
+    const done = waitForImageChip(term, before, signal, opts);
+    if (outcome === "confirmation") count.mockReturnValue(2);
+    if (outcome === "abort") controller.abort();
+    const checked =
+      outcome === "confirmation"
+        ? expect(done).resolves.toBeUndefined()
+        : expect(done).rejects.toMatchObject({ code: "image_attach_failed" });
+    await vi.runAllTimersAsync();
+    await checked;
+    expect(release).toHaveBeenCalledOnce();
   });
 
   test("C-API-37 holds while blocked, then sends once cleared", async () => {

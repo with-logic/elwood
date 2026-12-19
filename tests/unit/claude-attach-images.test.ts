@@ -118,3 +118,27 @@ describe("attachClaudeImages (C-API-45)", () => {
     expect(term.writes.at(-1)).toBe(clear);
   });
 });
+
+test.each([
+  ["new chip after clearance", 1, 1, undefined],
+  ["empty after clearance", 1, 0, "cleared"],
+  ["unrecognized composer", undefined, undefined, "visible"],
+] as const)("C-API-80 Claude chip observation with %s", async (_, initial, after, failure) => {
+  const count = vi.fn(() => after).mockReturnValueOnce(initial);
+  const reader = { count, observeClearance: () => ({ isCurrent: () => true, release: vi.fn() }) };
+  const done = attachClaudeImages(
+    fakeTerminal(),
+    ["/a.png"],
+    new AbortController().signal,
+    undefined,
+    reader,
+  );
+  const checked = failure
+    ? expect(done).rejects.toMatchObject({
+        code: "image_attach_failed",
+        details: { baselineSource: failure, maxComposerChips: after ?? null },
+      })
+    : expect(done).resolves.toBeUndefined();
+  await vi.runAllTimersAsync();
+  await checked;
+});

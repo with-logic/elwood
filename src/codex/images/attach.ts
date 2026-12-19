@@ -14,6 +14,7 @@ import {
   attachUnsafe,
   type BlockedGuard,
   type ChipWaitOptions,
+  type ComposerImageChipCountReader,
   trySendObservedImage,
   waitForImageChip,
   waitUntilAttachSafe,
@@ -46,10 +47,11 @@ export async function attachCodexImages(
   signal: AbortSignal,
   blocked?: BlockedGuard,
   onRestoreFailed?: () => void,
+  composer?: ComposerImageChipCountReader,
 ): Promise<void> {
   if (!clipboardImageSupported())
     throw elwoodError("unsupported_platform", "Codex image attachment requires macOS.");
-  const progress: AttachProgress = { next: 0, placed: false, staged: false };
+  const progress: AttachProgress = { next: 0, placed: false, staged: false, composer };
   try {
     while (progress.next < paths.length) {
       await waitUntilAttachSafe(terminal, blocked, signal);
@@ -75,6 +77,7 @@ export async function attachCodexImages(
 }
 
 type AttachProgress = {
+  readonly composer: ComposerImageChipCountReader | undefined;
   next: number;
   placed: boolean;
   staged: boolean;
@@ -112,7 +115,8 @@ async function attachUnderLock(
       clipboardMayHaveChanged = true;
       // A dialog can interrupt after placement and force a retry before the first Ctrl+V.
       progress.placed = true;
-      const before = await trySendObservedImage(terminal, CTRL_V, blocked, signal);
+      const { composer, next } = progress;
+      const before = await trySendObservedImage(terminal, CTRL_V, blocked, signal, composer, next);
       if (before === undefined) return;
       progress.staged = true;
       await waitForImageChip(terminal, before, signal, chipWait);
