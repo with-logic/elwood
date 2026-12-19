@@ -4,7 +4,7 @@ import { isRecord } from "../../../core/predicates.ts";
 const maxInvocationFieldCodeUnits = 256;
 // Tool names disambiguate reused IDs across tools. Bound both native strings before retaining them.
 export function invocationKey(toolName: string, toolUseId: unknown): string | undefined {
-  if (typeof toolUseId !== "string" || !toolUseId) return;
+  if (typeof toolUseId !== "string" || !toolUseId || !toolName) return;
   if (
     toolUseId.length > maxInvocationFieldCodeUnits ||
     toolName.length > maxInvocationFieldCodeUnits
