@@ -1,2 +1,2 @@
-- Keep a running Codex session from reporting readiness when another
-  permission still holds input after first readiness.
+- After first readiness, Codex waits for other permission holds to clear
+  before reporting a verified turn ending as ready.

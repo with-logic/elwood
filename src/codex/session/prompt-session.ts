@@ -18,7 +18,7 @@ import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
 import { CodexPromptReceipt } from "./prompt-receipt.ts";
 import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
-import { heldStatus, turnEvidence } from "./turn-evidence.ts";
+import { readinessHoldContext, turnEvidence } from "./turn-evidence.ts";
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
@@ -171,9 +171,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     }
     const evidence = turnEvidence(kind, this.status, workingVisible);
     const held = this.everReady && this.permissionAttention?.holdsInput;
-    const waiting = evidence.ordinaryEnd && !held && this.nativeTurns.hasPendingEnd;
-    const statusContext = heldStatus(evidence, held, waiting);
-    if (statusContext) return this.statusEngine.submit(kind, statusContext);
+    const context = readinessHoldContext(evidence, held);
+    // Only the owning rollout can retry its ending after a permission clears.
+    if (context && this.nativeTurns.hasPendingEnd) return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
     const { ended, cleared } = evidence;

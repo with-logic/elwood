@@ -12,9 +12,7 @@ import type {
 } from "../core/types.ts";
 import { canClearBlocked, canTransition } from "./session/status.ts";
 
-/** The evidence kinds the engine accepts; the public alias is the source. */
 export type StatusEvidenceKind = ElwoodStatusEvidence;
-
 export type StatusDecision = ElwoodStatusDecision;
 
 const evidenceTargets: Readonly<Record<StatusEvidenceKind, ElwoodSessionStatus>> = {
@@ -63,16 +61,18 @@ export type StatusEvidenceContext = {
   readonly cause?: string | undefined;
 };
 
+export const statusTarget = (kind: StatusEvidenceKind, context: StatusEvidenceContext) =>
+  kind === "blocking_prompt_cleared" && (context.workingVisible || context.clearToRunning)
+    ? "running"
+    : evidenceTargets[kind];
+
 export function decideStatus(
   from: ElwoodSessionStatus,
   evidence: StatusEvidenceKind,
   context: StatusEvidenceContext = {},
 ): StatusDecision {
-  const { inputBlocked, workingVisible, holdReason, cause } = context;
-  const target =
-    evidence === "blocking_prompt_cleared" && (workingVisible || context.clearToRunning)
-      ? "running"
-      : evidenceTargets[evidence];
+  const { inputBlocked, holdReason, cause } = context;
+  const target = statusTarget(evidence, context);
   const ignored = (reason: string): StatusDecision => ({ evidence, from, to: undefined, reason });
   if (inputBlocked && target === "ready")
     return ignored("ignored: a trust gate or closing session holds input");

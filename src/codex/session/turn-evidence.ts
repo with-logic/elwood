@@ -1,8 +1,9 @@
 /** Classify Codex turn evidence and permission holds (PRD §5.7, C-ATTN-02). */
-import type {
-  StatusDecision,
-  StatusEvidenceContext,
-  StatusEvidenceKind,
+import {
+  type StatusDecision,
+  type StatusEvidenceContext,
+  type StatusEvidenceKind,
+  statusTarget,
 } from "../../runtime/status-evidence.ts";
 
 export function turnEvidence(
@@ -13,16 +14,17 @@ export function turnEvidence(
   const ordinaryEnd = kind === "hook_turn_ended" || kind === "rendered_turn_ended";
   const ended = ordinaryEnd || kind === "rollout_turn_ended";
   const cleared = kind === "blocking_prompt_cleared" && status === "blocked";
-  const targetsReady = ended || kind === "initial_ready" || (cleared && !workingVisible);
+  const targetsReady =
+    (kind !== "blocking_prompt_cleared" || cleared) &&
+    statusTarget(kind, { workingVisible }) === "ready";
   return { ordinaryEnd, ended, cleared, targetsReady };
 }
 
-export function heldStatus(
+export function readinessHoldContext(
   evidence: ReturnType<typeof turnEvidence>,
   permissionHeld: boolean | undefined,
-  waiting: boolean,
 ): StatusEvidenceContext | undefined {
-  if (!(evidence.targetsReady && (permissionHeld || waiting))) return;
+  if (!(evidence.targetsReady && (permissionHeld || evidence.ordinaryEnd))) return;
   const reason = permissionHeld
     ? "a permission still holds input"
     : "waiting for the verified rollout scan";

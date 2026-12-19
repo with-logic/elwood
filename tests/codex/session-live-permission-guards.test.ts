@@ -17,22 +17,39 @@ async function liveTurn() {
   return { ...h, statuses };
 }
 
-const sources = ["rollout", "menu", "tool", "stop"];
+const sources = ["rollout", "menu", "tool", "stop"] as const;
 test.each(sources)("C-ATTN-02 another permission outlives %s clearance", async (source) => {
   const h = await liveTurn();
   await h.tool("PermissionRequest", "other");
   await h.submit();
   await h.start();
+  await h.paint(idle); // A queued send needs a composer drawn since the first physical Enter.
   await h.tool("PermissionRequest");
-  if (source === "menu") await h.paint(approval);
   expect(h.session.status).toBe("blocked");
   const before = h.pty.writes.length;
-  const next = h.session.sendPrompt("next", { inputTarget: "unchecked" });
+  const next = h.session.sendMessage("next");
   void next.catch(() => undefined);
+  if (source === "menu") await h.paint(approval);
   if (source === "tool") await h.tool("PostToolUse");
-  if (source === "stop") await h.stopHook(h.turn);
   h.end();
-  await h.poll();
+  switch (source) {
+    case "rollout":
+    case "menu":
+    case "tool":
+      await h.poll();
+      break;
+    case "stop":
+      // Stop scans the ending itself. No follow-up poll can stand in for the hook.
+      await h.stopHook(h.turn);
+      expect(h.session.statusDecisions()).toContainEqual(
+        expect.objectContaining({
+          evidence: "hook_turn_ended",
+          to: undefined,
+          reason: expect.stringContaining("permission"),
+        }),
+      );
+      break;
+  }
   if (source === "menu") await h.paint(idle);
   expect(h.statuses).not.toContain("ready");
   expect(h.session.status).toBe("running");
@@ -48,7 +65,10 @@ test.each(sources)("C-ATTN-02 another permission outlives %s clearance", async (
   await next;
 });
 
-test("C-ATTN-02 a pending private permission holds a rendered turn end", async () => {
+test.each([
+  false,
+  true,
+])("C-ATTN-02 arbitration during rendered idle (pending ending: %s)", async (verified) => {
   const h = await liveTurn();
   const decision = Promise.withResolvers<{ behavior: "allow" }>();
   const entered = Promise.withResolvers<void>();
@@ -57,25 +77,25 @@ test("C-ATTN-02 a pending private permission holds a rendered turn end", async (
     return decision.promise;
   });
   const pending = h.tool("PermissionRequest", "other");
+  const before = h.pty.writes.length;
+  const next = h.session.sendMessage("next");
+  void next.catch(() => undefined);
   try {
     await entered.promise;
     await h.submit();
     await h.start();
     await h.paint(workingComposer("codex"));
+    if (verified) h.end();
     await h.paint(idle);
-    expect(h.session.statusDecisions()).toContainEqual(
-      expect.objectContaining({
-        evidence: "rendered_turn_ended",
-        to: undefined,
-        reason: expect.stringContaining("permission"),
-      }),
-    );
-    expect(h.statuses).not.toContain("ready");
+    await h.poll();
+    if (verified) expect(h.statuses).not.toContain("ready");
+    expect(h.pty.writes.slice(before)).toEqual([]);
   } finally {
     decision.resolve({ behavior: "allow" });
     await pending;
   }
-  h.end();
-  await h.poll();
-  expect(h.session.status).toBe("ready");
+  await vi.advanceTimersByTimeAsync(750);
+  expect(h.statuses).toContain("ready");
+  expect(h.pty.writes.slice(before)).toEqual([paste("next"), "\r"]);
+  await next;
 });
