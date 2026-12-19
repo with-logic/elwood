@@ -184,3 +184,13 @@ test("C-API-31 an end without a start confirms a lone idle Enter, while duplicat
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).toHaveBeenCalledOnce();
 });
+
+test("C-API-31 an ended rollout's first submit cannot confirm a later Enter", async () => {
+  const { monitor, paste, write, emitWarnings } = setup();
+  monitor.observeVerifiedRootStart("earlier");
+  monitor.turnEnded();
+  await paste()("\r", write);
+  monitor.observeSubmit({ turnId: "earlier", prompt: "default" });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(emitWarnings).toHaveBeenCalledOnce();
+});
