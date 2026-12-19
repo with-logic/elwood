@@ -71,7 +71,7 @@ test("C-API-33 a held end reports once after catch-up and applies once on releas
   const applied: Extract<CodexRolloutBoundary, { phase: "end" }>["type"][] = [];
   const recordHold = vi.fn();
   const finalize = vi.fn();
-  const settle = (caughtUp: boolean, blocked: boolean) =>
+  const settle = ({ caughtUp, blocked }: { caughtUp: boolean; blocked: boolean }) =>
     turns.settleEnd({
       isCaughtUp: () => caughtUp,
       isInputBlocked: () => blocked,
@@ -80,16 +80,16 @@ test("C-API-33 a held end reports once after catch-up and applies once on releas
     });
   turns.started("first", undefined);
   turns.observeEnd({ phase: "end", type: "task_complete", turnId: "first" }, finalize);
-  settle(false, true);
+  settle({ caughtUp: false, blocked: true });
   expect(finalize).not.toHaveBeenCalled();
   expect(recordHold).not.toHaveBeenCalled();
-  settle(true, true);
+  settle({ caughtUp: true, blocked: true });
   expect(finalize).toHaveBeenCalledOnce();
   expect(recordHold).toHaveBeenCalledOnce();
-  settle(true, true);
+  settle({ caughtUp: true, blocked: true });
   expect(applied).toEqual([]);
-  settle(true, false);
-  settle(true, false);
+  settle({ caughtUp: true, blocked: false });
+  settle({ caughtUp: true, blocked: false });
   expect(finalize).toHaveBeenCalledOnce();
   expect(recordHold).toHaveBeenCalledOnce();
   expect(applied).toEqual(["task_complete"]);
