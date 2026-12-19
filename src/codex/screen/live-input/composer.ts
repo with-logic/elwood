@@ -1,9 +1,16 @@
 /** Verify composer geometry and native footer evidence (C-API-37, C-API-76). */
 import { codexComposerRowsEmpty, hasNativeDialogEvidence } from "../clearance.ts";
+import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "../footer.ts";
 import { liveInputFooter } from "./footer.ts";
 import { withoutLiveInputHistory } from "./history.ts";
 
 type Geometry = { readonly cursorRow: number; readonly cols: number };
+
+export function liveQueueShortcut(rows: readonly string[], cursorRow: number): boolean {
+  return rows
+    .slice(cursorRow + 1)
+    .some((row) => codexDraftQueueShortcut(normalizeCodexFooterRow(row)));
+}
 
 /** An extended footer is usable and also eligible for a content-free warning. */
 export function classifyLiveInputComposer(

@@ -1,0 +1,37 @@
+/** Select the submission key only after a completed paint proves ownership of the draft. */
+import type { NativePromptQueue } from "../../../core/input/paste-guard.ts";
+import type { FrameFactReader } from "../../../core/screen-facts.ts";
+import { ptyDrawnCols, settledPtySnapshot } from "../../../terminal/cursor.ts";
+import type { ElwoodTerminal } from "../../../terminal/headless.ts";
+import { liveQueueShortcut } from "./composer.ts";
+import { prepareExplicitDraft } from "./explicit-draft.ts";
+import { matchesRenderedDraft } from "./multiline.ts";
+
+export function preparePromptQueue(
+  terminal: ElwoodTerminal,
+  payload: string,
+  readFacts: FrameFactReader,
+  readDraft: () => string | undefined,
+  empty: () => object | undefined,
+): NativePromptQueue | undefined {
+  const paint = prepareExplicitDraft(terminal, payload, readFacts, readDraft, empty);
+  if (!paint) return undefined;
+  let edited: { readonly rows: string[]; readonly cols: number } | undefined;
+  const queue: NativePromptQueue = {
+    stillVisible: paint.stillVisible,
+    cleared: paint.cleared,
+    observeCallerDraft: () => {
+      if (!queue.callerInput?.aborted || paint.fresh() === undefined) return;
+      const draft = readDraft();
+      if (draft) edited = { rows: draft.split("\n"), cols: ptyDrawnCols(terminal) };
+    },
+    matchesEditedPrompt: (text) =>
+      edited !== undefined && matchesRenderedDraft(edited.rows, text, edited.cols),
+    submissionKey: () => {
+      const current = settledPtySnapshot(terminal);
+      if (!(current && paint.stillVisible())) return undefined;
+      return liveQueueShortcut(current.lines, current.cursorY) ? "\t" : "\r";
+    },
+  };
+  return queue;
+}

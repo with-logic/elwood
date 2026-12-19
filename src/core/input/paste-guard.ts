@@ -19,7 +19,7 @@ export type PromptAcceptance = {
 
 export type ExplicitDraftPaint = {
   readonly stillVisible: () => boolean;
-  readonly cleared: () => boolean;
+  cleared: () => boolean;
 };
 
 /** Evidence shared by the paste observer and the first physical Enter. */
@@ -28,6 +28,10 @@ export type PreparedPaste = {
   acceptance?: PromptAcceptance;
   normalizedPromptDigest?: string;
   enteredFromOwningStop?: true;
+  queue?: NativePromptQueue | undefined;
+  queuedDraft?: true | undefined;
+  queuedWriteStarted?: true;
+  finishQueuedDraft?: () => void;
   workingDraft?: WorkingDraft | undefined;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
@@ -60,8 +64,19 @@ export type PasteConfirmation = {
   readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
 };
 
+export type NativePromptQueue = ExplicitDraftPaint & {
+  readonly submissionKey: () => "\r" | "\t" | undefined;
+  submitted?: true;
+  onErased?: () => void;
+  callerInput?: AbortSignal | undefined;
+  readonly observeCallerDraft: () => void;
+  readonly matchesEditedPrompt: (payload: string) => boolean;
+};
+
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
+  /** Capture a verified empty working composer just before the physical paste. */
+  readonly queuePrompt?: (payload: string) => NativePromptQueue | undefined;
   /** Include native attachment chips only in the draft used for screen checks. */
   readonly draftText?: (payload: string) => string;
   readonly prepareStaged: (payload: string) => () => boolean;
@@ -77,12 +92,10 @@ export type NativeComposerInput = {
   readonly workingEmptyFrame?: EmptyComposerObserver;
   /** Capture the draft paint evidence required by a paste made during native work. */
   readonly prepareWorkingDraft?: (payload: string) => (() => boolean) | undefined;
-  /** Capture proof for an explicit prompt targeting a working composer. */
-  readonly prepareExplicitDraft?: (payload: string) => ExplicitDraftPaint | undefined;
 };
 
 /** Adapter view of "the paste is still staged in the composer". */
-export type PasteGuard = Pick<NativeComposerInput, "draftText" | "prepareExplicitDraft"> & {
+export type PasteGuard = Pick<NativeComposerInput, "draftText" | "queuePrompt"> & {
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */

@@ -17,7 +17,7 @@ import {
 import { type ConsumedProof, composerOwners } from "./composer-owner.ts";
 import { unsafeWriteRetryMs } from "./constants.ts";
 import { recoverPaintedDraft, waitForDraftPaint } from "./owned-draft-paint.ts";
-import type { ExplicitDraftPaint } from "./paste-guard.ts";
+import type { NativePromptQueue } from "./paste-guard.ts";
 
 export {
   enteredComposer,
@@ -35,7 +35,7 @@ type Draft = {
 };
 export class ComposerCleanup {
   private draft: Draft | undefined;
-  private paint: ExplicitDraftPaint | undefined;
+  private queue: NativePromptQueue | undefined;
   private staged: string | undefined;
   private baseline: AbortSignal;
   private stagedGeneration: AbortSignal | undefined;
@@ -61,12 +61,12 @@ export class ComposerCleanup {
     this.closing = closing;
     this.rawInputSignal = rawInputSignal;
     this.writeBlocked = () =>
-      (this.paint !== undefined && !this.paint.cleared() && !this.paint.stillVisible()) ||
+      (this.queue !== undefined && !this.queue.cleared() && !this.queue.stillVisible()) ||
       writeBlocked(this.draft?.text);
     this.acknowledgeClear = prepareComposerClear(
       terminal,
       blocked,
-      () => (this.paint?.cleared() ? this.paint : observeEmpty()),
+      () => (this.queue?.cleared() ? this.queue : observeEmpty()),
       captureRenderProgress,
       this.writeBlocked,
     );
@@ -78,7 +78,7 @@ export class ComposerCleanup {
       "abort",
       () => {
         this.draft = undefined;
-        this.paint = undefined;
+        this.queue = undefined;
       },
       { once: true },
     );
@@ -105,22 +105,21 @@ export class ComposerCleanup {
     if (!canRetainModalEscapeCleanup) return;
     const emptyAfterEscape = this.captureModalEscape?.(input);
     if (!emptyAfterEscape) return;
-    // Only the cleanup reservation survives. The staged Enter still sees raw revocation.
     draft.rawInputSignal = next;
     draft.emptyAfterEscape = emptyAfterEscape;
   }
-  stage(text: string, paint?: ExplicitDraftPaint): AbortSignal {
-    this.paint = paint;
+  stage(text: string, queue?: NativePromptQueue): AbortSignal {
+    this.queue = queue;
     this.staged = text;
     this.stagedGeneration = this.rawInputSignal();
-    if (paint || this.stagedGeneration === this.baseline) {
+    if (queue || this.stagedGeneration === this.baseline) {
       if (this.draft) this.draft.text = text;
       else this.draft = { rawInputSignal: this.stagedGeneration, pending: false, text };
     }
     return this.stagedGeneration;
   }
   submitted(): void {
-    this.paint = undefined;
+    this.queue = undefined;
     this.staged = undefined;
     if (this.stagedGeneration === this.rawInputSignal()) this.baseline = this.stagedGeneration;
     this.stagedGeneration = undefined;
@@ -136,10 +135,9 @@ export class ComposerCleanup {
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
-    const paint = this.paint;
-    const cleared = paint && (() => this.paint !== paint || paint.cleared());
-    await waitForDraftPaint(cleared, preparationSignal, (signal) => this.flush(signal));
-    this.paint = undefined;
+    const cleared = this.queue && (() => this.queue?.cleared() !== false);
+    await waitForDraftPaint(cleared, preparationSignal, this.flush.bind(this));
+    this.queue = undefined;
     throwIfInputAborted(preparationSignal);
     try {
       await work();
@@ -151,14 +149,16 @@ export class ComposerCleanup {
         !(await writeUnsafe(this.terminal, { blocked: this.writeBlocked }, this.closing)) &&
         sameResize()
       ) {
-        await recoverPaintedDraft(this.paint, this.closing, this.releaseOrClear.bind(this));
+        await recoverPaintedDraft(this.queue, this.closing, this.releaseOrClear.bind(this));
       }
       throw error;
     }
   }
   private reconcileDraftOwnership(): boolean {
-    if (this.closing.aborted || this.draft?.rawInputSignal.aborted)
-      this.paint = this.draft = undefined;
+    if (this.closing.aborted || this.draft?.rawInputSignal.aborted) {
+      this.draft = undefined;
+      if (!this.queue?.submitted) this.queue = undefined;
+    }
     return this.draft !== undefined;
   }
   private async flush(signal: AbortSignal): Promise<void> {
@@ -188,10 +188,10 @@ export class ComposerCleanup {
       if (!draft.emptyAfterEscape.isCleared())
         throw elwoodError("wait_timeout", "Cancelled draft still needs an empty composer.");
       this.baseline = draft.rawInputSignal;
-    } else if (!(draft.consumed?.() || this.paint?.cleared())) {
-      await this.acknowledgeClear(
-        AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]),
-      );
+    } else if (!(draft.consumed?.() || this.queue?.cleared())) {
+      const signal = AbortSignal.any([preparationSignal, this.closing, draft.rawInputSignal]);
+      await this.acknowledgeClear(signal);
+      this.queue?.onErased?.();
     }
     if (this.draft !== draft) return;
     this.draft = undefined;

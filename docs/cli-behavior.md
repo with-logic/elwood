@@ -5252,3 +5252,13 @@ paste bytes intact. After Enter, the next paste cannot use that evidence.
 Recovery and cancellation can still check the draft against their own text.
 The session replays are in `tests/codex/session-blank-lines.test.ts` and
 `tests/codex/session-blank-line-recovery.test.ts`.
+
+### Codex 0.179 queues an explicit prompt with Tab while working
+
+In Coal Harbor's Dec 19 delivery incident, Codex displayed
+`tab to queue message` during a running turn. Enter left the text staged,
+and the operator queued it by pressing Tab. The empty composer after Tab
+is evidence that the draft left the composer. The new turn and its submit
+hook can arrive after other writes, so Tab itself cannot establish that
+turn's identity. The fake-PTY tests replay that ordering and a Tab that
+leaves its draft staged.

@@ -2,53 +2,57 @@
 import type { ControlSubmitMode } from "../control-queue/traits.ts";
 import type { MessageWriteGuard } from "../control-queue/types.ts";
 import { type InputTerminal, throwIfInputAborted, writeWhenSafe } from "./abort.ts";
-import { stageComposer } from "./composer-cleanup.ts";
+import { enteredComposer, stageComposer, submittedComposer } from "./composer-cleanup.ts";
 import { withDraftDeadline } from "./draft-deadline.ts";
-import type {
-  ExplicitDraftPaint,
-  PasteDispatch,
-  PasteGuard,
-  PreparedPaste,
-} from "./paste-guard.ts";
+import type { PasteDispatch, PasteGuard, PreparedPaste } from "./paste-guard.ts";
 import { noteSubmissionWrite } from "./submission-writes.ts";
 
-export function captureExplicitDraft(
+export function prepareQueueDraft(
   guard: PasteGuard | undefined,
   mode: ControlSubmitMode,
-  payload: string,
-) {
+  draft: string,
+): PreparedPaste["queue"] {
   if (mode !== "pasted_input" && mode !== "forced_prompt" && mode !== "unchecked_prompt")
     return undefined;
-  return guard?.prepareExplicitDraft?.(payload);
+  return guard?.queuePrompt?.(draft);
 }
 
-/** Recheck the draft and caller's ownership at the physical Enter boundary. */
-export function writeSubmittingEnter(
+/** A queued or awaited paste owns its draft until a native repaint clears it. */
+export function recordPasteDispatch(
+  terminal: InputTerminal,
+  prepared: PreparedPaste,
+  awaitInputConsumption: boolean,
+  consumed?: () => boolean,
+) {
+  if (prepared.queuedDraft) enteredComposer(terminal);
+  else if (awaitInputConsumption) enteredComposer(terminal, consumed);
+  else submittedComposer(terminal);
+}
+
+/** Require the staged draft at the key boundary, even for an unchecked working prompt. */
+export function writeSubmittingKey(
   terminal: InputTerminal,
   guard: PasteGuard | undefined,
   prepared: PreparedPaste,
   signal: AbortSignal | undefined,
   write: () => void | Promise<void>,
   ownership: MessageWriteGuard | undefined,
-  explicitDraft: ExplicitDraftPaint | undefined,
-  explicitSignal: AbortSignal | undefined,
 ): Promise<void> {
+  const queue = prepared.queue;
   const staged = prepared.workingDraft?.staged;
   const allowed =
-    explicitDraft || staged || ownership
-      ? () =>
-          explicitDraft?.stillVisible() !== false &&
-          staged?.() !== false &&
-          ownership?.("enter") !== false
+    queue || staged || ownership
+      ? () => {
+          const key = queue?.submissionKey();
+          prepared.queuedDraft = key === "\t" ? true : undefined;
+          return (
+            (!queue || key !== undefined) && ownership?.("enter") !== false && staged?.() !== false
+          );
+        }
       : undefined;
   const submit = (bounded?: AbortSignal) => writeWhenSafe(terminal, guard, bounded, write, allowed);
-  return explicitDraft
-    ? withDraftDeadline(
-        explicitSignal,
-        5_000,
-        "The pasted Codex draft could not be verified.",
-        submit,
-      )
+  return queue
+    ? withDraftDeadline(signal, 5_000, "The pasted Codex draft could not be verified.", submit)
     : submit(signal);
 }
 
@@ -72,12 +76,16 @@ export function bindPasteDispatch(
   guidance: boolean,
   prepared: PreparedPaste,
   signal?: AbortSignal,
-  explicitDraft?: ExplicitDraftPaint,
 ) {
-  const sendEnter = () => {
+  const submit = (key: "\r" | "\t", queue?: NonNullable<PreparedPaste["queue"]>) => {
     throwIfInputAborted(signal);
     noteSubmissionWrite(signal, "submitted");
-    return terminal.sendInput("\r");
+    const write = terminal.sendInput(key);
+    if (queue) {
+      prepared.queuedWriteStarted = true;
+      queue.submitted = true;
+    }
+    return write;
   };
   const write = (data: string, dispatch: () => void | Promise<void>) =>
     observe ? observe(data, dispatch) : dispatch();
@@ -86,19 +94,24 @@ export function bindPasteDispatch(
       let rawInputSignal: AbortSignal | undefined;
       await write(data, () => {
         throwIfInputAborted(signal);
-        rawInputSignal = stageComposer(terminal, payload, explicitDraft);
+        rawInputSignal = stageComposer(terminal, payload, prepared.queue);
+        if (prepared.queue) prepared.queue.callerInput = rawInputSignal;
         noteSubmissionWrite(signal, "paste");
         return terminal.sendInput(data);
       });
       return rawInputSignal;
     },
     /** A retry of the same paste consumes no first-Enter authority. */
-    writeRecoveryEnter: () => write("\r", sendEnter),
+    writeRecoveryEnter: () => write("\r", () => submit("\r")),
     /** Dispatch the submitting Enter through the session’s identity boundary. */
-    writeFirstEnter: () =>
-      write(
-        "\r",
+    writeFirstEnter: () => {
+      const queue = prepared.queuedDraft ? prepared.queue : undefined;
+      const key = queue ? "\t" : "\r";
+      const sendEnter = () => submit(key, queue);
+      return write(
+        key,
         forwardFirstEnter ? () => forwardFirstEnter(sendEnter, guidance, prepared) : sendEnter,
-      ),
+      );
+    },
   };
 }

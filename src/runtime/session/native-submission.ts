@@ -82,7 +82,6 @@ function bindNativeInput(
     );
   return { admit, submit: write };
 }
-/** Create the queue and its write guards before the session observes native input. */
 export function bindSessionControl(
   session: SessionLifecycle & { readonly inputConfirmation?: PasteConfirmation },
   input: SessionInputOwnership,
@@ -120,8 +119,10 @@ export function bindSessionControl(
       },
       blockedForCommand: () => target.blockedForCommand(),
       forwardFirstEnter: (forward, guidance, prepared) => {
-        const steersActiveTurn = guidance && startedDuringTurn && session.status === "running";
-        const dispatch = () => session.submissionLedger.forwardEnter(forward, steersActiveTurn);
+        const keepsActiveTurn =
+          Boolean(prepared.queuedDraft) ||
+          (guidance && startedDuringTurn && session.status === "running");
+        const dispatch = () => session.submissionLedger.forwardEnter(forward, keepsActiveTurn);
         const draft = prepared.workingDraft;
         return draft ? target.forwardWorkingEnter(draft, dispatch) : dispatch();
       },
@@ -165,13 +166,13 @@ export function bindSessionControl(
   };
   const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
-  const submissionGate = bindPreviousSubmissionGate(input.caller, target.isEmpty, submit);
+  const submissionGate = bindPreviousSubmissionGate(input.automated, target.isEmpty, submit);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
   const native = bindNativeInput(session, events, submissionGate);
   const cleanup = input.composerCleanup(
     sessionBlocked,
     closing,
-    options.readEmpty,
+    () => options.readEmpty() ?? options.composer().workingEmptyFrame?.(),
     prompts?.cleared,
     target.blocked,
     (keys) => options.composer().captureModalEscape?.(keys),

@@ -3,6 +3,7 @@ import type { ControlOperationKind } from "../../core/control-queue/traits.ts";
 import type { AdmissionWrapper, ControlSubmitter } from "../../core/control-queue/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
+import { submittedComposer } from "../../core/input/composer-cleanup.ts";
 import type { PromptAcceptance } from "../../core/input/paste-guard.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
@@ -11,6 +12,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 /** Bound how long an eligible write can wait for the composer, independently of receipts. */
 const composerClearanceTimeoutMs = 15_000;
 type PastedDraft = {
+  readonly queued: boolean;
   readonly isRawMessageSubmission: boolean;
   readonly cleared: () => boolean;
   acceptance: PromptAcceptance | undefined;
@@ -28,31 +30,57 @@ export function bindPreviousSubmissionGate(
 ) {
   let priorDraft: PastedDraft | undefined;
 
-  const write: ControlSubmitter = (input, mode, signal, onSubmitted, beforeEnter, writeGuard) => {
+  const write: ControlSubmitter = async (
+    input,
+    mode,
+    signal,
+    onSubmitted,
+    beforeEnter,
+    writeGuard,
+  ) => {
     // Awaited input already holds the slot through verified consumption.
     if (mode === "command" || mode === "awaited_input")
       return submit(input, mode, signal, onSubmitted, beforeEnter, writeGuard);
     let draft: PastedDraft | undefined;
-    return submit(
-      input,
-      mode,
-      signal,
-      () => {
-        priorDraft = draft;
-        onSubmitted?.();
-        draft?.acceptance?.submitted();
-      },
-      (...args) => {
-        beforeEnter?.(...args);
-        const paintedAfterEnter = captureNativePaintGeneration(terminal);
-        draft = {
-          acceptance: args[1]?.acceptance,
-          isRawMessageSubmission: mode === "raw_message",
-          cleared: () => paintedAfterEnter() !== undefined && composerIsEmpty(),
-        };
-      },
-      writeGuard,
-    );
+    let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
+    try {
+      await submit(
+        input,
+        mode,
+        signal,
+        () => {
+          priorDraft = draft?.queued ? undefined : draft;
+          onSubmitted?.();
+          priorDraft?.acceptance?.submitted();
+        },
+        (...args) => {
+          prepared = args[1];
+          beforeEnter?.(...args);
+          const paintedAfterEnter = captureNativePaintGeneration(terminal);
+          const queued = args[1]?.queuedDraft === true;
+          const cleared = () => {
+            if (queued) prepared?.queue?.observeCallerDraft();
+            return paintedAfterEnter() !== undefined && composerIsEmpty();
+          };
+          if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
+          draft = {
+            acceptance: args[1]?.acceptance,
+            queued,
+            isRawMessageSubmission: mode === "raw_message",
+            cleared,
+          };
+        },
+        writeGuard,
+      );
+      // Tab schedules another turn. The fresh empty frame closes the write;
+      // the eventual submit hook cannot borrow another paste's receipt.
+      if (draft?.queued) {
+        await waitForClearComposer(terminal, draft.cleared, signal);
+        submittedComposer(terminal);
+      }
+    } finally {
+      if (prepared?.queuedDraft) prepared.finishQueuedDraft?.();
+    }
   };
 
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {
