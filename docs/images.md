@@ -61,8 +61,9 @@ but before confirmation restores the original comparison baseline. A repaint
 alone cannot reset the baseline. For later images the verified count must
 exceed both the count at paste time and the number of earlier pastes in this send.
 
-Attachment is confirmed, never assumed. Each image waits for the CLI's
-`[Image #N]` chip on the composer line. If the chip is not confirmed within
+Other sends count chips on all visible prompt rows. A repaint that adds
+a chip to an old prompt can be mistaken for a new attachment on those paths.
+If the chip is not confirmed within
 10 s, or the clipboard cannot be read or written, the call rejects with
 `image_attach_failed` and no text is submitted. If you take over a `send`
 or `stream` draft with raw input after the first image paste and before

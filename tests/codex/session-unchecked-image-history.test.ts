@@ -76,11 +76,11 @@ test.each([
     await vi.waitFor(() => expect(pty.writes).toEqual(["\x16"]), { timeout: 5000 });
     expect(board).toBe(path);
     // Give the initial settle and at least one confirmation poll time before and after repaint.
-    const confirmationPollMs = 500;
-    if (!failure) await vi.advanceTimersByTimeAsync(confirmationPollMs);
+    const confirmationObservationMs = 500;
+    if (!failure) await vi.advanceTimersByTimeAsync(confirmationObservationMs);
     expect(pty.writes).toEqual(["\x16"]);
     await paintSettled(pty, session, repaint);
-    await vi.advanceTimersByTimeAsync(confirmationPollMs);
+    await vi.advanceTimersByTimeAsync(confirmationObservationMs);
     if (failure) {
       expect(pty.writes).toEqual(["\x16"]);
       expect(board).toBe(path);

@@ -121,6 +121,7 @@ export function bindPreviousSubmissionGate(
     if (!draft || draft.inputOwnershipSignal.aborted) return undefined;
     let cleared = false;
     const release = subscribeRender(terminal, () => {
+      if (draft.inputOwnershipSignal.aborted) return release();
       if (!draft.cleared()) return;
       cleared = true;
       release();

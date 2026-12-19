@@ -2,19 +2,21 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { bindLiveInputTarget } from "../../src/runtime/session/live-input-target.ts";
 import { subscribeRender } from "../../src/terminal/cursor.ts";
-import { attachPtyTerminal, createHeadlessTerminal } from "../../src/terminal/headless.ts";
+import {
+  attachPtyTerminal,
+  createHeadlessTerminal,
+  type ElwoodTerminal,
+} from "../../src/terminal/headless.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
 
-test("C-API-76 a render notification queued before close cannot classify input afterward", async () => {
-  const terminal = createHeadlessTerminal({ cols: 80, rows: 20 }, () => {});
-  const closing = new AbortController();
+function fixture(terminal: ElwoodTerminal, closing: AbortController, stagedFrame = () => false) {
   const blocked = vi.fn(() => false);
   const target = bindLiveInputTarget({
     terminal,
     closing: closing.signal,
     composer: () => ({
       emptyFrame: () => undefined,
-      stagedFrame: () => false,
+      stagedFrame,
       imageChipCount: () => undefined,
       prepareStaged: () => () => false,
     }),
@@ -23,6 +25,13 @@ test("C-API-76 a render notification queued before close cannot classify input a
     hasReachedReadiness: () => true,
     warn: vi.fn(),
   });
+  return { target, blocked };
+}
+
+test("C-API-76 a render notification queued before close cannot classify input afterward", async () => {
+  const terminal = createHeadlessTerminal({ cols: 80, rows: 20 }, () => {});
+  const closing = new AbortController();
+  const { target, blocked } = fixture(terminal, closing);
   const pending = Promise.withResolvers<void>();
   const watching = target.watch(undefined, () => pending.promise);
   const off = subscribeRender(terminal, () => closing.abort());
@@ -49,20 +58,7 @@ test("C-API-80 a clearance check leaves staged draft parsing to input verificati
     terminal.dispose();
   });
   const stagedFrame = vi.fn(() => true);
-  const target = bindLiveInputTarget({
-    terminal,
-    closing: closing.signal,
-    composer: () => ({
-      emptyFrame: () => undefined,
-      stagedFrame,
-      imageChipCount: () => 1,
-      prepareStaged: () => () => true,
-    }),
-    isInputBlocked: () => false,
-    hasOwnedHold: () => false,
-    hasReachedReadiness: () => true,
-    warn: vi.fn(),
-  });
+  const { target } = fixture(terminal, closing, stagedFrame);
   pty.emitData("› [Image #1]");
   await terminal.settled();
   expect(target.isEmpty()).toBe(false);
