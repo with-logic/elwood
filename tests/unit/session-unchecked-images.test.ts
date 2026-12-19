@@ -165,8 +165,8 @@ test.each([
   const send = session.sendPrompt("caption", { ...options, sendId: "history" });
   void send.catch(() => undefined);
   await vi.waitFor(() => expect(pty.writes).toEqual([paste(path)]));
-  const { empty, old } = claudeImageHistory();
-  await paintSettled(pty, session, drawnCursorOutput({ ...empty, text: old }));
+  const { empty, history } = claudeImageHistory();
+  await paintSettled(pty, session, drawnCursorOutput({ ...empty, text: history }));
   expect(session.terminal.snapshot().text).toContain("❯ [Image #1]");
   await vi.advanceTimersByTimeAsync(10_400);
   expect(pty.writes).toEqual([paste(path), clearKeys]);

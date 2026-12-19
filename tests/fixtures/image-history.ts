@@ -14,6 +14,6 @@ export function codexImageHistory() {
 
 export function claudeImageHistory() {
   const empty = stagedDraftFrame("empty");
-  const old = empty.text.replace("\n\n\n\n", "\n❯ [Image #1]\n\n⏺ prior answer\n");
-  return { empty, old };
+  const history = empty.text.replace("\n\n\n\n", "\n❯ [Image #1]\n\n⏺ prior answer\n");
+  return { empty, history };
 }

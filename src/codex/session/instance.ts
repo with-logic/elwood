@@ -18,7 +18,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { registerCodexTurnReaders } from "../accepted-turn.ts";
 import type { CodexModelConfig } from "../config/default-model.ts";
 import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
-import { attachCodexImages as attachImages } from "../images/attach.ts";
+import { attachCodexImages } from "../images/attach.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
 import { codexModelOptions } from "../models/options.ts";
 import { codexSessionQuestions } from "../questions/session.ts";
@@ -148,10 +148,10 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
   waitForActivity(match: (event: ElwoodActivityEvent) => boolean, timeoutMs?: number) {
     return sessionWaitForActivity(this, match, timeoutMs);
   }
-  private readonly warnClipboardRestore = () =>
+  private readonly warnOnRestore = () =>
     this.emitWarnings([clipboardRestoreFailedWarning(this.elwoodSessionId)]);
   protected attachImages: CodexPromptSession["attachImages"] = (paths, signal, guard, chips) =>
-    attachImages(this.automatedTerminal, paths, signal, guard, this.warnClipboardRestore, chips);
+    attachCodexImages(this.automatedTerminal, paths, signal, guard, this.warnOnRestore, chips);
   captureSessionStartMetadata(event: CodexHookEventFor<"SessionStart">, observer: HookObservation) {
     const { session_id: nativeSessionId, transcript_path: path } = event;
     if (!this.acceptsRolloutSession(nativeSessionId)) return;
