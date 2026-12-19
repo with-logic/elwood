@@ -1,9 +1,11 @@
-/** Claude interrupt ownership during and after awaited Enter (PRD §5.3, C-API-38/56). */
+/** Claude interrupt ownership after prompt submission (PRD §5.3, C-API-38/56). */
 import { afterEach, expect, test, vi } from "vitest";
+import { resumeClaude, startClaude } from "../../../src/index.ts";
 import { emptyComposer } from "../../fixtures/owned-turn/composer.ts";
 import {
   createFacadeFixture,
   nativeHooks,
+  prepareAdapter,
   resetAdapters,
 } from "../../fixtures/owned-turn/session.ts";
 import { promptFields, startPromptActivitySession } from "../session-user-activity-helpers.ts";
@@ -30,7 +32,7 @@ for (const method of ["send", "stream"]) {
     const pty = helper.ptys[0];
     if (!pty) throw new Error("Missing simulated terminal");
     const hooks = nativeHooks("claude", session, cwd, pty);
-    let work: Promise<unknown> | undefined;
+    let work: Promise<void> | undefined;
     try {
       await hooks.ready();
       await expect.poll(() => session.status).toBe("ready");
@@ -47,7 +49,8 @@ for (const method of ["send", "stream"]) {
           : (async () => {
               for await (const event of facade.stream("first")) void event;
             })();
-      work = operation.catch((error: unknown) => error);
+      const settled = vi.fn<() => void>();
+      work = operation.then(settled, settled);
       await vi.advanceTimersByTimeAsync(200);
       expect(pty.writes).toEqual([...(priorArrow ? [left] : []), "\x1b[200~first\x1b[201~", "\r"]);
       expect(session.status).toBe("running");
@@ -67,6 +70,7 @@ for (const method of ["send", "stream"]) {
       const escapes = pty.writes.filter((key) => key === "\x1b");
       await vi.advanceTimersByTimeAsync(150);
       await interrupted;
+      expect(settled).not.toHaveBeenCalled();
       expect(escapes).toHaveLength(stage === "matched" || stage === "consumed" ? 2 : 1);
     } finally {
       vi.useRealTimers();
@@ -100,5 +104,49 @@ test.each([
   } finally {
     vi.useRealTimers();
     await h.session.kill();
+  }
+});
+
+test.each([
+  false,
+  true,
+])("C-API-38 resumed prompt with a delayed matching hook (%s)", async (echo) => {
+  const { helper, cwd } = prepareAdapter("claude");
+  const original = await startClaude({ cwd });
+  const { elwoodSessionId } = original;
+  try {
+    await nativeHooks("claude", original, cwd, helper.ptys[0]!).hook({
+      hook_event_name: "UserPromptSubmit",
+      ...promptFields("prior", "existing conversation"),
+    });
+  } finally {
+    await original.stop();
+  }
+  const session = await resumeClaude({ cwd, elwoodSessionId });
+  try {
+    const pty = helper.ptys[1]!;
+    pty.emitData(emptyComposer("claude"));
+    await session.terminal.settled();
+    expect(session.status).toBe("ready");
+    await session.sendMessage("first");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const interrupted = expect(session.interrupt({ timeoutMs: 400 })).rejects.toMatchObject({
+      code: "interrupt_failed",
+    });
+    await vi.advanceTimersByTimeAsync(249);
+    if (echo)
+      await nativeHooks("claude", session, cwd, pty).hook({
+        hook_event_name: "UserPromptSubmit",
+        ...promptFields("p1", "first"),
+      });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.status).toBe("running");
+    const escapes = pty.writes.filter((key) => key === "\x1b");
+    await vi.advanceTimersByTimeAsync(150);
+    await interrupted;
+    expect(escapes).toHaveLength(echo ? 1 : 2);
+  } finally {
+    vi.useRealTimers();
+    await session.teardown();
   }
 });

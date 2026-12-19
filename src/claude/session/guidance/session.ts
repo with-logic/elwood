@@ -55,12 +55,12 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   protected override captureInterruptRetry(caller: AbortSignal) {
     if (this.ledger?.awaitingQueuedTurn) return undefined;
     const owner = this.interruptOwner;
-    const noLaterWrite = this.stopCompletion.captureCallerWriteFence();
+    const noLaterCallerSubmission = this.stopCompletion.captureCallerWriteFence();
     return {
       delayMs: 250,
       canRetry: () =>
         owner === this.interruptOwner &&
-        noLaterWrite() &&
+        noLaterCallerSubmission() &&
         !caller.aborted &&
         this.controlQueue.activeKind !== "login" &&
         !composerHoldsInput(this.terminal) &&

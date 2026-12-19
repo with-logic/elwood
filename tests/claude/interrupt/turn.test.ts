@@ -6,6 +6,7 @@ import { ptys } from "../helpers.ts";
 import { disposeQuestionSessions } from "../question-session-helpers.ts";
 import { runningTurn } from "../question-turn-helpers.ts";
 import { promptFields } from "../session-user-activity-helpers.ts";
+import { heldStopCases } from "./held-stop-cases.ts";
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -62,19 +63,14 @@ test.each([
   }
 });
 
-test.each([
-  "screening",
-  "screening before new tool",
-  "allow callback",
-  "allowed",
-  "new tool",
-  "callback tool",
-  "guidance on queued tool",
-  "successor to queued tool",
-  "old tool",
-  "child tool",
-  "no ID",
-])("C-API-38 a held Stop needs evidence that the queued turn started (%s)", async (when) => {
+test.each(
+  heldStopCases,
+)("C-API-38 a held Stop needs evidence that the queued turn started ($label)", async ({
+  at: interruptAt,
+  tool,
+  followUp,
+  escapes: expectedEscapes,
+}) => {
   const screening = Promise.withResolvers<void>();
   const allow = Promise.withResolvers<undefined>();
   const { session, submit, stop, hook, guide } = await runningWithGuidance({
@@ -91,49 +87,43 @@ test.each([
     await stop("p1");
     expect(session.status).toBe("running");
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    let interrupted = when.startsWith("screening") ? session.interrupt() : undefined;
-    if (when === "allow callback")
+    const preToolUse = () =>
+      hook("PreToolUse", {
+        tool_name: "Bash",
+        tool_input: { command: "true" } satisfies BashInput,
+        tool_use_id: "tool",
+        prompt_id: tool === "missing" ? undefined : tool === "old" ? "p1" : "q1",
+        ...(tool === "child" ? { agent_id: "child" } : {}),
+      });
+    if (tool === "early") await preToolUse();
+    let interrupted = interruptAt === "screening" ? session.interrupt() : undefined;
+    if (interruptAt === "allow callback")
       session.on("activity", (event) => {
         if (event.kind === "hook_result" && event.hookEventName === "UserPromptSubmit")
           interrupted = session.interrupt();
       });
     allow.resolve(undefined);
     await screened;
-    if (when === "allow callback") expect(interrupted).toBeDefined();
-    if (when === "callback tool")
+    if (interruptAt === "tool callback")
       session.on("hook", (event) => {
         if (event.hook_event_name === "PreToolUse") interrupted = session.interrupt();
       });
-    if (when.endsWith("tool") || when === "no ID")
-      await hook("PreToolUse", {
-        tool_name: "Bash",
-        tool_input: { command: "true" } satisfies BashInput,
-        tool_use_id: "tool",
-        prompt_id: when === "no ID" ? undefined : when === "old tool" ? "p1" : "q1",
-        ...(when === "child tool" ? { agent_id: "child" } : {}),
-      });
-    if (when === "callback tool") expect(interrupted).toBeDefined();
-    const another = when.endsWith("queued tool");
-    if (another) {
+    if (tool !== "none" && tool !== "early") await preToolUse();
+    if (followUp) {
       const input = guide("more");
       await vi.advanceTimersByTimeAsync(250);
       await input;
     }
-    interrupted ??= session.interrupt();
-    if (another)
-      await hook(
-        "UserPromptSubmit",
-        promptFields(when === "guidance on queued tool" ? "q1" : "q2", "more"),
-      );
+    if (interruptAt === "after") interrupted = session.interrupt();
+    if (!interrupted) throw new Error(`Missing interrupt at ${interruptAt}`);
+    if (followUp) await hook("UserPromptSubmit", promptFields(followUp, "more"));
     await vi.advanceTimersByTimeAsync(250);
     expect(session.status).toBe("running");
     const escapes = pty.writes.filter((key) => key === "\x1b");
-    if (another) await hook("PostToolBatch", { prompt_id: "q1", tool_calls: [] });
+    if (followUp) await hook("PostToolBatch", { prompt_id: "q1", tool_calls: [] });
     await stop("q1");
     await interrupted;
-    const retry =
-      when === "new tool" || when === "callback tool" || when === "guidance on queued tool";
-    expect(escapes).toHaveLength(retry ? 2 : 1);
+    expect(escapes).toHaveLength(expectedEscapes);
   } finally {
     allow.resolve(undefined);
     vi.useRealTimers();
