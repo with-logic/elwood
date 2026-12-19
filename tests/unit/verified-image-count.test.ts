@@ -1,7 +1,8 @@
 /** C-API-44. Count only images on the verified native draft's prompt row. */
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { createClaudeNativeComposerInput } from "../../src/claude/composer/staged-input.ts";
 import { createCodexNativeComposerInput } from "../../src/codex/screen/staged-input.ts";
+import { createVerifiedImageCountReader } from "../../src/core/images/verified-count.ts";
 import type { TerminalSize } from "../../src/index.ts";
 import { attachPtyTerminal } from "../../src/terminal/headless.ts";
 import { capturedComposer } from "../codex/working-composer-fixture.ts";
@@ -10,8 +11,8 @@ import {
   drawnWorkingComposerFrame,
   stagedDraftFrame,
 } from "../fixtures/claude-drawn-cursor.ts";
+import { claudeImageHistory, codexImageHistory } from "../fixtures/image-history.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
-import { capturedFrame } from "../helpers/captured-frames.ts";
 import { FakePty } from "../helpers/fake-pty.ts";
 
 function pane(size: TerminalSize) {
@@ -28,13 +29,9 @@ function pane(size: TerminalSize) {
 test("C-API-44 Codex distinguishes zero chips from an unknown count with image history", async () => {
   const { terminal, paint, pty } = pane({ cols: 70, rows: 40 });
   const { imageChipCount } = createCodexNativeComposerInput(terminal, () => {});
-  const idle = capturedFrame("codex-0.174.0/composer/after-turn-70").trimEnd();
-  const history = idle.replace("› Reply", "› [Image #1] Reply");
-  const cursorY = idle.split("\n").findLastIndex((row) => row.startsWith("› "));
-  const previous = history.split("\n").findIndex((row) => row.startsWith("› [Image #1]"));
+  const { history, previous, frame } = codexImageHistory();
   expect(previous).toBeGreaterThanOrEqual(0);
-  expect(cursorY).toBeGreaterThan(previous);
-  const frame = { text: history, cursorX: 2, cursorY, visible: true, title: "project" };
+  expect(frame.cursorY).toBeGreaterThan(previous);
   await paint(nativeFrameOutput(frame));
   expect(imageChipCount()).toBe(0);
   await paint(nativeFrameOutput({ ...frame, cursorY: previous, cursorX: 12 }));
@@ -70,10 +67,9 @@ test("C-API-44 Codex uses the adapter's verified prompt when only the caret wrap
 });
 
 test("C-API-44 Claude counts a chip only on the verified draft at its drawn cursor", async () => {
-  const empty = stagedDraftFrame("empty");
+  const { empty, old } = claudeImageHistory();
   const { terminal, paint } = pane(empty);
   const { imageChipCount } = createClaudeNativeComposerInput(terminal);
-  const old = empty.text.replace("\n\n\n\n", "\n❯ [Image #1]\n\n⏺ prior answer\n");
   const previous = old.split("\n").findIndex((row) => row.startsWith("❯ [Image #1]"));
   expect(previous).toBeGreaterThanOrEqual(0);
   await paint(drawnCursorOutput({ ...empty, text: old }));
@@ -106,4 +102,19 @@ test("C-API-44 Claude counts zero chips in a verified empty working composer", a
   expect(composer.emptyFrame()).toBeUndefined();
   expect(composer.stagedFrame()).toBe(false);
   expect(composer.imageChipCount()).toBe(0);
+});
+
+test("C-API-44 a settled frame reuses its chip count, including an unknown count", async () => {
+  const { terminal, paint } = pane({ cols: 70, rows: 40 });
+  const empty = () => undefined;
+  const draft = vi.fn<() => string | undefined>().mockReturnValue("❯ [Image #1]");
+  const count = createVerifiedImageCountReader(terminal, empty, empty, draft);
+  await paint("first");
+  expect(count()).toBe(1);
+  expect(count()).toBe(1);
+  await paint("second");
+  draft.mockReturnValue(undefined);
+  expect(count()).toBeUndefined();
+  expect(count()).toBeUndefined();
+  expect(draft).toHaveBeenCalledTimes(2);
 });

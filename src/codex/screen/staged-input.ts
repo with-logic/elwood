@@ -1,6 +1,6 @@
 /** Codex working draft evidence and idle recovery (PRD §5.3, C-API-56). */
 import { imageChipCount } from "../../core/images/chip-wait.ts";
-import { verifiedImageCount } from "../../core/images/verified-count.ts";
+import { createVerifiedImageCountReader } from "../../core/images/verified-count.ts";
 import { emptyInputFrame } from "../../core/input/empty-frame.ts";
 import {
   readCandidateComposerFrame,
@@ -163,8 +163,12 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     prepareStaged: (payload: string) => prepareCodexStaged(terminal, payload),
     emptyFrame,
     workingEmptyFrame,
-    imageChipCount: () =>
-      verifiedImageCount(terminal, emptyFrame, workingEmptyFrame, readDraftEvidence),
+    imageChipCount: createVerifiedImageCountReader(
+      terminal,
+      emptyFrame,
+      workingEmptyFrame,
+      readDraftEvidence,
+    ),
     stagedFrame: () => readDraftEvidence() !== undefined,
     stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
     prepareWorkingDraft: (payload: string) => {
