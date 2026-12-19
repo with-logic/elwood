@@ -105,7 +105,6 @@ export class ComposerCleanup {
     if (!canRetainModalEscapeCleanup) return;
     const emptyAfterEscape = this.captureModalEscape?.(input);
     if (!emptyAfterEscape) return;
-    // Only the cleanup reservation survives. The staged Enter still sees raw revocation.
     draft.rawInputSignal = next;
     draft.emptyAfterEscape = emptyAfterEscape;
   }
@@ -136,9 +135,8 @@ export class ComposerCleanup {
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
-    const cleared =
-      this.queue && (() => !this.reconcileDraftOwnership() || this.queue?.cleared() !== false);
-    await waitForDraftPaint(cleared, preparationSignal, (signal) => this.flush(signal));
+    const cleared = this.queue && (() => this.queue?.cleared() !== false);
+    await waitForDraftPaint(cleared, preparationSignal, this.flush.bind(this));
     this.queue = undefined;
     throwIfInputAborted(preparationSignal);
     try {
@@ -157,8 +155,10 @@ export class ComposerCleanup {
     }
   }
   private reconcileDraftOwnership(): boolean {
-    if (this.closing.aborted || this.draft?.rawInputSignal.aborted)
-      this.queue = this.draft = undefined;
+    if (this.closing.aborted || this.draft?.rawInputSignal.aborted) {
+      this.draft = undefined;
+      if (!this.queue?.submitted) this.queue = undefined;
+    }
     return this.draft !== undefined;
   }
   private async flush(signal: AbortSignal): Promise<void> {

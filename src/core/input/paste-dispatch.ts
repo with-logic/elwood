@@ -81,7 +81,10 @@ export function bindPasteDispatch(
     throwIfInputAborted(signal);
     noteSubmissionWrite(signal, "submitted");
     const write = terminal.sendInput(key);
-    if (key === "\t") prepared.queuedWriteStarted = true;
+    if (key === "\t") {
+      prepared.queuedWriteStarted = true;
+      if (prepared.queue) prepared.queue.submitted = true;
+    }
     return write;
   };
   const write = (data: string, dispatch: () => void | Promise<void>) =>

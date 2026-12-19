@@ -66,6 +66,7 @@ export type PasteConfirmation = {
 
 export type NativePromptQueue = ExplicitDraftPaint & {
   readonly submissionKey: () => "\r" | "\t" | undefined;
+  submitted?: true;
   onErased?: () => void;
   callerInput?: AbortSignal | undefined;
   readonly observeCallerDraft: () => void;
