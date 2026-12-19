@@ -1,6 +1,10 @@
 /** A late guidance allow belongs to the prompt that asked for it (PRD §6.5, C-HOOK-24). */
 import { afterEach, expect, test } from "vitest";
-import { holdReasons, lastDecisionReason } from "./guidance-session-helpers.ts";
+import {
+  blockedReleaseReason,
+  holdReasons,
+  lastDecisionReason,
+} from "./guidance-session-helpers.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
 import { runningTurn } from "./question-turn-helpers.ts";
 import { promptFields } from "./session-user-activity-helpers.ts";
@@ -84,5 +88,5 @@ test("C-HOOK-24 rejecting the only newer note releases its screening hold", asyn
   await h.hook("UserPromptSubmit", promptFields("p1", "older note"));
   await h.hook("UserPromptSubmit", promptFields("p2", "newer note"));
   expect(h.session.status).toBe("ready");
-  expect(lastDecisionReason(h.session)).toContain("guidance held at the Stop was blocked");
+  expect(lastDecisionReason(h.session)).toBe(blockedReleaseReason);
 });

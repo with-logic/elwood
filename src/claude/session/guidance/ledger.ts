@@ -12,7 +12,7 @@ export const unheardInputLimitMs = 2_000;
 /** The longest a `Stop` is held with neither the queued turn's `Stop` nor an idle composer. */
 export const queuedTurnHangLimitMs = 120_000;
 
-const activeTurn = Symbol("active Claude turn");
+const guidanceForNextStop = Symbol("guidance for next Stop");
 
 /** What a hold waits on: allowed guidance still queued, a handler still screening, or a write. */
 export type GuidanceHold = "queued" | "screening" | "unheard";
@@ -38,8 +38,9 @@ export class ClaudeGuidanceLedger {
   private held: { readonly ended: string; queued?: string } | undefined;
   private disposed = false;
   private screening = 0;
-  /** Only answers overlapping a newer prompt need their earlier ID until the next boundary. */
-  private readonly undelivered = new Set<string | typeof activeTurn>();
+  /** Late answers retain their prompt ID. Current guidance, including another allow
+   * behind a held Stop's queued turn, waits for the next Stop regardless of ID. */
+  private readonly undelivered = new Set<string | typeof guidanceForNextStop>();
   /** Allowed guidance starts the held `Stop`'s queued turn; later allows wait behind it. */
   private queuedTurnAllowed = false;
   /** When each input write still waiting for its hook happened, oldest first; none is stale. */
@@ -97,7 +98,7 @@ export class ClaudeGuidanceLedger {
       if (this.held && !this.queuedTurnAllowed) this.queuedTurnAllowed = true;
       else {
         const current = this.held !== undefined || promptId === this.runningTurnPromptId;
-        this.undelivered.add(current ? activeTurn : promptId);
+        this.undelivered.add(current ? guidanceForNextStop : promptId);
       }
     };
   }
@@ -116,7 +117,7 @@ export class ClaudeGuidanceLedger {
     this.pruneUnheard();
     // A late allow still counts at the earlier Stop, including after a vetoed successor.
     const queued =
-      this.undelivered.has(activeTurn) ||
+      this.undelivered.has(guidanceForNextStop) ||
       (promptId !== undefined && this.undelivered.has(promptId));
     const hold = queued ? "queued" : this.undecided();
     if (this.disposed || promptId === undefined || hold === undefined) {

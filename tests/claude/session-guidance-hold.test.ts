@@ -5,6 +5,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { queuedTurnHangLimitMs } from "../../src/claude/session/guidance/ledger.ts";
 import {
+  blockedReleaseReason,
   holdReasons,
   lastDecisionReason,
   paintTurnEnd,
@@ -110,9 +111,7 @@ test("C-HOOK-24 the idle composer cannot end the turn while a handler screens gu
       await screened;
     }
     expect(session.status).toBe("ready");
-    expect(lastDecisionReason(session)).toBe(
-      "applied: running became ready; the guidance held at the Stop was blocked",
-    );
+    expect(lastDecisionReason(session)).toBe(blockedReleaseReason);
   } finally {
     await session.stop();
   }
