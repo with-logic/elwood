@@ -52,16 +52,12 @@ export async function permissionTurn(scenario: Parameters<typeof boundaries>[0] 
 }
 
 /** Stop before the first submit hook so the test can order it against permission requests. */
-export async function firstPermissionPrompt(
-  scenario?: Parameters<typeof permissionTurn>[0],
-  sendId?: string,
-) {
+export async function firstPermissionPrompt(scenario?: Parameters<typeof permissionTurn>[0]) {
   const h = await permissionTurn(scenario);
   await h.attach();
   await h.paint(idle);
   const send = h.session.sendPrompt("first", {
     inputTarget: "unchecked",
-    ...(sendId && { sendId }),
   });
   await h.poll();
   await send;

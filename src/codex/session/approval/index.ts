@@ -18,18 +18,23 @@ import {
   type Turn,
 } from "./types.ts";
 
+type EarlyRequests = Pick<
+  AmbiguousPermissionRequests,
+  "hook" | "holdsInput" | "discardHoldsIfAllMatchStop"
+>;
+
 export class CodexApprovals {
   private turn: Turn | undefined;
   private lastRolloutEnd: Turn | undefined;
   private readonly attention: ApprovalAttention;
   private readonly nativeSessionId: () => string | undefined;
   private readonly resolveOwner: CodexSessionImpl["resolvePermissionOwner"];
-  private readonly ambiguousRequests: AmbiguousPermissionRequests | undefined;
+  private readonly ambiguousRequests: EarlyRequests | undefined;
   constructor(
     attention: ApprovalAttention,
     nativeSessionId: () => string | undefined,
     resolveOwner: CodexSessionImpl["resolvePermissionOwner"],
-    ambiguousRequests?: AmbiguousPermissionRequests,
+    ambiguousRequests?: EarlyRequests,
   ) {
     this.attention = attention;
     this.nativeSessionId = nativeSessionId;
@@ -38,7 +43,8 @@ export class CodexApprovals {
   }
 
   /** Observe the validated raw hook and settle permissions with the arbitrated result.
-   * Run a Stop callback only after accepting that Stop. False vetoes its native turn boundary. */
+   * Run a Stop callback only after accepting that Stop. A false result vetoes its native
+   * turn boundary silently. A reason vetoes it and is recorded in status decisions. */
   hook(event: RawApprovalHook, inferredToolUseId?: string): HookFinalizer | undefined {
     const isCurrentMainTurnEvent =
       !("agent_id" in event) && "turn_id" in event && event.session_id === this.nativeSessionId();

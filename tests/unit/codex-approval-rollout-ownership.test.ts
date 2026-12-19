@@ -18,7 +18,7 @@ const ending = { type: "turn_aborted", turn_id: "turn" };
 const timestamp = "2026-12-11T12:00:03.000Z";
 const row = (payload: unknown) => ({ type: "event_msg", timestamp, payload });
 
-function harness(tracksTurnEnd = true) {
+function harness(tracksTurnEnd = true, early?: ConstructorParameters<typeof CodexApprovals>[3]) {
   const attention = {
     begin: vi.fn<PermissionAttention["begin"]>(() =>
       vi.fn<ReturnType<PermissionAttention["begin"]>>(),
@@ -36,6 +36,7 @@ function harness(tracksTurnEnd = true) {
     attention,
     () => nativeSessionId,
     (turnId) => (turnId === current.turnId ? current.owner : undefined),
+    early,
   );
   return {
     approvals,
@@ -111,15 +112,17 @@ test("C-ATTN-02 a Stop cannot clear a hold once the ledger has admitted another 
 test.each([
   true,
   false,
-])("C-ATTN-02 the rollout ending preserves one owning Stop (root ended: %s)", (ended) => {
-  const { approvals, attention, advance } = harness();
+])("C-ATTN-02 the rollout ending preserves one owning Stop (successor admitted: %s)", (hasSuccessor) => {
+  const early = { holdsInput: false, hook: vi.fn(), discardHoldsIfAllMatchStop: vi.fn() };
+  const { approvals, attention, advance } = harness(true, early);
   approvals.hook(submit);
   const owner = approvals.hook(stop)!;
   const duplicate = approvals.hook(stop)!;
   approvals.record(path, row(ending))!();
-  if (ended) advance("successor");
+  if (hasSuccessor) advance("successor");
   expect(owner(undefined)).toBe(true);
   expect(duplicate(undefined)).toBe(false);
+  expect(early.discardHoldsIfAllMatchStop).toHaveBeenCalledTimes(hasSuccessor ? 0 : 1);
   expect(attention.end).toHaveBeenLastCalledWith("transcript", true, "rollout_turn_ended");
 });
 

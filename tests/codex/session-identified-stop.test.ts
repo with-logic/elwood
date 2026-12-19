@@ -8,14 +8,14 @@ import { paste } from "./backstop-harness.ts";
 import { firstPermissionPrompt } from "./permission-turn-harness.ts";
 
 async function enter() {
-  const h = await firstPermissionPrompt("esc-interrupt", "first");
+  const h = await firstPermissionPrompt();
   const identify = async () => {
     await h.submit();
     await h.start();
   };
   const next = () => {
     const before = h.pty.writes.length;
-    const sent = h.session.sendPrompt("next", { inputTarget: "unchecked", sendId: "next" });
+    const sent = h.session.sendPrompt("next", { inputTarget: "unchecked" });
     void sent.catch(() => undefined);
     return {
       async held() {
