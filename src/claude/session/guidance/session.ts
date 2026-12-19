@@ -6,6 +6,7 @@
  * unheard, or the hang limit ends the turn. The last two name their cause on the decision that
  * marks the session ready, unless a prompt has blocked it, and the hang limit also reports
  * `queued_turn_unconfirmed`.
+ * An accepted successor retires the hold without making the session ready.
  */
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
@@ -19,7 +20,6 @@ import { claudePromptStopBoundary } from "../prompt-activity.ts";
 import { ClaudeTurnEndSession } from "../turn-end-hold.ts";
 import {
   type ClaudeGuidanceLedger,
-  type GuidanceAnswer,
   type GuidanceHold,
   type GuidanceRelease,
   openGuidanceLedger,
@@ -93,11 +93,23 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
       this.ledger?.observeMainPreToolUse(claudePromptId(event["prompt_id"]));
   }
 
-  /** Records a hook as it arrives; a queued `UserPromptSubmit` returns its handler's answer. */
-  recordGuidanceHook(event: ClaudeHookEvent): GuidanceAnswer | undefined {
+  /** Tool ends clear delivered guidance. For a main submit, reserve its prompt or guidance
+   * before listeners run and return the callback that settles ownership. */
+  recordPromptTurnHook(event: ClaudeHookEvent) {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
-    if (event.hook_event_name !== "UserPromptSubmit") return undefined;
+    if (event.hook_event_name !== "UserPromptSubmit" || event["agent_id"] !== undefined)
+      return undefined;
     return this.guidance.heard(claudePromptId(event["prompt_id"]));
+  }
+
+  captureEarlierStop(id: string | undefined) {
+    return this.guidance.captureEarlierStop(id);
+  }
+
+  ignoreEarlierStop(): void {
+    this.statusEngine.submit("hook_turn_ended", {
+      holdReason: "the Stop belongs to an earlier Claude prompt",
+    });
   }
 
   /** `StopCompletion` reports each physical submission Elwood makes inside a Claude turn. */
@@ -105,11 +117,12 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     this.guidance.written();
   }
 
-  /** A superseded Stop can still hold queued guidance, but cannot change readiness. */
-  submitStop(promptId: string | undefined, superseded: boolean): void {
+  /** Earlier Stops are filtered out. A write or question change can still suppress
+   * readiness while allowing this Stop to hold guidance. */
+  submitStop(promptId: string | undefined, suppressReadiness: boolean): void {
     const hold = this.guidance.holdStop(promptId);
-    if (!superseded || hold !== undefined) this.cancelInterruptRetry();
-    if (superseded) return;
+    if (!suppressReadiness || hold !== undefined) this.cancelInterruptRetry();
+    if (suppressReadiness) return;
     if (hold === undefined) this.submitEvidence("hook_turn_ended");
     else this.statusEngine.submit("hook_turn_ended", { holdReason: holdReasons[hold] });
   }

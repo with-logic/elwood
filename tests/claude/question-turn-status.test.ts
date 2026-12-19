@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
 import { frame } from "../unit/questions/helpers.ts";
 import { composer } from "../unit/questions/lifecycle-helpers.ts";
+import { failWithUnreadableMessage } from "./guidance-session-helpers.ts";
 import { disposeQuestionSessions } from "./question-session-helpers.ts";
 import { prompt_id, setup, showQuestion, tool_use_id } from "./question-turn-status-helpers.ts";
 
@@ -41,6 +42,33 @@ test.each([
   await h.hook(ending, { ...fields, prompt_id });
   expect(h.session.status).toBe("ready");
   expect(order).toEqual(expected);
+});
+
+test.each([
+  "allowed",
+  "failed open",
+])("C-HOOK-11 an earlier Stop closes only its own question (%s successor)", async (outcome) => {
+  const h = await setup();
+  await showQuestion(h);
+  if (outcome === "failed open") h.session.on("hook:UserPromptSubmit", failWithUnreadableMessage);
+  const result = await h.hook("UserPromptSubmit", { prompt_id: "next", prompt: "continue" });
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect.soft(h.session.status).toBe("running");
+  expect(await h.session.listQuestions()).toHaveLength(1);
+  await h.hook("Stop", { prompt_id, stop_hook_active: false });
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect.soft(h.session.status).toBe("running");
+  await h.hook("Stop", { prompt_id: "next", stop_hook_active: false });
+  expect(h.session.status).toBe("ready");
+});
+
+test("C-HOOK-24 a child submit sharing the parent's ID cannot hold its Stop", async () => {
+  const h = await setup();
+  await showQuestion(h);
+  await h.hook("UserPromptSubmit", { agent_id: "child", prompt_id, prompt: "Child" });
+  await h.hook("Stop", { prompt_id, stop_hook_active: false });
+  expect(await h.session.listQuestions()).toEqual([]);
+  expect(h.session.status).toBe("ready");
 });
 
 test("C-QUESTION-03 the former picker keeps status blocked until the successor is accepted", async () => {

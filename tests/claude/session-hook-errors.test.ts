@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { type ClaudeHookEventFor, startClaude, startOrResumeClaude } from "../../src/index.ts";
 import { readSessionRecord } from "../../src/state/store.ts";
 import { onlyLaunchArtifact } from "../helpers/launch-artifacts.ts";
+import { failWithUnreadableMessage } from "./guidance-session-helpers.ts";
 import { installFakes, ptys, readBridgeScript, resetFakes, tempDir } from "./helpers.ts";
 
 afterEach(resetFakes);
@@ -38,13 +39,13 @@ describe("ClaudeSessionApi hook errors", () => {
     offError();
   });
 
-  test("C-HOOK-05 non-Error handler rejections fail open with a generic message", async () => {
+  const failures = ["non-Error", "unreadable"];
+  test.each(failures)("C-HOOK-05 C-CLAUDE-08 first submit fails open (%s)", async (failure) => {
     const cwd = tempDir();
     installFakes();
-    const session = await startClaude({
-      cwd,
-      hooks: { UserPromptSubmit: () => Promise.reject("string failure") },
-    });
+    const reject =
+      failure === "unreadable" ? failWithUnreadableMessage : () => Promise.reject("string failure");
+    const session = await startClaude({ cwd, hooks: { UserPromptSubmit: reject } });
     const errors: string[] = [];
     session.on("hookError", (event) => errors.push(`${event.category}:${event.message}`));
     const result = await ptys[0]!.dispatchHook(session.elwoodSessionId, {
@@ -54,7 +55,8 @@ describe("ClaudeSessionApi hook errors", () => {
       prompt: "hello",
     } satisfies ClaudeHookEventFor<"UserPromptSubmit">);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    expect(errors).toEqual(["handler_error:Hook handler failed"]);
+    expect(errors).toHaveLength(1);
+    if (failure === "non-Error") expect(errors).toEqual(["handler_error:Hook handler failed"]);
     expect(readSessionRecord(join(cwd, ".elwood"), session.elwoodSessionId).claude.resumeId).toBe(
       "claude-1",
     );

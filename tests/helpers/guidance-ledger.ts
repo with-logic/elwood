@@ -42,6 +42,6 @@ export function ledger() {
 /** A turn `p1` whose own prompt Claude submitted. */
 export function running() {
   const fixture = ledger();
-  fixture.subject.heard("p1");
+  fixture.subject.heard("p1")?.(false);
   return fixture;
 }
