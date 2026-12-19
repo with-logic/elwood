@@ -194,6 +194,7 @@ export class CodexNativeTurns {
       return;
     }
     root.ended = true;
+    this.retireId(root.turnId);
     root.ending = undefined;
   }
 }

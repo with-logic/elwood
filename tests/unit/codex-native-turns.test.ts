@@ -189,3 +189,11 @@ test("a completed physical Enter without an alias does not own the next raw subm
   expect(ledger.current).not.toBe(first);
   expect(turns.captureStop("raw-next")()).toBe(true);
 });
+
+test("a submitted root stops accepting evidence as soon as it ends", () => {
+  const turns = new CodexNativeTurns(new SubmissionLedger());
+  turns.submitted("first", undefined);
+  expect(turns.acceptsRootTurnId("first")).toBe(true);
+  turns.markEnded();
+  expect(turns.acceptsRootTurnId("first")).toBe(false);
+});
