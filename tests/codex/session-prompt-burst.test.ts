@@ -5,7 +5,7 @@ import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { paintSettled } from "../helpers/paint-settled.ts";
 import { resetFakes } from "./helpers.ts";
-import { startExplicitPrompts as setup } from "./session-prompt-fixture.ts";
+import { startCodexPromptSessionWithReceipts as setup } from "./session-prompt-fixture.ts";
 
 afterEach(() => {
   vi.useRealTimers();

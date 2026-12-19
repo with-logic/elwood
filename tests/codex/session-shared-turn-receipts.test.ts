@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { resetFakes } from "./helpers.ts";
-import { startExplicitPrompts } from "./session-prompt-fixture.ts";
+import { startCodexPromptSessionWithReceipts } from "./session-prompt-fixture.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 async function setup() {
-  const h = await startExplicitPrompts();
+  const h = await startCodexPromptSessionWithReceipts();
   vi.useFakeTimers();
   return h;
 }

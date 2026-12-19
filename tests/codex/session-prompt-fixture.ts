@@ -10,12 +10,14 @@ import {
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { becomeReady, dispatchStop, installFakes, ptys, tempDir } from "./helpers.ts";
 
+const nativeSessionId = "codex-id";
+
 export async function startCodexPromptSession({ resumed = false } = {}) {
   installFakes();
   const cwd = tempDir();
   const initial = await startCodex({ cwd });
   onTestFinished(() => initial.teardown());
-  await becomeReady(initial.elwoodSessionId, cwd, { session_id: "codex-id" }, ptys.at(-1)!);
+  await becomeReady(initial.elwoodSessionId, cwd, { session_id: nativeSessionId }, ptys.at(-1)!);
   return resumed ? resumeCodexPromptSession(initial) : promptFixture(initial);
 }
 
@@ -39,16 +41,16 @@ async function promptFixture(session: CodexSessionApi) {
   const trySubmit = (prompt: string, turnId = "native-turn") =>
     pty.dispatchHook(session.elwoodSessionId, {
       cwd,
-      session_id: "codex-id",
+      session_id: nativeSessionId,
       hook_event_name: "UserPromptSubmit",
       prompt,
       turn_id: turnId,
     } satisfies CodexHookEventFor<"UserPromptSubmit">);
-  const tryStop = (turnId: string) => dispatchStop(pty, session, turnId, "codex-id");
+  const tryStop = (turnId: string) => dispatchStop(pty, session, turnId, nativeSessionId);
   return { session, pty, paint, trySubmit, tryStop };
 }
 
-export async function startExplicitPrompts({ resumed = false } = {}) {
+export async function startCodexPromptSessionWithReceipts({ resumed = false } = {}) {
   const h = await startCodexPromptSession({ resumed });
   const receipts: ElwoodDeliveryEvent[] = [];
   h.session.on("delivery", (event) => receipts.push(event));

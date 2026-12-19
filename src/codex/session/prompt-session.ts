@@ -111,13 +111,13 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     finalize?: () => void,
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
-    if (!this.nativeTurns.acceptsRootTurnId(boundary.turnId)) return undefined;
     switch (boundary.phase) {
       case "end":
         if (this.deferredStarts.waiting) return undefined;
         return this.nativeTurns.observeEnd(boundary, finalize);
       case "start": {
         const { turnId } = boundary;
+        if (!this.nativeTurns.acceptsRootTurnId(turnId)) return undefined;
         const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
         const needsDistinguishingEcho =
           physicalEnter &&

@@ -1,7 +1,7 @@
 /** Physical confirmation on a resumed Codex turn (C-API-31, C-API-73). */
 import { afterEach, expect, test, vi } from "vitest";
 import { resetFakes } from "./helpers.ts";
-import { startExplicitPrompts } from "./session-prompt-fixture.ts";
+import { startCodexPromptSessionWithReceipts } from "./session-prompt-fixture.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 async function resume() {
-  const h = await startExplicitPrompts({ resumed: true });
+  const h = await startCodexPromptSessionWithReceipts({ resumed: true });
   const warnings: string[] = [];
   h.session.on("warning", (ev) => warnings.push(ev.code));
   vi.useFakeTimers();

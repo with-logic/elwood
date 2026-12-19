@@ -5,7 +5,7 @@ import { resetFakes } from "./helpers.ts";
 import {
   resumeCodexPromptSession,
   startCodexPromptSession,
-  startExplicitPrompts,
+  startCodexPromptSessionWithReceipts,
 } from "./session-prompt-fixture.ts";
 
 afterEach(() => {
@@ -20,7 +20,7 @@ test.each([
   "untracked",
 ])("C-CODEX-31 reject an old submit beyond 64 turns (%s)", async (mode) => {
   const resumed = mode === "resumed" || mode === "full";
-  const h = await startExplicitPrompts({ resumed });
+  const h = await startCodexPromptSessionWithReceipts({ resumed });
   const { session, paint, trySubmit, tryStop, receipts } = h;
   vi.useFakeTimers();
   const send = async (text: string, sendId: string) => {
@@ -57,6 +57,11 @@ test.each([
   if (mode === "fresh") expect(replacement()).toEqual([]);
   await stop("turn-0");
   expect(session.status).toBe("running");
+  if (mode === "full") {
+    await trySubmit("turn-0", "prior-0");
+    await stop("prior-0");
+    expect(session.status).toBe("running");
+  }
   await trySubmit("turn-0", "new");
   await stop("new");
   expect(session.status).toBe("ready");
@@ -65,6 +70,13 @@ test.each([
       ? { outcome: "delivered", turnId: "new" }
       : { outcome: "unconfirmed", reason: "untracked" };
   expect(replacement()).toMatchObject([expected]);
+  if (mode === "full") {
+    await paint();
+    await send("distinct", "post-cap");
+    await trySubmit("distinct", "turn-1");
+    await stop("turn-1");
+    expect(session.status).toBe("ready");
+  }
 });
 
 test("C-CODEX-31 resuming a conversation starts with empty root histories", async () => {

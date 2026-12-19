@@ -85,17 +85,15 @@ export class CodexNativeTurns {
     else this.promote(root);
     return root;
   }
-
   private promote(root: RootTurn): void {
     if (this.root) this.retireId(this.root.turnId);
     this.root = root;
   }
-
   private retireId(turnId: string, owner?: SubmissionIdentity): void {
     const root = this.root;
-    const retainForSession =
+    const retainForLaunch =
       root?.turnId === turnId && !root.ended && (root.submitted || root.ending);
-    this.history.retire(turnId, retainForSession ? "session" : "recent", owner);
+    this.history.retire(turnId, retainForLaunch ? "launch" : "recent", owner);
   }
 
   /** The submit echo disproved ownership, even if its rollout start arrived first. */
@@ -141,8 +139,11 @@ export class CodexNativeTurns {
    * before a root ID is bound to a submission, and discard it for a mismatched owner. */
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
     const root = this.resolveCurrentRoot();
-    if (root?.turnId === end.turnId && !root.ended) root.ending = { cause: end.type, finalize };
-    else if (!(this.root || this.provisional)) return finalize;
+    if (root?.turnId === end.turnId) {
+      if (root.ended) this.history.retain(end.turnId);
+      else root.ending = { cause: end.type, finalize };
+    } else if (!(this.root || this.provisional) && this.history.accepts(end.turnId))
+      return finalize;
     return undefined;
   }
 
@@ -156,7 +157,6 @@ export class CodexNativeTurns {
   get hasVerifiedOwner(): boolean {
     return this.resolveCurrentRoot()?.verified === true;
   }
-
   resolveLiveOwner(turnId: string): SubmissionIdentity | undefined {
     const root = this.resolveCurrentRoot();
     return root?.turnId === turnId && !root.ended ? root.owner : undefined;
@@ -192,8 +192,8 @@ export class CodexNativeTurns {
       this.unaliasedEndOwner = this.ledger.pendingEnter ?? this.ledger.current;
       return;
     }
+    this.history.retire(root.turnId, root.submitted || root.ending ? "launch" : "recent");
     root.ended = true;
-    this.history.retire(root.turnId, "session");
     root.ending = undefined;
   }
 }

@@ -33,8 +33,9 @@ test("C-CODEX-31 rollout-only successors still displace a submitted root", () =>
   const turns = new CodexNativeTurns(new SubmissionLedger());
   turns.submitted("first", undefined);
   expect(turns.started("first", undefined)).toBe(true);
-  for (let i = 0; i < 65; i++) expect(turns.started(`rollout-${i}`, undefined)).toBe(true);
+  for (let i = 0; i <= 65; i++) expect(turns.started(`rollout-${i}`, undefined)).toBe(true);
   expect(turns.acceptsRootTurnId("first")).toBe(false);
+  expect(turns.acceptsRootTurnId("rollout-0")).toBe(true);
   expect(turns.acceptsRootTurnId("new")).toBe(true);
 });
 
@@ -50,7 +51,7 @@ test("C-CODEX-31 a replacement retires an owned end even before the scan settles
 
 test("C-CODEX-31 completed roots retain only the first 1,024 IDs beyond recent aliases", () => {
   const history = new CodexRootHistory();
-  for (let i = 0; i < 1090; i++) history.retire(`root-${i}`, "session");
+  for (let i = 0; i < 1090; i++) history.retire(`root-${i}`, "launch");
   expect(history.accepts("root-1023")).toBe(false);
   expect(history.accepts("root-1024")).toBe(true);
   expect(history.accepts("root-1025")).toBe(true);
@@ -66,4 +67,13 @@ test("C-CODEX-31 eviction counts from the latest retirement of an alias", () => 
   for (let i = 0; i < 63; i++) history.retire(`later-${i}`, "recent");
   expect(history.accepts("older")).toBe(true);
   expect(history.accepts("repeated")).toBe(false);
+});
+
+test("C-CODEX-31 an end without an owner cannot authorize a retired alias", () => {
+  const turns = new CodexNativeTurns(new SubmissionLedger());
+  const finalize = () => {};
+  const end = { phase: "end", type: "task_complete", turnId: "earlier" } as const;
+  turns.disown("earlier");
+  expect(turns.observeEnd(end, finalize)).toBeUndefined();
+  expect(turns.observeEnd({ ...end, turnId: "fresh" }, finalize)).toBe(finalize);
 });
