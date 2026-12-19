@@ -13,6 +13,7 @@ import { withTrustBlockingRules } from "../core/trust/blocking.ts";
 import { nativeComposerClearance, type TrustClearance } from "../core/trust/clearance.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../terminal/headless.ts";
 import { claudeAutoModeOfferRuleId, isClaudeAutoModeOffer } from "./auto-mode/offer.ts";
+import { isClaudeAutocompactMenu } from "./autocompact-menu.ts";
 import { claudeNamedLabel } from "./composer/border.ts";
 import { readClaudeInputCursor } from "./composer/cursor.ts";
 import {
@@ -110,6 +111,11 @@ export const claudeScreenFactTable: ScreenFactTable = {
   verifiedAgainst:
     "claude 2.1.258; question dialog and manual footer: 2.1.305; working title: 2.1.310; login success: field report 2026-11-18; auto-mode offer: 2.1.332",
   rules: [
+    {
+      id: "claude-autocompact-menu",
+      fact: "blocking_prompt_visible",
+      match: isClaudeAutocompactMenu,
+    },
     {
       id: "claude-login-success",
       fact: "blocking_prompt_visible",

@@ -1,4 +1,5 @@
 /** Capture and revalidate the physical scope associated with a checked Claude launch (PRD §5.1). */
+import { lstatSync, statSync } from "node:fs";
 import { lstat, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { type DirectoryIdentity, sameDirectoryIdentity } from "../../core/directory-identity.ts";
@@ -20,6 +21,8 @@ export type ClaudeLaunchTrustEvidence = {
    * A canceled check returns false and preserves the capture for a later check.
    */
   readonly isCurrent: (signal?: AbortSignal) => Promise<boolean>;
+  /** Recheck both captured directories immediately before a synchronous trust write. */
+  readonly sameDirectories: () => boolean;
 };
 
 /**
@@ -36,6 +39,22 @@ export async function captureClaudeLaunchTrustEvidence(
   let current = true;
   return {
     scope,
+    sameDirectories: () => {
+      try {
+        const launch = statSync(scope.physicalLaunchPath, { bigint: true });
+        const target = lstatSync(scope.targetPath, { bigint: true });
+        return (
+          current &&
+          !!directory.identity &&
+          launch.isDirectory() &&
+          target.isDirectory() &&
+          sameDirectoryIdentity(launch, directory.identity) &&
+          sameDirectoryIdentity(target, targetIdentity)
+        );
+      } catch {
+        return false;
+      }
+    },
     isCurrent: async (signal) => {
       if (!current) return false;
       const verified = await verifyWorkspaceTarget(directory, signal);

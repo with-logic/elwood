@@ -25,7 +25,7 @@ import { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
 import { startClaudeHookBridge } from "./bridge.ts";
 import { buildClaudeHookErrorHandler, buildClaudeHookHandler } from "./hook-handler.ts";
 import { ClaudeSessionImpl } from "./instance.ts";
-import { answerClaudeFramePrompts } from "./prompt-writers.ts";
+import { answerClaudeFramePrompts, verifyCompactWorkspace } from "./prompt-writers.ts";
 import { createClaudeReadinessGate } from "./readiness.ts";
 import {
   type BuildClaudeSessionInput,
@@ -124,6 +124,7 @@ export async function buildClaudeSession(
     dialogs.onWorkspaceTrustTakeover,
     options.probeTrust,
     createUnverifiedTrustReporter(elwoodSessionId, warnGate),
+    verifyCompactWorkspace(input.workspaceTrustEvidence, () => terminal),
   );
   let latestRenderedText = "";
   const loginExpiring = new LoginExpiringWatcher();
@@ -132,12 +133,11 @@ export async function buildClaudeSession(
     if (data !== undefined) terminalReplay.push(data); // A resize rereads the frame (C-PTY-09).
     const snapshot = readiness.observeStartupFrame(renderedTerminal, data !== undefined);
     latestRenderedText = snapshot.text;
-    const read = () => latestRenderedText;
     const autos = answerClaudeFramePrompts(
       promptResponder,
       renderedTerminal,
       snapshot.text,
-      read,
+      () => latestRenderedText,
       freshPaint,
     );
     dialogs.reconcile();

@@ -12,13 +12,31 @@ import {
 } from "../../core/startup/barrier.ts";
 import type { SettledStartupOutcome } from "../../core/startup/write.ts";
 import { withAutomatedInput } from "../../runtime/session/session-input.ts";
-import { repaintGeneration, settledLiveSnapshot } from "../../terminal/cursor.ts";
+import {
+  repaintGeneration,
+  settledLiveSnapshot,
+  settledNativeSnapshot,
+} from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
 import {
   browserToolsPromptVisible,
   type ClaudeStartupPromptResponder,
 } from "../startup-prompts.ts";
+import { createClaudeWorkspaceTrustMenuMatcher } from "../workspace-trust/menu.ts";
+import type { ClaudeLaunchTrustEvidence } from "../workspace-trust/target.ts";
+
+export function verifyCompactWorkspace(
+  evidence: ClaudeLaunchTrustEvidence | undefined,
+  readTerminal: () => ElwoodTerminal,
+) {
+  const match = evidence && createClaudeWorkspaceTrustMenuMatcher(evidence.scope);
+  return () => {
+    const terminal = readTerminal();
+    const frame = settledNativeSnapshot(terminal);
+    return Boolean(frame && match?.(terminal, frame) && evidence?.sameDirectories());
+  };
+}
 
 /**
  * The Claude non-trust automation barrier. A decline is only correct while its own

@@ -53,8 +53,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   /** An eligible root hook may proceed to API prompt matching and activity attribution. */
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">): boolean {
     const { session_id, turn_id, prompt } = event;
-    if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
-      return false;
+    const root = this.rootNativeSessionId();
+    if ((root && root !== session_id) || !this.nativeTurns.acceptsRootTurnId(turn_id)) return false;
     const digest = this.expiredPrompts.candidateDigest(this, prompt);
     const expired = digest === undefined ? undefined : this.expiredPrompts.classify(digest);
     if (expired === "superseded") {
@@ -62,8 +62,10 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       return false;
     }
     recordNativeTurn(this, turn_id);
+    const shared = !this.promptSubmissions && this.sharedTurnEchoes.resumedEcho(event, root);
+    const echo = { turnId: turn_id, prompt, submittedDigest: digest };
     const matched =
-      this.inputConfirmation.observeSubmit({ turnId: turn_id, prompt, submittedDigest: digest }) ??
+      this.inputConfirmation.observeSubmit(echo, shared) ??
       (expired === "still_owned" ? this.submissionLedger.current : undefined);
     if (matched) this.expiredPrompts.confirmedEnter = matched;
     this.nativeTurns.submitted(turn_id, matched);
@@ -108,10 +110,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     finalize?: () => void,
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
-    const phase = boundary.phase;
-    phase satisfies "start" | "end";
     if (!this.nativeTurns.acceptsRootTurnId(boundary.turnId)) return undefined;
-    switch (phase) {
+    switch (boundary.phase) {
       case "end":
         if (this.deferredStarts.waiting) return undefined;
         return this.nativeTurns.observeEnd(boundary, finalize);

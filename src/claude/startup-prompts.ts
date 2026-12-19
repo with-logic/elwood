@@ -7,6 +7,7 @@
  */
 
 import type { SettledStartupOutcome, StartupWriteCompletion } from "../core/startup/write.ts";
+import { claudeCompactWorkspaceHeading } from "../core/trust/allowlist.ts";
 import { type AutomationHolds, holdsFromBackstop } from "../core/trust/answered.ts";
 import { trustGateVisible } from "../core/trust/blocking.ts";
 import type { TrustClearance } from "../core/trust/clearance.ts";
@@ -32,6 +33,7 @@ export class ClaudeStartupPromptResponder {
     onWorkspaceTrustTakeover?: () => void,
     probeTrust?: ProbeTrustOptions,
     onUnverified?: ReportUnverifiedTrust,
+    compactWorkspaceVerified?: () => boolean,
   ) {
     this.onWorkspaceTrustTakeover = onWorkspaceTrustTakeover;
     const policy = probeTrust && probeTrustPolicy(probeTrust);
@@ -41,6 +43,10 @@ export class ClaudeStartupPromptResponder {
         onStateChange?.();
       },
       claimCallerOwnership: policy?.claim,
+      admitAutomatic: (view) =>
+        view.dialog.rows[0] === claudeCompactWorkspaceHeading && !compactWorkspaceVerified?.()
+          ? "wait"
+          : "answer",
       onUnverified,
     });
   }

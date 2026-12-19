@@ -58,8 +58,10 @@ const ableToRows = `${ableTo}\\s*(?:(?:${warnedRows})\\s*)?`;
 // label; a terminal without hyperlinks prints the exact URL. Older screens show just the label.
 const guideWarning = "Files here can run code and change settings without asking. Security guide";
 const guideFooter = `(?:Security guide|${RegExp.escape(guideWarning)}(?:: ${claudeSecurityGuideUrlPattern})?)?`;
+const compactCopy =
+  "Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions";
 export const claudeWorkspaceDescription = new RegExp(
-  `^(?:${likeYourOwn}\\s*(?:${ableToRows})?|${ableToRows})${guideFooter}$`,
+  `^(?:(?:${likeYourOwn}\\s*(?:${ableToRows})?|${ableToRows})${guideFooter}|/[^\\n]+ ${RegExp.escape(compactCopy)})$`,
 );
 
 // The first that applies wins, so a row naming several reports the most consequential (§5.3),
@@ -150,6 +152,10 @@ export function claudePermissionsCloseIsNative(rows: readonly string[]): boolean
   const end = rows.findIndex((row, index) => index > start && (row === "" || row.startsWith("⚠")));
   // With no row after the block, `end` is -1 and `rows[-2]` is undefined: not Claude's layout.
   return rows[end - 1] === closingSentence;
+}
+
+export function claudeCompactWorkspaceCopy(rows: readonly string[]): boolean {
+  return rows.slice(1).join(" ").trim().endsWith(compactCopy);
 }
 
 /** Claude's list join: `a`, `a and b`, `a, b, and c`. */
