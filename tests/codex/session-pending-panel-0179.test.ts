@@ -82,3 +82,20 @@ test("a verified legacy working draft without the queue hint still uses Enter", 
   expect(h.writes()).toEqual([paste("legacy"), "\r"]);
   await sent;
 });
+
+test("a short scalar count cannot authenticate a large-paste chip", async () => {
+  const h = await startWorkingSession("0.179.0");
+  await h.paint(frame(false));
+  const text = "🎈".repeat(600);
+  const result = expect(
+    h.session.sendPrompt(text, { inputTarget: "unchecked" }),
+  ).rejects.toMatchObject({ code: "wait_timeout", details: { dispatchStage: "paste" } });
+  void result.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(frame(false, "[Pasted Content 600 chars]"));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste(text)]);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await result;
+  expect(h.writes()).toEqual([paste(text)]);
+});

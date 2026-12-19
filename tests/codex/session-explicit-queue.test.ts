@@ -145,7 +145,7 @@ test("a foreign draft supplies neither a queue key nor erase authority", async (
 test("a fresh large-paste chip can prove the full draft", async () => {
   const h = await startWorkingSession("0.179.0");
   await h.paint(composer());
-  const text = "🎈".repeat(1_001);
+  const text = `${"🎈".repeat(1_000)}\r\n`;
   const send = h.session.sendPrompt(text, { inputTarget: "unchecked" });
   void send.catch(() => {});
   await vi.advanceTimersByTimeAsync(1);
