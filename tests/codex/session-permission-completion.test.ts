@@ -40,3 +40,35 @@ test("C-ATTN-01 a raw tool name with the public unknown prefix is not a native q
     await h.session.teardown();
   }
 });
+
+test.each([
+  { name: "empty", toolName: "", afterCompletion: "blocked" },
+  { name: "custom", toolName: "custom.run", afterCompletion: "running" },
+])("C-ATTN-02 matching PostToolUse by native tool name ($name)", async ({
+  toolName,
+  afterCompletion,
+}) => {
+  const h = await permissionHookReplay();
+  try {
+    const request = { ...h.request, tool_name: toolName, tool_use_id: "invocation" };
+    expect((await h.dispatch(request)).exitCode).toBe(0);
+    expect(h.session.status).toBe("blocked");
+    const before = h.pty.writes.length;
+    const queued = h.session.sendPrompt("next");
+    void queued.catch(() => {});
+    const completion = { ...request, hook_event_name: "PostToolUse", tool_response: "" };
+    expect((await h.dispatch(completion)).exitCode).toBe(0);
+    expect.soft(h.session.status).toBe(afterCompletion);
+    if (afterCompletion === "blocked") {
+      await vi.advanceTimersByTimeAsync(500);
+      expect(h.pty.writes.slice(before)).toEqual([]);
+      expect((await h.dispatch(h.stop)).exitCode).toBe(0);
+    }
+    await vi.advanceTimersByTimeAsync(500);
+    await queued;
+    expect(h.pty.writes.slice(before)).toEqual(["\x1b[200~next\x1b[201~", "\r"]);
+  } finally {
+    vi.useRealTimers();
+    await h.session.teardown();
+  }
+});

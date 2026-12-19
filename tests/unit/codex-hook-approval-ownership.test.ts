@@ -90,8 +90,11 @@ test("C-ATTN-02 duplicate invocation IDs cannot clear newer permissions", () => 
 test("C-ATTN-02 untracked and reused IDs fall back to owning turn clearance", () => {
   const h = assertableHooks();
   h.hook(submit);
+  const unnamed: unknown = { ...request, tool_name: "", tool_use_id: "known" };
+  if (!isCodexHookEvent(unnamed)) throw new Error("Expected a validated raw tool hook");
   for (const untrackable of [
     request,
+    unnamed,
     { ...request, tool_use_id: "" },
     { ...request, tool_use_id: "x".repeat(257) },
     { ...request, tool_name: `mcp__${"x".repeat(257)}`, tool_use_id: "short" } as const,
