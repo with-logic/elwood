@@ -92,6 +92,7 @@ export function bindPasteDispatch(
       await write(data, () => {
         throwIfInputAborted(signal);
         rawInputSignal = stageComposer(terminal, payload, prepared.queue);
+        if (prepared.queue) prepared.queue.callerInput = rawInputSignal;
         noteSubmissionWrite(signal, "paste");
         return terminal.sendInput(data);
       });

@@ -26,6 +26,8 @@ test("queue capacity rejects one write and clears as matching native turns arriv
   const ready = { normalizedPromptDigest: "one" };
   const erase = queued.record(session, "again", "prior", ready);
   expect(queued.take("prior", "one")).toBe(false);
+  expect(queued.take("next", "one", true)).toBe(true);
+  expect(queued.hasUnmatched).toBe(true);
   expect(queued.take("next", "one")).toBe(true);
   erase?.(); // The echo already retired this intent.
   expect(queued.hasUnmatched).toBe(false);

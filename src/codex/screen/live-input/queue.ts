@@ -23,7 +23,8 @@ export function preparePromptQueue(
     return undefined;
   const fresh = captureNativePaintGeneration(terminal);
   // Codex counts Unicode scalar values when it replaces a large paste with a chip.
-  const length = [...payload.replace(/\r\n?/g, "\n")].length;
+  let length = 0;
+  for (const _ of payload.replace(/\r\n?/g, "\n")) length++;
   const marker = length > 1_000 ? `[Pasted Content ${length} chars]` : undefined;
   const stillVisible = () => {
     if (fresh() === undefined) return false;

@@ -73,8 +73,11 @@ export class CodexInputConfirmation implements PasteConfirmation {
   takeQueued({ turnId, prompt, submittedDigest }: SubmitEcho): boolean {
     return (
       this.queued.hasUnmatched &&
-      turnId !== this.lastSubmittedTurnId &&
-      this.queued.take(turnId, submittedDigest ?? codexSubmittedDigest(this.session, prompt))
+      this.queued.take(
+        turnId,
+        submittedDigest ?? codexSubmittedDigest(this.session, prompt),
+        turnId === this.lastSubmittedTurnId,
+      )
     );
   }
 
@@ -82,7 +85,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
     if (turnId === this.lastEndedTurnId) return;
     const digest = () => submittedDigest ?? codexSubmittedDigest(this.session, prompt);
     if (turnId === this.lastSubmittedTurnId) {
-      if (shared && turnId === this.nativeTurnId)
+      if (!queued && shared && turnId === this.nativeTurnId)
         confirmSharedEnter(this.session, this.pending, turnId, digest());
       return;
     }
@@ -179,6 +182,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
       this.nativeTurnId,
     );
     const { entry } = capture;
+    this.queued.noteEnter(entry.normalizedPromptDigest);
     this.retireWorkingEnter();
     this.pending.add(entry);
     if (entry.acceptance) entry.acceptance.onConfirmed = () => this.remove(entry);

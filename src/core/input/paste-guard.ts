@@ -62,6 +62,7 @@ export type PasteConfirmation = {
 export type NativePromptQueue = {
   readonly submissionKey: () => "\r" | "\t" | undefined;
   onErased?: () => void;
+  callerInput?: AbortSignal | undefined;
   readonly stillVisible: () => boolean;
   cleared: () => boolean;
 };

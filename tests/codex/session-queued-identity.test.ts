@@ -1,0 +1,54 @@
+/** Ambiguous queued echoes cannot authorize a younger physical Enter (C-API-73). */
+import { expect, test, vi } from "vitest";
+import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
+import type { ElwoodDeliveryEvent } from "../../src/index.ts";
+import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { paste } from "./backstop-harness.ts";
+import { ptys } from "./helpers.ts";
+import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
+
+test.each([
+  false,
+  true,
+])("duplicate or caller-edited Tab echoes cannot claim a younger Enter (edited: %s)", async (edited) => {
+  const h = await startWorkingSession("0.179.0");
+  const { session } = h;
+  if (!(session instanceof CodexSessionImpl)) throw new Error("Expected the Codex adapter");
+  const receipts: ElwoodDeliveryEvent[] = [];
+  session.on("delivery", (event) => receipts.push(event));
+  await h.paint(composer());
+  const queued = session.sendPrompt("message", { inputTarget: "unchecked", sendId: "first" });
+  void queued.catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "message" }));
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("message"), "\t"]);
+  if (edited) {
+    await session.sendKeys("x");
+    await h.paint(composer({ draft: "messagex" }));
+  }
+  await h.paint(composer());
+  await queued;
+
+  await h.paint(codexTty(codexSmallComposer));
+  const text = edited ? "messagex" : "message";
+  const next = session.sendPrompt(text, { inputTarget: "unchecked", sendId: "next" });
+  void next.catch(() => {});
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes().slice(-2)).toEqual([paste(text), "\r"]);
+  await next;
+
+  // With distinct IDs but the same text, the first echo could be the younger Enter.
+  for (const turnId of ["younger-turn", "queue-turn"]) {
+    session.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId });
+    await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+      cwd: h.cwd,
+      session_id: "codex-1",
+      hook_event_name: "UserPromptSubmit",
+      turn_id: turnId,
+      prompt: text,
+    });
+    expect(session.resolvePermissionOwner(turnId)).toBeUndefined();
+  }
+  expect(receipts).not.toContainEqual(expect.objectContaining({ outcome: "delivered" }));
+});
