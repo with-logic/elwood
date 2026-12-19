@@ -86,24 +86,45 @@ describe("Codex clipboard helpers (C-API-46)", () => {
   });
 
   test("C-API-46 setClipboardImage maps a decode failure to invalid_image", async () => {
-    // The JXA throws "image load failed" only when NSImage cannot decode the file.
-    results.value = { error: Object.assign(new Error("x"), { stderr: "image load failed" }) };
+    results.value = { stdout: "invalid:0\n" };
     await expect(setClipboardImage("/abs/a.png")).rejects.toMatchObject({ code: "invalid_image" });
   });
 
-  test("C-API-46 setClipboardImage maps a write/process failure to image_attach_failed", async () => {
-    results.value = { error: Object.assign(new Error("x"), { stderr: "clipboard write failed" }) };
+  test.each([
+    "",
+    "invalid:3",
+  ])("C-API-46 unknown script output %j cannot authorize a paste", async (stdout) => {
+    results.value = { stdout };
     await expect(setClipboardImage("/abs/a.png")).rejects.toMatchObject({
       code: "image_attach_failed",
     });
   });
 
-  test("C-API-46 setClipboardImage falls back to message then a generic reason", async () => {
-    results.value = { error: new Error("only-message") };
-    await expect(setClipboardImage("/x.png")).rejects.toThrow(/only-message/);
-    // Neither stderr nor a message → the generic fallback reason.
-    results.value = { error: { stderr: "", message: "" } };
-    await expect(setClipboardImage("/x.png")).rejects.toThrow(/clipboard image write failed/);
+  test("C-API-46 setClipboardImage maps a write/process failure to image_attach_failed", async () => {
+    results.value = {
+      error: Object.assign(new Error("osascript /x.png /y.png"), { stderr: "raw failure" }),
+    };
+    const write = setClipboardImage("/x.png", ["/y.png"]);
+    await expect(write).rejects.toMatchObject({
+      code: "image_attach_failed",
+      message: "Could not place image on clipboard.",
+    });
+    await expect(write).rejects.toHaveProperty("details", { path: "/x.png" });
+  });
+
+  test("C-API-46 a clipboard timeout omits the script and batch paths", async () => {
+    results.value = {
+      error: Object.assign(new Error("Command failed: osascript script /x.png /y.png"), {
+        killed: true,
+        stderr: "",
+      }),
+    };
+    const write = setClipboardImage("/x.png", ["/y.png"]);
+    await expect(write).rejects.toMatchObject({
+      code: "image_attach_failed",
+      message: "Placing the image on the clipboard timed out.",
+    });
+    await expect(write).rejects.toHaveProperty("details", { path: "/x.png" });
   });
 
   test("C-API-46 restore returns true on success and false on failure (never rejects)", async () => {
@@ -139,6 +160,6 @@ describe("Codex clipboard helpers (C-API-46)", () => {
 
   test("C-API-46 setClipboardImage uses the generic reason for a non-object error", async () => {
     results.value = { error: "string-error" };
-    await expect(setClipboardImage("/x.png")).rejects.toThrow(/clipboard image write failed/);
+    await expect(setClipboardImage("/x.png")).rejects.toThrow(/Could not place image on clipboard/);
   });
 });

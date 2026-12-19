@@ -8,7 +8,7 @@
  * the lock and waiting for a native composer. Implements PRD §5.3 (C-API-46).
  */
 
-import { elwoodError } from "../../core/errors.ts";
+import { ElwoodError, elwoodError } from "../../core/errors.ts";
 import {
   type AttachTerminal,
   attachUnsafe,
@@ -48,7 +48,7 @@ export async function attachCodexImages(
 ): Promise<void> {
   if (!clipboardImageSupported())
     throw elwoodError("unsupported_platform", "Codex image attachment requires macOS.");
-  const progress: AttachProgress = { next: 0, staged: false };
+  const progress: AttachProgress = { next: 0, placed: false, staged: false };
   try {
     while (progress.next < paths.length) {
       await waitUntilAttachSafe(terminal, blocked, signal);
@@ -67,7 +67,12 @@ export async function attachCodexImages(
   }
 }
 
-type AttachProgress = { next: number; staged: boolean; originalClipboard?: string };
+type AttachProgress = {
+  next: number;
+  placed: boolean;
+  staged: boolean;
+  originalClipboard?: string;
+};
 
 async function attachUnderLock(
   terminal: AttachTerminal,
@@ -85,8 +90,20 @@ async function attachUnderLock(
   try {
     while (progress.next < paths.length) {
       if ((await attachUnsafe(terminal, blocked, signal)) || blocked?.()) return;
+      const remaining = progress.next === 0 ? paths.slice(1) : [];
+      try {
+        await setClipboardImage(paths[progress.next]!, remaining, progress.next);
+      } catch (error) {
+        // A failed load precedes clipboard mutation. Earlier placements still need restoration.
+        const loadFailed = error instanceof ElwoodError && error.code === "invalid_image";
+        if (!loadFailed) clipboardMayHaveChanged = true;
+        else if (progress.placed)
+          throw elwoodError("image_attach_failed", error.message, error.details);
+        throw error;
+      }
       clipboardMayHaveChanged = true;
-      await setClipboardImage(paths[progress.next]!);
+      // A dialog can interrupt after placement and force a retry before the first Ctrl+V.
+      progress.placed = true;
       const before = await trySendObservedImage(terminal, CTRL_V, blocked, signal);
       if (before === undefined) return;
       progress.staged = true;

@@ -26,10 +26,12 @@ const PBCOPY = "/usr/bin/pbcopy";
 // under the bridge and is rejected, so the image is wrapped in a real NSArray.
 const SET_IMAGE_JXA =
   'function run(argv){ObjC.import("AppKit");' +
-  "var img=$.NSImage.alloc.initWithContentsOfFile(argv[0]);" +
-  'if(!img||img.isNil())throw new Error("image load failed");' +
+  "var first;for(var i=0;i<argv.length;i++){" +
+  "var img=$.NSImage.alloc.initWithContentsOfFile(argv[i]);" +
+  'if(!img||img.isNil())return "invalid:"+i;' +
+  "if(i===0)first=img;}" +
   "var pb=$.NSPasteboard.generalPasteboard;pb.clearContents;" +
-  "if(!pb.writeObjects($.NSArray.arrayWithObject(img)))" +
+  "if(!pb.writeObjects($.NSArray.arrayWithObject(first)))" +
   'throw new Error("clipboard write failed");return "ok";}';
 
 /** Canonical, content-free copy for the clipboard-restore-failed warning (C-API-46). */
@@ -80,27 +82,41 @@ export async function restoreClipboardText(text: string): Promise<boolean> {
 }
 
 /**
- * Writes the image file at `path` onto the macOS clipboard as a native image.
- * A file the decoder cannot load is a bad INPUT → `invalid_image`; a pasteboard
- * write failure, process failure, or timeout is an OS/attach failure →
- * `image_attach_failed`. Either way the caller aborts before pasting (C-API-46).
+ * Load all supplied paths before touching the clipboard, then place only the first.
+ * The script reports a failed load by index. A process error may follow mutation
+ * and cannot establish an untouched clipboard (C-API-44/46).
  */
-export async function setClipboardImage(path: string): Promise<void> {
+export async function setClipboardImage(
+  path: string,
+  checkAlso: readonly string[] = [],
+  batchIndex = 0,
+): Promise<void> {
+  const paths = [path, ...checkAlso];
+  let output: string;
   try {
-    await run(OSASCRIPT, ["-l", "JavaScript", "-e", SET_IMAGE_JXA, path], { timeout: 10_000 });
+    const result = await run(OSASCRIPT, ["-l", "JavaScript", "-e", SET_IMAGE_JXA, ...paths], {
+      timeout: 10_000,
+    });
+    output = result.stdout.trim();
   } catch (error) {
-    const reason = clipboardErrorReason(error);
-    // The JXA throws "image load failed" only when NSImage cannot decode the file.
-    const code = /image load failed/i.test(reason) ? "invalid_image" : "image_attach_failed";
-    throw elwoodError(code, `Could not place image on clipboard: ${reason}`, { path });
+    // execFile errors can contain the script and all image paths.
+    const timedOut = error instanceof Error && "killed" in error && error.killed === true;
+    const message = timedOut
+      ? "Placing the image on the clipboard timed out."
+      : "Could not place image on clipboard.";
+    throw elwoodError("image_attach_failed", message, { path });
   }
-}
-
-function clipboardErrorReason(error: unknown): string {
-  if (error && typeof error === "object") {
-    const { stderr, message } = error as { stderr?: unknown; message?: unknown };
-    if (typeof stderr === "string" && stderr.trim()) return stderr.trim();
-    if (typeof message === "string" && message.trim()) return message.trim();
+  if (output === "ok") return;
+  const invalid = /^invalid:(\d+)$/.exec(output);
+  const offset = invalid ? Number(invalid[1]) : -1;
+  const failed = paths[offset];
+  if (failed) {
+    const position = batchIndex + offset + 1;
+    throw elwoodError(
+      "invalid_image",
+      `Could not load image ${position} (${failed}). Check or replace the file.`,
+      { path: failed },
+    );
   }
-  return "clipboard image write failed";
+  throw elwoodError("image_attach_failed", "Could not confirm the clipboard image.", { path });
 }

@@ -16,6 +16,7 @@ vi.mock("node:child_process", async (importOriginal) => {
   const run = promisify(actual.execFile);
   function execFile(file: string) {
     state.calls.push(file.slice(file.lastIndexOf("/") + 1));
+    if (file.endsWith("osascript")) return Promise.resolve({ stdout: "ok", stderr: "" });
     if (!file.endsWith("pbcopy")) return Promise.resolve({ stdout: "prior", stderr: "" });
     try {
       return run(process.execPath, ["-e", ""], { env: { HUGE: "x".repeat(8 * 1024 * 1024) } });
