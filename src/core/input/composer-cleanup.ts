@@ -136,8 +136,8 @@ export class ComposerCleanup {
     if (this.reconcileDraftOwnership()) this.draft!.pending = true;
   }
   async run(work: () => Promise<void>, preparationSignal: AbortSignal): Promise<void> {
-    const cleared =
-      this.paint && (() => !this.reconcileDraftOwnership() || this.paint?.cleared() !== false);
+    const paint = this.paint;
+    const cleared = paint && (() => this.paint !== paint || paint.cleared());
     await waitForDraftPaint(cleared, preparationSignal, (signal) => this.flush(signal));
     this.paint = undefined;
     throwIfInputAborted(preparationSignal);
