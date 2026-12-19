@@ -4203,7 +4203,7 @@ scripted regressions verify Elwood's response, not a new live capture.
   skip choices; ambiguous recognized menus remain blocked.
 - Claude swallowed the first Escape during every attempted turn interrupt; a
   later Escape worked regardless of TERM or kitty keyboard protocol. Elwood
-  retries once after 250 ms while still running, cancelling on other statuses.
+  retries after 250 ms only while the same turn still owns input (C-API-38).
 - Claude's native question and trust dialogs needed roughly 1.2–1.5 seconds
   before accepting keys. `answerQuestions` now waits until 1.5 seconds from its
   first complete matching paint, with cancellation and live-layout checks. Raw

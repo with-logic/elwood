@@ -50,8 +50,9 @@ export function withStartupWait(
 }
 
 /** Ordinary writes honor public blocking status. Before first readiness, an unchecked prompt
- * may bypass an unrecognized-startup-only hold. An owned rollout end checks the live holds. */
-export type InputGateCheck = "unchecked_startup" | "verified_rollout_end";
+ * may bypass an unrecognized-startup-only hold. An owned rollout end checks the live holds.
+ * An interrupt retry also respects an active model picker outside the queue (C-API-38). */
+export type InputGateCheck = "unchecked_startup" | "verified_rollout_end" | "interrupt_retry";
 
 /** Retain modal, question and shutdown arbitration while bypassing the startup screen check. */
 export function blocksSessionInput(

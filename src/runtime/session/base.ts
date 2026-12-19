@@ -11,6 +11,7 @@ import {
   submissionControlOptions,
   submissionStartError,
 } from "../../core/input/submission-cancel.ts";
+import type { InterruptRetry } from "../../core/interrupt.ts";
 import type { ElwoodLoopRequest, ElwoodLoopSnapshot } from "../../core/loops/types.ts";
 import { isCallerInputIntervention } from "../../core/models/intervention.ts";
 import type { ModelPickerSpec } from "../../core/models/picker.ts";
@@ -38,9 +39,7 @@ import { type InputGateCheck, withStartupWait } from "./unchecked-startup.ts";
 type Timeout = { readonly timeoutMs?: number };
 type Resolution = ReturnType<typeof resolvePromptSubmission>;
 export abstract class AgentSessionBase extends DeliverySessionBase {
-  protected get interruptRetryMs(): number | undefined {
-    return undefined;
-  }
+  protected captureInterruptRetry?(caller: AbortSignal): InterruptRetry | undefined;
   protected abstract readonly picker: ModelPickerSpec;
   private readonly commands: CommandSurface;
   protected constructor(
@@ -79,7 +78,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       statusEvents,
       status: () => this.status,
       everReady: () => this.everReady,
-      ...(this.interruptRetryMs === undefined ? {} : { interruptRetryMs: this.interruptRetryMs }),
+      captureInterruptRetry: () => this.captureInterruptRetry?.(ownership.signal()),
       blocked: () => super.isInputBlocked(),
       picker: () => this.picker,
       controlQueue: this.controlQueue,
@@ -98,7 +97,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   }
   /** Every queued writer also holds on a model dialog that outlived its cleanup (C-API-55). */
   protected override isInputBlocked(check?: InputGateCheck): boolean {
-    return super.isInputBlocked(check) || this.commands.blocksInput();
+    return super.isInputBlocked(check) || this.commands.blocksInput(check === "interrupt_retry");
   }
   /** Ordinary queued text and attachments cannot drive a model dialog that they did not open. */
   protected queuedInputBlocked(check?: InputGateCheck): boolean {

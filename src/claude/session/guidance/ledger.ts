@@ -55,6 +55,11 @@ export class ClaudeGuidanceLedger {
     this.clock = clock;
   }
 
+  /** A queued turn can start on the pending answer without another submit hook. */
+  get awaitingQueuedTurn(): boolean {
+    return this.held && !this.queuedTurnAllowed;
+  }
+
   /** Elwood submitted input inside a Claude turn: the prompt that started it, or guidance. */
   written(): void {
     this.pruneUnheard();

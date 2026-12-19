@@ -11,7 +11,7 @@ import { compactCommand, sessionCompact } from "../../core/compact.ts";
 import type { ControlQueue } from "../../core/control-queue/index.ts";
 import { type ObservedTerminal, writeWhenSafe } from "../../core/input/abort.ts";
 import { ignoreInputFailure } from "../../core/input/index.ts";
-import { interruptKey, sessionInterrupt } from "../../core/interrupt.ts";
+import { type InterruptRetry, interruptKey, sessionInterrupt } from "../../core/interrupt.ts";
 import {
   listPickerModels,
   type ModelPickerSpec,
@@ -45,7 +45,7 @@ export type CommandSurfaceDeps = {
   readonly statusEvents: SessionStatusEmitter;
   readonly status: () => ElwoodSessionStatus;
   readonly everReady: () => boolean;
-  readonly interruptRetryMs?: number;
+  readonly captureInterruptRetry?: () => InterruptRetry | undefined;
   readonly blocked: () => boolean;
   readonly picker: () => ModelPickerSpec;
   readonly controlQueue: ControlQueue;
@@ -81,7 +81,7 @@ export class CommandSurface {
       everReady,
       sendEscape,
       options?.timeoutMs,
-      this.deps.interruptRetryMs,
+      this.deps.captureInterruptRetry?.(),
     );
     // Clear the in-flight guard on settle so a later interrupt can run afresh.
     this.interrupting = running.finally(() => {
@@ -152,8 +152,8 @@ export class CommandSurface {
     });
   }
 
-  blocksInput(): boolean {
-    return this.picker.blocksInput();
+  blocksInput(interruptRetry = false): boolean {
+    return interruptRetry ? this.picker.holdsInterruptRetry : this.picker.blocksInput();
   }
 
   /** A model dialog nobody here opened; a non-picker WRITE must be withheld while it is up. */

@@ -9,7 +9,9 @@
  */
 import { runContained } from "../../../core/contained.ts";
 import { queuedTurnUnconfirmedWarning } from "../../../core/warnings/queued-turn.ts";
+import { stagedInputPending } from "../../../runtime/session/session-input.ts";
 import type { StatusDecision, StatusEvidenceKind } from "../../../runtime/status-evidence.ts";
+import { renderIsSettled } from "../../../terminal/cursor.ts";
 import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
@@ -44,6 +46,29 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
+  private interruptOwner = Symbol();
+  /** Claude can start another turn without a non-running status in between (C-API-38). */
+  cancelInterruptRetry(): void {
+    this.interruptOwner = Symbol();
+  }
+
+  protected override captureInterruptRetry(caller: AbortSignal) {
+    if (this.ledger?.awaitingQueuedTurn) return undefined;
+    const owner = this.interruptOwner;
+    const noLaterWrite = this.stopCompletion.captureCallerWriteFence();
+    return {
+      delayMs: 250,
+      canRetry: () =>
+        owner === this.interruptOwner &&
+        noLaterWrite() &&
+        !caller.aborted &&
+        !stagedInputPending(this.terminal) &&
+        renderIsSettled(this.terminal) &&
+        // Polling queued input would advance picker clearance and turn-end warnings.
+        !this.isInputBlocked("interrupt_retry"),
+    };
+  }
+
   readonly suspendGuidanceTurn = claudePromptStopBoundary(this.promptSubmissions);
 
   /**
@@ -71,6 +96,7 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   submitStop(promptId: string | undefined, superseded: boolean): void {
     const hold = this.guidance.holdStop(promptId);
     if (superseded) return;
+    this.cancelInterruptRetry();
     if (hold === undefined) this.submitEvidence("hook_turn_ended");
     else this.statusEngine.submit("hook_turn_ended", { holdReason: holdReasons[hold] });
   }

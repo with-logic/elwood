@@ -13,6 +13,11 @@ export class PickerHold {
   /** `performance.now()` of the last clear reading counted toward the streak. */
   private lastClearReadingAtMs = Number.NEGATIVE_INFINITY;
 
+  /** Read the current hold without contributing a clearance observation (C-API-38). */
+  get holdsInput(): boolean {
+    return this.held;
+  }
+
   /** Holds as if a dialog were seen, until the same sustained clearance releases it. */
   hold(): void {
     this.held = true;
