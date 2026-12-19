@@ -15,13 +15,13 @@ export function permissionHooks(h: Awaited<ReturnType<typeof launch>>, turn_id: 
   const dispatch = (event: CodexToolEvent | CodexHookEventFor<"UserPromptSubmit">) =>
     pty.dispatchHook(session.elwoodSessionId, event);
   return {
-    tool(hook_event_name: "PermissionRequest" | "PostToolUse", id = turn_id) {
+    tool(hook_event_name: "PermissionRequest" | "PostToolUse", id = turn_id, toolUseId = id) {
       return dispatch({
         ...common,
         hook_event_name,
         turn_id: id,
         tool_name: "Bash",
-        tool_use_id: id,
+        tool_use_id: toolUseId,
         tool_input: { command: "pwd" },
       });
     },

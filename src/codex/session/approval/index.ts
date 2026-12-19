@@ -41,7 +41,7 @@ export class CodexApprovals {
     const owner = this.resolveOwner(event.turn_id);
     const tool = permissionTool(event, inferredToolUseId);
     if (tool) {
-      const settle = this.ambiguousRequests?.hook(tool, owner);
+      const settle = this.ambiguousRequests?.hook(tool, owner, event.session_id);
       if (!owner) return settle;
     }
     if (!owner) return this.unmatchedStop(event);
@@ -62,6 +62,7 @@ export class CodexApprovals {
           return true;
         }
         if (!this.isLive(turn)) return false;
+        this.ambiguousRequests?.discardOwnedHoldsOnStop(turn);
         this.turn = undefined;
         this.attention.end("hook", false);
         return true;
@@ -138,8 +139,11 @@ export class CodexApprovals {
   }
 
   private unmatchedStop(event: RawApprovalHook): HookFinalizer | undefined {
-    // Preserve ordinary Stop behavior when there is no permission owned by a live request.
-    return event.hook_event_name === "Stop" ? () => !this.attention.holdsInput : undefined;
+    // An early Stop may finish its listener after identification. Ending the
+    // turn here would prevent its next, identified Stop from releasing input.
+    return event.hook_event_name === "Stop"
+      ? () => !(this.attention.holdsInput || this.ambiguousRequests?.holdsInput)
+      : undefined;
   }
 
   private admit(
