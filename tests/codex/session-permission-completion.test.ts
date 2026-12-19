@@ -1,5 +1,6 @@
 /** Codex tool completion and raw tool-name ownership (C-ATTN-01/02). */
 import { afterEach, expect, test, vi } from "vitest";
+import type { ElwoodSessionStatus } from "../../src/index.ts";
 import { beforeApproval } from "../helpers/codex-approval-survey.ts";
 import { resetFakes } from "./helpers.ts";
 import { permissionHookReplay } from "./permission-hook-replay.ts";
@@ -44,7 +45,11 @@ test("C-ATTN-01 a raw tool name with the public unknown prefix is not a native q
 test.each([
   { name: "empty", toolName: "", afterCompletion: "blocked" },
   { name: "custom", toolName: "custom.run", afterCompletion: "running" },
-])("C-ATTN-02 matching PostToolUse by native tool name ($name)", async ({
+] satisfies Array<{
+  name: string;
+  toolName: string;
+  afterCompletion: ElwoodSessionStatus;
+}>)("C-ATTN-02 matching PostToolUse by native tool name ($name)", async ({
   toolName,
   afterCompletion,
 }) => {
