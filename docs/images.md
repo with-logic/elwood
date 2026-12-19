@@ -46,23 +46,16 @@ screen Elwood warns after two minutes. By default the held send rejects with
 `wait_timeout` after ten minutes. Hosts can opt into an indefinite hold and
 can still send raw keys. [Sending input](api.md#sending-input)
 
-With `sendPrompt(text, { images, inputTarget: "unchecked" })`, Elwood can paste images
-onto an unfamiliar screen. It still waits for the chip count to increase in
-the native composer. If the composer is unknown at paste time, all visible
-prompt-line chips count toward the baseline. Old prompts can then mask
-a new chip, and a hidden draft can reappear with an existing chip.
+An unchecked `sendPrompt` can paste on an unfamiliar screen. It requires more
+`[Image #N]` chips in the verified composer than at paste time. For an unknown
+composer, all visible prompt chips form the baseline, so history can mask new
+chips. A hidden draft can also reappear with an old chip. The first image
+can count from zero if the previous draft visibly clears
+after paste and no raw input intervenes between Enter and confirmation. Later
+counts must also exceed the number of earlier pastes in this send.
 
-The check counts `[Image #N]` chips on the prompt row. It cannot identify
-individual images, and a wrapped chip can go undetected. The first unchecked
-paste may find chips in a recognized composer after a previous Enter.
-If the composer visibly clears after that paste, Elwood can count from zero
-unless the caller has sent raw input since Enter. Raw input after clearance
-but before confirmation restores the original comparison baseline. A repaint
-alone cannot reset the baseline. For later images the verified count must
-exceed both the count at paste time and the number of earlier pastes in this send.
-
-Other sends count chips on all visible prompt rows. A repaint that adds
-a chip to an old prompt can be mistaken for a new attachment on those paths.
+Other sends count all visible prompt chips, so history can mimic an attachment.
+Counts cannot identify individual images and may miss wrapped chips.
 If the chip is not confirmed within
 10 s, or the clipboard cannot be read or written, the call rejects with
 `image_attach_failed` and no text is submitted. If you take over a `send`
@@ -72,17 +65,12 @@ Enter. After pending cleanup, the input error `wait_timeout` takes
 precedence over an attachment error. If the session terminates
 mid-attach the call rejects with `session_not_running`, like any queued
 operation. An attach rejection leaves queue readiness unchanged.
-A later send still needs confirmation that any staged draft was cleared.
-If no fresh empty composer appears after cleanup, the later send can fail
-with `wait_timeout` before it writes. A ready status alone cannot confirm cleanup.
+A later send can still fail with `wait_timeout` before writing if cleanup
+lacks fresh confirmation of an empty composer, even when the session is ready.
 
-On an unchecked chip timeout, `details.baselineSource` reports which
-evidence Elwood used in the last verified comparison. The source can be
-the composer (`composer`), visible markers (`visible`) or clearance
-(`cleared`). The minimum for later images applies separately.
-`details.maxComposerChips` gives the highest verified count during the wait.
-If no count was available, the source describes the initial sample and
-the maximum is `null`.
+On unchecked chip timeouts, `details.baselineSource` reports the last comparison
+(`composer`, `visible` or `cleared`) and `details.maxComposerChips` the highest
+verified count. Without a verified count they report the initial source and `null`.
 
 ## Adapter mechanics
 
