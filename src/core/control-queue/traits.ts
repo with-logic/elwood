@@ -5,10 +5,6 @@ import { outsideStopInput } from "../stop-input.ts";
 import type { Cancel, QueuedOperation } from "./types.ts";
 
 export type ControlQueueError = () => Error;
-/**
- * Ordinary pasted input and commands settle after physical Enter. Awaited ergonomic
- * input retains the queue and composer until fresh positive native empty-input evidence.
- */
 export type PasteSubmitMode =
   | "pasted_input"
   | "unchecked_prompt"
@@ -16,6 +12,10 @@ export type PasteSubmitMode =
   | "raw_message"
   | "guidance"
   | "awaited_input";
+/**
+ * Ordinary pasted input and commands settle after physical Enter. Awaited ergonomic
+ * input retains the queue and composer until fresh positive native empty-input evidence.
+ */
 export type ControlSubmitMode = "command" | PasteSubmitMode;
 /** Selects what the next writer needs to know about the settled native target. */
 export type InputTargetPolicy = "composer" | "forced_prompt" | "prior_draft";

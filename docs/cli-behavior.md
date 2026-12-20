@@ -5262,3 +5262,16 @@ is evidence that the draft left the composer. The new turn and its submit
 hook can arrive after other writes, so Tab itself cannot establish that
 turn's identity. The fake-PTY tests replay that ordering and a Tab that
 leaves its draft staged.
+
+### Codex 0.179.0 retained a draft in the idle composer after an unconfirmed Enter
+
+An idle Codex 0.179.0 session still displayed an earlier pasted prompt at the
+composer caret after its Enter went unconfirmed. Later host sends timed out
+before pasting while that draft remained visible. The operator pressed Enter
+once, which submitted the retained prompt and cleared the composer.
+
+C-API-73 checks for the same idle composer and cursor-owned draft after fresh
+native paint. Controlled PTY replays exercise the missed Enter, including
+visible text, a token hard-wrapped across composer rows, and Codex's collapsed
+paste marker. The ownership replays also cover caller keys, interrupts, native
+turn evidence, and a host overlay. [Recovery replay](../tests/codex/session-occupied-draft-recovery.test.ts) · [Ownership replay](../tests/codex/session-occupied-draft-ownership.test.ts)
