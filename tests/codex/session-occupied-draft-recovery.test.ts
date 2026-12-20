@@ -76,6 +76,7 @@ test("C-API-79 an abort during the first Enter handoff prevents later recovery",
 test.each([
   "before paste",
   "after Enter",
+  "after confirmation expires",
 ] as const)("C-API-73 rendered work %s withholds idle draft recovery", async (when) => {
   const { session, writes, paint } = await start({ initialSize: { cols: 70, rows: 30 } });
   const working = capturedFrame("codex-0.174.0/composer/working-70").trimEnd();
@@ -93,7 +94,12 @@ test.each([
     await vi.advanceTimersByTimeAsync(50);
   } else {
     await vi.advanceTimersByTimeAsync(150);
-    await paint(codexTty(working));
+    if (when === "after confirmation expires") {
+      await paint("Waiting without a recognized composer");
+      await vi.advanceTimersByTimeAsync(5_100);
+      const workingDraft = working.replace("› Ask Codex to do anything", "› first");
+      await paint(`${codexTty(workingDraft)}\u001b[8G`);
+    } else await paint(codexTty(working));
   }
   await first;
   await paint(draft("first"));
@@ -118,7 +124,7 @@ test.each([
   const failure = expect(later).rejects.toMatchObject({
     code: "wait_timeout",
     message:
-      "The previous message draft did not clear. Submit or clear it in the composer, then retry.",
+      "The previous message draft did not clear. Check the composer. If a draft remains, submit or clear it before retrying.",
     details: { dispatchStage: "none" },
   });
   await vi.advanceTimersByTimeAsync(100);

@@ -28,14 +28,7 @@ export class PasteSubmissionTracker {
       captureRenderProgress: () => captureRenderProgress(terminal, "pty"),
       draftText: (payload) => composer().draftText?.(payload) ?? payload,
       prepareStaged: (payload) => composer().prepareStaged(payload),
-      prepareUncheckedDraft: (payload) => {
-        const { matchesVisibleDraft, prepareStaged, renderedPasteMarker, idleComposer } =
-          composer();
-        if (!(matchesVisibleDraft && idleComposer?.())) return undefined;
-        const marker = renderedPasteMarker?.(payload);
-        const idle = prepareStaged(marker ?? payload);
-        return () => idle() && matchesVisibleDraft(payload, marker);
-      },
+      prepareUncheckedDraft: (payload) => composer().prepareUncheckedDraft?.(payload),
       emptyFrame: () => composer().emptyFrame(),
       workingEmptyFrame: () => composer().workingEmptyFrame?.(),
       queuePrompt: (payload) => composer().queuePrompt?.(payload),

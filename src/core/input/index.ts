@@ -71,7 +71,7 @@ async function writePastedPrompt(
       prepared.workingDraft = guard?.preparePaste?.(draft, mode);
       prepared.queue = prepareQueueDraft(guard, mode, draft);
       const guidance = mode === "guidance";
-      const recovery = guard?.captureRecovery?.(guidance);
+      const recovery = guard?.captureRecovery?.(guidance, mode === "unchecked_prompt");
       const priorEmptyFrame = guard?.emptyFrame?.();
       const retry = prepareUncheckedDraftRecovery(
         terminal,
@@ -90,7 +90,7 @@ async function writePastedPrompt(
         prepared,
         signal,
       );
-      // An unchecked submission gets one Enter. Force needs a verified starting composer for retries.
+      // Unchecked prompts skip ordinary nudges. Force needs a verified starting composer for retries.
       const recoveryGuard =
         mode === "unchecked_prompt" ||
         (prepared.hasInputTargetOverride && priorEmptyFrame === undefined)

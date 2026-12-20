@@ -172,8 +172,10 @@ test("C-API-31 a working frame followed by a submit echo confirms the delivered 
 
 test("C-API-31 an end without a start confirms a lone idle Enter, while duplicate ends cannot confirm a successor", async () => {
   const { monitor, paste, write, emitWarnings } = setup();
+  const recovery = monitor.captureRecovery({ revoked: () => false }, false, true);
   await paste(false, "idle Enter")("\r", write);
   monitor.turnEnded();
+  expect(recovery.revoked()).toBe(true);
   await vi.advanceTimersByTimeAsync(5_000);
   expect(emitWarnings).not.toHaveBeenCalled();
 

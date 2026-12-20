@@ -71,17 +71,18 @@ test("C-API-73 a matching submit releases a rejected send's successor without a 
   await expect(
     receipt.publishAfter(Promise.reject(new Error("stopped after Enter"))),
   ).rejects.toThrow("stopped after Enter");
+  expect(receipt.canRecover()).toBe(false);
   receipt.confirmNative();
   await expect(receipt.accepted(closing.signal)).resolves.toBe(true);
   expect(published).not.toHaveBeenCalled();
 });
 
-test("C-API-73 working evidence during the handoff cannot regain recovery authority", async () => {
+test("C-API-73 a resolved physical send permits the retained-draft recovery check", async () => {
   const receipt = new CodexPromptReceipt(vi.fn(), new AbortController().signal, () => () => {});
   const sent = Promise.withResolvers<void>();
   const result = receipt.publishAfter(sent.promise);
-  receipt.revokeRecovery();
+  expect(receipt.canRecover()).toBe(false);
   sent.resolve();
   await result;
-  expect(receipt.canRecover()).toBe(false);
+  expect(receipt.canRecover()).toBe(true);
 });

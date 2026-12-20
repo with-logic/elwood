@@ -11,6 +11,9 @@ import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cu
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
 export const composerClearanceTimeoutMs = 15_000;
+const previousDraftDidNotClear = "The previous message draft did not clear.";
+const stalledDraftHelp =
+  " Check the composer. If a draft remains, submit or clear it before retrying.";
 
 export function needsFreshComposer({ kind, attach, origin }: QueuedOperation): boolean {
   return (
@@ -76,7 +79,7 @@ export function guardUnconfirmedSuccessor(
       const now = performance.now();
       heldSince ??= now;
       if (now - heldSince < composerClearanceTimeoutMs) return false;
-      throw elwoodError("wait_timeout", "The previous message draft did not clear.");
+      throw elwoodError("wait_timeout", previousDraftDidNotClear + stalledDraftHelp);
     }
     if (existing?.(phase) === false) return false;
     if (phase === "paste") proof.observePaste();
@@ -101,9 +104,8 @@ export async function waitForDraftRelease(
   const deadline = new AbortController();
   const bounded = AbortSignal.any([signal, deadline.signal]);
   const timer = setTimeout(() => {
-    const message = "The previous message draft did not clear.";
-    const help = stalledDraft?.() ? " Submit or clear it in the composer, then retry." : "";
-    deadline.abort(elwoodError("wait_timeout", message + help));
+    const help = stalledDraft?.() ? stalledDraftHelp : "";
+    deadline.abort(elwoodError("wait_timeout", previousDraftDidNotClear + help));
   }, composerClearanceTimeoutMs);
   timer.unref?.();
   const frame = new RenderWakeup((listener) => {

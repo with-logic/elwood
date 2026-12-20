@@ -23,7 +23,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   private hint = codexPasteHint("");
   private readonly done = new AbortController();
   private delivered = false;
-  private recovery: "pending" | "eligible" | "revoked" = "pending";
+  private writeResolved = false;
   onConfirmed: (() => void) | undefined;
   private confirmationTimer?: NodeJS.Timeout;
 
@@ -43,15 +43,12 @@ export class CodexPromptReceipt extends DeliveryReceipt {
     this.captureExpiry = captureExpiry;
   }
 
-  readonly canRecover = (): boolean => this.recovery === "eligible";
-  readonly revokeRecovery = (): void => {
-    this.recovery = "revoked";
-  };
+  readonly canRecover = (): boolean => this.writeResolved;
 
   override publishAfter(sent: Promise<void>): Promise<void> {
     return super.publishAfter(
       sent.then(() => {
-        if (this.recovery === "pending") this.recovery = "eligible";
+        this.writeResolved = true;
       }),
     );
   }

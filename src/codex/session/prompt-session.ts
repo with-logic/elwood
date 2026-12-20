@@ -183,7 +183,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     // Startup can clear a gate onto a boot spinner before the first prompt is writable.
     if (clearanceEvidence && workingVisible && this.everReady) confirmation.observeWorking();
     if ((turnEndEvidence && this.status !== "blocked") || (clearanceEvidence && !workingVisible))
-      confirmation.turnEnded();
+      confirmation.turnEnded(turnEndEvidence);
     try {
       return super.submitEvidence(kind, workingVisible, cause);
     } finally {
