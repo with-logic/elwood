@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.17] - 2026-12-20
+
+- Recover one verified idle Codex draft after a missed Enter so later messages can proceed once the composer clears.
+
 ## [0.9.16] - 2026-12-19
 
 - After five seconds without Codex Enter confirmation, Elwood can send the
