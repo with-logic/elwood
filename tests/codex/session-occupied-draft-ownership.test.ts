@@ -1,5 +1,6 @@
 /** A recovery key requires native paint and retained draft ownership (C-API-73). */
 import { expect, test, vi } from "vitest";
+import { createCodexNativeComposerInput } from "../../src/codex/screen/staged-input.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { codexSmallComposer, codexSmallDraft, codexTty } from "../fixtures/trust-composer.ts";
 import { paste, start } from "./backstop-harness.ts";
@@ -150,4 +151,23 @@ test("C-API-73 an unverified successor paste reports its own incomplete dispatch
   await vi.advanceTimersByTimeAsync(20_000);
   await next;
   expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
+});
+
+test("C-API-73 host output invalidates an otherwise matching native recovery draft", async () => {
+  const { session, paint } = await start();
+  await paint(empty);
+  await becomeReady(session.elwoodSessionId, session.cwd);
+  const input = createCodexNativeComposerInput(session.terminal, () => {});
+  const proof = input.prepareUncheckedDraft("original");
+  expect(proof).toBeDefined();
+
+  const frame = codexSmallDraft("original");
+  await paint(frame);
+  expect(proof!.matches()).toBe(true);
+  const overlay = session.terminal.writeOutput(`\u001b[2J\u001b[H${frame}`);
+  await vi.advanceTimersByTimeAsync(0);
+  await overlay;
+  expect(proof!.matches()).toBe(false);
+  await paint(frame);
+  expect(proof!.matches()).toBe(true);
 });
