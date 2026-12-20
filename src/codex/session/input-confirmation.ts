@@ -37,8 +37,9 @@ export class CodexInputConfirmation implements PasteConfirmation {
       { once: true },
     );
   }
+  revokeUncheckedRecovery = () => this.recovery.observeActivity();
   observeWorking(): void {
-    this.recovery.observeActivity();
+    this.revokeUncheckedRecovery();
     if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
       this.workingEnter = this.pending.values().next().value!;
       this.pending.delete(this.workingEnter);
@@ -58,7 +59,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
     const entry = this.pending.values().next().value;
     return entry?.priorTurnId === turnId ? undefined : entry?.owner();
   }
-
   observeVerifiedRootStart(rootTurnId: string, admitted = false): void {
     if (admitted) this.retireWorkingEnter();
     if (this.unmatchedStarts.excludesStart(rootTurnId)) return;

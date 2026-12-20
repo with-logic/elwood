@@ -46,17 +46,15 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     );
   }
   abstract readonly rootNativeSessionId: () => string | undefined;
-  readonly acceptsRolloutSession = (nativeSessionId: string): boolean => {
-    const root = this.rootNativeSessionId();
-    return !root || root === nativeSessionId;
-  };
+  readonly acceptsRolloutSession = (nativeSessionId: string): boolean =>
+    (this.rootNativeSessionId() || nativeSessionId) === nativeSessionId;
   observePromptSubmit(
     event: CodexHookEventFor<"UserPromptSubmit">,
   ): "ordinary" | "queued" | undefined {
     const { session_id, turn_id, prompt } = event;
-    const root = this.rootNativeSessionId();
-    if ((root && root !== session_id) || !this.nativeTurns.acceptsRootTurnId(turn_id))
+    if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
       return undefined;
+    this.inputConfirmation.revokeUncheckedRecovery();
     const digest = this.expiredPrompts.candidateDigest(this, prompt);
     const echo = { turnId: turn_id, prompt, submittedDigest: digest };
     const queued = this.inputConfirmation.takeQueued(echo);
@@ -67,7 +65,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       return undefined;
     }
     recordNativeTurn(this, turn_id);
-    const shared = !this.promptSubmissions && this.sharedTurnEchoes.resumedEcho(event, root);
+    const shared =
+      !this.promptSubmissions &&
+      this.sharedTurnEchoes.resumedEcho(event, this.rootNativeSessionId());
     const matched =
       this.inputConfirmation.observeSubmit(echo, shared, queued) ??
       (expired === "still_owned" ? this.submissionLedger.current : undefined);
@@ -112,6 +112,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     finalize?: () => void,
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
+    this.inputConfirmation.revokeUncheckedRecovery();
     switch (boundary.phase) {
       case "end":
         if (this.deferredStarts.waiting) return undefined;
@@ -157,7 +158,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
         },
       });
   }
-
   override submitEvidence(
     kind: StatusEvidenceKind,
     workingVisible = false,

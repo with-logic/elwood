@@ -120,7 +120,12 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     matchesCapturedDraft(readDraftRows(), payload, ptyDrawnCols(terminal), marker);
   return {
     prepareUncheckedDraft: (payload: string) => {
-      if (!readCandidateComposerFrame(terminal, codexScreenFactTable, false, readFacts))
+      if (
+        !(
+          settledPtySnapshot(terminal) &&
+          readCandidateComposerFrame(terminal, codexScreenFactTable, false, readFacts)
+        )
+      )
         return undefined;
       const marker = renderedPasteMarker(payload);
       const idleDraft = prepareCodexStaged(terminal, marker ?? payload);

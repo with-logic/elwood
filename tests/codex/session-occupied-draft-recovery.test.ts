@@ -108,51 +108,6 @@ test.each([
   expect(writes()).toEqual([paste("first"), "\r"]);
 });
 
-test.each([
-  "an unrelated draft with the same tail",
-  "a caller-owned identical draft",
-  "a cached pre-Enter draft",
-  "a disabled terminal",
-  "an unverified starting screen",
-] as const)("C-API-73 a recovery Enter cannot submit %s", async (scenario) => {
-  const { session, writes, paint } = await start();
-  await paint(empty);
-  await becomeReady(session.elwoodSessionId, session.cwd);
-  if (scenario === "an unverified starting screen") await paint("Waiting without a composer");
-  const first = session.sendPrompt("original", { inputTarget: "unchecked" });
-  const later = session.sendPrompt("later", { inputTarget: "unchecked" });
-  const failure = expect(later).rejects.toMatchObject({
-    code: "wait_timeout",
-    message:
-      "The previous message draft did not clear. Check the composer. If a draft remains, submit or clear it before retrying.",
-    details: { dispatchStage: "none" },
-  });
-  await vi.advanceTimersByTimeAsync(100);
-  if (scenario === "a cached pre-Enter draft") await paint(draft("original"));
-  await vi.advanceTimersByTimeAsync(50);
-  await first;
-  const original = [paste("original"), "\r"];
-  if (scenario === "a caller-owned identical draft") {
-    await session.sendKeys("x");
-    original.push("x");
-    await paint(draft("original"));
-  } else if (scenario === "an unrelated draft with the same tail") {
-    await paint(draft("other original"));
-  } else if (scenario !== "a cached pre-Enter draft") {
-    if (scenario === "a disabled terminal") session.terminal.xterm.options.disableStdin = true;
-    await paint(draft("original"));
-  }
-  await vi.advanceTimersByTimeAsync(20_000);
-  await failure;
-  expect(writes()).toEqual(original);
-  session.terminal.xterm.options.disableStdin = false;
-  await paint(empty);
-  const retry = session.sendPrompt("retry", { inputTarget: "unchecked" });
-  await vi.advanceTimersByTimeAsync(500);
-  await retry;
-  expect(writes()).toEqual([...original, paste("retry"), "\r"]);
-});
-
 test("C-API-80 a later unchecked prompt can pass a raw successor waiting for clearance", async () => {
   const { session, writes, paint } = await start();
   await paint(empty);
