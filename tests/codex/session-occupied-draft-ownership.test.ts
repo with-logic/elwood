@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
 import { paste, start } from "./backstop-harness.ts";
-import { becomeReady } from "./helpers.ts";
+import { becomeReady, dispatchStop, ptys } from "./helpers.ts";
 
 const empty = codexTty(codexSmallComposer);
 
@@ -99,4 +99,36 @@ test.each([
   await vi.advanceTimersByTimeAsync(500);
   await retry;
   expect(writes()).toEqual([...original, paste("retry"), "\r"]);
+});
+
+test("C-API-73 a pending authenticated Stop withholds unchecked recovery", async () => {
+  const { session, writes, paint } = await start();
+  await paint(empty);
+  await becomeReady(session.elwoodSessionId, session.cwd);
+  const first = session.sendPrompt("original", { inputTarget: "unchecked" });
+  const later = expect(
+    session.sendPrompt("later", { inputTarget: "unchecked" }),
+  ).rejects.toMatchObject({
+    code: "wait_timeout",
+    details: { dispatchStage: "none" },
+  });
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+  const started = Promise.withResolvers<void>();
+  const complete = Promise.withResolvers<undefined>();
+  session.on("hook:Stop", () => {
+    started.resolve();
+    return complete.promise;
+  });
+  const stop = dispatchStop(ptys[0]!, session, "native");
+  try {
+    await started.promise;
+    await paint(draft("original"));
+    await vi.advanceTimersByTimeAsync(20_000);
+    await later;
+    expect(writes()).toEqual([paste("original"), "\r"]);
+  } finally {
+    complete.resolve(undefined);
+    await stop;
+  }
 });
