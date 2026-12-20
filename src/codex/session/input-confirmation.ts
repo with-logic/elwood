@@ -1,5 +1,6 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
 
+import type { PasteSubmitMode } from "../../core/control-queue/traits.ts";
 import type {
   PasteConfirmation,
   PasteDispatch,
@@ -134,13 +135,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
     return this.pending.delete(entry);
   }
 
-  captureRecovery(
-    recoveryCheck: RecoveryCheck,
-    guidance: boolean,
-    unchecked = false,
-  ): RecoveryCheck {
-    const needsDistinctStart = this.turnActive && (guidance || this.nativeTurnId === undefined);
-    return this.recovery.capture(recoveryCheck, needsDistinctStart, unchecked);
+  captureRecovery(recoveryCheck: RecoveryCheck, mode: PasteSubmitMode): RecoveryCheck {
+    const needsDistinctStart =
+      this.turnActive && (mode === "guidance" || this.nativeTurnId === undefined);
+    return this.recovery.capture(recoveryCheck, needsDistinctStart, mode === "unchecked_prompt");
   }
   observePaste(
     forward: PasteDispatch,

@@ -144,7 +144,7 @@ test.each([
 test("C-API-31 a distinct native start revokes an ordinary successor's retry", () => {
   const { monitor } = setup();
   monitor.observeVerifiedRootStart("A");
-  const recovery = monitor.captureRecovery({ revoked: () => false }, false);
+  const recovery = monitor.captureRecovery({ revoked: () => false }, "pasted_input");
   monitor.observeVerifiedRootStart("B");
   expect(recovery.revoked()).toBe(true);
 });
@@ -172,7 +172,7 @@ test("C-API-31 a working frame followed by a submit echo confirms the delivered 
 
 test("C-API-31 an end without a start confirms a lone idle Enter, while duplicate ends cannot confirm a successor", async () => {
   const { monitor, paste, write, emitWarnings } = setup();
-  const recovery = monitor.captureRecovery({ revoked: () => false }, false, true);
+  const recovery = monitor.captureRecovery({ revoked: () => false }, "unchecked_prompt");
   await paste(false, "idle Enter")("\r", write);
   monitor.turnEnded();
   expect(recovery.revoked()).toBe(true);

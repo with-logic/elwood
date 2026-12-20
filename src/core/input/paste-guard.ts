@@ -1,5 +1,5 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
-import type { ControlSubmitMode } from "../control-queue/traits.ts";
+import type { ControlSubmitMode, PasteSubmitMode } from "../control-queue/traits.ts";
 import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
@@ -69,11 +69,7 @@ export type PasteConfirmation = {
     guidance: boolean,
     prepared?: PreparedPaste,
   ) => PasteDispatch;
-  readonly captureRecovery: (
-    recoveryCheck: RecoveryCheck,
-    guidance: boolean,
-    unchecked?: boolean,
-  ) => RecoveryCheck;
+  readonly captureRecovery: (recoveryCheck: RecoveryCheck, mode: PasteSubmitMode) => RecoveryCheck;
 };
 
 export type NativePromptQueue = ExplicitDraftPaint & {
@@ -132,7 +128,7 @@ export type PasteGuard = Pick<
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
   /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */
-  readonly captureRecovery?: (guidance: boolean, unchecked?: boolean) => RecoveryCheck;
+  readonly captureRecovery?: (mode: PasteSubmitMode) => RecoveryCheck;
   /** Report an unexpected failure after the submitting Enter has settled. */
   readonly onRecoveryFailure?: () => void;
   /** Reuse a token per completed empty frame; only a later frame gets a new identity. */

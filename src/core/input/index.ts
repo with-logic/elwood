@@ -71,7 +71,7 @@ async function writePastedPrompt(
       prepared.workingDraft = guard?.preparePaste?.(draft, mode);
       prepared.queue = prepareQueueDraft(guard, mode, draft);
       const guidance = mode === "guidance";
-      const recovery = guard?.captureRecovery?.(guidance, mode === "unchecked_prompt");
+      const recovery = guard?.captureRecovery?.(mode);
       const priorEmptyFrame = guard?.emptyFrame?.();
       const retry = prepareUncheckedDraftRecovery(
         terminal,
