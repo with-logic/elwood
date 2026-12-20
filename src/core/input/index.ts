@@ -1,5 +1,5 @@
 /** Shared PTY input submission helpers for adapter sessions (PRD §5.3, C-API-31/80). */
-import type { ControlSubmitMode } from "../control-queue/index.ts";
+import type { ControlSubmitMode, PasteSubmitMode } from "../control-queue/traits.ts";
 import type { ControlSubmitter, MessageWriteGuard } from "../control-queue/types.ts";
 import { elwoodError } from "../errors.ts";
 import {
@@ -49,7 +49,7 @@ export function ignoreInputFailure(input: void | Promise<void>): void {
 async function writePastedPrompt(
   terminal: InputTerminal,
   prompt: string,
-  mode: Exclude<ControlSubmitMode, "command">,
+  mode: PasteSubmitMode,
   guard?: PasteGuard,
   signal?: AbortSignal,
   settleDelayMs = pasteSettleDelayMs,

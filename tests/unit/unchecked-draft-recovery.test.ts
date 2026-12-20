@@ -10,13 +10,22 @@ test("C-API-73 refuses recovery without a raw-input owner or through an unsafe f
     prepareStaged: () => isOwned,
     prepareUncheckedDraft: () => ({ marker: undefined, matches: isOwned }),
   };
-  const plan = prepareUncheckedDraftRecovery(
+  const noEvidence = prepareUncheckedDraftRecovery(
     terminal,
     guard,
     "unchecked_prompt",
     "draft",
     {},
     undefined,
+  );
+  expect(noEvidence).toBeUndefined();
+  const plan = prepareUncheckedDraftRecovery(
+    terminal,
+    guard,
+    "unchecked_prompt",
+    "draft",
+    {},
+    { revoked: () => false },
   )!;
   expect(plan.bind(undefined)).toBeUndefined();
   const recovery = plan.bind(new AbortController().signal)!;
@@ -46,7 +55,7 @@ test.each([
     "unchecked_prompt",
     "draft",
     {},
-    undefined,
+    { revoked: () => false },
   )!;
   const attempt = plan.bind(new AbortController().signal)!;
   const signal = new AbortController().signal;
