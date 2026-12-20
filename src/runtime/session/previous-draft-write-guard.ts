@@ -88,12 +88,22 @@ export async function waitForDraftRelease(
   terminal: ElwoodTerminal,
   canProceed: () => boolean,
   signal: AbortSignal,
-  waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined,
+  {
+    waitForAcceptance,
+    retryUnconfirmed,
+    stalledDraft,
+  }: {
+    readonly waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined;
+    readonly retryUnconfirmed?: ((signal: AbortSignal) => Promise<void>) | undefined;
+    readonly stalledDraft?: () => boolean;
+  } = {},
 ): Promise<void> {
   const deadline = new AbortController();
   const bounded = AbortSignal.any([signal, deadline.signal]);
   const timer = setTimeout(() => {
-    deadline.abort(elwoodError("wait_timeout", "The previous message draft did not clear."));
+    const message = "The previous message draft did not clear.";
+    const help = stalledDraft?.() ? " Submit or clear it in the composer, then retry." : "";
+    deadline.abort(elwoodError("wait_timeout", message + help));
   }, composerClearanceTimeoutMs);
   timer.unref?.();
   const frame = new RenderWakeup((listener) => {
@@ -106,6 +116,10 @@ export async function waitForDraftRelease(
       frame.consume();
       throwIfInputAborted(bounded);
       if (canProceed()) return;
+      if (retryUnconfirmed) {
+        await retryUnconfirmed(bounded);
+        throwIfInputAborted(bounded);
+      }
       await frame.wait(bounded);
     }
   } finally {

@@ -40,6 +40,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   observeWorking(): void {
     if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
       this.workingEnter = this.pending.values().next().value!;
+      this.workingEnter.acceptance?.revokeRecovery?.();
       this.pending.delete(this.workingEnter);
     }
     this.turnActive = true;

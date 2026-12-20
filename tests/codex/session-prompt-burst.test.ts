@@ -35,9 +35,11 @@ test.each([
   expect(pty.writes).toEqual([paste("first"), "\r"]);
   await vi.advanceTimersByTimeAsync(1);
   expect(receipts).toMatchObject([{ sendId: "1", outcome: "unconfirmed", reason: "timeout" }]);
+  const predecessor = [paste("first"), "\r"];
+  if (paint === "retained draft") predecessor.push("\r");
   if (paint === "retained draft" || paint === "draft visible before Enter") {
     await vi.advanceTimersByTimeAsync(350);
-    expect(pty.writes).toEqual([paste("first"), "\r"]);
+    expect(pty.writes).toEqual(predecessor);
     await paintSettled(pty, session, empty);
   }
   await vi.advanceTimersByTimeAsync(350);
@@ -45,7 +47,7 @@ test.each([
   await second;
   await trySubmit("first", "late-first-turn");
   await trySubmit("second", "second-turn");
-  expect(pty.writes).toEqual([paste("first"), "\r", paste("second"), "\r"]);
+  expect(pty.writes).toEqual([...predecessor, paste("second"), "\r"]);
   expect(receipts).toMatchObject([
     { sendId: "1", outcome: "unconfirmed" },
     { sendId: "2", outcome: "delivered", turnId: "second-turn" },

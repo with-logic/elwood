@@ -58,7 +58,6 @@ function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => bo
     return lastLine.length > 0 && draft.slice(2).replace(/\s+/gu, " ").includes(lastLine);
   };
 }
-
 function normalizedLastLine(payload: string): string {
   const trimmed = payload.trim();
   const start = Math.max(trimmed.lastIndexOf("\r"), trimmed.lastIndexOf("\n")) + 1;
@@ -150,8 +149,9 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   const emptyFrame = () => codexEmptyInputFrame(terminal);
   const workingEmptyFrame = () => emptyInputFrame(terminal, emptyMatcher);
   return {
+    idleComposer: () =>
+      !!readCandidateComposerFrame(terminal, codexScreenFactTable, false, readFacts),
     draftText: (payload: string) => {
-      // Attached chips with no text yet stage "", unlike no staged input at all.
       const isImageOnlyStage = stagedInputText(terminal) === "";
       if (!(isImageOnlyStage && /[\r\n]/.test(payload))) return payload;
       const chips = readDraftEvidence()?.slice(2).trimEnd();

@@ -27,6 +27,7 @@ type PastedDraft = {
   readonly cleared: () => boolean;
   readonly renderedMarker: string | undefined;
   readonly identity: string | undefined;
+  readonly retryUnconfirmed: ((signal: AbortSignal) => Promise<void>) | undefined;
   confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
 /** Track physical Enter and keep raw composer clearance outside the input slot (C-API-80). */
@@ -78,6 +79,7 @@ export function bindPreviousSubmissionGate(
           };
           if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
           const acceptance = prepared?.acceptance;
+          const retry = prepared?.retryUnconfirmed;
           draft = {
             confirmation: acceptance,
             queued,
@@ -86,6 +88,13 @@ export function bindPreviousSubmissionGate(
             cleared,
             renderedMarker: acceptance && composer().renderedPasteMarker?.(args[0]),
             identity: acceptance && visibleDraftIdentity(args[0]),
+            retryUnconfirmed:
+              retry &&
+              ((waiting) =>
+                retry(
+                  waiting,
+                  () => acceptance?.canRecover?.() === true && paintedAfterEnter() !== undefined,
+                )),
           };
         },
         guardedWrite,
@@ -122,26 +131,33 @@ export function bindPreviousSubmissionGate(
       return true;
     };
     if (canProceed()) return undefined;
-    return waitForDraftRelease(terminal, canProceed, signal, (waiting) =>
-      waitForAcceptance(draft, waiting),
-    );
+    return waitForDraftRelease(terminal, canProceed, signal, {
+      waitForAcceptance: (waiting) => waitForAcceptance(draft, waiting),
+      stalledDraft: () => draft.confirmation === "unconfirmed",
+    });
   };
   const beforeNext =
     (cleanup: AdmissionWrapper): QueueAdmissionWrapper =>
     (work, signal, origin, operation) => {
       const draft = priorDraft;
       if (!draft) return cleanup(work, signal, origin);
+      const waitForClearance = (clear: () => boolean) =>
+        waitForDraftRelease(terminal, clear, signal, {
+          retryUnconfirmed:
+            operation.kind === "unchecked_prompt" ? draft.retryUnconfirmed : undefined,
+          stalledDraft: () => true,
+        });
       const admit = async () => {
         if (draft.confirmation !== "unconfirmed") return work();
         if (needsFreshComposer(operation)) {
-          await waitForDraftRelease(terminal, draft.cleared, signal);
+          await waitForClearance(draft.cleared);
           return work();
         }
         const text = sanitizePasteText(operation.input);
         const marker = composer().renderedPasteMarker?.(text);
         const sameMarker = marker !== undefined && marker === draft.renderedMarker;
         const clear = sameMarker ? draft.cleared : composerIsEmpty;
-        if (!clear()) await waitForDraftRelease(terminal, clear, signal);
+        if (!clear()) await waitForClearance(clear);
         const proof = prepareSuccessorProof(
           terminal,
           composer,

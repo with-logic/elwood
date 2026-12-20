@@ -10,6 +10,9 @@ export type PasteDispatch = (
 
 /** An adapter can retain the queue through acceptance after a physically submitted paste. */
 export type PromptAcceptance = {
+  /** A retained draft may recover only after its original send resolved. */
+  readonly canRecover?: () => boolean;
+  readonly revokeRecovery?: () => void;
   /** Retire the native start warning for this physical Enter once its prompt is accepted. */
   onConfirmed?: (() => void) | undefined;
   confirmNative(): void;
@@ -35,6 +38,9 @@ export type PreparedPaste = {
   queuedWriteStarted?: true;
   finishQueuedDraft?: () => void;
   workingDraft?: WorkingDraft | undefined;
+  retryUnconfirmed?:
+    | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
+    | undefined;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
   return mode === "forced_prompt" || mode === "unchecked_prompt"
@@ -77,6 +83,7 @@ export type NativePromptQueue = ExplicitDraftPaint & {
 
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
+  readonly idleComposer?: () => boolean;
   /** Capture a verified empty working composer just before the physical paste. */
   readonly queuePrompt?: (payload: string) => NativePromptQueue | undefined;
   /** Include native attachment chips only in the draft used for screen checks. */
@@ -102,6 +109,8 @@ export type NativeComposerInput = {
 
 /** Adapter view of "the paste is still staged in the composer". */
 export type PasteGuard = Pick<NativeComposerInput, "draftText" | "queuePrompt"> & {
+  /** Capture exact idle draft evidence before an unchecked Codex paste. */
+  readonly prepareUncheckedDraft?: (payload: string) => (() => boolean) | undefined;
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */

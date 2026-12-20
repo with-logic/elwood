@@ -1,0 +1,1 @@
+- Recover one verified idle Codex draft after a missed Enter so later messages can proceed once the composer clears.

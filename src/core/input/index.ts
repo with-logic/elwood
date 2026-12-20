@@ -22,6 +22,7 @@ import {
 import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
 import { preparePasteNudges, prepareStagedObserver } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
+import { prepareUncheckedDraftRecovery } from "./unchecked-draft-recovery.ts";
 
 export type { NativeComposerInput, PasteGuard } from "./paste-guard.ts";
 export { sanitizePasteText } from "./sanitize.ts";
@@ -72,6 +73,14 @@ async function writePastedPrompt(
       const guidance = mode === "guidance";
       const recovery = guard?.captureRecovery?.(guidance);
       const priorEmptyFrame = guard?.emptyFrame?.();
+      const retry = prepareUncheckedDraftRecovery(
+        terminal,
+        guard,
+        mode,
+        draft,
+        priorEmptyFrame,
+        recovery,
+      );
       const observe = guard?.observePaste?.(payload, priorEmptyFrame, guidance, prepared);
       const { writePaste, writeRecoveryEnter, writeFirstEnter } = bindPasteDispatch(
         terminal,
@@ -92,6 +101,7 @@ async function writePastedPrompt(
         `${bracketedPasteStart}${payload}${bracketedPasteEnd}`,
         draft,
       );
+      prepared.retryUnconfirmed = retry?.(rawInputSignal);
       const nudgeSignal =
         rawInputSignal && signal
           ? AbortSignal.any([rawInputSignal, signal])
@@ -147,7 +157,7 @@ async function writePastedPrompt(
     if (prepared.workingDraft) prepared.workingDraft.awaitingEnter = false;
   }
 }
-export async function writeQueuedInput(
+export function writeQueuedInput(
   terminal: InputTerminal,
   input: string,
   mode: ControlSubmitMode,
@@ -158,30 +168,19 @@ export async function writeQueuedInput(
   beforeEnter?: BeforePasteEnter,
   messageWriteGuard?: MessageWriteGuard,
 ): Promise<void> {
-  const pasted = (mode: Exclude<ControlSubmitMode, "command">) => () =>
-    writePastedPrompt(
-      terminal,
-      input,
-      mode,
-      guard,
-      signal,
-      undefined,
-      undefined,
-      onSubmitted,
-      beforeEnter,
-      messageWriteGuard,
-    );
-  const submitters: Readonly<Record<ControlSubmitMode, () => Promise<void>>> = {
-    // Hold the queue slot through the submitting Enter.
-    pasted_input: pasted("pasted_input"),
-    forced_prompt: pasted("forced_prompt"),
-    unchecked_prompt: pasted("unchecked_prompt"),
-    raw_message: pasted("raw_message"),
-    guidance: pasted("guidance"),
-    awaited_input: pasted("awaited_input"),
-    command: () => writeCommand(terminal, input, enterDelayMs, guard, signal),
-  };
-  await submitters[mode]();
+  if (mode === "command") return writeCommand(terminal, input, enterDelayMs, guard, signal);
+  return writePastedPrompt(
+    terminal,
+    input,
+    mode,
+    guard,
+    signal,
+    undefined,
+    undefined,
+    onSubmitted,
+    beforeEnter,
+    messageWriteGuard,
+  );
 }
 
 export function queuedInputSubmitter(terminal: InputTerminal, guard: PasteGuard): ControlSubmitter {
