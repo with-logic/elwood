@@ -44,7 +44,12 @@ test("C-API-73 each write checks the composer and an unrelated draft cancels rec
     vi.advanceTimersByTime(composerClearanceTimeoutMs - 1);
     expect(guard("enter")).toBe(false);
     vi.advanceTimersByTime(1);
-    expect(() => guard("enter")).toThrow("The previous message draft did not clear.");
+    expect(() => guard("enter")).toThrow(
+      "Elwood could not verify the pasted message before Enter. Check the composer before retrying.",
+    );
+    expect(() => guard("paste")).toThrow(
+      "The previous message draft did not clear. Check the composer. If a draft remains, submit or clear it before retrying.",
+    );
     state = "ours";
     expect(guard("enter")).toBe(true);
     existing.mockReturnValue(false);
