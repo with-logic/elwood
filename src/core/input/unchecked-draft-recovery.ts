@@ -1,4 +1,5 @@
 /** Recover one provably owned idle Codex draft while a successor waits (C-API-73). */
+import { runContained } from "../contained.ts";
 import type { ControlSubmitMode } from "../control-queue/traits.ts";
 import { captureWriteBlock, type InputTerminal, resizeWriteGuard, writeUnsafe } from "./abort.ts";
 import type { PasteGuard, PreparedPaste, RecoveryCheck } from "./paste-guard.ts";
@@ -12,9 +13,10 @@ export function prepareUncheckedDraftRecovery(
   recovery: RecoveryCheck | undefined,
 ) {
   if (mode !== "unchecked_prompt" || !emptyFrame) return undefined;
-  const matchesDraft = guard?.prepareUncheckedDraft?.(draft);
-  if (!matchesDraft) return undefined;
-  return (owner: AbortSignal | undefined): PreparedPaste["retryUnconfirmed"] => {
+  const proof = guard?.prepareUncheckedDraft?.(draft);
+  if (!(guard && proof)) return undefined;
+  const reportFailure = guard.onRecoveryFailure;
+  function bind(owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] {
     if (!owner) return undefined;
     let attempted = false;
     const revoked = () => owner.aborted || recovery?.revoked() === true;
@@ -25,7 +27,7 @@ export function prepareUncheckedDraftRecovery(
       if ((await writeUnsafe(terminal, guard, active)) || !sameResize()) return;
       const blocked = captureWriteBlock(terminal, guard?.blocked);
       if (
-        !matchesDraft() ||
+        !proof.matches() ||
         blocked() ||
         active.aborted ||
         revoked() ||
@@ -38,7 +40,9 @@ export function prepareUncheckedDraftRecovery(
         await terminal.sendInput("\r");
       } catch {
         // Keep waiting for native clearance and keep the original receipt unconfirmed.
+        if (reportFailure) runContained(reportFailure);
       }
     };
-  };
+  }
+  return { bind, marker: proof.marker };
 }

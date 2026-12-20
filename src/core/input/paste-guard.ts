@@ -11,7 +11,7 @@ export type PasteDispatch = (
 /** An adapter can retain the queue through acceptance after a physically submitted paste. */
 export type PromptAcceptance = {
   /** A retained draft may recover only after its original send resolved. */
-  readonly canRecover?: () => boolean;
+  readonly originalSendResolved?: () => boolean;
   /** Retire the native start warning for this physical Enter once its prompt is accepted. */
   onConfirmed?: (() => void) | undefined;
   confirmNative(): void;
@@ -37,7 +37,8 @@ export type PreparedPaste = {
   queuedWriteStarted?: true;
   finishQueuedDraft?: () => void;
   workingDraft?: WorkingDraft | undefined;
-  retryUnconfirmed?:
+  recoveryDraftMarker?: string | undefined;
+  attemptRecoveryEnter?:
     | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
     | undefined;
 };
@@ -87,7 +88,9 @@ export type NativePromptQueue = ExplicitDraftPaint & {
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
   /** Capture the rendered draft proof for recovery from a known idle composer. */
-  readonly prepareUncheckedDraft?: (payload: string) => (() => boolean) | undefined;
+  readonly prepareUncheckedDraft?: (
+    payload: string,
+  ) => { readonly matches: () => boolean; readonly marker: string | undefined } | undefined;
   /** Capture a verified empty working composer just before the physical paste. */
   readonly queuePrompt?: (payload: string) => NativePromptQueue | undefined;
   /** Include native attachment chips only in the draft used for screen checks. */

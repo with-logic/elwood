@@ -15,6 +15,7 @@ afterEach(() => vi.useRealTimers());
 test.each([
   ["prompt", false, 1],
   ["guidance", true, 2],
+  ["unchecked_prompt", false, 1],
 ] as const)("C-API-31 %s passes its purpose to the recovery check for its physical Enter", async (kind, guidance, expectedEnters) => {
   let started = false;
   const recoveryCheck = { revoked: () => false };
@@ -43,12 +44,17 @@ test.each([
     started = true;
     await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs);
     expect(sendInput.mock.calls.filter(([data]) => data === "\r")).toHaveLength(expectedEnters);
-    expect(confirmation.captureRecovery).toHaveBeenCalledExactlyOnceWith(recoveryCheck, guidance);
+    const unchecked = kind === "unchecked_prompt";
+    expect(confirmation.captureRecovery).toHaveBeenCalledExactlyOnceWith(
+      recoveryCheck,
+      guidance,
+      unchecked,
+    );
     expect(confirmation.observePaste).toHaveBeenCalledExactlyOnceWith(
       expect.any(Function),
       "draft",
       guidance,
-      {},
+      unchecked ? { hasInputTargetOverride: true } : {},
     );
   } finally {
     queue.close();

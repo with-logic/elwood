@@ -40,6 +40,12 @@ export function codexTty(frame: string, visible = true): string {
   return `${tty(frame)}\u001b[${row + 1};3H\u001b[?25${visible ? "h" : "l"}`;
 }
 
+/** A native idle Codex draft with its caret at the end of the text. */
+export function codexSmallDraft(text: string): string {
+  const frame = codexTty(codexSmallComposer.replace("Ask Codex to do anything", text));
+  return `${frame}\u001b[${text.length + 3}G`;
+}
+
 /** Claude classic renderer restores its native input cursor after the complete paint. */
 export function claudeTty(frame: string, visible = true): string {
   const row = frame.split("\n").findLastIndex((line) => line.startsWith("❯"));

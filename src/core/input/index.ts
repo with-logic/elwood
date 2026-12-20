@@ -101,7 +101,8 @@ async function writePastedPrompt(
         `${bracketedPasteStart}${payload}${bracketedPasteEnd}`,
         draft,
       );
-      prepared.retryUnconfirmed = retry?.(rawInputSignal);
+      prepared.attemptRecoveryEnter = retry?.bind(rawInputSignal);
+      if (retry && draft === payload) prepared.recoveryDraftMarker = retry.marker;
       const nudgeSignal =
         rawInputSignal && signal
           ? AbortSignal.any([rawInputSignal, signal])

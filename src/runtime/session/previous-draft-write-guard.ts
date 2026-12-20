@@ -12,7 +12,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
 export const composerClearanceTimeoutMs = 15_000;
 const previousDraftDidNotClear = "The previous message draft did not clear.";
-const stalledDraftHelp =
+const draftClearanceHelp =
   " Check the composer. If a draft remains, submit or clear it before retrying.";
 
 export function needsFreshComposer({ kind, attach, origin }: QueuedOperation): boolean {
@@ -79,7 +79,11 @@ export function guardUnconfirmedSuccessor(
       const now = performance.now();
       heldSince ??= now;
       if (now - heldSince < composerClearanceTimeoutMs) return false;
-      throw elwoodError("wait_timeout", previousDraftDidNotClear + stalledDraftHelp);
+      const message =
+        phase === "paste"
+          ? previousDraftDidNotClear + draftClearanceHelp
+          : "Elwood could not verify the pasted message before Enter. Check the composer before retrying.";
+      throw elwoodError("wait_timeout", message);
     }
     if (existing?.(phase) === false) return false;
     if (phase === "paste") proof.observePaste();
@@ -93,18 +97,18 @@ export async function waitForDraftRelease(
   signal: AbortSignal,
   {
     waitForAcceptance,
-    retryUnconfirmed,
-    stalledDraft,
+    attemptRecoveryEnter,
+    includeDraftClearanceHelp,
   }: {
     readonly waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined;
-    readonly retryUnconfirmed?: ((signal: AbortSignal) => Promise<void>) | undefined;
-    readonly stalledDraft?: () => boolean;
+    readonly attemptRecoveryEnter?: ((signal: AbortSignal) => Promise<void>) | undefined;
+    readonly includeDraftClearanceHelp?: () => boolean;
   } = {},
 ): Promise<void> {
   const deadline = new AbortController();
   const bounded = AbortSignal.any([signal, deadline.signal]);
   const timer = setTimeout(() => {
-    const help = stalledDraft?.() ? stalledDraftHelp : "";
+    const help = includeDraftClearanceHelp?.() ? draftClearanceHelp : "";
     deadline.abort(elwoodError("wait_timeout", previousDraftDidNotClear + help));
   }, composerClearanceTimeoutMs);
   timer.unref?.();
@@ -118,8 +122,8 @@ export async function waitForDraftRelease(
       frame.consume();
       throwIfInputAborted(bounded);
       if (canProceed()) return;
-      if (retryUnconfirmed) {
-        await retryUnconfirmed(bounded);
+      if (attemptRecoveryEnter) {
+        await attemptRecoveryEnter(bounded);
         throwIfInputAborted(bounded);
       }
       await frame.wait(bounded);

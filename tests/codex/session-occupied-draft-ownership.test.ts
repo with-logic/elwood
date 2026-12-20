@@ -1,16 +1,11 @@
 /** A recovery key requires native paint and retained draft ownership (C-API-73). */
 import { expect, test, vi } from "vitest";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
-import { codexSmallComposer, codexTty } from "../fixtures/trust-composer.ts";
+import { codexSmallComposer, codexSmallDraft, codexTty } from "../fixtures/trust-composer.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, dispatchStop, ptys } from "./helpers.ts";
 
 const empty = codexTty(codexSmallComposer);
-
-function draft(text: string): string {
-  const frame = codexTty(codexSmallComposer.replace("Ask Codex to do anything", text));
-  return `${frame}\u001b[${text.length + 3}G`;
-}
 
 test.each([
   "an unrelated draft with the same tail",
@@ -29,7 +24,7 @@ test.each([
   if (scenario === "an unverified starting screen") await paint("Waiting without a composer");
   const original: string[] = [];
   if (scenario === "a host-drawn starting screen") {
-    await paint(draft("original"));
+    await paint(codexSmallDraft("original"));
     const overlay = session.terminal.writeOutput(`\u001b[2J\u001b[H${empty}`);
     await vi.advanceTimersByTimeAsync(0);
     await overlay;
@@ -51,7 +46,7 @@ test.each([
     details: { dispatchStage: "none" },
   });
   await vi.advanceTimersByTimeAsync(100);
-  if (scenario === "a cached pre-Enter draft") await paint(draft("original"));
+  if (scenario === "a cached pre-Enter draft") await paint(codexSmallDraft("original"));
   await vi.advanceTimersByTimeAsync(50);
   await first;
   original.push(paste("original"), "\r");
@@ -83,12 +78,12 @@ test.each([
   if (scenario === "a caller-owned identical draft") {
     await session.sendKeys("x");
     original.push("x");
-    await paint(draft("original"));
+    await paint(codexSmallDraft("original"));
   } else if (scenario === "an unrelated draft with the same tail") {
-    await paint(draft("other original"));
+    await paint(codexSmallDraft("other original"));
   } else if (scenario !== "a cached pre-Enter draft") {
     if (scenario === "a disabled terminal") session.terminal.xterm.options.disableStdin = true;
-    await paint(draft("original"));
+    await paint(codexSmallDraft("original"));
   }
   await vi.advanceTimersByTimeAsync(20_000);
   await failure;
@@ -123,7 +118,7 @@ test("C-API-73 a pending authenticated Stop withholds unchecked recovery", async
   const stop = dispatchStop(ptys[0]!, session, "native");
   try {
     await started.promise;
-    await paint(draft("original"));
+    await paint(codexSmallDraft("original"));
     await vi.advanceTimersByTimeAsync(20_000);
     await later;
     expect(writes()).toEqual([paste("original"), "\r"]);
@@ -131,4 +126,28 @@ test("C-API-73 a pending authenticated Stop withholds unchecked recovery", async
     complete.resolve(undefined);
     await stop;
   }
+});
+
+test("C-API-73 an unverified successor paste reports its own incomplete dispatch", async () => {
+  const { session, writes, paint } = await start();
+  await paint(empty);
+  await becomeReady(session.elwoodSessionId, session.cwd);
+
+  const first = session.sendPrompt("earlier", { inputTarget: "unchecked" });
+  const next = expect(
+    session.sendPrompt("successor", { inputTarget: "unchecked" }),
+  ).rejects.toMatchObject({
+    code: "wait_timeout",
+    message:
+      "Elwood could not verify the pasted message before Enter. Check the composer before retrying.",
+    details: { dispatchStage: "paste" },
+  });
+  await vi.advanceTimersByTimeAsync(150);
+  await first;
+  await vi.advanceTimersByTimeAsync(5_020);
+  expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
+  await paint(codexSmallDraft("partial"));
+  await vi.advanceTimersByTimeAsync(20_000);
+  await next;
+  expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
 });

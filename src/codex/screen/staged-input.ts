@@ -18,10 +18,10 @@ import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.t
 import { codexScreenFactTable } from "../screen-table.ts";
 import { codexDefaultPlaceholder, codexPlaceholders } from "./clearance.ts";
 import { displayColumns } from "./display-columns.ts";
-import { codexEmptyInputFrame, type codexEmptyInputMatcherFor } from "./empty-input.ts";
+import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
-import { renderedPasteMarker } from "./live-input/explicit-draft.ts";
+import { pastedContentMarker, renderedPasteMarker } from "./live-input/explicit-draft.ts";
 import { matchesCapturedDraft, verifiedDraft } from "./live-input/multiline.ts";
 import { preparePromptQueue } from "./live-input/queue.ts";
 import { prepareCodexStaged } from "./live-input/staged-idle.ts";
@@ -37,8 +37,14 @@ function readComposerDraftEvidence(
   terminal: ElwoodTerminal,
   readFacts: FrameFactReader,
   matcher: ReturnType<typeof codexEmptyInputMatcherFor>,
+  acceptWorking = true,
 ): string | undefined {
-  const observed = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
+  const observed = readCandidateComposerFrame(
+    terminal,
+    codexScreenFactTable,
+    acceptWorking,
+    readFacts,
+  );
   if (!observed) return undefined;
   const current = lastPaintedDraftRow(observed, ptyDrawnCols(terminal));
   for (const prefix of ["›", "»"]) {
@@ -127,9 +133,18 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
         )
       )
         return undefined;
-      const marker = renderedPasteMarker(payload);
-      const idleDraft = prepareCodexStaged(terminal, marker ?? payload);
-      return () => idleDraft() && matchesVisibleDraft(payload, marker);
+      // Long pastes use Codex's bounded chip text. Retain no copy of their body.
+      const marker = (payload.length > 1_000 && pastedContentMarker(payload)) || undefined;
+      const expected = marker ?? payload;
+      const idleMatcher = codexEmptyInputMatcherFor(terminal);
+      return {
+        marker,
+        matches: () => {
+          if (!settledPtySnapshot(terminal)) return false;
+          const draft = readComposerDraftEvidence(terminal, readFacts, idleMatcher, false);
+          return matchesCapturedDraft(draft, expected, ptyDrawnCols(terminal));
+        },
+      };
     },
     draftText: (payload: string) => {
       const isImageOnlyStage = stagedInputText(terminal) === "";

@@ -6,8 +6,11 @@ test("C-API-73 refuses recovery without a raw-input owner or through an unsafe f
   const write = vi.fn();
   const terminal = { sendInput: write, renderFailed: true };
   const isOwned = vi.fn(() => true);
-  const guard = { prepareStaged: () => isOwned, prepareUncheckedDraft: () => isOwned };
-  const bind = prepareUncheckedDraftRecovery(
+  const guard = {
+    prepareStaged: () => isOwned,
+    prepareUncheckedDraft: () => ({ marker: undefined, matches: isOwned }),
+  };
+  const plan = prepareUncheckedDraftRecovery(
     terminal,
     guard,
     "unchecked_prompt",
@@ -15,12 +18,40 @@ test("C-API-73 refuses recovery without a raw-input owner or through an unsafe f
     {},
     undefined,
   )!;
-  expect(bind(undefined)).toBeUndefined();
-  const recovery = bind(new AbortController().signal)!;
+  expect(plan.bind(undefined)).toBeUndefined();
+  const recovery = plan.bind(new AbortController().signal)!;
   await recovery(new AbortController().signal, () => true);
   expect(write).not.toHaveBeenCalled();
   expect(isOwned).not.toHaveBeenCalled();
   terminal.renderFailed = false;
   await recovery(new AbortController().signal, () => true);
   expect(write).toHaveBeenCalledExactlyOnceWith("\r");
+});
+
+test.each([
+  true,
+  false,
+])("C-API-73 a rejected recovery key reports at most one warning (observer: %s)", async (observes) => {
+  const sendInput = vi.fn().mockRejectedValue(new Error("private native detail"));
+  const onRecoveryFailure = vi.fn(() => {
+    throw new Error("listener failure");
+  });
+  const guard = {
+    prepareUncheckedDraft: () => ({ marker: undefined, matches: () => true }),
+    ...(observes ? { onRecoveryFailure } : {}),
+  };
+  const plan = prepareUncheckedDraftRecovery(
+    { sendInput },
+    guard,
+    "unchecked_prompt",
+    "draft",
+    {},
+    undefined,
+  )!;
+  const attempt = plan.bind(new AbortController().signal)!;
+  const signal = new AbortController().signal;
+  await attempt(signal, () => true);
+  await attempt(signal, () => true);
+  expect(sendInput).toHaveBeenCalledExactlyOnceWith("\r");
+  expect(onRecoveryFailure.mock.calls).toEqual(observes ? [[]] : []);
 });

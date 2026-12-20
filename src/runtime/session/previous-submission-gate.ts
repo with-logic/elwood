@@ -27,7 +27,7 @@ type PastedDraft = {
   readonly cleared: () => boolean;
   readonly renderedMarker: string | undefined;
   readonly identity: string | undefined;
-  readonly retryUnconfirmed: ((signal: AbortSignal) => Promise<void>) | undefined;
+  readonly attemptRecoveryEnter: ((signal: AbortSignal) => Promise<void>) | undefined;
   confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
 /** Track physical Enter and keep raw composer clearance outside the input slot (C-API-80). */
@@ -79,21 +79,25 @@ export function bindPreviousSubmissionGate(
           };
           if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
           const acceptance = prepared?.acceptance;
-          const retry = prepared?.retryUnconfirmed;
+          const retry = prepared?.attemptRecoveryEnter;
           draft = {
             confirmation: acceptance,
             queued,
             isRawMessageSubmission: mode === "raw_message",
             inputOwnershipSignal: ownership.signal(),
             cleared,
-            renderedMarker: acceptance && composer().renderedPasteMarker?.(args[0]),
+            renderedMarker:
+              acceptance &&
+              (prepared?.recoveryDraftMarker ?? composer().renderedPasteMarker?.(args[0])),
             identity: acceptance && visibleDraftIdentity(args[0]),
-            retryUnconfirmed:
+            attemptRecoveryEnter:
               retry &&
               ((waiting) =>
                 retry(
                   waiting,
-                  () => acceptance?.canRecover?.() === true && paintedAfterEnter() !== undefined,
+                  () =>
+                    acceptance?.originalSendResolved?.() === true &&
+                    paintedAfterEnter() !== undefined,
                 )),
           };
         },
@@ -133,7 +137,7 @@ export function bindPreviousSubmissionGate(
     if (canProceed()) return undefined;
     return waitForDraftRelease(terminal, canProceed, signal, {
       waitForAcceptance: (waiting) => waitForAcceptance(draft, waiting),
-      stalledDraft: () => draft.confirmation === "unconfirmed",
+      includeDraftClearanceHelp: () => draft.confirmation === "unconfirmed",
     });
   };
   const beforeNext =
@@ -143,9 +147,9 @@ export function bindPreviousSubmissionGate(
       if (!draft) return cleanup(work, signal, origin);
       const waitForClearance = (clear: () => boolean) =>
         waitForDraftRelease(terminal, clear, signal, {
-          retryUnconfirmed:
-            operation.kind === "unchecked_prompt" ? draft.retryUnconfirmed : undefined,
-          stalledDraft: () => true,
+          attemptRecoveryEnter:
+            operation.kind === "unchecked_prompt" ? draft.attemptRecoveryEnter : undefined,
+          includeDraftClearanceHelp: () => true,
         });
       const admit = async () => {
         if (draft.confirmation !== "unconfirmed") return work();

@@ -10,7 +10,7 @@ import type { ElwoodTerminal } from "../../../terminal/headless.ts";
 import { matchesRenderedDraft } from "./multiline.ts";
 
 /** Codex counts Unicode scalar values with CRLF folded to one newline. */
-function pastedContentMarker(payload: string): string {
+export function pastedContentMarker(payload: string): string {
   let length = 0;
   let previousCr = false;
   for (const char of payload) {

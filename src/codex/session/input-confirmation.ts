@@ -37,7 +37,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
       { once: true },
     );
   }
-  revokeUncheckedRecovery = () => this.recovery.observeActivity();
+  revokeUncheckedRecovery = () => this.recovery.revokeUncheckedRecovery();
   observeWorking(): void {
     this.revokeUncheckedRecovery();
     if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
@@ -110,7 +110,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   turnEnded(nativeEnd = true): void {
-    this.recovery.observeActivity(nativeEnd);
+    if (nativeEnd) this.revokeUncheckedRecovery();
     this.retireWorkingEnter();
     if (!this.turnActive) this.confirmUnambiguous(true);
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;

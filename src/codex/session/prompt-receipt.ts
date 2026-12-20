@@ -43,7 +43,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
     this.captureExpiry = captureExpiry;
   }
 
-  readonly canRecover = (): boolean => this.writeResolved;
+  readonly originalSendResolved = (): boolean => this.writeResolved;
 
   override publishAfter(sent: Promise<void>): Promise<void> {
     return super.publishAfter(

@@ -20,6 +20,7 @@ import { CodexNativeTurns } from "./native-turns.ts";
 import { CodexPromptReceipt } from "./prompt-receipt.ts";
 import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
 import { readinessHoldContext, turnEvidence } from "./turn-evidence.ts";
+
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
@@ -34,6 +35,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   );
   readonly sharedTurnEchoes = new CodexSharedTurnEchoes();
   readonly inputConfirmation = new CodexInputConfirmation(this);
+  protected override beforeInterruptEscape = this.inputConfirmation.revokeUncheckedRecovery;
   private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
   readonly noteSharedEnter = this.nativeTurns.noteSharedEnter;
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
@@ -48,9 +50,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   abstract readonly rootNativeSessionId: () => string | undefined;
   readonly acceptsRolloutSession = (nativeSessionId: string): boolean =>
     (this.rootNativeSessionId() || nativeSessionId) === nativeSessionId;
-  observePromptSubmit(
-    event: CodexHookEventFor<"UserPromptSubmit">,
-  ): "ordinary" | "queued" | undefined {
+  observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">) {
     const { session_id, turn_id, prompt } = event;
     if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
       return undefined;
