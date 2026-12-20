@@ -1,5 +1,5 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
-import type { ControlSubmitMode } from "../control-queue/traits.ts";
+import type { ControlSubmitMode, PasteSubmitMode } from "../control-queue/traits.ts";
 import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
@@ -10,6 +10,8 @@ export type PasteDispatch = (
 
 /** An adapter can retain the queue through acceptance after a physically submitted paste. */
 export type PromptAcceptance = {
+  /** A retained draft may recover only after its original send resolved. */
+  readonly originalSendResolved?: () => boolean;
   /** Retire the native start warning for this physical Enter once its prompt is accepted. */
   onConfirmed?: (() => void) | undefined;
   confirmNative(): void;
@@ -35,6 +37,10 @@ export type PreparedPaste = {
   queuedWriteStarted?: true;
   finishQueuedDraft?: () => void;
   workingDraft?: WorkingDraft | undefined;
+  recoveryDraftMarker?: string | undefined;
+  attemptRecoveryEnter?:
+    | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
+    | undefined;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
   return mode === "forced_prompt" || mode === "unchecked_prompt"
@@ -63,7 +69,7 @@ export type PasteConfirmation = {
     guidance: boolean,
     prepared?: PreparedPaste,
   ) => PasteDispatch;
-  readonly captureRecovery: (recoveryCheck: RecoveryCheck, guidance: boolean) => RecoveryCheck;
+  readonly captureRecovery: (recoveryCheck: RecoveryCheck, mode: PasteSubmitMode) => RecoveryCheck;
 };
 
 export type NativePromptQueue = ExplicitDraftPaint & {
@@ -77,6 +83,10 @@ export type NativePromptQueue = ExplicitDraftPaint & {
 
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
+  /** Capture the rendered draft proof for recovery from a known idle composer. */
+  readonly prepareUncheckedDraft?: (
+    payload: string,
+  ) => { readonly matches: () => boolean; readonly marker: string | undefined } | undefined;
   /** Capture a verified empty working composer just before the physical paste. */
   readonly queuePrompt?: (payload: string) => NativePromptQueue | undefined;
   /** Include native attachment chips only in the draft used for screen checks. */
@@ -101,7 +111,10 @@ export type NativeComposerInput = {
 };
 
 /** Adapter view of "the paste is still staged in the composer". */
-export type PasteGuard = Pick<NativeComposerInput, "draftText" | "queuePrompt"> & {
+export type PasteGuard = Pick<
+  NativeComposerInput,
+  "draftText" | "queuePrompt" | "prepareUncheckedDraft"
+> & {
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;
   /** Capture caller ownership before the initial Enter, never recovery retries. */
@@ -115,7 +128,7 @@ export type PasteGuard = Pick<NativeComposerInput, "draftText" | "queuePrompt"> 
   /** Captured immediately before Enter; true only after later received output is rendered. */
   readonly captureRenderProgress?: () => () => boolean;
   /** Capture before staging so native acceptance during the physical Enter can revoke later retries. */
-  readonly captureRecovery?: (guidance: boolean) => RecoveryCheck;
+  readonly captureRecovery?: (mode: PasteSubmitMode) => RecoveryCheck;
   /** Report an unexpected failure after the submitting Enter has settled. */
   readonly onRecoveryFailure?: () => void;
   /** Reuse a token per completed empty frame; only a later frame gets a new identity. */

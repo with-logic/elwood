@@ -23,6 +23,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   private hint = codexPasteHint("");
   private readonly done = new AbortController();
   private delivered = false;
+  private writeResolved = false;
   onConfirmed: (() => void) | undefined;
   private confirmationTimer?: NodeJS.Timeout;
 
@@ -40,6 +41,16 @@ export class CodexPromptReceipt extends DeliveryReceipt {
     });
     this.closing = closing;
     this.captureExpiry = captureExpiry;
+  }
+
+  readonly originalSendResolved = (): boolean => this.writeResolved;
+
+  override publishAfter(sent: Promise<void>): Promise<void> {
+    return super.publishAfter(
+      sent.then(() => {
+        this.writeResolved = true;
+      }),
+    );
   }
 
   /** Carry this receipt through the originating paste, including across Stop callbacks. */

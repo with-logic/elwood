@@ -1,5 +1,4 @@
 /** Codex working draft evidence and idle recovery (PRD §5.3, C-API-56). */
-import { countVisiblePromptChips } from "../../core/images/chip-wait.ts";
 import { createVerifiedImageCountReader } from "../../core/images/verified-count.ts";
 import { emptyInputFrame } from "../../core/input/empty-frame.ts";
 import {
@@ -22,9 +21,10 @@ import { displayColumns } from "./display-columns.ts";
 import { codexEmptyInputFrame, codexEmptyInputMatcherFor } from "./empty-input.ts";
 import { codexDraftQueueShortcut, normalizeCodexFooterRow } from "./footer.ts";
 import { classifyLiveInputComposer } from "./live-input/composer.ts";
-import { renderedPasteMarker } from "./live-input/explicit-draft.ts";
-import { hasSingleSpaceRow, matchesCapturedDraft, verifiedDraft } from "./live-input/multiline.ts";
+import { pastedContentMarker, renderedPasteMarker } from "./live-input/explicit-draft.ts";
+import { matchesCapturedDraft, verifiedDraft } from "./live-input/multiline.ts";
 import { preparePromptQueue } from "./live-input/queue.ts";
+import { prepareCodexStaged } from "./live-input/staged-idle.ts";
 
 const allowSingleSpaceBlankRows = true;
 
@@ -32,46 +32,19 @@ export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boo
   return prepareCodexStaged(terminal, payload)();
 }
 
-function prepareCodexStaged(terminal: ElwoodTerminal, payload: string): () => boolean {
-  let lastLine: string | undefined;
-  let whitespaceOnly: boolean | undefined;
-  const matchesEmptyInput = codexEmptyInputMatcherFor(terminal);
-  return () => {
-    const current = readCandidateComposerFrame(terminal, codexScreenFactTable);
-    const prompt = current?.frame.lines.findLast(
-      (row, index) => index <= current.cursorRow && /^[›»](?:[ \u00a0]|$)/.test(row),
-    );
-    const placeholder = `${prompt?.charAt(0) ?? "›"} ${codexDefaultPlaceholder}`;
-    if (readStagedWhitespace(current, matchesEmptyInput, placeholder)) {
-      whitespaceOnly ??= payload.length > 0 && payload.trim().length === 0;
-      return whitespaceOnly;
-    }
-    const draft = verifiedDraft(
-      readStagedComposerFrame(current, matchesEmptyInput, placeholder, allowSingleSpaceBlankRows),
-      payload,
-      ptyDrawnCols(terminal),
-    );
-    if (draft === undefined) return false;
-    if (hasSingleSpaceRow(draft) || countVisiblePromptChips(draft) > 0) return true;
-    // Derive only after a live draft exists; retain only for this recovery sequence.
-    lastLine ??= normalizedLastLine(payload);
-    return lastLine.length > 0 && draft.slice(2).replace(/\s+/gu, " ").includes(lastLine);
-  };
-}
-
-function normalizedLastLine(payload: string): string {
-  const trimmed = payload.trim();
-  const start = Math.max(trimmed.lastIndexOf("\r"), trimmed.lastIndexOf("\n")) + 1;
-  return trimmed.slice(start).trim().replace(/\s+/gu, " ");
-}
-
 /** Read only the caret-owned draft so spinner or transcript changes cannot establish a paste. */
 function readComposerDraftEvidence(
   terminal: ElwoodTerminal,
   readFacts: FrameFactReader,
   matcher: ReturnType<typeof codexEmptyInputMatcherFor>,
+  acceptWorking = true,
 ): string | undefined {
-  const observed = readCandidateComposerFrame(terminal, codexScreenFactTable, true, readFacts);
+  const observed = readCandidateComposerFrame(
+    terminal,
+    codexScreenFactTable,
+    acceptWorking,
+    readFacts,
+  );
   if (!observed) return undefined;
   const current = lastPaintedDraftRow(observed, ptyDrawnCols(terminal));
   for (const prefix of ["›", "»"]) {
@@ -149,9 +122,31 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     verifiedDraft(readDraftRows(), payload, ptyDrawnCols(terminal));
   const emptyFrame = () => codexEmptyInputFrame(terminal);
   const workingEmptyFrame = () => emptyInputFrame(terminal, emptyMatcher);
+  const matchesVisibleDraft = (payload: string, marker: string | undefined) =>
+    matchesCapturedDraft(readDraftRows(), payload, ptyDrawnCols(terminal), marker);
   return {
+    prepareUncheckedDraft: (payload: string) => {
+      if (
+        !(
+          settledPtySnapshot(terminal) &&
+          readCandidateComposerFrame(terminal, codexScreenFactTable, false, readFacts)
+        )
+      )
+        return undefined;
+      // Long pastes use Codex's bounded chip text. Retain no copy of their body.
+      const marker = (payload.length > 1_000 && pastedContentMarker(payload)) || undefined;
+      const expected = marker ?? payload;
+      const idleMatcher = codexEmptyInputMatcherFor(terminal);
+      return {
+        marker,
+        matches: () => {
+          if (!settledPtySnapshot(terminal)) return false;
+          const draft = readComposerDraftEvidence(terminal, readFacts, idleMatcher, false);
+          return matchesCapturedDraft(draft, expected, ptyDrawnCols(terminal));
+        },
+      };
+    },
     draftText: (payload: string) => {
-      // Attached chips with no text yet stage "", unlike no staged input at all.
       const isImageOnlyStage = stagedInputText(terminal) === "";
       if (!(isImageOnlyStage && /[\r\n]/.test(payload))) return payload;
       const chips = readDraftEvidence()?.slice(2).trimEnd();
@@ -170,8 +165,7 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     ),
     stagedFrame: () => readDraftEvidence() !== undefined,
     stagedFrameWithPayload: (payload: string) => readDraftEvidence(payload) !== undefined,
-    matchesVisibleDraft: (payload: string, marker: string | undefined) =>
-      matchesCapturedDraft(readDraftRows(), payload, ptyDrawnCols(terminal), marker),
+    matchesVisibleDraft,
     renderedPasteMarker,
     queuePrompt: (payload: string) =>
       preparePromptQueue(terminal, payload, readFacts, readDraftRows, workingEmptyFrame),

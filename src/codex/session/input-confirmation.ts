@@ -1,5 +1,6 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
 
+import type { PasteSubmitMode } from "../../core/control-queue/traits.ts";
 import type {
   PasteConfirmation,
   PasteDispatch,
@@ -10,6 +11,7 @@ import type { SubmissionIdentity } from "../../runtime/session/submission-ledger
 import { codexSubmittedDigest } from "../accepted-turn.ts";
 import { type InputConfirmationSession, prepareEnter, watchEnter } from "./physical-enter.ts";
 import { CodexQueuedPrompts } from "./queued-prompts.ts";
+import { CodexRecoveryEvidence } from "./recovery-evidence.ts";
 import { confirmSharedEnter, type Submission } from "./shared-turn-echoes.ts";
 import { UnmatchedSubmitStarts } from "./unmatched-submit-starts.ts";
 
@@ -24,8 +26,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   private nativeTurnId: string | undefined;
   private lastEndedTurnId: string | undefined;
   private lastSubmittedTurnId: string | undefined;
-  private verifiedStarts = 0;
-  private distinctStarts = 0;
+  private readonly recovery = new CodexRecoveryEvidence();
   constructor(session: InputConfirmationSession) {
     this.session = session;
     session.closing.signal.addEventListener(
@@ -37,7 +38,9 @@ export class CodexInputConfirmation implements PasteConfirmation {
       { once: true },
     );
   }
+  revokeUncheckedRecovery = () => this.recovery.revokeUncheckedRecovery();
   observeWorking(): void {
+    this.revokeUncheckedRecovery();
     if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
       this.workingEnter = this.pending.values().next().value!;
       this.pending.delete(this.workingEnter);
@@ -57,16 +60,13 @@ export class CodexInputConfirmation implements PasteConfirmation {
     const entry = this.pending.values().next().value;
     return entry?.priorTurnId === turnId ? undefined : entry?.owner();
   }
-
   observeVerifiedRootStart(rootTurnId: string, admitted = false): void {
     if (admitted) this.retireWorkingEnter();
     if (this.unmatchedStarts.excludesStart(rootTurnId)) return;
     if (rootTurnId === this.lastEndedTurnId || rootTurnId === this.nativeTurnId) return;
-    this.verifiedStarts++;
-    if (!this.turnActive || this.nativeTurnId !== undefined) {
-      this.distinctStarts++;
-      this.confirmUnambiguous();
-    }
+    const distinct = !this.turnActive || this.nativeTurnId !== undefined;
+    this.recovery.started(distinct);
+    if (distinct) this.confirmUnambiguous();
     this.turnActive = true;
     this.nativeTurnId = rootTurnId;
   }
@@ -110,7 +110,8 @@ export class CodexInputConfirmation implements PasteConfirmation {
     );
   }
 
-  turnEnded(): void {
+  turnEnded(nativeEnd = true): void {
+    if (nativeEnd) this.revokeUncheckedRecovery();
     this.retireWorkingEnter();
     if (!this.turnActive) this.confirmUnambiguous(true);
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;
@@ -134,11 +135,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
     return this.pending.delete(entry);
   }
 
-  captureRecovery(recoveryCheck: RecoveryCheck, guidance: boolean): RecoveryCheck {
-    const needsDistinctStart = this.turnActive && (guidance || this.nativeTurnId === undefined);
-    const generation = needsDistinctStart ? () => this.distinctStarts : () => this.verifiedStarts;
-    const atPaste = generation();
-    return { revoked: () => generation() !== atPaste || recoveryCheck.revoked() };
+  captureRecovery(recoveryCheck: RecoveryCheck, mode: PasteSubmitMode): RecoveryCheck {
+    const needsDistinctStart =
+      this.turnActive && (mode === "guidance" || this.nativeTurnId === undefined);
+    return this.recovery.capture(recoveryCheck, needsDistinctStart, mode === "unchecked_prompt");
   }
   observePaste(
     forward: PasteDispatch,

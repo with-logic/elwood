@@ -71,7 +71,18 @@ test("C-API-73 a matching submit releases a rejected send's successor without a 
   await expect(
     receipt.publishAfter(Promise.reject(new Error("stopped after Enter"))),
   ).rejects.toThrow("stopped after Enter");
+  expect(receipt.originalSendResolved()).toBe(false);
   receipt.confirmNative();
   await expect(receipt.accepted(closing.signal)).resolves.toBe(true);
   expect(published).not.toHaveBeenCalled();
+});
+
+test("C-API-73 a resolved physical send permits the retained-draft recovery check", async () => {
+  const receipt = new CodexPromptReceipt(vi.fn(), new AbortController().signal, () => () => {});
+  const sent = Promise.withResolvers<void>();
+  const result = receipt.publishAfter(sent.promise);
+  expect(receipt.originalSendResolved()).toBe(false);
+  sent.resolve();
+  await result;
+  expect(receipt.originalSendResolved()).toBe(true);
 });

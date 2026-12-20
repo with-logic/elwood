@@ -13,14 +13,15 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 test.each([
-  ["prompt", false, 1],
-  ["guidance", true, 2],
-] as const)("C-API-31 %s passes its purpose to the recovery check for its physical Enter", async (kind, guidance, expectedEnters) => {
+  ["prompt", "pasted_input", 1],
+  ["guidance", "guidance", 2],
+  ["unchecked_prompt", "unchecked_prompt", 1],
+] as const)("C-API-31 %s passes its purpose to the recovery check for its physical Enter", async (kind, mode, expectedEnters) => {
   let started = false;
   const recoveryCheck = { revoked: () => false };
   const confirmation = {
-    captureRecovery: vi.fn<PasteConfirmation["captureRecovery"]>((check, guide) => ({
-      revoked: () => check.revoked() || (!guide && started),
+    captureRecovery: vi.fn<PasteConfirmation["captureRecovery"]>((check, purpose) => ({
+      revoked: () => check.revoked() || (purpose !== "guidance" && started),
     })),
     observePaste: vi.fn<PasteConfirmation["observePaste"]>((forward) => forward),
   };
@@ -43,12 +44,13 @@ test.each([
     started = true;
     await vi.advanceTimersByTimeAsync(pasteNudgeDelayMs);
     expect(sendInput.mock.calls.filter(([data]) => data === "\r")).toHaveLength(expectedEnters);
-    expect(confirmation.captureRecovery).toHaveBeenCalledExactlyOnceWith(recoveryCheck, guidance);
+    const unchecked = kind === "unchecked_prompt";
+    expect(confirmation.captureRecovery).toHaveBeenCalledExactlyOnceWith(recoveryCheck, mode);
     expect(confirmation.observePaste).toHaveBeenCalledExactlyOnceWith(
       expect.any(Function),
       "draft",
-      guidance,
-      {},
+      mode === "guidance",
+      unchecked ? { hasInputTargetOverride: true } : {},
     );
   } finally {
     queue.close();

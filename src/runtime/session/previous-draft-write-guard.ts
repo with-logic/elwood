@@ -11,6 +11,9 @@ import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cu
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 
 export const composerClearanceTimeoutMs = 15_000;
+const previousDraftDidNotClear = "The previous message draft did not clear.";
+const draftClearanceHelp =
+  " Check the composer. If a draft remains, submit or clear it before retrying.";
 
 export function needsFreshComposer({ kind, attach, origin }: QueuedOperation): boolean {
   return (
@@ -76,7 +79,11 @@ export function guardUnconfirmedSuccessor(
       const now = performance.now();
       heldSince ??= now;
       if (now - heldSince < composerClearanceTimeoutMs) return false;
-      throw elwoodError("wait_timeout", "The previous message draft did not clear.");
+      const message =
+        phase === "paste"
+          ? previousDraftDidNotClear + draftClearanceHelp
+          : "Elwood could not verify the pasted message before Enter. Check the composer before retrying.";
+      throw elwoodError("wait_timeout", message);
     }
     if (existing?.(phase) === false) return false;
     if (phase === "paste") proof.observePaste();
@@ -88,12 +95,21 @@ export async function waitForDraftRelease(
   terminal: ElwoodTerminal,
   canProceed: () => boolean,
   signal: AbortSignal,
-  waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined,
+  {
+    waitForAcceptance,
+    attemptRecoveryEnter,
+    includeDraftClearanceHelp,
+  }: {
+    readonly waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined;
+    readonly attemptRecoveryEnter?: ((signal: AbortSignal) => Promise<void>) | undefined;
+    readonly includeDraftClearanceHelp?: () => boolean;
+  } = {},
 ): Promise<void> {
   const deadline = new AbortController();
   const bounded = AbortSignal.any([signal, deadline.signal]);
   const timer = setTimeout(() => {
-    deadline.abort(elwoodError("wait_timeout", "The previous message draft did not clear."));
+    const help = includeDraftClearanceHelp?.() ? draftClearanceHelp : "";
+    deadline.abort(elwoodError("wait_timeout", previousDraftDidNotClear + help));
   }, composerClearanceTimeoutMs);
   timer.unref?.();
   const frame = new RenderWakeup((listener) => {
@@ -106,6 +122,10 @@ export async function waitForDraftRelease(
       frame.consume();
       throwIfInputAborted(bounded);
       if (canProceed()) return;
+      if (attemptRecoveryEnter) {
+        await attemptRecoveryEnter(bounded);
+        throwIfInputAborted(bounded);
+      }
       await frame.wait(bounded);
     }
   } finally {

@@ -265,7 +265,7 @@ screens. Each image still needs a [native chip increase](images.md#confirmation)
 before the next paste or submission. On timeout, Elwood rejects with
 `image_attach_failed` and withholds the caption.
 Recognized blocking dialogs still hold each write. Elwood sends the usual
-bracketed-paste bytes and one delayed submission key. It sends Tab only when
+bracketed-paste bytes and one initial delayed submission key. It sends Tab only when
 a verified working Codex draft offers queueing. Otherwise it sends Enter. The CLI decides
 how to interpret those bytes, including any embedded newlines when paste mode
 is off. The prompt can pass an ordinary message still waiting for its input
@@ -274,6 +274,7 @@ original receipt, cancellation, and deadline. An active paste, attachment, or
 control operation keeps its slot.
 The prompt uses one queue slot and supports `signal`. With `sendId`, Tab reports
 `unconfirmed` with reason `untracked` and Enter uses the regular delivery receipt.
+A later unchecked Codex prompt can trigger one [retained-draft recovery Enter](../prd/05-api/5.7-codex-session-api.md) after the earlier confirmation expires.
 Before first readiness the prompt uses the normal startup and
 composer checks by default.
 

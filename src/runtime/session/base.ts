@@ -39,6 +39,7 @@ import { type InputGateCheck, withStartupWait } from "./unchecked-startup.ts";
 type Timeout = { readonly timeoutMs?: number };
 type Resolution = ReturnType<typeof resolvePromptSubmission>;
 export abstract class AgentSessionBase extends DeliverySessionBase {
+  protected beforeInterruptEscape?(): void;
   protected captureInterruptRetry?(caller: AbortSignal): InterruptRetry | undefined;
   protected abstract readonly picker: ModelPickerSpec;
   private readonly commands: CommandSurface;
@@ -78,6 +79,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
       statusEvents,
       status: () => this.status,
       everReady: () => this.everReady,
+      beforeInterruptEscape: () => this.beforeInterruptEscape?.(),
       captureInterruptRetry: () => this.captureInterruptRetry?.(ownership.signal()),
       blocked: () => super.isInputBlocked(),
       picker: () => this.picker,
@@ -95,7 +97,6 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
         ),
     });
   }
-  /** Every queued writer also holds on a model dialog that outlived its cleanup (C-API-55). */
   protected override isInputBlocked(check?: InputGateCheck): boolean {
     return super.isInputBlocked(check) || this.commands.blocksInput(check === "interrupt_retry");
   }

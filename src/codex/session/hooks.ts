@@ -82,13 +82,14 @@ async function observeAndRequest(
   session: CodexSessionImpl | undefined,
   hookMetadata: { raw: CodexHookEvent; toolUseId: string | undefined; malformedPath: boolean },
 ) {
-  const stopHold = event.hook_event_name === "Stop" ? session?.captureStop(event) : undefined;
+  const stop = event.hook_event_name === "Stop" ? event : undefined;
+  if (stop && !("agent_id" in stop) && session?.acceptsRolloutSession(stop.session_id))
+    session.inputConfirmation.revokeUncheckedRecovery();
+  const stopHold = stop && session?.captureStop(stop);
   const turnCommit = () =>
     session?.acceptsRolloutSession(event.session_id) ? session.turnCommit : undefined;
-  // Before any observer runs: one may stop the session at once, and Codex records the
-  // turn's end only after this hook returns (C-LIFE-13).
-  if (event.hook_event_name === "Stop" && event.transcript_path)
-    turnCommit()?.expect(event.turn_id);
+  // Arm the latch before observers, since Codex records completion after Stop returns (C-LIFE-13).
+  if (stop?.transcript_path) turnCommit()?.expect(stop.turn_id);
   const observation = hookObservationBoundary(emitter, record.elwoodSessionId, "codex");
   // Bind the authenticated submit before approval tracking resolves its ledger owner.
   const submitting =
@@ -138,7 +139,7 @@ async function observeAndRequest(
   );
   const serialized = serializeCodexHookResult(event.hook_event_name, outcome.result);
   const blocked = isCodexBlock(outcome.result);
-  if (event.hook_event_name === "Stop" && blocked) turnCommit()?.release(event.turn_id);
+  if (stop && blocked) turnCommit()?.release(stop.turn_id);
   observation.run("activity", () =>
     emitter.emit(
       "activity",
@@ -177,7 +178,6 @@ async function observeAndRequest(
   observation.report();
   return serialized;
 }
-
 /** Contains bridge diagnostics under the same hook notification policy. */
 export function buildCodexHookErrorHandler(
   record: SessionRecord,
