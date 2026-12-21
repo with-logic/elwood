@@ -1,5 +1,5 @@
 /** Track recovery revocation independently of confirmation receipts (C-API-31/73). */
-import type { NativePromptQueue, RecoveryCheck } from "../../core/input/paste-guard.ts";
+import type { PreparedPaste, RecoveryCheck } from "../../core/input/paste-guard.ts";
 
 export class CodexRecoveryEvidence {
   private verifiedStarts = 0;
@@ -12,12 +12,17 @@ export class CodexRecoveryEvidence {
     this.queueRevocations++;
   };
 
-  trackQueue(queue: NativePromptQueue, erase: () => void, activeTurn: () => string | undefined) {
-    const turnId = activeTurn();
-    const generation = this.queueRevocations;
+  trackQueue(prepared: PreparedPaste, erase: () => void, activeTurn: () => string | undefined) {
+    const queue = prepared.queue;
+    if (!queue) return;
     queue.onErased = erase;
+    const turnId = activeTurn();
+    if (turnId === undefined || !prepared.attemptRecoveryTab) return;
+    const pending = queue.watchNativePending();
+    prepared.finishQueuedDraft = pending.stop;
+    const generation = this.queueRevocations;
     queue.mayRetry = () =>
-      turnId !== undefined && activeTurn() === turnId && this.queueRevocations === generation;
+      activeTurn() === turnId && this.queueRevocations === generation && !pending.appeared();
   }
 
   started(distinct: boolean): void {

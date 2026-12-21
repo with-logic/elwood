@@ -24,7 +24,7 @@ export function prepareDraftRetries(
         guard,
         owner,
         "\t",
-        () => queue.submissionKey(true) === "\t",
+        () => queue.submissionKey() === "\t",
         () => queue.mayRetry?.() !== true,
       );
   };

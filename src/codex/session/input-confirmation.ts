@@ -155,10 +155,9 @@ export class CodexInputConfirmation implements PasteConfirmation {
         return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
       return forward(data, async () => {
         const erase = this.queued.record(this.session, payload, prepared!);
-        if (prepared?.queue)
-          this.recovery.trackQueue(prepared.queue, erase, () =>
-            this.turnActive ? this.nativeTurnId : undefined,
-          );
+        this.recovery.trackQueue(prepared!, erase, () =>
+          this.turnActive ? this.nativeTurnId : undefined,
+        );
         try {
           await dispatch();
         } catch (error) {

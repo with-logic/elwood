@@ -97,3 +97,30 @@ test("C-API-73 a failed retry write leaves the original Tab awaiting native clea
   await h.paint(composer());
   await send;
 });
+
+test.each([
+  100, 5_100,
+])("C-API-73 a pending list that drains in %dms still revokes Tab retry", async (pendingMs) => {
+  const h = await startWorkingSession("0.179.0");
+  await h.paint(composer());
+  const first = h.session.sendPrompt("retained", { inputTarget: "unchecked" });
+  const next = h.session.sendPrompt("later", { inputTarget: "unchecked" });
+  void Promise.all([first, next]).catch(() => {});
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "retained" }));
+  await vi.advanceTimersByTimeAsync(149);
+  await h.paint(composer({ draft: "retained", pending: "retained" }));
+  await vi.advanceTimersByTimeAsync(pendingMs);
+  expect(h.writes()).toEqual([paste("retained"), "\t"]);
+  await h.paint(composer({ draft: "retained" }));
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(h.writes()).toEqual([paste("retained"), "\t"]);
+  await h.paint(composer());
+  await vi.advanceTimersByTimeAsync(50);
+  await first;
+  expect(h.writes()).toEqual([paste("retained"), "\t", paste("later")]);
+  await h.paint(composer({ draft: "later" }));
+  await vi.advanceTimersByTimeAsync(200);
+  await h.paint(composer());
+  await next;
+});

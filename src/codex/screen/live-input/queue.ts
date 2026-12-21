@@ -1,7 +1,12 @@
 /** Select the submission key only after a completed paint proves ownership of the draft. */
 import type { NativePromptQueue } from "../../../core/input/paste-guard.ts";
 import type { FrameFactReader } from "../../../core/screen-facts.ts";
-import { ptyDrawnCols, settledPtySnapshot } from "../../../terminal/cursor.ts";
+import {
+  captureNativePaintGeneration,
+  ptyDrawnCols,
+  settledPtySnapshot,
+  subscribeRender,
+} from "../../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
 import { hasQueuedMessages } from "../../questions/native-pending.ts";
 import { liveQueueShortcut } from "./composer.ts";
@@ -28,11 +33,27 @@ export function preparePromptQueue(
     },
     matchesEditedPrompt: (text) =>
       edited !== undefined && matchesRenderedDraft(edited.rows, text, edited.cols),
-    submissionKey: (retry) => {
+    submissionKey: () => {
       const current = settledPtySnapshot(terminal);
       if (!(current && paint.stillVisible())) return undefined;
-      if (retry && hasQueuedMessages(current.lines.slice(0, current.cursorY))) return undefined;
       return liveQueueShortcut(current.lines, current.cursorY) ? "\t" : "\r";
+    },
+    watchNativePending: () => {
+      const fresh = captureNativePaintGeneration(terminal);
+      let appeared = false;
+      const observe = () => {
+        if (appeared || fresh() === undefined) return;
+        const frame = settledPtySnapshot(terminal);
+        if (frame) appeared = hasQueuedMessages(frame.lines.slice(0, frame.cursorY));
+      };
+      const stop = subscribeRender(terminal, observe);
+      return {
+        appeared: () => {
+          observe();
+          return appeared;
+        },
+        stop,
+      };
     },
   };
   return queue;

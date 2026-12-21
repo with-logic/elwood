@@ -74,7 +74,11 @@ export type PasteConfirmation = {
 };
 
 export type NativePromptQueue = ExplicitDraftPaint & {
-  readonly submissionKey: (retry?: true) => "\r" | "\t" | undefined;
+  readonly submissionKey: () => "\r" | "\t" | undefined;
+  readonly watchNativePending: () => {
+    readonly appeared: () => boolean;
+    readonly stop: () => void;
+  };
   submitted?: true;
   mayRetry?: () => boolean;
   onErased?: () => void;
