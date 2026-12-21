@@ -38,7 +38,8 @@ export class CodexInputConfirmation implements PasteConfirmation {
       { once: true },
     );
   }
-  revokeUncheckedRecovery = this.recovery.revokeNativeRecovery;
+  revokeUncheckedRecovery = this.recovery.observeNativeEnd;
+  completeQueuedTurn = this.recovery.completeQueuedTurn;
   observeWorking(): void {
     // Paint in the same working turn revokes idle Enter recovery only.
     this.recovery.revokeIdleRecovery();
@@ -112,7 +113,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
 
   turnEnded(nativeEnd = true): void {
-    if (nativeEnd) this.revokeUncheckedRecovery();
+    if (nativeEnd) this.revokeUncheckedRecovery(this.nativeTurnId ?? this.lastEndedTurnId);
     this.retireWorkingEnter();
     if (!this.turnActive) this.confirmUnambiguous(true);
     this.lastEndedTurnId = this.nativeTurnId ?? this.lastEndedTurnId;

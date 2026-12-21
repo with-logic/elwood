@@ -12,15 +12,14 @@ import { captureRenderProgress } from "../../terminal/cursor.ts";
 import type { CodexHookEventFor } from "../hooks/index.ts";
 import { createCodexNativeComposerInput } from "../screen/staged-input.ts";
 import type { CodexRolloutBoundary } from "../transcript/rollout-boundary.ts";
-import { permissionStopReason } from "./approval/types.ts";
 import { DeferredRootStarts } from "./deferred-root-starts.ts";
 import { ExpiredCodexPrompts } from "./expired-prompts.ts";
+import { captureStopFence } from "./hook-stop-lifecycle.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
 import { CodexPromptReceipt } from "./prompt-receipt.ts";
 import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
 import { readinessHoldContext, turnEvidence } from "./turn-evidence.ts";
-
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
@@ -34,9 +33,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     ),
   );
   readonly sharedTurnEchoes = new CodexSharedTurnEchoes();
-  readonly inputConfirmation = new CodexInputConfirmation(this);
+  readonly inputConfirmation: CodexInputConfirmation = new CodexInputConfirmation(this);
   protected override beforeInterruptEscape = this.inputConfirmation.revokeUncheckedRecovery;
-  private readonly nativeTurns = new CodexNativeTurns(this.submissionLedger);
+  private readonly nativeTurns = new CodexNativeTurns(
+    this.submissionLedger,
+    this.inputConfirmation.completeQueuedTurn,
+  );
   readonly noteSharedEnter = this.nativeTurns.noteSharedEnter;
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
@@ -86,25 +88,26 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       ? this.expiredPrompts.unidentifiedEnter(this.submissionLedger)
       : undefined);
   captureStop(event: CodexHookEventFor<"Stop">) {
-    const canShare = () => !("agent_id" in event || this.permissionAttention?.holdsInput);
-    const ownsTurn = this.nativeTurns.captureStop(event.turn_id, canShare);
-    const matchesRoot = this.nativeTurns.captureStop(event.turn_id);
     const ownsWriteFence = this.stopCompletion.captureCallerWriteFence();
-    return () => {
-      const live = this.acceptsRolloutSession(event.session_id);
-      const eligible = live && !this.deferredStarts.waiting && ownsWriteFence();
-      if (eligible && ownsTurn()) return undefined;
-      if (eligible && !("agent_id" in event) && matchesRoot()) return permissionStopReason;
-      return "the Stop no longer owns the current Codex submission";
-    };
+    return captureStopFence(
+      this.nativeTurns,
+      event,
+      () => !this.permissionAttention?.holdsInput,
+      () =>
+        this.acceptsRolloutSession(event.session_id) &&
+        !this.deferredStarts.waiting &&
+        ownsWriteFence(),
+    );
   }
-  readonly ignoreStop = (holdReason: string) =>
-    void this.statusEngine.submit("hook_turn_ended", { holdReason });
-  settleOwnedStop(ownsStop: () => boolean): void {
+  ignoreStop(holdReason: string, ended?: string): void {
+    this.statusEngine.submit("hook_turn_ended", { holdReason });
+    if (ended) this.inputConfirmation.completeQueuedTurn(ended);
+  }
+  settleOwnedStop(ownsStop: () => boolean, rootStop: boolean): void {
     try {
       this.submitEvidence("hook_turn_ended");
     } finally {
-      if (this.status === "ready" && ownsStop()) this.nativeTurns.markEnded();
+      if (this.status === "ready" && ownsStop()) this.nativeTurns.markEnded(rootStop);
     }
   }
   observeVerifiedBoundary(
@@ -112,36 +115,34 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     finalize?: () => void,
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
-    this.inputConfirmation.revokeUncheckedRecovery();
-    switch (boundary.phase) {
-      case "end":
-        if (this.deferredStarts.waiting) return undefined;
-        return this.nativeTurns.observeEnd(boundary, finalize);
-      case "start": {
-        const { turnId } = boundary;
-        if (!this.nativeTurns.acceptsRootTurnId(turnId)) return undefined;
-        const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
-        const needsDistinguishingEcho =
-          physicalEnter &&
-          this.expiredPrompts.hasHistory &&
-          !this.nativeTurns.resolveLiveOwner(turnId);
-        if (needsDistinguishingEcho) {
-          this.deferredStarts.remember(physicalEnter, turnId);
-          return undefined;
-        }
-        const admitted = this.nativeTurns.started(turnId, physicalEnter, () => {
-          const holdReason = "a successor started in the same rollout";
-          this.statusEngine.submit("rollout_turn_ended", { holdReason });
-        });
-        this.inputConfirmation.observeVerifiedRootStart(turnId, admitted);
-        if (admitted) {
-          const progress = captureRenderProgress(this.terminal, "pty");
-          this.renderedTurn.verifiedRootStarted(turnId, progress);
-          this.submitEvidence("rollout_turn_started", false, boundary.type);
-        }
-        return undefined;
-      }
+    const { turnId } = boundary;
+    this.inputConfirmation.revokeUncheckedRecovery(turnId);
+    if (boundary.phase === "end") {
+      return this.deferredStarts.waiting
+        ? undefined
+        : this.nativeTurns.observeEnd(boundary, finalize);
     }
+    if (!this.nativeTurns.acceptsRootTurnId(turnId)) return undefined;
+    const physicalEnter = this.inputConfirmation.identifyEnterFromStart(turnId);
+    if (
+      physicalEnter &&
+      this.expiredPrompts.hasHistory &&
+      !this.nativeTurns.resolveLiveOwner(turnId)
+    ) {
+      this.deferredStarts.remember(physicalEnter, turnId);
+      return undefined;
+    }
+    const admitted = this.nativeTurns.started(turnId, physicalEnter, () => {
+      const holdReason = "a successor started in the same rollout";
+      this.statusEngine.submit("rollout_turn_ended", { holdReason });
+    });
+    this.inputConfirmation.observeVerifiedRootStart(turnId, admitted);
+    if (admitted) {
+      const progress = captureRenderProgress(this.terminal, "pty");
+      this.renderedTurn.verifiedRootStarted(turnId, progress);
+      this.submitEvidence("rollout_turn_started", false, boundary.type);
+    }
+    return undefined;
   }
   readonly captureHeldEnd = () => this.nativeTurns.captureHeldEnd();
   retryHeldEnd: (() => void) | undefined;
@@ -165,8 +166,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   ): StatusDecision {
     const owner = this.submissionLedger.pendingEnter ?? this.submissionLedger.current;
     if (kind === "rendered_turn_ended" && owner && this.nativeTurns.hasVerifiedCompletionRoot) {
-      // Give the verified end the same bounded scan opportunity as a Stop.
-      runContained(this.scanTranscript);
+      runContained(this.scanTranscript); // Give the verified end the same bounded scan as Stop.
       if (!this.submissionLedger.owns(owner))
         return this.statusEngine.submit(kind, {
           holdReason: "a newer Codex submission owns the turn",

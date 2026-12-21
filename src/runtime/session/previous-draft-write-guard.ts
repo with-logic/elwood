@@ -97,8 +97,9 @@ export function waitForQueuedDraftRelease(
   terminal: ElwoodTerminal,
   draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
   signal: AbortSignal,
-  retry: PreparedPaste["attemptRecoveryTab"],
+  prepared: PreparedPaste | undefined,
 ): Promise<void> {
+  const retry = prepared?.attemptQueuedRecovery;
   return waitForDraftRelease(
     terminal,
     draft.cleared,
@@ -106,6 +107,7 @@ export function waitForQueuedDraftRelease(
     retry && {
       attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterSubmit() !== undefined),
       recoveryDelayMs: queuedTabRecoveryDelayMs,
+      waitForAcceptance: () => prepared.queuedTurnEnded,
     },
   );
 }

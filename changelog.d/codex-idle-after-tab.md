@@ -1,0 +1,1 @@
+- Recover a retained Codex queue draft when its owning turn ends and the idle composer still shows Elwood's exact text.

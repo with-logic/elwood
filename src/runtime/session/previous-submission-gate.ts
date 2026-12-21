@@ -108,7 +108,7 @@ export function bindPreviousSubmissionGate(
       );
       // Tab holds the input slot until native clearance, independently of receipt attribution.
       if (draft?.queued) {
-        await waitForQueuedDraftRelease(terminal, draft, signal, prepared?.attemptRecoveryTab);
+        await waitForQueuedDraftRelease(terminal, draft, signal, prepared);
         submittedComposer(terminal);
       }
     } finally {

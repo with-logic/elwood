@@ -13,9 +13,11 @@ export class CodexNativeTurns {
   private unaliasedEndOwner: SubmissionIdentity | undefined;
   private readonly history = new CodexRootHistory();
   private readonly ledger: SubmissionLedger;
+  private readonly onVerifiedEnd: ((turnId: string) => void) | undefined;
 
-  constructor(ledger: SubmissionLedger) {
+  constructor(ledger: SubmissionLedger, onVerifiedEnd?: (turnId: string) => void) {
     this.ledger = ledger;
+    this.onVerifiedEnd = onVerifiedEnd;
   }
 
   private resolveCurrentRoot(): RootTurn | undefined {
@@ -137,8 +139,10 @@ export class CodexNativeTurns {
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
     const root = this.resolveCompletionRoot();
     if (root?.turnId === end.turnId) {
-      if (root.ended) this.history.retainForLaunchIfSpace(end.turnId);
-      else root.ending = { cause: end.type, finalize };
+      if (root.ended) {
+        this.history.retainForLaunchIfSpace(end.turnId);
+        this.onVerifiedEnd?.(end.turnId);
+      } else root.ending = { cause: end.type, finalize };
     } else if (!(this.root || this.provisional) && this.history.accepts(end.turnId))
       return finalize;
     return undefined;
@@ -154,11 +158,10 @@ export class CodexNativeTurns {
   get hasVerifiedCompletionRoot(): boolean {
     return this.resolveCompletionRoot()?.verified === true;
   }
-  resolveLiveOwner(turnId: string): SubmissionIdentity | undefined {
+  resolveLiveOwner(turnId: string, ended = false): SubmissionIdentity | undefined {
     const root = this.resolveCurrentRoot();
-    return root?.turnId === turnId && !root.ended ? root.owner : undefined;
+    return root?.turnId === turnId && root.ended === ended ? root.owner : undefined;
   }
-
   settleEnd(checks: {
     readonly isCaughtUp: () => boolean;
     readonly isInputBlocked: () => boolean;
@@ -179,11 +182,11 @@ export class CodexNativeTurns {
       }
       return;
     }
-    this.markEnded();
+    this.markEnded(true);
     checks.apply(end.cause);
   }
 
-  markEnded(): void {
+  markEnded(verified = false): void {
     const root = this.resolveCompletionRoot();
     if (!root) {
       this.unaliasedEndOwner = this.ledger.pendingEnter ?? this.ledger.current;
@@ -192,5 +195,6 @@ export class CodexNativeTurns {
     this.retireId(root.turnId);
     root.ended = true;
     root.ending = undefined;
+    if (verified) this.onVerifiedEnd?.(root.turnId);
   }
 }

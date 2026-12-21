@@ -6,10 +6,19 @@ export class CodexRecoveryEvidence {
   private distinctStarts = 0;
   private idleRecoveryRevocations = 0;
   private queueRecoveryRevocations = 0;
+  private queuedTurn: { id: string; ended: boolean; wake: () => void } | undefined;
 
-  revokeNativeRecovery = (): void => {
-    this.revokeIdleRecovery();
+  observeNativeEnd = (turnId?: string): void => {
+    this.idleRecoveryRevocations++;
     this.queueRecoveryRevocations++;
+    if (this.queuedTurn?.id !== turnId) this.queuedTurn = undefined;
+  };
+
+  completeQueuedTurn = (turnId: string): void => {
+    const turn = this.queuedTurn;
+    if (turn?.id !== turnId) return;
+    turn.ended = true;
+    turn.wake();
   };
 
   trackQueue(prepared: PreparedPaste, erase: () => void, activeTurn: () => string | undefined) {
@@ -17,16 +26,38 @@ export class CodexRecoveryEvidence {
     if (!queue) return;
     queue.onErased = erase;
     const turnId = activeTurn();
-    if (turnId === undefined || !prepared.attemptRecoveryTab) return;
+    if (turnId === undefined || !prepared.attemptQueuedRecovery) return;
     const pending = queue.watchNativePending();
+    const completion = Promise.withResolvers<void>();
+    const turn = { id: turnId, ended: false, wake: completion.resolve };
+    this.queuedTurn = turn;
+    prepared.queuedTurnEnded = completion.promise;
     const retireDraft = prepared.finishQueuedDraft;
     prepared.finishQueuedDraft = () => {
       pending.stop();
+      if (this.queuedTurn === turn) this.queuedTurn = undefined;
       retireDraft?.();
     };
     const generation = this.queueRecoveryRevocations;
-    queue.mayRetry = () =>
-      activeTurn() === turnId && this.queueRecoveryRevocations === generation && !pending.revoked();
+    const activeWatch = () => this.queuedTurn === turn && !pending.revoked();
+    queue.recoveryKey = () => {
+      if (!activeWatch()) return;
+      const current = activeTurn();
+      if (current === turnId)
+        return this.queueRecoveryRevocations === generation &&
+          queue.submissionKey() === "\t" &&
+          activeWatch() &&
+          this.queueRecoveryRevocations === generation
+          ? "\t"
+          : undefined;
+      return turn.ended &&
+        current === undefined &&
+        !pending.sawPanel() &&
+        queue.matchesIdleDraft() &&
+        activeWatch()
+        ? "\r"
+        : undefined;
+    };
   }
 
   started(distinct: boolean): void {
@@ -36,6 +67,7 @@ export class CodexRecoveryEvidence {
 
   revokeIdleRecovery(): void {
     this.idleRecoveryRevocations++;
+    if (this.queuedTurn?.ended) this.queuedTurn = undefined;
   }
 
   capture(

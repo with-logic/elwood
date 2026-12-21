@@ -41,7 +41,8 @@ export type PreparedPaste = {
   attemptRecoveryEnter?:
     | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
     | undefined;
-  attemptRecoveryTab?: PreparedPaste["attemptRecoveryEnter"];
+  attemptQueuedRecovery?: PreparedPaste["attemptRecoveryEnter"];
+  queuedTurnEnded?: Promise<void>;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
   return mode === "forced_prompt" || mode === "unchecked_prompt"
@@ -75,13 +76,15 @@ export type PasteConfirmation = {
 
 export type NativePromptQueue = ExplicitDraftPaint & {
   readonly submissionKey: () => "\r" | "\t" | undefined;
+  readonly matchesIdleDraft: () => boolean;
   /** Start just before the physical Tab and stop when its draft retires, even on failure. */
   readonly watchNativePending: () => {
     readonly revoked: () => boolean;
+    readonly sawPanel: () => boolean;
     readonly stop: () => void;
   };
   submitted?: true;
-  mayRetry?: () => boolean;
+  recoveryKey?: () => "\r" | "\t" | undefined;
   onErased?: () => void;
   callerInput?: AbortSignal | undefined;
   readonly observeCallerDraft: () => void;

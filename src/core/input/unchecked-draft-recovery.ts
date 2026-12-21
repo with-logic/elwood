@@ -19,13 +19,8 @@ export function prepareDraftRetries(
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
     if (mode === "unchecked_prompt" && queue && owner)
-      prepared.attemptRecoveryTab = prepareOwnedDraftRetry(
-        terminal,
-        guard,
-        owner,
-        "\t",
-        () => queue.submissionKey() === "\t",
-        () => queue.mayRetry?.() !== true,
+      prepared.attemptQueuedRecovery = prepareOwnedDraftRetry(terminal, guard, owner, () =>
+        queue.recoveryKey?.(),
       );
   };
 }
@@ -42,7 +37,10 @@ export function prepareUncheckedDraftRecovery(
   const proof = guard?.prepareUncheckedDraft?.(draft);
   if (!(guard && proof)) return undefined;
   const bind = (owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] =>
-    owner && prepareOwnedDraftRetry(terminal, guard, owner, "\r", proof.matches, recovery.revoked);
+    owner &&
+    prepareOwnedDraftRetry(terminal, guard, owner, () =>
+      !recovery.revoked() && proof.matches() ? "\r" : undefined,
+    );
   return { bind, marker: proof.marker };
 }
 
@@ -51,23 +49,21 @@ function prepareOwnedDraftRetry(
   terminal: InputTerminal,
   guard: Pick<PasteGuard, "blocked" | "onRecoveryFailure"> | undefined,
   owner: AbortSignal,
-  key: "\r" | "\t",
-  matches: () => boolean,
-  revoked: () => boolean,
+  selectKey: () => "\r" | "\t" | undefined,
 ): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
   const reportFailure = guard?.onRecoveryFailure;
   let attempted = false;
   return async (signal, authorized) => {
-    if (attempted || owner.aborted || revoked() || !authorized()) return;
+    if (attempted || owner.aborted || !authorized()) return;
     const active = AbortSignal.any([owner, signal]);
     const sameResize = resizeWriteGuard(terminal);
     if ((await writeUnsafe(terminal, guard, active)) || !sameResize()) return;
     const blocked = captureWriteBlock(terminal, guard?.blocked);
+    const key = selectKey();
     if (
-      !matches() ||
+      !key ||
       blocked() ||
       active.aborted ||
-      revoked() ||
       !authorized() ||
       terminal.xterm?.options.disableStdin === true
     )

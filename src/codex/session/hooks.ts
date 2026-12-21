@@ -5,7 +5,6 @@ import { codexApiUserActivity } from "../../core/activity/prompt-presentation.ts
 import { freezeHookEvent } from "../../core/freeze-hook-event.ts";
 import { hookObservationBoundary } from "../../core/hook-observation.ts";
 import { isRecord } from "../../core/predicates.ts";
-import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
 import { subagentObservation } from "../../core/stats/subagents.ts";
 import { withStopInput, withStopInputNotification } from "../../core/stop-input.ts";
 import type { HookErrorEvent } from "../../core/types.ts";
@@ -15,6 +14,7 @@ import { isCodexBlock, requestCodexHook } from "../hooks/dispatch.ts";
 import type { CodexHookEvent } from "../hooks/index.ts";
 import { serializeCodexHookResult } from "../hooks/serialize.ts";
 import { isKnownCommandTool, normalizeCodexHookEvent } from "../hooks/validate.ts";
+import { applyStopLifecycle } from "./hook-stop-lifecycle.ts";
 import type { CodexSessionImpl } from "./instance.ts";
 import type {
   CodexEventHandler,
@@ -84,7 +84,7 @@ async function observeAndRequest(
 ) {
   const stop = event.hook_event_name === "Stop" ? event : undefined;
   if (stop && !("agent_id" in stop) && session?.acceptsRolloutSession(stop.session_id))
-    session.inputConfirmation.revokeUncheckedRecovery();
+    session.inputConfirmation.revokeUncheckedRecovery(stop.turn_id);
   const stopHold = stop && session?.captureStop(stop);
   const turnCommit = () =>
     session?.acceptsRolloutSession(event.session_id) ? session.turnCommit : undefined;
@@ -161,18 +161,9 @@ async function observeAndRequest(
     // Diagnostic callbacks may submit input before the Stop checks its owner.
     observation.report();
     if (session && stopHold)
-      observation.run("lifecycle", () => {
-        const before = stopHold();
-        if (before) return session.ignoreStop(before);
-        const approval = settle?.(outcome.result);
-        if (approval === false) return;
-        if (typeof approval === "string") return session.ignoreStop(approval);
-        const signal = event.last_assistant_message ?? "";
-        confirmNativeBoundary(session, { kind: "stop", turnId: event.turn_id, signal });
-        const after = stopHold();
-        if (after) session.ignoreStop(after);
-        else session.settleOwnedStop(() => !stopHold());
-      });
+      observation.run("lifecycle", () =>
+        applyStopLifecycle(session, event, stopHold, () => settle?.(outcome.result)),
+      );
   }
   session?.retryHeldEnd?.();
   observation.report();

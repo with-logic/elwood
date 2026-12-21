@@ -28,9 +28,8 @@ import { prepareCodexStaged } from "./live-input/staged-idle.ts";
 
 const allowSingleSpaceBlankRows = true;
 
-export function codexInputStaged(terminal: ElwoodTerminal, payload: string): boolean {
-  return prepareCodexStaged(terminal, payload)();
-}
+export const codexInputStaged = (terminal: ElwoodTerminal, payload: string): boolean =>
+  prepareCodexStaged(terminal, payload)();
 
 /** Read only the caret-owned draft so spinner or transcript changes cannot establish a paste. */
 function readComposerDraftEvidence(
@@ -124,6 +123,11 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
   const workingEmptyFrame = () => emptyInputFrame(terminal, emptyMatcher);
   const matchesVisibleDraft = (payload: string, marker: string | undefined) =>
     matchesCapturedDraft(readDraftRows(), payload, ptyDrawnCols(terminal), marker);
+  const idleMatcher = codexEmptyInputMatcherFor(terminal);
+  const matchesIdleDraft = (payload: string) => {
+    const draft = readComposerDraftEvidence(terminal, readFacts, idleMatcher, false);
+    return matchesCapturedDraft(draft, payload, ptyDrawnCols(terminal));
+  };
   return {
     prepareUncheckedDraft: (payload: string) => {
       if (
@@ -136,14 +140,9 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
       // Long pastes use Codex's bounded chip text. Retain no copy of their body.
       const marker = (payload.length > 1_000 && pastedContentMarker(payload)) || undefined;
       const expected = marker ?? payload;
-      const idleMatcher = codexEmptyInputMatcherFor(terminal);
       return {
         marker,
-        matches: () => {
-          if (!settledPtySnapshot(terminal)) return false;
-          const draft = readComposerDraftEvidence(terminal, readFacts, idleMatcher, false);
-          return matchesCapturedDraft(draft, expected, ptyDrawnCols(terminal));
-        },
+        matches: () => settledPtySnapshot(terminal) !== undefined && matchesIdleDraft(expected),
       };
     },
     draftText: (payload: string) => {
@@ -168,7 +167,14 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     matchesVisibleDraft,
     renderedPasteMarker,
     queuePrompt: (payload: string) =>
-      preparePromptQueue(terminal, payload, readFacts, readDraftRows, workingEmptyFrame),
+      preparePromptQueue(
+        terminal,
+        payload,
+        readFacts,
+        readDraftRows,
+        workingEmptyFrame,
+        () => !/^\[Pasted Content \d+ chars\]$/.test(payload) && matchesIdleDraft(payload),
+      ),
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({
         text: cachedLiveSnapshot(terminal).text,

@@ -41,11 +41,13 @@ function watchNativePending(terminal: ElwoodTerminal) {
   // preparePromptQueue already proved this is a tracked native viewport.
   const sameViewport = renderCursorOf(xterm)!.nativeEvidence.captureViewportFence();
   let priorPanel = nativePendingPanelIdentity(workingRows(terminal).rows);
+  let sawPanel = priorPanel !== undefined;
   let appeared = false;
   const inspect = () => {
     if (appeared || !sameViewport()) return;
     const { rows, firstRow } = workingRows(terminal);
     const panel = nativePendingPanelIdentity(rows);
+    sawPanel ||= panel !== undefined;
     appeared = panel !== undefined && panel !== priorPanel;
     if (panel !== undefined || priorPanel === undefined) return;
     // A partial erase can leave isolated header or item rows. Retire the old
@@ -75,6 +77,7 @@ function watchNativePending(terminal: ElwoodTerminal) {
   });
   return {
     revoked: () => appeared || !sameViewport(),
+    sawPanel: () => sawPanel,
     stop: () => {
       stop();
       stopBoundaries();
@@ -88,12 +91,14 @@ export function preparePromptQueue(
   readFacts: FrameFactReader,
   readDraft: () => string | undefined,
   empty: () => object | undefined,
+  matchesIdleDraft: () => boolean,
 ): NativePromptQueue | undefined {
   const paint = prepareExplicitDraft(terminal, payload, readFacts, readDraft, empty);
   if (!paint) return undefined;
   let edited: { readonly rows: string[]; readonly cols: number } | undefined;
   const queue: NativePromptQueue = {
     stillVisible: paint.stillVisible,
+    matchesIdleDraft,
     cleared: paint.cleared,
     observeCallerDraft: () => {
       if (!queue.callerInput?.aborted || paint.fresh() === undefined) return;
