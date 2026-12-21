@@ -1,8 +1,8 @@
 /** Recover an owned working draft after an ignored Codex Tab (C-API-73). */
 import { expect, test, vi } from "vitest";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
-import { paste } from "./backstop-harness.ts";
-import { ptys } from "./helpers.ts";
+import { paste, start } from "./backstop-harness.ts";
+import { becomeReady, ptys } from "./helpers.ts";
 import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
 
 test("C-API-73 an unchecked working draft gets one recovery Tab after a swallowed Tab", async () => {
@@ -123,4 +123,47 @@ test.each([
   await vi.advanceTimersByTimeAsync(200);
   await h.paint(composer());
   await next;
+});
+
+test.each([
+  "unidentified turn",
+  "forced send",
+] as const)("C-API-73 a working draft stays held without retry authority on %s", async (kind) => {
+  const h =
+    kind === "forced send"
+      ? await startWorkingSession("0.179.0")
+      : await start({ initialSize: { cols: 100, rows: 40 } }, { version: "0.179.0" });
+  if (kind === "unidentified turn") await becomeReady(h.session.elwoodSessionId, h.cwd);
+  await h.paint(composer());
+  const send = h.session.sendPrompt("retained", {
+    inputTarget: kind === "forced send" ? "force" : "unchecked",
+  });
+  void send.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "retained" }));
+  await vi.advanceTimersByTimeAsync(149);
+  expect(h.writes()).toEqual([paste("retained"), "\t"]);
+  await h.paint(composer({ draft: "retained" }));
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(h.writes()).toEqual([paste("retained"), "\t"]);
+  await h.paint(composer());
+  await send;
+});
+
+test("C-API-73 a half-drawn pending list does not revoke a later proven Tab retry", async () => {
+  const h = await startWorkingSession("0.179.0");
+  await h.paint(composer());
+  const send = h.session.sendPrompt("retained", { inputTarget: "unchecked" });
+  void send.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "retained" }));
+  await vi.advanceTimersByTimeAsync(149);
+  await h.paint(`\x1b[?2026h${composer({ draft: "retained", pending: "retained" })}`);
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(h.writes()).toEqual([paste("retained"), "\t"]);
+  await h.paint(`${composer({ draft: "retained" })}\x1b[?2026l`);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(h.writes()).toEqual([paste("retained"), "\t", "\t"]);
+  await h.paint(composer());
+  await send;
 });
