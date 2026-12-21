@@ -15,7 +15,7 @@ export class CodexRecoveryEvidence {
     if (this.queuedTurn?.id !== turnId) this.queuedTurn = undefined;
   };
 
-  completeQueuedTurn = (turnId: string): void => {
+  noteQueuedDraftOwnerEnded = (turnId: string): void => {
     const turn = this.queuedTurn;
     if (turn?.id !== turnId) return;
     turn.ended = true;
@@ -36,7 +36,7 @@ export class CodexRecoveryEvidence {
     const completion = Promise.withResolvers<void>();
     const turn = { id: turnId, ended: false, wake: completion.resolve };
     this.queuedTurn = turn;
-    prepared.queuedTurnEnded = completion.promise;
+    prepared.queuedDraftOwnerEnded = completion.promise;
     const retireDraft = prepared.finishQueuedDraft;
     prepared.finishQueuedDraft = () => {
       pending.stop();

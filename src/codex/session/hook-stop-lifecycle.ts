@@ -31,14 +31,14 @@ export function applyStopLifecycle(
   stopHold: ReturnType<CodexSessionImpl["captureStop"]>,
   approve: () => boolean | string | undefined,
 ): void {
-  const retireDraftWithStop = (reason: string) => {
+  const ignoreStopAndRecordDraftOwnerEnd = (reason: string) => {
     const completed = !stopHold(true);
     session.ignoreStop(reason);
-    if (completed) session.inputConfirmation.completeQueuedTurn(event.turn_id);
+    if (completed) session.inputConfirmation.noteQueuedDraftOwnerEnded(event.turn_id);
   };
   const before = stopHold();
   if (before) {
-    retireDraftWithStop(before);
+    ignoreStopAndRecordDraftOwnerEnd(before);
     return;
   }
   const approval = approve();
@@ -50,6 +50,6 @@ export function applyStopLifecycle(
   const signal = event.last_assistant_message ?? "";
   confirmNativeBoundary(session, { kind: "stop", turnId: event.turn_id, signal });
   const after = stopHold();
-  if (after) retireDraftWithStop(after);
+  if (after) ignoreStopAndRecordDraftOwnerEnd(after);
   else session.settleOwnedStop(() => !stopHold(), !("agent_id" in event));
 }

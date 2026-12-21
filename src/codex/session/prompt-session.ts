@@ -37,7 +37,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   protected override beforeInterruptEscape = this.inputConfirmation.revokeUncheckedRecovery;
   private readonly nativeTurns = new CodexNativeTurns(
     this.submissionLedger,
-    this.inputConfirmation.completeQueuedTurn,
+    this.inputConfirmation.noteQueuedDraftOwnerEnded,
   );
   readonly noteSharedEnter = this.nativeTurns.noteSharedEnter;
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);

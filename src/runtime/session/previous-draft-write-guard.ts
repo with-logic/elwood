@@ -91,7 +91,7 @@ export function guardUnconfirmedSuccessor(
   };
 }
 
-const queuedTabRecoveryDelayMs = 5_000;
+const queuedDraftRecoveryDelayMs = 5_000;
 
 export function waitForQueuedDraftRelease(
   terminal: ElwoodTerminal,
@@ -106,8 +106,8 @@ export function waitForQueuedDraftRelease(
     signal,
     retry && {
       attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterSubmit() !== undefined),
-      recoveryDelayMs: queuedTabRecoveryDelayMs,
-      waitForWakeup: () => prepared.queuedTurnEnded,
+      recoveryDelayMs: queuedDraftRecoveryDelayMs,
+      waitForWakeup: () => prepared.queuedDraftOwnerEnded,
     },
   );
 }

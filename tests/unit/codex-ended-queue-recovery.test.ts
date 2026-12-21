@@ -54,7 +54,7 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   };
   recovery.trackQueue(draft, vi.fn(), () => root);
   root = undefined;
-  recovery.completeQueuedTurn("original");
+  recovery.noteQueuedDraftOwnerEnded("original");
   expect(draft.queue?.recoveryKey?.()).toBe("\r");
   recovery.revokeIdleRecovery();
   expect(draft.queue?.recoveryKey?.()).toBeUndefined();

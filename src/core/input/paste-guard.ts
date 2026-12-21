@@ -42,7 +42,7 @@ export type PreparedPaste = {
     | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
     | undefined;
   attemptQueuedRecovery?: PreparedPaste["attemptRecoveryEnter"];
-  queuedTurnEnded?: Promise<void>;
+  queuedDraftOwnerEnded?: Promise<void>;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
   return mode === "forced_prompt" || mode === "unchecked_prompt"
