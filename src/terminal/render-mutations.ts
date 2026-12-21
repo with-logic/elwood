@@ -33,6 +33,12 @@ export class NativeRenderEvidence {
     return this.frame === "native";
   }
 
+  /** Historical evidence stops at a host mutation or changed viewport. */
+  captureViewportFence(): () => boolean {
+    const generation = this.evidenceGeneration;
+    return () => this.evidenceGeneration === generation;
+  }
+
   paintedAtCurrentSize(printArrival: number | undefined): void {
     const hasFreshPrintablePaint =
       printArrival !== undefined && printArrival > this.invalidatedArrivalSequence;

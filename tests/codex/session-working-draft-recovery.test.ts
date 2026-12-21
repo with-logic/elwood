@@ -76,7 +76,7 @@ test.each([
       session_id: "codex-1",
       hook_event_name: "UserPromptSubmit",
       prompt: "retained",
-      turn_id: "queued-turn",
+      turn_id: "anchor-turn",
     });
   if (state !== "cached paint")
     await h.paint(
@@ -101,7 +101,8 @@ test("C-API-73 a failed retry write leaves the original Tab awaiting native clea
   const h = await startWorkingSession("0.179.0");
   await h.paint(composer());
   const send = h.session.sendPrompt("retained", { inputTarget: "unchecked" });
-  void send.catch(() => undefined);
+  const settled = vi.fn();
+  void send.then(settled, settled);
   await vi.advanceTimersByTimeAsync(1);
   await h.paint(composer({ draft: "retained" }));
   await vi.advanceTimersByTimeAsync(149);
@@ -112,6 +113,8 @@ test("C-API-73 a failed retry write leaves the original Tab awaiting native clea
   });
   await vi.advanceTimersByTimeAsync(5_100);
   expect(h.warnings).toContainEqual(expect.objectContaining({ code: "paste_recovery_failed" }));
+  await h.paint(composer({ draft: "retained" }));
+  expect(settled).not.toHaveBeenCalled();
   expect(h.writes()).toEqual([paste("retained"), "\t"]);
   await h.paint(composer());
   await send;

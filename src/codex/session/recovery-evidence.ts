@@ -26,7 +26,7 @@ export class CodexRecoveryEvidence {
     };
     const generation = this.queueRevocations;
     queue.mayRetry = () =>
-      activeTurn() === turnId && this.queueRevocations === generation && !pending.appeared();
+      activeTurn() === turnId && this.queueRevocations === generation && !pending.revoked();
   }
 
   started(distinct: boolean): void {

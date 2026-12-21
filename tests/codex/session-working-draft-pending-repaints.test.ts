@@ -1,6 +1,6 @@
 /** Pending UI can revoke a Tab retry even when a later repaint removes it (C-API-73). */
 import { expect, test, vi } from "vitest";
-import { hasQueuedMessages } from "../../src/codex/questions/native-pending.ts";
+import { nativePendingPanelIdentity } from "../../src/codex/questions/native-pending.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { paste } from "./backstop-harness.ts";
@@ -46,14 +46,60 @@ test.each([
 
 test("C-API-73 a draft quoting the pending-list header is not native queue evidence", () => {
   expect(
-    hasQueuedMessages([
+    nativePendingPanelIdentity([
       "◦ Working (2s • esc to interrupt)",
       "",
       "› A retained multiline draft",
       "  • Messages to be submitted after next tool call (press esc to interrupt and send immediately)",
       "    ↳ a quoted example",
     ]),
-  ).toBe(false);
+  ).toBeUndefined();
+});
+
+test("C-API-73 a bounded pending panel can end on the final visible row", () => {
+  const rows = [
+    "◦ Working (2s • esc to interrupt)",
+    "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)",
+    "  ↳ retained",
+  ];
+  const identity = nativePendingPanelIdentity(rows);
+  expect(identity).toBeTypeOf("string");
+  expect(nativePendingPanelIdentity([...rows, "", "› draft"])).toBe(identity);
+});
+
+test("C-API-73 an old pending list erased on the first redraw does not revoke a retry", async () => {
+  const h = await startWorkingSession("0.179.0");
+  await h.paint(composer({ pending: "already queued" }));
+  const send = h.session.sendPrompt("retained", { inputTarget: "unchecked" });
+  void send.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  await h.paint(composer({ draft: "retained", pending: "already queued" }));
+  await vi.advanceTimersByTimeAsync(149);
+  expect(h.writes()).toEqual([paste("retained"), "\t"]);
+  await h.paint(composer({ draft: "retained" }));
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(h.writes()).toEqual([paste("retained"), "\t", "\t"]);
+  await h.paint(composer());
+  await send;
+});
+
+test("C-API-73 a host repaint revokes authority from the original native Tab", async () => {
+  const h = await startWorkingSession("0.179.0");
+  await h.paint(composer());
+  const send = h.session.sendPrompt("retained", { inputTarget: "unchecked" });
+  void send.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  const retained = composer({ draft: "retained" });
+  await h.paint(retained);
+  await vi.advanceTimersByTimeAsync(149);
+  const hostPaint = h.session.terminal.writeOutput("Host repaint");
+  await vi.advanceTimersByTimeAsync(50);
+  await hostPaint;
+  await h.paint(retained);
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(h.writes()).toEqual([paste("retained"), "\t"]);
+  await h.paint(composer());
+  await send;
 });
 
 test.each([

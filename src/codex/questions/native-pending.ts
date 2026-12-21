@@ -1,4 +1,6 @@
 /** Read live queue submission evidence without retaining answer text (PRD §4, §5.10). */
+
+import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import { normalizedScreenText } from "../../core/screen-text.ts";
 import { codexComposerRow, composerRowStart } from "../screen/clearance.ts";
@@ -19,9 +21,19 @@ function startsPendingHeader(line: string): boolean {
   return title === pendingHeader || title.startsWith(`${pendingHeader} `);
 }
 
-export function hasQueuedMessages(rows: readonly string[]): boolean {
+/** Identify only the native pending block, without retaining its text. */
+export function nativePendingPanelIdentity(rows: readonly string[]): string | undefined {
   const working = rows.findLastIndex((row) => codexWorkingScreen.test(row));
-  return working >= 0 && pendingBody(rows.slice(working + 1)) !== undefined;
+  if (working < 0) return undefined;
+  const body = pendingBody(rows.slice(working + 1));
+  if (!body) return undefined;
+  const end = body.findIndex((row) => !inPendingBody(row));
+  return digestPrompt(
+    body
+      .slice(0, end < 0 ? body.length : end)
+      .filter((row) => !blank(row))
+      .join("\n"),
+  );
 }
 
 /** Body rows after the complete native header, including its two-column continuations. */

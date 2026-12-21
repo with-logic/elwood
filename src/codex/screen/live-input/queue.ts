@@ -8,8 +8,9 @@ import {
   subscribeRender,
 } from "../../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
+import { renderCursorOf } from "../../../terminal/render-cursor.ts";
 import { bufferRows } from "../../../terminal/snapshot.ts";
-import { hasQueuedMessages } from "../../questions/native-pending.ts";
+import { nativePendingPanelIdentity } from "../../questions/native-pending.ts";
 import { liveQueueShortcut } from "./composer.ts";
 import { prepareExplicitDraft } from "./explicit-draft.ts";
 import { matchesRenderedDraft } from "./multiline.ts";
@@ -20,11 +21,19 @@ const synchronizedOutputMode = 2026;
 function watchNativePending(terminal: ElwoodTerminal) {
   const { xterm } = terminal;
   const fresh = captureNativePaintGeneration(terminal);
-  let appeared = false;
-  const inspect = () => {
-    appeared ||= hasQueuedMessages(
+  // preparePromptQueue already proved this is a tracked native viewport.
+  const sameViewport = renderCursorOf(xterm)!.nativeEvidence.captureViewportFence();
+  const panelIdentity = () =>
+    nativePendingPanelIdentity(
       bufferRows(xterm, { firstRow: xterm.buffer.active.baseY, rowCount: terminal.size.rows }),
     );
+  const initialPanel = panelIdentity();
+  let appeared = false;
+  let erased = false;
+  const inspect = (previous?: string) => {
+    if (appeared || !sameViewport()) return;
+    const panel = panelIdentity();
+    appeared = panel !== undefined && panel !== previous;
   };
   // Historical evidence can revoke a retry while newer received output waits
   // to draw. The dispatch path still requires a settled, owned draft.
@@ -32,7 +41,11 @@ function watchNativePending(terminal: ElwoodTerminal) {
     if (!xterm.modes.synchronizedOutputMode && fresh() !== undefined) inspect();
   });
   const erase = xterm.parser.registerCsiHandler({ final: "J" }, () => {
-    if (!xterm.modes.synchronizedOutputMode) inspect();
+    if (!xterm.modes.synchronizedOutputMode) {
+      // The first erase can still be looking at a list drawn before Tab.
+      inspect(erased ? undefined : initialPanel);
+      erased = true;
+    }
     return false;
   });
   const endSync = xterm.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
@@ -40,7 +53,7 @@ function watchNativePending(terminal: ElwoodTerminal) {
     return false;
   });
   return {
-    appeared: () => appeared,
+    revoked: () => appeared || !sameViewport(),
     stop: () => {
       stop();
       erase.dispose();
