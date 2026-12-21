@@ -4,12 +4,11 @@ import type { ElwoodDialogAnswerOptions } from "../../core/dialogs/types.ts";
 import { noteHostTrustAcceptance, onCallerInput } from "../../runtime/session/session-input.ts";
 import { onNativeRenderEvidenceInvalidated } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { onBeforeRepaintBoundary } from "../../terminal/repaint-boundaries.ts";
 import { codexTrustConfirmation } from "./answer-confirmation.ts";
 import { codexWorkspaceTrustStep, type NumberedTrustOption } from "./answer-layout.ts";
 import type { CodexWorkspaceTrustDiscovery } from "./discovery.ts";
 import type { WorkspaceTrustDiscoveryInput } from "./discovery-input.ts";
-
-const synchronizedOutputModeCode = 2026;
 
 type WriterInput = Pick<WorkspaceTrustDiscoveryInput, "terminal" | "clearance"> & {
   readonly manualTrust: boolean;
@@ -103,27 +102,15 @@ export function codexTrustWriter({
         answers.revoke();
       });
       const offNative = onNativeRenderEvidenceInvalidated(current, () => answers.revoke());
-      const observeBeforeRepaint = () => {
+      const stopBoundaries = onBeforeRepaintBoundary(current.xterm, () => {
         confirmation.observeBeforeSynchronizedRepaint(current);
-        return false; // Let xterm perform the original operation.
-      };
-      const eraseDisplay = current.xterm.parser.registerCsiHandler(
-        { final: "J" },
-        observeBeforeRepaint,
-      );
-      const resetMode = current.xterm.parser.registerCsiHandler(
-        { prefix: "?", final: "l" },
-        (params) => (params.includes(synchronizedOutputModeCode) ? observeBeforeRepaint() : false),
-      );
+      });
       closing.addEventListener(
         "abort",
         () => {
           offInput();
           offNative();
-          confirmation.closing(() => {
-            eraseDisplay.dispose();
-            resetMode.dispose();
-          });
+          confirmation.closing(stopBoundaries);
         },
         { once: true },
       );

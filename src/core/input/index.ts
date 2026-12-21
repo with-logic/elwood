@@ -22,7 +22,7 @@ import {
 import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
 import { preparePasteNudges, prepareStagedObserver } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
-import { prepareUncheckedDraftRecovery } from "./unchecked-draft-recovery.ts";
+import { prepareDraftRetries } from "./unchecked-draft-recovery.ts";
 
 export type { NativeComposerInput, PasteGuard } from "./paste-guard.ts";
 export { sanitizePasteText } from "./sanitize.ts";
@@ -73,10 +73,11 @@ async function writePastedPrompt(
       const guidance = mode === "guidance";
       const recovery = guard?.captureRecovery?.(mode);
       const priorEmptyFrame = guard?.emptyFrame?.();
-      const retry = prepareUncheckedDraftRecovery(
+      const bindRetries = prepareDraftRetries(
         terminal,
         guard,
         mode,
+        prepared,
         draft,
         priorEmptyFrame,
         recovery,
@@ -101,8 +102,7 @@ async function writePastedPrompt(
         `${bracketedPasteStart}${payload}${bracketedPasteEnd}`,
         draft,
       );
-      prepared.attemptRecoveryEnter = retry?.bind(rawInputSignal);
-      if (retry && draft === payload) prepared.recoveryDraftMarker = retry.marker;
+      bindRetries(rawInputSignal, draft === payload);
       const nudgeSignal =
         rawInputSignal && signal
           ? AbortSignal.any([rawInputSignal, signal])

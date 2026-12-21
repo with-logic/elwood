@@ -38,9 +38,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
       { once: true },
     );
   }
-  revokeUncheckedRecovery = () => this.recovery.revokeUncheckedRecovery();
+  revokeUncheckedRecovery = this.recovery.revokeNativeRecovery;
   observeWorking(): void {
-    this.revokeUncheckedRecovery();
+    // Paint in the same working turn revokes idle Enter recovery only.
+    this.recovery.revokeIdleRecovery();
     if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
       this.workingEnter = this.pending.values().next().value!;
       this.pending.delete(this.workingEnter);
@@ -155,7 +156,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
         return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
       return forward(data, async () => {
         const erase = this.queued.record(this.session, payload, prepared!);
-        if (prepared?.queue) prepared.queue.onErased = erase;
+        this.recovery.trackQueue(prepared!, erase, () => this.nativeTurnId);
         try {
           await dispatch();
         } catch (error) {
@@ -165,7 +166,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
       });
     };
   }
-
   private async observeEnter(
     dispatch: () => void | Promise<void>,
     guidance: boolean,

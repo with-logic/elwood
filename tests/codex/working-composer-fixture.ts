@@ -47,24 +47,35 @@ const livePromptRow = nativeWorking.findLastIndex((row) => row.startsWith("› "
 export function capturedComposer({
   draft,
   additionalFooterRow,
+  pending,
   wrappedCaret = false,
   queueHint = draft !== undefined,
 }: {
   draft?: string;
   additionalFooterRow?: string;
+  pending?: string;
   wrappedCaret?: boolean;
   queueHint?: boolean;
 } = {}) {
   const rows = nativeWorking.slice(0, -1);
-  if (draft !== undefined) rows[livePromptRow] = `› ${draft}`;
-  if (wrappedCaret) rows.splice(livePromptRow + 1, 0, " ");
+  const promptRow = livePromptRow + (pending ? 3 : 0);
+  if (pending)
+    rows.splice(
+      livePromptRow - 1,
+      0,
+      "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)",
+      `  ↳ ${pending}`,
+      "",
+    );
+  if (draft !== undefined) rows[promptRow] = `› ${draft}`;
+  if (wrappedCaret) rows.splice(promptRow + 1, 0, " ");
   if (additionalFooterRow !== undefined) rows.push(additionalFooterRow);
   rows.push(queueHint ? "  tab to queue message · esc to interrupt" : nativeWorking.at(-1)!);
   return nativeFrameOutput({
     text: rows.join("\n"),
     title: "⠋ Run shell probe | project",
     cursorX: wrappedCaret ? 2 : 2 + (draft?.length ?? 0),
-    cursorY: livePromptRow + Number(wrappedCaret),
+    cursorY: promptRow + Number(wrappedCaret),
     visible: true,
   });
 }

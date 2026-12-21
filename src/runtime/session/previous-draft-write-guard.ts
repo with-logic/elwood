@@ -4,7 +4,7 @@ import type { MessageWriteGuard, QueuedOperation } from "../../core/control-queu
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
 import { requireComposerDraftPaint } from "../../core/input/composer-owner.ts";
-import type { NativeComposerInput } from "../../core/input/paste-guard.ts";
+import type { NativeComposerInput, PreparedPaste } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
@@ -91,22 +91,44 @@ export function guardUnconfirmedSuccessor(
   };
 }
 
+const queuedTabRecoveryDelayMs = 5_000;
+
+export function waitForQueuedDraftRelease(
+  terminal: ElwoodTerminal,
+  draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
+  signal: AbortSignal,
+  retry: PreparedPaste["attemptRecoveryTab"],
+): Promise<void> {
+  return waitForDraftRelease(
+    terminal,
+    draft.cleared,
+    signal,
+    retry && {
+      attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterSubmit() !== undefined),
+      recoveryDelayMs: queuedTabRecoveryDelayMs,
+    },
+  );
+}
+
 export async function waitForDraftRelease(
   terminal: ElwoodTerminal,
   canProceed: () => boolean,
   signal: AbortSignal,
   {
     waitForAcceptance,
-    attemptRecoveryEnter,
+    attemptRecovery,
+    recoveryDelayMs,
     includeDraftClearanceHelp,
   }: {
     readonly waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined;
-    readonly attemptRecoveryEnter?: ((signal: AbortSignal) => Promise<void>) | undefined;
+    readonly attemptRecovery?: ((signal: AbortSignal) => Promise<void>) | undefined;
+    readonly recoveryDelayMs?: number;
     readonly includeDraftClearanceHelp?: () => boolean;
   } = {},
 ): Promise<void> {
   const deadline = new AbortController();
   const bounded = AbortSignal.any([signal, deadline.signal]);
+  const recoverAt = recoveryDelayMs === undefined ? 0 : performance.now() + recoveryDelayMs;
   const timer = setTimeout(() => {
     const help = includeDraftClearanceHelp?.() ? draftClearanceHelp : "";
     deadline.abort(elwoodError("wait_timeout", previousDraftDidNotClear + help));
@@ -122,11 +144,12 @@ export async function waitForDraftRelease(
       frame.consume();
       throwIfInputAborted(bounded);
       if (canProceed()) return;
-      if (attemptRecoveryEnter) {
-        await attemptRecoveryEnter(bounded);
+      const delay = Math.max(0, recoverAt - performance.now());
+      if (attemptRecovery && delay === 0) {
+        await attemptRecovery(bounded);
         throwIfInputAborted(bounded);
       }
-      await frame.wait(bounded);
+      await frame.wait(bounded, delay || undefined);
     }
   } finally {
     clearTimeout(timer);

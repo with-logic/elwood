@@ -17,6 +17,7 @@ import {
   type SuccessorProof,
   visibleDraftIdentity,
   waitForDraftRelease,
+  waitForQueuedDraftRelease,
 } from "./previous-draft-write-guard.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
@@ -28,6 +29,7 @@ type PastedDraft = {
   readonly renderedMarker: string | undefined;
   readonly identity: string | undefined;
   readonly attemptRecoveryEnter: ((signal: AbortSignal) => Promise<void>) | undefined;
+  readonly paintedAfterSubmit: () => number | undefined;
   confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
 /** Track physical Enter and keep raw composer clearance outside the input slot (C-API-80). */
@@ -71,11 +73,11 @@ export function bindPreviousSubmissionGate(
         (...args) => {
           prepared = args[1];
           beforeEnter?.(...args);
-          const paintedAfterEnter = captureNativePaintGeneration(terminal);
+          const paintedAfterSubmit = captureNativePaintGeneration(terminal);
           const queued = args[1]?.queuedDraft === true;
           const cleared = () => {
             if (queued) prepared?.queue?.observeCallerDraft();
-            return paintedAfterEnter() !== undefined && composerIsEmpty();
+            return paintedAfterSubmit() !== undefined && composerIsEmpty();
           };
           if (queued && args[1]?.queue) args[1].queue.cleared = cleared;
           const acceptance = prepared?.acceptance;
@@ -97,15 +99,16 @@ export function bindPreviousSubmissionGate(
                   waiting,
                   () =>
                     acceptance?.originalSendResolved?.() === true &&
-                    paintedAfterEnter() !== undefined,
+                    paintedAfterSubmit() !== undefined,
                 )),
+            paintedAfterSubmit,
           };
         },
         guardedWrite,
       );
       // Tab holds the input slot until native clearance, independently of receipt attribution.
       if (draft?.queued) {
-        await waitForDraftRelease(terminal, draft.cleared, signal);
+        await waitForQueuedDraftRelease(terminal, draft, signal, prepared?.attemptRecoveryTab);
         submittedComposer(terminal);
       }
     } finally {
@@ -147,7 +150,7 @@ export function bindPreviousSubmissionGate(
       if (!draft) return cleanup(work, signal, origin);
       const waitForClearance = (clear: () => boolean) =>
         waitForDraftRelease(terminal, clear, signal, {
-          attemptRecoveryEnter:
+          attemptRecovery:
             operation.kind === "unchecked_prompt" ? draft.attemptRecoveryEnter : undefined,
           includeDraftClearanceHelp: () => true,
         });
@@ -181,7 +184,6 @@ export function bindPreviousSubmissionGate(
       const pending = waitForAcceptance(draft, signal);
       return pending ? pending.then(run) : run();
     };
-  // Raw input can revoke clearance before the next image chip check.
   const observeClearance = () => {
     const draft = priorDraft;
     if (!draft || draft.inputOwnershipSignal.aborted) return undefined;
