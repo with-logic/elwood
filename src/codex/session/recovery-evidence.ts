@@ -19,7 +19,11 @@ export class CodexRecoveryEvidence {
     const turnId = activeTurn();
     if (turnId === undefined || !prepared.attemptRecoveryTab) return;
     const pending = queue.watchNativePending();
-    prepared.finishQueuedDraft = pending.stop;
+    const retireDraft = prepared.finishQueuedDraft;
+    prepared.finishQueuedDraft = () => {
+      pending.stop();
+      retireDraft?.();
+    };
     const generation = this.queueRevocations;
     queue.mayRetry = () =>
       activeTurn() === turnId && this.queueRevocations === generation && !pending.appeared();
