@@ -1,8 +1,8 @@
 # Shared repository automation
 
-Elwood uses the private `with-logic/pipeline` source at `main` for code review,
-Linear tickets, merged announcements, and cache preparation. Changes to the
-shared implementation take effect on the next run. Elwood's library CI, site CI,
+Elwood pins a reviewed `with-logic/pipeline` commit for code review and merged
+announcements. To adopt changes, update both checkout refs. Linear tickets and
+cache preparation still follow `main`. Elwood's library CI, site CI,
 and release workflow keep their existing checks and publishing behavior.
 
 ## Trust boundary
@@ -81,10 +81,11 @@ Cache preparation does not acquire review instructions.
 A shared preparation helper adjusts nested action paths in the
 downloaded copy so local composites resolve their shared runtime correctly.
 
-Organization secrets `OPENAI_API_KEY`, `LINEAR_API_KEY`, and `SLACK_BOT_TOKEN`
-provide only the respective service credentials. The source App key and provider
-keys must exist in both Actions and Dependabot secret stores; Dependabot runs
-read the latter. Model and channel variables are shared organization variables.
+Review and announcements use the organization Actions variable `LLM_GATEWAY_BASE_URL`
+and secret `LLM_GATEWAY_API_KEY`. Linear and Slack use `LINEAR_API_KEY` and
+`SLACK_BOT_TOKEN`. Provision the source App key and service credentials in both
+Actions and Dependabot secret stores. Model and channel variables are shared
+organization variables.
 Public caches contain public tool and dependency files, never credentials or
 private application packages. No private npm token is passed to these jobs.
 

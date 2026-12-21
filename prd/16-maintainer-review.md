@@ -1,6 +1,8 @@
 # §16 Maintainer review automation
 
-Elwood uses the shared actions in `with-logic/pipeline` at `main`. The private
+Elwood pins a reviewed `with-logic/pipeline` commit for review and merged
+announcements through the Brex LLM Gateway. Ticket creation and cache
+preparation follow `main`. The private
 automation source is read through a dedicated GitHub App with Contents read
 access to `pipeline` and `skills`. The automation download token is limited to
 `pipeline`. Review acquisition uses a separate token limited to `skills`, which
