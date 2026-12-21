@@ -24,7 +24,7 @@ test("C-API-73 an unchecked working draft gets one recovery Tab after a swallowe
   await vi.advanceTimersByTimeAsync(101);
   expect(h.writes()).toEqual([paste("retained"), "\t", "\t"]);
   await h.paint(composer({ draft: "retained" }));
-  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(5_100);
   expect(h.writes()).toEqual([paste("retained"), "\t", "\t"]);
   await h.paint(composer());
   await vi.advanceTimersByTimeAsync(50);
