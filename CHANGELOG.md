@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.19] - 2026-12-21
+
+- Recover a retained Codex queue draft when its owning turn ends and the idle composer still shows Elwood's exact text.
+
 ## [0.9.18] - 2026-12-21
 
 - Recover a verified Codex working draft with one Tab retry when the initial queue key is swallowed.
