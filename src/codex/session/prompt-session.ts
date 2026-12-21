@@ -82,7 +82,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     }
     return queued ? "queued" : "ordinary";
   }
-  readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveLiveOwner(turnId);
+  readonly resolvePermissionOwner = (turnId: string) => this.nativeTurns.resolveRootOwner(turnId);
   readonly ambiguousPermissionOwner = (turnId: string) =>
     this.nativeTurns.ambiguousPermissionOwner(turnId) ??
     (this.nativeTurns.acceptsRootTurnId(turnId)
@@ -126,7 +126,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (
       physicalEnter &&
       this.expiredPrompts.hasHistory &&
-      !this.nativeTurns.resolveLiveOwner(turnId)
+      !this.nativeTurns.resolveRootOwner(turnId)
     ) {
       this.deferredStarts.remember(physicalEnter, turnId);
       return undefined;

@@ -105,7 +105,7 @@ test("C-CODEX-31 a held completion can retry only while its shared Enter owns th
   turns.submitted("shared", undefined);
   await ledger.forwardEnter(() => {});
   turns.noteSharedEnter("shared", ledger.current);
-  expect(turns.resolveLiveOwner("shared")).toBeUndefined();
+  expect(turns.resolveRootOwner("shared")).toBeUndefined();
   turns.observeEnd({ phase: "end", type: "turn_aborted", turnId: "shared" });
   turns.settleEnd({
     isCaughtUp: () => true,

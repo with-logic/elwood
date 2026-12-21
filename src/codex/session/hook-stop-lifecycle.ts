@@ -17,7 +17,7 @@ export function captureStopFence(
   const matchesRoot = turns.captureStop(event.turn_id);
   return (draftOnly = false) => {
     if (eligible()) {
-      if (draftOnly ? canShare() && turns.resolveLiveOwner(event.turn_id, true) : ownsTurn())
+      if (draftOnly ? canShare() && turns.resolveRootOwner(event.turn_id, "ended") : ownsTurn())
         return undefined;
       if (rootStop && matchesRoot()) return permissionStopReason;
     }

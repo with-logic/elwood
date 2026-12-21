@@ -107,7 +107,7 @@ export function waitForQueuedDraftRelease(
     retry && {
       attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterSubmit() !== undefined),
       recoveryDelayMs: queuedTabRecoveryDelayMs,
-      waitForAcceptance: () => prepared.queuedTurnEnded,
+      waitForWakeup: () => prepared.queuedTurnEnded,
     },
   );
 }
@@ -117,12 +117,12 @@ export async function waitForDraftRelease(
   canProceed: () => boolean,
   signal: AbortSignal,
   {
-    waitForAcceptance,
+    waitForWakeup,
     attemptRecovery,
     recoveryDelayMs,
     includeDraftClearanceHelp,
   }: {
-    readonly waitForAcceptance?: (signal: AbortSignal) => Promise<void> | undefined;
+    readonly waitForWakeup?: (signal: AbortSignal) => Promise<void> | undefined;
     readonly attemptRecovery?: ((signal: AbortSignal) => Promise<void>) | undefined;
     readonly recoveryDelayMs?: number;
     readonly includeDraftClearanceHelp?: () => boolean;
@@ -137,8 +137,8 @@ export async function waitForDraftRelease(
   }, composerClearanceTimeoutMs);
   timer.unref?.();
   const frame = new RenderWakeup((listener) => {
-    // Native clearance and the confirmation deadline can each wake the parked writer.
-    void waitForAcceptance?.(bounded)?.then(listener, listener);
+    // Native paint, confirmation settlement and an owning turn end can wake the writer.
+    void waitForWakeup?.(bounded)?.then(listener, listener);
     return subscribeRender(terminal, listener);
   });
   try {

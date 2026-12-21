@@ -38,7 +38,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
       { once: true },
     );
   }
-  revokeUncheckedRecovery = this.recovery.observeNativeEnd;
+  revokeUncheckedRecovery = this.recovery.revokeUncheckedRecovery;
   completeQueuedTurn = this.recovery.completeQueuedTurn;
   rejectQueuedRetry = this.recovery.rejectQueuedRetry;
   observeWorking(): void {

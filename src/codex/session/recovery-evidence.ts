@@ -8,7 +8,8 @@ export class CodexRecoveryEvidence {
   private queueRecoveryRevocations = 0;
   private queuedTurn: { id: string; ended: boolean; wake: () => void } | undefined;
 
-  observeNativeEnd = (turnId?: string): void => {
+  /** Revoke working Tab. A matching ID preserves the draft until its owning end is verified. */
+  revokeUncheckedRecovery = (turnId?: string): void => {
     this.idleRecoveryRevocations++;
     this.queueRecoveryRevocations++;
     if (this.queuedTurn?.id !== turnId) this.queuedTurn = undefined;

@@ -156,9 +156,9 @@ export class CodexNativeTurns {
   get hasVerifiedCompletionRoot(): boolean {
     return this.resolveCompletionRoot()?.verified === true;
   }
-  resolveLiveOwner(turnId: string, ended = false): SubmissionIdentity | undefined {
-    const root = ended ? this.resolveCompletionRoot() : this.resolveCurrentRoot();
-    return root?.turnId === turnId && root.ended === ended ? root.owner : undefined;
+  resolveRootOwner(turnId: string, phase: "live" | "ended" = "live") {
+    const root = phase === "ended" ? this.resolveCompletionRoot() : this.resolveCurrentRoot();
+    return root?.turnId === turnId && root.ended === (phase === "ended") ? root.owner : undefined;
   }
   settleEnd(checks: {
     readonly isCaughtUp: () => boolean;

@@ -115,7 +115,7 @@ test("a delayed Tab echo reusing its prior ID cannot own a younger identical Ent
   await enter("\r", () => ledger.forwardEnter(() => {}));
 
   expect(submit("prior-id", "repeated")).toBe(true);
-  expect(turns.resolveLiveOwner("prior-id")).toBeUndefined();
+  expect(turns.resolveRootOwner("prior-id")).toBeUndefined();
 });
 
 test.each([

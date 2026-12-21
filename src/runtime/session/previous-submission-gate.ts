@@ -139,7 +139,7 @@ export function bindPreviousSubmissionGate(
     };
     if (canProceed()) return undefined;
     return waitForDraftRelease(terminal, canProceed, signal, {
-      waitForAcceptance: (waiting) => waitForAcceptance(draft, waiting),
+      waitForWakeup: (waiting) => waitForAcceptance(draft, waiting),
       includeDraftClearanceHelp: () => draft.confirmation === "unconfirmed",
     });
   };
