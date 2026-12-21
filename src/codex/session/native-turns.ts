@@ -19,7 +19,6 @@ export class CodexNativeTurns {
     this.ledger = ledger;
     this.onVerifiedEnd = onVerifiedEnd;
   }
-
   private resolveCurrentRoot(): RootTurn | undefined {
     const provisional = this.provisional;
     if (provisional && provisional.owner === this.ledger.pendingEnter) return provisional;
@@ -136,10 +135,11 @@ export class CodexNativeTurns {
   }
 
   /** Defer owned endings until catch-up. Only fresh, unbound IDs can finalize directly. */
-  observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
+  observeEnd(end: End, finalize?: () => void, needsProof = false) {
     const root = this.resolveCompletionRoot();
     if (root?.turnId === end.turnId) {
       if (root.ended) this.history.retainForLaunchIfSpace(end.turnId);
+      if (root.ended && !needsProof) return undefined;
       root.ending = { cause: end.type, finalize: root.ended ? undefined : finalize };
     } else if (!(this.root || this.provisional) && this.history.accepts(end.turnId))
       return finalize;

@@ -14,7 +14,7 @@ test.each([
   expect(turns.started("original", undefined)).toBe(true);
   const markReady = () => turns.markEnded();
   if (when === "before rollout") markReady();
-  turns.observeEnd({ phase: "end", type: "task_complete", turnId: "original" }, markReady);
+  turns.observeEnd({ phase: "end", type: "task_complete", turnId: "original" }, markReady, true);
   let caughtUp = false;
   let blocked = true;
   const checks = {
@@ -55,8 +55,8 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   recovery.trackQueue(draft, vi.fn(), () => root);
   root = undefined;
   recovery.noteQueuedDraftOwnerEnded("original");
-  expect(draft.queue?.recoveryKey?.()).toBe("\r");
+  expect(draft.queue?.recovery?.key()).toBe("\r");
   recovery.revokeIdleRecovery();
-  expect(draft.queue?.recoveryKey?.()).toBeUndefined();
+  expect(draft.queue?.recovery?.revoked()).toBe(true);
   draft.finishQueuedDraft?.();
 });

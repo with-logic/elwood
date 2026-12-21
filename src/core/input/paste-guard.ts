@@ -84,7 +84,10 @@ export type NativePromptQueue = ExplicitDraftPaint & {
     readonly stop: () => void;
   };
   submitted?: true;
-  recoveryKey?: () => "\r" | "\t" | undefined;
+  recovery?: {
+    readonly revoked: () => boolean;
+    readonly key: () => "\r" | "\t" | undefined;
+  };
   onErased?: () => void;
   callerInput?: AbortSignal | undefined;
   readonly observeCallerDraft: () => void;

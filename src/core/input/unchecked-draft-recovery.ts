@@ -19,8 +19,12 @@ export function prepareDraftRetries(
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
     if (mode === "unchecked_prompt" && queue && owner)
-      prepared.attemptQueuedRecovery = prepareOwnedDraftRetry(terminal, guard, owner, () =>
-        queue.recoveryKey?.(),
+      prepared.attemptQueuedRecovery = prepareOwnedDraftRetry(
+        terminal,
+        guard,
+        owner,
+        () => queue.recovery?.key(),
+        () => queue.recovery?.revoked() !== false,
       );
   };
 }
@@ -38,8 +42,12 @@ export function prepareUncheckedDraftRecovery(
   if (!(guard && proof)) return undefined;
   const bind = (owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] =>
     owner &&
-    prepareOwnedDraftRetry(terminal, guard, owner, () =>
-      !recovery.revoked() && proof.matches() ? "\r" : undefined,
+    prepareOwnedDraftRetry(
+      terminal,
+      guard,
+      owner,
+      () => (proof.matches() ? "\r" : undefined),
+      () => recovery.revoked(),
     );
   return { bind, marker: proof.marker };
 }
@@ -50,11 +58,12 @@ function prepareOwnedDraftRetry(
   guard: Pick<PasteGuard, "blocked" | "onRecoveryFailure"> | undefined,
   owner: AbortSignal,
   selectKey: () => "\r" | "\t" | undefined,
+  revoked: () => boolean,
 ): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
   const reportFailure = guard?.onRecoveryFailure;
   let attempted = false;
   return async (signal, authorized) => {
-    if (attempted || owner.aborted || !authorized()) return;
+    if (attempted || owner.aborted || revoked() || !authorized()) return;
     const active = AbortSignal.any([owner, signal]);
     const sameResize = resizeWriteGuard(terminal);
     if ((await writeUnsafe(terminal, guard, active)) || !sameResize()) return;
@@ -64,6 +73,7 @@ function prepareOwnedDraftRetry(
       !key ||
       blocked() ||
       active.aborted ||
+      revoked() ||
       !authorized() ||
       terminal.xterm?.options.disableStdin === true
     )
