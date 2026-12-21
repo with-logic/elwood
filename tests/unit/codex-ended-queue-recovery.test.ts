@@ -60,3 +60,23 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   expect(draft.queue?.recovery?.revoked()).toBe(true);
   draft.finishQueuedDraft?.();
 });
+
+test("C-API-73 completion rechecks a rollout end replaced during approval finalization", () => {
+  const verified = vi.fn();
+  const turns = new CodexNativeTurns(new SubmissionLedger(), verified);
+  expect(turns.started("original", undefined)).toBe(true);
+  const end = { phase: "end", type: "task_complete", turnId: "original" } as const;
+  turns.observeEnd(end, () => turns.observeEnd(end));
+  const checks = {
+    isCaughtUp: () => true,
+    isInputBlocked: () => false,
+    recordHold: vi.fn(),
+    apply: vi.fn(),
+  };
+  turns.settleEnd(checks);
+  expect(verified).not.toHaveBeenCalled();
+  expect(checks.apply).not.toHaveBeenCalled();
+  turns.settleEnd(checks);
+  expect(verified).toHaveBeenCalledExactlyOnceWith("original");
+  expect(checks.apply).toHaveBeenCalledExactlyOnceWith("task_complete");
+});

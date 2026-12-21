@@ -132,7 +132,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
   private retireWorkingEnter(): void {
     if (this.workingEnter) this.remove(this.workingEnter);
   }
-
   private remove(entry: Submission): boolean {
     clearTimeout(entry.timer);
     if (this.workingEnter === entry) this.workingEnter = undefined;
