@@ -71,8 +71,11 @@ test.each([
   "first redraw",
   "partial erase",
   "unchanged sync",
+  "incomplete sync",
   "reappearance",
   "coalesced reappearance",
+  "parked sync reappearance",
+  "parked coalesced reappearance",
   "updated item",
 ] as const)("C-API-73 retries only without new pending evidence after %s", async (transition) => {
   const h = await startWorkingSession("0.179.0");
@@ -85,13 +88,21 @@ test.each([
   expect(h.writes()).toEqual([paste("retained"), "\t"]);
   const retained = composer({ draft: "retained" });
   const oldPanel = composer({ draft: "retained", pending: "already queued" });
+  const sync = (frame: string) => `\x1b[?2026h${frame}\x1b[?2026l`;
+  const parked = `${retained}\x1b[1;1H\x1b[?25l`;
   if (transition === "partial erase") await h.draw(`\x1b[0J${retained}`);
-  else if (transition === "unchanged sync") await h.draw(`\x1b[?2026h${oldPanel}\x1b[?2026l`);
+  else if (transition === "unchanged sync") await h.draw(sync(oldPanel));
+  else if (transition === "incomplete sync")
+    await h.draw(sync("\x1b[2J") + sync(oldPanel) + sync(retained));
   else if (transition === "reappearance") {
     await h.paint(retained);
     await h.paint(oldPanel);
   } else if (transition === "coalesced reappearance") {
     await h.draw(retained + oldPanel + retained);
+  } else if (transition === "parked sync reappearance") {
+    await h.draw(sync(parked) + sync(oldPanel) + sync(retained));
+  } else if (transition === "parked coalesced reappearance") {
+    await h.draw(parked + oldPanel + retained);
   } else if (transition === "updated item") {
     const buffer = h.session.terminal.xterm.buffer.active;
     const row = Array.from({ length: h.session.terminal.size.rows }, (_, index) => index).find(

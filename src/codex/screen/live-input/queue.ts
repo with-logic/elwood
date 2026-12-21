@@ -9,15 +9,27 @@ import {
 } from "../../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
 import { renderCursorOf } from "../../../terminal/render-cursor.ts";
-import { bufferRows } from "../../../terminal/snapshot.ts";
+import { onBeforeRepaintBoundary } from "../../../terminal/repaint-boundaries.ts";
 import { nativePendingPanelIdentity } from "../../questions/native-pending.ts";
 import { composerRowStart } from "../clearance.ts";
+import { codexWorkingScreen } from "../working.ts";
 import { liveQueueShortcut } from "./composer.ts";
 import { prepareExplicitDraft } from "./explicit-draft.ts";
 import { liveInputFooter } from "./footer.ts";
 import { matchesRenderedDraft } from "./multiline.ts";
 
-const synchronizedOutputMode = 2026;
+/** Read from the footer back to the latest Working row, excluding older transcript rows. */
+function workingRows(terminal: ElwoodTerminal) {
+  const buffer = terminal.xterm.buffer.active;
+  const height = Math.min(terminal.size.rows, buffer.length - buffer.baseY);
+  const rows: string[] = [];
+  for (let y = height - 1; y >= 0; y--) {
+    const row = buffer.getLine(buffer.baseY + y)!.translateToString(true);
+    rows.push(row);
+    if (codexWorkingScreen.test(row)) break;
+  }
+  return { rows: rows.reverse(), firstRow: height - rows.length };
+}
 
 /** Revoke across redraws, including complete repaints coalesced in one PTY write. */
 function watchNativePending(terminal: ElwoodTerminal) {
@@ -25,23 +37,26 @@ function watchNativePending(terminal: ElwoodTerminal) {
   const fresh = captureNativePaintGeneration(terminal);
   // preparePromptQueue already proved this is a tracked native viewport.
   const sameViewport = renderCursorOf(xterm)!.nativeEvidence.captureViewportFence();
-  const visibleRows = () =>
-    bufferRows(xterm, { firstRow: xterm.buffer.active.baseY, rowCount: terminal.size.rows });
-  let priorPanel = nativePendingPanelIdentity(visibleRows());
+  let priorPanel = nativePendingPanelIdentity(workingRows(terminal).rows);
   let appeared = false;
   const inspect = () => {
     if (appeared || !sameViewport()) return;
-    const rows = visibleRows();
+    const { rows, firstRow } = workingRows(terminal);
     const panel = nativePendingPanelIdentity(rows);
     appeared = panel !== undefined && panel !== priorPanel;
     if (panel !== undefined || priorPanel === undefined) return;
-    // The region can look absent mid-erase. Retire the old identity only
-    // once the caret region and native footer show a redrawn composer.
-    const { cursorY } = xterm.buffer.active;
-    const composer = rows.slice(0, cursorY + 1).some((row) => composerRowStart.test(row));
+    // A partial erase can hide the panel. Require a redrawn composer and footer
+    // before retiring the old identity. Codex can park its caret above both.
+    const composer = rows.findLastIndex((row) => composerRowStart.test(row));
+    const cursor = xterm.buffer.active.cursorY - firstRow;
     if (
-      composer &&
-      liveInputFooter(rows.slice(cursorY + 1), terminal.size.cols, true, terminal.title)
+      composer >= 0 &&
+      liveInputFooter(
+        rows.slice(Math.max(composer, cursor) + 1),
+        terminal.size.cols,
+        true,
+        terminal.title,
+      )
     )
       priorPanel = undefined;
   };
@@ -50,20 +65,14 @@ function watchNativePending(terminal: ElwoodTerminal) {
   const stop = subscribeRender(terminal, () => {
     if (!xterm.modes.synchronizedOutputMode && fresh() !== undefined) inspect();
   });
-  const erase = xterm.parser.registerCsiHandler({ final: "J" }, () => {
-    if (!xterm.modes.synchronizedOutputMode) inspect();
-    return false;
-  });
-  const endSync = xterm.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
-    if (params.includes(synchronizedOutputMode)) inspect();
-    return false;
+  const stopBoundaries = onBeforeRepaintBoundary(xterm, (boundary) => {
+    if (boundary === "end-sync" || !xterm.modes.synchronizedOutputMode) inspect();
   });
   return {
     revoked: () => appeared || !sameViewport(),
     stop: () => {
       stop();
-      erase.dispose();
-      endSync.dispose();
+      stopBoundaries();
     },
   };
 }

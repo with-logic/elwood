@@ -4,12 +4,12 @@ import type { PreparedPaste, RecoveryCheck } from "../../core/input/paste-guard.
 export class CodexRecoveryEvidence {
   private verifiedStarts = 0;
   private distinctStarts = 0;
-  private uncheckedRevocations = 0;
-  private queueRevocations = 0;
+  private idleRecoveryRevocations = 0;
+  private queueRecoveryRevocations = 0;
 
   revokeNativeRecovery = (): void => {
     this.revokeIdleRecovery();
-    this.queueRevocations++;
+    this.queueRecoveryRevocations++;
   };
 
   trackQueue(prepared: PreparedPaste, erase: () => void, activeTurn: () => string | undefined) {
@@ -24,9 +24,9 @@ export class CodexRecoveryEvidence {
       pending.stop();
       retireDraft?.();
     };
-    const generation = this.queueRevocations;
+    const generation = this.queueRecoveryRevocations;
     queue.mayRetry = () =>
-      activeTurn() === turnId && this.queueRevocations === generation && !pending.revoked();
+      activeTurn() === turnId && this.queueRecoveryRevocations === generation && !pending.revoked();
   }
 
   started(distinct: boolean): void {
@@ -35,7 +35,7 @@ export class CodexRecoveryEvidence {
   }
 
   revokeIdleRecovery(): void {
-    this.uncheckedRevocations++;
+    this.idleRecoveryRevocations++;
   }
 
   capture(
@@ -44,7 +44,7 @@ export class CodexRecoveryEvidence {
     unchecked: boolean,
   ): RecoveryCheck {
     const generation = () => {
-      if (unchecked) return this.verifiedStarts + this.uncheckedRevocations;
+      if (unchecked) return this.verifiedStarts + this.idleRecoveryRevocations;
       return needsDistinctStart ? this.distinctStarts : this.verifiedStarts;
     };
     const atPaste = generation();
