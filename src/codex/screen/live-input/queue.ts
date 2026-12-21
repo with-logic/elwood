@@ -10,7 +10,10 @@ import {
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
 import { renderCursorOf } from "../../../terminal/render-cursor.ts";
 import { onBeforeRepaintBoundary } from "../../../terminal/repaint-boundaries.ts";
-import { nativePendingPanelIdentity } from "../../questions/native-pending.ts";
+import {
+  nativePendingPanelFragment,
+  nativePendingPanelIdentity,
+} from "../../questions/native-pending.ts";
 import { composerRowStart } from "../clearance.ts";
 import { codexWorkingScreen } from "../working.ts";
 import { liveQueueShortcut } from "./composer.ts";
@@ -45,12 +48,14 @@ function watchNativePending(terminal: ElwoodTerminal) {
     const panel = nativePendingPanelIdentity(rows);
     appeared = panel !== undefined && panel !== priorPanel;
     if (panel !== undefined || priorPanel === undefined) return;
-    // A partial erase can hide the panel. Require a redrawn composer and footer
-    // before retiring the old identity. Codex can park its caret above both.
+    // A partial erase can leave isolated header or item rows. Retire the old
+    // identity only once those rows are gone and the composer and footer are intact.
+    // Codex can park its caret above both during a native repaint.
     const composer = rows.findLastIndex((row) => composerRowStart.test(row));
     const cursor = xterm.buffer.active.cursorY - firstRow;
     if (
       composer >= 0 &&
+      !nativePendingPanelFragment(rows.slice(0, composer)) &&
       liveInputFooter(
         rows.slice(Math.max(composer, cursor) + 1),
         terminal.size.cols,

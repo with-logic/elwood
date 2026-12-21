@@ -21,6 +21,11 @@ function startsPendingHeader(line: string): boolean {
   return title === pendingHeader || title.startsWith(`${pendingHeader} `);
 }
 
+/** A header or item between Working and the composer can survive a partial redraw. */
+export function nativePendingPanelFragment(rows: readonly string[]): boolean {
+  return rows.some((row) => pendingMessageRow.test(row) || startsPendingHeader(row));
+}
+
 /** Identify only the native pending block, without retaining its text. */
 export function nativePendingPanelIdentity(rows: readonly string[]): string | undefined {
   const working = rows.findLastIndex((row) => codexWorkingScreen.test(row));
