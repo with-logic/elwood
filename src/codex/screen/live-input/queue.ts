@@ -11,8 +11,10 @@ import type { ElwoodTerminal } from "../../../terminal/headless.ts";
 import { renderCursorOf } from "../../../terminal/render-cursor.ts";
 import { bufferRows } from "../../../terminal/snapshot.ts";
 import { nativePendingPanelIdentity } from "../../questions/native-pending.ts";
+import { composerRowStart } from "../clearance.ts";
 import { liveQueueShortcut } from "./composer.ts";
 import { prepareExplicitDraft } from "./explicit-draft.ts";
+import { liveInputFooter } from "./footer.ts";
 import { matchesRenderedDraft } from "./multiline.ts";
 
 const synchronizedOutputMode = 2026;
@@ -23,30 +25,37 @@ function watchNativePending(terminal: ElwoodTerminal) {
   const fresh = captureNativePaintGeneration(terminal);
   // preparePromptQueue already proved this is a tracked native viewport.
   const sameViewport = renderCursorOf(xterm)!.nativeEvidence.captureViewportFence();
-  const panelIdentity = () =>
-    nativePendingPanelIdentity(
-      bufferRows(xterm, { firstRow: xterm.buffer.active.baseY, rowCount: terminal.size.rows }),
-    );
-  let priorPanel = panelIdentity();
+  const visibleRows = () =>
+    bufferRows(xterm, { firstRow: xterm.buffer.active.baseY, rowCount: terminal.size.rows });
+  let priorPanel = nativePendingPanelIdentity(visibleRows());
   let appeared = false;
-  const inspect = (complete: boolean) => {
+  const inspect = () => {
     if (appeared || !sameViewport()) return;
-    const panel = panelIdentity();
+    const rows = visibleRows();
+    const panel = nativePendingPanelIdentity(rows);
     appeared = panel !== undefined && panel !== priorPanel;
-    // Erases may still be looking at the preceding complete frame.
-    if (complete) priorPanel = panel;
+    if (panel !== undefined || priorPanel === undefined) return;
+    // The region can look absent mid-erase. Retire the old identity only
+    // once the caret region and native footer show a redrawn composer.
+    const { cursorY } = xterm.buffer.active;
+    const composer = rows.slice(0, cursorY + 1).some((row) => composerRowStart.test(row));
+    if (
+      composer &&
+      liveInputFooter(rows.slice(cursorY + 1), terminal.size.cols, true, terminal.title)
+    )
+      priorPanel = undefined;
   };
   // Historical evidence can revoke a retry while newer received output waits
   // to draw. The dispatch path still requires a settled, owned draft.
   const stop = subscribeRender(terminal, () => {
-    if (!xterm.modes.synchronizedOutputMode && fresh() !== undefined) inspect(true);
+    if (!xterm.modes.synchronizedOutputMode && fresh() !== undefined) inspect();
   });
   const erase = xterm.parser.registerCsiHandler({ final: "J" }, () => {
-    if (!xterm.modes.synchronizedOutputMode) inspect(false);
+    if (!xterm.modes.synchronizedOutputMode) inspect();
     return false;
   });
   const endSync = xterm.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
-    if (params.includes(synchronizedOutputMode)) inspect(true);
+    if (params.includes(synchronizedOutputMode)) inspect();
     return false;
   });
   return {

@@ -24,7 +24,7 @@ export type ExplicitDraftPaint = {
   cleared: () => boolean;
 };
 
-/** Evidence shared by the paste observer and the first physical Enter. */
+/** Evidence shared by the paste observer and the first physical submission key. */
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
   acceptance?: PromptAcceptance;
@@ -75,6 +75,7 @@ export type PasteConfirmation = {
 
 export type NativePromptQueue = ExplicitDraftPaint & {
   readonly submissionKey: () => "\r" | "\t" | undefined;
+  /** Start just before the physical Tab and stop when its draft retires, even on failure. */
   readonly watchNativePending: () => {
     readonly revoked: () => boolean;
     readonly stop: () => void;

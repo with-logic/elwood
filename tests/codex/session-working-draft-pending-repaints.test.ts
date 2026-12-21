@@ -72,6 +72,7 @@ test.each([
   "partial erase",
   "unchanged sync",
   "reappearance",
+  "coalesced reappearance",
   "updated item",
 ] as const)("C-API-73 retries only without new pending evidence after %s", async (transition) => {
   const h = await startWorkingSession("0.179.0");
@@ -89,6 +90,8 @@ test.each([
   else if (transition === "reappearance") {
     await h.paint(retained);
     await h.paint(oldPanel);
+  } else if (transition === "coalesced reappearance") {
+    await h.draw(retained + oldPanel + retained);
   } else if (transition === "updated item") {
     const buffer = h.session.terminal.xterm.buffer.active;
     const row = Array.from({ length: h.session.terminal.size.rows }, (_, index) => index).find(
@@ -102,7 +105,7 @@ test.each([
     await h.draw(`\x1b[${row! + 1};1H\x1b[2K  ↳ retained${retained}`);
   } else await h.paint(retained);
   await vi.advanceTimersByTimeAsync(5_100);
-  const retry = transition !== "reappearance" && transition !== "updated item";
+  const retry = !transition.endsWith("reappearance") && transition !== "updated item";
   expect(h.writes()).toEqual([paste("retained"), "\t", ...(retry ? ["\t"] : [])]);
   await h.paint(composer());
   await send;
