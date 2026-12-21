@@ -8,10 +8,46 @@ import {
   subscribeRender,
 } from "../../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
+import { bufferRows } from "../../../terminal/snapshot.ts";
 import { hasQueuedMessages } from "../../questions/native-pending.ts";
 import { liveQueueShortcut } from "./composer.ts";
 import { prepareExplicitDraft } from "./explicit-draft.ts";
 import { matchesRenderedDraft } from "./multiline.ts";
+
+const synchronizedOutputMode = 2026;
+
+/** Revoke across redraws, including complete repaints coalesced in one PTY write. */
+function watchNativePending(terminal: ElwoodTerminal) {
+  const { xterm } = terminal;
+  const fresh = captureNativePaintGeneration(terminal);
+  let appeared = false;
+  const inspect = () => {
+    appeared ||= hasQueuedMessages(
+      bufferRows(xterm, { firstRow: xterm.buffer.active.baseY, rowCount: terminal.size.rows }),
+    );
+  };
+  // Historical evidence can revoke a retry while newer received output waits
+  // to draw. The dispatch path still requires a settled, owned draft.
+  const stop = subscribeRender(terminal, () => {
+    if (!xterm.modes.synchronizedOutputMode && fresh() !== undefined) inspect();
+  });
+  const erase = xterm.parser.registerCsiHandler({ final: "J" }, () => {
+    if (!xterm.modes.synchronizedOutputMode) inspect();
+    return false;
+  });
+  const endSync = xterm.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
+    if (params.includes(synchronizedOutputMode)) inspect();
+    return false;
+  });
+  return {
+    appeared: () => appeared,
+    stop: () => {
+      stop();
+      erase.dispose();
+      endSync.dispose();
+    },
+  };
+}
 
 export function preparePromptQueue(
   terminal: ElwoodTerminal,
@@ -38,23 +74,7 @@ export function preparePromptQueue(
       if (!(current && paint.stillVisible())) return undefined;
       return liveQueueShortcut(current.lines, current.cursorY) ? "\t" : "\r";
     },
-    watchNativePending: () => {
-      const fresh = captureNativePaintGeneration(terminal);
-      let appeared = false;
-      const observe = () => {
-        if (appeared || fresh() === undefined) return;
-        const frame = settledPtySnapshot(terminal);
-        if (frame) appeared = hasQueuedMessages(frame.lines.slice(0, frame.cursorY));
-      };
-      const stop = subscribeRender(terminal, observe);
-      return {
-        appeared: () => {
-          observe();
-          return appeared;
-        },
-        stop,
-      };
-    },
+    watchNativePending: () => watchNativePending(terminal),
   };
   return queue;
 }

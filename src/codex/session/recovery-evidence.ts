@@ -8,7 +8,7 @@ export class CodexRecoveryEvidence {
   private queueRevocations = 0;
 
   revokeNativeRecovery = (): void => {
-    this.revokeUncheckedRecovery();
+    this.revokeIdleRecovery();
     this.queueRevocations++;
   };
 
@@ -34,7 +34,7 @@ export class CodexRecoveryEvidence {
     this.distinctStarts += Number(distinct);
   }
 
-  revokeUncheckedRecovery(): void {
+  revokeIdleRecovery(): void {
     this.uncheckedRevocations++;
   }
 

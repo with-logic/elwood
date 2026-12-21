@@ -1,8 +1,9 @@
 /** Recover an owned working draft after an ignored Codex Tab (C-API-73). */
 import { expect, test, vi } from "vitest";
+import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { paste, start } from "./backstop-harness.ts";
-import { becomeReady, ptys } from "./helpers.ts";
+import { becomeReady, dispatchStop, ptys } from "./helpers.ts";
 import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
 
 test("C-API-73 an unchecked working draft gets one recovery Tab after a swallowed Tab", async () => {
@@ -45,6 +46,8 @@ test.each([
   "native pending messages",
   "caller input",
   "native submit",
+  "verified boundary",
+  "interrupt",
   "replacement",
 ] as const)("C-API-73 working draft recovery withholds Tab after %s", async (state) => {
   const h = await startWorkingSession("0.179.0");
@@ -56,6 +59,17 @@ test.each([
   await vi.advanceTimersByTimeAsync(149);
   expect(h.writes()).toEqual([paste("retained"), "\t"]);
   if (state === "caller input") await h.session.sendKeys("x");
+  if (state === "verified boundary") {
+    expect(h.session).toBeInstanceOf(CodexSessionImpl);
+    (h.session as CodexSessionImpl).observeVerifiedBoundary({
+      phase: "start",
+      type: "task_started",
+      turnId: "different-turn",
+    });
+  }
+  const interrupted =
+    state === "interrupt" ? h.session.interrupt({ timeoutMs: 10_000 }) : undefined;
+  void interrupted?.catch(() => undefined);
   if (state === "native submit")
     await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
       cwd: h.cwd,
@@ -73,7 +87,12 @@ test.each([
       }),
     );
   await vi.advanceTimersByTimeAsync(5_100);
-  expect(h.writes()).toEqual([paste("retained"), "\t", ...(state === "caller input" ? ["x"] : [])]);
+  const handoff = state === "caller input" ? ["x"] : state === "interrupt" ? ["\x1b"] : [];
+  expect(h.writes()).toEqual([paste("retained"), "\t", ...handoff]);
+  if (interrupted) {
+    await dispatchStop(ptys[0]!, h.session, "anchor-turn");
+    await interrupted;
+  }
   await h.paint(composer());
   await send;
 });
@@ -138,7 +157,8 @@ test.each([
   const send = h.session.sendPrompt("retained", {
     inputTarget: kind === "forced send" ? "force" : "unchecked",
   });
-  void send.catch(() => undefined);
+  const next = h.session.sendPrompt("later", { inputTarget: "unchecked" });
+  void Promise.all([send, next]).catch(() => undefined);
   await vi.advanceTimersByTimeAsync(1);
   await h.paint(composer({ draft: "retained" }));
   await vi.advanceTimersByTimeAsync(149);
@@ -148,6 +168,12 @@ test.each([
   expect(h.writes()).toEqual([paste("retained"), "\t"]);
   await h.paint(composer());
   await send;
+  await vi.advanceTimersByTimeAsync(50);
+  expect(h.writes()).toEqual([paste("retained"), "\t", paste("later")]);
+  await h.paint(composer({ draft: "later" }));
+  await vi.advanceTimersByTimeAsync(200);
+  await h.paint(composer());
+  await next;
 });
 
 test("C-API-73 a half-drawn pending list does not revoke a later proven Tab retry", async () => {

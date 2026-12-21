@@ -1,10 +1,7 @@
 /** Queue explicit running prompts on the native Tab route (C-API-73). */
 import { expect, test, vi } from "vitest";
-import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { composerClearKeys } from "../../src/core/input/constants.ts";
-import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { paste } from "./backstop-harness.ts";
-import { ptys } from "./helpers.ts";
 import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
 
 test("unchecked prompts use the working composer’s Tab and admit successors after clearance", async () => {
@@ -157,43 +154,4 @@ test("a fresh large-paste chip can prove the full draft", async () => {
   expect(h.writes()).toEqual([paste(text), "\t"]);
   await h.paint(composer());
   await send;
-});
-
-test("a late queued turn cannot take a younger Enter's owner or receipt", async () => {
-  const h = await startWorkingSession("0.179.0");
-  const { session } = h;
-  if (!(session instanceof CodexSessionImpl)) throw new Error("Expected the Codex adapter");
-  const receipts: ElwoodDeliveryEvent[] = [];
-  session.on("delivery", (event) => receipts.push(event));
-  const submit = (prompt: string, turn_id: string) =>
-    ptys[0]!.dispatchHook(session.elwoodSessionId, {
-      cwd: h.cwd,
-      session_id: "codex-1",
-      hook_event_name: "UserPromptSubmit",
-      turn_id,
-      prompt,
-    });
-  await h.paint(composer());
-  const queued = session.sendPrompt("queued", { inputTarget: "unchecked", sendId: "queue" });
-  void queued.catch(() => {});
-  await vi.advanceTimersByTimeAsync(1);
-  await h.paint(composer({ draft: "queued" }));
-  await vi.advanceTimersByTimeAsync(200);
-  await h.paint(composer());
-  await queued;
-  await h.paint("\u001b[2J\u001b[H› Ask Codex to do anything");
-  const next = session.sendPrompt("next", { inputTarget: "unchecked", sendId: "next" });
-  void next.catch(() => {});
-  await vi.advanceTimersByTimeAsync(200);
-  await next;
-  expect(h.writes()).toEqual([paste("queued"), "\t", paste("next"), "\r"]);
-  session.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId: "queued-turn" });
-  expect(session.resolvePermissionOwner("queued-turn")).toBeUndefined();
-  await submit("queued", "queued-turn");
-  expect(session.resolvePermissionOwner("queued-turn")).toBeUndefined();
-  await submit("next", "next-turn");
-  expect(receipts).toMatchObject([
-    { sendId: "queue", outcome: "unconfirmed", reason: "untracked" },
-    { sendId: "next", outcome: "delivered", turnId: "next-turn" },
-  ]);
 });

@@ -93,7 +93,7 @@ export function guardUnconfirmedSuccessor(
 
 export function waitForQueuedDraftRelease(
   terminal: ElwoodTerminal,
-  draft: { cleared: () => boolean; paintedAfterEnter: () => number | undefined },
+  draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
   signal: AbortSignal,
   retry: PreparedPaste["attemptRecoveryTab"],
 ): Promise<void> {
@@ -102,7 +102,7 @@ export function waitForQueuedDraftRelease(
     draft.cleared,
     signal,
     retry && {
-      attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterEnter() !== undefined),
+      attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterSubmit() !== undefined),
       recoveryDelayMs: 5_000,
     },
   );

@@ -21,7 +21,7 @@ function startsPendingHeader(line: string): boolean {
 
 export function hasQueuedMessages(rows: readonly string[]): boolean {
   const working = rows.findLastIndex((row) => codexWorkingScreen.test(row));
-  return working >= 0 && rows.slice(working + 1).some(startsPendingHeader);
+  return working >= 0 && pendingBody(rows.slice(working + 1)) !== undefined;
 }
 
 /** Body rows after the complete native header, including its two-column continuations. */
