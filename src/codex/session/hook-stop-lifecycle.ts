@@ -15,6 +15,9 @@ export function captureStopFence(
   const canShare = () => rootStop && withoutPermission();
   const ownsTurn = turns.captureStop(event.turn_id, canShare);
   const matchesRoot = turns.captureStop(event.turn_id);
+  // Undefined allows the requested action. A string explains why to hold it.
+  // A late root Stop can prove the draft owner's end after rendered readiness
+  // without replaying the turn-end transition. The same input fences still apply.
   return (draftOnly = false) => {
     if (eligible()) {
       if (draftOnly ? canShare() && turns.resolveRootOwner(event.turn_id, "ended") : ownsTurn())
