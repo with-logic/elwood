@@ -1,7 +1,16 @@
 /** Preserve an older native pending list through a partial repaint (C-API-73). */
 import { expect, test, vi } from "vitest";
+import { nativePendingPanelFragment } from "../../src/codex/questions/native-pending.ts";
 import { paste } from "./backstop-harness.ts";
 import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
+
+test.each([
+  "• Messages to be submitted after next tool",
+  "  call (press esc to interrupt and send",
+  "  immediately)",
+])("C-API-73 recognizes a surviving wrapped pending header row: %s", (row) => {
+  expect(nativePendingPanelFragment([row])).toBe(true);
+});
 
 test.each([
   { erased: "header", prefix: "• Messages to be submitted" },
