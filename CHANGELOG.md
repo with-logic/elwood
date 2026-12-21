@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.18] - 2026-12-21
+
+- Recover a verified Codex working draft with one Tab retry when the initial queue key is swallowed.
+
 ## [0.9.17] - 2026-12-20
 
 - Recover one verified idle Codex draft after a missed Enter so later messages can proceed once the composer clears.
