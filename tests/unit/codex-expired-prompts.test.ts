@@ -30,15 +30,15 @@ test("an expired echo revokes an early rollout alias and a Stop already in fligh
   const delayedStop = turns.captureStop("late");
   turns.disown("late");
   expect(delayedStop()).toBe(false);
-  expect(turns.resolveLiveOwner("late")).toBeUndefined();
+  expect(turns.resolveRootOwner("late")).toBeUndefined();
   turns.submitted("actual", ledger.current);
-  expect(turns.resolveLiveOwner("actual")).toBe(ledger.current);
+  expect(turns.resolveRootOwner("actual")).toBe(ledger.current);
 
   await ledger.forwardEnter(() => {
     turns.submitted("provisional", ledger.pendingEnter);
     turns.disown("provisional");
   });
-  expect(turns.resolveLiveOwner("provisional")).toBeUndefined();
+  expect(turns.resolveRootOwner("provisional")).toBeUndefined();
   expect(turns.captureStop("provisional")()).toBe(false);
 });
 

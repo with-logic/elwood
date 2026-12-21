@@ -275,6 +275,7 @@ control operation keeps its slot.
 The prompt uses one queue slot and supports `signal`. With `sendId`, Tab reports
 `unconfirmed` with reason `untracked` and Enter uses the regular delivery receipt.
 A later unchecked Codex prompt can trigger one [retained-draft recovery Enter](../prd/05-api/5.7-codex-session-api.md) after the earlier confirmation expires.
+If an unchecked prompt's Tab leaves the full owned draft in the idle composer after its native turn ends, the same send can recover with one Enter.
 Before first readiness the prompt uses the normal startup and
 composer checks by default.
 

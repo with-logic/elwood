@@ -19,13 +19,12 @@ export function prepareDraftRetries(
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
     if (mode === "unchecked_prompt" && queue && owner)
-      prepared.attemptRecoveryTab = prepareOwnedDraftRetry(
+      prepared.attemptQueuedRecovery = prepareOwnedDraftRetry(
         terminal,
         guard,
         owner,
-        "\t",
-        () => queue.submissionKey() === "\t",
-        () => queue.mayRetry?.() !== true,
+        () => queue.recovery?.key(),
+        () => queue.recovery?.revoked() !== false,
       );
   };
 }
@@ -42,7 +41,14 @@ export function prepareUncheckedDraftRecovery(
   const proof = guard?.prepareUncheckedDraft?.(draft);
   if (!(guard && proof)) return undefined;
   const bind = (owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] =>
-    owner && prepareOwnedDraftRetry(terminal, guard, owner, "\r", proof.matches, recovery.revoked);
+    owner &&
+    prepareOwnedDraftRetry(
+      terminal,
+      guard,
+      owner,
+      () => (proof.matches() ? "\r" : undefined),
+      () => recovery.revoked(),
+    );
   return { bind, marker: proof.marker };
 }
 
@@ -51,8 +57,7 @@ function prepareOwnedDraftRetry(
   terminal: InputTerminal,
   guard: Pick<PasteGuard, "blocked" | "onRecoveryFailure"> | undefined,
   owner: AbortSignal,
-  key: "\r" | "\t",
-  matches: () => boolean,
+  selectKey: () => "\r" | "\t" | undefined,
   revoked: () => boolean,
 ): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
   const reportFailure = guard?.onRecoveryFailure;
@@ -63,8 +68,9 @@ function prepareOwnedDraftRetry(
     const sameResize = resizeWriteGuard(terminal);
     if ((await writeUnsafe(terminal, guard, active)) || !sameResize()) return;
     const blocked = captureWriteBlock(terminal, guard?.blocked);
+    const key = selectKey();
     if (
-      !matches() ||
+      !key ||
       blocked() ||
       active.aborted ||
       revoked() ||

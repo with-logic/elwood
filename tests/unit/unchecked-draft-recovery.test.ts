@@ -37,6 +37,24 @@ test("C-API-73 refuses recovery without a raw-input owner or through an unsafe f
   expect(write).toHaveBeenCalledExactlyOnceWith("\r");
 });
 
+test("C-API-73 avoids waiting for paint once native evidence revokes recovery", async () => {
+  const write = vi.fn();
+  const settled = vi.fn(async () => undefined);
+  const matches = vi.fn(() => true);
+  const recovery = prepareUncheckedDraftRecovery(
+    { sendInput: write, settled },
+    { prepareUncheckedDraft: () => ({ marker: undefined, matches }) },
+    "unchecked_prompt",
+    "draft",
+    {},
+    { revoked: () => true },
+  )!.bind(new AbortController().signal)!;
+  await recovery(new AbortController().signal, () => true);
+  expect(settled).not.toHaveBeenCalled();
+  expect(matches).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
 test.each([
   true,
   false,

@@ -1,11 +1,14 @@
 /** A working Codex composer and draft rendered through the fake PTY (C-API-37/56/76). */
 
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { vi } from "vitest";
 import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { start } from "./backstop-harness.ts";
-import { becomeReady, ptys } from "./helpers.ts";
+import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
+import { appendRecord } from "./turn-commit-harness.ts";
 
 const size = { cols: 100, rows: 40 };
 export function composer({
@@ -80,12 +83,19 @@ export function capturedComposer({
   });
 }
 
-export async function startWorkingSession(version = "0.175.0") {
+export async function startWorkingSession(version = "0.175.0", attachRollout = false) {
   const h = await start({ initialSize: size }, { version });
-  await becomeReady(h.session.elwoodSessionId, h.cwd);
+  const rollout = join(h.cwd, "working-rollout.jsonl");
+  if (attachRollout) writeFileSync(rollout, rolloutHeader());
+  await becomeReady(
+    h.session.elwoodSessionId,
+    h.cwd,
+    attachRollout ? { transcript_path: rollout } : {},
+  );
   const anchor = h.session.sendPrompt("Run shell probe");
   await vi.advanceTimersByTimeAsync(150);
   await anchor;
+  if (attachRollout) appendRecord(rollout, "task_started", "anchor-turn");
   await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
     cwd: h.cwd,
     session_id: "codex-1",
@@ -94,5 +104,5 @@ export async function startWorkingSession(version = "0.175.0") {
     turn_id: "anchor-turn",
   } satisfies CodexHookEventFor<"UserPromptSubmit">);
   const written = h.writes().length;
-  return { ...h, writes: () => h.writes().slice(written) };
+  return { ...h, rollout, writes: () => h.writes().slice(written) };
 }

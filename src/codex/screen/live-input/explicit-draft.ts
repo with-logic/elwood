@@ -20,10 +20,13 @@ export function pastedContentMarker(payload: string): string {
   return length > 1_000 ? `[Pasted Content ${length} chars]` : "";
 }
 
+const pasteLabel = /^\[Pasted Content \d+ chars\]$/;
+export const isPasteLabel = (payload: string): boolean => pasteLabel.test(payload.trimEnd());
+
 /** Literal chip labels can look identical to native collapsed paste summaries. */
 export function renderedPasteMarker(payload: string): string | undefined {
   const literal = payload.trimEnd();
-  return /^\[Pasted Content \d+ chars\]$/.test(literal)
+  return pasteLabel.test(literal)
     ? literal
     : (payload.length > 1_000 && pastedContentMarker(payload)) || undefined;
 }
