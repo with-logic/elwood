@@ -54,8 +54,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     (this.rootNativeSessionId() || nativeSessionId) === nativeSessionId;
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">) {
     const { session_id, turn_id, prompt } = event;
-    if (!(this.acceptsRolloutSession(session_id) && this.nativeTurns.acceptsRootTurnId(turn_id)))
-      return undefined;
+    if (!this.acceptsRolloutSession(session_id)) return undefined;
+    this.inputConfirmation.rejectQueuedRetry(turn_id);
+    if (!this.nativeTurns.acceptsRootTurnId(turn_id)) return undefined;
     this.inputConfirmation.revokeUncheckedRecovery();
     const digest = this.expiredPrompts.candidateDigest(this, prompt);
     const echo = { turnId: turn_id, prompt, submittedDigest: digest };
@@ -99,10 +100,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
         ownsWriteFence(),
     );
   }
-  ignoreStop(holdReason: string, ended?: string): void {
-    this.statusEngine.submit("hook_turn_ended", { holdReason });
-    if (ended) this.inputConfirmation.completeQueuedTurn(ended);
-  }
+  readonly ignoreStop = (holdReason: string) =>
+    void this.statusEngine.submit("hook_turn_ended", { holdReason });
   settleOwnedStop(ownsStop: () => boolean, rootStop: boolean): void {
     try {
       this.submitEvidence("hook_turn_ended");

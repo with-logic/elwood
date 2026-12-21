@@ -17,7 +17,7 @@ import {
 import { composerRowStart } from "../clearance.ts";
 import { codexWorkingScreen } from "../working.ts";
 import { liveQueueShortcut } from "./composer.ts";
-import { prepareExplicitDraft } from "./explicit-draft.ts";
+import { isPasteLabel, prepareExplicitDraft } from "./explicit-draft.ts";
 import { liveInputFooter } from "./footer.ts";
 import { matchesRenderedDraft } from "./multiline.ts";
 
@@ -98,7 +98,7 @@ export function preparePromptQueue(
   let edited: { readonly rows: string[]; readonly cols: number } | undefined;
   const queue: NativePromptQueue = {
     stillVisible: paint.stillVisible,
-    matchesIdleDraft,
+    matchesIdleDraft: () => !isPasteLabel(payload) && matchesIdleDraft(),
     cleared: paint.cleared,
     observeCallerDraft: () => {
       if (!queue.callerInput?.aborted || paint.fresh() === undefined) return;

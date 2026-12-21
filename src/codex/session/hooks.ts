@@ -11,7 +11,7 @@ import type { HookErrorEvent } from "../../core/types.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
 import type { SessionRecord } from "../../state/store.ts";
 import { isCodexBlock, requestCodexHook } from "../hooks/dispatch.ts";
-import type { CodexHookEvent, CodexHookEventFor } from "../hooks/index.ts";
+import type { CodexHookEvent } from "../hooks/index.ts";
 import { serializeCodexHookResult } from "../hooks/serialize.ts";
 import { isKnownCommandTool, normalizeCodexHookEvent } from "../hooks/validate.ts";
 import { applyStopLifecycle } from "./hook-stop-lifecycle.ts";
@@ -74,15 +74,6 @@ export async function dispatchHook(
   );
 }
 
-function observeRootSubmit(
-  session: CodexSessionImpl | undefined,
-  event: CodexHookEventFor<"UserPromptSubmit">,
-) {
-  if (session?.acceptsRolloutSession(event.session_id))
-    session.inputConfirmation.rejectQueuedRetry(event.turn_id);
-  return session?.observePromptSubmit(event);
-}
-
 async function observeAndRequest(
   event: CodexHookEvent,
   emitter: TypedEmitter<CodexEventMap>,
@@ -103,7 +94,7 @@ async function observeAndRequest(
   // Bind the authenticated submit before approval tracking resolves its ledger owner.
   const submitting =
     event.hook_event_name === "UserPromptSubmit" && !("agent_id" in event)
-      ? observeRootSubmit(session, event)
+      ? session?.observePromptSubmit(event)
       : undefined;
   let settle: ReturnType<NonNullable<CodexSessionImpl["approvals"]>["hook"]>;
   observation.run("lifecycle", () => {

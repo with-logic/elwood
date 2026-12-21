@@ -31,8 +31,11 @@ export function applyStopLifecycle(
   stopHold: ReturnType<CodexSessionImpl["captureStop"]>,
   approve: () => boolean | string | undefined,
 ): void {
-  const retireDraftWithStop = (reason: string) =>
-    session.ignoreStop(reason, stopHold(true) ? undefined : event.turn_id);
+  const retireDraftWithStop = (reason: string) => {
+    const completed = !stopHold(true);
+    session.ignoreStop(reason);
+    if (completed) session.inputConfirmation.completeQueuedTurn(event.turn_id);
+  };
   const before = stopHold();
   if (before) {
     retireDraftWithStop(before);

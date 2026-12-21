@@ -26,8 +26,6 @@ import { matchesCapturedDraft, verifiedDraft } from "./live-input/multiline.ts";
 import { preparePromptQueue } from "./live-input/queue.ts";
 import { prepareCodexStaged } from "./live-input/staged-idle.ts";
 
-const allowSingleSpaceBlankRows = true;
-
 export const codexInputStaged = (terminal: ElwoodTerminal, payload: string): boolean =>
   prepareCodexStaged(terminal, payload)();
 
@@ -50,7 +48,7 @@ function readComposerDraftEvidence(
     const empty = `${prefix} ${codexDefaultPlaceholder}`;
     // A one-space draft advances the empty caret from column 2 to column 3.
     if (readStagedWhitespace(current, matcher, empty)) return " ".repeat(current.frame.cursorX);
-    const draft = readStagedComposerFrame(current, matcher, empty, allowSingleSpaceBlankRows);
+    const draft = readStagedComposerFrame(current, matcher, empty, true);
     if (draft !== undefined) return draft;
   }
   return undefined;
@@ -167,13 +165,8 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     matchesVisibleDraft,
     renderedPasteMarker,
     queuePrompt: (payload: string) =>
-      preparePromptQueue(
-        terminal,
-        payload,
-        readFacts,
-        readDraftRows,
-        workingEmptyFrame,
-        () => !/^\[Pasted Content \d+ chars\]$/.test(payload) && matchesIdleDraft(payload),
+      preparePromptQueue(terminal, payload, readFacts, readDraftRows, workingEmptyFrame, () =>
+        matchesIdleDraft(payload),
       ),
     prepareWorkingDraft: (payload: string) => {
       const { facts } = readFacts({

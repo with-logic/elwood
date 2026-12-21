@@ -1,6 +1,8 @@
 /** A late verified rollout end still needs its caught-up owner and modal proof (C-API-73). */
 import { expect, test, vi } from "vitest";
 import { CodexNativeTurns } from "../../src/codex/session/native-turns.ts";
+import { CodexRecoveryEvidence } from "../../src/codex/session/recovery-evidence.ts";
+import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
 import { SubmissionLedger } from "../../src/runtime/session/submission-ledger.ts";
 
 test.each([
@@ -33,4 +35,28 @@ test.each([
   turns.settleEnd(checks);
   expect(verified).toHaveBeenCalledExactlyOnceWith("original");
   expect(checks.apply).not.toHaveBeenCalled();
+});
+
+test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
+  const recovery = new CodexRecoveryEvidence();
+  let root: string | undefined = "original";
+  const draft: PreparedPaste = {
+    attemptQueuedRecovery: vi.fn(),
+    queue: {
+      stillVisible: () => true,
+      cleared: () => false,
+      matchesIdleDraft: () => true,
+      submissionKey: () => "\t",
+      watchNativePending: () => ({ revoked: () => false, sawPanel: () => false, stop: vi.fn() }),
+      observeCallerDraft: vi.fn(),
+      matchesEditedPrompt: () => false,
+    },
+  };
+  recovery.trackQueue(draft, vi.fn(), () => root);
+  root = undefined;
+  recovery.completeQueuedTurn("original");
+  expect(draft.queue?.recoveryKey?.()).toBe("\r");
+  recovery.revokeIdleRecovery();
+  expect(draft.queue?.recoveryKey?.()).toBeUndefined();
+  draft.finishQueuedDraft?.();
 });
