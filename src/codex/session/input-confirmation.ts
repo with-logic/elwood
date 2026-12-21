@@ -40,6 +40,7 @@ export class CodexInputConfirmation implements PasteConfirmation {
   }
   revokeUncheckedRecovery = this.recovery.observeNativeEnd;
   completeQueuedTurn = this.recovery.completeQueuedTurn;
+  rejectQueuedRetry = this.recovery.rejectQueuedRetry;
   observeWorking(): void {
     // Paint in the same working turn revokes idle Enter recovery only.
     this.recovery.revokeIdleRecovery();

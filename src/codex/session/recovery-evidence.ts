@@ -21,6 +21,10 @@ export class CodexRecoveryEvidence {
     turn.wake();
   };
 
+  rejectQueuedRetry = (turnId: string): void => {
+    if (this.queuedTurn?.id === turnId) this.queuedTurn = undefined;
+  };
+
   trackQueue(prepared: PreparedPaste, erase: () => void, activeTurn: () => string | undefined) {
     const queue = prepared.queue;
     if (!queue) return;

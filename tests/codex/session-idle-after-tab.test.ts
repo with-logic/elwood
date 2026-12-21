@@ -90,6 +90,7 @@ test.each([
   "a preexisting pending list",
   "a child Stop",
   "a matching native submit",
+  "a matching native submit after Stop",
   "a newer native turn",
 ] as const)("C-API-73 idle recovery withholds Enter after %s", async (state) => {
   const words =
@@ -110,15 +111,15 @@ test.each([
   }
   if (state === "a pending list that drained")
     await paint(working({ draft: words, pending: words }));
-  if (state === "a matching native submit") {
-    await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+  const submit = () =>
+    ptys[0]!.dispatchHook(session.elwoodSessionId, {
       cwd,
       session_id: "codex-1",
       hook_event_name: "UserPromptSubmit",
       prompt: words,
       turn_id: "anchor-turn",
     });
-  }
+  if (state === "a matching native submit") await submit();
   if (state === "a child Stop") {
     await ptys[0]!.dispatchHook(session.elwoodSessionId, {
       cwd,
@@ -130,6 +131,7 @@ test.each([
     });
   } else if (state === "wrong turn end") await end("someone-else");
   else if (state !== "screen only") await end();
+  if (state === "a matching native submit after Stop") await submit();
   if (state === "a newer native turn")
     (session as CodexSessionImpl).observeVerifiedBoundary({
       phase: "start",

@@ -139,10 +139,8 @@ export class CodexNativeTurns {
   observeEnd(end: End, finalize?: () => void): (() => void) | undefined {
     const root = this.resolveCompletionRoot();
     if (root?.turnId === end.turnId) {
-      if (root.ended) {
-        this.history.retainForLaunchIfSpace(end.turnId);
-        this.onVerifiedEnd?.(end.turnId);
-      } else root.ending = { cause: end.type, finalize };
+      if (root.ended) this.history.retainForLaunchIfSpace(end.turnId);
+      root.ending = { cause: end.type, finalize: root.ended ? undefined : finalize };
     } else if (!(this.root || this.provisional) && this.history.accepts(end.turnId))
       return finalize;
     return undefined;
@@ -159,7 +157,7 @@ export class CodexNativeTurns {
     return this.resolveCompletionRoot()?.verified === true;
   }
   resolveLiveOwner(turnId: string, ended = false): SubmissionIdentity | undefined {
-    const root = this.resolveCurrentRoot();
+    const root = ended ? this.resolveCompletionRoot() : this.resolveCurrentRoot();
     return root?.turnId === turnId && root.ended === ended ? root.owner : undefined;
   }
   settleEnd(checks: {
@@ -182,10 +180,10 @@ export class CodexNativeTurns {
       }
       return;
     }
+    const wasEnded = root.ended;
     this.markEnded(true);
-    checks.apply(end.cause);
+    if (!wasEnded) checks.apply(end.cause);
   }
-
   markEnded(verified = false): void {
     const root = this.resolveCompletionRoot();
     if (!root) {
@@ -194,7 +192,9 @@ export class CodexNativeTurns {
     }
     this.retireId(root.turnId);
     root.ended = true;
-    root.ending = undefined;
-    if (verified) this.onVerifiedEnd?.(root.turnId);
+    if (verified) {
+      root.ending = undefined;
+      this.onVerifiedEnd?.(root.turnId);
+    }
   }
 }
