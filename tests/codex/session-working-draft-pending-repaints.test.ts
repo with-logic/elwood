@@ -67,7 +67,13 @@ test("C-API-73 a bounded pending panel can end on the final visible row", () => 
   expect(nativePendingPanelIdentity([...rows, "", "› draft"])).toBe(identity);
 });
 
-test("C-API-73 an old pending list erased on the first redraw does not revoke a retry", async () => {
+test.each([
+  "first redraw",
+  "partial erase",
+  "unchanged sync",
+  "reappearance",
+  "updated item",
+] as const)("C-API-73 retries only without new pending evidence after %s", async (transition) => {
   const h = await startWorkingSession("0.179.0");
   await h.paint(composer({ pending: "already queued" }));
   const send = h.session.sendPrompt("retained", { inputTarget: "unchecked" });
@@ -76,9 +82,28 @@ test("C-API-73 an old pending list erased on the first redraw does not revoke a 
   await h.paint(composer({ draft: "retained", pending: "already queued" }));
   await vi.advanceTimersByTimeAsync(149);
   expect(h.writes()).toEqual([paste("retained"), "\t"]);
-  await h.paint(composer({ draft: "retained" }));
+  const retained = composer({ draft: "retained" });
+  const oldPanel = composer({ draft: "retained", pending: "already queued" });
+  if (transition === "partial erase") await h.draw(`\x1b[0J${retained}`);
+  else if (transition === "unchanged sync") await h.draw(`\x1b[?2026h${oldPanel}\x1b[?2026l`);
+  else if (transition === "reappearance") {
+    await h.paint(retained);
+    await h.paint(oldPanel);
+  } else if (transition === "updated item") {
+    const buffer = h.session.terminal.xterm.buffer.active;
+    const row = Array.from({ length: h.session.terminal.size.rows }, (_, index) => index).find(
+      (index) =>
+        buffer
+          .getLine(buffer.baseY + index)
+          ?.translateToString(true)
+          .trim() === "↳ already queued",
+    );
+    expect(row).toBeDefined();
+    await h.draw(`\x1b[${row! + 1};1H\x1b[2K  ↳ retained${retained}`);
+  } else await h.paint(retained);
   await vi.advanceTimersByTimeAsync(5_100);
-  expect(h.writes()).toEqual([paste("retained"), "\t", "\t"]);
+  const retry = transition !== "reappearance" && transition !== "updated item";
+  expect(h.writes()).toEqual([paste("retained"), "\t", ...(retry ? ["\t"] : [])]);
   await h.paint(composer());
   await send;
 });

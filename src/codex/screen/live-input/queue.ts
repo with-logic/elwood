@@ -27,29 +27,26 @@ function watchNativePending(terminal: ElwoodTerminal) {
     nativePendingPanelIdentity(
       bufferRows(xterm, { firstRow: xterm.buffer.active.baseY, rowCount: terminal.size.rows }),
     );
-  const initialPanel = panelIdentity();
+  let priorPanel = panelIdentity();
   let appeared = false;
-  let erased = false;
-  const inspect = (previous?: string) => {
+  const inspect = (complete: boolean) => {
     if (appeared || !sameViewport()) return;
     const panel = panelIdentity();
-    appeared = panel !== undefined && panel !== previous;
+    appeared = panel !== undefined && panel !== priorPanel;
+    // Erases may still be looking at the preceding complete frame.
+    if (complete) priorPanel = panel;
   };
   // Historical evidence can revoke a retry while newer received output waits
   // to draw. The dispatch path still requires a settled, owned draft.
   const stop = subscribeRender(terminal, () => {
-    if (!xterm.modes.synchronizedOutputMode && fresh() !== undefined) inspect();
+    if (!xterm.modes.synchronizedOutputMode && fresh() !== undefined) inspect(true);
   });
   const erase = xterm.parser.registerCsiHandler({ final: "J" }, () => {
-    if (!xterm.modes.synchronizedOutputMode) {
-      // The first erase can still be looking at a list drawn before Tab.
-      inspect(erased ? undefined : initialPanel);
-      erased = true;
-    }
+    if (!xterm.modes.synchronizedOutputMode) inspect(false);
     return false;
   });
   const endSync = xterm.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
-    if (params.includes(synchronizedOutputMode)) inspect();
+    if (params.includes(synchronizedOutputMode)) inspect(true);
     return false;
   });
   return {
