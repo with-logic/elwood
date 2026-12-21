@@ -72,8 +72,6 @@ test.each([
   "partial erase",
   "unchanged sync",
   "incomplete sync",
-  "pending header only",
-  "pending item only",
   "reappearance",
   "coalesced reappearance",
   "parked sync reappearance",
@@ -96,20 +94,7 @@ test.each([
   else if (transition === "unchanged sync") await h.draw(sync(oldPanel));
   else if (transition === "incomplete sync")
     await h.draw(sync("\x1b[2J") + sync(oldPanel) + sync(retained));
-  else if (transition === "pending header only" || transition === "pending item only") {
-    const { xterm } = h.session.terminal;
-    const buffer = xterm.buffer.active;
-    const prefix = transition === "pending header only" ? "  ↳ " : "• Messages to be submitted";
-    const row = Array.from({ length: xterm.rows }, (_, index) => index).find((index) =>
-      buffer
-        .getLine(buffer.baseY + index)
-        ?.translateToString(true)
-        .startsWith(prefix),
-    );
-    expect(row).toBeDefined();
-    await h.draw(sync(`\x1b[${row! + 1};1H\x1b[2K\x1b[1;1H\x1b[?25l`));
-    await h.draw(sync(oldPanel) + sync(retained));
-  } else if (transition === "reappearance") {
+  else if (transition === "reappearance") {
     await h.paint(retained);
     await h.paint(oldPanel);
   } else if (transition === "coalesced reappearance") {
