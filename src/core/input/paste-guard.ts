@@ -41,6 +41,7 @@ export type PreparedPaste = {
   attemptRecoveryEnter?:
     | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
     | undefined;
+  attemptRecoveryTab?: PreparedPaste["attemptRecoveryEnter"];
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
   return mode === "forced_prompt" || mode === "unchecked_prompt"
@@ -73,8 +74,9 @@ export type PasteConfirmation = {
 };
 
 export type NativePromptQueue = ExplicitDraftPaint & {
-  readonly submissionKey: () => "\r" | "\t" | undefined;
+  readonly submissionKey: (retry?: true) => "\r" | "\t" | undefined;
   submitted?: true;
+  mayRetry?: () => boolean;
   onErased?: () => void;
   callerInput?: AbortSignal | undefined;
   readonly observeCallerDraft: () => void;

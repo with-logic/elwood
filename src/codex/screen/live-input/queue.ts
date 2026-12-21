@@ -3,6 +3,7 @@ import type { NativePromptQueue } from "../../../core/input/paste-guard.ts";
 import type { FrameFactReader } from "../../../core/screen-facts.ts";
 import { ptyDrawnCols, settledPtySnapshot } from "../../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
+import { hasQueuedMessages } from "../../questions/native-pending.ts";
 import { liveQueueShortcut } from "./composer.ts";
 import { prepareExplicitDraft } from "./explicit-draft.ts";
 import { matchesRenderedDraft } from "./multiline.ts";
@@ -27,9 +28,10 @@ export function preparePromptQueue(
     },
     matchesEditedPrompt: (text) =>
       edited !== undefined && matchesRenderedDraft(edited.rows, text, edited.cols),
-    submissionKey: () => {
+    submissionKey: (retry) => {
       const current = settledPtySnapshot(terminal);
       if (!(current && paint.stillVisible())) return undefined;
+      if (retry && hasQueuedMessages(current.lines.slice(0, current.cursorY))) return undefined;
       return liveQueueShortcut(current.lines, current.cursorY) ? "\t" : "\r";
     },
   };

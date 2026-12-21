@@ -1,8 +1,34 @@
-/** Recover one provably owned idle Codex draft while a successor waits (C-API-73). */
+/** Recover an owned unchecked Codex draft without repasting it (C-API-73). */
 import { runContained } from "../contained.ts";
 import type { ControlSubmitMode } from "../control-queue/traits.ts";
 import { captureWriteBlock, type InputTerminal, resizeWriteGuard, writeUnsafe } from "./abort.ts";
 import type { PasteGuard, PreparedPaste, RecoveryCheck } from "./paste-guard.ts";
+
+export function prepareDraftRetries(
+  terminal: InputTerminal,
+  guard: PasteGuard | undefined,
+  mode: ControlSubmitMode,
+  prepared: PreparedPaste,
+  draft: string,
+  emptyFrame: object | undefined,
+  recovery: RecoveryCheck | undefined,
+) {
+  const idle = prepareUncheckedDraftRecovery(terminal, guard, mode, draft, emptyFrame, recovery);
+  return (owner: AbortSignal | undefined, recordMarker: boolean) => {
+    prepared.attemptRecoveryEnter = idle?.bind(owner);
+    if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
+    const queue = prepared.queue;
+    if (mode === "unchecked_prompt" && queue && owner)
+      prepared.attemptRecoveryTab = prepareOwnedDraftRetry(
+        terminal,
+        guard,
+        owner,
+        "\t",
+        () => queue.submissionKey(true) === "\t",
+        () => queue.mayRetry?.() !== true,
+      );
+  };
+}
 
 export function prepareUncheckedDraftRecovery(
   terminal: InputTerminal,
@@ -15,34 +41,43 @@ export function prepareUncheckedDraftRecovery(
   if (mode !== "unchecked_prompt" || !emptyFrame || !guard || !recovery) return undefined;
   const proof = guard?.prepareUncheckedDraft?.(draft);
   if (!(guard && proof)) return undefined;
-  const reportFailure = guard.onRecoveryFailure;
-  const bind = (owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] => {
-    if (!owner) return undefined;
-    let attempted = false;
-    const revoked = () => owner.aborted || recovery.revoked();
-    return async (signal, authorized) => {
-      if (attempted || revoked() || !authorized()) return;
-      const active = AbortSignal.any([owner, signal]);
-      const sameResize = resizeWriteGuard(terminal);
-      if ((await writeUnsafe(terminal, guard, active)) || !sameResize()) return;
-      const blocked = captureWriteBlock(terminal, guard?.blocked);
-      if (
-        !proof.matches() ||
-        blocked() ||
-        active.aborted ||
-        revoked() ||
-        !authorized() ||
-        terminal.xterm?.options.disableStdin === true
-      )
-        return;
-      attempted = true;
-      try {
-        await terminal.sendInput("\r");
-      } catch {
-        // Keep waiting for native clearance and keep the original receipt unconfirmed.
-        if (reportFailure) runContained(reportFailure);
-      }
-    };
-  };
+  const bind = (owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] =>
+    owner && prepareOwnedDraftRetry(terminal, guard, owner, "\r", proof.matches, recovery.revoked);
   return { bind, marker: proof.marker };
+}
+
+/** Recheck the native draft and write boundary without repasting or creating a new send. */
+function prepareOwnedDraftRetry(
+  terminal: InputTerminal,
+  guard: Pick<PasteGuard, "blocked" | "onRecoveryFailure"> | undefined,
+  owner: AbortSignal,
+  key: "\r" | "\t",
+  matches: () => boolean,
+  revoked: () => boolean,
+): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
+  const reportFailure = guard?.onRecoveryFailure;
+  let attempted = false;
+  return async (signal, authorized) => {
+    if (attempted || owner.aborted || revoked() || !authorized()) return;
+    const active = AbortSignal.any([owner, signal]);
+    const sameResize = resizeWriteGuard(terminal);
+    if ((await writeUnsafe(terminal, guard, active)) || !sameResize()) return;
+    const blocked = captureWriteBlock(terminal, guard?.blocked);
+    if (
+      !matches() ||
+      blocked() ||
+      active.aborted ||
+      revoked() ||
+      !authorized() ||
+      terminal.xterm?.options.disableStdin === true
+    )
+      return;
+    attempted = true;
+    try {
+      await terminal.sendInput(key);
+    } catch {
+      // Keep waiting for native clearance and preserve the original receipt.
+      if (reportFailure) runContained(reportFailure);
+    }
+  };
 }

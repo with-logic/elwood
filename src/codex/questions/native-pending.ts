@@ -19,6 +19,11 @@ function startsPendingHeader(line: string): boolean {
   return title === pendingHeader || title.startsWith(`${pendingHeader} `);
 }
 
+export function hasQueuedMessages(rows: readonly string[]): boolean {
+  const working = rows.findLastIndex((row) => codexWorkingScreen.test(row));
+  return working >= 0 && rows.slice(working + 1).some(startsPendingHeader);
+}
+
 /** Body rows after the complete native header, including its two-column continuations. */
 function pendingBody(rows: readonly string[]): readonly string[] | undefined {
   let index = rows.findIndex((row) => !blank(row));

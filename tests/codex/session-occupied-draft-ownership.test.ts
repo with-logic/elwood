@@ -5,6 +5,7 @@ import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { codexSmallComposer, codexSmallDraft, codexTty } from "../fixtures/trust-composer.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, dispatchStop, ptys } from "./helpers.ts";
+import { capturedComposer } from "./working-composer-fixture.ts";
 
 const empty = codexTty(codexSmallComposer);
 
@@ -130,7 +131,7 @@ test("C-API-73 a pending authenticated Stop withholds unchecked recovery", async
 });
 
 test("C-API-73 an unverified successor paste reports its own incomplete dispatch", async () => {
-  const { session, writes, paint } = await start();
+  const { session, writes, paint } = await start({ initialSize: { cols: 100, rows: 40 } });
   await paint(empty);
   await becomeReady(session.elwoodSessionId, session.cwd);
 
@@ -147,9 +148,20 @@ test("C-API-73 an unverified successor paste reports its own incomplete dispatch
   await first;
   await vi.advanceTimersByTimeAsync(5_020);
   expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
-  await paint(codexSmallDraft("partial"));
+  await paint(capturedComposer({ draft: "partial" }));
   await vi.advanceTimersByTimeAsync(20_000);
   await next;
+  expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
+
+  const held = expect(
+    session.sendPrompt("after partial", { inputTarget: "unchecked" }),
+  ).rejects.toMatchObject({
+    code: "wait_timeout",
+    message: "The previous message draft did not clear.",
+    details: { dispatchStage: "none" },
+  });
+  await vi.advanceTimersByTimeAsync(15_100);
+  await held;
   expect(writes()).toEqual([paste("earlier"), "\r", paste("successor")]);
 });
 
