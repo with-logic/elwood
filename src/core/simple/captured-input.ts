@@ -2,7 +2,7 @@
 import type { ElwoodAgentSession } from "../agent-session.ts";
 import { elwoodError, toError } from "../errors.ts";
 import type { ImageCaptures } from "../images/capture.ts";
-import type { SendPromptOptions } from "../images/types.ts";
+import type { CodexSendPromptOptions, SendPromptOptions } from "../images/types.ts";
 import {
   effectivePromptTarget,
   validatePromptTargetOptions,
@@ -99,7 +99,7 @@ export async function capturedSend(
   facade: Facade,
   method: "sendPrompt" | "sendMessage" | "sendGuidance",
   input: string,
-  options?: SendPromptOptions,
+  options?: CodexSendPromptOptions,
 ): Promise<void> {
   try {
     assertInputAvailable(facade);
@@ -110,6 +110,8 @@ export async function capturedSend(
   const sendId = readSendId(options);
   const images = options?.images;
   const inputTargetTimeout = options?.inputTargetTimeout;
+  const onRetainedDraftBlocked =
+    method === "sendPrompt" ? options?.onRetainedDraftBlocked : undefined;
   const requestedTarget = method === "sendPrompt" ? options?.inputTarget : undefined;
   const startupWaitMs = method === "sendPrompt" ? options?.startupWaitMs : undefined;
   const invalid = validatePromptTargetOptions(requestedTarget, startupWaitMs);
@@ -123,6 +125,7 @@ export async function capturedSend(
     ...(sendId === undefined ? {} : { sendId }),
     ...(images === undefined ? {} : { images }),
     ...(inputTargetTimeout === undefined ? {} : { inputTargetTimeout }),
+    ...(onRetainedDraftBlocked === undefined ? {} : { onRetainedDraftBlocked }),
     ...targetOptions,
     ...(signal === undefined ? {} : { signal }),
   };

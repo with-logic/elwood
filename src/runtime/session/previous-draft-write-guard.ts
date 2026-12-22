@@ -4,7 +4,7 @@ import type { MessageWriteGuard, QueuedOperation } from "../../core/control-queu
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
 import { requireComposerDraftPaint } from "../../core/input/composer-owner.ts";
-import type { NativeComposerInput } from "../../core/input/paste-guard.ts";
+import type { NativeComposerInput, PromptAcceptance } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
@@ -14,6 +14,18 @@ export const composerClearanceTimeoutMs = 15_000;
 const previousDraftDidNotClear = "The previous message draft did not clear.";
 const draftClearanceHelp =
   " Check the composer. If a draft remains, submit or clear it before retrying.";
+
+export function waitForAcceptance(
+  draft: { confirmation: PromptAcceptance | "unconfirmed" | undefined },
+  signal: AbortSignal,
+): Promise<void> | undefined {
+  const confirmation = draft.confirmation;
+  if (typeof confirmation !== "object") return undefined;
+  return confirmation.accepted(signal).then((accepted) => {
+    signal.throwIfAborted();
+    draft.confirmation = accepted ? undefined : "unconfirmed";
+  });
+}
 
 export function needsFreshComposer({ kind, attach, origin }: QueuedOperation): boolean {
   return (

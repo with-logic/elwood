@@ -34,4 +34,8 @@ export class DeferredRootStarts {
     this.turnIds.clear();
     return started;
   }
+
+  confirmCommitted(owner: SubmissionIdentity, turnId: string): boolean {
+    return this.turnIds.has(turnId) && this.confirm(owner, turnId);
+  }
 }

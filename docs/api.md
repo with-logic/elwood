@@ -59,9 +59,12 @@ See [the event contract](../prd/05-api/5.4-events.md) for eligibility.
 
 On both adapters, listen for `delivery` to get one receipt for a resolved
 low-level send with a valid `sendId`. A `delivered` receipt carries the native
-turn ID and follows the matching `user_message`. An `unconfirmed` receipt
-means Elwood lacked confirmation. The send promise still resolves when the
-input reaches the PTY. [Delivery receipt contract](../prd/05-api/5.4-events.md#delivery-receipts)
+turn ID. Hook-confirmed receipts follow the matching `user_message` activity.
+A retained Codex receipt confirmed through the rollout follows the matching
+native transcript record and may have no `user_message` activity. An
+`unconfirmed` receipt means Elwood lacked confirmation. Ordinarily the send
+promise still resolves after PTY submission.
+[Delivery receipt contract](../prd/05-api/5.4-events.md#delivery-receipts)
 
 ```ts
 import { startCodex } from "@with-logic/elwood"; // deprecated; prefer `new CodexSession(...)`
@@ -230,7 +233,7 @@ prompt. It can overtake readiness-waiting messages and waits for any in-flight
 paste and Enter to finish. Before first readiness, the prompt waits for the
 configured native composer.
 
-You can queue several Codex prompts immediately. After each prompt’s Enter,
+You can queue several Codex prompts immediately. In ordinary mode, after each prompt’s Enter,
 Elwood holds the next queued write until a matching native submit hook confirms
 the prompt or five seconds elapse. If the deadline passes without a matching
 submit, a text-only successor can use a composer that is already verified empty.
@@ -243,6 +246,15 @@ uncertain prompt. Several `delivered` receipts can share the same native
 turn ID. Elwood matches each send by its owned paste and Enter and the first matching native prompt text in that
 turn. Repeated text under the same ID can remain `unconfirmed`.
 Each session has its own queue.
+
+Codex callers can supply `onRetainedDraftBlocked` to `sendPrompt` on either
+the public facade or the raw session. The send holds its slot until both a
+matching native submit and an empty composer are observed. Elwood can retry
+Enter up to three times on the same freshly painted idle draft. After 15
+seconds it reports `draft-retained` or `confirmation-pending` through the
+callback and keeps the send pending. An `AbortSignal` can cancel the wait.
+An opted-in send with a `sendId` can report `delivered` after either Tab or
+Enter, including from a verified committed rollout record when the hook is lost.
 
 After first readiness, `await session.sendPrompt(text, { inputTarget: "force", sendId })`
 skips only the unfamiliar-target hold. The override requires a settled native
@@ -272,7 +284,7 @@ is off. The prompt can pass an ordinary message still waiting for its input
 target or for a prior draft to clear. The ordinary send stays queued with its
 original receipt, cancellation, and deadline. An active paste, attachment, or
 control operation keeps its slot.
-The prompt uses one queue slot and supports `signal`. With `sendId`, Tab reports
+The prompt uses one queue slot and supports `signal`. In ordinary mode with `sendId`, Tab reports
 `unconfirmed` with reason `untracked` and Enter uses the regular delivery receipt.
 A later unchecked Codex prompt can trigger one [retained-draft recovery Enter](../prd/05-api/5.7-codex-session-api.md) after the earlier confirmation expires.
 If an unchecked prompt's Tab leaves the full owned draft in the idle composer after its native turn ends, the same send can recover with one Enter.

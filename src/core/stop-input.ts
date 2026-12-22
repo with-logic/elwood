@@ -64,6 +64,11 @@ function sessionStopInput(session: StopInputSession): StopInput | undefined {
   return context?.identity === sessionIdentities.get(session) ? context : undefined;
 }
 
+/** A host may await native submit only outside this session's Stop callback. */
+export function isInSessionStopInput(session: StopInputSession): boolean {
+  return sessionStopInput(session) !== undefined;
+}
+
 /** Carry the check through queue dispatch without extending the callback's lifetime. */
 export function captureLiveStopInput(session: StopInputSession): (() => boolean) | undefined {
   const context = sessionStopInput(session);

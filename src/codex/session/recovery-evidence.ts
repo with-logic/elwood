@@ -1,5 +1,8 @@
 /** Track recovery revocation independently of confirmation receipts (C-API-31/73). */
+
+import type { PasteSubmitMode } from "../../core/control-queue/traits.ts";
 import type { PreparedPaste, RecoveryCheck } from "../../core/input/paste-guard.ts";
+import type { CodexQueuedPrompts } from "./queued-prompts.ts";
 
 export class CodexRecoveryEvidence {
   private verifiedStarts = 0;
@@ -91,7 +94,23 @@ export class CodexRecoveryEvidence {
     turn.unclassifiedStart = undefined;
     turn.wakeRetained?.();
   };
-
+  async writeTab(
+    session: object,
+    queued: CodexQueuedPrompts,
+    payload: string,
+    prepared: PreparedPaste,
+    activeTurn: () => string | undefined,
+    dispatch: () => void | Promise<void>,
+  ): Promise<void> {
+    const { erase, digest } = queued.record(session, payload, prepared, activeTurn());
+    this.trackQueue(prepared, erase, activeTurn, digest);
+    try {
+      await dispatch();
+    } catch (error) {
+      if (!prepared.queuedWriteStarted) erase();
+      throw error;
+    }
+  }
   trackQueue(
     prepared: PreparedPaste,
     erase: () => void,
@@ -102,7 +121,7 @@ export class CodexRecoveryEvidence {
     if (!queue) return;
     queue.onErased = erase;
     const turnId = activeTurn();
-    if (turnId === undefined || !prepared.queuedRetry) return;
+    if (turnId === undefined || !(prepared.queuedRetry || prepared.retainedPrompt)) return;
     const pending = queue.watchNativePending();
     const completion = Promise.withResolvers<void>();
     const turn: NonNullable<CodexRecoveryEvidence["queuedDraftRecovery"]> = {
@@ -115,8 +134,8 @@ export class CodexRecoveryEvidence {
     };
     this.queuedDraftRecovery = turn;
     prepared.queuedDraftOwnerEnded = completion.promise;
-    const retireDraft = prepared.finishQueuedDraft;
-    prepared.finishQueuedDraft = () => {
+    const retireDraft = prepared.finishDraftTracking;
+    prepared.finishDraftTracking = () => {
       pending.stop();
       if (this.queuedDraftRecovery === turn) this.queuedDraftRecovery = undefined;
       retireDraft?.();
@@ -166,11 +185,13 @@ export class CodexRecoveryEvidence {
 
   capture(
     underlying: RecoveryCheck,
-    needsDistinctStart: boolean,
-    unchecked: boolean,
+    mode: PasteSubmitMode,
+    turnActive: boolean,
+    nativeTurnId: string | undefined,
   ): RecoveryCheck {
+    const needsDistinctStart = turnActive && (mode === "guidance" || nativeTurnId === undefined);
     const generation = () => {
-      if (unchecked) return this.verifiedStarts + this.idleRecoveryRevocations;
+      if (mode === "unchecked_prompt") return this.verifiedStarts + this.idleRecoveryRevocations;
       return needsDistinctStart ? this.distinctStarts : this.verifiedStarts;
     };
     const atPaste = generation();

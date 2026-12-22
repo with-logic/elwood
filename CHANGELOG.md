@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.22] - 2026-12-22
+
+- Let hosts keep Codex sends queued through bounded, ownership-checked Enter recovery until the native submit and empty composer are observed.
+
 ## [0.9.21] - 2026-12-22
 
 - Release macOS PTY descriptors when agent sessions end, so repeated starts and exits leave room for new sessions.

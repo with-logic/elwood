@@ -2,6 +2,7 @@
  * Public types and limits for image attachments on message/prompt/guidance
  * submissions. Implements PRD §5.3 (C-API-44).
  */
+import type { RetainedDeliveryBlock } from "../delivery/retained-prompt.ts";
 import type { InputTargetTimeoutPolicy, PromptInputTarget } from "../input/input-target-policy.ts";
 
 // Single source of truth for supported byte formats: the type, the extension
@@ -54,6 +55,11 @@ export type SendPromptOptions = SendOptions &
         readonly startupWaitMs: number;
       }
   );
+
+export type CodexSendPromptOptions = SendPromptOptions & {
+  /** Keep this prompt pending and report missing composer clearance or native acceptance. */
+  readonly onRetainedDraftBlocked?: (reason: RetainedDeliveryBlock) => void;
+};
 
 /** Attachment limits enforced before any temp file is written (C-API-44). */
 export const imageLimits = {

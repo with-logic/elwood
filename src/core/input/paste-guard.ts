@@ -1,5 +1,6 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
 import type { ControlSubmitMode, PasteSubmitMode } from "../control-queue/traits.ts";
+import type { RetainedPrompt } from "../delivery/retained-prompt.ts";
 import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
@@ -28,6 +29,10 @@ export type ExplicitDraftPaint = {
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
   acceptance?: PromptAcceptance;
+  retainedPrompt?: RetainedPrompt | undefined;
+  retryRetainedEnter?:
+    | ((signal: AbortSignal, authorized: () => boolean, writing: () => void) => Promise<boolean>)
+    | undefined;
   /** Called only for a verified match under the native turn active at this Enter. */
   onSharedTurn?: (turnId: string) => void;
   normalizedPromptDigest?: string;
@@ -35,7 +40,7 @@ export type PreparedPaste = {
   queue?: NativePromptQueue | undefined;
   queuedDraft?: true | undefined;
   queuedWriteStarted?: true;
-  finishQueuedDraft?: (() => void) | undefined;
+  finishDraftTracking?: (() => void) | undefined;
   workingDraft?: WorkingDraft | undefined;
   recoveryDraftMarker?: string | undefined;
   attemptRecoveryEnter?:
@@ -108,7 +113,7 @@ export type NativePromptQueue = ExplicitDraftPaint & {
 /** Native composer evidence for initial writes, draft clearance, and recovery. */
 export type NativeComposerInput = {
   /** Capture the rendered draft proof for recovery from a known idle composer. */
-  readonly prepareUncheckedDraft?: (
+  readonly prepareIdleDraftProof?: (
     payload: string,
   ) => { readonly matches: () => boolean; readonly marker: string | undefined } | undefined;
   /** Capture a verified empty working composer just before the physical paste. */
@@ -137,7 +142,7 @@ export type NativeComposerInput = {
 /** Adapter view of "the paste is still staged in the composer". */
 export type PasteGuard = Pick<
   NativeComposerInput,
-  "draftText" | "queuePrompt" | "prepareUncheckedDraft"
+  "draftText" | "queuePrompt" | "prepareIdleDraftProof"
 > & {
   /** Private completed-render notification; listeners are removed when awaited input settles. */
   readonly subscribeRender?: (listener: () => void) => () => void;

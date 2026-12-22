@@ -15,9 +15,11 @@ import {
   prepareSuccessorProof,
   type SuccessorProof,
   visibleDraftIdentity,
+  waitForAcceptance,
   waitForDraftRelease,
 } from "./previous-draft-write-guard.ts";
 import { settleQueuedDraft } from "./queued-draft-recovery.ts";
+import { settleRetainedDelivery } from "./retained-delivery.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
 type PastedDraft = {
@@ -41,6 +43,11 @@ export function bindSubmissionGate(
   const terminal = ownership.automated;
   let priorDraft: PastedDraft | undefined;
   let successor: SuccessorProof | undefined;
+  const retireRetained = (draft: PastedDraft) => {
+    if (priorDraft !== draft) return;
+    if (draft.cleared()) priorDraft = undefined;
+    else draft.confirmation = "unconfirmed";
+  };
 
   const write: ControlSubmitter = async (
     input,
@@ -104,20 +111,14 @@ export function bindSubmissionGate(
         },
         guardedWrite,
       );
-      if (draft && prepared?.queuedDraft)
+      if (draft && prepared?.retainedPrompt)
+        await settleRetainedDelivery(terminal, draft, signal, prepared.retainedPrompt, prepared);
+      else if (draft && prepared?.queuedDraft)
         await settleQueuedDraft(terminal, draft, signal, closing, prepared);
     } finally {
-      if (prepared?.queuedDraft) prepared.finishQueuedDraft?.();
+      if (draft && prepared?.retainedPrompt) retireRetained(draft);
+      if (prepared?.queuedDraft || prepared?.retainedPrompt) prepared.finishDraftTracking?.();
     }
-  };
-
-  const waitForAcceptance = (draft: PastedDraft, signal: AbortSignal) => {
-    const confirmation = draft.confirmation;
-    if (typeof confirmation !== "object") return undefined;
-    return confirmation.accepted(signal).then((accepted) => {
-      signal.throwIfAborted();
-      draft.confirmation = accepted ? undefined : "unconfirmed";
-    });
   };
 
   const wait = (kind: ControlOperationKind, signal: AbortSignal): Promise<void> | undefined => {

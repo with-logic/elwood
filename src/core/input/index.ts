@@ -12,6 +12,7 @@ import {
 import { writeCommand } from "./command.ts";
 import { requestComposerCleanup, submittedComposer } from "./composer-cleanup.ts";
 import { bracketedPasteEnd, bracketedPasteStart } from "./constants.ts";
+import { prepareDraftRetries } from "./draft-recovery.ts";
 import {
   bindPasteDispatch,
   preparePasteRecoveryRevocation,
@@ -22,7 +23,6 @@ import {
 import { type BeforePasteEnter, type PasteGuard, preparePasteMode } from "./paste-guard.ts";
 import { preparePasteNudges, prepareStagedObserver } from "./paste-nudge.ts";
 import { sanitizePasteText } from "./sanitize.ts";
-import { prepareDraftRetries } from "./unchecked-draft-recovery.ts";
 
 export type { NativeComposerInput, PasteGuard } from "./paste-guard.ts";
 export { sanitizePasteText } from "./sanitize.ts";
@@ -150,7 +150,7 @@ async function writePastedPrompt(
       throwIfInputAborted(nudgeSignal);
     }
     if (awaitInputConsumption) submittedComposer(terminal);
-    else if (!prepared.queuedDraft) nudges?.start();
+    else if (!(prepared.queuedDraft || prepared.retainedPrompt)) nudges?.start();
   } catch (error) {
     if (trackRawInput || signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);
     throw trackRawInput ? submissionError(error) : error;

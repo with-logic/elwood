@@ -1,11 +1,13 @@
 /** Per-send native acceptance boundary for Codex sendPrompt (PRD §5.3/§5.4). */
 import { once } from "node:events";
 import { DeliveryReceipt, unconfirmed } from "../../core/delivery/receipt.ts";
+import type { RetainedPrompt } from "../../core/delivery/retained-prompt.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
+import type { SubmissionLedger } from "../../runtime/session/submission-ledger.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
-import { codexPasteHint } from "./expired-prompts.ts";
+import { codexPasteHint, type ExpiredCodexPrompts } from "./expired-prompts.ts";
 
 /** Five seconds tolerates a busy CLI while surfacing a missed Enter in both warning and receipt. */
 export const codexPromptConfirmationMs = 5_000;
@@ -14,7 +16,19 @@ type CaptureExpiry = (
   receipt: DeliveryReceipt,
   digest: string,
   hint: ReturnType<typeof codexPasteHint>,
-) => () => void;
+) => (confirmed?: boolean) => void;
+
+export function bindPromptReceipt(
+  closing: AbortSignal,
+  expired: ExpiredCodexPrompts,
+  ledger: SubmissionLedger,
+  discard: (receipt: DeliveryReceipt) => void,
+) {
+  return (publish: (outcome: ElwoodDeliveryOutcome) => void) =>
+    new CodexPromptReceipt(publish, closing, (receipt, digest, hint) =>
+      expired.captureExpiry(ledger, digest, hint, () => discard(receipt)),
+    );
+}
 
 export class CodexPromptReceipt extends DeliveryReceipt {
   private readonly closing: AbortSignal;
@@ -24,6 +38,8 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   private readonly done = new AbortController();
   private delivered = false;
   private writeResolved = false;
+  private retained: RetainedPrompt | undefined;
+  private preserveUnconfirmed: (() => void) | undefined;
   onConfirmed: (() => void) | undefined;
   private confirmationTimer?: NodeJS.Timeout;
 
@@ -54,7 +70,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   }
 
   /** Carry this receipt through the originating paste, including across Stop callbacks. */
-  capture(before: BeforePasteEnter | undefined): BeforePasteEnter {
+  capture(before: BeforePasteEnter | undefined, retained?: RetainedPrompt): BeforePasteEnter {
     return (payload, prepared) => {
       before?.(payload, prepared);
       if (prepared) {
@@ -62,6 +78,15 @@ export class CodexPromptReceipt extends DeliveryReceipt {
         this.digest = prepared.normalizedPromptDigest;
         this.hint = codexPasteHint(payload);
         prepared.acceptance = this;
+        prepared.retainedPrompt = retained;
+        this.retained = retained;
+        if (retained) {
+          const finish = prepared.finishDraftTracking;
+          prepared.finishDraftTracking = () => {
+            this.preserveUnconfirmed?.();
+            finish?.();
+          };
+        }
       }
     };
   }
@@ -72,8 +97,18 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       this.wakeQueue();
       return;
     }
-    this.closing.addEventListener("abort", this.wakeQueue, { once: true });
+    const retained = this.retained;
     const expire = this.captureExpiry(this, this.digest, this.hint);
+    if (retained) {
+      const confirm = () => expire(true);
+      retained.accepted.addEventListener("abort", confirm, { once: true });
+      this.preserveUnconfirmed = () => {
+        retained.accepted.removeEventListener("abort", confirm);
+        expire(retained.accepted.aborted);
+      };
+      return;
+    }
+    this.closing.addEventListener("abort", this.wakeQueue, { once: true });
     this.confirmationTimer = setTimeout(() => {
       this.settle(unconfirmed("timeout"));
       expire();

@@ -1,10 +1,10 @@
 /** A canceled or unsafe native observation cannot dispatch a recovery key (C-API-56/73). */
 import { expect, test, vi } from "vitest";
-import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
 import {
   prepareDraftRetries,
   prepareUncheckedDraftRecovery,
-} from "../../src/core/input/unchecked-draft-recovery.ts";
+} from "../../src/core/input/draft-recovery.ts";
+import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
 
 test("C-API-73 refuses recovery without a raw-input owner or through an unsafe frame", async () => {
   const write = vi.fn();
@@ -12,7 +12,7 @@ test("C-API-73 refuses recovery without a raw-input owner or through an unsafe f
   const isOwned = vi.fn(() => true);
   const guard = {
     prepareStaged: () => isOwned,
-    prepareUncheckedDraft: () => ({ marker: undefined, matches: isOwned }),
+    prepareIdleDraftProof: () => ({ marker: undefined, matches: isOwned }),
   };
   const noEvidence = prepareUncheckedDraftRecovery(
     terminal,
@@ -47,7 +47,7 @@ test("C-API-73 avoids waiting for paint once native evidence revokes recovery", 
   const matches = vi.fn(() => true);
   const recovery = prepareUncheckedDraftRecovery(
     { sendInput: write, settled },
-    { prepareUncheckedDraft: () => ({ marker: undefined, matches }) },
+    { prepareIdleDraftProof: () => ({ marker: undefined, matches }) },
     "unchecked_prompt",
     "draft",
     {},
@@ -68,7 +68,7 @@ test.each([
     throw new Error("listener failure");
   });
   const guard = {
-    prepareUncheckedDraft: () => ({ marker: undefined, matches: () => true }),
+    prepareIdleDraftProof: () => ({ marker: undefined, matches: () => true }),
     ...(observes ? { onRecoveryFailure } : {}),
   };
   const plan = prepareUncheckedDraftRecovery(

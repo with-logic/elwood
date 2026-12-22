@@ -28,7 +28,7 @@ export class PasteSubmissionTracker {
       captureRenderProgress: () => captureRenderProgress(terminal, "pty"),
       draftText: (payload) => composer().draftText?.(payload) ?? payload,
       prepareStaged: (payload) => composer().prepareStaged(payload),
-      prepareUncheckedDraft: (payload) => composer().prepareUncheckedDraft?.(payload),
+      prepareIdleDraftProof: (payload) => composer().prepareIdleDraftProof?.(payload),
       emptyFrame: () => composer().emptyFrame(),
       workingEmptyFrame: () => composer().workingEmptyFrame?.(),
       queuePrompt: (payload) => composer().queuePrompt?.(payload),

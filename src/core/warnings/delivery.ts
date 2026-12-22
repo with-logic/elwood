@@ -1,4 +1,4 @@
-/** One content-free diagnostic for a failing delivery receipt listener (PRD §5.4, C-API-73). */
+/** One content-free diagnostic for a failing delivery observer (PRD §5.4, C-API-73). */
 import type { ElwoodAgentKind } from "../activity/index.ts";
 
 export type DeliveryObserverFailedWarning = {
@@ -7,7 +7,7 @@ export type DeliveryObserverFailedWarning = {
   readonly source: "lifecycle";
   readonly code: "delivery_observer_failed";
   readonly severity: "warning";
-  readonly message: "A delivery receipt listener failed.";
+  readonly message: "A delivery observer failed.";
   readonly raw: "delivery_observer_failed";
 };
 
@@ -21,7 +21,7 @@ export function deliveryObserverFailedWarning(
     source: "lifecycle",
     code: "delivery_observer_failed",
     severity: "warning",
-    message: "A delivery receipt listener failed.",
+    message: "A delivery observer failed.",
     raw: "delivery_observer_failed",
   });
 }

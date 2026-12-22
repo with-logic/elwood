@@ -13,7 +13,7 @@ test("C-API-73 detached queue observation failures preserve the send error and r
     const finish = vi.fn();
     const draft = { cleared: () => false, paintedAfterSubmit: () => undefined };
     const prepared: PreparedPaste = {
-      finishQueuedDraft: finish,
+      finishDraftTracking: finish,
       queue: {
         ...draft,
         submitted: true,

@@ -18,16 +18,16 @@ type SharedSubmit = NativePromptSubmit & Required<Pick<NativePromptSubmit, "reco
 
 /** Only a turn whose first observed submit came from the verified root has complete history. */
 export class CodexSharedTurnEchoes {
-  private readonly resumed = new PromptSubmissionHistory();
+  private readonly physicalEchoHistory = new PromptSubmissionHistory();
   private turnId: string | undefined;
   private readonly digests = new Set<string>();
 
-  /** Resume has no API attribution. Retain the same bounded proof for physical Enter only. */
-  resumedEcho(event: Submit, root: string | undefined): boolean {
-    const prior = this.resumed.recordTurnId(event.turn_id);
+  /** Keep physical Enter evidence independently of whether API attribution has been revoked. */
+  recordPhysicalEcho(event: Submit, root: string | undefined): boolean {
+    const prior = this.physicalEchoHistory.recordTurnId(event.turn_id);
     const fresh = this.submit(event, root).recordSharedEcho(
       prior === "new",
-      this.resumed.runningTurnId,
+      this.physicalEchoHistory.runningTurnId,
     );
     return prior === "live" && fresh;
   }
@@ -61,6 +61,7 @@ export class CodexSharedTurnEchoes {
 
 export type Submission = {
   readonly acceptance: PreparedPaste["acceptance"];
+  readonly retainedPrompt?: PreparedPaste["retainedPrompt"];
   readonly owner: () => SubmissionIdentity | undefined;
   readonly requiresNewStart: boolean;
   readonly priorTurnId: string | undefined;
@@ -68,16 +69,21 @@ export type Submission = {
   timer?: NodeJS.Timeout;
 };
 
-/** Only the current explicit Enter can benefit. Leave receipts and native turn ownership alone. */
+/** Confirm the current explicit Enter and its retained receipt without changing native turn ownership. */
 export function confirmSharedEnter(
   session: { readonly submissionLedger?: SubmissionLedger },
   pending: ReadonlySet<Submission>,
   turnId: string,
   digest: string,
+  retainedOnly = false,
 ): void {
   for (const entry of pending) {
     if (entry.priorTurnId !== turnId || entry.normalizedPromptDigest !== digest) continue;
+    if (retainedOnly && !entry.retainedPrompt) continue;
     const owner = entry.owner();
-    if (owner && session.submissionLedger!.owns(owner)) entry.acceptance?.confirmNative();
+    if (owner && session.submissionLedger!.owns(owner)) {
+      entry.retainedPrompt?.confirm(turnId);
+      entry.acceptance?.confirmNative();
+    }
   }
 }

@@ -2,10 +2,13 @@
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { DeliveryReceipt } from "../../core/delivery/receipt.ts";
+import type { RetainedPrompt } from "../../core/delivery/retained-prompt.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
-import type { SendOptions } from "../../core/images/types.ts";
+import { elwoodError } from "../../core/errors.ts";
+import type { CodexSendPromptOptions, SendOptions } from "../../core/images/types.ts";
 import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { readSendId } from "../../core/input/send-id.ts";
+import { isInSessionStopInput } from "../../core/stop-input.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import { deliveryObserverFailedWarning } from "../../core/warnings/delivery.ts";
 import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
@@ -17,6 +20,8 @@ import { QuestionSessionBase } from "./questions.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
 
+export type DeliveryOptions = SendOptions & Pick<CodexSendPromptOptions, "onRetainedDraftBlocked">;
+
 /** Only a valid send ID publishes an event. Explicit prompts can also use a private receipt. */
 type SendDelivery = {
   readonly follow: (sent: Promise<void>) => Promise<void>;
@@ -25,13 +30,39 @@ type SendDelivery = {
   | { readonly sendId?: never; readonly receipt?: never }
   | {
       readonly sendId: string | undefined;
-      readonly receipt: DeliveryReceipt;
+      readonly receipt: DeliveryReceipt | undefined;
     }
 );
 
 type QueuedReceipt = DeliveryReceipt & {
-  capture(before: BeforePasteEnter | undefined): BeforePasteEnter;
+  capture(before: BeforePasteEnter | undefined, retained?: RetainedPrompt): BeforePasteEnter;
 };
+
+function createRetainedPrompt(
+  receipt: DeliveryReceipt,
+  blocked: NonNullable<CodexSendPromptOptions["onRetainedDraftBlocked"]>,
+  reportFailure: () => void,
+): RetainedPrompt {
+  const accepted = new AbortController();
+  let submittedAt: number | undefined;
+  return {
+    accepted: accepted.signal,
+    markSubmitted: () => {
+      submittedAt ??= Date.now();
+    },
+    canConfirmFromRollout: (recordedAt) =>
+      submittedAt !== undefined && recordedAt >= submittedAt && !accepted.signal.aborted,
+    confirm: (turnId) => {
+      accepted.abort();
+      receipt.settle({ outcome: "delivered", turnId });
+    },
+    blocked: (reason) => {
+      void Promise.resolve()
+        .then(() => blocked(reason))
+        .catch(reportFailure);
+    },
+  };
+}
 
 /** Sends that need neither queue confirmation nor a public event keep their original promise. */
 const unfollowed = (sent: Promise<void>) => sent;
@@ -53,6 +84,7 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
   private readonly deliveries: SessionStatusEmitter;
   private readonly agentKind: ElwoodAgentKind;
   private readonly reportDeliveryFailure: () => void;
+  private pendingRetained = 0;
 
   protected constructor(
     agent: ElwoodAgentKind,
@@ -82,7 +114,11 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
   protected createPromptReceipt?(publish: (outcome: ElwoodDeliveryOutcome) => void): QueuedReceipt;
 
   /** Explicit Codex prompts also use private receipts when the host omitted its send ID. */
-  protected openDelivery(options: SendOptions | undefined, kind: TextSubmissionKind): SendDelivery {
+  protected openDelivery(
+    options: DeliveryOptions | undefined,
+    kind: TextSubmissionKind,
+  ): SendDelivery {
+    const onRetainedDraftBlocked = options?.onRetainedDraftBlocked;
     const sendId = readSendId(options);
     const unchanged = (before: BeforePasteEnter | undefined) => before;
     const publish = (outcome: ElwoodDeliveryOutcome) => {
@@ -100,13 +136,32 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
       );
     };
     const queued = explicitPromptKinds[kind] ? this.createPromptReceipt?.(publish) : undefined;
+    const retain = queued !== undefined && typeof onRetainedDraftBlocked === "function";
+    if ((retain || this.pendingRetained > 0) && isInSessionStopInput(this)) {
+      throw elwoodError(
+        "invalid_input_target",
+        "A queued send cannot wait for retained Codex delivery inside its session's Stop callback.",
+      );
+    }
     if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
     const receipt = queued ?? new DeliveryReceipt(publish);
+    const retained = retain
+      ? createRetainedPrompt(receipt, onRetainedDraftBlocked, this.reportDeliveryFailure)
+      : undefined;
     return {
-      receipt,
+      // Raw caller input revokes ordinary API attribution, not retained delivery.
+      receipt: retained ? undefined : receipt,
       sendId,
-      follow: (sent) => receipt.publishAfter(sent),
-      capture: queued ? (before) => queued.capture(before) : unchanged,
+      follow: (sent) => {
+        if (!retained) return receipt.publishAfter(sent);
+        this.pendingRetained += 1;
+        return receipt.publishAfter(
+          sent.finally(() => {
+            this.pendingRetained -= 1;
+          }),
+        );
+      },
+      capture: queued ? (before) => queued.capture(before, retained) : unchanged,
     };
   }
 }

@@ -32,11 +32,15 @@ export class ExpiredCodexPrompts {
     digest: string,
     hint: PasteHint,
     discard: () => void,
-  ): () => void {
+  ): (confirmed?: boolean) => void {
     const owner = ledger.current;
     this.physicalEnter = owner;
     const ownsWrite = ledger.captureCallerWriteFence();
-    return () => {
+    return (confirmed) => {
+      if (confirmed) {
+        this.confirmedEnter = owner;
+        return;
+      }
       if (owner && owner !== this.confirmedEnter) {
         this.maxLength = Math.max(this.maxLength, hint.maxLength);
         if (hint.prefix === undefined) this.anyPrefix = true;

@@ -32,7 +32,7 @@ function waitForQueuedDraftRelease(
 }
 
 /** A deliberate caller clear retires the pending intent only after native acknowledgment. */
-function watchCallerDiscard(
+export function watchCallerDiscard(
   terminal: ElwoodTerminal,
   queue: NativePromptQueue,
   held: () => boolean,
@@ -68,8 +68,8 @@ function retainQueuedDraft(
   if (!(recovery && callerInput && retry)) return;
   queue.retainedAfterTimeout = true;
   if (queue.recoveryEnterAttempted) return;
-  const finish = prepared.finishQueuedDraft;
-  prepared.finishQueuedDraft = undefined;
+  const finish = prepared.finishDraftTracking;
+  prepared.finishDraftTracking = undefined;
   const signal = AbortSignal.any([closing, callerInput]);
   const held = () => !(signal.aborted || recovery.retainedRevoked() || draft.cleared());
   watchCallerDiscard(terminal, queue, held);
