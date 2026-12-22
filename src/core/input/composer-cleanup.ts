@@ -152,11 +152,13 @@ export class ComposerCleanup {
         this.tryRelease.bind(this),
       ),
     );
-    this.queue = undefined;
+    if (this.queue?.retainedAfterTimeout) this.submitted();
+    else this.queue = undefined;
     throwIfInputAborted(preparationSignal);
     try {
       await work();
     } catch (error) {
+      if (this.queue?.retainedAfterTimeout) throw error;
       this.defer();
       if (this.draft)
         await recoverPaintedDraft(

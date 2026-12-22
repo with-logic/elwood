@@ -6,14 +6,30 @@ export class CodexRecoveryEvidence {
   private distinctStarts = 0;
   private idleRecoveryRevocations = 0;
   private queuedTurn:
-    | { id: string; ended: boolean; tabRevoked: boolean; wake: () => void }
+    | {
+        id: string;
+        digest: string;
+        ended: boolean;
+        tabRevoked: boolean;
+        fastRevoked?: true;
+        wake: () => void;
+        wakeRetained?: () => void;
+        unclassifiedStart?: string | undefined;
+        workedAfterEnd?: true | undefined;
+      }
     | undefined;
+
+  private forgetQueue(): void {
+    const wake = this.queuedTurn?.wakeRetained;
+    this.queuedTurn = undefined;
+    wake?.();
+  }
 
   /** Revoke working Tab. A matching ID preserves the draft until its owning end is verified. */
   revokeUncheckedRecovery = (turnId?: string): void => {
     this.idleRecoveryRevocations++;
     const queued = this.queuedTurn;
-    if (queued?.id !== turnId) this.queuedTurn = undefined;
+    if (queued?.id !== turnId) this.forgetQueue();
     else if (queued) queued.tabRevoked = true;
   };
 
@@ -22,16 +38,58 @@ export class CodexRecoveryEvidence {
     if (turn?.id !== turnId) return;
     turn.ended = true;
     turn.wake();
+    turn.wakeRetained?.();
   };
 
   awaitsQueuedOwnerEnd = (turnId: string): boolean =>
     this.queuedTurn?.id === turnId && !this.queuedTurn.ended;
 
   rejectQueuedRetry = (turnId: string): void => {
-    if (this.queuedTurn?.id === turnId) this.queuedTurn = undefined;
+    if (this.queuedTurn?.id === turnId) this.queuedTurn.fastRevoked = true;
   };
 
-  trackQueue(prepared: PreparedPaste, erase: () => void, activeTurn: () => string | undefined) {
+  observeRolloutStart = (turnId: string): void => {
+    const turn = this.queuedTurn;
+    if (!turn || turn.id === turnId) {
+      this.revokeUncheckedRecovery(turnId);
+      return;
+    }
+    if (turn.unclassifiedStart && turn.unclassifiedStart !== turnId) {
+      this.forgetQueue();
+      return;
+    }
+    turn.fastRevoked = true;
+    turn.unclassifiedStart = turnId;
+  };
+
+  observeSubmit = (turnId: string, queuedDigest: string | undefined): void => {
+    const turn = this.queuedTurn;
+    if (
+      !turn ||
+      queuedDigest === undefined ||
+      turn.digest === queuedDigest ||
+      (turn.unclassifiedStart && turn.unclassifiedStart !== turnId)
+    ) {
+      this.revokeUncheckedRecovery();
+      return;
+    }
+    // The held composer admits no new automated paste. A different known
+    // queue echo belongs to a prompt staged before this draft.
+    turn.fastRevoked = true;
+    if (turn.id === turnId) return;
+    turn.id = turnId;
+    turn.ended = false;
+    turn.workedAfterEnd = undefined;
+    turn.unclassifiedStart = undefined;
+    turn.wakeRetained?.();
+  };
+
+  trackQueue(
+    prepared: PreparedPaste,
+    erase: () => void,
+    activeTurn: () => string | undefined,
+    digest: string,
+  ) {
     const queue = prepared.queue;
     if (!queue) return;
     queue.onErased = erase;
@@ -39,7 +97,13 @@ export class CodexRecoveryEvidence {
     if (turnId === undefined || !prepared.attemptQueuedRecovery) return;
     const pending = queue.watchNativePending();
     const completion = Promise.withResolvers<void>();
-    const turn = { id: turnId, ended: false, tabRevoked: false, wake: completion.resolve };
+    const turn: NonNullable<CodexRecoveryEvidence["queuedTurn"]> = {
+      id: turnId,
+      digest,
+      ended: false,
+      tabRevoked: false,
+      wake: completion.resolve,
+    };
     this.queuedTurn = turn;
     prepared.queuedDraftOwnerEnded = completion.promise;
     const retireDraft = prepared.finishQueuedDraft;
@@ -48,7 +112,8 @@ export class CodexRecoveryEvidence {
       if (this.queuedTurn === turn) this.queuedTurn = undefined;
       retireDraft?.();
     };
-    const revoked = () => this.queuedTurn !== turn || pending.revoked();
+    const revoked = () =>
+      turn.fastRevoked === true || this.queuedTurn !== turn || pending.revoked();
     const key = (): "\r" | "\t" | undefined => {
       const current = activeTurn();
       if (current === turnId)
@@ -59,7 +124,22 @@ export class CodexRecoveryEvidence {
         ? "\r"
         : undefined;
     };
-    queue.recovery = { revoked, key };
+    queue.recovery = {
+      revoked,
+      key,
+      retain: (wake) => {
+        turn.wakeRetained = wake;
+      },
+      retainedRevoked: () => this.queuedTurn !== turn || pending.addedItems(),
+      retainedKey: () =>
+        turn.ended &&
+        !turn.unclassifiedStart &&
+        !turn.workedAfterEnd &&
+        activeTurn() === undefined &&
+        queue.matchesIdleDraft()
+          ? "\r"
+          : undefined,
+    };
   }
 
   started(distinct: boolean): void {
@@ -69,7 +149,10 @@ export class CodexRecoveryEvidence {
 
   revokeIdleRecovery(): void {
     this.idleRecoveryRevocations++;
-    if (this.queuedTurn?.ended) this.queuedTurn = undefined;
+    const turn = this.queuedTurn;
+    if (!turn?.ended) return;
+    turn.fastRevoked = true;
+    turn.workedAfterEnd = true;
   }
 
   capture(

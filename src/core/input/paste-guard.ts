@@ -42,6 +42,7 @@ export type PreparedPaste = {
     | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
     | undefined;
   attemptQueuedRecovery?: PreparedPaste["attemptRecoveryEnter"];
+  attemptRetainedQueueEnter?: PreparedPaste["attemptRecoveryEnter"];
   queuedDraftOwnerEnded?: Promise<void>;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
@@ -80,13 +81,18 @@ export type NativePromptQueue = ExplicitDraftPaint & {
   /** Start just before the physical Tab and stop when its draft retires, even on failure. */
   readonly watchNativePending: () => {
     readonly revoked: () => boolean;
+    readonly addedItems: () => boolean;
     readonly sawPanel: () => boolean;
     readonly stop: () => void;
   };
   submitted?: true;
+  retainedAfterTimeout?: true;
   recovery?: {
     readonly revoked: () => boolean;
     readonly key: () => "\r" | "\t" | undefined;
+    readonly retain: (wake: () => void) => void;
+    readonly retainedRevoked: () => boolean;
+    readonly retainedKey: () => "\r" | undefined;
   };
   onErased?: () => void;
   callerInput?: AbortSignal | undefined;

@@ -166,7 +166,13 @@ export function bindSessionControl(
   };
   const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
-  const submissionGate = bindPreviousSubmissionGate(input, target.isEmpty, composer, submit);
+  const submissionGate = bindPreviousSubmissionGate(
+    input,
+    target.isEmpty,
+    composer,
+    submit,
+    closing,
+  );
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
   const native = bindNativeInput(session, events, submissionGate);
   const cleanup = input.composerCleanup(

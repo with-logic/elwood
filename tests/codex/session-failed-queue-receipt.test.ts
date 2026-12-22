@@ -8,7 +8,7 @@ import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
 
-test("clearing an ignored Tab leaves the same text eligible for a later Enter", async () => {
+test("cancelling an ignored Tab leaves the same text eligible for a later Enter", async () => {
   const h = await startWorkingSession("0.179.0");
   const { session } = h;
   if (!(session instanceof CodexSessionImpl)) throw new Error("Expected the Codex adapter");
@@ -16,16 +16,21 @@ test("clearing an ignored Tab leaves the same text eligible for a later Enter", 
   session.on("delivery", (event) => receipts.push(event));
   await h.paint(composer());
 
+  const cancel = new AbortController();
   const failed = expect(
     session.sendPrompt("again", {
       inputTarget: "unchecked",
       sendId: "failed",
+      signal: cancel.signal,
     }),
-  ).rejects.toMatchObject({ code: "wait_timeout" });
+  ).rejects.toMatchObject({ code: "submission_aborted" });
   void failed.catch(() => {});
   await vi.advanceTimersByTimeAsync(1);
   await h.paint(composer({ draft: "again" }));
-  await vi.advanceTimersByTimeAsync(15_250);
+  await vi.advanceTimersByTimeAsync(150);
+  await h.paint(composer({ draft: "again" }));
+  cancel.abort();
+  await vi.advanceTimersByTimeAsync(100);
   expect(h.writes()).toEqual([paste("again"), "\t", composerClearKeys]);
   await h.paint(composer());
   await vi.advanceTimersByTimeAsync(100);

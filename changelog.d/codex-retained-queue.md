@@ -1,0 +1,1 @@
+- Recover verified Codex drafts that outlive a queue-clearance timeout, and release queued sends when the native follow-up message list leaves the composer empty.

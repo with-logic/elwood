@@ -1,5 +1,6 @@
 /** Select the submission key only after a completed paint proves ownership of the draft. */
 import type { NativePromptQueue } from "../../../core/input/paste-guard.ts";
+import { digestPrompt } from "../../../core/input/prompt-digest.ts";
 import type { FrameFactReader } from "../../../core/screen-facts.ts";
 import {
   captureNativePaintGeneration,
@@ -12,7 +13,8 @@ import { renderCursorOf } from "../../../terminal/render-cursor.ts";
 import { onBeforeRepaintBoundary } from "../../../terminal/repaint-boundaries.ts";
 import {
   nativePendingPanelFragment,
-  nativePendingPanelIdentity,
+  nativePendingPanelRows,
+  queuedMessageList,
 } from "../../questions/native-pending.ts";
 import { composerRowStart } from "../clearance.ts";
 import { codexWorkingScreen } from "../working.ts";
@@ -34,21 +36,42 @@ function workingRows(terminal: ElwoodTerminal) {
   return { rows: rows.reverse(), firstRow: height - rows.length };
 }
 
+/** Keep order and item boundaries, so draining older rows cannot hide a new entry. */
+function pendingItems(rows: readonly string[], cols: number): string[] {
+  const items: string[][] = [];
+  for (const list of [nativePendingPanelRows(rows), queuedMessageList(rows, cols)?.rows]) {
+    for (const row of list ?? []) {
+      if (row.startsWith("  ↳ ")) items.push([row.trimEnd()]);
+      else if (row.trim() && items.length) items.at(-1)!.push(row.trimEnd());
+    }
+  }
+  return items.map((item) => digestPrompt(item.join("\n")));
+}
+
 /** Revoke across redraws, including complete repaints coalesced in one PTY write. */
 function watchNativePending(terminal: ElwoodTerminal) {
   const { xterm } = terminal;
   const fresh = captureNativePaintGeneration(terminal);
   // preparePromptQueue already proved this is a tracked native viewport.
   const sameViewport = renderCursorOf(xterm)!.nativeEvidence.captureViewportFence();
-  let priorPanel = nativePendingPanelIdentity(workingRows(terminal).rows);
+  const items = (rows: readonly string[]) => pendingItems(rows, terminal.size.cols);
+  const older = items(workingRows(terminal).rows);
+  let priorPanel = older.length ? older.join("/") : undefined;
   let sawPanel = priorPanel !== undefined;
   let appeared = false;
+  let added = false;
   const inspect = () => {
-    if (appeared || !sameViewport()) return;
+    if (added || !sameViewport()) return;
     const { rows, firstRow } = workingRows(terminal);
-    const panel = nativePendingPanelIdentity(rows);
+    const visible = items(rows);
+    const panel = visible.length ? visible.join("/") : undefined;
     sawPanel ||= panel !== undefined;
-    appeared = panel !== undefined && panel !== priorPanel;
+    appeared ||= panel !== undefined && panel !== priorPanel;
+    let matched = -1;
+    added = visible.some((item) => {
+      matched = older.indexOf(item, matched + 1);
+      return matched < 0;
+    });
     if (panel !== undefined || priorPanel === undefined) return;
     // A partial erase can leave isolated header or item rows. Retire the old
     // identity only once those rows are gone and the composer and footer are intact.
@@ -77,6 +100,7 @@ function watchNativePending(terminal: ElwoodTerminal) {
   });
   return {
     revoked: () => appeared || !sameViewport(),
+    addedItems: () => added || !sameViewport(),
     sawPanel: () => sawPanel,
     stop: () => {
       stop();

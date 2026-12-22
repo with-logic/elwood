@@ -5,6 +5,7 @@ import type {
   ControlSubmitter,
   QueueAdmissionWrapper,
 } from "../../core/control-queue/types.ts";
+import { ElwoodError } from "../../core/errors.ts";
 import { submittedComposer } from "../../core/input/composer-cleanup.ts";
 import { waitsForComposerDraftPaint } from "../../core/input/composer-owner.ts";
 import type { NativeComposerInput, PromptAcceptance } from "../../core/input/paste-guard.ts";
@@ -14,6 +15,7 @@ import {
   guardUnconfirmedSuccessor,
   needsFreshComposer,
   prepareSuccessorProof,
+  retainQueuedDraft,
   type SuccessorProof,
   visibleDraftIdentity,
   waitForDraftRelease,
@@ -38,6 +40,7 @@ export function bindPreviousSubmissionGate(
   composerIsEmpty: () => boolean,
   composer: () => NativeComposerInput,
   submit: ControlSubmitter,
+  closing: AbortSignal,
 ) {
   const terminal = ownership.automated;
   let priorDraft: PastedDraft | undefined;
@@ -56,6 +59,7 @@ export function bindPreviousSubmissionGate(
       return submit(input, mode, signal, onSubmitted, beforeEnter, writeGuard);
     let draft: PastedDraft | undefined;
     let prepared: Parameters<NonNullable<typeof beforeEnter>>[1];
+    let retained = false;
     const guardedWrite =
       successor === undefined
         ? writeGuard
@@ -108,11 +112,22 @@ export function bindPreviousSubmissionGate(
       );
       // Tab holds the input slot until native clearance, independently of receipt attribution.
       if (draft?.queued) {
-        await waitForQueuedDraftRelease(terminal, draft, signal, prepared);
+        try {
+          await waitForQueuedDraftRelease(terminal, draft, signal, prepared);
+        } catch (error) {
+          if (
+            !signal.aborted &&
+            prepared?.queue?.submitted &&
+            error instanceof ElwoodError &&
+            error.code === "wait_timeout"
+          )
+            retained = retainQueuedDraft(terminal, draft, closing, prepared);
+          throw error;
+        }
         submittedComposer(terminal);
       }
     } finally {
-      if (prepared?.queuedDraft) prepared.finishQueuedDraft?.();
+      if (!retained && prepared?.queuedDraft) prepared.finishQueuedDraft?.();
     }
   };
 

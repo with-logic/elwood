@@ -18,14 +18,26 @@ export function prepareDraftRetries(
     prepared.attemptRecoveryEnter = idle?.bind(owner);
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
-    if (mode === "unchecked_prompt" && queue && owner)
+    if (mode === "unchecked_prompt" && queue && owner) {
+      let entered = false;
       prepared.attemptQueuedRecovery = prepareOwnedDraftRetry(
         terminal,
         guard,
         owner,
         () => queue.recovery?.key(),
         () => queue.recovery?.revoked() !== false,
+        (key) => {
+          entered = key === "\r";
+        },
       );
+      prepared.attemptRetainedQueueEnter = prepareOwnedDraftRetry(
+        terminal,
+        guard,
+        owner,
+        () => (entered ? undefined : queue.recovery?.retainedKey()),
+        () => queue.recovery?.retainedRevoked() !== false,
+      );
+    }
   };
 }
 
@@ -59,6 +71,7 @@ function prepareOwnedDraftRetry(
   owner: AbortSignal,
   selectKey: () => "\r" | "\t" | undefined,
   revoked: () => boolean,
+  onWrite?: (key: "\r" | "\t") => void,
 ): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
   const reportFailure = guard?.onRecoveryFailure;
   let attempted = false;
@@ -79,6 +92,7 @@ function prepareOwnedDraftRetry(
     )
       return;
     attempted = true;
+    onWrite?.(key);
     try {
       await terminal.sendInput(key);
     } catch {

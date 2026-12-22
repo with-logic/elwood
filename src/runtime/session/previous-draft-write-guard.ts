@@ -112,6 +112,41 @@ export function waitForQueuedDraftRelease(
   );
 }
 
+/** The caller's deadline does not discard the only proof of a submitted Tab draft. */
+export function retainQueuedDraft(
+  terminal: ElwoodTerminal,
+  draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
+  closing: AbortSignal,
+  prepared: PreparedPaste,
+): boolean {
+  const queue = prepared.queue!;
+  queue.retainedAfterTimeout = true;
+  const { recovery, callerInput } = queue;
+  const attempt = prepared.attemptRetainedQueueEnter;
+  if (!(recovery && callerInput && attempt)) return false;
+  const signal = AbortSignal.any([closing, callerInput]);
+  const held = () => !(signal.aborted || recovery.retainedRevoked() || draft.cleared());
+  const frames = new RenderWakeup((wake) => {
+    recovery.retain(wake);
+    return subscribeRender(terminal, wake);
+  });
+  const watch = async () => {
+    try {
+      while (held()) {
+        frames.consume();
+        if (recovery.retainedKey())
+          await attempt(signal, () => held() && draft.paintedAfterSubmit() !== undefined);
+        if (held()) await frames.wait(signal);
+      }
+    } finally {
+      frames.dispose();
+      prepared.finishQueuedDraft?.();
+    }
+  };
+  void watch().catch(() => undefined);
+  return true;
+}
+
 export async function waitForDraftRelease(
   terminal: ElwoodTerminal,
   canProceed: () => boolean,

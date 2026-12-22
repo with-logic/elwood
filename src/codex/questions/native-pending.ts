@@ -33,17 +33,17 @@ export function nativePendingPanelFragment(rows: readonly string[]): boolean {
 
 /** Identify only the native pending block, without retaining its text. */
 export function nativePendingPanelIdentity(rows: readonly string[]): string | undefined {
+  const body = nativePendingPanelRows(rows);
+  return body && digestPrompt(body.join("\n"));
+}
+
+export function nativePendingPanelRows(rows: readonly string[]): readonly string[] | undefined {
   const working = rows.findLastIndex((row) => codexWorkingScreen.test(row));
   if (working < 0) return undefined;
   const body = pendingBody(rows.slice(working + 1));
   if (!body) return undefined;
   const end = body.findIndex((row) => !inPendingBody(row));
-  return digestPrompt(
-    body
-      .slice(0, end < 0 ? body.length : end)
-      .filter((row) => !blank(row))
-      .join("\n"),
-  );
+  return body.slice(0, end < 0 ? body.length : end).filter((row) => !blank(row));
 }
 
 /** Body rows after the complete native header, including its two-column continuations. */
@@ -63,6 +63,25 @@ function pendingBody(rows: readonly string[]): readonly string[] | undefined {
 
 function inPendingBody(row: string): boolean {
   return blank(row) || pendingMessageRow.test(row);
+}
+
+/** The messages list shares its heading with the question editor. Its own edit
+ * hint, item rows and following composer distinguish the two native surfaces. */
+export function queuedMessageList(lines: readonly string[], cols: number) {
+  const working = lines.findLastIndex((line) => codexWorkingScreen.test(line));
+  const composer = lines.findLastIndex((line) => composerRowStart.test(line));
+  if (working < 0 || composer <= working) return undefined;
+  const start = lines.lastIndexOf(queuedPanelHeader, composer - 1);
+  if (start <= working) return undefined;
+  const body = lines.slice(start + 1, composer);
+  const end = body.findLastIndex((line) => line.trimEnd() === "    ⇧← edit last queued message");
+  if (end <= 0 || !/^ {2}↳ \S/.test(body[0]!) || !body.slice(0, end).every(inPendingBody))
+    return undefined;
+  return body
+    .slice(end + 1)
+    .every((line) => blank(line) || (/^─+$/.test(line) && line.length === cols))
+    ? { start, rows: body.slice(0, end) }
+    : undefined;
 }
 
 /** A bounded panel can establish that occurrences disappeared as well as that new ones appeared. */
@@ -128,6 +147,7 @@ export function observeNativePendingPanel(
 
 /** Ignore contiguous indented assistant quotations; a blank or unindented row ends that history. */
 export function nativeQuestionFragment(frame: QuestionFrame): boolean {
+  const messages = queuedMessageList(frame.lines, frame.cols);
   const history = frame.lines.findLastIndex(
     (line) =>
       line.startsWith("• ") &&
@@ -140,10 +160,12 @@ export function nativeQuestionFragment(frame: QuestionFrame): boolean {
   // Unlike the composer, a `? ` question cell does not start that history: rows under it that
   // read as panel chrome keep input held, the safe answer here.
   let quoted = history >= 0;
-  for (const line of frame.lines.slice(history + 1)) {
+  for (let at = history + 1; at < frame.lines.length; at++) {
+    const line = frame.lines[at]!;
     if (quoted && /^ {2,}\S/.test(line)) continue;
     quoted = false;
-    if (line.trim() === queuedPanelHeader || questionHeader.test(line)) return true;
+    if ((line.trim() === queuedPanelHeader && at !== messages?.start) || questionHeader.test(line))
+      return true;
   }
   return false;
 }

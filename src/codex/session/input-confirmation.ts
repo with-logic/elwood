@@ -42,6 +42,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
   noteQueuedDraftOwnerEnded = this.recovery.noteQueuedDraftOwnerEnded;
   awaitsQueuedOwnerEnd = this.recovery.awaitsQueuedOwnerEnd;
   rejectQueuedRetry = this.recovery.rejectQueuedRetry;
+  observeRolloutStart = this.recovery.observeRolloutStart;
+  observeRecoverySubmit(echo: SubmitEcho, queued: boolean): void {
+    this.recovery.observeSubmit(echo.turnId, queued ? echo.submittedDigest : undefined);
+  }
   observeWorking(): void {
     // Paint in the same working turn revokes idle Enter recovery only.
     this.recovery.revokeIdleRecovery();
@@ -158,7 +162,12 @@ export class CodexInputConfirmation implements PasteConfirmation {
         return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
       return forward(data, async () => {
         const erase = this.queued.record(this.session, payload, prepared!);
-        this.recovery.trackQueue(prepared!, erase, () => this.nativeTurnId);
+        this.recovery.trackQueue(
+          prepared!,
+          erase,
+          () => this.nativeTurnId,
+          codexSubmittedDigest(this.session, payload),
+        );
         try {
           await dispatch();
         } catch (error) {

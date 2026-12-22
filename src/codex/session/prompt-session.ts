@@ -57,10 +57,10 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (!this.acceptsRolloutSession(session_id)) return undefined;
     this.inputConfirmation.rejectQueuedRetry(turn_id);
     if (!this.nativeTurns.acceptsRootTurnId(turn_id)) return undefined;
-    this.inputConfirmation.revokeUncheckedRecovery();
     const digest = this.expiredPrompts.candidateDigest(this, prompt);
     const echo = { turnId: turn_id, prompt, submittedDigest: digest };
     const queued = this.inputConfirmation.takeQueued(echo);
+    this.inputConfirmation.observeRecoverySubmit(echo, queued);
     const expired =
       queued || digest === undefined ? undefined : this.expiredPrompts.classify(digest);
     if (expired === "superseded") {
@@ -115,7 +115,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
     const { turnId } = boundary;
-    this.inputConfirmation.revokeUncheckedRecovery(turnId);
+    if (boundary.phase === "start") this.inputConfirmation.observeRolloutStart(turnId);
+    else this.inputConfirmation.revokeUncheckedRecovery(turnId);
     if (boundary.phase === "end" && !this.deferredStarts.waiting) {
       const needsProof = this.inputConfirmation.awaitsQueuedOwnerEnd(turnId);
       return this.nativeTurns.observeEnd(boundary, finalize, needsProof);

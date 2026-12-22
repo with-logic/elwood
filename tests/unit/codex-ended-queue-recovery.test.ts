@@ -47,12 +47,17 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
       cleared: () => false,
       matchesIdleDraft: () => true,
       submissionKey: () => "\t",
-      watchNativePending: () => ({ revoked: () => false, sawPanel: () => false, stop: vi.fn() }),
+      watchNativePending: () => ({
+        revoked: () => false,
+        addedItems: () => false,
+        sawPanel: () => false,
+        stop: vi.fn(),
+      }),
       observeCallerDraft: vi.fn(),
       matchesEditedPrompt: () => false,
     },
   };
-  recovery.trackQueue(draft, vi.fn(), () => root);
+  recovery.trackQueue(draft, vi.fn(), () => root, "draft-digest");
   root = undefined;
   recovery.noteQueuedDraftOwnerEnded("original");
   expect(draft.queue?.recovery?.key()).toBe("\r");
