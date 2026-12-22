@@ -1,4 +1,4 @@
-/** Track the owner and deadline of one physical Enter, excluding a queued Tab. */
+/** Route initial Codex submission keys and track physical Enter ownership (C-API-73, C-API-81). */
 import type { PasteDispatch, PreparedPaste } from "../../core/input/paste-guard.ts";
 import { acceptanceSignalForSession } from "../../core/simple/acceptance-signal.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";

@@ -58,7 +58,7 @@ test.each([
   await vi.advanceTimersByTimeAsync(250);
   await paint(working());
   await vi.advanceTimersByTimeAsync(16_000);
-  expect(blocked).not.toHaveBeenCalled();
+  expect(blocked).toHaveBeenCalledExactlyOnceWith("confirmation-pending");
   expect(deliveries).toEqual([]);
 
   appendUser(text, new Date().toISOString());

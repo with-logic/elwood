@@ -91,7 +91,7 @@ test.each([
   await paint(occupied);
   await vi.advanceTimersByTimeAsync(25_000);
   expect(writes()).toEqual(attempts);
-  expect(onBlocked).toHaveBeenCalledOnce();
+  expect(onBlocked).toHaveBeenCalledExactlyOnceWith("draft-retained");
   expect(settled).not.toHaveBeenCalled();
   expect(deliveries).toEqual([]);
 

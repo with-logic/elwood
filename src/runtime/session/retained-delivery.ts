@@ -1,4 +1,4 @@
-/** Keep one Codex prompt in the write slot until native submit and composer clearance (C-API-73). */
+/** Keep one Codex prompt in the write slot until native submit and composer clearance (C-API-81). */
 
 import type { RetainedPrompt } from "../../core/delivery/retained-prompt.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
@@ -74,7 +74,7 @@ export async function settleRetainedDelivery(
       if (prompt.accepted.aborted && cleared) break;
       if (!reported && performance.now() >= reportAt) {
         reported = true;
-        if (!cleared) prompt.blocked();
+        prompt.blocked(cleared ? "confirmation-pending" : "draft-retained");
       }
       const canRetry = () => !(prompt.accepted.aborted || clearedOnce || isEmpty());
       await retry.attempt(signal, canRetry);

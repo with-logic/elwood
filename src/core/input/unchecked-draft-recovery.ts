@@ -56,7 +56,7 @@ export function prepareDraftRetries(
       };
       prepared.queuedRetry = {
         reportFailure: report,
-        attempt: asSingleRetry(
+        attempt: withoutRetryResult(
           prepareOwnedDraftRetry(
             terminal,
             queueGuard,
@@ -66,7 +66,7 @@ export function prepareDraftRetries(
             recordEnter,
           ),
         ),
-        attemptRetained: asSingleRetry(
+        attemptRetained: withoutRetryResult(
           prepareOwnedDraftRetry(
             terminal,
             queueGuard,
@@ -95,7 +95,7 @@ export function prepareUncheckedDraftRecovery(
   if (!(guard && proof)) return undefined;
   const bind = (owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] =>
     owner &&
-    asSingleRetry(
+    withoutRetryResult(
       prepareOwnedDraftRetry(
         terminal,
         guard,
@@ -107,7 +107,7 @@ export function prepareUncheckedDraftRecovery(
   return { bind, marker: proof.marker, matches: proof.matches };
 }
 
-function asSingleRetry(
+function withoutRetryResult(
   attempt: (signal: AbortSignal, authorized: () => boolean) => Promise<boolean>,
 ): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
   return async (signal, authorized) => {

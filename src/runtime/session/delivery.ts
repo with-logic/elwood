@@ -39,7 +39,7 @@ type QueuedReceipt = DeliveryReceipt & {
 
 function captureRetainedPrompt(
   receipt: DeliveryReceipt,
-  blocked: () => void,
+  blocked: NonNullable<CodexSendPromptOptions["onRetainedDraftBlocked"]>,
   reportFailure: () => void,
   markActive: () => void,
   before?: BeforePasteEnter,
@@ -60,8 +60,10 @@ function captureRetainedPrompt(
           accepted.abort();
           receipt.settle({ outcome: "delivered", turnId });
         },
-        blocked: () => {
-          void Promise.resolve().then(blocked).catch(reportFailure);
+        blocked: (reason) => {
+          void Promise.resolve()
+            .then(() => blocked(reason))
+            .catch(reportFailure);
         },
       };
     }
