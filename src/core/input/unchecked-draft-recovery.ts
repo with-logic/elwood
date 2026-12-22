@@ -24,9 +24,10 @@ export function prepareDraftRetries(
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
     if (owner) {
+      const blocked = guard?.blocked;
       prepared.retryRetainedEnter = prepareOwnedDraftRetry(
         terminal,
-        guard,
+        blocked ? { blocked } : undefined,
         owner,
         () => {
           if (prepared.queuedDraft) return queue?.recovery?.retainedKey();
@@ -128,6 +129,7 @@ function prepareOwnedDraftRetry(
   let attempted = false;
   return async (signal: AbortSignal, authorized: () => boolean, writing?: () => void) => {
     if ((single && attempted) || owner.aborted || revoked() || !authorized()) return false;
+    if (!(single || selectKey())) return false;
     const active = AbortSignal.any([owner, signal]);
     const sameResize = resizeWriteGuard(terminal);
     if ((await writeUnsafe(terminal, guard, active)) || !sameResize()) return false;

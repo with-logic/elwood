@@ -7,6 +7,7 @@ import type { PreparedPaste } from "../../core/input/paste-guard.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import { watchCallerDiscard } from "./queued-draft-recovery.ts";
 
 const retryDelaysMs = [3_000, 4_000, 5_000] as const;
 const reportAfterMs = 15_000;
@@ -47,6 +48,10 @@ export async function settleRetainedDelivery(
   prompt: RetainedPrompt,
   prepared: PreparedPaste,
 ): Promise<void> {
+  const queue = prepared.queuedDraft ? prepared.queue : undefined;
+  if (queue)
+    watchCallerDiscard(terminal, queue, () => !(signal.aborted || prompt.accepted.aborted));
+  const isEmpty = queue?.cleared ?? draft.cleared;
   const frames = new RenderWakeup((wake) => {
     prepared.queue?.recovery?.setRetainedWakeup(wake);
     prompt.accepted.addEventListener("abort", wake, { once: true });
@@ -64,14 +69,14 @@ export async function settleRetainedDelivery(
     for (;;) {
       frames.consume();
       throwIfInputAborted(signal);
-      const cleared = draft.cleared();
+      const cleared = isEmpty();
       clearedOnce ||= cleared;
       if (prompt.accepted.aborted && cleared) break;
       if (!reported && performance.now() >= reportAt) {
         reported = true;
         if (!cleared) prompt.blocked();
       }
-      const canRetry = () => !(prompt.accepted.aborted || clearedOnce || draft.cleared());
+      const canRetry = () => !(prompt.accepted.aborted || clearedOnce || isEmpty());
       await retry.attempt(signal, canRetry);
       throwIfInputAborted(signal);
       const deadline = reported ? Number.POSITIVE_INFINITY : reportAt;

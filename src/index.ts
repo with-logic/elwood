@@ -2,7 +2,6 @@
  * Public package entrypoint.
  * Implements PRD §5.
  */
-
 export type {
   AgentInput,
   AskUserQuestionInput,
@@ -122,6 +121,7 @@ export {
   SubmissionTimeoutError,
 } from "./core/errors.ts";
 export type {
+  CodexSendPromptOptions,
   ImageFormat,
   ImageInput,
   SendOptions,

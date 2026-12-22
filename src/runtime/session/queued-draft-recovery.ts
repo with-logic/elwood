@@ -32,7 +32,7 @@ function waitForQueuedDraftRelease(
 }
 
 /** A deliberate caller clear retires the pending intent only after native acknowledgment. */
-function watchCallerDiscard(
+export function watchCallerDiscard(
   terminal: ElwoodTerminal,
   queue: NativePromptQueue,
   held: () => boolean,

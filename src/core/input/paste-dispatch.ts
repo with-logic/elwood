@@ -81,7 +81,9 @@ export function bindPasteDispatch(
     throwIfInputAborted(signal);
     noteSubmissionWrite(signal, "submitted");
     prepared.retainedPrompt?.markSubmitted();
-    const write = terminal.sendInput(key);
+    const write = prepared.retainedPrompt
+      ? writeRetainedKey(terminal, key)
+      : terminal.sendInput(key);
     if (queue) {
       prepared.queuedWriteStarted = true;
       queue.submitted = true;
@@ -115,4 +117,13 @@ export function bindPasteDispatch(
       );
     },
   };
+}
+
+/** A rejected write can leave the draft staged. Only native proof settles a retained send. */
+async function writeRetainedKey(terminal: InputTerminal, key: "\r" | "\t"): Promise<void> {
+  try {
+    await terminal.sendInput(key);
+  } catch {
+    // Keep the staged draft until the native composer supplies proof for another attempt.
+  }
 }

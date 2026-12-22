@@ -126,12 +126,45 @@ test("C-API-81 retained prompt delivery cannot wait inside its Stop callback", a
   expect(writes()).toEqual([]);
 });
 
+test("C-API-81 a rejected first Enter retains the draft for native recovery", async () => {
+  const { session, cwd, paint, writes } = await startWorkingSession("0.179.0");
+  const draft = "Retained after a rejected write";
+  await dispatchStop(ptys[0]!, session, "anchor-turn");
+  await paint(idle({ working: false }));
+  const blocked = vi.fn();
+  const first = session.sendPrompt(draft, {
+    inputTarget: "unchecked",
+    onRetainedDraftBlocked: blocked,
+  });
+  void first.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writes()).toEqual([paste(draft)]);
+  vi.spyOn(ptys[0]!, "write").mockImplementationOnce(() => {
+    throw new Error("fixture rejected first Enter");
+  });
+  await vi.advanceTimersByTimeAsync(149);
+  expect(writes()).toEqual([paste(draft)]);
+  await paint(idle({ working: false, draft }));
+  await vi.advanceTimersByTimeAsync(3_100);
+  expect(writes()).toEqual([paste(draft), "\r"]);
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    cwd,
+    session_id: "codex-1",
+    hook_event_name: "UserPromptSubmit",
+    prompt: draft,
+    turn_id: "recovered-turn",
+  });
+  await paint(idle({ working: false }));
+  await first;
+  expect(blocked).not.toHaveBeenCalled();
+});
+
 test("C-API-81 a retained prompt never retries a caller-owned draft", async () => {
-  const { session, paint, writes } = await startWorkingSession("0.179.0");
+  const { session, paint, warnings, writes } = await startWorkingSession("0.179.0");
   await dispatchStop(ptys[0]!, session, "anchor-turn");
   await paint(idle({ working: false }));
   const signal = new AbortController();
-  const blocked = vi.fn();
+  const blocked = vi.fn().mockRejectedValue(new Error("fixture observer rejected"));
   const send = session.sendPrompt("Draft", {
     inputTarget: "unchecked",
     onRetainedDraftBlocked: blocked,
@@ -145,6 +178,7 @@ test("C-API-81 a retained prompt never retries a caller-owned draft", async () =
   await vi.advanceTimersByTimeAsync(20_000);
   expect(writes()).toEqual([paste("Draft"), "\r", "\x1b[D"]);
   expect(blocked).toHaveBeenCalledOnce();
+  expect(warnings).toContainEqual(expect.objectContaining({ code: "delivery_observer_failed" }));
   signal.abort();
   await result;
 });

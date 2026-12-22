@@ -36,8 +36,6 @@ export type SendOptions = {
   readonly inputTargetTimeout?: InputTargetTimeoutPolicy;
   /** Caller ID of up to 1,024 UTF-16 code units for a delivery receipt and matched prompt. */
   readonly sendId?: string;
-  /** On a Codex sendPrompt, keep the submitted prompt pending and report a draft that remains held. */
-  readonly onRetainedDraftBlocked?: () => void;
 };
 
 /** Ordinary target selection keeps the startup gate. Only an unchecked prompt can bound its wait. */
@@ -56,6 +54,11 @@ export type SendPromptOptions = SendOptions &
         readonly startupWaitMs: number;
       }
   );
+
+export type CodexSendPromptOptions = SendPromptOptions & {
+  /** Keep this prompt pending until native acceptance and report a draft that remains held. */
+  readonly onRetainedDraftBlocked?: () => void;
+};
 
 /** Attachment limits enforced before any temp file is written (C-API-44). */
 export const imageLimits = {

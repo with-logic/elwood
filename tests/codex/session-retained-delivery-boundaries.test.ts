@@ -111,3 +111,43 @@ test("C-API-81 a distinct native Enter echo can confirm the retained send under 
     { sendId: "retained", outcome: "delivered", turnId: "anchor-turn" },
   ]);
 });
+
+test("C-API-81 caller clearance retires the cancelled Tab before a same-text Enter", async () => {
+  const { session, cwd, paint, writes } = await startWorkingSession("0.179.0");
+  const text = "Same handoff";
+  const signal = new AbortController();
+  await paint(working());
+  const first = session.sendPrompt(text, {
+    inputTarget: "unchecked",
+    signal: signal.signal,
+    onRetainedDraftBlocked: vi.fn(),
+  });
+  const cancelled = expect(first).rejects.toMatchObject({ code: "submission_aborted" });
+  void cancelled.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(1);
+  await paint(working({ draft: text }));
+  await vi.advanceTimersByTimeAsync(149);
+  await session.sendKeys("\u0015");
+  await paint(working());
+  await vi.advanceTimersByTimeAsync(1);
+  signal.abort();
+  await cancelled;
+  await dispatchStop(ptys[0]!, session, "anchor-turn");
+  await paint(idle({ working: false }));
+  const next = session.sendPrompt(text, {
+    inputTarget: "unchecked",
+    onRetainedDraftBlocked: vi.fn(),
+  });
+  void next.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(150);
+  expect(writes()).toEqual([paste(text), "\t", "\u0015", paste(text), "\r"]);
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    cwd,
+    session_id: "codex-1",
+    hook_event_name: "UserPromptSubmit",
+    prompt: text,
+    turn_id: "next-turn",
+  });
+  await paint(working());
+  await next;
+});

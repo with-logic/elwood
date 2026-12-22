@@ -2,7 +2,7 @@
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import { waitUntilAttachSafe } from "../../core/images/chip-wait.ts";
 import { sessionImageBudget } from "../../core/images/queued-budget.ts";
-import type { SendOptions, SendPromptOptions } from "../../core/images/types.ts";
+import type { CodexSendPromptOptions, SendOptions } from "../../core/images/types.ts";
 import { writeQueuedInput } from "../../core/input/index.ts";
 import { resolvePromptSubmission } from "../../core/input/prompt-input-target.ts";
 import {
@@ -29,7 +29,7 @@ import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import type { ElwoodScreen, ReadScreenOptions } from "../../terminal/screen.ts";
 import { readTerminalScreen } from "../../terminal/screen.ts";
 import { CommandSurface } from "./commands.ts";
-import { DeliverySessionBase } from "./delivery.ts";
+import { type DeliveryOptions, DeliverySessionBase } from "./delivery.ts";
 import { type AttachTask, enqueueSubmission, type NativeAttachDriver } from "./image-attach.ts";
 import { applyResize, restoreHeldResize } from "./resize.ts";
 import { SessionInputOwnership } from "./session-input.ts";
@@ -104,7 +104,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected queuedInputBlocked(check?: InputGateCheck): boolean {
     return this.isInputBlocked(check) || this.commands.foreignPickerHoldsInput();
   }
-  sendPrompt(prompt: string, options?: SendPromptOptions): Promise<void> {
+  sendPrompt(prompt: string, options?: CodexSendPromptOptions): Promise<void> {
     return this.enqueue(prompt, resolvePromptSubmission(options, this.everReady), options);
   }
   sendMessage(message: string, options?: SendOptions): Promise<void> {
@@ -163,7 +163,7 @@ export abstract class AgentSessionBase extends DeliverySessionBase {
   protected restoreHeldSize(size: TerminalSize): void {
     void restoreHeldResize(this.pty, this.terminal, size);
   }
-  private enqueue(input: string, resolution: Resolution, options?: SendOptions) {
+  private enqueue(input: string, resolution: Resolution, options?: DeliveryOptions) {
     const startError = submissionStartError(this);
     if (startError) return Promise.reject(startError);
     return this.inSession(() => {
