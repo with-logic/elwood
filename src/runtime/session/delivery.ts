@@ -39,6 +39,7 @@ type QueuedReceipt = DeliveryReceipt & {
 function captureRetainedPrompt(
   receipt: DeliveryReceipt,
   blocked: () => void,
+  markActive: () => void,
   before?: BeforePasteEnter,
 ): BeforePasteEnter {
   const accepted = new AbortController();
@@ -49,6 +50,7 @@ function captureRetainedPrompt(
         accepted: accepted.signal,
         markSubmitted: () => {
           submittedAt ??= Date.now();
+          markActive();
         },
         canConfirmFromRollout: (recordedAt) =>
           submittedAt !== undefined && recordedAt >= submittedAt && !accepted.signal.aborted,
@@ -83,6 +85,7 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
   private readonly deliveries: SessionStatusEmitter;
   private readonly agentKind: ElwoodAgentKind;
   private readonly reportDeliveryFailure: () => void;
+  private activeRetained: object | undefined;
 
   protected constructor(
     agent: ElwoodAgentKind,
@@ -131,24 +134,39 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
       );
     };
     const queued = explicitPromptKinds[kind] ? this.createPromptReceipt?.(publish) : undefined;
-    if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
-    const receipt = queued ?? new DeliveryReceipt(publish);
-    const retained =
-      queued && typeof onRetainedDraftBlocked === "function"
-        ? (before: BeforePasteEnter | undefined) =>
-            captureRetainedPrompt(receipt, onRetainedDraftBlocked, before)
-        : undefined;
-    if (retained && isInSessionStopInput(this)) {
+    const retain = queued !== undefined && typeof onRetainedDraftBlocked === "function";
+    if ((retain || this.activeRetained) && isInSessionStopInput(this)) {
       throw elwoodError(
         "invalid_input_target",
-        "Retained Codex prompts cannot wait inside a Stop callback.",
+        "A retained Codex prompt cannot wait inside a Stop callback.",
       );
     }
+    if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
+    const receipt = queued ?? new DeliveryReceipt(publish);
+    const retainedOwner = {};
+    const retained = retain
+      ? (before: BeforePasteEnter | undefined) =>
+          captureRetainedPrompt(
+            receipt,
+            onRetainedDraftBlocked,
+            () => {
+              this.activeRetained = retainedOwner;
+            },
+            before,
+          )
+      : undefined;
     return {
       // Raw caller input revokes ordinary API attribution, not retained delivery.
       receipt: retained ? undefined : receipt,
       sendId,
-      follow: (sent) => receipt.publishAfter(sent),
+      follow: (sent) =>
+        receipt.publishAfter(
+          retained
+            ? sent.finally(() => {
+                if (this.activeRetained === retainedOwner) this.activeRetained = undefined;
+              })
+            : sent,
+        ),
       capture: queued
         ? (before) => queued.capture(retained ? retained(before) : before)
         : unchanged,

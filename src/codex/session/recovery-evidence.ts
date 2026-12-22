@@ -121,7 +121,7 @@ export class CodexRecoveryEvidence {
     if (!queue) return;
     queue.onErased = erase;
     const turnId = activeTurn();
-    if (turnId === undefined || !prepared.queuedRetry) return;
+    if (turnId === undefined || !(prepared.queuedRetry || prepared.retainedPrompt)) return;
     const pending = queue.watchNativePending();
     const completion = Promise.withResolvers<void>();
     const turn: NonNullable<CodexRecoveryEvidence["queuedDraftRecovery"]> = {

@@ -78,6 +78,8 @@ export class CodexQueuedPrompts {
     const index = this.pending.findIndex((entry) => matches(entry, digest, payload));
     if (index < 0) return false;
     const intent = this.pending[index]!;
+    if (intent.retained && (turnId === intent.priorTurnId || intent.digest !== digest))
+      return false;
     // The caller retains seen echo identity independently from queue admission.
     const claim = intent.competingEnters.values().next().value;
     if (claim === undefined) {

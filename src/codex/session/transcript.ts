@@ -170,7 +170,6 @@ export function createCodexTranscriptWatcher(
       finished = true;
       // Remove the image copies named by the last records before finishing the exit (C-API-46).
       clipboardCopies.removeAll((failure) => {
-        // `route` contains a throwing listener, so the exit always finishes.
         if (failure !== undefined) route(imageCopyRemovalFailedWarning(elwoodSessionId, failure));
         afterFlush();
       });
@@ -195,6 +194,7 @@ export function createCodexTranscriptWatcher(
       /* Fall back to ordinary authenticated hooks. */
     }
     route(codexRolloutLocatorUnavailableWarning(elwoodSessionId));
+    return undefined;
   };
   return { watcher, duringDelivery, flushPendingWarnings, finishSafely, seedResume };
 }

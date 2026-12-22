@@ -10,13 +10,17 @@ import {
   capturedComposer as working,
 } from "./working-composer-fixture.ts";
 
-test("C-API-81 retry Enter when the owned draft remains after its first recovery", async () => {
+test.each([
+  "unchecked",
+  "verified",
+  "force",
+] as const)("C-API-81 %s retries Enter when its owned Tab draft survives recovery", async (inputTarget) => {
   const { session, cwd, paint, writes } = await startWorkingSession("0.179.0");
   const text = "Retained handoff";
   await paint(working());
   const blocked = vi.fn();
   const first = session.sendPrompt(text, {
-    inputTarget: "unchecked",
+    inputTarget,
     onRetainedDraftBlocked: blocked,
   });
   const next = session.sendPrompt("Next handoff", { inputTarget: "unchecked" });
@@ -31,9 +35,11 @@ test("C-API-81 retry Enter when the owned draft remains after its first recovery
   await vi.advanceTimersByTimeAsync(5_100);
   expect(writes()).toEqual([paste(text), "\t", "\r"]);
 
+  await vi.advanceTimersByTimeAsync(4_050);
+  expect(writes()).toEqual([paste(text), "\t", "\r"]);
   // Codex ignored recovery Enter and repainted the exact owned draft.
   await paint(idle({ working: false, draft: text }));
-  await vi.advanceTimersByTimeAsync(4_050);
+  await vi.advanceTimersByTimeAsync(50);
   expect(writes()).toEqual([paste(text), "\t", "\r", "\r"]);
   await paint(idle({ working: false }));
   await vi.advanceTimersByTimeAsync(250);
@@ -134,10 +140,10 @@ test("C-API-81 a retained prompt never retries a caller-owned draft", async () =
   const result = expect(send).rejects.toMatchObject({ code: "submission_aborted" });
   void result.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(150);
-  await session.sendKeys("x");
-  await paint(idle({ working: false, draft: "Draftx" }));
+  await session.sendKeys("\x1b[D");
+  await paint(idle({ working: false, draft: "Draft" }));
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(writes()).toEqual([paste("Draft"), "\r", "x"]);
+  expect(writes()).toEqual([paste("Draft"), "\r", "\x1b[D"]);
   expect(blocked).toHaveBeenCalledOnce();
   signal.abort();
   await result;

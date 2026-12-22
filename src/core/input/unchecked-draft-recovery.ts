@@ -15,7 +15,9 @@ export function prepareDraftRetries(
 ) {
   const idle = prepareUncheckedDraftRecovery(terminal, guard, mode, draft, emptyFrame, recovery);
   const verifiedIdle =
-    mode === "pasted_input" && emptyFrame ? guard?.prepareUncheckedDraft?.(draft) : undefined;
+    (mode === "pasted_input" || mode === "forced_prompt") && emptyFrame
+      ? guard?.prepareUncheckedDraft?.(draft)
+      : undefined;
   const idleRecovery = verifiedIdle ? guard?.captureRecovery?.("unchecked_prompt") : recovery;
   return (owner: AbortSignal | undefined, recordMarker: boolean) => {
     prepared.attemptRecoveryEnter = idle?.bind(owner);
