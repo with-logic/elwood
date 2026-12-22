@@ -64,8 +64,9 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   recovery.rejectQueuedRetry("original", () => "other-digest");
   expect(draft.queue?.recovery?.revoked()).toBe(true);
   expect(draft.queue?.recovery?.retainedRevoked()).toBe(false);
+  expect(draft.queue?.recovery?.retainedKey()).toBe("\r");
   recovery.revokeIdleRecovery();
-  expect(draft.queue?.recovery?.revoked()).toBe(true);
+  expect(draft.queue?.recovery?.retainedKey()).toBeUndefined();
   draft.finishQueuedDraft?.();
 });
 

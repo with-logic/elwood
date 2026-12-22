@@ -98,6 +98,12 @@ function retainQueuedDraft(
   });
 }
 
+/**
+ * Preserve the operation's timeout even when an owned draft can still recover.
+ * After a submitted Tab times out, the watcher takes the paste finalizer from
+ * the caller. Session close, raw caller input, native clearance, or revoked
+ * ownership ends that watch independently of the original operation's deadline.
+ */
 export async function settleQueuedDraft(
   terminal: ElwoodTerminal,
   draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
