@@ -106,12 +106,11 @@ const unknownBadge = /⚠\s+.*f2(?:\s+to\s+view)?\s*$/i;
 export const unknownCols = Number.POSITIVE_INFINITY;
 
 /**
- * Whether `row` is the rule Codex 0.174 draws directly beneath its composer, where earlier
- * releases leave a blank row: `─` and nothing else, across exactly the terminal's width. A
+ * Whether `row` is Codex’s composer rule. Some older releases leave a blank row: `─` and nothing else, across exactly the terminal's width. A
  * row of dashes at any other width is transcript text, and with the terminal's width
  * unknown no row is the rule (C-CODEX-29).
  */
-function isComposerRule(row: string, cols: number): boolean {
+export function isComposerRule(row: string, cols: number): boolean {
   // `─` takes one column, so the row's length is its width.
   return /^─+$/.test(row) && row.length === cols;
 }

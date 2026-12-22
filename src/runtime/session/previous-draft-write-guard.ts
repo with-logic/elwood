@@ -4,7 +4,7 @@ import type { MessageWriteGuard, QueuedOperation } from "../../core/control-queu
 import { elwoodError } from "../../core/errors.ts";
 import { throwIfInputAborted } from "../../core/input/abort.ts";
 import { requireComposerDraftPaint } from "../../core/input/composer-owner.ts";
-import type { NativeComposerInput, PreparedPaste } from "../../core/input/paste-guard.ts";
+import type { NativeComposerInput } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
 import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
@@ -89,27 +89,6 @@ export function guardUnconfirmedSuccessor(
     if (phase === "paste") proof.observePaste();
     return true;
   };
-}
-
-const queuedDraftRecoveryDelayMs = 5_000;
-
-export function waitForQueuedDraftRelease(
-  terminal: ElwoodTerminal,
-  draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
-  signal: AbortSignal,
-  prepared: PreparedPaste | undefined,
-): Promise<void> {
-  const retry = prepared?.attemptQueuedRecovery;
-  return waitForDraftRelease(
-    terminal,
-    draft.cleared,
-    signal,
-    retry && {
-      attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterSubmit() !== undefined),
-      recoveryDelayMs: queuedDraftRecoveryDelayMs,
-      waitForWakeup: () => prepared.queuedDraftOwnerEnded,
-    },
-  );
 }
 
 export async function waitForDraftRelease(

@@ -56,18 +56,19 @@ export function capturedComposer({
 }: {
   draft?: string;
   additionalFooterRow?: string;
-  pending?: string;
+  pending?: string | readonly string[];
   wrappedCaret?: boolean;
   queueHint?: boolean;
 } = {}) {
   const rows = nativeWorking.slice(0, -1);
-  const promptRow = livePromptRow + (pending ? 3 : 0);
-  if (pending)
+  const items = typeof pending === "string" ? [pending] : (pending ?? []);
+  const promptRow = livePromptRow + (items.length ? items.length + 2 : 0);
+  if (items.length)
     rows.splice(
       livePromptRow - 1,
       0,
       "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)",
-      `  ↳ ${pending}`,
+      ...items.map((item) => `  ↳ ${item}`),
       "",
     );
   if (draft !== undefined) rows[promptRow] = `› ${draft}`;

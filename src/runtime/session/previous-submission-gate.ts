@@ -5,7 +5,6 @@ import type {
   ControlSubmitter,
   QueueAdmissionWrapper,
 } from "../../core/control-queue/types.ts";
-import { submittedComposer } from "../../core/input/composer-cleanup.ts";
 import { waitsForComposerDraftPaint } from "../../core/input/composer-owner.ts";
 import type { NativeComposerInput, PromptAcceptance } from "../../core/input/paste-guard.ts";
 import { sanitizePasteText } from "../../core/input/sanitize.ts";
@@ -17,12 +16,11 @@ import {
   type SuccessorProof,
   visibleDraftIdentity,
   waitForDraftRelease,
-  waitForQueuedDraftRelease,
 } from "./previous-draft-write-guard.ts";
+import { settleQueuedDraft } from "./queued-draft-recovery.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
 type PastedDraft = {
-  readonly queued: boolean;
   readonly isRawMessageSubmission: boolean;
   readonly inputOwnershipSignal: AbortSignal;
   readonly cleared: () => boolean;
@@ -33,11 +31,12 @@ type PastedDraft = {
   confirmation: PromptAcceptance | "unconfirmed" | undefined;
 };
 /** Track physical Enter and keep raw composer clearance outside the input slot (C-API-80). */
-export function bindPreviousSubmissionGate(
+export function bindSubmissionGate(
   ownership: SessionInputOwnership,
   composerIsEmpty: () => boolean,
   composer: () => NativeComposerInput,
   submit: ControlSubmitter,
+  closing: AbortSignal,
 ) {
   const terminal = ownership.automated;
   let priorDraft: PastedDraft | undefined;
@@ -66,7 +65,7 @@ export function bindPreviousSubmissionGate(
         mode,
         signal,
         () => {
-          priorDraft = draft?.queued ? undefined : draft;
+          priorDraft = prepared?.queuedDraft ? undefined : draft;
           onSubmitted?.();
           if (priorDraft) prepared?.acceptance?.submitted();
         },
@@ -84,7 +83,6 @@ export function bindPreviousSubmissionGate(
           const retry = prepared?.attemptRecoveryEnter;
           draft = {
             confirmation: acceptance,
-            queued,
             isRawMessageSubmission: mode === "raw_message",
             inputOwnershipSignal: ownership.signal(),
             cleared,
@@ -106,11 +104,8 @@ export function bindPreviousSubmissionGate(
         },
         guardedWrite,
       );
-      // Tab holds the input slot until native clearance, independently of receipt attribution.
-      if (draft?.queued) {
-        await waitForQueuedDraftRelease(terminal, draft, signal, prepared);
-        submittedComposer(terminal);
-      }
+      if (draft && prepared?.queuedDraft)
+        await settleQueuedDraft(terminal, draft, signal, closing, prepared);
     } finally {
       if (prepared?.queuedDraft) prepared.finishQueuedDraft?.();
     }

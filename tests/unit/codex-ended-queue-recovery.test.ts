@@ -41,23 +41,32 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   const recovery = new CodexRecoveryEvidence();
   let root: string | undefined = "original";
   const draft: PreparedPaste = {
-    attemptQueuedRecovery: vi.fn(),
+    queuedRetry: { attempt: vi.fn(), attemptRetained: vi.fn(), reportFailure: vi.fn() },
     queue: {
       stillVisible: () => true,
       cleared: () => false,
       matchesIdleDraft: () => true,
       submissionKey: () => "\t",
-      watchNativePending: () => ({ revoked: () => false, sawPanel: () => false, stop: vi.fn() }),
+      watchNativePending: () => ({
+        revoked: () => false,
+        revokesRetainedRetry: () => false,
+        sawPanel: () => false,
+        stop: vi.fn(),
+      }),
       observeCallerDraft: vi.fn(),
       matchesEditedPrompt: () => false,
     },
   };
-  recovery.trackQueue(draft, vi.fn(), () => root);
+  recovery.trackQueue(draft, vi.fn(), () => root, "draft-digest");
   root = undefined;
   recovery.noteQueuedDraftOwnerEnded("original");
   expect(draft.queue?.recovery?.key()).toBe("\r");
-  recovery.revokeIdleRecovery();
+  recovery.rejectQueuedRetry("original", () => "other-digest");
   expect(draft.queue?.recovery?.revoked()).toBe(true);
+  expect(draft.queue?.recovery?.retainedRevoked()).toBe(false);
+  expect(draft.queue?.recovery?.retainedKey()).toBe("\r");
+  recovery.revokeIdleRecovery();
+  expect(draft.queue?.recovery?.retainedKey()).toBeUndefined();
   draft.finishQueuedDraft?.();
 });
 

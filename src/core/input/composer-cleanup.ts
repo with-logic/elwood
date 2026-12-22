@@ -86,21 +86,19 @@ export class ComposerCleanup {
   }
   get hasStagedInput(): boolean {
     const draft = this.draft;
-    return (
-      this.staged !== undefined ||
-      (draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted)
-    );
+    const escaped = draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted;
+    return this.staged !== undefined || escaped;
   }
   get holdsInput(): boolean {
     const writing = this.staged !== undefined || this.stagedGeneration?.aborted === false;
     return writing || this.draft?.rawInputSignal.aborted === false;
   }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
-    const draft = this.draft;
+    this.queue?.noteCallerDiscard?.(input, next);
+    const { draft, staged } = this;
     if (!draft) return;
-    const canRetainModalEscapeCleanup =
-      this.staged !== undefined && !draft.rawInputSignal.aborted && !draft.emptyAfterEscape;
-    if (!canRetainModalEscapeCleanup) return;
+    const keep = staged !== undefined && !draft.rawInputSignal.aborted && !draft.emptyAfterEscape;
+    if (!keep) return;
     const emptyAfterEscape = this.captureModalEscape?.(input);
     if (!emptyAfterEscape) return;
     draft.rawInputSignal = next;
@@ -152,11 +150,13 @@ export class ComposerCleanup {
         this.tryRelease.bind(this),
       ),
     );
-    this.queue = undefined;
+    if (this.queue?.retainedAfterTimeout) this.submitted();
+    else this.queue = undefined;
     throwIfInputAborted(preparationSignal);
     try {
       await work();
     } catch (error) {
+      if (this.queue?.retainedAfterTimeout) throw error;
       this.defer();
       if (this.draft)
         await recoverPaintedDraft(

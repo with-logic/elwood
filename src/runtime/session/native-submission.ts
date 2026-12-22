@@ -22,7 +22,7 @@ import { nativeIdleSource } from "./native-idle-source.ts";
 import { notRunningError } from "./not-running.ts";
 import { watchSessionPastes } from "./paste-confirmation.ts";
 import { PasteSubmissionTracker } from "./paste-submission-tracker.ts";
-import { bindPreviousSubmissionGate } from "./previous-submission-gate.ts";
+import { bindSubmissionGate } from "./previous-submission-gate.ts";
 import { type PromptNormalizer, PromptSubmissions } from "./prompt-submissions/index.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 import type { SessionStatusEmitter } from "./status-wiring.ts";
@@ -30,7 +30,7 @@ import type { SessionStatusEmitter } from "./status-wiring.ts";
 function bindNativeInput(
   session: SessionLifecycle,
   events: SessionStatusEmitter,
-  input: ReturnType<typeof bindPreviousSubmissionGate>,
+  input: ReturnType<typeof bindSubmissionGate>,
 ) {
   let loopEnter: BeforePasteEnter | undefined;
   const observed = {
@@ -166,7 +166,7 @@ export function bindSessionControl(
   };
   const write = writer(guarded);
   const submit: ControlSubmitter = (...args) => (overrides[args[1]] ?? write)(...args);
-  const submissionGate = bindPreviousSubmissionGate(input, target.isEmpty, composer, submit);
+  const submissionGate = bindSubmissionGate(input, target.isEmpty, composer, submit, closing);
   registerNativeIdle(session, nativeIdleSource(session, options.readEmpty));
   const native = bindNativeInput(session, events, submissionGate);
   const cleanup = input.composerCleanup(

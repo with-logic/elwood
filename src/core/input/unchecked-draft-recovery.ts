@@ -18,14 +18,38 @@ export function prepareDraftRetries(
     prepared.attemptRecoveryEnter = idle?.bind(owner);
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
-    if (mode === "unchecked_prompt" && queue && owner)
-      prepared.attemptQueuedRecovery = prepareOwnedDraftRetry(
-        terminal,
-        guard,
-        owner,
-        () => queue.recovery?.key(),
-        () => queue.recovery?.revoked() !== false,
-      );
+    if (mode === "unchecked_prompt" && queue && owner) {
+      let warned = false;
+      const report = () => {
+        if (warned) return;
+        warned = true;
+        if (guard?.onRecoveryFailure) runContained(guard.onRecoveryFailure);
+      };
+      const queueGuard = { ...guard, onRecoveryFailure: report };
+      const recordEnter = (key: "\r" | "\t") => {
+        if (key === "\r") queue.recoveryEnterAttempted = true;
+      };
+      prepared.queuedRetry = {
+        reportFailure: report,
+        attempt: prepareOwnedDraftRetry(
+          terminal,
+          queueGuard,
+          owner,
+          () => queue.recovery?.key(),
+          () => queue.recovery?.revoked() !== false,
+          recordEnter,
+        ),
+        attemptRetained: prepareOwnedDraftRetry(
+          terminal,
+          queueGuard,
+          owner,
+          () => queue.recovery?.retainedKey(),
+          () =>
+            queue.recoveryEnterAttempted === true || queue.recovery?.retainedRevoked() !== false,
+          recordEnter,
+        ),
+      };
+    }
   };
 }
 
@@ -59,6 +83,7 @@ function prepareOwnedDraftRetry(
   owner: AbortSignal,
   selectKey: () => "\r" | "\t" | undefined,
   revoked: () => boolean,
+  onWriteAttempt?: (key: "\r" | "\t") => void,
 ): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
   const reportFailure = guard?.onRecoveryFailure;
   let attempted = false;
@@ -79,6 +104,7 @@ function prepareOwnedDraftRetry(
     )
       return;
     attempted = true;
+    onWriteAttempt?.(key);
     try {
       await terminal.sendInput(key);
     } catch {

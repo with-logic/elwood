@@ -1,6 +1,5 @@
 /** Queue explicit running prompts on the native Tab route (C-API-73). */
 import { expect, test, vi } from "vitest";
-import { composerClearKeys } from "../../src/core/input/constants.ts";
 import { paste } from "./backstop-harness.ts";
 import { capturedComposer as composer, startWorkingSession } from "./working-composer-fixture.ts";
 
@@ -31,7 +30,7 @@ test("unchecked prompts use the working composer’s Tab and admit successors af
   );
 });
 
-test("an unconsumed Tab clears its owned draft before the next send", async () => {
+test("an unconsumed Tab holds its draft at the deadline and waits for native clearance", async () => {
   const h = await startWorkingSession("0.179.0");
   await h.paint(composer());
   const send = (text: string) =>
@@ -46,12 +45,12 @@ test("an unconsumed Tab clears its owned draft before the next send", async () =
   await vi.advanceTimersByTimeAsync(1);
   await h.paint(composer({ draft: "failed" }));
   await vi.advanceTimersByTimeAsync(15_250);
-  expect(h.writes()).toEqual([paste("failed"), "\t", composerClearKeys]);
+  await first;
+  expect(h.writes()).toEqual([paste("failed"), "\t"]);
 
   await h.paint(composer());
   await vi.advanceTimersByTimeAsync(100);
-  await first;
-  expect(h.writes()).toEqual([paste("failed"), "\t", composerClearKeys, paste("next")]);
+  expect(h.writes()).toEqual([paste("failed"), "\t", paste("next")]);
   await h.paint(composer({ draft: "next" }));
   await vi.advanceTimersByTimeAsync(200);
   expect(h.writes().at(-1)).toBe("\t");

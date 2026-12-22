@@ -1,5 +1,4 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
-
 import type { PasteSubmitMode } from "../../core/control-queue/traits.ts";
 import type {
   PasteConfirmation,
@@ -41,9 +40,11 @@ export class CodexInputConfirmation implements PasteConfirmation {
   revokeUncheckedRecovery = this.recovery.revokeUncheckedRecovery;
   noteQueuedDraftOwnerEnded = this.recovery.noteQueuedDraftOwnerEnded;
   awaitsQueuedOwnerEnd = this.recovery.awaitsQueuedOwnerEnd;
-  rejectQueuedRetry = this.recovery.rejectQueuedRetry;
+  rejectQueuedRetry = (turnId: string, prompt: string) =>
+    this.recovery.rejectQueuedRetry(turnId, () => codexSubmittedDigest(this.session, prompt));
+  observeRolloutBoundary = this.recovery.observeRolloutBoundary;
+  observeRecoverySubmit = this.recovery.observeSubmit;
   observeWorking(): void {
-    // Paint in the same working turn revokes idle Enter recovery only.
     this.recovery.revokeIdleRecovery();
     if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
       this.workingEnter = this.pending.values().next().value!;
@@ -74,15 +75,15 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.turnActive = true;
     this.nativeTurnId = rootTurnId;
   }
-  takeQueued(echo: SubmitEcho): boolean {
+  takeQueued(echo: SubmitEcho): string | undefined {
     const { turnId, prompt } = echo;
     const prior = this.unmatchedStarts.queuedDigest(turnId, prompt);
-    if (prior === undefined && !this.queued.hasUnmatched) return false;
+    if (prior === undefined && !this.queued.hasUnmatched) return undefined;
     echo.submittedDigest ??= codexSubmittedDigest(this.session, prompt);
-    if (prior === echo.submittedDigest) return true;
-    const queued = this.queued.take(echo.submittedDigest, prompt);
-    if (queued) this.unmatchedStarts.rememberQueued(turnId, prompt, echo.submittedDigest);
-    return queued;
+    if (prior === echo.submittedDigest) return prior;
+    if (!this.queued.take(echo.submittedDigest, prompt)) return undefined;
+    this.unmatchedStarts.rememberQueued(turnId, prompt, echo.submittedDigest);
+    return echo.submittedDigest;
   }
   observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho, shared = false, queued = false) {
     if (turnId === this.lastEndedTurnId) return;
@@ -122,7 +123,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.turnActive = false;
     this.nativeTurnId = undefined;
   }
-
   private confirmUnambiguous(unpairedEnd = false): void {
     if (this.queued.hasUnmatched || this.pending.size > 1) return;
     const entry = this.pending.values().next().value;
@@ -157,8 +157,8 @@ export class CodexInputConfirmation implements PasteConfirmation {
       if (data === "\r")
         return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
       return forward(data, async () => {
-        const erase = this.queued.record(this.session, payload, prepared!);
-        this.recovery.trackQueue(prepared!, erase, () => this.nativeTurnId);
+        const { erase, digest } = this.queued.record(this.session, payload, prepared!);
+        this.recovery.trackQueue(prepared!, erase, () => this.nativeTurnId, digest);
         try {
           await dispatch();
         } catch (error) {
