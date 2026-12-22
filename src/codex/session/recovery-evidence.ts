@@ -5,11 +5,12 @@ export class CodexRecoveryEvidence {
   private verifiedStarts = 0;
   private distinctStarts = 0;
   private idleRecoveryRevocations = 0;
-  private queuedTurn:
+  private queuedDraftRecovery:
     | {
-        id: string;
-        digest: string;
+        ownerTurnId: string;
+        draftDigest: string;
         ended: boolean;
+        readonly previousOwners: Set<string>;
         tabRevoked: boolean;
         fastRevoked?: true;
         wake: () => void;
@@ -20,43 +21,47 @@ export class CodexRecoveryEvidence {
     | undefined;
 
   private forgetQueue(): void {
-    const wake = this.queuedTurn?.wakeRetained;
-    this.queuedTurn = undefined;
+    const wake = this.queuedDraftRecovery?.wakeRetained;
+    this.queuedDraftRecovery = undefined;
     wake?.();
   }
 
   /** Revoke working Tab. A matching ID preserves the draft until its owning end is verified. */
   revokeUncheckedRecovery = (turnId?: string): void => {
     this.idleRecoveryRevocations++;
-    const queued = this.queuedTurn;
-    if (queued?.id !== turnId) this.forgetQueue();
+    const queued = this.queuedDraftRecovery;
+    if (turnId && queued?.previousOwners.has(turnId)) return;
+    if (queued?.ownerTurnId !== turnId) this.forgetQueue();
     else if (queued) queued.tabRevoked = true;
   };
 
   noteQueuedDraftOwnerEnded = (turnId: string): void => {
-    const turn = this.queuedTurn;
-    if (turn?.id !== turnId) return;
+    const turn = this.queuedDraftRecovery;
+    if (turn?.ownerTurnId !== turnId) return;
     turn.ended = true;
     turn.wake();
     turn.wakeRetained?.();
   };
 
   awaitsQueuedOwnerEnd = (turnId: string): boolean =>
-    this.queuedTurn?.id === turnId && !this.queuedTurn.ended;
+    this.queuedDraftRecovery?.ownerTurnId === turnId && !this.queuedDraftRecovery.ended;
 
-  rejectQueuedRetry = (turnId: string, digest: () => string): void => {
-    const turn = this.queuedTurn;
+  rejectQueuedRetry = (turnId: string, digest: () => string): string | undefined => {
+    const turn = this.queuedDraftRecovery;
     if (!turn) return;
-    if (turn.digest === digest()) this.forgetQueue();
-    else if (turn.id === turnId) turn.fastRevoked = true;
+    const submitted = digest();
+    if (turn.draftDigest === submitted) this.forgetQueue();
+    else if (turn.ownerTurnId === turnId) turn.fastRevoked = true;
+    return submitted;
   };
 
   observeRolloutBoundary = (phase: "start" | "end", turnId: string): void => {
-    const turn = this.queuedTurn;
-    if (phase === "end" || !turn || turn.id === turnId) {
+    const turn = this.queuedDraftRecovery;
+    if (phase === "end" || !turn || turn.ownerTurnId === turnId) {
       this.revokeUncheckedRecovery(turnId);
       return;
     }
+    if (turn.previousOwners.has(turnId)) return;
     if (turn.unclassifiedStart && turn.unclassifiedStart !== turnId) {
       this.forgetQueue();
       return;
@@ -66,11 +71,10 @@ export class CodexRecoveryEvidence {
   };
 
   observeSubmit = (turnId: string, queuedDigest: string | undefined): void => {
-    const turn = this.queuedTurn;
+    const turn = this.queuedDraftRecovery;
     if (
       !turn ||
       queuedDigest === undefined ||
-      turn.digest === queuedDigest ||
       (turn.unclassifiedStart && turn.unclassifiedStart !== turnId)
     ) {
       this.revokeUncheckedRecovery();
@@ -79,8 +83,9 @@ export class CodexRecoveryEvidence {
     // The held composer admits no new automated paste. A different known
     // queue echo belongs to a prompt staged before this draft.
     turn.fastRevoked = true;
-    if (turn.id === turnId) return;
-    turn.id = turnId;
+    if (turn.ownerTurnId === turnId) return;
+    turn.previousOwners.add(turn.ownerTurnId);
+    turn.ownerTurnId = turnId;
     turn.ended = false;
     turn.workedAfterEnd = undefined;
     turn.unclassifiedStart = undefined;
@@ -97,26 +102,27 @@ export class CodexRecoveryEvidence {
     if (!queue) return;
     queue.onErased = erase;
     const turnId = activeTurn();
-    if (turnId === undefined || !prepared.attemptQueuedRecovery) return;
+    if (turnId === undefined || !prepared.queuedRetry) return;
     const pending = queue.watchNativePending();
     const completion = Promise.withResolvers<void>();
-    const turn: NonNullable<CodexRecoveryEvidence["queuedTurn"]> = {
-      id: turnId,
-      digest,
+    const turn: NonNullable<CodexRecoveryEvidence["queuedDraftRecovery"]> = {
+      ownerTurnId: turnId,
+      draftDigest: digest,
       ended: false,
+      previousOwners: new Set(),
       tabRevoked: false,
       wake: completion.resolve,
     };
-    this.queuedTurn = turn;
+    this.queuedDraftRecovery = turn;
     prepared.queuedDraftOwnerEnded = completion.promise;
     const retireDraft = prepared.finishQueuedDraft;
     prepared.finishQueuedDraft = () => {
       pending.stop();
-      if (this.queuedTurn === turn) this.queuedTurn = undefined;
+      if (this.queuedDraftRecovery === turn) this.queuedDraftRecovery = undefined;
       retireDraft?.();
     };
     const revoked = () =>
-      turn.fastRevoked === true || this.queuedTurn !== turn || pending.revoked();
+      turn.fastRevoked === true || this.queuedDraftRecovery !== turn || pending.revoked();
     const key = (): "\r" | "\t" | undefined => {
       const current = activeTurn();
       if (current === turnId)
@@ -130,10 +136,10 @@ export class CodexRecoveryEvidence {
     queue.recovery = {
       revoked,
       key,
-      retain: (wake) => {
+      setRetainedWakeup: (wake) => {
         turn.wakeRetained = wake;
       },
-      retainedRevoked: () => this.queuedTurn !== turn || pending.addedItems(),
+      retainedRevoked: () => this.queuedDraftRecovery !== turn || pending.revokesRetainedRetry(),
       retainedKey: () =>
         turn.ended &&
         !turn.unclassifiedStart &&
@@ -152,7 +158,7 @@ export class CodexRecoveryEvidence {
 
   revokeIdleRecovery(): void {
     this.idleRecoveryRevocations++;
-    const turn = this.queuedTurn;
+    const turn = this.queuedDraftRecovery;
     if (!turn?.ended) return;
     turn.fastRevoked = true;
     turn.workedAfterEnd = true;

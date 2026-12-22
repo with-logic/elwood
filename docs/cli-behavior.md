@@ -5275,3 +5275,21 @@ native paint. Controlled PTY replays exercise the missed Enter, including
 visible text, a token hard-wrapped across composer rows, and Codex's collapsed
 paste marker. The ownership replays also cover caller keys, interrupts, native
 turn evidence, and a host overlay. [Recovery replay](../tests/codex/session-occupied-draft-recovery.test.ts) · [Ownership replay](../tests/codex/session-occupied-draft-ownership.test.ts)
+
+### Codex can keep a Tab draft while earlier queued prompts run
+
+A hosted Codex session retained a handoff in the composer while its original
+turn finished and two earlier queued prompts ran. The original handoff's
+15-second send deadline passed well before either turn ended. A later Enter
+submitted the same handoff. In the replay, the send reports its original
+timeout, and the retained draft remains eligible for one guarded idle Enter.
+An older turn's rollout completion may arrive after the next queued submit.
+[Retained draft replay](../tests/codex/session-retained-queue-recovery.test.ts)
+
+During another capture the working viewport showed both “Messages to be
+submitted after next tool call” and “Queued follow-up inputs” above an empty
+composer. The latter is a message list when its rows have the “edit last
+queued message” hint. A native question editor shares the heading. The replay
+exercises complete and partially painted message lists so the composer admits
+a new paste only after the message list and its input boundary are verified.
+[Follow-up composer replay](../tests/codex/session-queued-follow-up-composer.test.ts)

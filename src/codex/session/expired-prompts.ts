@@ -75,8 +75,8 @@ export class ExpiredCodexPrompts {
     );
   }
 
-  candidateDigest(session: object, prompt: string): string | undefined {
-    return this.mayMatch(prompt) ? codexSubmittedDigest(session, prompt) : undefined;
+  candidateDigest(session: object, prompt: string, digest?: string): string | undefined {
+    return this.mayMatch(prompt) ? (digest ?? codexSubmittedDigest(session, prompt)) : undefined;
   }
 
   classify(digest: string): "superseded" | "still_owned" | undefined {

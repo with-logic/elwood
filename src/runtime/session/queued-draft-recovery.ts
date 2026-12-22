@@ -1,9 +1,10 @@
-/** Native clearance and retained recovery for a physical Codex Tab. */
+/** Native clearance and retained recovery for a physical Codex Tab (PRD §5.7). */
 import { ElwoodError } from "../../core/errors.ts";
 import { submittedComposer } from "../../core/input/composer-cleanup.ts";
-import type { PreparedPaste } from "../../core/input/paste-guard.ts";
+import { composerClearKeys } from "../../core/input/constants.ts";
+import type { NativePromptQueue, PreparedPaste } from "../../core/input/paste-guard.ts";
 import { RenderWakeup } from "../../core/input/render-wakeup.ts";
-import { subscribeRender } from "../../terminal/cursor.ts";
+import { captureNativePaintGeneration, subscribeRender } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { waitForDraftRelease } from "./previous-draft-write-guard.ts";
 
@@ -13,19 +14,45 @@ function waitForQueuedDraftRelease(
   terminal: ElwoodTerminal,
   draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
   signal: AbortSignal,
-  prepared: PreparedPaste | undefined,
+  prepared: PreparedPaste,
 ): Promise<void> {
-  const retry = prepared?.attemptQueuedRecovery;
+  const retry = prepared.queuedRetry;
   return waitForDraftRelease(
     terminal,
     draft.cleared,
     signal,
     retry && {
-      attemptRecovery: (waiting) => retry(waiting, () => draft.paintedAfterSubmit() !== undefined),
+      attemptRecovery: (waiting) =>
+        retry.attempt(waiting, () => draft.paintedAfterSubmit() !== undefined),
       recoveryDelayMs: queuedDraftRecoveryDelayMs,
+      includeDraftClearanceHelp: () => prepared.queue?.recovery !== undefined,
       waitForWakeup: () => prepared.queuedDraftOwnerEnded,
     },
   );
+}
+
+/** A deliberate caller clear retires the pending intent only after native acknowledgment. */
+function watchCallerDiscard(
+  terminal: ElwoodTerminal,
+  queue: NativePromptQueue,
+  held: () => boolean,
+): void {
+  const cleared = queue.cleared;
+  let callerDiscarded: (() => boolean) | undefined;
+  queue.noteCallerDiscard = (input, owner) => {
+    if (input !== composerClearKeys && input !== "\u0015") return;
+    if (!(held() && (queue.matchesIdleDraft() || queue.stillVisible()))) return;
+    const fresh = captureNativePaintGeneration(terminal);
+    callerDiscarded = () => !owner.aborted && fresh() !== undefined;
+  };
+  queue.cleared = () => {
+    if (!cleared()) return false;
+    if (callerDiscarded?.()) {
+      callerDiscarded = undefined;
+      queue.onErased?.();
+    }
+    return true;
+  };
 }
 
 /** The caller's deadline does not discard the only proof of a submitted Tab draft. */
@@ -34,34 +61,41 @@ function retainQueuedDraft(
   draft: { cleared: () => boolean; paintedAfterSubmit: () => number | undefined },
   closing: AbortSignal,
   prepared: PreparedPaste,
+  queue: NativePromptQueue,
 ): void {
-  const queue = prepared.queue!;
-  queue.retainedAfterTimeout = true;
   const { recovery, callerInput } = queue;
-  const attempt = prepared.attemptRetainedQueueEnter;
-  if (!(recovery && callerInput && attempt)) return;
+  const retry = prepared.queuedRetry;
+  if (!(recovery && callerInput && retry)) return;
+  queue.retainedAfterTimeout = true;
+  if (queue.recoveryEnterAttempted) return;
   const finish = prepared.finishQueuedDraft;
   prepared.finishQueuedDraft = undefined;
   const signal = AbortSignal.any([closing, callerInput]);
   const held = () => !(signal.aborted || recovery.retainedRevoked() || draft.cleared());
+  watchCallerDiscard(terminal, queue, held);
   const frames = new RenderWakeup((wake) => {
-    recovery.retain(wake);
+    recovery.setRetainedWakeup(wake);
     return subscribeRender(terminal, wake);
   });
   const watch = async () => {
     try {
-      while (held()) {
+      while (held() && !queue.recoveryEnterAttempted) {
         frames.consume();
         if (recovery.retainedKey())
-          await attempt(signal, () => held() && draft.paintedAfterSubmit() !== undefined);
-        if (held()) await frames.wait(signal);
+          await retry.attemptRetained(
+            signal,
+            () => held() && draft.paintedAfterSubmit() !== undefined,
+          );
+        if (held() && !queue.recoveryEnterAttempted) await frames.wait(signal);
       }
     } finally {
       frames.dispose();
       finish?.();
     }
   };
-  void watch().catch(() => undefined);
+  void watch().catch(() => {
+    if (!signal.aborted) retry.reportFailure();
+  });
 }
 
 export async function settleQueuedDraft(
@@ -74,13 +108,14 @@ export async function settleQueuedDraft(
   try {
     await waitForQueuedDraftRelease(terminal, draft, signal, prepared);
   } catch (error) {
+    const queue = prepared.queue;
     if (
       !signal.aborted &&
-      prepared.queue?.submitted &&
+      queue?.submitted &&
       error instanceof ElwoodError &&
       error.code === "wait_timeout"
     )
-      retainQueuedDraft(terminal, draft, closing, prepared);
+      retainQueuedDraft(terminal, draft, closing, prepared, queue);
     throw error;
   }
   submittedComposer(terminal);

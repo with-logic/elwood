@@ -86,19 +86,19 @@ export class ComposerCleanup {
   }
   get hasStagedInput(): boolean {
     const draft = this.draft;
-    return (
-      this.staged !== undefined ||
-      (draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted)
-    );
+    const escaped = draft?.emptyAfterEscape !== undefined && !draft.rawInputSignal.aborted;
+    return this.staged !== undefined || escaped;
   }
   get holdsInput(): boolean {
     const writing = this.staged !== undefined || this.stagedGeneration?.aborted === false;
     return writing || this.draft?.rawInputSignal.aborted === false;
   }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
-    const draft = this.draft;
-    if (!draft || this.staged === undefined) return;
-    if (draft.rawInputSignal.aborted || draft.emptyAfterEscape) return;
+    this.queue?.noteCallerDiscard?.(input, next);
+    const { draft, staged } = this;
+    if (!draft) return;
+    const keep = staged !== undefined && !draft.rawInputSignal.aborted && !draft.emptyAfterEscape;
+    if (!keep) return;
     const emptyAfterEscape = this.captureModalEscape?.(input);
     if (!emptyAfterEscape) return;
     draft.rawInputSignal = next;

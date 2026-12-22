@@ -38,19 +38,27 @@ function workingRows(terminal: ElwoodTerminal) {
 }
 
 /** Keep order and item boundaries, so draining older rows cannot hide a new entry. */
-function pendingItems(rows: readonly string[], cols: number): string[] {
+function pendingItems(rows: readonly string[], cols: number) {
+  const legacy = nativePendingPanelRows(rows);
+  const followUp = queuedMessageList(rows, cols);
   const items: string[][] = [];
-  for (const list of [nativePendingPanelRows(rows), queuedMessageList(rows, cols)?.rows]) {
-    for (const row of list ?? []) {
-      if (row.startsWith("  ↳ ")) items.push([row.trimEnd()]);
-      else if (row.trim() && items.length) items.at(-1)!.push(row.trimEnd());
+  for (const [kind, rows] of [
+    ["legacy", legacy],
+    ["follow-up", followUp?.rows],
+  ] as const) {
+    for (const row of rows ?? []) {
+      if (row.startsWith("  ↳ ")) items.push([kind, row.trimEnd()]);
+      else if (row.trim()) items.at(-1)!.push(row.trimEnd());
     }
   }
-  return items.map((item) => digestPrompt(item.join("\n")));
+  return { items: items.map((item) => digestPrompt(item.join("\n"))), legacy, followUp };
 }
 
-function hasPendingFragment(rows: readonly string[]): boolean {
-  return nativePendingPanelFragment(rows) || rows.includes(queuedPanelHeader);
+function hasPendingFragment(above: readonly string[], pending: ReturnType<typeof pendingItems>) {
+  return (
+    (!pending.followUp && above.includes(queuedPanelHeader)) ||
+    (!pending.legacy && nativePendingPanelFragment(above.slice(0, pending.followUp?.start)))
+  );
 }
 
 /** Revoke across redraws, including complete repaints coalesced in one PTY write. */
@@ -60,31 +68,30 @@ function watchNativePending(terminal: ElwoodTerminal) {
   // preparePromptQueue already proved this is a tracked native viewport.
   const sameViewport = renderCursorOf(xterm)!.nativeEvidence.captureViewportFence();
   const items = (rows: readonly string[]) => pendingItems(rows, terminal.size.cols);
-  let older = items(workingRows(terminal).rows);
-  let priorPanel = older.length ? older.join("/") : undefined;
-  let sawPanel = priorPanel !== undefined;
+  let older = items(workingRows(terminal).rows).items;
+  let sawPanel = older.length > 0;
   let appeared = false;
   let added = false;
   const inspect = () => {
     if (added || !sameViewport()) return;
     const { rows, firstRow } = workingRows(terminal);
-    const visible = items(rows);
-    const panel = visible.length ? visible.join("/") : undefined;
-    sawPanel ||= panel !== undefined;
-    appeared ||= panel !== undefined && panel !== priorPanel;
+    const pending = items(rows);
+    const visible = pending.items;
+    sawPanel ||= visible.length > 0;
     let matched = -1;
     added = visible.some((item) => {
       matched = older.indexOf(item, matched + 1);
       return matched < 0;
     });
-    if (added || (!panel && priorPanel === undefined)) return;
+    appeared ||= visible.length > 0 && (added || visible.length !== older.length);
+    if (added || !(visible.length || older.length)) return;
     // Only a bounded composer can retire older items. Codex can park its
     // caret above that composer during a native repaint.
     const composer = rows.findLastIndex((row) => composerRowStart.test(row));
     const cursor = xterm.buffer.active.cursorY - firstRow;
     if (
       composer >= 0 &&
-      (panel || !hasPendingFragment(rows.slice(0, composer))) &&
+      !hasPendingFragment(rows.slice(0, composer), pending) &&
       liveInputFooter(
         rows.slice(Math.max(composer, cursor) + 1),
         terminal.size.cols,
@@ -93,7 +100,6 @@ function watchNativePending(terminal: ElwoodTerminal) {
       )
     ) {
       older = visible;
-      if (!panel) priorPanel = undefined;
     }
   };
   // Historical evidence can revoke a retry while newer received output waits
@@ -106,7 +112,7 @@ function watchNativePending(terminal: ElwoodTerminal) {
   });
   return {
     revoked: () => appeared || !sameViewport(),
-    addedItems: () => added || !sameViewport(),
+    revokesRetainedRetry: () => added || !sameViewport(),
     sawPanel: () => sawPanel,
     stop: () => {
       stop();

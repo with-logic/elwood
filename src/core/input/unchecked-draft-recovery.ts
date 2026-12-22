@@ -19,24 +19,36 @@ export function prepareDraftRetries(
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
     if (mode === "unchecked_prompt" && queue && owner) {
-      let entered = false;
-      prepared.attemptQueuedRecovery = prepareOwnedDraftRetry(
-        terminal,
-        guard,
-        owner,
-        () => queue.recovery?.key(),
-        () => queue.recovery?.revoked() !== false,
-        (key) => {
-          entered = key === "\r";
-        },
-      );
-      prepared.attemptRetainedQueueEnter = prepareOwnedDraftRetry(
-        terminal,
-        guard,
-        owner,
-        () => (entered ? undefined : queue.recovery?.retainedKey()),
-        () => queue.recovery?.retainedRevoked() !== false,
-      );
+      let warned = false;
+      const report = () => {
+        if (warned) return;
+        warned = true;
+        if (guard?.onRecoveryFailure) runContained(guard.onRecoveryFailure);
+      };
+      const queueGuard = { ...guard, onRecoveryFailure: report };
+      const recordEnter = (key: "\r" | "\t") => {
+        if (key === "\r") queue.recoveryEnterAttempted = true;
+      };
+      prepared.queuedRetry = {
+        reportFailure: report,
+        attempt: prepareOwnedDraftRetry(
+          terminal,
+          queueGuard,
+          owner,
+          () => queue.recovery?.key(),
+          () => queue.recovery?.revoked() !== false,
+          recordEnter,
+        ),
+        attemptRetained: prepareOwnedDraftRetry(
+          terminal,
+          queueGuard,
+          owner,
+          () => queue.recovery?.retainedKey(),
+          () =>
+            queue.recoveryEnterAttempted === true || queue.recovery?.retainedRevoked() !== false,
+          recordEnter,
+        ),
+      };
     }
   };
 }
@@ -71,7 +83,7 @@ function prepareOwnedDraftRetry(
   owner: AbortSignal,
   selectKey: () => "\r" | "\t" | undefined,
   revoked: () => boolean,
-  onWrite?: (key: "\r" | "\t") => void,
+  onWriteAttempt?: (key: "\r" | "\t") => void,
 ): NonNullable<PreparedPaste["attemptRecoveryEnter"]> {
   const reportFailure = guard?.onRecoveryFailure;
   let attempted = false;
@@ -92,7 +104,7 @@ function prepareOwnedDraftRetry(
     )
       return;
     attempted = true;
-    onWrite?.(key);
+    onWriteAttempt?.(key);
     try {
       await terminal.sendInput(key);
     } catch {

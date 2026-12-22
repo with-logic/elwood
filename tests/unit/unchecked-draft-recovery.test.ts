@@ -1,6 +1,10 @@
 /** A canceled or unsafe native observation cannot dispatch a recovery key (C-API-56/73). */
 import { expect, test, vi } from "vitest";
-import { prepareUncheckedDraftRecovery } from "../../src/core/input/unchecked-draft-recovery.ts";
+import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
+import {
+  prepareDraftRetries,
+  prepareUncheckedDraftRecovery,
+} from "../../src/core/input/unchecked-draft-recovery.ts";
 
 test("C-API-73 refuses recovery without a raw-input owner or through an unsafe frame", async () => {
   const write = vi.fn();
@@ -81,4 +85,38 @@ test.each([
   await attempt(signal, () => true);
   expect(sendInput).toHaveBeenCalledExactlyOnceWith("\r");
   expect(onRecoveryFailure.mock.calls).toEqual(observes ? [[]] : []);
+});
+
+test("C-API-73 a failed queue retry can retire without a warning observer", async () => {
+  const sendInput = vi.fn().mockRejectedValue(new Error("fixture write failed"));
+  const prepared: PreparedPaste = {
+    queue: {
+      stillVisible: () => true,
+      cleared: () => false,
+      matchesIdleDraft: () => false,
+      submissionKey: () => "\t",
+      watchNativePending: vi.fn(),
+      observeCallerDraft: vi.fn(),
+      matchesEditedPrompt: () => false,
+      recovery: {
+        key: () => "\t",
+        revoked: () => false,
+        retainedKey: () => undefined,
+        retainedRevoked: () => false,
+        setRetainedWakeup: vi.fn(),
+      },
+    },
+  };
+  const signal = new AbortController().signal;
+  prepareDraftRetries(
+    { sendInput },
+    undefined,
+    "unchecked_prompt",
+    prepared,
+    "draft",
+    {},
+    undefined,
+  )(signal, true);
+  await prepared.queuedRetry!.attempt(signal, () => true);
+  expect(sendInput).toHaveBeenCalledExactlyOnceWith("\t");
 });

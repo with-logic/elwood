@@ -1,6 +1,6 @@
 /** Pending UI can revoke a Tab retry even when a later repaint removes it (C-API-73). */
 import { expect, test, vi } from "vitest";
-import { nativePendingPanelIdentity } from "../../src/codex/questions/native-pending.ts";
+import { nativePendingPanelRows } from "../../src/codex/questions/native-pending.ts";
 import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { paste } from "./backstop-harness.ts";
@@ -46,7 +46,7 @@ test.each([
 
 test("C-API-73 a draft quoting the pending-list header is not native queue evidence", () => {
   expect(
-    nativePendingPanelIdentity([
+    nativePendingPanelRows([
       "◦ Working (2s • esc to interrupt)",
       "",
       "› A retained multiline draft",
@@ -62,9 +62,8 @@ test("C-API-73 a bounded pending panel can end on the final visible row", () => 
     "• Messages to be submitted after next tool call (press esc to interrupt and send immediately)",
     "  ↳ retained",
   ];
-  const identity = nativePendingPanelIdentity(rows);
-  expect(identity).toBeTypeOf("string");
-  expect(nativePendingPanelIdentity([...rows, "", "› draft"])).toBe(identity);
+  expect(nativePendingPanelRows(rows)).toEqual(["  ↳ retained"]);
+  expect(nativePendingPanelRows([...rows, "", "› draft"])).toEqual(["  ↳ retained"]);
 });
 
 test.each([

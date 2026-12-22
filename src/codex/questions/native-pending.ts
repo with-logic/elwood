@@ -1,9 +1,9 @@
 /** Read live queue submission evidence without retaining answer text (PRD §4, §5.10). */
 
-import { digestPrompt } from "../../core/input/prompt-digest.ts";
 import type { QuestionFrame } from "../../core/questions/adapter.ts";
 import { normalizedScreenText } from "../../core/screen-text.ts";
 import { codexComposerRow, composerRowStart } from "../screen/clearance.ts";
+import { isComposerRule } from "../screen/footer.ts";
 import { codexWorkingScreen } from "../screen/working.ts";
 import { questionHeader, queuedPanelHeader } from "./chrome.ts";
 
@@ -29,12 +29,6 @@ export function nativePendingPanelFragment(rows: readonly string[]): boolean {
       (/^(?:• | {2})\S/.test(row) &&
         ` ${pendingHeaderText}`.includes(` ${normalizedScreenText(row)}`)),
   );
-}
-
-/** Identify only the native pending block, without retaining its text. */
-export function nativePendingPanelIdentity(rows: readonly string[]): string | undefined {
-  const body = nativePendingPanelRows(rows);
-  return body && digestPrompt(body.join("\n"));
 }
 
 export function nativePendingPanelRows(rows: readonly string[]): readonly string[] | undefined {
@@ -77,10 +71,8 @@ export function queuedMessageList(lines: readonly string[], cols: number) {
   const end = body.findLastIndex((line) => line.trimEnd() === "    ⇧← edit last queued message");
   if (end <= 0 || !/^ {2}↳ \S/.test(body[0]!) || !body.slice(0, end).every(inPendingBody))
     return undefined;
-  return body
-    .slice(end + 1)
-    .every((line) => blank(line) || (/^─+$/.test(line) && line.length === cols))
-    ? { start, rows: body.slice(0, end) }
+  return body.slice(end + 1).every((line) => blank(line) || isComposerRule(line, cols))
+    ? { start, composer, rows: body.slice(0, end) }
     : undefined;
 }
 
@@ -164,8 +156,8 @@ export function nativeQuestionFragment(frame: QuestionFrame): boolean {
     const line = frame.lines[at]!;
     if (quoted && /^ {2,}\S/.test(line)) continue;
     quoted = false;
-    if ((line.trim() === queuedPanelHeader && at !== messages?.start) || questionHeader.test(line))
-      return true;
+    if (at === messages?.start) at = messages.composer - 1;
+    else if (line.trim() === queuedPanelHeader || questionHeader.test(line)) return true;
   }
   return false;
 }

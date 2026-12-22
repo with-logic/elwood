@@ -41,8 +41,11 @@ export type PreparedPaste = {
   attemptRecoveryEnter?:
     | ((signal: AbortSignal, authorized: () => boolean) => Promise<void>)
     | undefined;
-  attemptQueuedRecovery?: PreparedPaste["attemptRecoveryEnter"];
-  attemptRetainedQueueEnter?: PreparedPaste["attemptRecoveryEnter"];
+  queuedRetry?: {
+    readonly attempt: NonNullable<PreparedPaste["attemptRecoveryEnter"]>;
+    readonly attemptRetained: NonNullable<PreparedPaste["attemptRecoveryEnter"]>;
+    readonly reportFailure: () => void;
+  };
   queuedDraftOwnerEnded?: Promise<void>;
 };
 export function preparePasteMode(mode: ControlSubmitMode): PreparedPaste {
@@ -81,16 +84,18 @@ export type NativePromptQueue = ExplicitDraftPaint & {
   /** Start just before the physical Tab and stop when its draft retires, even on failure. */
   readonly watchNativePending: () => {
     readonly revoked: () => boolean;
-    readonly addedItems: () => boolean;
+    readonly revokesRetainedRetry: () => boolean;
     readonly sawPanel: () => boolean;
     readonly stop: () => void;
   };
   submitted?: true;
   retainedAfterTimeout?: true;
+  recoveryEnterAttempted?: true;
+  noteCallerDiscard?: (input: string | Uint8Array, owner: AbortSignal) => void;
   recovery?: {
     readonly revoked: () => boolean;
     readonly key: () => "\r" | "\t" | undefined;
-    readonly retain: (wake: () => void) => void;
+    readonly setRetainedWakeup: (wake: () => void) => void;
     readonly retainedRevoked: () => boolean;
     readonly retainedKey: () => "\r" | undefined;
   };

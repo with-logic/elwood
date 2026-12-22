@@ -1,8 +1,9 @@
 /** Recover a staged draft after its original queue clearance deadline (C-API-73). */
 import { expect, test, vi } from "vitest";
-import type { CodexSessionImpl } from "../../src/codex/session/instance.ts";
+import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import { paste } from "./backstop-harness.ts";
 import { dispatchStop, ptys } from "./helpers.ts";
+import { appendRecord } from "./turn-commit-harness.ts";
 import {
   composer as idle,
   startWorkingSession,
@@ -10,8 +11,8 @@ import {
 } from "./working-composer-fixture.ts";
 
 const retained = "Retained handoff";
-async function fixture() {
-  const h = await startWorkingSession("0.179.0");
+async function fixture(attachRollout = false) {
+  const h = await startWorkingSession("0.179.0", attachRollout);
   const queued = async (text: string, pending?: readonly string[]) => {
     const { session, paint } = h;
     const send = session.sendPrompt(text, { inputTarget: "unchecked" });
@@ -22,8 +23,10 @@ async function fixture() {
     return { send };
   };
   const complete = (turnId: string) => dispatchStop(ptys[0]!, h.session, turnId);
+  const { session } = h;
+  if (!(session instanceof CodexSessionImpl)) throw new Error("Expected Codex session");
   const start = (turnId: string) =>
-    (h.session as CodexSessionImpl).observeVerifiedBoundary({
+    session.observeVerifiedBoundary({
       phase: "start",
       type: "task_started",
       turnId,
@@ -37,7 +40,7 @@ test.each([
   "before",
   "after",
 ])("C-API-73 a Tab draft survives older native turns starting %s its deadline", async (when) => {
-  const { session, cwd, paint, writes, queued, complete, start } = await fixture();
+  const { session, cwd, rollout, paint, writes, queued, complete, start } = await fixture(true);
   const older = ["First queued prompt", "Second queued prompt"];
   const before = [...older, retained].flatMap((text) => [paste(text), "\t"]);
   await paint(working());
@@ -58,13 +61,21 @@ test.each([
   for (let i = 0; i < older.length; i++) {
     const turnId = `older-${i}`;
     start(turnId);
-    await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    const hook = {
       cwd,
       session_id: "codex-1",
-      hook_event_name: "UserPromptSubmit",
+      hook_event_name: "UserPromptSubmit" as const,
       prompt: older[i]!,
       turn_id: turnId,
-    });
+    };
+    await ptys[0]!.dispatchHook(session.elwoodSessionId, hook);
+    await ptys[0]!.dispatchHook(session.elwoodSessionId, hook);
+    // The previous Stop can return before its independently watched rollout ends.
+    const predecessor = i === 0 ? "anchor-turn" : "older-0";
+    appendRecord(rollout, "task_complete", predecessor);
+    await vi.advanceTimersByTimeAsync(250);
+    start(predecessor);
+    await complete(predecessor);
     await paint(working({ draft: retained, pending: older.slice(i + 1) }));
     if (i === 0 && when === "before") await expire();
     await complete(turnId);
@@ -88,6 +99,7 @@ test.each([
   "native echo",
   "new panel item",
   "unknown turn",
+  "multiple unknown turns",
 ])("C-API-73 late recovery leaves a timed-out draft alone after %s", async (change) => {
   const { session, cwd, paint, writes, queued, complete, start } = await fixture();
   await paint(working());
@@ -111,7 +123,8 @@ test.each([
     await paint(working({ draft: retained, pending: retained }));
   }
   await complete("anchor-turn");
-  if (change === "unknown turn") start("unknown-turn");
+  if (change === "unknown turn" || change === "multiple unknown turns") start("unknown-turn");
+  if (change === "multiple unknown turns") start("other-turn");
   await paint(idle({ working: false, draft: retained }));
   await vi.advanceTimersByTimeAsync(700);
   expect(writes()).toEqual(before);

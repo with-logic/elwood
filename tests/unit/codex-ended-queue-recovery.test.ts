@@ -41,7 +41,7 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   const recovery = new CodexRecoveryEvidence();
   let root: string | undefined = "original";
   const draft: PreparedPaste = {
-    attemptQueuedRecovery: vi.fn(),
+    queuedRetry: { attempt: vi.fn(), attemptRetained: vi.fn(), reportFailure: vi.fn() },
     queue: {
       stillVisible: () => true,
       cleared: () => false,
@@ -49,7 +49,7 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
       submissionKey: () => "\t",
       watchNativePending: () => ({
         revoked: () => false,
-        addedItems: () => false,
+        revokesRetainedRetry: () => false,
         sawPanel: () => false,
         stop: vi.fn(),
       }),
@@ -61,6 +61,9 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   root = undefined;
   recovery.noteQueuedDraftOwnerEnded("original");
   expect(draft.queue?.recovery?.key()).toBe("\r");
+  recovery.rejectQueuedRetry("original", () => "other-digest");
+  expect(draft.queue?.recovery?.revoked()).toBe(true);
+  expect(draft.queue?.recovery?.retainedRevoked()).toBe(false);
   recovery.revokeIdleRecovery();
   expect(draft.queue?.recovery?.revoked()).toBe(true);
   draft.finishQueuedDraft?.();

@@ -75,15 +75,15 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.turnActive = true;
     this.nativeTurnId = rootTurnId;
   }
-  takeQueued(echo: SubmitEcho): boolean {
+  takeQueued(echo: SubmitEcho): string | undefined {
     const { turnId, prompt } = echo;
     const prior = this.unmatchedStarts.queuedDigest(turnId, prompt);
-    if (prior === undefined && !this.queued.hasUnmatched) return false;
+    if (prior === undefined && !this.queued.hasUnmatched) return undefined;
     echo.submittedDigest ??= codexSubmittedDigest(this.session, prompt);
-    if (prior === echo.submittedDigest) return true;
-    const queued = this.queued.take(echo.submittedDigest, prompt);
-    if (queued) this.unmatchedStarts.rememberQueued(turnId, prompt, echo.submittedDigest);
-    return queued;
+    if (prior === echo.submittedDigest) return prior;
+    if (!this.queued.take(echo.submittedDigest, prompt)) return undefined;
+    this.unmatchedStarts.rememberQueued(turnId, prompt, echo.submittedDigest);
+    return echo.submittedDigest;
   }
   observeSubmit({ turnId, prompt, submittedDigest }: SubmitEcho, shared = false, queued = false) {
     if (turnId === this.lastEndedTurnId) return;

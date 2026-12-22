@@ -20,7 +20,7 @@ test.each([
   if (started) prepared.queuedWriteStarted = true;
   const observe = monitor.observePaste((_data, write) => write(), "again", false, prepared);
   await expect(observe("\t", () => Promise.reject(new Error("failed")))).rejects.toThrow("failed");
-  expect(monitor.takeQueued({ turnId: "next", prompt: "again" })).toBe(started);
+  expect(Boolean(monitor.takeQueued({ turnId: "next", prompt: "again" }))).toBe(started);
 });
 
 test("queue capacity rejects one write and clears as matching native turns arrive", () => {
@@ -53,12 +53,12 @@ test("a matched queued echo does not classify different guidance on its turn as 
   });
   await observe("\t", () => {});
   const echo = { turnId: "running", prompt: "queued" };
-  expect(monitor.takeQueued(echo)).toBe(true);
+  expect(Boolean(monitor.takeQueued(echo))).toBe(true);
   monitor.observeVerifiedRootStart("running");
-  expect(monitor.takeQueued({ ...echo })).toBe(true);
+  expect(Boolean(monitor.takeQueued({ ...echo }))).toBe(true);
   for (const prompt of ["guidance", "guide!"]) {
     const different: typeof echo & { submittedDigest?: string } = { turnId: "running", prompt };
-    expect(monitor.takeQueued(different)).toBe(false);
+    expect(Boolean(monitor.takeQueued(different))).toBe(false);
     expect(different.submittedDigest).toBeUndefined();
   }
 });
@@ -76,14 +76,14 @@ test("an evicted unobserved queued start defers ownership to a later exact Enter
     const echo = { turnId: `queued-${index}`, prompt: `scheduled ${index}` };
     const write = monitor.observePaste(forward, echo.prompt, false, { queuedDraft: true });
     await write("\t", () => {});
-    expect(monitor.takeQueued(echo)).toBe(true);
+    expect(Boolean(monitor.takeQueued(echo))).toBe(true);
     monitor.observeSubmit(echo, false, true);
   }
   const enter = monitor.observePaste(forward, "ordinary", false);
   await enter("\r", () => ledger.forwardEnter(() => {}));
   expect(monitor.identifyEnterFromStart("queued-0")).toBeUndefined();
   const ordinary = { turnId: "ordinary", prompt: "ordinary" };
-  expect(monitor.takeQueued(ordinary)).toBe(false);
+  expect(Boolean(monitor.takeQueued(ordinary))).toBe(false);
   expect(monitor.observeSubmit(ordinary)).toBe(ledger.current);
 });
 
@@ -100,7 +100,7 @@ test("a delayed Tab echo reusing its prior ID cannot own a younger identical Ent
   const submit = (turnId: string, prompt: string) => {
     expect(turns.acceptsRootTurnId(turnId)).toBe(true);
     const echo = { turnId, prompt };
-    const queued = monitor.takeQueued(echo);
+    const queued = monitor.takeQueued(echo) !== undefined;
     turns.submitted(turnId, monitor.observeSubmit(echo, false, queued), queued);
     return queued;
   };
@@ -135,7 +135,7 @@ test.each([
   const forward = (_data: string, write: () => void | Promise<void>) => write();
   const submit = (turnId: string, prompt: string) => {
     const echo = { turnId, prompt };
-    const queued = monitor.takeQueued(echo);
+    const queued = monitor.takeQueued(echo) !== undefined;
     expect(queued).toBe(true);
     expect(monitor.observeSubmit(echo, false, queued)).toBeUndefined();
     monitor.observeVerifiedRootStart(turnId);
@@ -156,7 +156,7 @@ test.each([
         ).rejects.toThrow("rejected before the physical key");
       }
       submit(`ambiguous-first-${i}`, prompt);
-      expect(monitor.takeQueued({ turnId: `ambiguous-first-${i}`, prompt })).toBe(true);
+      expect(Boolean(monitor.takeQueued({ turnId: `ambiguous-first-${i}`, prompt }))).toBe(true);
       if (enterWrites) submit(`ambiguous-second-${i}`, prompt);
     }
     const next = monitor.observePaste(forward, "next", false, { queuedDraft: true });
@@ -181,9 +181,9 @@ test("reusing the active native ID frees a completed Tab slot", async () => {
       const tab = monitor.observePaste(forward, prompt, false, { queuedDraft: true });
       await tab("\t", () => {});
       const echo = { turnId: "working", prompt };
-      expect(monitor.takeQueued(echo)).toBe(true);
+      expect(Boolean(monitor.takeQueued(echo))).toBe(true);
       expect(monitor.observeSubmit(echo, false, true)).toBeUndefined();
-      expect(monitor.takeQueued({ ...echo })).toBe(true);
+      expect(Boolean(monitor.takeQueued({ ...echo }))).toBe(true);
     }
   } finally {
     closing.abort();

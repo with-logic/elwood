@@ -55,12 +55,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">) {
     const { session_id, turn_id, prompt } = event;
     if (!this.acceptsRolloutSession(session_id)) return undefined;
-    this.inputConfirmation.rejectQueuedRetry(turn_id, prompt);
+    const recoveryDigest = this.inputConfirmation.rejectQueuedRetry(turn_id, prompt);
     if (!this.nativeTurns.acceptsRootTurnId(turn_id)) return undefined;
-    const digest = this.expiredPrompts.candidateDigest(this, prompt);
-    const echo = { turnId: turn_id, prompt, submittedDigest: digest };
-    const queued = this.inputConfirmation.takeQueued(echo);
-    const queuedDigest = queued ? echo.submittedDigest : undefined;
+    const digest = this.expiredPrompts.candidateDigest(this, prompt, recoveryDigest);
+    const echo = { turnId: turn_id, prompt, submittedDigest: recoveryDigest ?? digest };
+    const queuedDigest = this.inputConfirmation.takeQueued(echo);
+    const queued = queuedDigest !== undefined;
     this.inputConfirmation.observeRecoverySubmit(turn_id, queuedDigest);
     const expired =
       queued || digest === undefined ? undefined : this.expiredPrompts.classify(digest);
