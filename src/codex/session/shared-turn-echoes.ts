@@ -18,16 +18,16 @@ type SharedSubmit = NativePromptSubmit & Required<Pick<NativePromptSubmit, "reco
 
 /** Only a turn whose first observed submit came from the verified root has complete history. */
 export class CodexSharedTurnEchoes {
-  private readonly resumed = new PromptSubmissionHistory();
+  private readonly physicalEchoHistory = new PromptSubmissionHistory();
   private turnId: string | undefined;
   private readonly digests = new Set<string>();
 
   /** Keep physical Enter evidence independently of whether API attribution has been revoked. */
   recordPhysicalEcho(event: Submit, root: string | undefined): boolean {
-    const prior = this.resumed.recordTurnId(event.turn_id);
+    const prior = this.physicalEchoHistory.recordTurnId(event.turn_id);
     const fresh = this.submit(event, root).recordSharedEcho(
       prior === "new",
-      this.resumed.runningTurnId,
+      this.physicalEchoHistory.runningTurnId,
     );
     return prior === "live" && fresh;
   }

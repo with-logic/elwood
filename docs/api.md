@@ -59,9 +59,12 @@ See [the event contract](../prd/05-api/5.4-events.md) for eligibility.
 
 On both adapters, listen for `delivery` to get one receipt for a resolved
 low-level send with a valid `sendId`. A `delivered` receipt carries the native
-turn ID and follows the matching `user_message`. An `unconfirmed` receipt
-means Elwood lacked confirmation. Ordinarily the send promise still resolves
-after PTY submission. [Delivery receipt contract](../prd/05-api/5.4-events.md#delivery-receipts)
+turn ID. Hook-confirmed receipts follow the matching `user_message` activity.
+A retained Codex receipt confirmed through the rollout follows the matching
+native transcript record and may have no `user_message` activity. An
+`unconfirmed` receipt means Elwood lacked confirmation. Ordinarily the send
+promise still resolves after PTY submission.
+[Delivery receipt contract](../prd/05-api/5.4-events.md#delivery-receipts)
 
 ```ts
 import { startCodex } from "@with-logic/elwood"; // deprecated; prefer `new CodexSession(...)`

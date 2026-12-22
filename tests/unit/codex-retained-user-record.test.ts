@@ -54,10 +54,14 @@ test("C-API-81 a legacy user event inherits only a current root in the same file
     Array.from({ length: 2 }, () => ["root", "Retained prompt", Date.parse(timestamp)]),
   );
   read(path, null, { ...end, turnId: "different" }, accept);
+  read(path, user, undefined, accept);
+  expect(accept).toHaveBeenNthCalledWith(3, "root", "Retained prompt", Date.parse(timestamp));
   read("/fixture/different-rollout", null, end, accept);
+  read(path, user, undefined, accept);
+  expect(accept).toHaveBeenNthCalledWith(4, "root", "Retained prompt", Date.parse(timestamp));
   read(path, null, end, accept);
   read(path, user, undefined, accept);
-  expect(accept).toHaveBeenCalledTimes(2);
+  expect(accept).toHaveBeenCalledTimes(4);
 });
 
 test("C-API-81 a completed message requires a root-bound, unambiguous text block", () => {
