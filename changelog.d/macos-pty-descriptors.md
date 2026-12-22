@@ -1,1 +1,0 @@
-- Release macOS PTY descriptors when agent sessions end, so repeated starts and exits leave room for new sessions.

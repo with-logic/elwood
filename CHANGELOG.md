@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.21] - 2026-12-22
+
+- Release macOS PTY descriptors when agent sessions end, so repeated starts and exits leave room for new sessions.
+
 ## [0.9.20] - 2026-12-22
 
 - Recover verified Codex drafts that outlive a queue-clearance timeout, and release queued sends when the native follow-up message list leaves the composer empty.
