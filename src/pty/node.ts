@@ -1,6 +1,10 @@
 /**
  * node-pty-backed real PTY implementation.
  * Implements PRD §4.1.
+ *
+ * The manifest pins node-pty exactly: on macOS that release closes the
+ * descriptors each native start opens (C-PTY-11). A replacement version
+ * must pass the macOS C-PTY-11 tests in `tests/unit/terminal-real-pty.test.ts`.
  */
 
 import { chmodSync, statSync } from "node:fs";

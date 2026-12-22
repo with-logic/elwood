@@ -1,16 +1,21 @@
 /** Real PTY input, resize, exit, and descriptor cleanup (C-E2E-01, C-PTY-11). */
 import { execFileSync } from "node:child_process";
-import { cpSync } from "node:fs";
+import { closeSync, cpSync, openSync, writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { nodePtyFactory } from "../../src/pty/node.ts";
 import type { PtyExit } from "../../src/pty/types.ts";
 import { attachPtyTerminal } from "../../src/terminal/headless.ts";
 import { tempDir } from "../helpers/tmp.ts";
 
-const exhaustionWorker = fileURLToPath(new URL("./fixtures/pty-exhaustion.mjs", import.meta.url));
+const fdExhaustionWorker = fileURLToPath(
+  new URL("./fixtures/pty-fd-exhaustion.mjs", import.meta.url),
+);
+// The worker's own descriptor limit. Small, so filling the table is cheap.
+const workerDescriptorLimit = 256;
 
 test("C-E2E-01 a child reads native PTY input and its terminal survives resize after exit", async () => {
   const cwd = tempDir();
@@ -53,7 +58,8 @@ test("C-E2E-01 a child reads native PTY input and its terminal survives resize a
   }
 });
 
-function openPtyDescriptors() {
+/** Counts of this process's PTY masters, PTY slaves and kqueues (the exit watchers' type). */
+function countPtyDescriptors() {
   const output = execFileSync("/usr/sbin/lsof", ["-n", "-P", "-p", String(process.pid), "-Fftn"], {
     encoding: "utf8",
     timeout: 5_000,
@@ -62,7 +68,7 @@ function openPtyDescriptors() {
   return {
     masters: rows.filter((row) => row === "n/dev/ptmx").length,
     slaves: rows.filter((row) => /^n\/dev\/ttys\w+$/.test(row)).length,
-    queues: rows.filter((row) => row === "tKQUEUE").length,
+    kqueues: rows.filter((row) => row === "tKQUEUE").length,
   };
 }
 
@@ -70,7 +76,7 @@ test.skipIf(process.platform !== "darwin")(
   "C-PTY-11 natural and requested exits release the macOS PTY descriptors",
   async () => {
     const cwd = tempDir();
-    const before = openPtyDescriptors();
+    const before = countPtyDescriptors();
     for (const terminate of [false, true, false, true]) {
       const pty = nodePtyFactory({
         command: "/bin/sh",
@@ -94,17 +100,18 @@ test.skipIf(process.platform !== "darwin")(
         }
         await expect
           .poll(() => exit, { timeout: 2_000 })
-          .toMatchObject(terminate ? { signal: 15 } : { exitCode: 0 });
+          .toMatchObject(terminate ? { signal: 15 } : { exitCode: 0, signal: 0 });
       } finally {
-        if (!exit) {
-          pty.kill("SIGKILL");
-          await expect.poll(() => exit, { timeout: 2_000 }).toBeDefined();
-        }
+        // Reap a child the assertions left running without throwing here, so
+        // the first failed assertion stays the reported one. An unreaped child
+        // still fails the descriptor comparison below.
+        if (!exit) pty.kill("SIGKILL");
+        for (let waited = 0; !exit && waited < 2_000; waited += 20) await delay(20);
         offData();
         offExit();
       }
     }
-    expect(openPtyDescriptors()).toEqual(before);
+    expect(countPtyDescriptors()).toEqual(before);
   },
 );
 
@@ -122,32 +129,57 @@ test.skipIf(process.platform !== "darwin")(
       filter: (path) => basename(path) !== "spawn-helper",
     });
     const { spawn } = require(fixture) as typeof import("node-pty");
-    const before = openPtyDescriptors();
+    // An ordinary descriptor the host holds must survive the failed start.
+    const sentinel = openSync(join(directory, "sentinel"), "w+");
+    onTestFinished(() => closeSync(sentinel));
+    const before = countPtyDescriptors();
     expect(() =>
       spawn("/bin/sh", ["-c", "exit 0"], { cwd: directory, env: { HOME: directory } }),
     ).toThrow(/posix_spawn/);
-    expect(openPtyDescriptors()).toEqual(before);
+    expect(countPtyDescriptors()).toEqual(before);
+    expect(writeSync(sentinel, "kept")).toBe(4);
   },
 );
 
-test.skipIf(process.platform !== "darwin")(
-  "C-PTY-11 a spawn with no descriptor left fails without closing a descriptor it does not own",
+// Free descriptor slots left in a full table, and the native step each one
+// lets the start reach before it fails: no PTY opens, only the scratch PTY
+// opens, or the master opens and the slave cannot.
+const exhaustionStages = [
+  { free: 0, message: /^posix_openpt failed/ },
+  { free: 1, message: /^posix_openpt failed/ },
+  { free: 2, message: /^open slave pty failed/ },
+] as const;
+
+describe.skipIf(process.platform !== "darwin")(
+  "C-PTY-11 a start that runs out of descriptors",
   () => {
-    const packagePath = dirname(createRequire(import.meta.url).resolve("node-pty/package.json"));
-    // Every PTY allocation fails in a worker whose descriptor table is full, so
-    // the native cleanup runs with none of its scratch descriptors acquired.
-    const output = execFileSync(
-      "/bin/sh",
-      [
-        "-c",
-        'ulimit -n 256 && exec "$0" "$1" "$2"',
-        process.execPath,
-        exhaustionWorker,
-        packagePath,
-      ],
-      { encoding: "utf8", timeout: 10_000 },
-    );
-    const report: { open: number; closed: number[]; error: string } = JSON.parse(output);
-    expect(report).toEqual({ open: 256, closed: [], error: expect.stringMatching(/posix_openpt/) });
+    test.each(
+      exhaustionStages,
+    )("with $free free releases what it opened and closes nothing else", ({ free, message }) => {
+      const packagePath = dirname(createRequire(import.meta.url).resolve("node-pty/package.json"));
+      const output = execFileSync(
+        "/bin/sh",
+        [
+          "-c",
+          'ulimit -n "$1" && exec "$0" "$2" "$3" "$4"',
+          process.execPath,
+          String(workerDescriptorLimit),
+          fdExhaustionWorker,
+          packagePath,
+          String(free),
+        ],
+        { encoding: "utf8", timeout: 10_000 },
+      );
+      const report: unknown = JSON.parse(output);
+      // The message pins the native step the start reached; the descriptor
+      // lists are the ownership guarantee.
+      expect(report).toEqual({
+        openBeforeSpawn: workerDescriptorLimit - free,
+        threw: true,
+        closed: [],
+        opened: [],
+        message: expect.stringMatching(message),
+      });
+    });
   },
 );
