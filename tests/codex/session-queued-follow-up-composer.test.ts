@@ -134,3 +134,19 @@ test("C-API-73 question chrome inside the follow-up region cannot prove it is a 
     ),
   ).toBeUndefined();
 });
+
+test("C-API-73 an incomplete composer rule leaves the follow-up list unverified", () => {
+  expect(
+    queuedMessageList(
+      [
+        "• Working (9m 55s • esc to interrupt)",
+        "• Queued follow-up inputs",
+        "  ↳ Prior handoff",
+        "    ⇧← edit last queued message",
+        "─".repeat(99),
+        "› Ask Codex to do anything",
+      ],
+      100,
+    ),
+  ).toBeUndefined();
+});
