@@ -72,13 +72,10 @@ export class CodexInputConfirmation implements PasteConfirmation {
     if (this.unmatchedStarts.blocksEnterOwner(turnId)) return undefined;
     if (!this.queued.hasUnmatched && this.workingEnter && this.nativeTurnId === undefined)
       return this.workingEnter.owner();
-    if (
-      this.queued.hasUnmatched ||
-      this.pending.size !== 1 ||
-      (this.turnActive && this.nativeTurnId === undefined)
-    )
-      return undefined;
+    if (this.queued.hasUnmatched || this.pending.size !== 1) return undefined;
     const entry = this.pending.values().next().value;
+    if (!entry?.retainedPrompt && this.turnActive && this.nativeTurnId === undefined)
+      return undefined;
     return entry?.priorTurnId === turnId ? undefined : entry?.owner();
   }
   observeVerifiedRootStart(rootTurnId: string, admitted = false): void {

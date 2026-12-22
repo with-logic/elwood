@@ -13,7 +13,21 @@ export function prepareDraftRetries(
   emptyFrame: object | undefined,
   recovery: RecoveryCheck | undefined,
 ) {
-  const idle = prepareUncheckedDraftRecovery(terminal, guard, mode, draft, emptyFrame, recovery);
+  let warned = false;
+  const report = () => {
+    if (warned) return;
+    warned = true;
+    if (guard?.onRecoveryFailure) runContained(guard.onRecoveryFailure);
+  };
+  const recoveryGuard = guard && { ...guard, onRecoveryFailure: report };
+  const idle = prepareUncheckedDraftRecovery(
+    terminal,
+    recoveryGuard,
+    mode,
+    draft,
+    emptyFrame,
+    recovery,
+  );
   const verifiedIdle =
     (mode === "pasted_input" || mode === "forced_prompt") && emptyFrame
       ? guard?.prepareIdleDraftProof?.(draft)
@@ -24,10 +38,9 @@ export function prepareDraftRetries(
     if (idle && recordMarker) prepared.recoveryDraftMarker = idle.marker;
     const queue = prepared.queue;
     if (owner) {
-      const blocked = guard?.blocked;
       prepared.retryRetainedEnter = prepareOwnedDraftRetry(
         terminal,
-        blocked ? { blocked } : undefined,
+        recoveryGuard,
         owner,
         () => {
           if (prepared.queuedDraft) return queue?.recovery?.retainedKey();
@@ -44,13 +57,6 @@ export function prepareDraftRetries(
       );
     }
     if (mode === "unchecked_prompt" && queue && owner) {
-      let warned = false;
-      const report = () => {
-        if (warned) return;
-        warned = true;
-        if (guard?.onRecoveryFailure) runContained(guard.onRecoveryFailure);
-      };
-      const queueGuard = { ...guard, onRecoveryFailure: report };
       const recordEnter = (key: "\r" | "\t") => {
         if (key === "\r") queue.recoveryEnterAttempted = true;
       };
@@ -59,7 +65,7 @@ export function prepareDraftRetries(
         attempt: withoutRetryResult(
           prepareOwnedDraftRetry(
             terminal,
-            queueGuard,
+            recoveryGuard,
             owner,
             () => queue.recovery?.key(),
             () => queue.recovery?.revoked() !== false,
@@ -69,7 +75,7 @@ export function prepareDraftRetries(
         attemptRetained: withoutRetryResult(
           prepareOwnedDraftRetry(
             terminal,
-            queueGuard,
+            recoveryGuard,
             owner,
             () => queue.recovery?.retainedKey(),
             () =>

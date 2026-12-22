@@ -42,7 +42,6 @@ function createRetainedPrompt(
   receipt: DeliveryReceipt,
   blocked: NonNullable<CodexSendPromptOptions["onRetainedDraftBlocked"]>,
   reportFailure: () => void,
-  markActive: () => void,
 ): RetainedPrompt {
   const accepted = new AbortController();
   let submittedAt: number | undefined;
@@ -50,7 +49,6 @@ function createRetainedPrompt(
     accepted: accepted.signal,
     markSubmitted: () => {
       submittedAt ??= Date.now();
-      markActive();
     },
     canConfirmFromRollout: (recordedAt) =>
       submittedAt !== undefined && recordedAt >= submittedAt && !accepted.signal.aborted,
@@ -86,7 +84,7 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
   private readonly deliveries: SessionStatusEmitter;
   private readonly agentKind: ElwoodAgentKind;
   private readonly reportDeliveryFailure: () => void;
-  private activeRetained: object | undefined;
+  private pendingRetained = 0;
 
   protected constructor(
     agent: ElwoodAgentKind,
@@ -139,32 +137,30 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
     };
     const queued = explicitPromptKinds[kind] ? this.createPromptReceipt?.(publish) : undefined;
     const retain = queued !== undefined && typeof onRetainedDraftBlocked === "function";
-    if ((retain || this.activeRetained) && isInSessionStopInput(this)) {
+    if ((retain || this.pendingRetained > 0) && isInSessionStopInput(this)) {
       throw elwoodError(
         "invalid_input_target",
-        "A retained Codex prompt cannot wait inside a Stop callback.",
+        "A queued send cannot wait for retained Codex delivery inside its session's Stop callback.",
       );
     }
     if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
     const receipt = queued ?? new DeliveryReceipt(publish);
-    const retainedOwner = retain ? {} : undefined;
     const retained = retain
-      ? createRetainedPrompt(receipt, onRetainedDraftBlocked, this.reportDeliveryFailure, () => {
-          this.activeRetained = retainedOwner;
-        })
+      ? createRetainedPrompt(receipt, onRetainedDraftBlocked, this.reportDeliveryFailure)
       : undefined;
     return {
       // Raw caller input revokes ordinary API attribution, not retained delivery.
       receipt: retained ? undefined : receipt,
       sendId,
-      follow: (sent) =>
-        receipt.publishAfter(
-          retained
-            ? sent.finally(() => {
-                if (this.activeRetained === retainedOwner) this.activeRetained = undefined;
-              })
-            : sent,
-        ),
+      follow: (sent) => {
+        if (!retained) return receipt.publishAfter(sent);
+        this.pendingRetained += 1;
+        return receipt.publishAfter(
+          sent.finally(() => {
+            this.pendingRetained -= 1;
+          }),
+        );
+      },
       capture: queued ? (before) => queued.capture(before, retained) : unchanged,
     };
   }

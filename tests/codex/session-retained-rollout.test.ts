@@ -13,11 +13,13 @@ import {
 } from "./working-composer-fixture.ts";
 
 test.each([
-  ["Tab", false],
-  ["Enter", false],
-  ["Enter", true],
-] as const)("C-API-81 committed user input confirms a retained %s after earlier timeout=%s", async (key, earlierTimeout) => {
-  const { session, paint, rollout, writes } = await startWorkingSession("0.179.0", true);
+  ["Tab", false, false, false],
+  ["Enter", false, false, false],
+  ["Enter", false, true, false],
+  ["Enter", true, false, false],
+  ["Enter", true, false, true],
+] as const)("C-API-81 retained %s rollout after timeout=%s, working repaint=%s, observer failure=%s", async (key, earlierTimeout, workingFirst, failObserver) => {
+  const { session, paint, rollout, warnings, writes } = await startWorkingSession("0.179.0", true);
   const text = "Retained handoff";
   const oldTimestamp = new Date(0).toISOString();
   const deliveries: ElwoodDeliveryEvent[] = [];
@@ -58,6 +60,7 @@ test.each([
     await dispatchStop(ptys[0]!, session, "anchor-turn");
     appendRecord(rollout, "task_complete", "anchor-turn");
   }
+  if (workingFirst) await paint(working());
   const appendUser = (message: string, timestamp: string, owner?: { turn_id: string }) =>
     appendFileSync(
       rollout,
@@ -77,12 +80,24 @@ test.each([
   expect(blocked).toHaveBeenCalledExactlyOnceWith("confirmation-pending");
   expect(deliveries).toEqual([]);
 
+  if (failObserver) {
+    if (!(session instanceof CodexSessionImpl)) throw new Error("Expected Codex session");
+    const observe = session.observeVerifiedBoundary.bind(session);
+    vi.spyOn(session, "observeVerifiedBoundary").mockImplementation((boundary, finalize) => {
+      const result = observe(boundary, finalize);
+      throw new Error(`Fixture observer throws after ${boundary.phase}: ${String(result)}`);
+    });
+  }
   appendUser(text, new Date().toISOString());
   await vi.advanceTimersByTimeAsync(250);
   expect(deliveries).toMatchObject([
     { sendId: "retained", outcome: "delivered", turnId: "transcript-turn" },
   ]);
   await send;
+  if (failObserver)
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ code: "codex_transcript_turn_observer_error" }),
+    );
   expect(writes()).toEqual(attempts);
   if (key === "Enter") {
     if (!(session instanceof CodexSessionImpl)) throw new Error("Expected Codex session");

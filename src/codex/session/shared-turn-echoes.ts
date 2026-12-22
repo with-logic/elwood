@@ -69,7 +69,7 @@ export type Submission = {
   timer?: NodeJS.Timeout;
 };
 
-/** Only the current explicit Enter can benefit. Leave receipts and native turn ownership alone. */
+/** Confirm the current explicit Enter and its retained receipt without changing native turn ownership. */
 export function confirmSharedEnter(
   session: { readonly submissionLedger?: SubmissionLedger },
   pending: ReadonlySet<Submission>,

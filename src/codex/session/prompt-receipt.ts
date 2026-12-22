@@ -16,8 +16,7 @@ type CaptureExpiry = (
   receipt: DeliveryReceipt,
   digest: string,
   hint: ReturnType<typeof codexPasteHint>,
-  trackPermissionOwner: boolean,
-) => () => void;
+) => (confirmed?: boolean) => void;
 
 export function bindPromptReceipt(
   closing: AbortSignal,
@@ -26,8 +25,8 @@ export function bindPromptReceipt(
   discard: (receipt: DeliveryReceipt) => void,
 ) {
   return (publish: (outcome: ElwoodDeliveryOutcome) => void) =>
-    new CodexPromptReceipt(publish, closing, (receipt, digest, hint, trackPermissionOwner) =>
-      expired.captureExpiry(ledger, digest, hint, () => discard(receipt), trackPermissionOwner),
+    new CodexPromptReceipt(publish, closing, (receipt, digest, hint) =>
+      expired.captureExpiry(ledger, digest, hint, () => discard(receipt)),
     );
 }
 
@@ -99,10 +98,13 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       return;
     }
     const retained = this.retained;
-    const expire = this.captureExpiry(this, this.digest, this.hint, retained === undefined);
+    const expire = this.captureExpiry(this, this.digest, this.hint);
     if (retained) {
+      const confirm = () => expire(true);
+      retained.accepted.addEventListener("abort", confirm, { once: true });
       this.preserveUnconfirmed = () => {
-        if (!retained.accepted.aborted) expire();
+        retained.accepted.removeEventListener("abort", confirm);
+        expire(retained.accepted.aborted);
       };
       return;
     }

@@ -44,12 +44,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   readonly observeRetainedRollout = (turnId: string, prompt: string, recordedAt: number) => {
     const claim = this.inputConfirmation.retainedRollout(turnId, prompt, recordedAt);
     if (!claim || this.expiredPrompts.classify(claim.digest)) return;
-    if (claim.deferredOwner) {
-      if (!this.deferredStarts.confirmCommitted(claim.deferredOwner, turnId)) return;
-      this.nativeTurns.submitted(turnId, claim.deferredOwner);
-      this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId });
-    }
+    if (!claim.deferredOwner) return claim.confirm();
+    if (!this.deferredStarts.confirmCommitted(claim.deferredOwner, turnId)) return;
+    this.nativeTurns.submitted(turnId, claim.deferredOwner);
     claim.confirm();
+    this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId });
   };
   protected override readonly createPromptReceipt = bindPromptReceipt(
     this.closing.signal,

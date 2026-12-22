@@ -82,9 +82,12 @@ test.each([
   void next.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(150);
   expect(writes()).toEqual([paste(text), "\r"]);
-  for (const interval of [3_050, 4_050, 5_050]) {
+  for (const [index, interval] of [3_000, 4_000, 5_000].entries()) {
     await paint(occupied);
-    await vi.advanceTimersByTimeAsync(interval);
+    await vi.advanceTimersByTimeAsync(interval - 1);
+    expect(writes()).toHaveLength(index + 2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(writes()).toHaveLength(index + 3);
   }
   const attempts = [paste(text), "\r", "\r", "\r", "\r"];
   expect(writes()).toEqual(attempts);
