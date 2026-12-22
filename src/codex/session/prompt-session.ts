@@ -55,12 +55,13 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   observePromptSubmit(event: CodexHookEventFor<"UserPromptSubmit">) {
     const { session_id, turn_id, prompt } = event;
     if (!this.acceptsRolloutSession(session_id)) return undefined;
-    this.inputConfirmation.rejectQueuedRetry(turn_id);
+    this.inputConfirmation.rejectQueuedRetry(turn_id, prompt);
     if (!this.nativeTurns.acceptsRootTurnId(turn_id)) return undefined;
     const digest = this.expiredPrompts.candidateDigest(this, prompt);
     const echo = { turnId: turn_id, prompt, submittedDigest: digest };
     const queued = this.inputConfirmation.takeQueued(echo);
-    this.inputConfirmation.observeRecoverySubmit(echo, queued);
+    const queuedDigest = queued ? echo.submittedDigest : undefined;
+    this.inputConfirmation.observeRecoverySubmit(turn_id, queuedDigest);
     const expired =
       queued || digest === undefined ? undefined : this.expiredPrompts.classify(digest);
     if (expired === "superseded") {
@@ -115,8 +116,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   ): (() => void) | undefined {
     if (this.closing.signal.aborted) return undefined;
     const { turnId } = boundary;
-    if (boundary.phase === "start") this.inputConfirmation.observeRolloutStart(turnId);
-    else this.inputConfirmation.revokeUncheckedRecovery(turnId);
+    this.inputConfirmation.observeRolloutBoundary(boundary.phase, turnId);
     if (boundary.phase === "end" && !this.deferredStarts.waiting) {
       const needsProof = this.inputConfirmation.awaitsQueuedOwnerEnd(turnId);
       return this.nativeTurns.observeEnd(boundary, finalize, needsProof);
@@ -165,7 +165,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   ): StatusDecision {
     const owner = this.submissionLedger.pendingEnter ?? this.submissionLedger.current;
     if (kind === "rendered_turn_ended" && owner && this.nativeTurns.hasVerifiedCompletionRoot) {
-      runContained(this.scanTranscript); // Give the verified end the same bounded scan as Stop.
+      runContained(this.scanTranscript); // Same bounded scan as Stop.
       if (!this.submissionLedger.owns(owner))
         return this.statusEngine.submit(kind, {
           holdReason: "a newer Codex submission owns the turn",

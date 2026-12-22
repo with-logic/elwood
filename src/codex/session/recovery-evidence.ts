@@ -44,13 +44,16 @@ export class CodexRecoveryEvidence {
   awaitsQueuedOwnerEnd = (turnId: string): boolean =>
     this.queuedTurn?.id === turnId && !this.queuedTurn.ended;
 
-  rejectQueuedRetry = (turnId: string): void => {
-    if (this.queuedTurn?.id === turnId) this.queuedTurn.fastRevoked = true;
+  rejectQueuedRetry = (turnId: string, digest: () => string): void => {
+    const turn = this.queuedTurn;
+    if (!turn) return;
+    if (turn.digest === digest()) this.forgetQueue();
+    else if (turn.id === turnId) turn.fastRevoked = true;
   };
 
-  observeRolloutStart = (turnId: string): void => {
+  observeRolloutBoundary = (phase: "start" | "end", turnId: string): void => {
     const turn = this.queuedTurn;
-    if (!turn || turn.id === turnId) {
+    if (phase === "end" || !turn || turn.id === turnId) {
       this.revokeUncheckedRecovery(turnId);
       return;
     }

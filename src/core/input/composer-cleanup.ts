@@ -97,10 +97,8 @@ export class ComposerCleanup {
   }
   noteCallerInput(input: string | Uint8Array, next: AbortSignal): void {
     const draft = this.draft;
-    if (!draft) return;
-    const canRetainModalEscapeCleanup =
-      this.staged !== undefined && !draft.rawInputSignal.aborted && !draft.emptyAfterEscape;
-    if (!canRetainModalEscapeCleanup) return;
+    if (!draft || this.staged === undefined) return;
+    if (draft.rawInputSignal.aborted || draft.emptyAfterEscape) return;
     const emptyAfterEscape = this.captureModalEscape?.(input);
     if (!emptyAfterEscape) return;
     draft.rawInputSignal = next;

@@ -11,6 +11,7 @@ import {
 import type { ElwoodTerminal } from "../../../terminal/headless.ts";
 import { renderCursorOf } from "../../../terminal/render-cursor.ts";
 import { onBeforeRepaintBoundary } from "../../../terminal/repaint-boundaries.ts";
+import { queuedPanelHeader } from "../../questions/chrome.ts";
 import {
   nativePendingPanelFragment,
   nativePendingPanelRows,
@@ -48,6 +49,10 @@ function pendingItems(rows: readonly string[], cols: number): string[] {
   return items.map((item) => digestPrompt(item.join("\n")));
 }
 
+function hasPendingFragment(rows: readonly string[]): boolean {
+  return nativePendingPanelFragment(rows) || rows.includes(queuedPanelHeader);
+}
+
 /** Revoke across redraws, including complete repaints coalesced in one PTY write. */
 function watchNativePending(terminal: ElwoodTerminal) {
   const { xterm } = terminal;
@@ -55,7 +60,7 @@ function watchNativePending(terminal: ElwoodTerminal) {
   // preparePromptQueue already proved this is a tracked native viewport.
   const sameViewport = renderCursorOf(xterm)!.nativeEvidence.captureViewportFence();
   const items = (rows: readonly string[]) => pendingItems(rows, terminal.size.cols);
-  const older = items(workingRows(terminal).rows);
+  let older = items(workingRows(terminal).rows);
   let priorPanel = older.length ? older.join("/") : undefined;
   let sawPanel = priorPanel !== undefined;
   let appeared = false;
@@ -72,23 +77,24 @@ function watchNativePending(terminal: ElwoodTerminal) {
       matched = older.indexOf(item, matched + 1);
       return matched < 0;
     });
-    if (panel !== undefined || priorPanel === undefined) return;
-    // A partial erase can leave isolated header or item rows. Retire the old
-    // identity only once those rows are gone and the composer and footer are intact.
-    // Codex can park its caret above both during a native repaint.
+    if (added || (!panel && priorPanel === undefined)) return;
+    // Only a bounded composer can retire older items. Codex can park its
+    // caret above that composer during a native repaint.
     const composer = rows.findLastIndex((row) => composerRowStart.test(row));
     const cursor = xterm.buffer.active.cursorY - firstRow;
     if (
       composer >= 0 &&
-      !nativePendingPanelFragment(rows.slice(0, composer)) &&
+      (panel || !hasPendingFragment(rows.slice(0, composer))) &&
       liveInputFooter(
         rows.slice(Math.max(composer, cursor) + 1),
         terminal.size.cols,
         true,
         terminal.title,
       )
-    )
-      priorPanel = undefined;
+    ) {
+      older = visible;
+      if (!panel) priorPanel = undefined;
+    }
   };
   // Historical evidence can revoke a retry while newer received output waits
   // to draw. The dispatch path still requires a settled, owned draft.

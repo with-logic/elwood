@@ -116,3 +116,44 @@ test.each([
   await vi.advanceTimersByTimeAsync(700);
   expect(writes()).toEqual(before);
 });
+
+test("C-API-73 withhold Enter after an identical panel item reappears", async () => {
+  const { paint, writes, queued, complete } = await fixture();
+  await paint(working());
+  const older = await queued(retained);
+  await paint(working({ pending: [retained] }));
+  await older.send;
+  const newDraft = await queued(retained, [retained]);
+  const timeout = expect(newDraft.send).rejects.toMatchObject(submittedTimeout);
+  void timeout.catch(() => undefined);
+  const keys = [paste(retained), "\t", paste(retained), "\t"];
+  expect(writes()).toEqual(keys);
+  // The old list occurrence drains, then the same full pending item reappears.
+  await paint(working({ draft: retained }));
+  await paint(working({ draft: retained, pending: [retained] }));
+  await paint(working({ draft: retained }));
+  await vi.advanceTimersByTimeAsync(16_250);
+  await timeout;
+  await complete("anchor-turn");
+  await paint(idle({ working: false, draft: retained }));
+  await vi.advanceTimersByTimeAsync(700);
+  expect(writes()).toEqual(keys);
+});
+
+test("C-API-73 do not recover twice across the original deadline", async () => {
+  const { paint, writes, queued, complete } = await fixture();
+  await paint(working());
+  const draft = await queued(retained);
+  const timeout = expect(draft.send).rejects.toMatchObject(submittedTimeout);
+  void timeout.catch(() => undefined);
+  await complete("anchor-turn");
+  await paint(idle({ working: false, draft: retained }));
+  await vi.advanceTimersByTimeAsync(5_100);
+  const keys = [paste(retained), "\t", "\r"];
+  expect(writes()).toEqual(keys);
+  await vi.advanceTimersByTimeAsync(11_150);
+  await timeout;
+  await paint(idle({ working: false, draft: retained }));
+  await vi.advanceTimersByTimeAsync(700);
+  expect(writes()).toEqual(keys);
+});

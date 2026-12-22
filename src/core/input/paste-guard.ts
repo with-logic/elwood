@@ -35,7 +35,7 @@ export type PreparedPaste = {
   queue?: NativePromptQueue | undefined;
   queuedDraft?: true | undefined;
   queuedWriteStarted?: true;
-  finishQueuedDraft?: () => void;
+  finishQueuedDraft?: (() => void) | undefined;
   workingDraft?: WorkingDraft | undefined;
   recoveryDraftMarker?: string | undefined;
   attemptRecoveryEnter?:

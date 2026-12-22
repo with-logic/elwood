@@ -1,5 +1,4 @@
 /** Observe fresh turn evidence after a physical Codex prompt submission (PRD §5.3, §5.7). */
-
 import type { PasteSubmitMode } from "../../core/control-queue/traits.ts";
 import type {
   PasteConfirmation,
@@ -41,13 +40,11 @@ export class CodexInputConfirmation implements PasteConfirmation {
   revokeUncheckedRecovery = this.recovery.revokeUncheckedRecovery;
   noteQueuedDraftOwnerEnded = this.recovery.noteQueuedDraftOwnerEnded;
   awaitsQueuedOwnerEnd = this.recovery.awaitsQueuedOwnerEnd;
-  rejectQueuedRetry = this.recovery.rejectQueuedRetry;
-  observeRolloutStart = this.recovery.observeRolloutStart;
-  observeRecoverySubmit(echo: SubmitEcho, queued: boolean): void {
-    this.recovery.observeSubmit(echo.turnId, queued ? echo.submittedDigest : undefined);
-  }
+  rejectQueuedRetry = (turnId: string, prompt: string) =>
+    this.recovery.rejectQueuedRetry(turnId, () => codexSubmittedDigest(this.session, prompt));
+  observeRolloutBoundary = this.recovery.observeRolloutBoundary;
+  observeRecoverySubmit = this.recovery.observeSubmit;
   observeWorking(): void {
-    // Paint in the same working turn revokes idle Enter recovery only.
     this.recovery.revokeIdleRecovery();
     if (!(this.queued.hasUnmatched || this.turnActive) && this.pending.size === 1) {
       this.workingEnter = this.pending.values().next().value!;
@@ -126,7 +123,6 @@ export class CodexInputConfirmation implements PasteConfirmation {
     this.turnActive = false;
     this.nativeTurnId = undefined;
   }
-
   private confirmUnambiguous(unpairedEnd = false): void {
     if (this.queued.hasUnmatched || this.pending.size > 1) return;
     const entry = this.pending.values().next().value;
@@ -161,13 +157,8 @@ export class CodexInputConfirmation implements PasteConfirmation {
       if (data === "\r")
         return forward(data, () => this.observeEnter(dispatch, guidance, payload, prepared));
       return forward(data, async () => {
-        const erase = this.queued.record(this.session, payload, prepared!);
-        this.recovery.trackQueue(
-          prepared!,
-          erase,
-          () => this.nativeTurnId,
-          codexSubmittedDigest(this.session, payload),
-        );
+        const { erase, digest } = this.queued.record(this.session, payload, prepared!);
+        this.recovery.trackQueue(prepared!, erase, () => this.nativeTurnId, digest);
         try {
           await dispatch();
         } catch (error) {

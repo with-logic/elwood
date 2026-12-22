@@ -28,10 +28,11 @@ export class CodexQueuedPrompts {
       competingEnters: new Set(),
     };
     this.pending.push(intent);
-    return () => {
+    const erase = () => {
       const index = this.pending.indexOf(intent);
       if (index >= 0) this.pending.splice(index, 1);
     };
+    return { erase, digest };
   }
 
   /** Each younger Enter can explain one distinct echo of the same text. */

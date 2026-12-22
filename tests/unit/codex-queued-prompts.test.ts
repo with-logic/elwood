@@ -27,7 +27,7 @@ test("queue capacity rejects one write and clears as matching native turns arriv
   const queued = new CodexQueuedPrompts();
   const session = {};
   const ready = { normalizedPromptDigest: "one" };
-  const erase = queued.record(session, "again", ready);
+  const { erase } = queued.record(session, "again", ready);
   expect(queued.take("one", "again")).toBe(true);
   erase?.(); // The echo already retired this intent.
   expect(queued.hasUnmatched).toBe(false);
