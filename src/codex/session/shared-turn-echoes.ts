@@ -22,8 +22,8 @@ export class CodexSharedTurnEchoes {
   private turnId: string | undefined;
   private readonly digests = new Set<string>();
 
-  /** Resume has no API attribution. Retain the same bounded proof for physical Enter only. */
-  resumedEcho(event: Submit, root: string | undefined): boolean {
+  /** Keep physical Enter evidence independently of whether API attribution has been revoked. */
+  recordPhysicalEcho(event: Submit, root: string | undefined): boolean {
     const prior = this.resumed.recordTurnId(event.turn_id);
     const fresh = this.submit(event, root).recordSharedEcho(
       prior === "new",
@@ -75,9 +75,11 @@ export function confirmSharedEnter(
   pending: ReadonlySet<Submission>,
   turnId: string,
   digest: string,
+  retainedOnly = false,
 ): void {
   for (const entry of pending) {
     if (entry.priorTurnId !== turnId || entry.normalizedPromptDigest !== digest) continue;
+    if (retainedOnly && !entry.retainedPrompt) continue;
     const owner = entry.owner();
     if (owner && session.submissionLedger!.owns(owner)) {
       entry.retainedPrompt?.confirm(turnId);

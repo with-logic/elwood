@@ -78,7 +78,7 @@ export class PromptSubmissions {
         : undefined;
     const draft = new PromptSubmissionDraft(expectedNormalizedPrompt, prepared);
     this.draft = draft;
-    if (prepared?.queue)
+    if (prepared)
       prepared.finishDraftTracking = () => {
         if (this.draft === draft) this.discardDraft();
       };

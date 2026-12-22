@@ -1,4 +1,4 @@
-/** Recover an owned unchecked Codex draft without repasting it (C-API-73). */
+/** Recover owned Codex drafts without repasting (C-API-73, C-API-81). */
 import { runContained } from "../contained.ts";
 import type { ControlSubmitMode } from "../control-queue/traits.ts";
 import { captureWriteBlock, type InputTerminal, resizeWriteGuard, writeUnsafe } from "./abort.ts";

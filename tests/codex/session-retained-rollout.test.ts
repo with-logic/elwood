@@ -105,3 +105,66 @@ test.each([
     expect(session.ambiguousPermissionOwner("unrelated-future-turn")).toBeUndefined();
   }
 });
+
+test("C-API-81 a native completed UserMessage confirms delivery and releases attribution", async () => {
+  const { session, cwd, paint, rollout, activities } = await startWorkingSession("0.175.0", true);
+  await dispatchStop(ptys[0]!, session, "anchor-turn");
+  appendRecord(rollout, "task_complete", "anchor-turn");
+  await vi.advanceTimersByTimeAsync(250);
+  await paint(composer({ working: false }));
+  const text = "Retained handoff";
+  const deliveries: ElwoodDeliveryEvent[] = [];
+  session.on("delivery", (event) => deliveries.push(event));
+  const retained = session.sendPrompt(text, {
+    inputTarget: "unchecked",
+    sendId: "retained",
+    onRetainedDraftBlocked: vi.fn(),
+  });
+  void retained.catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(150);
+  await paint(working());
+  appendRecord(rollout, "task_started", "committed-turn");
+  // Matches the native 0.175.0 plain-turn item_completed envelope.
+  appendFileSync(
+    rollout,
+    `${JSON.stringify({
+      type: "event_msg",
+      timestamp: new Date().toISOString(),
+      payload: {
+        type: "item_completed",
+        turn_id: "committed-turn",
+        completed_at_ms: Date.now(),
+        item: { type: "UserMessage", content: [{ type: "text", text, text_elements: [] }] },
+      },
+    })}\n`,
+  );
+  await vi.advanceTimersByTimeAsync(250);
+  expect(deliveries).toMatchObject([
+    { sendId: "retained", outcome: "delivered", turnId: "committed-turn" },
+  ]);
+  await retained;
+
+  await dispatchStop(ptys[0]!, session, "committed-turn");
+  appendRecord(rollout, "task_complete", "committed-turn");
+  await vi.advanceTimersByTimeAsync(250);
+  await paint(composer({ working: false }));
+  const next = session.sendPrompt("Following ordinary send", {
+    sendId: "ordinary",
+    inputTarget: "unchecked",
+  });
+  await vi.advanceTimersByTimeAsync(150);
+  await next;
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    cwd,
+    session_id: "codex-1",
+    hook_event_name: "UserPromptSubmit",
+    prompt: "Following ordinary send",
+    turn_id: "ordinary-turn",
+  });
+  expect(activities).toContainEqual(
+    expect.objectContaining({ kind: "user_message", sendId: "ordinary" }),
+  );
+  expect(deliveries).toContainEqual(
+    expect.objectContaining({ sendId: "ordinary", outcome: "delivered" }),
+  );
+});

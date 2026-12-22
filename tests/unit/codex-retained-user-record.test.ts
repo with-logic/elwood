@@ -59,3 +59,32 @@ test("C-API-81 a legacy user event inherits only a current root in the same file
   read(path, user, undefined, accept);
   expect(accept).toHaveBeenCalledTimes(2);
 });
+
+test("C-API-81 a completed message requires a root-bound, unambiguous text block", () => {
+  const read = watchRetainedUserRecords();
+  const accept = vi.fn();
+  const text = { type: "text", text: "Retained prompt", text_elements: [] };
+  const item = { type: "UserMessage", content: [text] };
+  const record = (item: unknown, turnId?: string) => ({
+    type: "event_msg",
+    timestamp,
+    payload: { type: "item_completed", turn_id: turnId, item },
+  });
+  read(path, null, start, accept);
+  read(path, { type: "event_msg", timestamp }, undefined, accept);
+  for (const bad of [
+    undefined,
+    { ...item, type: "AssistantMessage" },
+    { ...item, content: 1 },
+    { ...item, content: [text, text] },
+    { ...item, content: [null] },
+    { ...item, content: [{ ...text, type: "image" }] },
+    { ...item, content: [{ ...text, text: 1 }] },
+  ])
+    read(path, record(bad, "root"), undefined, accept);
+  read(path, record(item), undefined, accept);
+  read(path, record(item, "other-root"), undefined, accept);
+  expect(accept).not.toHaveBeenCalled();
+  read(path, record(item, "root"), undefined, accept);
+  expect(accept).toHaveBeenCalledExactlyOnceWith("root", "Retained prompt", Date.parse(timestamp));
+});

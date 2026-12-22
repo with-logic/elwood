@@ -162,7 +162,7 @@ test.each([
         source: "lifecycle",
         code: "delivery_observer_failed",
         severity: "warning",
-        message: "A delivery receipt listener failed.",
+        message: "A delivery observer failed.",
         raw: "delivery_observer_failed",
       },
     ]);

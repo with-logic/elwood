@@ -4,12 +4,28 @@ import { payloadOf } from "./payload.ts";
 import type { CodexRolloutBoundary } from "./rollout-boundary.ts";
 import { rootTurnId } from "./root-turn-id.ts";
 
+function committedText(payload: Record<string, unknown>): string | undefined {
+  if (payload["type"] === "user_message" && typeof payload["message"] === "string")
+    return payload["message"];
+  const item = payload["item"];
+  if (payload["type"] !== "item_completed" || !isRecord(item) || item["type"] !== "UserMessage")
+    return undefined;
+  const content = item["content"];
+  if (!Array.isArray(content) || content.length !== 1) return undefined;
+  const [block] = content;
+  return isRecord(block) && block["type"] === "text" && typeof block["text"] === "string"
+    ? block["text"]
+    : undefined;
+}
+
 function retainedUserRecord(item: unknown, activeTurnId: string | undefined) {
   if (!(activeTurnId && isRecord(item)) || item["type"] !== "event_msg") return undefined;
   const payload = payloadOf(item);
-  if (payload?.["type"] !== "user_message" || typeof payload["message"] !== "string")
-    return undefined;
+  if (!payload) return undefined;
+  const message = committedText(payload);
+  if (message === undefined) return undefined;
   const attributed =
+    payload["type"] === "item_completed" ||
     payload["turn_id"] !== undefined ||
     payload["root_turn_id"] !== undefined ||
     payload["turn_attribution"] !== undefined;
@@ -17,9 +33,7 @@ function retainedUserRecord(item: unknown, activeTurnId: string | undefined) {
     return undefined;
   const timestamp = item["timestamp"];
   const recordedAt = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
-  return Number.isFinite(recordedAt)
-    ? { turnId: activeTurnId, message: payload["message"], recordedAt }
-    : undefined;
+  return Number.isFinite(recordedAt) ? { turnId: activeTurnId, message, recordedAt } : undefined;
 }
 
 /** Only a live root start in this file can give a legacy message record its turn ID. */

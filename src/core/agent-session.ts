@@ -58,7 +58,7 @@ export interface ElwoodAgentSession<Agent extends ElwoodAgentKind = ElwoodAgentK
   listDialogs(): Promise<readonly ElwoodDialogRequest<Agent>[]>;
   sendPrompt(
     prompt: string,
-    options?: Agent extends "claude" ? SendPromptOptions : CodexSendPromptOptions,
+    options?: [Agent] extends ["codex"] ? CodexSendPromptOptions : SendPromptOptions,
   ): Promise<void>;
   sendMessage(message: string, options?: SendOptions): Promise<void>;
   sendGuidance(message: string, options?: SendOptions): Promise<void>;

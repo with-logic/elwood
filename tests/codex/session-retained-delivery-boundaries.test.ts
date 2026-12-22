@@ -103,7 +103,10 @@ test("C-API-81 cancelling an occupied retained Enter releases its successor only
   expect(writes().at(-1)).toBe("\r");
 });
 
-test("C-API-81 a distinct native Enter echo can confirm the retained send under a reused turn ID", async () => {
+test.each([
+  false,
+  true,
+])("C-API-81 a distinct native Enter echo confirms a reused turn after manual Enter=%s", async (manual) => {
   const { session, cwd, paint, writes } = await startWorkingSession("0.179.0");
   const text = "A distinct follow-up";
   const deliveries: ElwoodDeliveryEvent[] = [];
@@ -119,6 +122,7 @@ test("C-API-81 a distinct native Enter echo can confirm the retained send under 
   await paint(working({ draft: text, queueHint: false }));
   await vi.advanceTimersByTimeAsync(149);
   expect(writes()).toEqual([paste(text), "\r"]);
+  if (manual) await session.sendKeys("\r");
   await ptys[0]!.dispatchHook(session.elwoodSessionId, {
     cwd,
     session_id: "codex-1",
@@ -127,10 +131,11 @@ test("C-API-81 a distinct native Enter echo can confirm the retained send under 
     turn_id: "anchor-turn",
   });
   await paint(working());
-  await send;
+  await vi.advanceTimersByTimeAsync(1);
   expect(deliveries).toMatchObject([
     { sendId: "retained", outcome: "delivered", turnId: "anchor-turn" },
   ]);
+  await send;
 });
 
 test("C-API-81 caller clearance retires the cancelled Tab before a same-text Enter", async () => {

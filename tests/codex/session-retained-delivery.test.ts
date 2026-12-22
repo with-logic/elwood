@@ -108,6 +108,8 @@ test.each([
   });
   await vi.advanceTimersByTimeAsync(1);
   expect(writes()).toEqual([...attempts, "\r"]);
+  expect(settled).not.toHaveBeenCalled();
+  expect(deliveries).toEqual([]);
   await paint(working());
   await first;
   await vi.advanceTimersByTimeAsync(1);

@@ -32,6 +32,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     ),
   );
   readonly sharedTurnEchoes = new CodexSharedTurnEchoes();
+  private readonly retainedTurnEchoes = new CodexSharedTurnEchoes();
   readonly inputConfirmation: CodexInputConfirmation = new CodexInputConfirmation(this);
   protected override beforeInterruptEscape = this.inputConfirmation.revokeUncheckedRecovery;
   private readonly nativeTurns = new CodexNativeTurns(
@@ -75,9 +76,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       return undefined;
     }
     recordNativeTurn(this, turn_id);
+    const retainedOnly = this.promptSubmissions !== undefined;
+    const echoes = retainedOnly ? this.retainedTurnEchoes : this.sharedTurnEchoes;
     const shared =
-      !this.promptSubmissions &&
-      this.sharedTurnEchoes.resumedEcho(event, this.rootNativeSessionId());
+      echoes.recordPhysicalEcho(event, this.rootNativeSessionId()) &&
+      (retainedOnly ? "retained" : true);
     const matched =
       this.inputConfirmation.observeSubmit(echo, shared, queued) ??
       (!queued && expired === "still_owned" ? this.submissionLedger.current : undefined);

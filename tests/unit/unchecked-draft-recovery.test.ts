@@ -1,10 +1,10 @@
 /** A canceled or unsafe native observation cannot dispatch a recovery key (C-API-56/73). */
 import { expect, test, vi } from "vitest";
-import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
 import {
   prepareDraftRetries,
   prepareUncheckedDraftRecovery,
-} from "../../src/core/input/unchecked-draft-recovery.ts";
+} from "../../src/core/input/draft-recovery.ts";
+import type { PreparedPaste } from "../../src/core/input/paste-guard.ts";
 
 test("C-API-73 refuses recovery without a raw-input owner or through an unsafe frame", async () => {
   const write = vi.fn();
