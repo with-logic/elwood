@@ -1,11 +1,14 @@
 /** Classify Codex turn evidence and permission holds (PRD §5.7, C-ATTN-02). */
 import {
+  type SessionStatusEngine,
   type StatusDecision,
   type StatusEvidenceContext,
   type StatusEvidenceKind,
   statusTarget,
 } from "../../runtime/status-evidence.ts";
+import type { CodexInputConfirmation } from "./input-confirmation.ts";
 import type { CodexSessionImpl } from "./instance.ts";
+import type { CodexNativeTurns } from "./native-turns.ts";
 
 export type RolloutSession = Pick<
   CodexSessionImpl,
@@ -16,7 +19,24 @@ export type RolloutSession = Pick<
   | "captureHeldEnd"
   | "retryHeldEnd"
 > &
-  Partial<Pick<CodexSessionImpl, "inputConfirmation">>;
+  Partial<Pick<CodexSessionImpl, "observeRetainedRollout">>;
+
+export function settleVerifiedEnd(
+  nativeTurns: CodexNativeTurns,
+  confirmation: CodexInputConfirmation,
+  statusEngine: SessionStatusEngine,
+  checks: Pick<Parameters<CodexNativeTurns["settleEnd"]>[0], "isCaughtUp" | "isInputBlocked">,
+): void {
+  nativeTurns.settleEnd({
+    ...checks,
+    recordHold: () =>
+      statusEngine.submit("rollout_turn_ended", { holdReason: "input is still blocked" }),
+    apply: (cause) => {
+      confirmation.turnEnded();
+      statusEngine.submit("rollout_turn_ended", { cause, verifiedInputClear: true });
+    },
+  });
+}
 
 /** Polling has stopped. Only retry an ending which already passed the committed
  * EOF check, and only while that exact ending still belongs to the live turn. */
@@ -35,6 +55,7 @@ export function retainHeldEnd(
   session.retryHeldEnd();
 }
 
+/** Startup clearance can reveal a boot spinner before any prompt is writable. */
 export function turnEvidence(
   kind: StatusEvidenceKind,
   status: StatusDecision["from"],
@@ -49,6 +70,7 @@ export function turnEvidence(
   return { ordinaryEnd, turnEndEvidence, clearanceEvidence, targetsReady };
 }
 
+/** Only the owning rollout can retry its ending after a permission clears. */
 export function readinessHoldContext(
   evidence: ReturnType<typeof turnEvidence>,
   permissionHeld: boolean | undefined,

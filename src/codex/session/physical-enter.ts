@@ -100,8 +100,8 @@ export function watchEnter(
   prepared?: PreparedPaste,
 ) {
   if (prepared?.retainedPrompt) {
-    const finish = prepared.finishQueuedDraft;
-    prepared.finishQueuedDraft = () => {
+    const finish = prepared.finishDraftTracking;
+    prepared.finishDraftTracking = () => {
       remove();
       finish?.();
     };

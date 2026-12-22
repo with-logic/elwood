@@ -67,7 +67,7 @@ test("C-API-73 a rendered working turn revokes an armed idle retry", () => {
   expect(draft.queue?.recovery?.retainedKey()).toBe("\r");
   recovery.revokeIdleRecovery();
   expect(draft.queue?.recovery?.retainedKey()).toBeUndefined();
-  draft.finishQueuedDraft?.();
+  draft.finishDraftTracking?.();
 });
 
 test("C-API-73 completion rechecks a rollout end replaced during approval finalization", () => {

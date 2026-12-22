@@ -19,7 +19,7 @@ import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
 import { CodexPromptReceipt } from "./prompt-receipt.ts";
 import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
-import { readinessHoldContext, turnEvidence } from "./turn-evidence.ts";
+import { readinessHoldContext, settleVerifiedEnd, turnEvidence } from "./turn-evidence.ts";
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
   abstract readonly scanTranscript: () => void;
@@ -42,6 +42,15 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   readonly noteSharedEnter = this.nativeTurns.noteSharedEnter;
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
+  readonly observeRetainedRollout = (turnId: string, prompt: string, recordedAt: number) => {
+    const claim = this.inputConfirmation.retainedRollout(turnId, prompt, recordedAt);
+    if (!claim || this.expiredPrompts.classify(claim.digest)) return;
+    if (!this.deferredStarts.confirmCommitted(claim.owner, turnId)) return;
+    this.nativeTurns.submitted(turnId, claim.owner);
+    this.expiredPrompts.confirmedEnter = claim.owner;
+    this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId });
+    claim.confirm();
+  };
   protected override createPromptReceipt(publish: (outcome: ElwoodDeliveryOutcome) => void) {
     return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest, hint) =>
       this.expiredPrompts.captureExpiry(this.submissionLedger, digest, hint, () =>
@@ -147,15 +156,9 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   retryHeldEnd: (() => void) | undefined;
   settleVerifiedRollout(caughtUp: () => boolean): void {
     if (this.everReady && !this.closing.signal.aborted)
-      this.nativeTurns.settleEnd({
+      settleVerifiedEnd(this.nativeTurns, this.inputConfirmation, this.statusEngine, {
         isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
         isInputBlocked: () => this.queuedInputBlocked("verified_rollout_end"),
-        recordHold: () =>
-          this.statusEngine.submit("rollout_turn_ended", { holdReason: "input is still blocked" }),
-        apply: (cause) => {
-          this.inputConfirmation.turnEnded();
-          this.statusEngine.submit("rollout_turn_ended", { cause, verifiedInputClear: true });
-        },
       });
   }
   override submitEvidence(
@@ -174,12 +177,10 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     const evidence = turnEvidence(kind, this.status, workingVisible);
     const held = this.everReady && this.permissionAttention?.holdsInput;
     const context = readinessHoldContext(evidence, held);
-    // Only the owning rollout can retry its ending after a permission clears.
     if (context && this.nativeTurns.hasPendingEnd) return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
     const { turnEndEvidence, clearanceEvidence } = evidence;
-    // Startup can clear a gate onto a boot spinner before the first prompt is writable.
     if (clearanceEvidence && workingVisible && this.everReady) confirmation.observeWorking();
     if ((turnEndEvidence && this.status !== "blocked") || (clearanceEvidence && !workingVisible))
       confirmation.turnEnded(turnEndEvidence);

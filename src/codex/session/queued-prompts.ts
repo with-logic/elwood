@@ -35,8 +35,8 @@ export class CodexQueuedPrompts {
       priorTurnId,
     };
     if (intent.retained) {
-      const finish = prepared.finishQueuedDraft;
-      prepared.finishQueuedDraft = () => {
+      const finish = prepared.finishDraftTracking;
+      prepared.finishDraftTracking = () => {
         intent.retained = undefined;
         finish?.();
       };
@@ -49,19 +49,21 @@ export class CodexQueuedPrompts {
     return { erase, digest };
   }
 
-  /** A committed rollout can confirm only the earliest exact, uncontested Tab intent. */
-  matchesRetainedRollout(digest: string, payload: string, turnId: string, at: number): boolean {
+  /** A matching Tab intent blocks Enter attribution, even when it cannot be confirmed. */
+  retainedRolloutMatch(
+    digest: string,
+    payload: string,
+    turnId: string,
+    at: number,
+  ): "unmatched" | "blocked" | "confirmable" {
     const intent = this.pending.find((entry) => matches(entry, digest, payload));
-    return (
-      intent?.digest === digest &&
+    if (!intent) return "unmatched";
+    return intent.digest === digest &&
       intent.priorTurnId !== turnId &&
       intent.competingEnters.size === 0 &&
       intent.retained?.canConfirmFromRollout(at) === true
-    );
-  }
-
-  ownsMatchingText(digest: string, payload: string): boolean {
-    return this.pending.some((entry) => matches(entry, digest, payload));
+      ? "confirmable"
+      : "blocked";
   }
 
   /** Each younger Enter can explain one distinct echo of the same text. */

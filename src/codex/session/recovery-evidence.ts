@@ -134,8 +134,8 @@ export class CodexRecoveryEvidence {
     };
     this.queuedDraftRecovery = turn;
     prepared.queuedDraftOwnerEnded = completion.promise;
-    const retireDraft = prepared.finishQueuedDraft;
-    prepared.finishQueuedDraft = () => {
+    const retireDraft = prepared.finishDraftTracking;
+    prepared.finishDraftTracking = () => {
       pending.stop();
       if (this.queuedDraftRecovery === turn) this.queuedDraftRecovery = undefined;
       retireDraft?.();

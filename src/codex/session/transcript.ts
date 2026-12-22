@@ -106,7 +106,7 @@ export function createCodexTranscriptWatcher(
     if (boundary?.phase === "start")
       turnObservation.deliver(() => session.observeVerifiedBoundary(boundary));
     turnObservation.deliver(() =>
-      readRetainedUser(path, item, boundary, session.inputConfirmation?.retainedRollout),
+      readRetainedUser(path, item, boundary, session.observeRetainedRollout),
     );
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));

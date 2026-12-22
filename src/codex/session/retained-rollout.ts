@@ -15,20 +15,29 @@ export function watchRetainedRollout(
   activeTurnId: () => string | undefined,
 ) {
   return (turnId: string, prompt: string, at: number) => {
-    if (turnId !== activeTurnId()) return;
+    const active = turnId === activeTurnId();
     const entry = pending.size === 1 ? pending.values().next().value : undefined;
-    if (!(entry?.retainedPrompt || queued.hasRetained)) return;
+    const retained = entry?.retainedPrompt;
+    if (!(retained || queued.hasRetained)) return;
     const digest = codexSubmittedDigest(session, prompt);
-    if (queued.ownsMatchingText(digest, prompt)) {
-      if (queued.matchesRetainedRollout(digest, prompt, turnId, at))
+    const match = queued.retainedRolloutMatch(digest, prompt, turnId, at);
+    if (match !== "unmatched") {
+      if (active && match === "confirmable")
         acceptQueued({ turnId, prompt, submittedDigest: digest });
       return;
     }
     if (
-      entry?.normalizedPromptDigest === digest &&
-      entry.priorTurnId !== turnId &&
-      entry.retainedPrompt?.canConfirmFromRollout(at)
+      entry?.normalizedPromptDigest !== digest ||
+      entry.priorTurnId === turnId ||
+      !retained?.canConfirmFromRollout(at)
     )
-      entry.retainedPrompt.confirm(turnId);
+      return;
+    const confirm = () => retained.confirm(turnId);
+    if (active) {
+      confirm();
+      return;
+    }
+    const owner = entry.owner();
+    return owner && { owner, digest, confirm };
   };
 }

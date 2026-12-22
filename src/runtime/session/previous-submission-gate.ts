@@ -117,7 +117,7 @@ export function bindSubmissionGate(
         await settleQueuedDraft(terminal, draft, signal, closing, prepared);
     } finally {
       if (draft && prepared?.retainedPrompt) retireRetained(draft);
-      if (prepared?.queuedDraft || prepared?.retainedPrompt) prepared.finishQueuedDraft?.();
+      if (prepared?.queuedDraft || prepared?.retainedPrompt) prepared.finishDraftTracking?.();
     }
   };
 

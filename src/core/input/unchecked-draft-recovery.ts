@@ -16,7 +16,7 @@ export function prepareDraftRetries(
   const idle = prepareUncheckedDraftRecovery(terminal, guard, mode, draft, emptyFrame, recovery);
   const verifiedIdle =
     (mode === "pasted_input" || mode === "forced_prompt") && emptyFrame
-      ? guard?.prepareUncheckedDraft?.(draft)
+      ? guard?.prepareIdleDraftProof?.(draft)
       : undefined;
   const idleRecovery = verifiedIdle ? guard?.captureRecovery?.("unchecked_prompt") : recovery;
   return (owner: AbortSignal | undefined, recordMarker: boolean) => {
@@ -84,14 +84,14 @@ export function prepareDraftRetries(
 
 export function prepareUncheckedDraftRecovery(
   terminal: InputTerminal,
-  guard: Pick<PasteGuard, "prepareUncheckedDraft" | "blocked" | "onRecoveryFailure"> | undefined,
+  guard: Pick<PasteGuard, "prepareIdleDraftProof" | "blocked" | "onRecoveryFailure"> | undefined,
   mode: ControlSubmitMode,
   draft: string,
   emptyFrame: object | undefined,
   recovery: RecoveryCheck | undefined,
 ) {
   if (mode !== "unchecked_prompt" || !emptyFrame || !guard || !recovery) return undefined;
-  const proof = guard?.prepareUncheckedDraft?.(draft);
+  const proof = guard?.prepareIdleDraftProof?.(draft);
   if (!(guard && proof)) return undefined;
   const bind = (owner: AbortSignal | undefined): PreparedPaste["attemptRecoveryEnter"] =>
     owner &&

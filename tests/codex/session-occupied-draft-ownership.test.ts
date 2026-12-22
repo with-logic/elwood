@@ -170,7 +170,7 @@ test("C-API-73 host output invalidates an otherwise matching native recovery dra
   await paint(empty);
   await becomeReady(session.elwoodSessionId, session.cwd);
   const input = createCodexNativeComposerInput(session.terminal, () => {});
-  const proof = input.prepareUncheckedDraft("original");
+  const proof = input.prepareIdleDraftProof("original");
   expect(proof).toBeDefined();
 
   const frame = codexSmallDraft("original");

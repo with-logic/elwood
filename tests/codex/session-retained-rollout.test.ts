@@ -12,14 +12,16 @@ import {
 } from "./working-composer-fixture.ts";
 
 test.each([
-  "Tab",
-  "Enter",
-] as const)("C-API-81 committed user input confirms a retained %s without a hook", async (key) => {
+  ["Tab", false],
+  ["Enter", false],
+  ["Enter", true],
+] as const)("C-API-81 committed user input confirms a retained %s after earlier timeout=%s", async (key, earlierTimeout) => {
   const { session, paint, rollout, writes } = await startWorkingSession("0.179.0", true);
   const text = "Retained handoff";
   const oldTimestamp = new Date(0).toISOString();
   const deliveries: ElwoodDeliveryEvent[] = [];
   const blocked = vi.fn();
+  const previousWrites: string[] = [];
   session.on("delivery", (event) => deliveries.push(event));
   if (key === "Enter") {
     await dispatchStop(ptys[0]!, session, "anchor-turn");
@@ -27,6 +29,14 @@ test.each([
     await vi.advanceTimersByTimeAsync(250);
     await paint(composer({ working: false }));
   } else await paint(working());
+  if (earlierTimeout) {
+    const previous = session.sendPrompt("Earlier handoff", { inputTarget: "unchecked" });
+    await vi.advanceTimersByTimeAsync(150);
+    await previous;
+    await paint(composer({ working: false }));
+    await vi.advanceTimersByTimeAsync(5_100);
+    previousWrites.push(paste("Earlier handoff"), "\r");
+  }
   const send = session.sendPrompt(text, {
     inputTarget: "unchecked",
     sendId: "retained",
@@ -36,7 +46,8 @@ test.each([
   await vi.advanceTimersByTimeAsync(1);
   if (key === "Tab") await paint(working({ draft: text }));
   await vi.advanceTimersByTimeAsync(149);
-  expect(writes()).toEqual([paste(text), key === "Tab" ? "\t" : "\r"]);
+  const attempts = [...previousWrites, paste(text), key === "Tab" ? "\t" : "\r"];
+  expect(writes()).toEqual(attempts);
   if (key === "Tab") {
     await paint(working({ pending: text }));
     await dispatchStop(ptys[0]!, session, "anchor-turn");
@@ -63,9 +74,9 @@ test.each([
 
   appendUser(text, new Date().toISOString());
   await vi.advanceTimersByTimeAsync(250);
-  await send;
   expect(deliveries).toMatchObject([
     { sendId: "retained", outcome: "delivered", turnId: "transcript-turn" },
   ]);
-  expect(writes()).toEqual([paste(text), key === "Tab" ? "\t" : "\r"]);
+  await send;
+  expect(writes()).toEqual(attempts);
 });

@@ -127,7 +127,7 @@ export function createCodexNativeComposerInput(terminal: ElwoodTerminal, warnFoo
     return matchesCapturedDraft(draft, payload, ptyDrawnCols(terminal));
   };
   return {
-    prepareUncheckedDraft: (payload: string) => {
+    prepareIdleDraftProof: (payload: string) => {
       if (
         !(
           settledPtySnapshot(terminal) &&
