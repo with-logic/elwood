@@ -1,5 +1,6 @@
 /** Native staged-input, empty-frame and retry-authority contracts (PRD §5.3, C-API-56). */
 import type { ControlSubmitMode, PasteSubmitMode } from "../control-queue/traits.ts";
+import type { RetainedPrompt } from "../delivery/retained-prompt.ts";
 import type { CaptureModalEscape, EmptyComposerObserver } from "./clear-ack.ts";
 
 /** Observe a paste and all its Enter attempts within their normal dispatch scopes. */
@@ -28,6 +29,10 @@ export type ExplicitDraftPaint = {
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
   acceptance?: PromptAcceptance;
+  retainedPrompt?: RetainedPrompt;
+  retryRetainedEnter?:
+    | ((signal: AbortSignal, authorized: () => boolean, writing: () => void) => Promise<boolean>)
+    | undefined;
   /** Called only for a verified match under the native turn active at this Enter. */
   onSharedTurn?: (turnId: string) => void;
   normalizedPromptDigest?: string;

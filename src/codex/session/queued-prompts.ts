@@ -7,6 +7,8 @@ type Intent = {
   readonly digest: string;
   readonly matchesEditedPrompt: ((payload: string) => boolean) | undefined;
   readonly competingEnters: Set<symbol>;
+  retained?: PreparedPaste["retainedPrompt"];
+  readonly priorTurnId?: string | undefined;
 };
 const maxQueuedPrompts = 64;
 
@@ -16,8 +18,11 @@ export class CodexQueuedPrompts {
   get hasUnmatched(): boolean {
     return this.pending.length > 0;
   }
+  get hasRetained(): boolean {
+    return this.pending.some((entry) => entry.retained !== undefined);
+  }
 
-  record(session: object, payload: string, prepared: PreparedPaste) {
+  record(session: object, payload: string, prepared: PreparedPaste, priorTurnId?: string) {
     if (this.pending.length >= maxQueuedPrompts)
       throw elwoodError("wait_timeout", "Too many Codex prompts are waiting for a native turn.");
     const digest =
@@ -26,13 +31,37 @@ export class CodexQueuedPrompts {
       digest,
       matchesEditedPrompt: prepared.queue?.matchesEditedPrompt,
       competingEnters: new Set(),
+      retained: prepared.retainedPrompt,
+      priorTurnId,
     };
+    if (intent.retained) {
+      const finish = prepared.finishQueuedDraft;
+      prepared.finishQueuedDraft = () => {
+        intent.retained = undefined;
+        finish?.();
+      };
+    }
     this.pending.push(intent);
     const erase = () => {
       const index = this.pending.indexOf(intent);
       if (index >= 0) this.pending.splice(index, 1);
     };
     return { erase, digest };
+  }
+
+  /** A committed rollout can confirm only the earliest exact, uncontested Tab intent. */
+  matchesRetainedRollout(digest: string, payload: string, turnId: string, at: number): boolean {
+    const intent = this.pending.find((entry) => matches(entry, digest, payload));
+    return (
+      intent?.digest === digest &&
+      intent.priorTurnId !== turnId &&
+      intent.competingEnters.size === 0 &&
+      intent.retained?.canConfirmFromRollout(at) === true
+    );
+  }
+
+  ownsMatchingText(digest: string, payload: string): boolean {
+    return this.pending.some((entry) => matches(entry, digest, payload));
   }
 
   /** Each younger Enter can explain one distinct echo of the same text. */
@@ -45,14 +74,16 @@ export class CodexQueuedPrompts {
   }
 
   /** Unresolved or edited Tab text cannot corroborate a younger physical Enter. */
-  take(digest: string, payload: string): boolean {
+  take(digest: string, payload: string, turnId?: string): boolean {
     const index = this.pending.findIndex((entry) => matches(entry, digest, payload));
     if (index < 0) return false;
     const intent = this.pending[index]!;
     // The caller retains seen echo identity independently from queue admission.
     const claim = intent.competingEnters.values().next().value;
-    if (claim === undefined) this.pending.splice(index, 1);
-    else intent.competingEnters.delete(claim);
+    if (claim === undefined) {
+      this.pending.splice(index, 1);
+      if (turnId !== undefined && intent.digest === digest) intent.retained?.confirm(turnId);
+    } else intent.competingEnters.delete(claim);
     return true;
   }
 }

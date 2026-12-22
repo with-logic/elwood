@@ -18,6 +18,7 @@ import {
 } from "../transcript/index.ts";
 import { codexTurnFailureActivity, confirmCodexRejection } from "../transcript/rejection.ts";
 import { seedCodexResumeCursor } from "../transcript/resume-cursor.ts";
+import { watchRetainedUserRecords } from "../transcript/retained-user-record.ts";
 import { codexRolloutBoundary } from "../transcript/rollout-boundary.ts";
 import type { CodexTranscriptEvent } from "../transcript/types.ts";
 import { CodexUsageLimitObserver, codexUsageLimitWarning } from "../transcript/usage-limit.ts";
@@ -41,7 +42,6 @@ type WiredCodexTranscriptWatcher = {
   readonly flushPendingWarnings: () => void;
   readonly finishSafely: (afterFlush?: () => void) => void;
 };
-
 export function createCodexTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TypedEmitter<CodexEventMap>,
@@ -97,6 +97,7 @@ export function createCodexTranscriptWatcher(
     () => finished,
     () => route(codexTranscriptTurnObserverWarning(elwoodSessionId)),
   );
+  const readRetainedUser = watchRetainedUserRecords();
   function observeLive({ path, item }: CodexTranscriptEvent): (() => void) | undefined {
     clipboardCopies.observe(item);
     const session = getSession?.();
@@ -104,6 +105,9 @@ export function createCodexTranscriptWatcher(
     const boundary = codexRolloutBoundary(item);
     if (boundary?.phase === "start")
       turnObservation.deliver(() => session.observeVerifiedBoundary(boundary));
+    turnObservation.deliver(() =>
+      readRetainedUser(path, item, boundary, session.inputConfirmation?.retainedRollout),
+    );
     turnObservation.deliver(() => session.turnCommit.observe(item));
     turnObservation.deliver(() => confirmCodexRejection(session, item));
     let finalize: (() => void) | undefined;
@@ -188,10 +192,9 @@ export function createCodexTranscriptWatcher(
         return cursor.model;
       }
     } catch {
-      // Invalid optional state leaves the ordinary authenticated hook path available.
+      /* Fall back to ordinary authenticated hooks. */
     }
     route(codexRolloutLocatorUnavailableWarning(elwoodSessionId));
-    return undefined;
   };
   return { watcher, duringDelivery, flushPendingWarnings, finishSafely, seedResume };
 }

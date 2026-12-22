@@ -1,0 +1,1 @@
+- Let hosts keep Codex sends queued through bounded, ownership-checked Enter recovery until the native submit and empty composer are observed.

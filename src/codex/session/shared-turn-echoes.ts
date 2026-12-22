@@ -61,6 +61,7 @@ export class CodexSharedTurnEchoes {
 
 export type Submission = {
   readonly acceptance: PreparedPaste["acceptance"];
+  readonly retainedPrompt?: PreparedPaste["retainedPrompt"];
   readonly owner: () => SubmissionIdentity | undefined;
   readonly requiresNewStart: boolean;
   readonly priorTurnId: string | undefined;
@@ -78,6 +79,9 @@ export function confirmSharedEnter(
   for (const entry of pending) {
     if (entry.priorTurnId !== turnId || entry.normalizedPromptDigest !== digest) continue;
     const owner = entry.owner();
-    if (owner && session.submissionLedger!.owns(owner)) entry.acceptance?.confirmNative();
+    if (owner && session.submissionLedger!.owns(owner)) {
+      entry.retainedPrompt?.confirm(turnId);
+      entry.acceptance?.confirmNative();
+    }
   }
 }

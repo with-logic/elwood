@@ -150,7 +150,7 @@ async function writePastedPrompt(
       throwIfInputAborted(nudgeSignal);
     }
     if (awaitInputConsumption) submittedComposer(terminal);
-    else if (!prepared.queuedDraft) nudges?.start();
+    else if (!(prepared.queuedDraft || prepared.retainedPrompt)) nudges?.start();
   } catch (error) {
     if (trackRawInput || signal?.aborted) await requestComposerCleanup(terminal, guard?.blocked);
     throw trackRawInput ? submissionError(error) : error;

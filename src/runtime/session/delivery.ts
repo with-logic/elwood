@@ -1,11 +1,14 @@
 /** Opens a delivery receipt for each low-level send that carries a caller ID (PRD §5.4, C-API-73). */
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
+import { runContained } from "../../core/contained.ts";
 import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { DeliveryReceipt } from "../../core/delivery/receipt.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
+import { elwoodError } from "../../core/errors.ts";
 import type { SendOptions } from "../../core/images/types.ts";
 import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { readSendId } from "../../core/input/send-id.ts";
+import { isInSessionStopInput } from "../../core/stop-input.ts";
 import type { TerminalReplayBuffer } from "../../core/terminal-replay.ts";
 import { deliveryObserverFailedWarning } from "../../core/warnings/delivery.ts";
 import { createOnceWhileLiveReporter } from "../../core/warnings/session.ts";
@@ -25,13 +28,40 @@ type SendDelivery = {
   | { readonly sendId?: never; readonly receipt?: never }
   | {
       readonly sendId: string | undefined;
-      readonly receipt: DeliveryReceipt;
+      readonly receipt: DeliveryReceipt | undefined;
     }
 );
 
 type QueuedReceipt = DeliveryReceipt & {
   capture(before: BeforePasteEnter | undefined): BeforePasteEnter;
 };
+
+function captureRetainedPrompt(
+  receipt: DeliveryReceipt,
+  blocked: () => void,
+  before?: BeforePasteEnter,
+): BeforePasteEnter {
+  const accepted = new AbortController();
+  let submittedAt: number | undefined;
+  return (payload, prepared) => {
+    if (prepared) {
+      prepared.retainedPrompt = {
+        accepted: accepted.signal,
+        markSubmitted: () => {
+          submittedAt ??= Date.now();
+        },
+        canConfirmFromRollout: (recordedAt) =>
+          submittedAt !== undefined && recordedAt >= submittedAt && !accepted.signal.aborted,
+        confirm: (turnId) => {
+          accepted.abort();
+          receipt.settle({ outcome: "delivered", turnId });
+        },
+        blocked: () => runContained(blocked),
+      };
+    }
+    before?.(payload, prepared);
+  };
+}
 
 /** Sends that need neither queue confirmation nor a public event keep their original promise. */
 const unfollowed = (sent: Promise<void>) => sent;
@@ -83,6 +113,7 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
 
   /** Explicit Codex prompts also use private receipts when the host omitted its send ID. */
   protected openDelivery(options: SendOptions | undefined, kind: TextSubmissionKind): SendDelivery {
+    const onRetainedDraftBlocked = options?.onRetainedDraftBlocked;
     const sendId = readSendId(options);
     const unchanged = (before: BeforePasteEnter | undefined) => before;
     const publish = (outcome: ElwoodDeliveryOutcome) => {
@@ -102,11 +133,25 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
     const queued = explicitPromptKinds[kind] ? this.createPromptReceipt?.(publish) : undefined;
     if (!queued && sendId === undefined) return { follow: unfollowed, capture: unchanged };
     const receipt = queued ?? new DeliveryReceipt(publish);
+    const retained =
+      queued && typeof onRetainedDraftBlocked === "function"
+        ? (before: BeforePasteEnter | undefined) =>
+            captureRetainedPrompt(receipt, onRetainedDraftBlocked, before)
+        : undefined;
+    if (retained && isInSessionStopInput(this)) {
+      throw elwoodError(
+        "invalid_input_target",
+        "Retained Codex prompts cannot wait inside a Stop callback.",
+      );
+    }
     return {
-      receipt,
+      // Raw caller input revokes ordinary API attribution, not retained delivery.
+      receipt: retained ? undefined : receipt,
       sendId,
       follow: (sent) => receipt.publishAfter(sent),
-      capture: queued ? (before) => queued.capture(before) : unchanged,
+      capture: queued
+        ? (before) => queued.capture(retained ? retained(before) : before)
+        : unchanged,
     };
   }
 }

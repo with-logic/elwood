@@ -15,7 +15,8 @@ export type RolloutSession = Pick<
   | "settleVerifiedRollout"
   | "captureHeldEnd"
   | "retryHeldEnd"
->;
+> &
+  Partial<Pick<CodexSessionImpl, "inputConfirmation">>;
 
 /** Polling has stopped. Only retry an ending which already passed the committed
  * EOF check, and only while that exact ending still belongs to the live turn. */

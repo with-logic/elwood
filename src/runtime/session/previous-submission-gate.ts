@@ -18,6 +18,7 @@ import {
   waitForDraftRelease,
 } from "./previous-draft-write-guard.ts";
 import { settleQueuedDraft } from "./queued-draft-recovery.ts";
+import { settleRetainedDelivery } from "./retained-delivery.ts";
 import type { SessionInputOwnership } from "./session-input.ts";
 
 type PastedDraft = {
@@ -67,7 +68,7 @@ export function bindSubmissionGate(
         () => {
           priorDraft = prepared?.queuedDraft ? undefined : draft;
           onSubmitted?.();
-          if (priorDraft) prepared?.acceptance?.submitted();
+          if (priorDraft && !prepared?.retainedPrompt) prepared?.acceptance?.submitted();
         },
         (...args) => {
           prepared = args[1];
@@ -104,10 +105,13 @@ export function bindSubmissionGate(
         },
         guardedWrite,
       );
-      if (draft && prepared?.queuedDraft)
+      if (draft && prepared?.retainedPrompt) {
+        await settleRetainedDelivery(terminal, draft, signal, prepared.retainedPrompt, prepared);
+        if (priorDraft === draft) priorDraft = undefined;
+      } else if (draft && prepared?.queuedDraft)
         await settleQueuedDraft(terminal, draft, signal, closing, prepared);
     } finally {
-      if (prepared?.queuedDraft) prepared.finishQueuedDraft?.();
+      if (prepared?.queuedDraft || prepared?.retainedPrompt) prepared.finishQueuedDraft?.();
     }
   };
 

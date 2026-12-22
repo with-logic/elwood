@@ -80,6 +80,7 @@ export function bindPasteDispatch(
   const submit = (key: "\r" | "\t", queue?: NonNullable<PreparedPaste["queue"]>) => {
     throwIfInputAborted(signal);
     noteSubmissionWrite(signal, "submitted");
+    prepared.retainedPrompt?.markSubmitted();
     const write = terminal.sendInput(key);
     if (queue) {
       prepared.queuedWriteStarted = true;
