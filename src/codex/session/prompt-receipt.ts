@@ -5,8 +5,9 @@ import type { RetainedPrompt } from "../../core/delivery/retained-prompt.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
+import type { SubmissionLedger } from "../../runtime/session/submission-ledger.ts";
 import { normalizeCodexPastedPayload } from "../input-text.ts";
-import { codexPasteHint } from "./expired-prompts.ts";
+import { codexPasteHint, type ExpiredCodexPrompts } from "./expired-prompts.ts";
 
 /** Five seconds tolerates a busy CLI while surfacing a missed Enter in both warning and receipt. */
 export const codexPromptConfirmationMs = 5_000;
@@ -15,7 +16,20 @@ type CaptureExpiry = (
   receipt: DeliveryReceipt,
   digest: string,
   hint: ReturnType<typeof codexPasteHint>,
+  trackPermissionOwner: boolean,
 ) => () => void;
+
+export function bindPromptReceipt(
+  closing: AbortSignal,
+  expired: ExpiredCodexPrompts,
+  ledger: SubmissionLedger,
+  discard: (receipt: DeliveryReceipt) => void,
+) {
+  return (publish: (outcome: ElwoodDeliveryOutcome) => void) =>
+    new CodexPromptReceipt(publish, closing, (receipt, digest, hint, trackPermissionOwner) =>
+      expired.captureExpiry(ledger, digest, hint, () => discard(receipt), trackPermissionOwner),
+    );
+}
 
 export class CodexPromptReceipt extends DeliveryReceipt {
   private readonly closing: AbortSignal;
@@ -84,8 +98,8 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       this.wakeQueue();
       return;
     }
-    const expire = this.captureExpiry(this, this.digest, this.hint);
     const retained = this.retained;
+    const expire = this.captureExpiry(this, this.digest, this.hint, retained === undefined);
     if (retained) {
       this.preserveUnconfirmed = () => {
         if (!retained.accepted.aborted) expire();

@@ -32,9 +32,10 @@ export class ExpiredCodexPrompts {
     digest: string,
     hint: PasteHint,
     discard: () => void,
+    trackPermissionOwner = true,
   ): () => void {
     const owner = ledger.current;
-    this.physicalEnter = owner;
+    if (trackPermissionOwner) this.physicalEnter = owner;
     const ownsWrite = ledger.captureCallerWriteFence();
     return () => {
       if (owner && owner !== this.confirmedEnter) {

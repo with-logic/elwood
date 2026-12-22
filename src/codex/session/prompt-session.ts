@@ -1,6 +1,5 @@
 /** Bind prompt confirmation to Codex hooks and fresh rendered edges (PRD §5.3, §5.7). */
 import { runContained } from "../../core/contained.ts";
-import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import { recordNativeTurn } from "../../core/simple/submission-context.ts";
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
@@ -17,7 +16,7 @@ import { ExpiredCodexPrompts } from "./expired-prompts.ts";
 import { captureStopFence } from "./hook-stop-lifecycle.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
-import { CodexPromptReceipt } from "./prompt-receipt.ts";
+import { bindPromptReceipt } from "./prompt-receipt.ts";
 import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
 import { readinessHoldContext, settleVerifiedEnd, turnEvidence } from "./turn-evidence.ts";
 export abstract class CodexPromptSession extends AgentSessionBase {
@@ -52,13 +51,12 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     }
     claim.confirm();
   };
-  protected override createPromptReceipt(publish: (outcome: ElwoodDeliveryOutcome) => void) {
-    return new CodexPromptReceipt(publish, this.closing.signal, (receipt, digest, hint) =>
-      this.expiredPrompts.captureExpiry(this.submissionLedger, digest, hint, () =>
-        this.promptSubmissions?.expire(receipt),
-      ),
-    );
-  }
+  protected override readonly createPromptReceipt = bindPromptReceipt(
+    this.closing.signal,
+    this.expiredPrompts,
+    this.submissionLedger,
+    (receipt) => this.promptSubmissions?.expire(receipt),
+  );
   abstract readonly rootNativeSessionId: () => string | undefined;
   readonly acceptsRolloutSession = (nativeSessionId: string): boolean =>
     (this.rootNativeSessionId() || nativeSessionId) === nativeSessionId;

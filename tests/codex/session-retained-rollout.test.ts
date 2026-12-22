@@ -84,4 +84,9 @@ test.each([
   ]);
   await send;
   expect(writes()).toEqual(attempts);
+  if (key === "Enter") {
+    if (!(session instanceof CodexSessionImpl)) throw new Error("Expected Codex session");
+    expect(session.resolvePermissionOwner("transcript-turn")).toBeDefined();
+    expect(session.ambiguousPermissionOwner("unrelated-future-turn")).toBeUndefined();
+  }
 });
