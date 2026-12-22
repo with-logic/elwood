@@ -12,6 +12,10 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.20] - 2026-12-22
+
+- Recover verified Codex drafts that outlive a queue-clearance timeout, and release queued sends when the native follow-up message list leaves the composer empty.
+
 ## [0.9.19] - 2026-12-21
 
 - Recover a retained Codex queue draft when its owning turn ends and the idle composer still shows Elwood's exact text.
