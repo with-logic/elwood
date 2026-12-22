@@ -1,6 +1,6 @@
 {
   "name": "@with-logic/elwood",
-  "version": "0.9.20",
+  "version": "0.9.21",
   "description": "Control interactive agentic coding CLIs (Claude Code, Codex) through real terminal sessions: typed hooks, a unified activity stream, resumable sessions, and a headless CLI.",
   "license": "MIT",
   "author": "Logic App, Inc.",
@@ -88,6 +88,6 @@
   },
   "dependencies": {
     "@xterm/headless": "^6.0.0",
-    "node-pty": "^1.1.0"
+    "node-pty": "1.2.0-beta.19"
   }
 }

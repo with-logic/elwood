@@ -6,6 +6,9 @@ Elwood has three conceptual layers:
 
 1. **PTY layer.** Starts and owns the shell/agent process, terminal input,
    terminal output, resize, graceful stop, force kill, and process status.
+   The PTY layer releases its native descriptors after a child exits and
+   when a native spawn fails before handing back a process, and a failed
+   start closes no descriptor it did not open (C-PTY-11).
 2. **Agent adapter layer.** Adds tool-specific startup, generated config,
    hook bridge, session metadata, and resume behavior. MVP adapters: Claude Code
    and Codex CLI.
