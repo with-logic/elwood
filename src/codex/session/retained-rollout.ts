@@ -1,7 +1,15 @@
 /** Confirm a retained send from a fresh committed root user record (C-API-81). */
+
+import type { SubmissionIdentity } from "../../runtime/session/submission-ledger.ts";
 import { codexSubmittedDigest } from "../accepted-turn.ts";
 import type { CodexQueuedPrompts } from "./queued-prompts.ts";
 import type { Submission } from "./shared-turn-echoes.ts";
+
+type RolloutClaim = {
+  readonly digest: string;
+  readonly confirm: () => void;
+  readonly deferredOwner?: SubmissionIdentity;
+};
 
 export function watchRetainedRollout(
   session: object,
@@ -14,7 +22,7 @@ export function watchRetainedRollout(
   }) => string | undefined,
   activeTurnId: () => string | undefined,
 ) {
-  return (turnId: string, prompt: string, at: number) => {
+  return (turnId: string, prompt: string, at: number): RolloutClaim | undefined => {
     const active = turnId === activeTurnId();
     const entry = pending.size === 1 ? pending.values().next().value : undefined;
     const retained = entry?.retainedPrompt;
@@ -23,7 +31,12 @@ export function watchRetainedRollout(
     const match = queued.retainedRolloutMatch(digest, prompt, turnId, at);
     if (match !== "unmatched") {
       if (active && match === "confirmable")
-        acceptQueued({ turnId, prompt, submittedDigest: digest });
+        return {
+          digest,
+          confirm: () => {
+            acceptQueued({ turnId, prompt, submittedDigest: digest });
+          },
+        };
       return;
     }
     if (
@@ -33,11 +46,8 @@ export function watchRetainedRollout(
     )
       return;
     const confirm = () => retained.confirm(turnId);
-    if (active) {
-      confirm();
-      return;
-    }
+    if (active) return { digest, confirm };
     const owner = entry.owner();
-    return owner && { owner, digest, confirm };
+    return owner && { deferredOwner: owner, digest, confirm };
   };
 }

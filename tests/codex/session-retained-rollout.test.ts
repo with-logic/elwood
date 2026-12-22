@@ -1,6 +1,7 @@
 /** A fresh committed Codex input can recover a missed submit hook (C-API-81). */
 import { appendFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
+import { CodexSessionImpl } from "../../src/codex/session/instance.ts";
 import type { ElwoodDeliveryEvent } from "../../src/index.ts";
 import { paste } from "./backstop-harness.ts";
 import { dispatchStop, ptys } from "./helpers.ts";
@@ -48,6 +49,10 @@ test.each([
   await vi.advanceTimersByTimeAsync(149);
   const attempts = [...previousWrites, paste(text), key === "Tab" ? "\t" : "\r"];
   expect(writes()).toEqual(attempts);
+  if (earlierTimeout) {
+    if (!(session instanceof CodexSessionImpl)) throw new Error("Expected Codex session");
+    session.observeRetainedRollout("unknown-root", text, Date.now());
+  }
   if (key === "Tab") {
     await paint(working({ pending: text }));
     await dispatchStop(ptys[0]!, session, "anchor-turn");

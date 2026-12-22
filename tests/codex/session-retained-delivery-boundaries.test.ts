@@ -10,6 +10,27 @@ import {
   capturedComposer as working,
 } from "./working-composer-fixture.ts";
 
+test("C-API-81 cancelling before the first write never owns or blocks a later send", async () => {
+  const { session, paint, writes } = await startWorkingSession("0.179.0");
+  await dispatchStop(ptys[0]!, session, "anchor-turn");
+  await paint(idle({ working: false }));
+  const controller = new AbortController();
+  const cancelled = session.sendPrompt("Cancel before paste", {
+    signal: controller.signal,
+    onRetainedDraftBlocked: vi.fn(),
+  });
+  const aborted = expect(cancelled).rejects.toMatchObject({
+    code: "submission_aborted",
+    details: { dispatchStage: "none" },
+  });
+  controller.abort();
+  await aborted;
+  const next = session.sendPrompt("Next handoff", { inputTarget: "unchecked" });
+  await vi.advanceTimersByTimeAsync(150);
+  await next;
+  expect(writes()).toEqual([paste("Next handoff"), "\r"]);
+});
+
 test("C-API-81 an earlier matching turn cannot claim the retained Tab", async () => {
   const { session, cwd, paint, writes } = await startWorkingSession("0.179.0");
   const text = "Retained handoff";

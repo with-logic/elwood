@@ -159,7 +159,10 @@ test("C-API-81 a rejected first Enter retains the draft for native recovery", as
   expect(blocked).not.toHaveBeenCalled();
 });
 
-test("C-API-81 a retained prompt never retries a caller-owned draft", async () => {
+test.each([
+  "caller",
+  "foreign",
+] as const)("C-API-81 a retained prompt never retries a %s draft", async (owner) => {
   const { session, paint, warnings, writes } = await startWorkingSession("0.179.0");
   await dispatchStop(ptys[0]!, session, "anchor-turn");
   await paint(idle({ working: false }));
@@ -173,10 +176,10 @@ test("C-API-81 a retained prompt never retries a caller-owned draft", async () =
   const result = expect(send).rejects.toMatchObject({ code: "submission_aborted" });
   void result.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(150);
-  await session.sendKeys("\x1b[D");
-  await paint(idle({ working: false, draft: "Draft" }));
+  if (owner === "caller") await session.sendKeys("\x1b[D");
+  await paint(idle({ working: false, draft: owner === "caller" ? "Draft" : "Unrelated draft" }));
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(writes()).toEqual([paste("Draft"), "\r", "\x1b[D"]);
+  expect(writes()).toEqual([paste("Draft"), "\r", ...(owner === "caller" ? ["\x1b[D"] : [])]);
   expect(blocked).toHaveBeenCalledOnce();
   expect(warnings).toContainEqual(expect.objectContaining({ code: "delivery_observer_failed" }));
   signal.abort();

@@ -45,10 +45,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   readonly observeRetainedRollout = (turnId: string, prompt: string, recordedAt: number) => {
     const claim = this.inputConfirmation.retainedRollout(turnId, prompt, recordedAt);
     if (!claim || this.expiredPrompts.classify(claim.digest)) return;
-    if (!this.deferredStarts.confirmCommitted(claim.owner, turnId)) return;
-    this.nativeTurns.submitted(turnId, claim.owner);
-    this.expiredPrompts.confirmedEnter = claim.owner;
-    this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId });
+    if (claim.deferredOwner) {
+      if (!this.deferredStarts.confirmCommitted(claim.deferredOwner, turnId)) return;
+      this.nativeTurns.submitted(turnId, claim.deferredOwner);
+      this.observeVerifiedBoundary({ phase: "start", type: "task_started", turnId });
+    }
     claim.confirm();
   };
   protected override createPromptReceipt(publish: (outcome: ElwoodDeliveryOutcome) => void) {
@@ -68,12 +69,11 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (!this.nativeTurns.acceptsRootTurnId(turn_id)) return undefined;
     const digest = this.expiredPrompts.candidateDigest(this, prompt, recoveryDigest);
     const echo = { turnId: turn_id, prompt, submittedDigest: recoveryDigest ?? digest };
-    const queuedDigest = this.inputConfirmation.takeQueued(echo);
+    const expired = digest === undefined ? undefined : this.expiredPrompts.classify(digest);
+    const queuedDigest = this.inputConfirmation.takeQueued(echo, expired !== undefined);
     const queued = queuedDigest !== undefined;
     this.inputConfirmation.observeRecoverySubmit(turn_id, queuedDigest);
-    const expired =
-      queued || digest === undefined ? undefined : this.expiredPrompts.classify(digest);
-    if (expired === "superseded") {
+    if (!queued && expired === "superseded") {
       this.nativeTurns.disown(turn_id);
       return undefined;
     }
@@ -83,7 +83,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       this.sharedTurnEchoes.resumedEcho(event, this.rootNativeSessionId());
     const matched =
       this.inputConfirmation.observeSubmit(echo, shared, queued) ??
-      (expired === "still_owned" ? this.submissionLedger.current : undefined);
+      (!queued && expired === "still_owned" ? this.submissionLedger.current : undefined);
     this.nativeTurns.submitted(turn_id, matched, queued);
     if (matched) {
       this.expiredPrompts.confirmedEnter = matched;

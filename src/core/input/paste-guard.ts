@@ -29,7 +29,7 @@ export type ExplicitDraftPaint = {
 export type PreparedPaste = {
   readonly hasInputTargetOverride?: true;
   acceptance?: PromptAcceptance;
-  retainedPrompt?: RetainedPrompt;
+  retainedPrompt?: RetainedPrompt | undefined;
   retryRetainedEnter?:
     | ((signal: AbortSignal, authorized: () => boolean, writing: () => void) => Promise<boolean>)
     | undefined;

@@ -2,6 +2,7 @@
 import type { ElwoodAgentKind } from "../../core/activity/index.ts";
 import type { TextSubmissionKind } from "../../core/control-queue/traits.ts";
 import { DeliveryReceipt } from "../../core/delivery/receipt.ts";
+import type { RetainedPrompt } from "../../core/delivery/retained-prompt.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import { elwoodError } from "../../core/errors.ts";
 import type { CodexSendPromptOptions, SendOptions } from "../../core/images/types.ts";
@@ -34,40 +35,34 @@ type SendDelivery = {
 );
 
 type QueuedReceipt = DeliveryReceipt & {
-  capture(before: BeforePasteEnter | undefined): BeforePasteEnter;
+  capture(before: BeforePasteEnter | undefined, retained?: RetainedPrompt): BeforePasteEnter;
 };
 
-function captureRetainedPrompt(
+function createRetainedPrompt(
   receipt: DeliveryReceipt,
   blocked: NonNullable<CodexSendPromptOptions["onRetainedDraftBlocked"]>,
   reportFailure: () => void,
   markActive: () => void,
-  before?: BeforePasteEnter,
-): BeforePasteEnter {
+): RetainedPrompt {
   const accepted = new AbortController();
   let submittedAt: number | undefined;
-  return (payload, prepared) => {
-    if (prepared) {
-      prepared.retainedPrompt = {
-        accepted: accepted.signal,
-        markSubmitted: () => {
-          submittedAt ??= Date.now();
-          markActive();
-        },
-        canConfirmFromRollout: (recordedAt) =>
-          submittedAt !== undefined && recordedAt >= submittedAt && !accepted.signal.aborted,
-        confirm: (turnId) => {
-          accepted.abort();
-          receipt.settle({ outcome: "delivered", turnId });
-        },
-        blocked: (reason) => {
-          void Promise.resolve()
-            .then(() => blocked(reason))
-            .catch(reportFailure);
-        },
-      };
-    }
-    before?.(payload, prepared);
+  return {
+    accepted: accepted.signal,
+    markSubmitted: () => {
+      submittedAt ??= Date.now();
+      markActive();
+    },
+    canConfirmFromRollout: (recordedAt) =>
+      submittedAt !== undefined && recordedAt >= submittedAt && !accepted.signal.aborted,
+    confirm: (turnId) => {
+      accepted.abort();
+      receipt.settle({ outcome: "delivered", turnId });
+    },
+    blocked: (reason) => {
+      void Promise.resolve()
+        .then(() => blocked(reason))
+        .catch(reportFailure);
+    },
   };
 }
 
@@ -154,16 +149,9 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
     const receipt = queued ?? new DeliveryReceipt(publish);
     const retainedOwner = retain ? {} : undefined;
     const retained = retain
-      ? (before: BeforePasteEnter | undefined) =>
-          captureRetainedPrompt(
-            receipt,
-            onRetainedDraftBlocked,
-            this.reportDeliveryFailure,
-            () => {
-              this.activeRetained = retainedOwner;
-            },
-            before,
-          )
+      ? createRetainedPrompt(receipt, onRetainedDraftBlocked, this.reportDeliveryFailure, () => {
+          this.activeRetained = retainedOwner;
+        })
       : undefined;
     return {
       // Raw caller input revokes ordinary API attribution, not retained delivery.
@@ -177,9 +165,7 @@ export abstract class DeliverySessionBase extends QuestionSessionBase {
               })
             : sent,
         ),
-      capture: queued
-        ? (before) => queued.capture(retained ? retained(before) : before)
-        : unchanged,
+      capture: queued ? (before) => queued.capture(before, retained) : unchanged,
     };
   }
 }

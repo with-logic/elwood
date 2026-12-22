@@ -1,6 +1,7 @@
 /** Per-send native acceptance boundary for Codex sendPrompt (PRD §5.3/§5.4). */
 import { once } from "node:events";
 import { DeliveryReceipt, unconfirmed } from "../../core/delivery/receipt.ts";
+import type { RetainedPrompt } from "../../core/delivery/retained-prompt.ts";
 import type { ElwoodDeliveryOutcome } from "../../core/delivery/types.ts";
 import type { BeforePasteEnter } from "../../core/input/paste-guard.ts";
 import { digestPrompt } from "../../core/input/prompt-digest.ts";
@@ -54,7 +55,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   }
 
   /** Carry this receipt through the originating paste, including across Stop callbacks. */
-  capture(before: BeforePasteEnter | undefined): BeforePasteEnter {
+  capture(before: BeforePasteEnter | undefined, retained?: RetainedPrompt): BeforePasteEnter {
     return (payload, prepared) => {
       before?.(payload, prepared);
       if (prepared) {
@@ -62,6 +63,7 @@ export class CodexPromptReceipt extends DeliveryReceipt {
         this.digest = prepared.normalizedPromptDigest;
         this.hint = codexPasteHint(payload);
         prepared.acceptance = this;
+        prepared.retainedPrompt = retained;
       }
     };
   }

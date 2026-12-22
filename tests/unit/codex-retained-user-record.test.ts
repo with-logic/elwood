@@ -1,5 +1,7 @@
 /** Only live, attributed native user records can settle a managed send (C-API-81). */
 import { expect, test, vi } from "vitest";
+import { CodexQueuedPrompts } from "../../src/codex/session/queued-prompts.ts";
+import { watchRetainedRollout } from "../../src/codex/session/retained-rollout.ts";
 import { watchRetainedUserRecords } from "../../src/codex/transcript/retained-user-record.ts";
 
 const path = "/fixture/rollout";
@@ -11,6 +13,19 @@ const user = {
   timestamp,
   payload: { type: "user_message", message: "Retained prompt" },
 };
+
+test("C-API-81 a verified user record does not infer retained delivery without a retained send", () => {
+  const accept = vi.fn();
+  const observe = watchRetainedRollout(
+    {},
+    new Set(),
+    new CodexQueuedPrompts(),
+    accept,
+    () => "root",
+  );
+  expect(observe("root", "Earlier handoff", Date.parse(timestamp))).toBeUndefined();
+  expect(accept).not.toHaveBeenCalled();
+});
 
 test("C-API-81 a legacy user event inherits only a current root in the same file", () => {
   const read = watchRetainedUserRecords();
