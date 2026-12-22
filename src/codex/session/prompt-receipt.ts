@@ -25,6 +25,8 @@ export class CodexPromptReceipt extends DeliveryReceipt {
   private readonly done = new AbortController();
   private delivered = false;
   private writeResolved = false;
+  private retained: RetainedPrompt | undefined;
+  private preserveUnconfirmed: (() => void) | undefined;
   onConfirmed: (() => void) | undefined;
   private confirmationTimer?: NodeJS.Timeout;
 
@@ -64,6 +66,14 @@ export class CodexPromptReceipt extends DeliveryReceipt {
         this.hint = codexPasteHint(payload);
         prepared.acceptance = this;
         prepared.retainedPrompt = retained;
+        this.retained = retained;
+        if (retained) {
+          const finish = prepared.finishDraftTracking;
+          prepared.finishDraftTracking = () => {
+            this.preserveUnconfirmed?.();
+            finish?.();
+          };
+        }
       }
     };
   }
@@ -74,8 +84,15 @@ export class CodexPromptReceipt extends DeliveryReceipt {
       this.wakeQueue();
       return;
     }
-    this.closing.addEventListener("abort", this.wakeQueue, { once: true });
     const expire = this.captureExpiry(this, this.digest, this.hint);
+    const retained = this.retained;
+    if (retained) {
+      this.preserveUnconfirmed = () => {
+        if (!retained.accepted.aborted) expire();
+      };
+      return;
+    }
+    this.closing.addEventListener("abort", this.wakeQueue, { once: true });
     this.confirmationTimer = setTimeout(() => {
       this.settle(unconfirmed("timeout"));
       expire();

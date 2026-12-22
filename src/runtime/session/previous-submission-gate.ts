@@ -74,7 +74,7 @@ export function bindSubmissionGate(
         () => {
           priorDraft = prepared?.queuedDraft ? undefined : draft;
           onSubmitted?.();
-          if (priorDraft && !prepared?.retainedPrompt) prepared?.acceptance?.submitted();
+          if (priorDraft) prepared?.acceptance?.submitted();
         },
         (...args) => {
           prepared = args[1];

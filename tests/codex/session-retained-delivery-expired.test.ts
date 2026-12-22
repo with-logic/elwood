@@ -12,10 +12,12 @@ import {
 } from "./working-composer-fixture.ts";
 
 test.each([
-  ["Enter", "rollout"],
-  ["Tab", "rollout"],
-  ["Tab", "hook"],
-] as const)("C-API-81 an expired identical %s cannot deliver the retained successor via %s", async (key, evidence) => {
+  ["Enter", "rollout", "expired"],
+  ["Tab", "rollout", "expired"],
+  ["Tab", "hook", "expired"],
+  ["Enter", "rollout", "cancelled"],
+  ["Tab", "hook", "cancelled"],
+] as const)("C-API-81 matching %s successor with %s proof stays queued after %s predecessor", async (key, evidence, predecessor) => {
   const { session, cwd, paint, rollout, writes } = await startWorkingSession("0.179.0", true);
   const text = "Repeated handoff";
   const deliveries: ElwoodDeliveryEvent[] = [];
@@ -26,14 +28,33 @@ test.each([
   await vi.advanceTimersByTimeAsync(250);
   await paint(composer({ working: false }));
 
-  const old = session.sendPrompt(text, { inputTarget: "unchecked", sendId: "expired" });
+  const abort = new AbortController();
+  const old = session.sendPrompt(text, {
+    inputTarget: "unchecked",
+    sendId: predecessor,
+    ...(predecessor === "cancelled"
+      ? { signal: abort.signal, onRetainedDraftBlocked: vi.fn() }
+      : {}),
+  });
+  const cancelled =
+    predecessor === "cancelled"
+      ? expect(old).rejects.toMatchObject({ code: "submission_aborted" })
+      : undefined;
+  void cancelled?.catch(() => undefined);
   await vi.advanceTimersByTimeAsync(150);
-  await old;
   await paint(composer({ working: false }));
-  await vi.advanceTimersByTimeAsync(5_100);
-  expect(deliveries).toMatchObject([
-    { sendId: "expired", outcome: "unconfirmed", reason: "timeout" },
-  ]);
+  if (cancelled) {
+    abort.abort();
+    await cancelled;
+  } else {
+    await old;
+    await vi.advanceTimersByTimeAsync(5_100);
+  }
+  const previousReceipts =
+    predecessor === "expired"
+      ? [{ sendId: "expired", outcome: "unconfirmed", reason: "timeout" }]
+      : [];
+  expect(deliveries).toMatchObject(previousReceipts);
   expect(writes()).toEqual([paste(text), "\r"]);
   const submit = (turnId: string, prompt: string) =>
     ptys[0]!.dispatchHook(session.elwoodSessionId, {
@@ -81,9 +102,7 @@ test.each([
   }
   await vi.advanceTimersByTimeAsync(250);
 
-  expect
-    .soft(deliveries)
-    .toMatchObject([{ sendId: "expired", outcome: "unconfirmed", reason: "timeout" }]);
+  expect.soft(deliveries).toMatchObject(previousReceipts);
   expect.soft(writes()).toEqual(attempts);
   await vi.advanceTimersByTimeAsync(16_000);
   expect(blocked).toHaveBeenCalledExactlyOnceWith("confirmation-pending");
