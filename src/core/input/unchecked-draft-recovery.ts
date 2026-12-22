@@ -17,7 +17,7 @@ export function prepareDraftRetries(
   const report = () => {
     if (warned) return;
     warned = true;
-    if (guard?.onRecoveryFailure) runContained(guard.onRecoveryFailure);
+    runContained(() => guard?.onRecoveryFailure?.());
   };
   const recoveryGuard = guard && { ...guard, onRecoveryFailure: report };
   const idle = prepareUncheckedDraftRecovery(
