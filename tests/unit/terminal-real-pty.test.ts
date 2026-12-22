@@ -1,6 +1,6 @@
 /** Real PTY input, resize, exit, and descriptor cleanup (C-E2E-01, C-PTY-11). */
 import { execFileSync } from "node:child_process";
-import { closeSync, cpSync, openSync, writeSync } from "node:fs";
+import { closeSync, cpSync, existsSync, openSync, writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -102,9 +102,8 @@ test.skipIf(process.platform !== "darwin")(
           .poll(() => exit, { timeout: 2_000 })
           .toMatchObject(terminate ? { signal: 15 } : { exitCode: 0, signal: 0 });
       } finally {
-        // Reap a child the assertions left running without throwing here, so
-        // the first failed assertion stays the reported one. An unreaped child
-        // still fails the descriptor comparison below.
+        // Best-effort, bounded reaping of a child the assertions left running.
+        // It never throws, so the first failed assertion stays the reported one.
         if (!exit) pty.kill("SIGKILL");
         for (let waited = 0; !exit && waited < 2_000; waited += 20) await delay(20);
         offData();
@@ -123,11 +122,17 @@ test.skipIf(process.platform !== "darwin")(
     const packagePath = dirname(require.resolve("node-pty/package.json"));
     const fixture = join(directory, "node-pty");
     // An absent spawn helper makes posix_spawn fail after opening the PTY.
-    // Use a private copy so concurrent tests keep their working helper.
-    cpSync(packagePath, fixture, {
-      recursive: true,
-      filter: (path) => basename(path) !== "spawn-helper",
-    });
+    // Use a private copy so concurrent tests keep their working helper. Copy
+    // only what node-pty's loader reads: its JavaScript, a local build if one
+    // exists, and this platform's prebuild (the others add about 23 MB).
+    const prebuild = join("prebuilds", `${process.platform}-${process.arch}`);
+    for (const part of ["package.json", "lib", "build", prebuild]) {
+      if (!existsSync(join(packagePath, part))) continue;
+      cpSync(join(packagePath, part), join(fixture, part), {
+        recursive: true,
+        filter: (path) => basename(path) !== "spawn-helper",
+      });
+    }
     const { spawn } = require(fixture) as typeof import("node-pty");
     // An ordinary descriptor the host holds must survive the failed start.
     const sentinel = openSync(join(directory, "sentinel"), "w+");

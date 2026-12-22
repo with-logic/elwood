@@ -24,7 +24,7 @@ for (;;) {
 for (const fd of held.splice(held.length - free)) closeSync(fd);
 const limit = held.at(-1) + free + 1;
 
-function openDescriptors() {
+function listOpenDescriptors() {
   const open = [];
   for (let fd = 0; fd < limit; fd++) {
     try {
@@ -35,7 +35,7 @@ function openDescriptors() {
   return open;
 }
 
-const before = openDescriptors();
+const before = listOpenDescriptors();
 let threw = false;
 let message = "";
 try {
@@ -44,7 +44,7 @@ try {
   threw = true;
   message = error.message;
 }
-const after = openDescriptors();
+const after = listOpenDescriptors();
 const kept = new Set(after);
 const closed = before.filter((fd) => !kept.has(fd));
 const opened = after.filter((fd) => !before.includes(fd));
