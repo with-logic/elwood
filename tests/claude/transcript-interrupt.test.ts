@@ -11,7 +11,8 @@ test.each([
   { type: "user", isSidechain: true, cutByPersonsStop: true },
   { type: "user", interruptedMessageId: "quoted" },
   { type: "user", rowSource: "harness" },
-  { type: "user", rowSource: "harness", interruptedMessageId: "" },
+  { type: "user", rowSource: "harness", message: { content: "text" } },
+  { type: "user", rowSource: "harness", isMeta: true, message: { content: [] } },
   { type: "user", message: { content: "[Request interrupted by user]" } },
 ])("incomplete or foreign evidence cannot end a turn", (item) => {
   expect(isClaudeInterruptRecord(item)).toBe(false);

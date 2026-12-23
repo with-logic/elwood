@@ -92,6 +92,8 @@ export async function recordedTurn(hooks: ClaudeHookHandlers = {}) {
       appendFileSync(path, added.map((row) => `${JSON.stringify(row)}\n`).join("")),
     stop: () => hook("Stop", { prompt_id: "p1", stop_hook_active: false }),
     finish: () => paint(emptyComposer("claude")),
+    /** A second finished frame, which Claude can draw after its idle composer. */
+    finishWithBanner: () => paint(`${emptyComposer("claude")}\u001b[1;1H  ⎿  Interrupted`),
     work: () => paint(workingComposer("claude")),
     lastReason: () => session.statusDecisions().at(-1)?.reason,
     close: async () => {

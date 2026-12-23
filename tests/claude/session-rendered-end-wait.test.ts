@@ -39,11 +39,12 @@ test("C-TURN-02 a working frame takes a finished screen back", async () => {
   expect(h.warnings).toEqual([]);
 });
 
-test("C-TURN-02 a repaint of the finished screen does not restart its wait", async () => {
+test("C-TURN-02 a second finished frame does not restart the wait", async () => {
   const h = await waitingTurn();
   await h.wait(limitMs - 1_000);
-  await h.paint("\u001b[2J");
-  await h.finish();
+  await h.finishWithBanner();
+  const tries = h.session.statusDecisions().slice(-2);
+  expect(tries.every(({ evidence }) => evidence === "rendered_turn_ended")).toBe(true);
   await h.wait(1_000);
   expect(h.warnings).toEqual(["turn_end_unrecorded"]);
 });

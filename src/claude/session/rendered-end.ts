@@ -73,8 +73,7 @@ export class ClaudeRenderedEnd {
     const startsWork = statusTarget(kind, { workingVisible }) === "running";
     // Some work, such as `/compact`, starts with no record of its own.
     if (startsWork && session.status === "ready") this.owesEnd = false;
-    // A caller's message can still be canceled before its Enter.
-    if (startsWork && kind !== "caller_submitted") this.drop();
+    if (startsWork) this.drop();
     if (kind === "blocking_prompt_shown" && this.screen) this.screen.behindDialog = true;
     // Evidence with a cause has already waited for something else.
     if (kind !== "rendered_turn_ended" || cause !== undefined || session.status !== "running")
@@ -120,7 +119,6 @@ export class ClaudeRenderedEnd {
     const isExpired = deadlineClock.now() - screen.seenAt >= turnEndRecordLimitSeconds * 1_000;
     if (endsTurn && this.owesEnd && !isExpired) return;
     const isUnrecorded = endsTurn && this.owesEnd;
-    if (endsTurn) this.owesEnd = false;
     const cause = isUnrecorded ? "Claude recorded no end in time" : "Claude recorded its end";
     // A throwing listener must not skip a later step.
     runEach(
