@@ -1,1 +1,0 @@
-- A Codex 0.180 session no longer stays `blocked` until the end of the turn after you approve a command that leaves the sandbox. It returns to `running` when that command finishes, and the approval's activity names its tool call again.
