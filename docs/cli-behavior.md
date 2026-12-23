@@ -72,6 +72,28 @@ uses the live process's signals, 500 ms of quiet output and the current
 configured composer to release a queued prompt. A loaded machine delayed Codex's first paste enable for up
 to 12.1 seconds after launch in these recordings.
 
+**The native input loop decides readiness; the composer's words only confirm it
+(2026-12-23).** Codex 0.180 renamed its footer's model from `GPT-6.3-Astra` to
+`GPT-6.3 Astra`, and every session stayed `starting` because readiness required a
+footer whose words matched. Both CLIs enable bracketed paste once their input loop
+runs (Codex 0.175 at 3.7 to 7.6 s in the recordings), but also on trust screens and
+before Codex's boot composer. So the paste signal alone is not enough. It decides
+readiness only on the composer's shape:
+
+- Claude: the last `❯` row at column zero, with any wrapped draft rows, between
+  rules. Its unnumbered menus have the same caret but no fence.
+- Codex: an indented row other than the shortcuts hint beneath the composer. The
+  boot composer has only the hint there.
+
+A numbered option list on the caret, beneath it, or directly above it in one block
+holds readiness, whatever its words. Codex's model picker leaves its tenth row
+unnumbered under nine numbered ones, which the "directly above" case covers. A
+sweep of every captured frame found no idle composer that this shape check rejects
+where the word grammar accepted it, and no dialog it accepts. The only exceptions
+are Claude's post-turn auto-mode offer and Codex's mid-turn questions, which the
+automation and visible-work holds cover. This governs readiness only. Queued
+writes still check their own target. C-API-28.
+
 **Codex 0.159.2 adds a warning counter to its shortcuts footer.** A bounded
 invalid-model cold-start probe on 2026-10-01 captured `? for shortcuts` followed
 on the same row by `⚠ 3 warnings · f2 to view`, below the model footer and empty
