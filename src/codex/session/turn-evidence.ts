@@ -64,10 +64,11 @@ export function turnEvidence(
   const ordinaryEnd = kind === "hook_turn_ended" || kind === "rendered_turn_ended";
   const turnEndEvidence = ordinaryEnd || kind === "rollout_turn_ended";
   const clearanceEvidence = kind === "blocking_prompt_cleared" && status === "blocked";
+  const target = statusTarget(kind, { workingVisible });
   const targetsReady =
-    (kind !== "blocking_prompt_cleared" || clearanceEvidence) &&
-    statusTarget(kind, { workingVisible }) === "ready";
-  return { ordinaryEnd, turnEndEvidence, clearanceEvidence, targetsReady };
+    (kind !== "blocking_prompt_cleared" || clearanceEvidence) && target === "ready";
+  const targetsRunning = target === "running";
+  return { ordinaryEnd, turnEndEvidence, clearanceEvidence, targetsReady, targetsRunning };
 }
 
 /** Only the owning rollout can retry its ending after a permission clears. */

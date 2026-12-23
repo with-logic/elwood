@@ -137,6 +137,10 @@ received after the verified start, followed by its idle or interruption
 frame. A repeated start for that root leaves its working evidence intact.
 When the rollout supplies no verified root start, the ordinary rendered
 working-to-idle and interrupt-banner rules still apply (§5.3, C-TURN-04).
+On a turn whose start Codex reported, both fallbacks apply only if Elwood has neither
+confirmed the rollout's end record at committed EOF nor accepted a `Stop` within 5
+seconds of the first finished screen (C-TURN-02). A finished screen whose own scan
+first reads the start waits those 5 seconds too, without a fresh working frame.
 
 A turn Codex rejects (for example an unknown model) fires no `Stop`. Its only
 evidence is the committed transcript's `event_msg` `task_complete` record whose

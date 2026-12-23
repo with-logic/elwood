@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { idle, permissionHooks } from "./permission-turn-harness.ts";
+import { limitMs } from "./recorded-turn-harness.ts";
 import { recordedSuccessor } from "./rollout-successor-fixture.ts";
 import { workingTurn } from "./shared-turn-harness.ts";
 
@@ -86,6 +87,8 @@ test("C-CODEX-31 a clean rendered end restores readiness after a shared Enter", 
   const h = await workingTurn();
   await h.sendAndEcho("follow-up");
   await h.paint(idle);
+  expect(h.events).toEqual(["running"]);
+  await vi.advanceTimersByTimeAsync(limitMs);
   expect(h.events).toEqual(["running", "ready"]);
   expect(h.session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: "rendered_turn_ended", from: "running", to: "ready" }),

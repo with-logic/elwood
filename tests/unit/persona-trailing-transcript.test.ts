@@ -1,4 +1,4 @@
-/** Native facades isolate persona transcript tails after rendered readiness (PRD §5.8, C-API-48). */
+/** Native facades isolate persona transcript tails after readiness (PRD §5.8, C-API-48). */
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
@@ -80,7 +80,8 @@ test.each([
     await vi.advanceTimersByTimeAsync(50);
     pty.emitData(emptyComposer(agent));
     await vi.advanceTimersByTimeAsync(100);
-    expect(sawReady).toBe(true);
+    // Claude's finished screen ends its turn. Codex's waits for a native end (C-TURN-02).
+    expect(sawReady).toBe(agent === "claude");
     expect(pty.writes.some((write) => write.includes("caller"))).toBe(false);
     await hook({
       hook_event_name: "Stop",
@@ -88,6 +89,7 @@ test.each([
       stop_hook_active: false,
       last_assistant_message: "PERSONA",
     });
+    expect(sawReady).toBe(true);
     // The oracle overrides quiet settlement even when the transcript takes longer to arrive.
     await vi.advanceTimersByTimeAsync(3_000);
     expect(pty.writes.some((write) => write.includes("caller"))).toBe(false);

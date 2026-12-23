@@ -1,5 +1,4 @@
 /** Bind prompt confirmation to Codex hooks and fresh rendered edges (PRD §5.3, §5.7). */
-import { runContained } from "../../core/contained.ts";
 import { recordNativeTurn } from "../../core/simple/submission-context.ts";
 import type { TurnStateWatcher } from "../../core/turn-state.ts";
 import type { ElwoodWarningEvent } from "../../core/types.ts";
@@ -17,11 +16,12 @@ import { captureStopFence } from "./hook-stop-lifecycle.ts";
 import { CodexInputConfirmation } from "./input-confirmation.ts";
 import { CodexNativeTurns } from "./native-turns.ts";
 import { bindPromptReceipt } from "./prompt-receipt.ts";
+import { CodexRenderedEnd } from "./rendered-end.ts";
 import { CodexSharedTurnEchoes } from "./shared-turn-echoes.ts";
 import { readinessHoldContext, settleVerifiedEnd, turnEvidence } from "./turn-evidence.ts";
 export abstract class CodexPromptSession extends AgentSessionBase {
   abstract override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void;
-  abstract readonly scanTranscript: () => void;
+  abstract readonly scanTranscript: () => boolean;
   protected abstract readonly renderedTurn: TurnStateWatcher;
   protected readonly composerInput = createCodexNativeComposerInput(
     this.terminal,
@@ -39,6 +39,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     this.submissionLedger,
     this.inputConfirmation.noteQueuedDraftOwnerEnded,
   );
+  private readonly renderedEnd = new CodexRenderedEnd(this, this.nativeTurns);
   readonly noteSharedEnter = this.nativeTurns.noteSharedEnter;
   private readonly deferredStarts = new DeferredRootStarts(this.submissionLedger);
   private readonly expiredPrompts = new ExpiredCodexPrompts();
@@ -160,6 +161,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
         isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
         isInputBlocked: () => this.queuedInputBlocked("verified_rollout_end"),
       });
+    this.renderedEnd.settle();
   }
   override submitEvidence(
     kind: StatusEvidenceKind,
@@ -167,17 +169,14 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     cause?: string,
   ): StatusDecision {
     const owner = this.submissionLedger.pendingEnter ?? this.submissionLedger.current;
-    if (kind === "rendered_turn_ended" && owner && this.nativeTurns.hasVerifiedCompletionRoot) {
-      runContained(this.scanTranscript); // Same bounded scan as Stop.
-      if (!this.submissionLedger.owns(owner))
-        return this.statusEngine.submit(kind, {
-          holdReason: "a newer Codex submission owns the turn",
-        });
-    }
     const evidence = turnEvidence(kind, this.status, workingVisible);
+    const holdReason = this.renderedEnd.observe(kind, owner);
+    if (holdReason) return this.statusEngine.submit(kind, { holdReason });
     const held = this.everReady && this.permissionAttention?.holdsInput;
     const context = readinessHoldContext(evidence, held);
-    if (context && this.nativeTurns.hasPendingEnd) return this.statusEngine.submit(kind, context);
+    const hasPendingEnd = this.nativeTurns.resolveCompletionRoot()?.ending !== undefined;
+    if (context && hasPendingEnd && !this.renderedEnd.isStandingIn)
+      return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
     const { turnEndEvidence, clearanceEvidence } = evidence;

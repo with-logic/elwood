@@ -1,0 +1,189 @@
+/**
+ * The rollout ends a Codex turn. A screen that looks finished waits for that record, and stands
+ * in for it with one warning when none comes (PRD §5.3, §7A.3, C-TURN-02).
+ */
+import { expect, test, vi } from "vitest";
+import type { CodexHookEventFor } from "../../src/codex/hooks/index.ts";
+import { becomeReady, ptys } from "./helpers.ts";
+import { idle } from "./permission-turn-harness.ts";
+import { interrupted, limitMs, recordedTurn, working } from "./recorded-turn-harness.ts";
+import { recordedSuccessor } from "./rollout-successor-fixture.ts";
+import { launch } from "./rollout-turns-harness.ts";
+
+const screens = [
+  ["idle", idle],
+  ["interrupted", interrupted],
+] as const;
+
+test.each(
+  screens,
+)("C-TURN-02 an %s screen waits for the rollout's end record", async (_, screen) => {
+  const h = await recordedTurn();
+  await h.paint(screen);
+  expect(h.events).toEqual(["running"]);
+  expect(h.session.statusDecisions().at(-1)).toMatchObject({
+    evidence: "rendered_turn_ended",
+    to: undefined,
+    reason: "ignored: waiting for Codex to record the turn's end",
+  });
+  h.append(h.aborted);
+  await h.poll();
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.lastEnd()).toBe("rollout_turn_ended");
+  await h.wait(limitMs);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.warnings).toEqual([]);
+});
+
+test.each(
+  screens,
+)("C-TURN-02 an %s screen reads a record already written, at once", async (_, screen) => {
+  const h = await recordedTurn();
+  h.append(h.aborted);
+  await h.paint(screen);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.lastEnd()).toBe("rollout_turn_ended");
+});
+
+test("C-TURN-02 the screen ends a turn with no record at the limit, with one warning", async () => {
+  const h = await recordedTurn();
+  await h.paint(idle);
+  await h.wait(limitMs - 1_000);
+  await h.paint(interrupted); // A later finished screen does not restart the wait.
+  await h.wait(999);
+  expect(h.events).toEqual(["running"]);
+  await h.wait(1);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.lastEnd()).toBe("rendered_turn_ended");
+  h.append(h.aborted); // A record this late changes nothing.
+  await h.wait(limitMs);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
+test("C-TURN-02 the warning names the session and follows ready", async () => {
+  const h = await recordedTurn();
+  const seen: unknown[] = [];
+  h.session.on("warning", (warning) => seen.push([h.session.status, warning]));
+  await h.paint(idle);
+  await h.wait(limitMs);
+  const warning = {
+    elwoodSessionId: h.session.elwoodSessionId,
+    agent: "codex",
+    source: "terminal",
+    code: "turn_end_unrecorded",
+    severity: "warning",
+    message:
+      "Elwood could not confirm this turn's end from Codex's rollout within 5 seconds, so it ended the turn from the screen.",
+    raw: "turn_end_unrecorded",
+  };
+  expect(seen).toEqual([["ready", warning]]);
+});
+
+test("C-TURN-04 a start first read by the finished screen's own scan waits out the limit", async () => {
+  const h = await recordedTurn("submit_only");
+  await h.paint(working);
+  h.append(h.root.start);
+  await h.paint(idle);
+  const reported = h.session.statusDecisions().map(({ evidence }) => evidence);
+  expect(reported.slice(-2)).toEqual(["rollout_turn_started", "rendered_turn_ended"]);
+  await h.wait(limitMs - 500);
+  expect(h.events).toEqual(["running"]);
+  await h.wait(500);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
+test("C-TURN-02 a record found by the scan at the limit still decides", async () => {
+  const h = await recordedTurn();
+  await h.paint(idle);
+  await h.wait(limitMs - 1);
+  h.append(h.aborted);
+  await h.wait(1);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.lastEnd()).toBe("rollout_turn_ended");
+  expect(h.warnings).toEqual([]);
+});
+
+test("C-TURN-02 a working frame takes back a finished screen", async () => {
+  const h = await recordedTurn();
+  await h.paint(idle);
+  await h.wait(limitMs - 1_000);
+  await h.paint(working);
+  await h.wait(limitMs);
+  expect(h.events).toEqual(["running"]);
+  await h.paint(idle);
+  await h.wait(limitMs - 1);
+  expect(h.events).toEqual(["running"]);
+  await h.wait(1);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
+test.each([
+  "rollout start",
+  "submit hook",
+])("C-TURN-02 a wait cannot end the turn a later %s began", async (evidence) => {
+  const h = await recordedTurn();
+  await h.paint(idle);
+  await h.session.sendKeys("next\r");
+  const next = recordedSuccessor("next-root");
+  if (evidence === "rollout start") h.append(h.aborted, next.start);
+  else
+    await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "codex-1",
+      turn_id: "next-root",
+      prompt: "next",
+      cwd: h.cwd,
+    } satisfies CodexHookEventFor<"UserPromptSubmit">);
+  await h.wait(limitMs * 2);
+  expect(h.events).toEqual(["running"]);
+  expect(h.warnings).toEqual([]);
+});
+
+test("C-TURN-02 an accepted Stop ends the turn during the wait", async () => {
+  const h = await recordedTurn();
+  await h.paint(idle);
+  await h.stopHook(h.turnId);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.lastEnd()).toBe("hook_turn_ended");
+  await h.wait(limitMs);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.warnings).toEqual([]);
+});
+
+test("C-TURN-02 a first turn, known only from its submit hook, waits for its record", async () => {
+  const h = await recordedTurn("submit_only");
+  await h.paint(working);
+  await h.paint(interrupted);
+  expect(h.events).toEqual(["running"]);
+  h.append(h.aborted);
+  await h.poll();
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.lastEnd()).toBe("rollout_turn_ended");
+  expect(h.warnings).toEqual([]);
+});
+
+test("C-TURN-02 with no rollout attached the screen ends a turn at once", async () => {
+  const { session, cwd, paint } = await launch();
+  const warnings: string[] = [];
+  session.on("warning", ({ code }) => warnings.push(code));
+  await becomeReady(session.elwoodSessionId, cwd);
+  await paint(idle);
+  const sent = session.sendPrompt("first", { inputTarget: "unchecked" });
+  await vi.advanceTimersByTimeAsync(300);
+  await sent;
+  await ptys[0]!.dispatchHook(session.elwoodSessionId, {
+    hook_event_name: "UserPromptSubmit",
+    session_id: "codex-1",
+    turn_id: "first-root",
+    prompt: "first",
+    cwd,
+  } satisfies CodexHookEventFor<"UserPromptSubmit">);
+  await paint(working);
+  expect(session.status).toBe("running");
+  await paint(interrupted);
+  expect(session.status).toBe("ready");
+  expect(warnings).toEqual([]);
+});

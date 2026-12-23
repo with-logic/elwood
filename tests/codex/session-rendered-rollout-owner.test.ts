@@ -8,6 +8,7 @@ import { codexTty } from "../fixtures/trust-composer.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { start } from "./backstop-harness.ts";
 import { becomeReady, ptys, rolloutHeader } from "./helpers.ts";
+import { limitMs } from "./recorded-turn-harness.ts";
 import { boundaries, recordedSuccessor } from "./rollout-successor-fixture.ts";
 
 const working = codexTty(capturedFrame("codex-0.174.0/composer/working-70"));
@@ -40,14 +41,14 @@ test.each([
   append(successor);
   await vi.advanceTimersByTimeAsync(250);
   await paint(stale);
-  await vi.advanceTimersByTimeAsync(850);
+  await vi.advanceTimersByTimeAsync(limitMs + 850);
   expect(statuses.slice(before)).toEqual([]);
 
   await paint(working);
   append(successor); // A duplicate start cannot invalidate this root's working frame.
   await vi.advanceTimersByTimeAsync(250);
   await paint(idle);
-  await vi.advanceTimersByTimeAsync(550);
+  await vi.advanceTimersByTimeAsync(limitMs + 550);
   expect(statuses.slice(before)).toEqual(["ready"]);
 });
 
@@ -68,11 +69,11 @@ test("C-TURN-04 predecessor output received before the successor cannot establis
   await vi.advanceTimersByTimeAsync(0);
   await settled;
   await paint(idle);
-  await vi.advanceTimersByTimeAsync(550);
+  await vi.advanceTimersByTimeAsync(limitMs + 550);
   expect(statuses.slice(before)).toEqual([]);
 
   await paint(working);
   await paint(idle);
-  await vi.advanceTimersByTimeAsync(550);
+  await vi.advanceTimersByTimeAsync(limitMs + 550);
   expect(statuses.slice(before)).toEqual(["ready"]);
 });

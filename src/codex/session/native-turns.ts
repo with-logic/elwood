@@ -107,7 +107,7 @@ export class CodexNativeTurns {
       root.sharedEnter = owner;
   };
   /** Stop, rendered completion and rollout scans share this Enter. Tool permissions keep their owner. */
-  private resolveCompletionRoot(allowShared = true): RootTurn | undefined {
+  resolveCompletionRoot(allowShared = true): RootTurn | undefined {
     const current = this.resolveCurrentRoot();
     const root = this.root;
     if (current || !allowShared) return current;
@@ -149,12 +149,6 @@ export class CodexNativeTurns {
   captureHeldEnd() {
     const end = this.resolveCompletionRoot()?.ending;
     return end?.reportedHold ? () => this.resolveCompletionRoot()?.ending === end : undefined;
-  }
-  get hasPendingEnd(): boolean {
-    return this.resolveCompletionRoot()?.ending !== undefined;
-  }
-  get hasVerifiedCompletionRoot(): boolean {
-    return this.resolveCompletionRoot()?.verified === true;
   }
   resolveRootOwner(turnId: string, phase: "live" | "ended" = "live") {
     const root = phase === "ended" ? this.resolveCompletionRoot() : this.resolveCurrentRoot();
