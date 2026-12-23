@@ -10,11 +10,15 @@ afterEach(() => {
   resetFakes();
 });
 
-test("C-ATTN-02 only the matching PostToolUse clears the inferred Bash invocation", async () => {
+test.each([
+  {},
+  { sandbox_permissions: "require_escalated" },
+])("C-ATTN-02 only the matching PostToolUse clears the inferred Bash invocation (added %j)", async (added) => {
   const pre = beforeApproval.findLast((hook) => hook.name === "PreToolUse")!.detail;
   const h = await permissionHookReplay(undefined, { transcript_path: "/missing/record.jsonl" });
   try {
-    await h.dispatch(h.request);
+    const tool_input = Object.assign({}, h.request["tool_input"], added);
+    await h.dispatch({ ...h.request, tool_input });
     expect(h.session.status).toBe("blocked");
     const completion = { ...pre, hook_event_name: "PostToolUse", tool_response: "" };
     await h.dispatch({ ...completion, tool_use_id: "unrelated" });

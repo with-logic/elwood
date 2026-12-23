@@ -99,15 +99,12 @@ export class BashPermissionCalls {
 }
 
 // Bash inputs in the observed CLIs are flat JSON. Unknown nested data stays uncorrelated.
-// Codex alone adds its escalation justification as a description on the request.
+// Codex adds fields that describe the approval, and new versions add more. The call's own fields
+// identify it, so an added field cannot make the request belong to another call.
 function sameBashInput(pre: Input, request: Input, agent: ElwoodAgentKind): boolean {
   const keys = Object.keys(pre);
-  const addedDescription =
-    agent === "codex" &&
-    !Object.hasOwn(pre, "description") &&
-    typeof request["description"] === "string";
   return (
-    Object.keys(request).length === keys.length + Number(addedDescription) &&
+    (agent === "codex" || Object.keys(request).length === keys.length) &&
     keys.every(
       (key) =>
         Object.hasOwn(request, key) &&
