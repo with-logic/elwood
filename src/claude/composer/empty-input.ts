@@ -2,7 +2,7 @@
 import { isTrustDialogHeader } from "../../core/trust/dialog.ts";
 import type { ElwoodTerminal, TerminalSnapshot } from "../../terminal/headless.ts";
 import { loginRenewalNotice } from "../login/notice.ts";
-import { claudeNamedBorder } from "./border.ts";
+import { claudeNamedBorder, claudePlainRule } from "./border.ts";
 import {
   claudeIdlePlaceholder,
   claudeQueuedMessagesText,
@@ -18,7 +18,6 @@ const claudeWorkingComposerRow = new RegExp(
   String.raw`^\s*(?:${claudeComposerText}|${claudeQueuedMessagesText})\s*$`,
 );
 
-const rule = /^[─━]{3,}\s*$/;
 /** Native traces show both labels clipped at eight and nine rows. */
 const maxBannerlessRows = 9;
 /** Native permission keys and hints use one leading space. Submitted prompts have none. */
@@ -102,8 +101,8 @@ function hasComposerFence(
   if (!(composer?.startsWith("❯") && composerRow.test(composer))) return false;
   // A named session labels only the top rule; the rule below the composer stays plain.
   const topRule = rows[cursorRow - 1] ?? "";
-  const hasComposerTopRule = rule.test(topRule) || claudeNamedBorder.test(topRule);
-  const hasPlainBottomRule = rule.test(rows[cursorRow + 1] ?? "");
+  const hasComposerTopRule = claudePlainRule.test(topRule) || claudeNamedBorder.test(topRule);
+  const hasPlainBottomRule = claudePlainRule.test(rows[cursorRow + 1] ?? "");
   return hasComposerTopRule && hasPlainBottomRule;
 }
 

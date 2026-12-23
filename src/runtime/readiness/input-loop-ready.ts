@@ -2,8 +2,8 @@
  * Native input-loop readiness (PRD §5.3, C-API-28): once the CLI's own bracketed-paste enable
  * and 500 ms of quiet output accept a frame, the composer's structure stands in for its
  * recognized wording, outside the CLI's dialogs, pre-input screens and declined menus. The first
- * frame proved that way warns once. Every startup check reads this, so the native signal decides
- * for the deadline, the backstop and the write hold alike.
+ * frame proved that way warns once. Only the native readiness mark reads this: the resume
+ * composer, deadline, backstop and pre-ready write hold need the recognized configured composer.
  */
 type FrameTest = (frame: string, cols?: number) => boolean;
 

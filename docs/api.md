@@ -302,10 +302,13 @@ An invalid duration or a duration supplied for another target rejects with
 `invalid_input_target` before launch or queue admission.
 
 At startup and resume, a native bracketed-paste enable, or Claude's startup
-or resume `SessionStart`, can release queued input on a verified composer after
-500 ms of quiet CLI output. The normal startup dialog and effort checks apply.
-If no configured composer appears, a backstop warns 60
-seconds after the first frame; `readinessBackstopMs` on a start or resume moves it, to
+or resume `SessionStart`, marks the session ready after 500 ms of quiet CLI
+output, once the screen has the composer's layout. A composer whose wording
+Elwood does not recognize still counts, and emits one `screen_unrecognized`
+warning with `check: "startup_composer"`. Queued input still waits for a verified
+composer. The normal startup dialog and effort checks apply.
+If the session is not ready and no configured composer has appeared, a backstop
+warns 60 seconds after the first frame; `readinessBackstopMs` on a start or resume moves it, to
 a whole number of milliseconds from 10,000 to 3,600,000.
 
 An unfamiliar startup screen keeps queued text held until Elwood sees a recognized
