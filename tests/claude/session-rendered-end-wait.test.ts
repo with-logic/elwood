@@ -1,0 +1,163 @@
+/**
+ * What a finished Claude screen that is waiting for its turn's end record survives: new work, a
+ * queued message, a dialog, a resize, a broken listener and a closing session (C-TURN-02).
+ */
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { permissionScreen } from "../fixtures/offer-frames.ts";
+import { limitMs } from "../helpers/watch-ends.ts";
+import { resetFakes } from "./helpers.ts";
+import { recordedTurn, rows } from "./recorded-turn-harness.ts";
+
+afterEach(() => {
+  vi.useRealTimers();
+  resetFakes();
+});
+
+/** A turn with output on a finished screen that is waiting for the turn's end. */
+async function waitingTurn() {
+  const h = await recordedTurn();
+  onTestFinished(h.close);
+  h.append(rows.prompt, rows.toolCall);
+  await h.finish();
+  return h;
+}
+
+const escapes = (writes: readonly string[]) => writes.filter((input) => input === "\u001b").length;
+
+test("C-TURN-02 a working frame takes a finished screen back", async () => {
+  const h = await waitingTurn();
+  await h.wait(limitMs - 1_000);
+  await h.work();
+  await h.wait(limitMs);
+  expect(h.statuses).toEqual([]);
+  await h.finish(); // The next finished screen gets its own full wait.
+  await h.wait(limitMs - 100);
+  expect(h.statuses).toEqual([]);
+  h.append(rows.interrupt);
+  await h.wait(100);
+  expect(h.statuses).toEqual(["ready"]);
+  expect(h.warnings).toEqual([]);
+});
+
+test("C-TURN-02 a repaint of the finished screen does not restart its wait", async () => {
+  const h = await waitingTurn();
+  await h.wait(limitMs - 1_000);
+  await h.paint("\u001b[2J");
+  await h.finish();
+  await h.wait(1_000);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
+test("C-TURN-02 the Enter of another message takes a finished screen back", async () => {
+  const h = await waitingTurn();
+  void h.session.sendMessage("more").catch(() => undefined); // Never confirmed here.
+  await h.wait(limitMs * 2);
+  expect(h.pty.writes.slice(-2)).toEqual([expect.stringContaining("more"), "\r"]);
+  expect(h.statuses).toEqual([]);
+  expect(h.warnings).toEqual([]);
+});
+
+test.each([
+  ["waits", 1],
+  ["is still working", 2],
+])("C-API-38 while the screen %s an interrupt writes %i Escape", async (state, count) => {
+  const h = await waitingTurn();
+  if (state !== "waits") await h.work();
+  const interrupted = h.session.interrupt();
+  await h.wait(400);
+  expect(escapes(h.pty.writes)).toBe(count);
+  h.append(rows.interrupt);
+  if (state !== "waits") await h.finish();
+  await h.wait(100);
+  await interrupted;
+  expect(h.session.status).toBe("ready");
+});
+
+test("C-TURN-02 C-API-48 a dialog over a finished screen decides the status, then the end is reported", async () => {
+  const h = await waitingTurn();
+  await h.paint(permissionScreen);
+  expect(h.statuses).toEqual(["blocked"]);
+  await h.wait(limitMs * 2);
+  expect(h.statuses).toEqual(["blocked"]);
+  expect(h.boundaries).toEqual([]);
+  await h.finish();
+  await h.wait(100);
+  expect(h.statuses).toEqual(["blocked", "ready"]);
+  expect(h.boundaries).toEqual(["rendered"]);
+  expect(h.warnings).toEqual([]);
+});
+
+test("C-TURN-02 a turn that works on after a dialog waits for its own end again", async () => {
+  const h = await waitingTurn();
+  await h.paint(permissionScreen);
+  await h.wait(limitMs * 2);
+  await h.work();
+  expect(h.statuses).toEqual(["blocked", "running"]);
+  await h.finish();
+  await h.wait(limitMs - 100);
+  expect(h.statuses).toEqual(["blocked", "running"]);
+  await h.wait(100);
+  expect(h.statuses).toEqual(["blocked", "running", "ready"]);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
+test("C-TURN-02 C-API-48 an end recorded during a resize is reported after the repaint", async () => {
+  const h = await waitingTurn();
+  h.append(rows.interrupt);
+  await h.session.resize({ cols: 139, rows: 40 });
+  await h.wait(100);
+  expect(h.session.status).toBe("ready");
+  expect(h.boundaries).toEqual([]);
+  await h.finish();
+  await h.wait(1_000);
+  expect(h.boundaries).toEqual(["rendered"]);
+});
+
+test("C-TURN-02 a throwing status listener skips neither the warning nor the report", async () => {
+  const h = await waitingTurn();
+  h.session.on("status", () => {
+    throw new Error("status listener failed");
+  });
+  await h.wait(limitMs);
+  expect(h.session.status).toBe("ready");
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+  expect(h.boundaries).toEqual(["rendered"]);
+});
+
+test("C-TURN-02 a throwing activity listener does not end the turn or stop the wait", async () => {
+  const h = await waitingTurn();
+  h.session.on("activity", ({ kind }) => {
+    if (kind === "assistant_message") throw new Error("activity listener failed");
+  });
+  h.append(rows.text);
+  await h.wait(100);
+  expect(h.session.status).toBe("running");
+  h.append(rows.interrupt);
+  await h.wait(100);
+  expect(h.session.status).toBe("ready");
+});
+
+test.each([
+  "while the screen waits",
+  "from a listener of the scan",
+])("C-TURN-02 closing the session %s drops the wait", async (when) => {
+  const h = await recordedTurn();
+  onTestFinished(h.close);
+  h.append(rows.prompt, rows.text);
+  let killed: Promise<void> | undefined;
+  const kill = () => {
+    killed ??= h.session.kill();
+  };
+  if (when !== "while the screen waits")
+    h.session.on("activity", ({ kind }) => {
+      if (kind === "assistant_message") kill();
+    });
+  await h.finish();
+  kill();
+  await h.wait(limitMs * 2);
+  await killed;
+  expect(h.statuses).toEqual(["killed"]);
+  expect(h.boundaries).toEqual([]);
+  expect(h.warnings).toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
+});

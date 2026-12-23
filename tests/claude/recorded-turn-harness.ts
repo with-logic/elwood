@@ -1,0 +1,102 @@
+/** A Claude turn whose transcript a test writes, for tests of what ends it (C-TURN-02). */
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { vi } from "vitest";
+import { isRecord } from "../../src/core/predicates.ts";
+import { startClaude } from "../../src/index.ts";
+import { isSurveyEntry } from "../e2e/survey/entry.ts";
+import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
+import { watchEnds } from "../helpers/watch-ends.ts";
+import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
+
+type Row = Readonly<Record<string, unknown>>;
+
+/** The transcript rows Claude 2.1.341 wrote in one recorded scenario. */
+export function recordedRows(scenario: string): readonly Row[] {
+  const file = `../fixtures/claude-2.1.341/signals/${scenario}.code-mode-off.jsonl`;
+  return readFileSync(new URL(file, import.meta.url), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line): unknown => JSON.parse(line))
+    .filter(isSurveyEntry)
+    .filter(({ source }) => source === "log")
+    .map(({ detail }) => detail)
+    .filter(isRecord);
+}
+
+const lastRow = (scenario: string, matches: (row: Row) => boolean) => {
+  const row = recordedRows(scenario).findLast(matches);
+  if (!row) throw new Error(`No such row in the recorded ${scenario}`);
+  return row;
+};
+const isHarnessRow = (row: Row) => row["rowSource"] === "harness";
+const assistant = (block: Row): Row => ({
+  type: "assistant",
+  message: { role: "assistant", content: [block] },
+});
+
+export const rows = {
+  text: assistant({ type: "text", text: "Working on it." }),
+  toolCall: assistant({ type: "tool_use", id: "tool-1", name: "Bash", input: {} }),
+  thinking: assistant({ type: "thinking", thinking: "Hmm." }),
+  prompt: { type: "user", promptId: "p1", message: { role: "user", content: "go" } },
+  /** Escape during a tool call, and Escape at a permission prompt, which names no message. */
+  interrupt: lastRow("esc-interrupt", isHarnessRow),
+  unnamedInterrupt: lastRow("permission", isHarnessRow),
+  toolCutByStop: { type: "user", cutByPersonsStop: true },
+  apiError: lastRow("rejected-turn", (row) => row["isApiErrorMessage"] === true),
+} satisfies Readonly<Record<string, Row>>;
+
+/** A submitted turn on a working screen. The clock is fake from here on. */
+export async function recordedTurn() {
+  installFakes();
+  const cwd = tempDir();
+  const path = join(cwd, "transcript.jsonl");
+  writeFileSync(path, "");
+  const session = await startClaude({ cwd });
+  const pty = ptys[0]!;
+  const hook = (hook_event_name: string, fields: Row = {}) =>
+    pty.dispatchHook(session.elwoodSessionId, {
+      hook_event_name,
+      session_id: "claude-1",
+      cwd,
+      transcript_path: path,
+      ...fields,
+    });
+  showComposer();
+  await session.terminal.settled();
+  await hook("InstructionsLoaded", {
+    file_path: "/tmp/CLAUDE.md",
+    memory_type: "Project",
+    load_reason: "session_start",
+  });
+  await session.sendMessage("go");
+  await hook("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
+  vi.useFakeTimers();
+  const paint = async (frame: string) => {
+    pty.emitData(frame);
+    await vi.advanceTimersByTimeAsync(20); // Long enough to parse, well under one recheck.
+  };
+  await paint(workingComposer("claude"));
+  const statuses: string[] = [];
+  session.on("status", ({ status }) => statuses.push(status));
+  return {
+    ...watchEnds(session),
+    session,
+    pty,
+    hook,
+    paint,
+    statuses,
+    path,
+    append: (...added: readonly Row[]) =>
+      appendFileSync(path, added.map((row) => `${JSON.stringify(row)}\n`).join("")),
+    stop: () => hook("Stop", { prompt_id: "p1", stop_hook_active: false }),
+    finish: () => paint(emptyComposer("claude")),
+    work: () => paint(workingComposer("claude")),
+    lastReason: () => session.statusDecisions().at(-1)?.reason,
+    close: async () => {
+      vi.useRealTimers();
+      await session.kill();
+    },
+  };
+}

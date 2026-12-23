@@ -61,6 +61,7 @@ test.each([
     "session",
     emitter,
     () => ({ emitWarnings: (batch) => warnings.push(...batch) }),
+    undefined,
     60_000,
   );
   writeRecords(path);

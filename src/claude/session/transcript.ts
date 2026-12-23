@@ -53,14 +53,14 @@ export function createTranscriptWatcher(
   elwoodSessionId: string,
   emitter: TranscriptActivityEmitter,
   sink?: () => WarningSink | undefined,
-  // Poll-cadence override forwarded to the watcher's existing test seam; production
-  // omits it and the watcher uses its default cadence. Internal only (not a PRD flag).
-  pollIntervalMs?: number,
   onLiveRecord?: (
     item: unknown,
     turnId: string | undefined,
     deliver: (work: () => unknown) => void,
   ) => unknown,
+  // Poll-cadence override forwarded to the watcher's existing test seam; production
+  // omits it and the watcher uses its default cadence. Internal only (not a PRD flag).
+  pollIntervalMs?: number,
 ): WiredTranscriptWatcher {
   // The shared router buffers diagnostics observed BEFORE the sink exists (the watcher
   // is built first) and delivers each exactly once with clear-before-delivery + throw

@@ -6,7 +6,7 @@ import type { ElwoodWarningEvent } from "../../src/core/types.ts";
 import { TypedEmitter } from "../../src/events/emitter.ts";
 import { assistant, nativeUser, tmpFile, writeRecords } from "./claude-transcript-helpers.ts";
 
-type TurnObserver = NonNullable<Parameters<typeof createTranscriptWatcher>[4]>;
+type TurnObserver = NonNullable<Parameters<typeof createTranscriptWatcher>[3]>;
 const observerWarning = "claude_transcript_turn_observer_error";
 const promptWarning = "claude_prompt_listener_error";
 const promptError = new Error("private prompt listener error");
@@ -34,10 +34,10 @@ function watchListenerFailures(onLiveRecord: TurnObserver) {
         order.push(...batch.map(({ code }) => code));
       },
     }),
-    60_000,
     (item, turnId, deliver) => {
       if (turnId !== undefined) onLiveRecord(item, turnId, deliver);
     },
+    60_000,
   );
   onTestFinished(() => finishSafely());
   writeRecords(path);
@@ -135,8 +135,8 @@ async function pollWithObserver(onLiveRecord: TurnObserver) {
     "s",
     new TypedEmitter<{ activity: ElwoodActivityEvent }>(),
     () => ({ emitWarnings: (batch) => warnings.push(...batch) }),
-    60_000,
     onLiveRecord,
+    60_000,
   );
   onTestFinished(() => finishSafely());
   writeRecords(path);
@@ -181,10 +181,10 @@ test("C-CLAUDE-15 turn evidence deferred past final delivery is discarded", () =
     "s",
     new TypedEmitter<{ activity: ElwoodActivityEvent }>(),
     undefined,
-    60_000,
     (_item, _turnId, deliver) => {
       resume = () => deliver(() => calls.push("observer"));
     },
+    60_000,
   );
   writeRecords(path);
   watcher.observe(path);

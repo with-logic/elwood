@@ -1,7 +1,7 @@
 /**
  * Content-free diagnostics for a turn end that waited out its limit (PRD §5.3, §5.7):
  * Claude's turn-end hold released input a busy or unrecognized screen still held (C-ATTN-10),
- * or a Codex turn ended from the screen because its end record could not be confirmed (C-TURN-02).
+ * or a turn ended from the screen because its native end could not be confirmed (C-TURN-02).
  */
 export type TurnEndHoldExpiredWarning = {
   readonly elwoodSessionId: string;
@@ -26,17 +26,19 @@ export function turnEndHoldExpiredWarning(elwoodSessionId: string): TurnEndHoldE
   });
 }
 
-/** How long a finished Codex screen waits for the turn's own end record (C-TURN-02). */
+/** How long a finished screen waits for the turn's own end record (C-TURN-02). */
 export const turnEndRecordLimitSeconds = 5;
 
-export function turnEndUnrecordedWarning(elwoodSessionId: string) {
+const endRecords = { claude: "Claude's transcript", codex: "Codex's rollout" } as const;
+
+export function turnEndUnrecordedWarning(agent: keyof typeof endRecords, elwoodSessionId: string) {
   return Object.freeze({
     elwoodSessionId,
-    agent: "codex",
+    agent,
     source: "terminal",
     code: "turn_end_unrecorded",
     severity: "warning",
-    message: `Elwood could not confirm this turn's end from Codex's rollout within ${turnEndRecordLimitSeconds} seconds, so it ended the turn from the screen.`,
+    message: `Elwood could not confirm this turn's end from ${endRecords[agent]} within ${turnEndRecordLimitSeconds} seconds, so it ended the turn from the screen.`,
     raw: "turn_end_unrecorded",
   } as const);
 }
