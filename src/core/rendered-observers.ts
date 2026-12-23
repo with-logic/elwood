@@ -157,7 +157,7 @@ export function observeAttention(
     // Establish this real turn before public status listeners can observe running.
     // Resume replay settling must not swallow its next idle end edge.
     if (reading.facts.working_visible && session?.status === "blocked")
-      observers.turn.adoptWorkingClearance(reading.facts);
+      observers.turn.adoptWorkingClearance(reading.facts, source === "terminal");
     session?.submitEvidence("blocking_prompt_cleared", reading.facts.working_visible);
   }
 }

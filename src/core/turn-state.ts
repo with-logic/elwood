@@ -19,7 +19,8 @@ export type TurnEdge = "started" | "ended";
 const quietFramesToSettle = 5;
 
 export class TurnStateWatcher {
-  private running = false;
+  // "reported": a hook or record says work resumed, and no working frame has shown it yet.
+  private running: boolean | "reported" = false;
   private verifiedRootTurnId: string | undefined;
   private hasFreshRootWork: (() => boolean) | undefined;
   private hasFreshRenderedFrame: (() => boolean) | undefined;
@@ -94,10 +95,10 @@ export class TurnStateWatcher {
   }
 
   /** Adopt verified working clearance without consuming a second edge from its frame. */
-  adoptWorkingClearance(facts: ScreenFacts): void {
+  adoptWorkingClearance(facts: ScreenFacts, isDrawn = true): void {
     if (!this.canObserve(facts)) return;
     this.replaySettling = false;
-    this.running = true;
+    this.running = isDrawn || "reported";
     this.bannerSeen = facts.interrupt_complete_visible;
   }
 
@@ -127,7 +128,7 @@ export class TurnStateWatcher {
       this.replaySettling = false;
       this.running = facts.working_visible || facts.interrupt_complete_visible;
     }
-    if (!this.running && facts.working_visible) {
+    if (this.running !== true && facts.working_visible) {
       this.running = true;
       return "started";
     }

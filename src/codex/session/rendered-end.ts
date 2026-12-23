@@ -38,7 +38,7 @@ type FinishedScreen = {
   expired: boolean;
 };
 
-/** How often an expired wait tries again: as often as the rollout is read. */
+/** How often an expired wait tries again, on its own timer: rollout polling may have stopped. */
 const retryMs = 500;
 
 export class CodexRenderedEnd {
@@ -57,11 +57,12 @@ export class CodexRenderedEnd {
   /** Why a finished screen may not end this turn yet. New work takes back an earlier one. */
   observe(
     kind: StatusEvidenceKind,
-    { targetsRunning }: Pick<ReturnType<typeof turnEvidence>, "targetsRunning">,
+    { clearanceEvidence, targetsRunning }: ReturnType<typeof turnEvidence>,
     owner: SubmissionIdentity | undefined,
   ): string | undefined {
-    // A caller's message can still be canceled before its Enter.
-    if (targetsRunning && kind !== "caller_submitted") this.drop();
+    if (kind === "rendered_turn_started" || kind === "rollout_turn_started") this.drop();
+    // A hook can report an answered dialog before Codex draws anything, and the turn may go on.
+    if (clearanceEvidence && targetsRunning) this.restart();
     if (kind !== "rendered_turn_ended" || !owner) return undefined;
     if (this.isStandingIn) return undefined;
     const hasRollout = this.scan();
@@ -86,11 +87,21 @@ export class CodexRenderedEnd {
   }
 
   private wait(root: RootTurn): void {
-    const enter = this.session.submissionLedger.physicalEnterToken;
-    const timer = outsideStopInput(() =>
-      setTimeout(() => this.expire(), turnEndRecordLimitSeconds * 1_000).unref(),
-    );
-    this.waiting = { root, enter, timer, expired: false };
+    const screen: FinishedScreen = {
+      root,
+      enter: this.session.submissionLedger.physicalEnterToken,
+      timer: outsideStopInput(() =>
+        setTimeout(() => this.expire(screen), turnEndRecordLimitSeconds * 1_000).unref(),
+      ),
+      expired: false,
+    };
+    this.waiting = screen;
+  }
+
+  private restart(): void {
+    const screen = this.current();
+    this.drop();
+    if (screen) this.wait(screen.root);
   }
 
   private drop(): void {
@@ -145,10 +156,9 @@ export class CodexRenderedEnd {
    * The limit passed. One last look for the record comes first. Elwood may have stopped reading
    * the rollout, so an end that a resize or a permission still holds is retried from here.
    */
-  private expire(): void {
+  private expire(screen: FinishedScreen): void {
     this.scan();
-    const screen = this.current();
-    if (!screen) return;
+    if (this.current() !== screen) return;
     const settle = () => runContained(() => this.settle());
     screen.expired = true;
     screen.timer = setInterval(settle, retryMs).unref();
