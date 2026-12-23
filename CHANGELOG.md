@@ -12,6 +12,14 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.25] - 2026-12-23
+
+- Codex 0.180 sessions send the next message after a person approves a command.
+  When the earlier message wrapped onto a second row, Elwood mistook it for an
+  open menu and held every later message while the session said `ready`. Any
+  one-line notice Codex draws below a message now counts as the end of it,
+  whatever its symbol or words.
+
 ## [0.9.24] - 2026-12-23
 
 - Claude and Codex sessions become ready when the CLI turns on bracketed
