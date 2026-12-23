@@ -5276,6 +5276,14 @@ The user message's caret and indented continuation resemble a selection menu
 until the following reply paints. That reply establishes the completed history
 on both start and resume. [Captured composer](../tests/fixtures/codex-0.177.4/composer/completed-multiline.txt) · [Fake-PTY replay](../tests/codex/session-work-summary.test.ts)
 
+Codex 0.180.0 (2026-12-23) draws a notice between the summary and the reply after
+a person approves a command: `✔ You approved codex to run … this time`, with a
+blank row on each side. Elwood reads any one-line notice there, or directly below
+the message, as the end of the message: a symbol at column zero, a space, then
+text. It does not depend on which symbol or words Codex uses. Elwood 0.9.24
+waited for a `• ` reply instead, so when the message wrapped onto a second row
+the next one was never sent. [Captured composer](../tests/fixtures/codex-0.180.0/approved-command-100.txt) · [Fake-PTY replay](../tests/codex/session-approved-command.test.ts)
+
 ## Codex draws each blank draft line as one space (0.175.0 and 0.178.0)
 
 In a 160×48 terminal, Codex 0.178.0 (2026-12-16) and 0.175.0 (2026-12-18) drew

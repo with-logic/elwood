@@ -6,19 +6,24 @@ import { codexWorkingScreen } from "./working.ts";
 // not a cell.
 export const startsTranscriptCell = (row: string): boolean =>
   /^[•?] \S/.test(row) && !codexWorkingScreen.test(row);
+// A one-line notice in the transcript: a symbol at column zero, a space, then text, such as `■ ` on
+// an interrupted turn or 0.180's `✔ ` on an approved command. Any symbol counts, except those that
+// draw something else: key hints, circled numbers, rules and blocks (U+2300 to U+259F), the
+// `▸ ` summary, and the `◦ ` and Braille marks of running work.
+const noticeRow = /^(?![\u2300-\u259f\u2800-\u28ff▸◦])\p{So} \S/u;
 // Codex 0.177.4 can show an older turn's date before its time on resume.
 const collapsedWorkSummary =
   /^▸ Worked for (?:<1s|(?:\d+[hm] )*\d+[hms]) • (?:[A-Z][a-z]{2} \d{1,2} at )?(?:\d{1,2}:\d{2} [AP]M|(?:[01]\d|2[0-3]):[0-5]\d)$/;
 
-/** A collapsed summary separates a completed multiline prompt from its final reply. */
+/** A reply, a notice, or a collapsed summary above either one ends a completed multiline prompt. */
 export function completedHistoryBoundary(rows: readonly string[], index: number): boolean {
   const row = rows[index]!;
-  if (startsTranscriptCell(row) || /^■ \S/.test(row)) return true;
-  // Both blank separators and the following reply must have painted before hiding history.
+  if (startsTranscriptCell(row) || noticeRow.test(row)) return true;
+  // Both blank separators and the following cell must have painted before hiding history.
   if (!collapsedWorkSummary.test(row) || rows[index - 1] !== "" || rows[index + 1] !== "")
     return false;
-  let reply = index + 2;
-  while (rows[reply] === "") reply++;
-  const next = rows[reply] ?? "";
-  return next.startsWith("• ") && startsTranscriptCell(next);
+  let following = index + 2;
+  while (rows[following] === "") following++;
+  const next = rows[following] ?? "";
+  return noticeRow.test(next) || (next.startsWith("• ") && startsTranscriptCell(next));
 }
