@@ -53,8 +53,9 @@ function unquotedRows(rows: readonly string[], liveCursor: boolean): readonly st
   });
 }
 
-/** A transcript cell or a `■ ` notice, such as the banner under a prompt interrupted before any
- * output, bounds consecutive user/question-answer echoes, including wrapped text. */
+/** A transcript cell, a notice (such as the `■ ` banner under a prompt interrupted before any
+ * output) or a finished work summary bounds consecutive user/question-answer echoes, including
+ * wrapped text. */
 function completeUserHistoryEnd(rows: readonly string[], start: number): number {
   let end = start + 1;
   for (; end < rows.length; end++) {
