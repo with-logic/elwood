@@ -5278,11 +5278,11 @@ on both start and resume. [Captured composer](../tests/fixtures/codex-0.177.4/co
 
 Codex 0.180.0 (2026-12-23) draws a notice between the summary and the reply after
 a person approves a command: `✔ You approved codex to run … this time`, with a
-blank row on each side. Elwood reads any one-line notice there, or directly below
-the message, as the end of the message: a symbol at column zero, a space, then
-text. It does not depend on which symbol or words Codex uses. Elwood 0.9.24
-waited for a `• ` reply instead, so when the message wrapped onto a second row
-the next one was never sent. [Captured composer](../tests/fixtures/codex-0.180.0/approved-command-100.txt) · [Fake-PTY replay](../tests/codex/session-approved-command.test.ts)
+blank row on each side. Elwood reads a one-line notice there, or directly below
+the message, as the end of the message. C-API-76 lists which symbols can start
+one; the words after it do not matter. Elwood 0.9.24 waited for a `• ` reply
+instead, so when the message wrapped onto a second row the next one was never
+sent. [Captured composer](../tests/fixtures/codex-0.180.0/approved-command-100.txt) · [Fake-PTY replay](../tests/codex/session-work-summary.test.ts)
 
 ## Codex draws each blank draft line as one space (0.175.0 and 0.178.0)
 
