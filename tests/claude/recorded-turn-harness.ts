@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { vi } from "vitest";
 import { isRecord } from "../../src/core/predicates.ts";
-import { startClaude } from "../../src/index.ts";
+import { type ClaudeHookHandlers, startClaude } from "../../src/index.ts";
 import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { watchEnds } from "../helpers/watch-ends.ts";
@@ -48,12 +48,12 @@ export const rows = {
 } satisfies Readonly<Record<string, Row>>;
 
 /** A submitted turn on a working screen. The clock is fake from here on. */
-export async function recordedTurn() {
+export async function recordedTurn(hooks: ClaudeHookHandlers = {}) {
   installFakes();
   const cwd = tempDir();
   const path = join(cwd, "transcript.jsonl");
   writeFileSync(path, "");
-  const session = await startClaude({ cwd });
+  const session = await startClaude({ cwd, hooks });
   const pty = ptys[0]!;
   const hook = (hook_event_name: string, fields: Row = {}) =>
     pty.dispatchHook(session.elwoodSessionId, {

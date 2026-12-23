@@ -60,6 +60,8 @@ test.each([
 
 test("C-TURN-02 without a record the screen ends the turn after 5 seconds, with one warning", async () => {
   const h = await turn();
+  const seen: unknown[] = [];
+  h.session.on("warning", (warning) => seen.push([h.session.status, warning]));
   h.append(rows.prompt, rows.text);
   await h.finish();
   await h.wait(limitMs - 100);
@@ -69,7 +71,17 @@ test("C-TURN-02 without a record the screen ends the turn after 5 seconds, with 
   expect(h.lastReason()).toBe("applied: running became ready; Claude recorded no end in time");
   await h.wait(limitMs * 2);
   expect(h.boundaries).toEqual(["rendered"]);
-  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+  const warning = {
+    elwoodSessionId: h.session.elwoodSessionId,
+    agent: "claude",
+    source: "terminal",
+    code: "turn_end_unrecorded",
+    severity: "warning",
+    message:
+      "Elwood could not confirm this turn's end from Claude's transcript within 5 seconds, so it ended the turn from the screen.",
+    raw: "turn_end_unrecorded",
+  };
+  expect(seen).toEqual([["ready", warning]]);
 });
 
 test("C-TURN-01 C-TURN-02 Stop ends a turn whose finished screen is waiting", async () => {

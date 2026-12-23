@@ -21,8 +21,10 @@ resume a session across parent-app restarts.
   Codex has reported a turn's start, the turn ends when Codex records its end or
   its `Stop` hook is accepted. If neither comes within 5 seconds of the screen
   looking finished, the screen ends the turn with a `turn_end_unrecorded` warning.
-  A Codex turn with no reported start, and any Claude turn, can end from the screen
-  at once. So can any turn when a dialog closes onto an idle composer.
+  A Claude turn follows the same rule once Claude's transcript holds text or a tool
+  call from it: Claude's interrupt record, its API-error record or its `Stop` ends it.
+  A Codex turn with no reported start, and a Claude turn with no output yet, can end
+  from the screen at once. So can any turn when a dialog closes onto an idle composer.
   Consumers can clear "agent is working" UI on the `ready` beat.
 
 The default terminal size is 189x48, wide enough that full-width TUI layouts

@@ -371,9 +371,9 @@ prefixed text is sent literally; see [loops.md](loops.md) for `/loop`.
 `interrupt` cancels the in-flight turn with a programmatic Escape. Once the
 session has reached initial readiness it writes Escape immediately when the
 session is `running` or `blocked`, then resolves once the session is `ready`
-again, or rejects with `interrupt_failed` after `timeoutMs` (default 10 s). For
-Codex, leave room for the screen to look finished plus 5 seconds: that is how long
-Elwood waits for a missing end record before it trusts the screen.
+again, or rejects with `interrupt_failed` after `timeoutMs` (default 10 s).
+Leave room for the screen to look finished plus 5 seconds: that is how long Elwood
+waits for a missing end record before it trusts the screen.
 With no turn in flight it resolves without touching the terminal. Concurrent
 calls coalesce into one interrupt sequence. Claude retries once 250 ms after the
 first Escape write settles if the session has stayed `running`. The retry is
@@ -383,8 +383,9 @@ first main `PreToolUse` under a new prompt ID. A main `UserPromptSubmit`
 hook also cancels the retry unless Elwood verifies it as the original
 prompt or guidance on the same turn. On resume this verification is
 unavailable, so even a delayed hook for the original prompt cancels the
-retry. Pending output, a question, a dialog, login and a draft awaiting
-consumption or cleanup also prevent the retry. The original readiness wait
+retry. Pending output, a question, a dialog, login, a draft awaiting
+consumption or cleanup, and a finished screen that waits for Claude's end record
+also prevent the retry. The original readiness wait
 and timeout still apply. Codex receives one Escape.
 
 `compact` types the adapter's `/compact` command and resolves when the adapter

@@ -138,10 +138,12 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
-    const hold = kind === "rendered_turn_ended" ? this.guidance.holdRenderedEnd() : undefined;
-    const holdReason = hold
-      ? holdReasons[hold]
-      : this.renderedEnd.observe(kind, workingVisible, cause);
+    let holdReason = this.renderedEnd.observe(kind, workingVisible, cause);
+    // Asking releases a held Stop once no guidance is undecided, so only an actual end asks.
+    if (holdReason === undefined && kind === "rendered_turn_ended") {
+      const hold = this.guidance.holdRenderedEnd();
+      if (hold !== undefined) holdReason = holdReasons[hold];
+    }
     if (holdReason !== undefined) return this.statusEngine.submit(kind, { holdReason });
     return super.submitEvidence(kind, workingVisible, cause);
   }

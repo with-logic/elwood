@@ -587,9 +587,10 @@ misattributed to a CLI regression.)
   (Claude footer, Codex "Working" spinner). Elwood's `TurnStateWatcher` keys off
   this, and **arms only after initial readiness** because the Codex MCP boot
   spinner borrows the same wording and would otherwise fabricate a turn.
-- **Escape interrupts fire no hook on Codex, and usually none on Claude.** Claude's interrupt is read from
-  the rendered TUI. Codex also records it in the rollout, and that record decides (see
-  "Codex 0.180.0 turn ends" below). (Claude occasionally fires a `Stop` near a block
+- **Escape interrupts fire no hook on Codex, and usually none on Claude.** Codex records the
+  interrupt in its rollout, and Claude records it in its transcript once the turn has output.
+  Those records decide, and the screen decides the rest (see "Codex 0.180.0 turn ends" and
+  "Claude 2.1.357 turn ends" below). (Claude occasionally fires a `Stop` near a block
   boundary; it is timing-dependent, so do not assert either way in e2e.)
 - **Narrow terminals elide the footer.** Claude drops `esc to interrupt` below
   ~66 cols (truncation with ellipsis, not wrap); at ~46 cols no screen text marks
@@ -616,6 +617,25 @@ turns over two runs, each ended by `rollout_turn_ended` with no `turn_end_unreco
 A session's first turn is a special case. Codex writes its `task_started` before the lazy
 `SessionStart` hook tells Elwood where the rollout is, so only that turn's `UserPromptSubmit`
 hook reports its start. Elwood reads its end record once it has attached the rollout.
+
+## Claude 2.1.357 turn ends (2026-12-23)
+
+Whether Claude records an Escape depends on what the turn has produced. With a tool call from the
+turn in the transcript, the interrupt was recorded in 4 of 4 tries, 161–170 ms after the key. Before
+Claude had written anything, it was recorded in 0 of 9: Claude puts the prompt back in its composer
+instead. In the middle of a first long reply it was recorded in 2 of 2, but Claude writes a reply to
+the transcript only once it is complete or cut, so the transcript shows no output until then.
+
+The interrupt is a `user` row with `rowSource: "harness"` and a list as its content. It usually
+names the message it cut (`interruptedMessageId`), but not after an Escape at a permission prompt
+(`tests/fixtures/claude-2.1.341/signals/permission.*.jsonl`). A rejected turn writes an
+`isApiErrorMessage` row about 40 ms before its `StopFailure`.
+
+So once the turn has text or a tool call, a finished screen waits for that record or for `Stop`,
+for up to 5 seconds (C-TURN-02). Without output the screen decides at once. Through Elwood,
+`interrupt()` on real 2.1.357 returned in 74–76 ms in three turns with no output yet, each ended by
+the screen, and in 177–192 ms in four turns with a tool call, each ended by Claude's record.
+Neither a completed turn nor `/compact` waited or warned.
 
 ## Rejected turns (2026-10-25)
 
