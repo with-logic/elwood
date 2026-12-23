@@ -1,36 +1,19 @@
 /** A Claude turn whose transcript a test writes, for tests of what ends it (C-TURN-02). */
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { onTestFinished, vi } from "vitest";
 import type { ClaudeHookEventName } from "../../src/claude/hooks/names.ts";
-import { isRecord } from "../../src/core/predicates.ts";
 import { type StartClaudeOptions, startClaude } from "../../src/index.ts";
-import { isSurveyEntry } from "../e2e/survey/entry.ts";
 import { emptyComposer, workingComposer } from "../fixtures/owned-turn/composer.ts";
+import { surveyTurn } from "../helpers/survey-turn.ts";
 import { watchEnds } from "../helpers/watch-ends.ts";
 import { installFakes, ptys, showComposer, tempDir } from "./helpers.ts";
 
 type Row = Readonly<Record<string, unknown>>;
 
-/** The transcript rows Claude 2.1.341 wrote in one recorded scenario. */
-function recordedRows(scenario: string): readonly Row[] {
-  const file = `../fixtures/claude-2.1.341/signals/${scenario}.code-mode-off.jsonl`;
-  return readFileSync(new URL(file, import.meta.url), "utf8")
-    .trimEnd()
-    .split("\n")
-    .map((line): unknown => JSON.parse(line))
-    .filter(isSurveyEntry)
-    .filter(({ source }) => source === "log")
-    .map(({ detail }) => detail)
-    .filter(isRecord);
-}
-
-const lastRow = (scenario: string, matches: (row: Row) => boolean) => {
-  const row = recordedRows(scenario).findLast(matches);
-  if (!row) throw new Error(`No such row in the recorded ${scenario}`);
-  return row;
-};
-const isHarnessRow = (row: Row) => row["rowSource"] === "harness";
+/** The last such transcript row Claude 2.1.341 wrote in one recorded scenario. */
+const lastRow = (scenario: string, type: "user" | "assistant"): Row =>
+  surveyTurn(`claude-2.1.341/signals/${scenario}.code-mode-off`)("log", type, -1);
 const assistant = (block: Row): Row => ({
   type: "assistant",
   message: { role: "assistant", content: [block] },
@@ -42,10 +25,10 @@ export const rows = {
   thinking: assistant({ type: "thinking", thinking: "Hmm." }),
   prompt: { type: "user", promptId: "p1", message: { role: "user", content: "go" } },
   /** Escape during a tool call, and Escape at a permission prompt, which names no message. */
-  interrupt: lastRow("esc-interrupt", isHarnessRow),
-  unnamedInterrupt: lastRow("permission", isHarnessRow),
+  interrupt: lastRow("esc-interrupt", "user"),
+  unnamedInterrupt: lastRow("permission", "user"),
   toolCutByStop: { type: "user", cutByPersonsStop: true },
-  apiError: lastRow("rejected-turn", (row) => row["isApiErrorMessage"] === true),
+  apiError: lastRow("rejected-turn", "assistant"),
 } satisfies Readonly<Record<string, Row>>;
 
 /**

@@ -24,6 +24,7 @@ type RenderedEndSession = Pick<
   | "closing"
   | "elwoodSessionId"
   | "emitWarnings"
+  | "isEarlierPrompt"
   | "status"
   | "submissionLedger"
   | "submitEvidence"
@@ -51,7 +52,9 @@ export class ClaudeRenderedEnd {
     session.closing.signal.addEventListener("abort", () => this.drop(), { once: true });
   }
 
-  readRecord(item: unknown): void {
+  /** Claude can write an earlier prompt's last reply after it accepts the next prompt. */
+  readRecord(item: unknown, promptId: string | undefined): void {
+    if (this.session.isEarlierPrompt(promptId)) return;
     const found = classifyClaudeTurnRecord(item);
     if (found) this.owesEnd = found === "output";
   }

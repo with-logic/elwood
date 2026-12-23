@@ -26,8 +26,12 @@ export function classifyClaudeTurnRecord(item: unknown): "output" | "end" | unde
   if (!isRecord(item) || item["type"] !== "assistant" || item["isSidechain"] === true)
     return undefined;
   if (item["isApiErrorMessage"] === true) return "end";
-  const isOutput = summarizeClaudeRecord(item).some(
-    ({ kind }) => kind === "assistant_message" || kind === "tool_call",
-  );
-  return isOutput ? "output" : undefined;
+  const content = isRecord(item["message"]) ? item["message"]["content"] : undefined;
+  // Summarizing a tool call copies its whole input, so look for one first.
+  const isToolCall =
+    Array.isArray(content) &&
+    content.some((block) => isRecord(block) && block["type"] === "tool_use");
+  if (isToolCall) return "output";
+  const isReply = summarizeClaudeRecord(item).some(({ kind }) => kind === "assistant_message");
+  return isReply ? "output" : undefined;
 }

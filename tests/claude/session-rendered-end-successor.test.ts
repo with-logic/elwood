@@ -35,6 +35,24 @@ test.each([
   expect(h.warnings).toEqual([]);
 });
 
+test.each([
+  ["reply that arrives late from the last turn holds nothing", "user-a", ["ready"]],
+  ["reply of the turn's own still waits", "user-b", []],
+])("C-TURN-02 a %s", async (_name, parentUuid, statuses) => {
+  const h = await recordedTurn();
+  h.append({ ...rows.prompt, uuid: "user-a" });
+  await h.stop();
+  void h.session.sendMessage("more").catch(() => undefined);
+  await h.wait(300);
+  await h.hook("UserPromptSubmit", { prompt: "more", prompt_id: "p2" });
+  await h.work();
+  h.statuses.length = 0;
+  h.append({ ...rows.prompt, uuid: "user-b", promptId: "p2" }, { ...rows.text, parentUuid });
+  await h.finish(); // Escape.
+  expect(h.statuses).toEqual(statuses);
+  expect(h.warnings).toEqual([]);
+});
+
 test("C-TURN-02 a late interrupt record cannot end a turn that was typed in the terminal", async () => {
   const h = await recordedTurn();
   h.append(rows.prompt, rows.toolCall);

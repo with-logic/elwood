@@ -114,6 +114,11 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     return this.guidance.captureEarlierStop(id);
   }
 
+  /** An ID that Elwood has not seen accepted is not known to be earlier. */
+  isEarlierPrompt(id: string | undefined): boolean {
+    return this.guidance.captureEarlierStop(id)();
+  }
+
   ignoreEarlierStop(): void {
     this.statusEngine.submit("hook_turn_ended", {
       holdReason: "the Stop belongs to an earlier Claude prompt",

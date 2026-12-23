@@ -56,7 +56,7 @@ export async function buildClaudeSession(
     () => promptResponder.closing,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const readRecord = (item: unknown) => session?.renderedEnd.readRecord(item);
+  const readRecord = (row: unknown, id?: string) => session?.renderedEnd.readRecord(row, id);
   const wired = createTranscriptWatcher(elwoodSessionId, emitter, () => warnGate, readRecord);
   const autotrust = options.autotrust ?? false;
   const observers = buildClaudeObservers(elwoodSessionId, autotrust, emitter);
