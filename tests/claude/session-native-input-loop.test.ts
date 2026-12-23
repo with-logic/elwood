@@ -18,8 +18,11 @@ const renamed = claudeComposer
   .split("\n")
   .slice(3)
   .join("\n");
-const checks = (warnings: readonly { code: string }[]) =>
-  warnings.map((warning) => ("check" in warning ? `${warning.check}` : warning.code));
+const startupComposer = expect.objectContaining({
+  code: "screen_unrecognized",
+  check: "startup_composer",
+  source: "terminal",
+});
 const clear = "\u001b[2J\u001b[H";
 
 test("C-API-28 C-ATTN-15 a Claude composer with new footer words is ready on the native input loop", async () => {
@@ -27,7 +30,8 @@ test("C-API-28 C-ATTN-15 a Claude composer with new footer words is ready on the
   await draw(`${modes}${clear}${claudeTty(renamed)}`);
   await vi.advanceTimersByTimeAsync(600);
   expect(session.status).toBe("ready");
-  expect(checks(warnings)).toEqual(["startup_composer"]);
+  expect(warnings).toEqual([startupComposer]);
+  expect(JSON.stringify(warnings)).not.toContain("turbo");
 });
 
 test.each([

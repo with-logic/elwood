@@ -7,15 +7,12 @@
 const numberedChoiceRow = /^\s*(?:[❯›»>]\s*)?\d+[.)]\s+\S/;
 
 /**
- * `marker` matches the CLI's composer or option-caret row. A numbered row counts on the last such
- * row, beneath it, or above it in the same block, with no blank row between them: Codex's picker
- * leaves its tenth row unnumbered under nine numbered ones. A numbered list quoted higher in the
- * transcript, past a blank row, holds nothing.
+ * `at` is the CLI's last caret row in `rows`. A numbered row counts on it, beneath it, or above it
+ * in the same block, with no blank row between them: Codex's picker leaves its tenth row
+ * unnumbered under nine numbered ones. A numbered list quoted higher in the transcript, past a
+ * blank row, holds nothing.
  */
-export function numberedOptionListBelowMarker(frame: string, marker: RegExp): boolean {
-  const rows = frame.split("\n");
-  const at = rows.findLastIndex((row) => marker.test(row));
-  if (at < 0) return false;
+export function hasNumberedChoiceAtCaret(rows: readonly string[], at: number): boolean {
   let top = at;
   while (top > 0 && rows[top - 1]!.trim() !== "") top--;
   return rows.slice(top).some((row) => numberedChoiceRow.test(row));

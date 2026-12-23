@@ -68,8 +68,8 @@ also sent `SessionStart` with source `startup` or `resume` in both Code Mode
 settings. In the cold-start recordings Codex's first rollout record and
 Claude's first conversation prompt follow submission. On resume, the old
 log is already present before the new CLI accepts input. C-API-28 therefore
-uses the live process's signals, 500 ms of quiet output and the current
-configured composer to release a queued prompt. A loaded machine delayed Codex's first paste enable for up
+uses the live process's signals and 500 ms of quiet output to mark readiness on
+the composer's shape (see "The native input loop decides readiness" below). A loaded machine delayed Codex's first paste enable for up
 to 12.1 seconds after launch in these recordings.
 
 **The native input loop decides readiness; the composer's words only confirm it
@@ -82,17 +82,22 @@ readiness only on the composer's shape:
 
 - Claude: the last `❯` row at column zero, with any wrapped draft rows, between
   rules. Its unnumbered menus have the same caret but no fence.
-- Codex: an indented row other than the shortcuts hint beneath the composer. The
-  boot composer has only the hint there.
+- Codex: two two-space-indented rows beneath the composer, its status row over its
+  shortcuts hint, or one row carrying the status row's ` · ` separator. The boot
+  composer has only the hint there, so a hint with new words still reads as boot.
+  The one capture this rejects, Codex 0.142's bare `gpt-5.5 high` under a tip row,
+  still passes the word check.
 
 A numbered option list on the caret, beneath it, or directly above it in one block
 holds readiness, whatever its words. Codex's model picker leaves its tenth row
 unnumbered under nine numbered ones, which the "directly above" case covers. A
-sweep of every captured frame found no idle composer that this shape check rejects
-where the word grammar accepted it, and no dialog it accepts. The only exceptions
+sweep of every captured frame found no dialog the shape check accepts. The only exceptions
 are Claude's post-turn auto-mode offer and Codex's mid-turn questions, which the
-automation and visible-work holds cover. This governs readiness only. Queued
-writes still check their own target. C-API-28.
+automation and visible-work holds cover. Only the native mark reads the shape: the resume
+composer, deadline, backstop and pre-ready write hold still need the recognized composer.
+So a renamed Codex footer with a requested reasoning effort still blocks at the deadline,
+as before. This governs readiness only. Queued writes still check their own target.
+C-API-28.
 
 **Codex 0.159.2 adds a warning counter to its shortcuts footer.** A bounded
 invalid-model cold-start probe on 2026-10-01 captured `? for shortcuts` followed
@@ -277,7 +282,8 @@ invalid and will conclude the hook "never fires". (This once produced a false
 "CODEX_HOME disables hooks" claim, since retracted — Codex hooks work fine under
 sandboxed homes, and user `config.toml` hooks merge additively with `-c` hooks.)
 A cold start can reach readiness when native paste mode is enabled on a quiet
-configured composer, or on an early `SessionStart` if the CLI emits one.
+composer, judged by its shape (see "The native input loop decides readiness"),
+or on an early `SessionStart` if the CLI emits one.
 Without either signal, the first rendered frame arms the existing timers:
 after 10 s (`initialDeadlineMs`) Codex checks for a configured composer, and after 60 s (`defaultReadinessBackstopMs`, or the host's
 `readinessBackstopMs`, C-API-75) it warns if that evidence is still missing. Queued input still needs a recognized configured composer. Codex 0.174.0's
@@ -431,9 +437,9 @@ now-live composer at most twice, then raises `wait_timeout`. Verified by the
 compiled CLI smoke against Codex 0.153.3. C-API-48.
 
 **Claude re-fires its startup hooks on resume.** Both CLIs can use native
-bracketed paste on a quiet configured composer. A resumed session can also
-use its first configured composer directly while waiting for terminal or hook
-evidence. This matters for Codex versions whose `SessionStart` is lazy.
+bracketed paste on a quiet composer, judged by its shape. Without that signal, a
+resumed session can use its first configured composer, judged by its words, while
+waiting for terminal or hook evidence. This matters for Codex versions whose `SessionStart` is lazy.
 
 **On resume the composer marker alone is not that signal (2026-11-24).** Until
 then a resume marked ready on its first frame with a line-leading marker and no

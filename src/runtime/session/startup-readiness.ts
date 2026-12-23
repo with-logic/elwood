@@ -121,16 +121,9 @@ export function createStartupReadinessGate(
     watching = false;
     loop.stop();
   };
-  let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
-  const rereadFrame = () => rejudgeListener?.(deadlineFrame());
-  const loop = createInputLoopWatch(rereadFrame);
   const warnComposer = () =>
     warnings.emitWarnings([screenUnrecognizedWarning(elwoodSessionId, agent, "startup_composer")]);
-  // The native input loop decides; the composer's words only confirm it (C-API-28).
-  const composer = { ...releaseEvidence, configured, inputLoopComposer, inputLoopHold };
-  const configuredComposer = configuredUnlessHidden(
-    nativeComposerCheck(composer, loop.accepts, warnComposer),
-  );
+  const configuredComposer = configuredUnlessHidden(configured);
   const targetTimeout = new InputTargetTimeout(warnComposer);
   const gate = createReadinessGate(
     () => {
@@ -169,7 +162,15 @@ export function createStartupReadinessGate(
       },
     },
   );
+  let rejudgeListener: ((current?: SettledFrame) => void) | undefined;
+  const rereadFrame = () => rejudgeListener?.(deadlineFrame());
+  const loop = createInputLoopWatch(rereadFrame);
   gate.setFrameRejudgeListener(rereadFrame);
+  // Only the native input loop's own mark reads the composer's shape (C-API-28).
+  const native = { configured, inputLoopComposer, inputLoopHold, accepts: loop.accepts };
+  const nativeComposer = configuredUnlessHidden(
+    nativeComposerCheck({ ...releaseEvidence, ...native, warn: warnComposer }),
+  );
   return {
     ...gate,
     setFrameRejudgeListener: (listener) => {
@@ -180,7 +181,7 @@ export function createStartupReadinessGate(
     observeReadinessFrame(facts, automation, frame, cols) {
       gate.observeReadinessFrame(facts, automation, frame, cols);
       if (!facts.composer_visible || facts.working_visible || gate.holdsReadiness()) return;
-      if (loop.accepts(frame) && !inputLoopHold?.(frame, cols) && configuredComposer(frame, cols))
+      if (loop.accepts(frame) && !inputLoopHold?.(frame, cols) && nativeComposer(frame, cols))
         gate.ready.mark();
     },
     ready: {

@@ -61,6 +61,28 @@ test("C-API-28 Claude releases its configured composer on startup SessionStart w
   expect(session.status).toBe("running");
 });
 
+test.each([
+  "startup",
+  "resume",
+] as const)("C-API-28 C-ATTN-15 Claude's %s SessionStart readies a composer whose footer words are new", async (source) => {
+  const { session, hook, paint } = await launch(source);
+  const warnings: { code: string; check?: string }[] = [];
+  session.on("warning", (warning) => warnings.push(warning));
+  // Without the banner, only the footer proves the composer, and its words are new.
+  const renamed = claudeComposer
+    .replace(/-- INSERT -- .*$/m, "⏵⏵ turbo mode on (ctrl+t to toggle)")
+    .split("\n")
+    .slice(3)
+    .join("\n");
+  await paint(claudeTty(renamed));
+  await hook(source);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(session.status).toBe("ready");
+  expect(warnings).toEqual([
+    expect.objectContaining({ code: "screen_unrecognized", check: "startup_composer" }),
+  ]);
+});
+
 test("C-API-28 Claude holds a startup hook across its login chooser until the composer", async () => {
   const { session, hook, pty, paint } = await launch("startup");
   const sent = session.sendMessage("hello");

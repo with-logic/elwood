@@ -13,22 +13,23 @@ export type NativeComposerEvidence = {
   readonly inputLoopHold?: FrameTest | undefined;
   readonly preInputScreen: FrameTest;
   readonly automatedPrompt?: FrameTest | undefined;
+  /** The quiet native signal accepts this settled frame. */
+  readonly accepts: (frame: string) => boolean;
+  /** Called once, the first time only the native signal proves a frame. */
+  readonly warn: () => void;
 };
 
-export function nativeComposerCheck(
-  evidence: NativeComposerEvidence,
-  accepts: (frame: string) => boolean,
-  warnOnce: () => void,
-): FrameTest {
+export function nativeComposerCheck(evidence: NativeComposerEvidence): FrameTest {
   const { configured, inputLoopComposer, inputLoopHold, preInputScreen, automatedPrompt } =
     evidence;
+  const { accepts, warn } = evidence;
   const held = (frame: string, cols?: number) =>
     inputLoopHold?.(frame, cols) || preInputScreen(frame, cols) || automatedPrompt?.(frame, cols);
   let warned = false;
   return (frame, cols) => {
     if (configured(frame, cols)) return true;
     if (!(accepts(frame) && inputLoopComposer(frame, cols)) || held(frame, cols)) return false;
-    if (!warned) warnOnce();
+    if (!warned) warn();
     warned = true;
     return true;
   };
