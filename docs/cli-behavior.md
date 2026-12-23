@@ -634,7 +634,7 @@ names the message it cut (`interruptedMessageId`), but not after an Escape at a 
 So once the turn has text or a tool call, a finished screen waits for that record or for `Stop`,
 for up to 5 seconds (C-TURN-02). Without output the screen decides at once. Through Elwood,
 `interrupt()` on real 2.1.357 returned in 74–79 ms in three turns with no output yet, each ended by
-the screen, and in 176–183 ms in four turns with a tool call, each ended by Claude's record.
+the screen, and in 165–185 ms in four turns with a tool call, each ended by Claude's record.
 No turn, completed ones and `/compact` included, gave a `turn_end_unrecorded` warning.
 
 ## Rejected turns (2026-10-25)
