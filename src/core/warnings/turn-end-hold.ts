@@ -1,7 +1,7 @@
 /**
  * Content-free diagnostics for a turn end that waited out its limit (PRD §5.3, §5.7):
  * Claude's turn-end hold released input a busy or unrecognized screen still held (C-ATTN-10),
- * or a Codex turn ended from the screen because no end record could be read (C-TURN-02).
+ * or a Codex turn ended from the screen because its end record could not be confirmed (C-TURN-02).
  */
 export type TurnEndHoldExpiredWarning = {
   readonly elwoodSessionId: string;
@@ -36,7 +36,7 @@ export function turnEndUnrecordedWarning(elwoodSessionId: string) {
     source: "terminal",
     code: "turn_end_unrecorded",
     severity: "warning",
-    message: `Elwood could not read this turn's end from Codex's rollout within ${turnEndRecordLimitSeconds} seconds, so it ended the turn from the screen.`,
+    message: `Elwood could not confirm this turn's end from Codex's rollout within ${turnEndRecordLimitSeconds} seconds, so it ended the turn from the screen.`,
     raw: "turn_end_unrecorded",
   } as const);
 }

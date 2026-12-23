@@ -22,6 +22,7 @@ type RenderedEndSession = Pick<
   | "closing"
   | "elwoodSessionId"
   | "emitWarnings"
+  | "permissionAttention"
   | "scanTranscript"
   | "status"
   | "submitEvidence"
@@ -63,15 +64,21 @@ export class CodexRenderedEnd {
     const root = this.turns.resolveCompletionRoot();
     // A first turn starts before the rollout is attached, so only its submit hook reports it.
     const isReported = root?.verified || (root?.submitted && hasRollout);
-    if (!isReported || root.ended) return undefined;
+    // The scan's listeners can close the session.
+    if (!isReported || root.ended || this.session.closing.signal.aborted) return undefined;
     if (!this.current()) this.wait(root);
     // A recorded end that is not settled yet has its own hold, with its own reason.
     return root.ending ? undefined : "waiting for Codex to record the turn's end";
   }
 
-  /** The limit passed, so the screen decides, even over an end record not yet read in full. */
+  /**
+   * The limit passed, so the screen decides, even over an end record not yet confirmed. A
+   * permission still holds a recorded end.
+   */
   get standsIn(): boolean {
-    return this.current()?.expired === true;
+    const screen = this.current();
+    if (screen?.root.ending && this.session.permissionAttention?.holdsInput) return false;
+    return screen?.expired === true;
   }
 
   /** The same bounded scan as Stop. False when no rollout is attached. */
@@ -86,7 +93,7 @@ export class CodexRenderedEnd {
   private wait(root: RootTurn): void {
     const enter = this.session.submissionLedger.physicalEnterToken;
     const timer = outsideStopInput(() =>
-      setTimeout(() => this.standIn(), turnEndRecordLimitSeconds * 1_000).unref(),
+      setTimeout(() => this.expire(), turnEndRecordLimitSeconds * 1_000).unref(),
     );
     this.waiting = { root, enter, timer, expired: false };
   }
@@ -108,33 +115,38 @@ export class CodexRenderedEnd {
   }
 
   /**
-   * An interrupted `send()` settles only from a finished screen seen while `ready` and drawn in
-   * full (C-API-48), so report it again once both hold. Every rollout scan retries this.
+   * After every rollout scan, and at the limit, so a screen that could not end the turn yet tries
+   * again. An interrupted `send()` settles only from a finished screen seen while `ready` and
+   * drawn in full (C-API-48), so the screen is reported again once both hold.
    */
-  reportIfReady(): void {
+  settle(): void {
+    const screen = this.current();
+    if (!screen) return;
     const { session } = this;
-    if (session.status !== "ready" || !renderIsSettled(session.terminal) || !this.current()) return;
-    this.drop();
-    confirmNativeBoundary(session, { kind: "rendered" });
+    const { root } = screen;
+    const standsIn = this.standsIn && session.status === "running" && !root.ended;
+    // A throwing listener must not skip a later step.
+    runEach(
+      () => {
+        if (standsIn) session.submitEvidence("rendered_turn_ended");
+      },
+      () => {
+        if (standsIn && root.ended)
+          session.emitWarnings([turnEndUnrecordedWarning(session.elwoodSessionId)]);
+      },
+      () => {
+        if (session.status !== "ready" || !renderIsSettled(session.terminal)) return;
+        this.drop();
+        confirmNativeBoundary(session, { kind: "rendered" });
+      },
+    );
   }
 
-  /** The limit passed. After one last look for the record, the screen ends the turn. */
-  private standIn(): void {
+  /** The limit passed. One last look for the record comes first. */
+  private expire(): void {
     this.scan();
     const screen = this.current();
-    if (!screen || screen.root.ended) return;
-    screen.expired = true;
-    const { session } = this;
-    // A throwing listener must not escape the timer or skip a later step.
-    runContained(() =>
-      runEach(
-        () => void session.submitEvidence("rendered_turn_ended"),
-        () => {
-          if (screen.root.ended)
-            session.emitWarnings([turnEndUnrecordedWarning(session.elwoodSessionId)]);
-        },
-        () => this.reportIfReady(),
-      ),
-    );
+    if (screen) screen.expired = true;
+    runContained(() => this.settle());
   }
 }

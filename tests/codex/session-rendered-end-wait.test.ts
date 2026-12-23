@@ -4,6 +4,7 @@
  */
 import { appendFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
+import { CodexTranscriptWatcher } from "../../src/codex/transcript/index.ts";
 import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { firstPermissionPrompt, idle } from "./permission-turn-harness.ts";
@@ -28,7 +29,10 @@ test.each([
   expect(h.boundaries).toEqual(["rendered"]);
 });
 
-test("C-TURN-02 C-API-48 an end a permission holds past the limit is still reported", async () => {
+test.each([
+  ["complete", "rollout_turn_ended", []],
+  ["cut off", "rendered_turn_ended", ["turn_end_unrecorded"]],
+])("C-TURN-02 C-API-48 a %s record a permission holds past the limit still ends the turn", async (record, evidence, warnings) => {
   const h = await firstPermissionPrompt();
   const seen = watchEnds(h.session);
   const decision = Promise.withResolvers<{ behavior: "allow" }>();
@@ -40,19 +44,26 @@ test("C-TURN-02 C-API-48 an end a permission holds past the limit is still repor
   await h.paint(working);
   await h.paint(idle);
   h.end();
-  await seen.wait(limitMs * 2);
+  if (record === "cut off") appendFileSync(h.path, "{");
+  await seen.wait(limitMs);
+  const decided = h.session.statusDecisions().length;
+  await seen.wait(limitMs);
+  expect(h.session.statusDecisions()).toHaveLength(decided); // Each scan does not log a new try.
   expect(h.session.status).toBe("running");
   expect(seen.boundaries).toEqual([]);
   decision.resolve({ behavior: "allow" });
   await permission;
   await seen.wait(1_000);
   expect(h.session.status).toBe("ready");
-  expect(seen.lastEnd()).toBe("rollout_turn_ended");
+  expect(seen.lastEnd()).toBe(evidence);
   expect(seen.boundaries).toEqual(["rendered"]);
-  expect(seen.warnings).toEqual([]);
+  expect(seen.warnings).toEqual(warnings);
 });
 
-test("C-TURN-02 C-API-48 an end recorded during a resize is reported after the repaint", async () => {
+test.each([
+  "after the repaint",
+  "at the limit once polling has stopped",
+])("C-TURN-02 C-API-48 an end recorded during a resize is reported %s", async (when) => {
   const h = await recordedTurn();
   await h.paint(idle);
   h.append(h.aborted);
@@ -60,8 +71,25 @@ test("C-TURN-02 C-API-48 an end recorded during a resize is reported after the r
   await h.wait(250);
   expect(h.session.status).toBe("ready");
   expect(h.boundaries).toEqual([]);
+  const isStopped = when !== "after the repaint";
+  if (isStopped)
+    vi.spyOn(CodexTranscriptWatcher.prototype, "scan").mockImplementationOnce(() => {
+      throw new Error("test poll error");
+    });
   await h.wait(1_000);
+  expect(h.boundaries).toEqual(isStopped ? [] : ["rendered"]);
+  await h.wait(limitMs);
   expect(h.boundaries).toEqual(["rendered"]);
+});
+
+test("C-TURN-02 a session its own log listener closes starts no wait", async () => {
+  const h = await recordedTurn();
+  h.append({ type: "event_msg", payload: { type: "agent_message", message: "last words" } });
+  h.session.on("codex:transcript", () => void h.session.kill());
+  await h.paint(idle);
+  await h.wait(1_000);
+  expect(vi.getTimerCount()).toBe(0);
+  expect(h.warnings).toEqual([]);
 });
 
 test("C-TURN-02 C-API-48 a throwing status listener cannot lose a recorded end", async () => {
@@ -98,10 +126,13 @@ test("C-TURN-02 a message sent into the same turn takes back a finished screen",
   const h = await recordedTurn();
   await h.paint(idle);
   await h.wait(3_000);
+  // No scan runs between the Enter and its hook, so only the Enter can take the screen back.
+  const scan = vi.spyOn(CodexTranscriptWatcher.prototype, "scan").mockReturnValue(true);
   const sent = h.session.sendPrompt("more", { inputTarget: "unchecked" });
   await h.wait(300);
   await sent;
   await h.submit("more"); // Codex confirms that the running turn took it.
+  scan.mockRestore();
   await h.wait(limitMs);
   expect(h.events).toEqual(["running"]);
   expect(h.warnings).toEqual([]);

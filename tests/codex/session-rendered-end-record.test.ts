@@ -159,12 +159,9 @@ test("C-TURN-02 closing the session drops the wait", async () => {
   const h = await recordedTurn();
   await h.paint(idle);
   const killed = h.session.kill();
-  const decided = h.session.statusDecisions().filter((d) => d.evidence === "rendered_turn_ended");
-  await h.wait(limitMs * 2);
+  await h.wait(1_000);
   await killed;
-  expect(h.session.statusDecisions().filter((d) => d.evidence === "rendered_turn_ended")).toEqual(
-    decided,
-  );
+  expect(vi.getTimerCount()).toBe(0);
   expect(h.events).not.toContain("ready");
   expect(h.warnings).toEqual([]);
 });

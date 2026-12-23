@@ -161,7 +161,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
         isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
         isInputBlocked: () => this.queuedInputBlocked("verified_rollout_end"),
       });
-    this.renderedEnd.reportIfReady();
+    this.renderedEnd.settle();
   }
   override submitEvidence(
     kind: StatusEvidenceKind,
@@ -174,8 +174,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (holdReason) return this.statusEngine.submit(kind, { holdReason });
     const held = this.everReady && this.permissionAttention?.holdsInput;
     const context = readinessHoldContext(evidence, held);
-    const waits = held || !this.renderedEnd.standsIn;
-    if (context && waits && this.nativeTurns.resolveCompletionRoot()?.ending)
+    const hasPendingEnd = this.nativeTurns.resolveCompletionRoot()?.ending !== undefined;
+    if (context && hasPendingEnd && !this.renderedEnd.standsIn)
       return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
