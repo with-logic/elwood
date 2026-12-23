@@ -190,7 +190,7 @@ export class CodexSessionImpl extends CodexPromptSession implements CodexSession
     this.loops.prepareClear();
     return this.turnCommit.beforeShutdown(() => super.teardown());
   }
-  override readonly scanTranscript = (): void => this.transcriptWatcher?.scan();
+  override readonly scanTranscript = () => this.transcriptWatcher?.scan() === true;
   override emitWarnings(warnings: readonly ElwoodWarningEvent[]): void {
     emitSessionWarningsWithRejectionHandling(warnings, this.emitter);
   }

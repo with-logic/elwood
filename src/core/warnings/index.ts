@@ -14,12 +14,13 @@ import type * as questions from "./questions.ts";
 import type { DropCause, ReapErrorCode, ResizeErrorCode } from "./reasons.ts";
 import type { ComposerDraftPendingWarning, ScreenUnrecognizedWarning } from "./screen.ts";
 import type * as transcript from "./transcript.ts";
-import type { TurnEndHoldExpiredWarning } from "./turn-end-hold.ts";
+import type { TurnEndHoldExpiredWarning, TurnEndUnrecordedWarning } from "./turn-end-hold.ts";
 import type * as version from "./version.ts";
 export type ElwoodWarningEvent =
   | ScreenUnrecognizedWarning
   | ComposerDraftPendingWarning
   | TurnEndHoldExpiredWarning
+  | TurnEndUnrecordedWarning
   | questions.QuestionAutomationDisabledWarning
   | ReturnType<typeof questions.questionEndUnconfirmedWarning>
   | questions.QuestionObserverFailedWarning

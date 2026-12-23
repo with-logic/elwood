@@ -140,11 +140,11 @@ export class CodexTranscriptWatcher {
       stopTranscriptAfterFailure(this, this.onPollError, error);
     }
   }
-  scan(): void {
+  scan(): boolean {
     const cursor = this.cursor;
-    if (this.finished || !cursor) return;
+    if (this.finished || !cursor) return false; // Nothing is attached, so no record can come.
     // Synchronous record listeners can re-enter scan before the current pass delivers its records.
-    if (this.scanning) return;
+    if (this.scanning) return true;
     this.scanning = true;
     let caughtUp: boolean | undefined;
     try {
@@ -159,6 +159,7 @@ export class CodexTranscriptWatcher {
       caughtUp = false; // The proof belongs to this callback, even if the reader is still attached.
       this.scanning = false;
     }
+    return true;
   }
   private scanCursor(cursor: CodexRolloutCursor): boolean {
     for (let pass = 0; pass < scanChunksPerScan; pass++) {
@@ -169,7 +170,6 @@ export class CodexTranscriptWatcher {
     }
     return false;
   }
-
   flush(): void {
     if (this.finished || !this.cursor) return;
     drainToBudget(this.drainContext(), [this.cursor], this.terminalBudget);

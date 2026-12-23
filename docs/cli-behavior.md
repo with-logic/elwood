@@ -587,8 +587,9 @@ misattributed to a CLI regression.)
   (Claude footer, Codex "Working" spinner). Elwood's `TurnStateWatcher` keys off
   this, and **arms only after initial readiness** because the Codex MCP boot
   spinner borrows the same wording and would otherwise fabricate a turn.
-- **Escape interrupts fire ZERO hooks on both CLIs** — the rendered TUI is the
-  only interrupt signal. (Claude occasionally fires a `Stop` near a block
+- **Escape interrupts fire ZERO hooks on both CLIs.** Claude's interrupt is read from
+  the rendered TUI. Codex also records it in the rollout, and that record decides (see
+  "Codex 0.180.0 turn ends" below). (Claude occasionally fires a `Stop` near a block
   boundary; it is timing-dependent, so do not assert either way in e2e.)
 - **Narrow terminals elide the footer.** Claude drops `esc to interrupt` below
   ~66 cols (truncation with ellipsis, not wrap); at ~46 cols no screen text marks
@@ -598,6 +599,23 @@ misattributed to a CLI regression.)
 - On a narrow screen the working spinner may hide while streaming and persist
   after done — do not treat spinner presence as a reliable per-frame liveness bit
   at tiny sizes.
+
+## Codex 0.180.0 turn ends (2026-12-23)
+
+Codex 0.180.0 writes `event_msg/turn_aborted` with reason `interrupted` when Escape cuts a turn
+short. In six interrupts, two each at the start, while writing and during a shell command, the
+record appeared 23–51 ms after the key was sent. The 0.175.0 recordings show about 30 ms.
+
+The record is not guaranteed. In local 0.175–0.180 rollouts, about 1 main-session turn in 420 had
+no end record although a later turn followed.
+
+So the record decides, and the screen waits up to 5 seconds before it stands in for a missing
+one (C-TURN-02). Through Elwood, `interrupt()` on real 0.180.0 returned in 63–111 ms in four
+turns, each ended by `rollout_turn_ended` with no `turn_end_unrecorded` warning.
+
+A session's first turn is a special case. Codex writes its `task_started` before the lazy
+`SessionStart` hook tells Elwood where the rollout is, so only that turn's `UserPromptSubmit`
+hook reports its start. Its end record still arrives after Elwood attaches the rollout.
 
 ## Rejected turns (2026-10-25)
 

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, assert, expect, test, vi } from "vitest";
+import { turnEndRecordLimitMs } from "../../src/codex/session/rendered-end.ts";
 import { isCodexAgentCommandCenter } from "../../src/codex/workspace-trust/command-center-frame.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { setTrustClearanceHiddenForTests } from "../../src/core/trust/clearance-seam.ts";
@@ -163,10 +164,11 @@ test("C-E2E-50 an answered Folder access holds the first queued turn until compo
     expect(result.exitCode).toBe(0);
   };
   await submit(first, "turn-1");
-  // A rejected native model produces no Stop. Its painted idle composer ends the turn.
+  // A rejected native model produces no Stop. This replay writes no rollout record either, so
+  // the painted idle composer ends the turn at the limit.
   await paint(codexTty(capturedFrame("codex-0.174.0/composer/working-70").trimEnd()));
   await paint(codexTty(composer));
-  await vi.advanceTimersByTimeAsync(500);
+  await vi.advanceTimersByTimeAsync(turnEndRecordLimitMs);
   expect(session.status).toBe("ready");
   const sent = session.sendMessage(second);
   await vi.advanceTimersByTimeAsync(500);
