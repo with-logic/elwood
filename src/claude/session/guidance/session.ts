@@ -104,7 +104,11 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit" || event["agent_id"] !== undefined)
       return undefined;
-    return this.guidance.heard(claudePromptId(event["prompt_id"]));
+    const answer = this.guidance.heard(claudePromptId(event["prompt_id"]));
+    if (!answer) return undefined;
+    return (blocked: boolean) => {
+      if (answer(blocked)) this.renderedEnd.noteNewTurn();
+    };
   }
 
   captureEarlierStop(id: string | undefined) {

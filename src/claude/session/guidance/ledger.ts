@@ -6,7 +6,7 @@
  * An accepted successor retires the hold without making the session ready.
  */
 import { type DeadlineClock, deadlineClock } from "../../../core/timers.ts";
-import { AcceptedPrompts, PromptGuidance } from "./accepted.ts";
+import { AcceptedPrompts, PromptGuidance, type SubmitAnswer } from "./accepted.ts";
 
 /** How long input Elwood wrote may go unheard: its hook fires ~130 ms after the Enter. */
 export const unheardInputLimitMs = 2_000;
@@ -17,8 +17,6 @@ export const queuedTurnHangLimitMs = 120_000;
 export type GuidanceHold = "queued" | "screening" | "unheard";
 /** What ended a hold when neither the next `Stop` nor Claude's idle composer did. */
 export type GuidanceRelease = "blocked" | "unheard" | "hung";
-/** The caller handler's answer to one main `UserPromptSubmit`. Call it exactly once. */
-type SubmitAnswer = (blocked: boolean) => void;
 
 /** A ledger that is disposed when `closing` aborts, including when it already has. */
 export function openGuidanceLedger(
@@ -89,6 +87,7 @@ export class ClaudeGuidanceLedger {
       return (blocked) => {
         const next = submit(blocked);
         if (next) this.replaceTurn(next);
+        return next !== undefined;
       };
     }
     if (promptId === undefined) return undefined;
@@ -102,6 +101,7 @@ export class ClaudeGuidanceLedger {
       } else if (owner === this.turn && this.held && !this.queuedTurnAllowed) {
         this.queuedTurnAllowed = true;
       } else owner.queued = true;
+      return false;
     };
   }
 

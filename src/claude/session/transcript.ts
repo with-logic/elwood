@@ -6,6 +6,7 @@
 
 import * as activity from "../../core/activity/index.ts";
 import { outsideStopInput } from "../../core/stop-input.ts";
+import { stopTranscriptAfterFailure } from "../../core/transcript/failure-recovery.ts";
 import { createTranscriptObservation } from "../../core/transcript/observation.ts";
 import {
   createTranscriptWarningRouter,
@@ -34,6 +35,8 @@ export type TranscriptActivityEmitter = Pick<
 /** A watcher plus a hook to flush any early-buffered warnings once the sink exists. */
 export type WiredTranscriptWatcher = {
   readonly watcher: ClaudeTranscriptWatcher;
+  /** Read ahead of the next poll. A failure stops the watcher with a warning, as a poll's does. */
+  readonly scanNow: () => void;
   /** Include deferred startup diagnostics in the exit-order barrier. */
   readonly duringDelivery: (work: () => void) => void;
   /** Flush warnings buffered before the session sink existed; call once it does. */
@@ -108,6 +111,15 @@ export function createTranscriptWatcher(
       ...(pollIntervalMs === undefined ? {} : { pollIntervalMs }),
     },
   );
+  const scanNow = () => {
+    try {
+      watcher.scan();
+    } catch (error) {
+      const report = (failure: unknown) =>
+        route(transcriptFailureWarning(elwoodSessionId, failure));
+      stopTranscriptAfterFailure(watcher, report, error);
+    }
+  };
   // C-LIFE-10: flush trailing committed items behind an error boundary, then run
   // `afterFlush` (terminal:exit emission, status, reap) in a `finally` so a throwing
   // flush listener can never abort lifecycle completion. A flush failure is contained
@@ -139,7 +151,7 @@ export function createTranscriptWatcher(
       }
     }
   };
-  return { watcher, duringDelivery, flushPendingWarnings, finishSafely };
+  return { watcher, scanNow, duringDelivery, flushPendingWarnings, finishSafely };
 }
 
 /** Turn-boundary hooks: a first observe here recovers the already-committed tail. */

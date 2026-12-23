@@ -1,8 +1,11 @@
 /**
  * What a finished Claude screen that is waiting for its turn's end record survives: new work, a
- * queued message, a dialog, a resize, a broken listener and a closing session (C-TURN-02).
+ * queued message, a dialog, a resize, a broken listener or renderer, and a closing session
+ * (C-TURN-02).
  */
-import { afterEach, expect, onTestFinished, test, vi } from "vitest";
+import assert from "node:assert/strict";
+import { afterEach, expect, test, vi } from "vitest";
+import { ClaudeSessionImpl } from "../../src/claude/session/instance.ts";
 import { permissionScreen } from "../fixtures/offer-frames.ts";
 import { limitMs } from "../helpers/watch-ends.ts";
 import { resetFakes } from "./helpers.ts";
@@ -16,7 +19,6 @@ afterEach(() => {
 /** A turn with output on a finished screen that is waiting for the turn's end. */
 async function waitingTurn() {
   const h = await recordedTurn();
-  onTestFinished(h.close);
   h.append(rows.prompt, rows.toolCall);
   await h.finish();
   return h;
@@ -141,35 +143,51 @@ test("C-TURN-02 a throwing status listener skips neither the warning nor the rep
   expect(h.boundaries).toEqual(["rendered"]);
 });
 
-test("C-TURN-02 a throwing activity listener does not end the turn or stop the wait", async () => {
+test("C-TURN-02 a render that fails leaves no screen to report", async () => {
+  const h = await waitingTurn();
+  assert(h.session instanceof ClaudeSessionImpl);
+  vi.spyOn(h.session.terminal.xterm, "write").mockImplementationOnce(() => {
+    throw new Error("render failed");
+  });
+  await h.paint("lost");
+  expect(h.session.terminal.renderFailed).toBe(true);
+  h.append(rows.interrupt);
+  await h.wait(100);
+  expect(h.session.status).toBe("ready");
+  expect(h.session.renderedEnd.isWaiting).toBe(false);
+  expect(h.boundaries).toEqual([]);
+});
+
+test("C-TURN-02 an activity listener that breaks the scan is reported, and the limit still ends the turn", async () => {
   const h = await waitingTurn();
   h.session.on("activity", ({ kind }) => {
     if (kind === "assistant_message") throw new Error("activity listener failed");
   });
-  h.append(rows.text);
+  h.append(rows.text, rows.interrupt); // Read together, so the interrupt is lost with the text.
   await h.wait(100);
+  expect(h.warnings).toEqual(["transcript_poll_stopped"]);
   expect(h.session.status).toBe("running");
-  h.append(rows.interrupt);
-  await h.wait(100);
+  await h.wait(limitMs);
   expect(h.session.status).toBe("ready");
+  expect(h.warnings).toEqual(["transcript_poll_stopped", "turn_end_unrecorded"]);
 });
 
 test.each([
-  "while the screen waits",
-  "from a listener of the scan",
-])("C-TURN-02 closing the session %s drops the wait", async (when) => {
+  ["while the screen waits", false],
+  ["from a listener of the scan", true],
+])("C-TURN-02 closing the session %s drops the wait", async (_when, isInScan) => {
   const h = await recordedTurn();
-  onTestFinished(h.close);
   h.append(rows.prompt, rows.text);
   let killed: Promise<void> | undefined;
   const kill = () => {
     killed ??= h.session.kill();
   };
-  if (when !== "while the screen waits")
+  if (isInScan)
     h.session.on("activity", ({ kind }) => {
       if (kind === "assistant_message") kill();
     });
   await h.finish();
+  expect(killed !== undefined).toBe(isInScan);
   kill();
   await h.wait(limitMs * 2);
   await killed;

@@ -17,7 +17,7 @@ export type HookBridge = {
 export type ClaudeRuntimeParts = {
   readonly bridge: HookBridge;
   /** `finishSafely` flushes the watcher behind its error boundary, then stops it for good. */
-  readonly transcript: Pick<WiredTranscriptWatcher, "watcher" | "finishSafely">;
+  readonly transcript: Pick<WiredTranscriptWatcher, "scanNow" | "finishSafely">;
 };
 
 export function stopClaudeRuntime(

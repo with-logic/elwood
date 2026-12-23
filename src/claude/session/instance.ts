@@ -50,9 +50,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     return liveClaudeIdleComposer(() => this.terminal)(text);
   }
   private readonly runtimeParts: ClaudeRuntimeParts;
-  readonly renderedEnd = new ClaudeRenderedEnd(this, () =>
-    this.runtimeParts.transcript.watcher.scan(),
-  );
+  readonly renderedEnd = new ClaudeRenderedEnd(this, () => this.runtimeParts.transcript.scanNow());
   private readonly emitter: TypedEmitter<ClaudeEventMap>;
   private readonly dialogs: ClaudeWorkspaceTrustEvents;
   private requestedSize: TerminalSize;

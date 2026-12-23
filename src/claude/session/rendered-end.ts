@@ -1,6 +1,7 @@
 /**
  * Claude records how a turn ended once the turn has output. A finished screen waits for that
- * record or for `Stop`, then stands in. A turn with no output ends from the screen (C-TURN-02).
+ * record or for `Stop`, and ends the turn itself only if neither comes in time. A turn with no
+ * output ends from the screen at once (C-TURN-02).
  */
 import { runContained, runEach } from "../../core/contained.ts";
 import { confirmNativeBoundary } from "../../core/simple/native-boundary.ts";
@@ -12,7 +13,7 @@ import {
 } from "../../core/warnings/turn-end-hold.ts";
 import { type StatusEvidenceKind, statusTarget } from "../../runtime/status-evidence.ts";
 import { renderIsSettled } from "../../terminal/cursor.ts";
-import { claudeTurnRecord } from "../transcript/interrupt.ts";
+import { classifyClaudeTurnRecord } from "../transcript/interrupt.ts";
 import type { ClaudeSessionImpl } from "./instance.ts";
 
 /** Claude writes an interrupt about 165 ms after Escape. The usual poll is 500 ms. */
@@ -33,14 +34,14 @@ type RenderedEndSession = Pick<
 type FinishedScreen = {
   /** Any later Enter replaces this, and a failed one restores it. */
   readonly enter: symbol;
-  readonly seenAt: number;
+  readonly waitStartedAtMs: number;
   readonly timer: ReturnType<typeof setInterval>;
 };
 
 export class ClaudeRenderedEnd {
   private readonly session: RenderedEndSession;
   private readonly scanTranscript: () => void;
-  /** The transcript holds output that nothing has ended yet. */
+  /** The transcript holds output from this turn that nothing has ended yet. */
   private owesEnd = false;
   private screen: FinishedScreen | undefined;
 
@@ -51,7 +52,7 @@ export class ClaudeRenderedEnd {
   }
 
   readRecord(item: unknown): void {
-    const found = claudeTurnRecord(item);
+    const found = classifyClaudeTurnRecord(item);
     if (found) this.owesEnd = found === "output";
   }
 
@@ -60,7 +61,13 @@ export class ClaudeRenderedEnd {
     this.owesEnd = false;
   }
 
-  /** The screen looks finished, but the turn's end is not reported yet. */
+  /** Claude accepted another prompt. The output and the finished screen before it are not its own. */
+  noteNewTurn(): void {
+    this.owesEnd = false;
+    this.drop();
+  }
+
+  /** A finished screen is kept: its turn's end is not confirmed yet, or not yet reported. */
   get isWaiting(): boolean {
     return this.current() !== undefined;
   }
@@ -77,7 +84,7 @@ export class ClaudeRenderedEnd {
     // Evidence with a cause has already waited for something else.
     if (kind !== "rendered_turn_ended" || cause !== undefined || session.status !== "running")
       return undefined;
-    runContained(this.scanTranscript);
+    this.scanTranscript();
     // The scan's listeners can close the session.
     if (!this.owesEnd || session.closing.signal.aborted) return undefined;
     if (!this.isWaiting) this.wait();
@@ -90,7 +97,7 @@ export class ClaudeRenderedEnd {
       setInterval(() => runContained(() => this.recheck()), recheckMs).unref(),
     );
     const enter = this.session.submissionLedger.physicalEnterToken;
-    this.screen = { enter, seenAt: deadlineClock.now(), timer };
+    this.screen = { enter, waitStartedAtMs: deadlineClock.now(), timer };
   }
 
   private drop(): void {
@@ -111,18 +118,18 @@ export class ClaudeRenderedEnd {
    */
   private recheck(): void {
     const { session } = this;
-    if (this.owesEnd && session.status === "running") runContained(this.scanTranscript);
+    if (this.owesEnd && session.status === "running") this.scanTranscript();
     const screen = this.current();
     if (!screen) return;
-    const endsTurn = session.status === "running";
-    const isExpired = deadlineClock.now() - screen.seenAt >= turnEndRecordLimitSeconds * 1_000;
-    if (endsTurn && this.owesEnd && !isExpired) return;
-    const isUnrecorded = endsTurn && this.owesEnd;
-    const cause = isUnrecorded ? "Claude recorded no end in time" : "Claude recorded its end";
+    const wasRunning = session.status === "running";
+    const waitedMs = deadlineClock.now() - screen.waitStartedAtMs;
+    const isUnrecorded = wasRunning && this.owesEnd;
+    if (isUnrecorded && waitedMs < turnEndRecordLimitSeconds * 1_000) return;
+    const cause = isUnrecorded ? "Claude recorded no end in time" : "Claude confirmed its end";
     // A throwing listener must not skip a later step.
     runEach(
       () => {
-        if (endsTurn) session.submitEvidence("rendered_turn_ended", false, cause);
+        if (wasRunning) session.submitEvidence("rendered_turn_ended", false, cause);
       },
       () => {
         if (isUnrecorded && session.status !== "running")
@@ -130,9 +137,10 @@ export class ClaudeRenderedEnd {
       },
       () => {
         // An end that guidance still holds is spent, as it is without a wait (C-HOOK-24).
-        const isReported =
-          session.status === "ready" ? renderIsSettled(session.terminal) : endsTurn;
-        if (!isReported) return;
+        const isReady = session.status === "ready";
+        // After a failed render no frame can be drawn in full again.
+        if (isReady && session.terminal.renderFailed) this.drop();
+        if (!(isReady ? renderIsSettled(session.terminal) : wasRunning)) return;
         this.drop();
         confirmNativeBoundary(session, { kind: "rendered" });
       },
