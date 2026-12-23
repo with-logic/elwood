@@ -10,6 +10,7 @@ import { createStartupReadinessGate } from "../../runtime/session/startup-readin
 import { settledLiveSnapshot } from "../../terminal/cursor.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
 import { isClaudeAutoModeOfferMenu } from "../auto-mode/offer.ts";
+import { claudeFencedComposer } from "../composer/fenced.ts";
 import { browserToolsPromptVisible } from "../startup-prompts.ts";
 import { matchesClaudeCredentialScreen, matchesClaudeStartupDenylist } from "./startup-denylist.ts";
 
@@ -25,6 +26,7 @@ type ClaudeStartupReadinessInputs = Omit<
   | "signInScreen"
   | "preInputScreen"
   | "automatedPrompt"
+  | "inputLoopComposer"
   | "session"
 > & { readonly elwoodSessionId: string };
 
@@ -48,6 +50,7 @@ export function createClaudeReadinessGate(
     signInScreen: matchesClaudeCredentialScreen,
     // Claude draws no wait of its own, and no screen a late startup gate replaces.
     preInputScreen: isClaudeBootFrame,
+    inputLoopComposer: claudeFencedComposer,
     automatedPrompt: (frame) =>
       browserToolsPromptVisible(frame) || isClaudeAutoModeOfferMenu(frame),
   });
