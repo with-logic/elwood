@@ -29,6 +29,28 @@ test("C-API-28 C-TRUST-01 captured Terra display name proves a configured compos
   expect(codexComposerRowsClearance(frame.split("\n"))).toBe(true);
 });
 
+test("C-API-28 C-TRUST-01 Codex 0.180 spaced display name proves a configured composer", async () => {
+  const frame = readFileSync(
+    new URL("../../fixtures/codex-0.180.0/display-name-composer.txt", import.meta.url),
+    "utf8",
+  ).trimEnd();
+  // The rules around the composer count only at the width Codex drew them.
+  const cols = [...frame.split("\n")[0]!].length;
+  for (const status of ["GPT-6.3 Astra high", "GPT-6.2 Sol xhigh"]) {
+    const shown = frame.replace("GPT-6.3 Astra high", status);
+    expect(codexReadinessEvidence(shown, cols)).toBe(true);
+    expect(codexComposerRowsClearance(shown.split("\n"), { cols })).toBe(true);
+  }
+  const terminal = createHeadlessTerminal({ cols, rows: 8 }, () => undefined);
+  const clear = liveCodexClearance(() => terminal);
+  try {
+    await terminal.writeOutput(`${frame.replaceAll("\n", "\r\n")}\u001b[2;3H\u001b[?25h`);
+    expect(clear(terminal.snapshot().text)).toBe(true);
+  } finally {
+    terminal.dispose();
+  }
+});
+
 test.each([
   ...codexReasoningEfforts,
   "default",
