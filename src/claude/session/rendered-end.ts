@@ -35,8 +35,6 @@ type FinishedScreen = {
   readonly enter: symbol;
   readonly seenAt: number;
   readonly timer: ReturnType<typeof setInterval>;
-  /** A dialog came up since, so what happens to the dialog decides the status. */
-  behindDialog: boolean;
 };
 
 export class ClaudeRenderedEnd {
@@ -70,18 +68,19 @@ export class ClaudeRenderedEnd {
   /** Why a finished screen may not end this turn yet. New work takes back an earlier one. */
   observe(kind: StatusEvidenceKind, workingVisible = false, cause?: string): string | undefined {
     const { session } = this;
-    const startsWork = statusTarget(kind, { workingVisible }) === "running";
     // Some work, such as `/compact`, starts with no record of its own.
-    if (startsWork && session.status === "ready") this.owesEnd = false;
-    if (startsWork) this.drop();
-    if (kind === "blocking_prompt_shown" && this.screen) this.screen.behindDialog = true;
+    if (session.status === "ready" && statusTarget(kind, { workingVisible }) === "running")
+      this.owesEnd = false;
+    if (kind === "rendered_turn_started") this.drop();
+    // This turn may go on, but Claude may not have drawn that yet, and may never.
+    if (kind === "blocking_prompt_cleared" && this.isWaiting) this.wait();
     // Evidence with a cause has already waited for something else.
     if (kind !== "rendered_turn_ended" || cause !== undefined || session.status !== "running")
       return undefined;
     runContained(this.scanTranscript);
     // The scan's listeners can close the session.
     if (!this.owesEnd || session.closing.signal.aborted) return undefined;
-    if (this.current()?.behindDialog !== false) this.wait();
+    if (!this.isWaiting) this.wait();
     return "waiting for Claude to record the turn's end";
   }
 
@@ -91,7 +90,7 @@ export class ClaudeRenderedEnd {
       setInterval(() => runContained(() => this.recheck()), recheckMs).unref(),
     );
     const enter = this.session.submissionLedger.physicalEnterToken;
-    this.screen = { enter, seenAt: deadlineClock.now(), timer, behindDialog: false };
+    this.screen = { enter, seenAt: deadlineClock.now(), timer };
   }
 
   private drop(): void {
@@ -115,7 +114,7 @@ export class ClaudeRenderedEnd {
     if (this.owesEnd && session.status === "running") runContained(this.scanTranscript);
     const screen = this.current();
     if (!screen) return;
-    const endsTurn = session.status === "running" && !screen.behindDialog;
+    const endsTurn = session.status === "running";
     const isExpired = deadlineClock.now() - screen.seenAt >= turnEndRecordLimitSeconds * 1_000;
     if (endsTurn && this.owesEnd && !isExpired) return;
     const isUnrecorded = endsTurn && this.owesEnd;

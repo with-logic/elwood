@@ -58,6 +58,22 @@ test("C-TURN-02 the Enter of another message takes a finished screen back", asyn
   expect(h.warnings).toEqual([]);
 });
 
+test("C-TURN-02 a message canceled before its Enter leaves the wait in place", async () => {
+  const h = await waitingTurn();
+  const cancel = new AbortController();
+  const write = h.pty.write.bind(h.pty);
+  vi.spyOn(h.pty, "write").mockImplementation((data) => {
+    write(data);
+    if (String(data).includes("more")) cancel.abort();
+  });
+  const sent = h.session.sendPrompt("more", { inputTarget: "unchecked", signal: cancel.signal });
+  const canceled = expect(sent).rejects.toMatchObject({ code: "submission_aborted" });
+  await h.wait(limitMs);
+  await canceled;
+  expect(h.statuses).toEqual(["ready"]);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
 test.each([
   ["waits", 1],
   ["is still working", 2],

@@ -68,7 +68,10 @@ test("C-TURN-02 C-HOOK-24 a finished screen that only waits does not release a h
   expect(h.warnings).toEqual(["queued_turn_unconfirmed"]);
 });
 
-test("C-TURN-02 C-QUESTION-03 a question over a finished screen ends that screen's say", async () => {
+test.each([
+  ["ends the turn if nothing follows", false],
+  ["does not, once a working frame follows", true],
+])("C-TURN-02 C-QUESTION-03 an answer Claude has not drawn restarts the wait, which %s", async (_, worksOn) => {
   const h = await turn();
   h.append(rows.prompt, rows.toolCall);
   await h.finish();
@@ -81,19 +84,15 @@ test("C-TURN-02 C-QUESTION-03 a question over a finished screen ends that screen
   await h.hook("PermissionRequest", question);
   const { lines, cursorRow, cursorX } = compactFrame;
   await h.paint(`\u001b[2J\u001b[H${lines.join("\r\n")}\u001b[${cursorRow + 1};${cursorX + 1}H`);
+  await h.wait(limitMs * 2);
   expect(h.statuses).toEqual(["blocked"]);
-  await h.wait(limitMs * 2);
   await h.hook("PostToolUse", { ...question, tool_response: {} }); // Answered, with no new frame.
-  expect(h.statuses).toEqual(["blocked", "running"]);
-  await h.wait(limitMs * 2);
-  expect(h.statuses).toEqual(["blocked", "running"]);
-  await h.finishWithBanner(); // A new finished screen gets its own wait.
   await h.wait(limitMs - 200);
   expect(h.statuses).toEqual(["blocked", "running"]);
-  h.append(rows.interrupt);
-  await h.wait(100);
-  expect(h.statuses).toEqual(["blocked", "running", "ready"]);
-  expect(h.warnings).toEqual([]);
+  if (worksOn) await h.work();
+  await h.wait(limitMs);
+  expect(h.statuses).toEqual(["blocked", "running", ...(worksOn ? [] : ["ready"])]);
+  expect(h.warnings).toEqual(worksOn ? [] : ["turn_end_unrecorded"]);
 });
 
 test("C-TURN-02 a finished screen seen while blocked starts no wait", async () => {
