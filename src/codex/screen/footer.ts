@@ -45,8 +45,8 @@ const directoryItem = String.raw`· (?:~?\/|[A-Z]:[\\/])[^\n]*`;
 const directory = ` ${directoryItem}`;
 /** A row that starts with the directory item, which Codex 0.175.0 carries past a cut. */
 const carriedDirectory = new RegExp(`^ {2}${directoryItem}$`);
-/** A GPT model's name or display name, such as `gpt-6-luna` or `GPT-6.2-Sol`. */
-const gptModel = String.raw`(?:gpt|GPT)-[\w.-]+(?: Terra)?`;
+/** A GPT model's name or display name: `gpt-6-luna`, `GPT-6.2-Sol` or 0.180's `GPT-6.3 Astra`. */
+const gptModel = String.raw`(?:gpt|GPT)-[\w.-]+(?: [A-Z][a-z]+)?`;
 /** Any other model's name, as Codex shows it: a custom provider's `llama3.2` or `qwen2.5:7b`. */
 const otherModel = String.raw`[A-Za-z0-9][\w.:/@+-]*`;
 const planMode = String.raw`plan[ \t]+mode`;
