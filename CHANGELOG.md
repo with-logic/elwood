@@ -12,7 +12,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
-## [0.9.25] - 2026-12-23
+## [0.9.26] - 2026-12-23
 
 - Once Codex has reported a turn's start, the turn now ends when Codex records its end
   or its `Stop` hook is accepted, not as soon as the screen looks finished. A brief
@@ -20,6 +20,14 @@ back each entry are listed in `prd/14-conformance.md`.
   where a dialog has just closed. If neither comes within 5 seconds, the screen ends the
   turn as before, with one new `turn_end_unrecorded` warning. A turn whose start Codex
   did not report still ends from the screen at once.
+
+## [0.9.25] - 2026-12-23
+
+- Codex 0.180 sessions send the next message after a person approves a command.
+  When the earlier message wrapped onto a second row, Elwood mistook it for an
+  open menu and held every later message while the session said `ready`. A
+  one-line notice below a message, such as `✔ You approved codex to run …`, now
+  ends that message whatever the notice says.
 
 ## [0.9.24] - 2026-12-23
 
