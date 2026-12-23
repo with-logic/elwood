@@ -352,8 +352,9 @@ tool's last hook can be delivered inside the turn with no later tool hook. Its
 The headless terminal screen model supports startup automation, diagnostics and
 readiness. On a cold start, a rendered composer alone can still be a placeholder.
 A post-handoff bracketed-paste enable or Claude's startup `SessionStart` can
-release input once the CLI has painted a configured composer, output has stayed
-quiet for 500 ms, and the frame passes the startup holds (§5.3, C-API-28).
+release input once output has stayed quiet for 500 ms and the frame shows the
+composer's structure and no recognized startup hold; a composer whose wording
+Elwood does not recognize warns instead of holding (§5.3, C-API-28).
 Claude's existing `InstructionsLoaded` readiness path and the configured-composer
 deadline remain available. On resume, the first configured composer can also
 release input directly. A blocking dialog continues to hold input on both paths.
