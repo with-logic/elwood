@@ -3479,6 +3479,20 @@ The captured nonempty rows are retained in
 at their original viewport size, with temporary paths replaced by a stable `CAPTURE`
 placeholder. C-API-56, C-TRUST-01, PRD §5.4.
 
+### Codex 0.180.0 spaced model display name (2026-12-22)
+
+Codex 0.180.0 writes the footer's model display name with a space, such as
+`GPT-6.3 Astra high` or `GPT-6.2 Sol xhigh`, where 0.175.0 wrote `GPT-6.3-Astra`.
+The footer pattern accepted only the earlier `GPT-6.1 Terra` exception, so every
+0.180 composer failed readiness and held input reported `No configured Codex
+composer was recognized within 60 seconds`. The pattern now accepts one
+capitalized word after the GPT version. Five idle composers captured at 189
+columns, with and without a thread title and `Main [default]`, prove readiness and
+clearance at their drawn width. One is retained, with its path and title
+replaced, in `tests/fixtures/codex-0.180.0/display-name-composer.txt`. Working,
+queued follow-up and dialog frames were not captured on 0.180. C-API-28,
+C-TRUST-01, PRD §5.3.
+
 ### Native Codex updater layout (2026-09-23)
 
 An authenticated Codex 0.155.1 binary, copied into an isolated `CODEX_HOME`
