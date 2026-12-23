@@ -12,6 +12,11 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.23] - 2026-12-23
+
+- Codex 0.180 sessions are ready again: Elwood recognizes the status footer when Codex
+  writes the model name with a space, such as `GPT-6.3 Astra`.
+
 ## [0.9.22] - 2026-12-22
 
 - Let hosts keep Codex sends queued through bounded, ownership-checked Enter recovery until the native submit and empty composer are observed.
