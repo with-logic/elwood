@@ -68,13 +68,8 @@ test("C-TURN-02 C-HOOK-24 a finished screen that only waits does not release a h
   expect(h.warnings).toEqual(["queued_turn_unconfirmed"]);
 });
 
-test.each([
-  ["ends the turn if nothing follows", false],
-  ["does not, once a working frame follows", true],
-])("C-TURN-02 C-QUESTION-03 an answer Claude has not drawn restarts the wait, which %s", async (_, worksOn) => {
-  const h = await turn();
-  h.append(rows.prompt, rows.toolCall);
-  await h.finish();
+/** A question left open past the limit, then answered. Claude draws nothing after the answer. */
+async function answeredQuestion(h: Awaited<ReturnType<typeof turn>>) {
   const question = {
     prompt_id: "p1",
     tool_use_id: "question-1",
@@ -86,13 +81,32 @@ test.each([
   await h.paint(`\u001b[2J\u001b[H${lines.join("\r\n")}\u001b[${cursorRow + 1};${cursorX + 1}H`);
   await h.wait(limitMs * 2);
   expect(h.statuses).toEqual(["blocked"]);
-  await h.hook("PostToolUse", { ...question, tool_response: {} }); // Answered, with no new frame.
+  await h.hook("PostToolUse", { ...question, tool_response: {} });
   await h.wait(limitMs - 200);
   expect(h.statuses).toEqual(["blocked", "running"]);
+}
+
+test.each([
+  ["ends the turn if nothing follows", false],
+  ["does not, once a working frame follows", true],
+])("C-TURN-02 C-QUESTION-03 an answer Claude has not drawn restarts the wait, which %s", async (_, worksOn) => {
+  const h = await turn();
+  h.append(rows.prompt, rows.toolCall);
+  await h.finish();
+  await answeredQuestion(h);
   if (worksOn) await h.work();
   await h.wait(limitMs);
   expect(h.statuses).toEqual(["blocked", "running", ...(worksOn ? [] : ["ready"])]);
   expect(h.warnings).toEqual(worksOn ? [] : ["turn_end_unrecorded"]);
+});
+
+test("C-TURN-02 C-QUESTION-03 an answer over a working screen starts no wait", async () => {
+  const h = await turn();
+  h.append(rows.prompt, rows.toolCall);
+  await answeredQuestion(h);
+  await h.wait(limitMs * 2);
+  expect(h.statuses).toEqual(["blocked", "running"]);
+  expect(h.warnings).toEqual([]);
 });
 
 test("C-TURN-02 a finished screen seen while blocked starts no wait", async () => {
