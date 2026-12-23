@@ -610,8 +610,8 @@ The record is not guaranteed. In local 0.175–0.180 rollouts, about 1 main-sess
 no end record although a later turn followed.
 
 So the record decides, and the screen waits up to 5 seconds before it stands in for a missing
-one (C-TURN-02). Through Elwood, `interrupt()` on real 0.180.0 returned in 54–127 ms in four
-turns, each ended by `rollout_turn_ended` with no `turn_end_unrecorded` warning.
+one (C-TURN-02). Through Elwood, `interrupt()` on real 0.180.0 returned in 41–127 ms in eight
+turns over two runs, each ended by `rollout_turn_ended` with no `turn_end_unrecorded` warning.
 
 A session's first turn is a special case. Codex writes its `task_started` before the lazy
 `SessionStart` hook tells Elwood where the rollout is, so only that turn's `UserPromptSubmit`
