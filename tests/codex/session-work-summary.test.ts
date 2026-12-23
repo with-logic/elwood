@@ -1,4 +1,4 @@
-/** Replay the idle Codex 0.177.4 composer after a completed multiline prompt (C-API-76). */
+/** Replay idle Codex composers below a completed multiline prompt (C-API-76). */
 import { expect, test, vi } from "vitest";
 import { resumeCodex } from "../../src/index.ts";
 import { nativeFrameOutput } from "../fixtures/native-input-frame.ts";
@@ -7,33 +7,44 @@ import { capturedFrame } from "../helpers/captured-frames.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { becomeReady, ptys } from "./helpers.ts";
 
-const rows = capturedFrame("codex-0.177.4/composer/completed-multiline").trimEnd().split("\n");
 const placeholder = "Ask Codex to do anything";
-const cursorY = rows.indexOf(`› ${placeholder}`);
 
-function paintRows(time: string, draft = placeholder) {
-  const text = rows.with(cursorY, `› ${draft}`).join("\n").replace("3:00 AM", time);
-  return nativeFrameOutput({
-    text,
-    title: "Check workstream status | project",
-    cursorY,
-    cursorX: draft === placeholder ? 2 : 2 + draft.length,
-    visible: true,
-  });
+function replay(version: string, text: string) {
+  const rows = text.trimEnd().split("\n");
+  const cursorY = rows.indexOf(`› ${placeholder}`);
+  const paintRows = (draft = placeholder) =>
+    nativeFrameOutput({
+      text: rows.with(cursorY, `› ${draft}`).join("\n"),
+      title: "Check workstream status | project",
+      cursorY,
+      cursorX: draft === placeholder ? 2 : 2 + draft.length,
+      visible: true,
+    });
+  return { version, paintRows, cols: rows[cursorY - 1]!.length };
 }
 
-const options = {
-  initialSize: { cols: rows[cursorY - 1]!.length, rows: 40 },
-  inputTargetTimeout: "never",
+const summary = capturedFrame("codex-0.177.4/composer/completed-multiline");
+/** Captured screens, by the row after the prompt that shows it is history. */
+const replays = {
+  "▸ Worked for 14s • 3:00 AM": replay("0.177.4", summary),
+  "▸ Worked for 14s • 15:45": replay("0.177.4", summary.replace("3:00 AM", "15:45")),
+  "✔ You approved codex to run": replay(
+    "0.180.0",
+    capturedFrame("codex-0.180.0/approved-command-100"),
+  ),
 } as const;
 
 test.each([
-  ["start", "3:00 AM"],
-  ["resume", "3:00 AM"],
-  ["start", "15:45"],
-  ["resume", "15:45"],
-] as const)("C-API-76 %s sends below completed multiline history at %s", async (launch, time) => {
-  const first = await start(options, { version: "0.177.4" });
+  ["start", "▸ Worked for 14s • 3:00 AM"],
+  ["resume", "▸ Worked for 14s • 3:00 AM"],
+  ["start", "▸ Worked for 14s • 15:45"],
+  ["resume", "▸ Worked for 14s • 15:45"],
+  ["start", "✔ You approved codex to run"],
+  ["resume", "✔ You approved codex to run"],
+] as const)("C-API-76 %s sends below completed multiline history with '%s'", async (launch, row) => {
+  const { version, paintRows, cols } = replays[row];
+  const options = { initialSize: { cols, rows: 40 }, inputTargetTimeout: "never" } as const;
+  const first = await start(options, { version });
   const { cwd, session: original } = first;
   await becomeReady(original.elwoodSessionId, cwd);
   let session = original;
@@ -46,10 +57,10 @@ test.each([
       controls = await observeBackstopSession(session, () => ptys[1]!);
     }
     const { paint, writes } = controls;
-    const idle = paintRows(time);
+    const idle = paintRows();
     const message = "next ordinary message";
-    const draft = paintRows(time, message);
-    expect(idle).toContain(`▸ Worked for 14s • ${time}`);
+    const draft = paintRows(message);
+    expect(idle).toContain(row);
     await paint(idle);
     const sent = session.sendMessage(message);
     void sent.catch(() => {});
