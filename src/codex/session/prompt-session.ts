@@ -118,7 +118,6 @@ export abstract class CodexPromptSession extends AgentSessionBase {
       this.submitEvidence("hook_turn_ended");
     } finally {
       if (this.status === "ready" && ownsStop()) this.nativeTurns.markEnded(rootStop);
-      this.renderedEnd.endedNatively();
     }
   }
   observeVerifiedBoundary(
@@ -162,7 +161,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
         isCaughtUp: () => caughtUp() && !this.closing.signal.aborted,
         isInputBlocked: () => this.queuedInputBlocked("verified_rollout_end"),
       });
-    this.renderedEnd.endedNatively();
+    this.renderedEnd.reportIfReady();
   }
   override submitEvidence(
     kind: StatusEvidenceKind,
@@ -175,7 +174,8 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     if (holdReason) return this.statusEngine.submit(kind, { holdReason });
     const held = this.everReady && this.permissionAttention?.holdsInput;
     const context = readinessHoldContext(evidence, held);
-    if (context && this.nativeTurns.resolveCompletionRoot()?.ending)
+    const waits = held || !this.renderedEnd.standsIn;
+    if (context && waits && this.nativeTurns.resolveCompletionRoot()?.ending)
       return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();

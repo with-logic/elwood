@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, assert, expect, test, vi } from "vitest";
-import { turnEndRecordLimitMs } from "../../src/codex/session/rendered-end.ts";
 import { isCodexAgentCommandCenter } from "../../src/codex/workspace-trust/command-center-frame.ts";
 import { isRecord } from "../../src/core/predicates.ts";
 import { setTrustClearanceHiddenForTests } from "../../src/core/trust/clearance-seam.ts";
@@ -15,6 +14,7 @@ import type { FolderAccessCols } from "../helpers/codex-folder-access.ts";
 import { paste, start } from "./backstop-harness.ts";
 import { ptys, tempDir } from "./helpers.ts";
 import { folderAccess175, physicalPath } from "./launch-trust-frames.ts";
+import { limitMs } from "./recorded-turn-harness.ts";
 import { watchSettlement } from "./workspace-trust-answer-helpers.ts";
 
 const first = "Reply exactly: ONE. Do not use tools.";
@@ -168,7 +168,7 @@ test("C-E2E-50 an answered Folder access holds the first queued turn until compo
   // the painted idle composer ends the turn at the limit.
   await paint(codexTty(capturedFrame("codex-0.174.0/composer/working-70").trimEnd()));
   await paint(codexTty(composer));
-  await vi.advanceTimersByTimeAsync(turnEndRecordLimitMs);
+  await vi.advanceTimersByTimeAsync(limitMs);
   expect(session.status).toBe("ready");
   const sent = session.sendMessage(second);
   await vi.advanceTimersByTimeAsync(500);

@@ -1,13 +1,13 @@
 /** Live Codex turn evidence cannot release input held by another permission (C-ATTN-02). */
 import { appendFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { turnEndRecordLimitMs } from "../../src/codex/session/rendered-end.ts";
 import { CodexTranscriptWatcher } from "../../src/codex/transcript/index.ts";
 import type { ElwoodSessionStatus } from "../../src/index.ts";
 import { workingComposer } from "../fixtures/owned-turn/composer.ts";
 import { approval } from "./approval-frame.ts";
 import { paste } from "./backstop-harness.ts";
 import { firstPermissionPrompt, idle } from "./permission-turn-harness.ts";
+import { limitMs } from "./recorded-turn-harness.ts";
 
 async function liveTurn(scenario?: Parameters<typeof firstPermissionPrompt>[0]) {
   const h = await firstPermissionPrompt(scenario);
@@ -104,7 +104,7 @@ test.each([
     await h.paint(workingComposer("codex"));
     if (verified) h.end();
     await h.paint(idle);
-    await vi.advanceTimersByTimeAsync(turnEndRecordLimitMs);
+    await vi.advanceTimersByTimeAsync(limitMs);
     const rendered = h.session
       .statusDecisions()
       .findLast((d) => d.evidence === "rendered_turn_ended");

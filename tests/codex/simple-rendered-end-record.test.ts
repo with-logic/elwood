@@ -5,13 +5,12 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { turnEndRecordLimitMs } from "../../src/codex/session/rendered-end.ts";
 import { codexIdle } from "../fixtures/owned-turn/composer.ts";
 import { createFacadeFixture, nativeHooks } from "../fixtures/owned-turn/session.ts";
-import { codexTty } from "../fixtures/trust-composer.ts";
-import { capturedFrame } from "../helpers/captured-frames.ts";
 import { becomeReady, ptys, resetFakes, rolloutHeader } from "./helpers.ts";
+import { limitMs, working } from "./recorded-turn-harness.ts";
 import { recordedSuccessor } from "./rollout-successor-fixture.ts";
+import { watchSettlement } from "./workspace-trust-answer-helpers.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -19,7 +18,6 @@ afterEach(() => {
 });
 
 const clear = "\u001b[2J\u001b[H";
-const working = codexTty(capturedFrame("codex-0.174.0/composer/working-70"));
 
 test.each([
   "a late record",
@@ -29,7 +27,6 @@ test.each([
   const path = join(cwd, "rollout.jsonl");
   writeFileSync(path, rolloutHeader(), { mode: 0o600 });
   const append = (record: unknown) => appendFileSync(path, `${JSON.stringify(record)}\n`);
-  let settled = false;
   let result: Promise<unknown> | undefined;
   try {
     const live = await facade.start();
@@ -41,9 +38,8 @@ test.each([
       await vi.advanceTimersByTimeAsync(300);
     };
     await paint(codexIdle);
-    result = facade.send("go").finally(() => {
-      settled = true;
-    });
+    result = facade.send("go");
+    const send = watchSettlement(result);
     await vi.advanceTimersByTimeAsync(300);
     expect(pty.writes).toContain("\r");
     const { start, end } = recordedSuccessor("owned");
@@ -54,10 +50,10 @@ test.each([
     await paint(codexIdle);
     expect(live.status).toBe("running");
     if (kind === "a late record") append(end);
-    await vi.advanceTimersByTimeAsync(kind === "a late record" ? 300 : turnEndRecordLimitMs);
+    await vi.advanceTimersByTimeAsync(kind === "a late record" ? 300 : limitMs);
     expect(live.status).toBe("ready");
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(settled).toBe(true);
+    expect(send.settled).toBe(true);
     expect(await result).toBe("");
   } finally {
     vi.useRealTimers();

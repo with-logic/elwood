@@ -371,9 +371,9 @@ prefixed text is sent literally; see [loops.md](loops.md) for `/loop`.
 `interrupt` cancels the in-flight turn with a programmatic Escape. Once the
 session has reached initial readiness it writes Escape immediately when the
 session is `running` or `blocked`, then resolves once the session is `ready`
-again, or rejects with `interrupt_failed` after `timeoutMs` (default 10 s). Allow
-Codex more than 5 seconds: that is how long Elwood waits for a missing end record
-before it trusts the screen.
+again, or rejects with `interrupt_failed` after `timeoutMs` (default 10 s). For
+Codex, leave room for the screen to look finished plus 5 seconds: that is how long
+Elwood waits for a missing end record before it trusts the screen.
 With no turn in flight it resolves without touching the terminal. Concurrent
 calls coalesce into one interrupt sequence. Claude retries once 250 ms after the
 first Escape write settles if the session has stayed `running`. The retry is

@@ -1,10 +1,10 @@
 /** A verified Codex completion can own the latest shared Enter (PRD §7A.3, C-CODEX-31). */
 import { appendFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
-import { turnEndRecordLimitMs } from "../../src/codex/session/rendered-end.ts";
 import { paste } from "./backstop-harness.ts";
 import { ptys } from "./helpers.ts";
 import { idle, permissionHooks } from "./permission-turn-harness.ts";
+import { limitMs } from "./recorded-turn-harness.ts";
 import { recordedSuccessor } from "./rollout-successor-fixture.ts";
 import { workingTurn } from "./shared-turn-harness.ts";
 
@@ -88,7 +88,7 @@ test("C-CODEX-31 a clean rendered end restores readiness after a shared Enter", 
   await h.sendAndEcho("follow-up");
   await h.paint(idle);
   expect(h.events).toEqual(["running"]);
-  await vi.advanceTimersByTimeAsync(turnEndRecordLimitMs);
+  await vi.advanceTimersByTimeAsync(limitMs);
   expect(h.events).toEqual(["running", "ready"]);
   expect(h.session.statusDecisions()).toContainEqual(
     expect.objectContaining({ evidence: "rendered_turn_ended", from: "running", to: "ready" }),

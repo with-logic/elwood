@@ -142,7 +142,7 @@ export class CodexTranscriptWatcher {
   }
   scan(): boolean {
     const cursor = this.cursor;
-    if (this.finished || !cursor) return false; // Nothing is attached, so no record can come.
+    if (this.finished || !cursor) return false; // True means attached. `onScan` reports catch-up.
     // Synchronous record listeners can re-enter scan before the current pass delivers its records.
     if (this.scanning) return true;
     this.scanning = true;

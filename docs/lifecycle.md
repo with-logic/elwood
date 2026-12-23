@@ -17,9 +17,12 @@ resume a session across parent-app restarts.
   status, but they still confirm or retry the process-group reap and may
   reject with `termination_failed`. `teardown()` is safe to call twice.
 - `status` transitions mark every real turn boundary: `running` when a turn
-  starts and `ready` when it ends, including turns ended by an interrupt. A Codex
-  turn ends when Codex records its end. If that record is missing, the finished
-  screen ends the turn 5 seconds later with a `turn_end_unrecorded` warning.
+  starts and `ready` when it ends, including turns ended by an interrupt. Once
+  Codex has reported a turn's start, the turn ends when Codex records its end or
+  its `Stop` hook is accepted. If neither comes within 5 seconds of the screen
+  looking finished, the screen ends the turn with a `turn_end_unrecorded` warning.
+  A Codex turn with no reported start, and any Claude turn, can end from the screen
+  at once.
   Consumers can clear "agent is working" UI on the `ready` beat.
 
 The default terminal size is 189x48, wide enough that full-width TUI layouts
