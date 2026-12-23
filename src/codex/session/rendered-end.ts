@@ -15,7 +15,6 @@ import { renderIsSettled } from "../../terminal/cursor.ts";
 import type { CodexNativeTurns } from "./native-turns.ts";
 import type { CodexPromptSession } from "./prompt-session.ts";
 import type { RootTurn } from "./root-turn.ts";
-import type { turnEvidence } from "./turn-evidence.ts";
 
 type RenderedEndSession = Pick<
   CodexPromptSession,
@@ -55,14 +54,10 @@ export class CodexRenderedEnd {
   }
 
   /** Why a finished screen may not end this turn yet. New work takes back an earlier one. */
-  observe(
-    kind: StatusEvidenceKind,
-    { clearanceEvidence, targetsRunning }: ReturnType<typeof turnEvidence>,
-    owner: SubmissionIdentity | undefined,
-  ): string | undefined {
-    if (kind === "rendered_turn_started" || kind === "rollout_turn_started") this.drop();
-    // A hook can report an answered dialog before Codex draws anything, and the turn may go on.
-    if (clearanceEvidence && targetsRunning) this.restart();
+  observe(kind: StatusEvidenceKind, owner: SubmissionIdentity | undefined): string | undefined {
+    if (kind === "rendered_turn_started") this.drop();
+    // This turn may go on, but Codex may not have drawn that yet, and may never.
+    if (kind === "blocking_prompt_cleared" || kind === "rollout_turn_started") this.restart();
     if (kind !== "rendered_turn_ended" || !owner) return undefined;
     if (this.isStandingIn) return undefined;
     const hasRollout = this.scan();

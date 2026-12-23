@@ -60,3 +60,15 @@ test("C-TURN-04 working dialog clearance obeys the root's paint fence", () => {
   watcher.adoptWorkingClearance(working);
   expect(watcher.observe(idle)).toBe("ended");
 });
+
+test.each([
+  ["a working frame", true, undefined],
+  ["a hook alone", false, "started"],
+] as const)("C-TURN-04 work resumed by %s is an edge only if no frame showed it", (_, isDrawn, edge) => {
+  const watcher = new TurnStateWatcher();
+  watcher.arm();
+  watcher.adoptWorkingClearance(working, isDrawn);
+  expect(watcher.observe(working)).toBe(edge);
+  expect(watcher.observe(working)).toBeUndefined();
+  expect(watcher.observe(idle)).toBe("ended");
+});

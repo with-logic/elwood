@@ -170,7 +170,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
   ): StatusDecision {
     const owner = this.submissionLedger.pendingEnter ?? this.submissionLedger.current;
     const evidence = turnEvidence(kind, this.status, workingVisible);
-    const holdReason = this.renderedEnd.observe(kind, evidence, owner);
+    const holdReason = this.renderedEnd.observe(kind, owner);
     if (holdReason) return this.statusEngine.submit(kind, { holdReason });
     const held = this.everReady && this.permissionAttention?.holdsInput;
     const context = readinessHoldContext(evidence, held);

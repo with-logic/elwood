@@ -1,13 +1,13 @@
 /**
- * A permission dialog over a finished Codex screen that is waiting for its turn's end record. Codex
- * reports the answer through a hook or the rollout, often before it draws a new frame (PRD §5.3,
- * C-TURN-02, C-ATTN-02).
+ * Work that Codex reports while a finished screen waits for its turn's end record, often before it
+ * draws a new frame: an answered permission, or the turn's own start (PRD §5.3, C-TURN-02,
+ * C-ATTN-02).
  */
 import { appendFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { approval } from "./approval-frame.ts";
 import { firstPermissionPrompt, idle } from "./permission-turn-harness.ts";
-import { limitMs, watchEnds, working } from "./recorded-turn-harness.ts";
+import { interrupted, limitMs, recordedTurn, watchEnds, working } from "./recorded-turn-harness.ts";
 
 /** A finished screen whose turn then asks for a permission, so the session is `blocked`. */
 async function blockedOverFinishedScreen() {
@@ -54,6 +54,10 @@ test.each([
   expect(h.lastEnd()).toBe("rendered_turn_ended");
   expect(h.boundaries).toEqual(["rendered"]);
   expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+  const killed = h.session.kill();
+  await h.wait(1_000);
+  await killed;
+  expect(vi.getTimerCount()).toBe(0); // The first wait's retry did not outlive it.
 });
 
 test("C-TURN-02 a permission answered during the wait starts it again", async () => {
@@ -95,5 +99,18 @@ test.each([
   expect(h.statuses).toEqual(["running"]);
   await h.wait(1);
   expect(h.statuses).toEqual(["running", "ready"]);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
+test("C-TURN-02 a start first read during the wait gives the turn a full wait", async () => {
+  const h = await recordedTurn("submit_only");
+  await h.paint(working);
+  await h.paint(interrupted);
+  await h.wait(limitMs - 1_000);
+  h.append(h.root.start);
+  await h.wait(limitMs - 500);
+  expect(h.events).toEqual(["running"]);
+  await h.wait(1_000);
+  expect(h.events).toEqual(["running", "ready"]);
   expect(h.warnings).toEqual(["turn_end_unrecorded"]);
 });
