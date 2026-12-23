@@ -105,9 +105,8 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     if (event.hook_event_name !== "UserPromptSubmit" || event["agent_id"] !== undefined)
       return undefined;
     const answer = this.guidance.heard(claudePromptId(event["prompt_id"]));
-    if (!answer) return undefined;
     return (blocked: boolean) => {
-      if (answer(blocked)) this.renderedEnd.noteNewTurn();
+      if (answer?.(blocked)) this.renderedEnd.noteNewTurn();
     };
   }
 
