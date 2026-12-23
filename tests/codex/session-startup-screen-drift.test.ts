@@ -1,6 +1,8 @@
-/** Codex readiness under changed composer, boot, effort and sign-in text (PRD §5.3, §5.4). */
+/** Codex readiness under changed composer, boot, effort and sign-in text: the native input loop
+ * decides on a changed composer, while boot, effort and sign-in screens still hold (PRD §5.3, §5.4). */
 import { expect, test, vi } from "vitest";
 import { codexComposer, codexTty, tty } from "../fixtures/trust-composer.ts";
+import { startupScreenReports } from "../helpers/backstop-session.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 import { startupPasteModes } from "../helpers/startup-paste-mode.ts";
 import { backstopMs, paste, start } from "./backstop-harness.ts";
@@ -11,13 +13,26 @@ const modes = startupPasteModes("codex-0.175.0/signals/plain-turn");
 const idle = capture("codex-0.174.0/composer/idle-70");
 const message = "reply after startup";
 
+test("C-API-28 C-ATTN-15 a changed Codex hint is ready on the native input loop and warns once", async () => {
+  const h = await start({ initialSize: { cols: 70, rows: 30 } });
+  const queued = h.session.sendMessage(message);
+  void queued.catch(() => undefined);
+  await h.paint(modes + codexTty(idle.replace("? for shortcuts", "Help with keyboard shortcuts")));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.session.status).toBe("ready");
+  expect(h.warnings.map((warning) => ("check" in warning ? warning.check : warning.code))).toEqual([
+    "startup_composer",
+  ]);
+  expect(startupScreenReports(h.activities)).toEqual([]);
+  // Queued writes still check their own target, so the message waits for a recognized composer.
+  expect(h.writes()).toEqual([]);
+  await h.paint(codexTty(idle));
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(h.writes()).toEqual([paste(message), "\r"]);
+  await queued;
+});
+
 test.each([
-  {
-    group: "configured composer",
-    frame: idle.replace("? for shortcuts", "Help with keyboard shortcuts"),
-    configured: idle,
-    size: { cols: 70, rows: 30 },
-  },
   {
     // Use the first painted header before the rest of the recorded boot frame.
     group: "boot banner",

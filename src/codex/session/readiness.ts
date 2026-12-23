@@ -6,7 +6,6 @@ import { defaultWaitTimeoutMs } from "../../core/session-wait.ts";
 import { deadlineClock } from "../../core/timers.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import type { TypedEmitter } from "../../events/emitter.ts";
-import { createNativeBootFrameMatcher } from "../../runtime/readiness/boot-frame.ts";
 import { configuredUnlessHidden } from "../../runtime/readiness/configured-composer-seam.ts";
 import { initialDeadlineMs } from "../../runtime/readiness/initial-ready.ts";
 import { createStartupReadinessGate } from "../../runtime/session/startup-readiness.ts";
@@ -15,6 +14,7 @@ import type { CodexLaunch } from "../pty.ts";
 import { codexReadinessEvidence } from "../screen/clearance.ts";
 import { codexFooterShowsEffort } from "../screen/footer.ts";
 import { codexResumeLoading } from "../screen/resume.ts";
+import { codexStatusSlotFilled, isCodexBootFrame } from "../screen/status-slot.ts";
 import {
   codexDialogVisible,
   codexUnconfiguredComposerLateGate,
@@ -24,9 +24,6 @@ import { type CodexEffortLaunch, createRequestedEffortReader } from "./readiness
 import { codexStartupDenylistMatchers } from "./startup-denylist.ts";
 import { codexStartupErrorLine } from "./startup-exit-line.ts";
 import type { CodexEventMap, StartCodexOptions } from "./types.ts";
-
-/** Codex's header drawn alone while it loads (C-ATTN-11). */
-export const isCodexBootFrame = createNativeBootFrameMatcher(/>_ OpenAI Codex \(v\d+\.\d+\.\d+/);
 
 /**
  * The launch facts the gate reads: a resume, the session id, the options that set an effort,
@@ -116,6 +113,7 @@ export function codexConfiguredCheck(
       runContained(onUnconfirmed);
       return true;
     },
+    awaitingEffort: () => !(waitOver || lapsed) && codexFooterShowsEffort(effort()),
   };
 }
 
@@ -154,6 +152,8 @@ export function createCodexReadinessGate(
       session: { agent: "codex", elwoodSessionId },
       backstopMs: launch.options.readinessBackstopMs,
       configured: check.configured,
+      // By structure alone, an unread label still waits out the bounded effort wait (C-API-28).
+      inputLoopComposer: (frame) => !check.awaitingEffort() && codexStatusSlotFilled(frame),
       inputLoopHold: codexDialogVisible,
       // A footer still waiting for the requested effort is Codex's own, not unrecognized.
       nativeStartupScreen: (frame, cols) =>

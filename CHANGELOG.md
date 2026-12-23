@@ -12,6 +12,18 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [Unreleased]
 
+## [0.9.24] - 2026-12-23
+
+- Claude and Codex sessions become ready when the CLI turns on bracketed
+  paste and goes quiet, even if Elwood does not recognize the composer's
+  footer words. A footer with a new model, effort or mode name now warns
+  once with `screen_unrecognized` (`check: "startup_composer"`) instead of
+  holding the session in `starting`. Dialogs, numbered option lists and
+  loading screens still hold. A queued message is still sent only once its
+  composer is verified. A Codex session that requests a reasoning effort
+  and shows unfamiliar footer words still blocks at the readiness deadline,
+  as before.
+
 ## [0.9.23] - 2026-12-23
 
 - Codex 0.180 sessions are ready again: Elwood recognizes the status footer when Codex

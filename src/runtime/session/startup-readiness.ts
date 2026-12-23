@@ -5,8 +5,8 @@ import {
   redactedSignInScreenText,
   unrecognizedStartupActivity,
 } from "../../core/activity/startup.ts";
-import { agentDisplayName } from "../../core/agent-display-name.ts";
 import { runEach } from "../../core/contained.ts";
+import { initialReadyBackstopWarning } from "../../core/warnings/backstop.ts";
 import { screenUnrecognizedWarning } from "../../core/warnings/screen.ts";
 import type { SessionWarningSink } from "../../core/warnings/session.ts";
 import {
@@ -22,6 +22,7 @@ import { configuredUnlessHidden } from "../readiness/configured-composer-seam.ts
 import type { ReadinessGate, SettledFrame } from "../readiness/gate.ts";
 import { defaultReadinessBackstopMs } from "../readiness/initial-ready.ts";
 import { createInputLoopWatch } from "../readiness/input-loop.ts";
+import { nativeComposerCheck } from "../readiness/input-loop-ready.ts";
 import { InputTargetTimeout } from "../readiness/input-target-timeout.ts";
 import type { SignInScreen } from "../readiness/sign-in-screen-seam.ts";
 import { bindForcedTargetHold } from "./forced-target-hold.ts";
@@ -34,6 +35,8 @@ type StartupReadinessInputs = Omit<BackstopReleaseEvidence, "configured"> & {
   /** A native dialog can carry rows that also look like the CLI's configured footer. */
   readonly inputLoopHold?: (frame: string, cols?: number) => boolean;
   readonly configured: (frame: string, cols?: number) => boolean;
+  /** The composer by structure alone: what the native input loop needs, not its words. */
+  readonly inputLoopComposer: (frame: string, cols?: number) => boolean;
   /** The adapter's own screens before its configured composer (C-ATTN-11). */
   readonly nativeStartupScreen: (frame: string, cols?: number) => boolean;
   /** The agent's sign-in screens: once one is shown, no report carries a screen (C-ATTN-06). */
@@ -53,6 +56,7 @@ export function createStartupReadinessGate(
     session: { agent, elwoodSessionId },
     backstopMs = defaultReadinessBackstopMs,
     configured,
+    inputLoopComposer,
     inputLoopHold,
     nativeStartupScreen,
     signInScreen,
@@ -117,10 +121,10 @@ export function createStartupReadinessGate(
     watching = false;
     loop.stop();
   };
+  const warnComposer = () =>
+    warnings.emitWarnings([screenUnrecognizedWarning(elwoodSessionId, agent, "startup_composer")]);
   const configuredComposer = configuredUnlessHidden(configured);
-  const targetTimeout = new InputTargetTimeout(() =>
-    warnings.emitWarnings([screenUnrecognizedWarning(elwoodSessionId, agent, "startup_composer")]),
-  );
+  const targetTimeout = new InputTargetTimeout(warnComposer);
   const gate = createReadinessGate(
     () => {
       onReady();
@@ -144,6 +148,7 @@ export function createStartupReadinessGate(
         duringDelivery(() => runEach(reportDeadline, () => warnings.emitWarnings([warning])));
       },
       onBackstop: (recognizedHold) => {
+        const backstop = initialReadyBackstopWarning(elwoodSessionId, agent, backstopMs);
         const backstopScreen = screen;
         const ownHold = releaseEvidence.ownStartupHold?.(backstopScreen, screenCols) === true;
         stopCapture();
@@ -151,17 +156,7 @@ export function createStartupReadinessGate(
           try {
             if (!(recognizedHold || ownHold)) report(backstopScreen);
           } finally {
-            warnings.emitWarnings([
-              {
-                elwoodSessionId,
-                agent,
-                source: "lifecycle",
-                code: "initial_ready_backstop",
-                severity: "warning",
-                message: `No configured ${agentDisplayName(agent)} composer was recognized within ${backstopMs / 1_000} seconds of the first frame. Held input waits for a recognized composer. Raw keys remain available.`,
-                raw: "initial_ready_backstop",
-              },
-            ]);
+            warnings.emitWarnings([backstop]);
           }
         });
       },
@@ -171,6 +166,11 @@ export function createStartupReadinessGate(
   const rereadFrame = () => rejudgeListener?.(deadlineFrame());
   const loop = createInputLoopWatch(rereadFrame);
   gate.setFrameRejudgeListener(rereadFrame);
+  // Only the native input loop's own mark reads the composer's shape (C-API-28).
+  const native = { configured, inputLoopComposer, inputLoopHold, accepts: loop.accepts };
+  const nativeComposer = configuredUnlessHidden(
+    nativeComposerCheck({ ...releaseEvidence, ...native, warn: warnComposer }),
+  );
   return {
     ...gate,
     setFrameRejudgeListener: (listener) => {
@@ -181,7 +181,7 @@ export function createStartupReadinessGate(
     observeReadinessFrame(facts, automation, frame, cols) {
       gate.observeReadinessFrame(facts, automation, frame, cols);
       if (!facts.composer_visible || facts.working_visible || gate.holdsReadiness()) return;
-      if (loop.accepts(frame) && !inputLoopHold?.(frame, cols) && configuredComposer(frame, cols))
+      if (loop.accepts(frame) && !inputLoopHold?.(frame, cols) && nativeComposer(frame, cols))
         gate.ready.mark();
     },
     ready: {

@@ -10,3 +10,5 @@
 /** The inset label after a rule's dashes (` Question Asker ─`), as a single-line fragment. */
 export const claudeNamedLabel = String.raw` \S[^\n]* [─━]`;
 export const claudeNamedBorder = new RegExp(String.raw`^[─━]{3,}${claudeNamedLabel}\s*$`);
+/** A plain composer rule: three or more `─` or `━`, and nothing else. */
+export const claudePlainRule = /^[─━]{3,}\s*$/;

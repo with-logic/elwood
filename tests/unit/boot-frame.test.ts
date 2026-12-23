@@ -1,7 +1,7 @@
 /** A CLI's header drawn alone while it loads is a startup screen (PRD §5.4, C-ATTN-11). */
 import { expect, test } from "vitest";
 import { isClaudeBootFrame } from "../../src/claude/session/readiness.ts";
-import { isCodexBootFrame } from "../../src/codex/session/readiness.ts";
+import { isCodexBootFrame } from "../../src/codex/screen/status-slot.ts";
 import { capturedFrame } from "../helpers/captured-frames.ts";
 
 test.each([

@@ -16,6 +16,7 @@
  */
 
 import { normalizedScreenText } from "../../core/screen-text.ts";
+import { claudePlainRule } from "./border.ts";
 
 const mode =
   "(?:⏸ (?:manual|plan) mode|⏵⏵ (?:accept edits|auto mode|don['’]t ask|bypass permissions)) on";
@@ -47,8 +48,6 @@ export const claudeInterruptHint = /esc[^\S\r\n]+to[^\S\r\n]+interrupt/i;
 
 /** The mode item that opens a footer row, idle or working. */
 const footerMode = new RegExp(`^(?:-- insert -- )?(${mode})(?= |$)`);
-/** A rule with no label: the composer's bottom rule, the last one on screen. */
-const plainRule = /^[─━]{3,}\s*$/;
 
 /**
  * The permission mode that Claude's footer shows, as in `⏵⏵ auto mode on`. It is read from
@@ -57,7 +56,7 @@ const plainRule = /^[─━]{3,}\s*$/;
  */
 export function claudeFooterMode(text: string): string | undefined {
   const rows = text.split("\n");
-  const bottomRule = rows.findLastIndex((row) => plainRule.test(row));
+  const bottomRule = rows.findLastIndex((row) => claudePlainRule.test(row));
   return bottomRule < 0
     ? undefined
     : footerMode.exec(normalizedScreenText(rows[bottomRule + 1] ?? ""))?.[1];

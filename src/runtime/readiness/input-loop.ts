@@ -29,6 +29,11 @@ export function createInputLoopWatch(rejudge: () => void) {
       runContained(rejudge);
     }, quietMs);
   };
+  const accepts = (frame: string) =>
+    quiet !== undefined &&
+    signaled(quiet) &&
+    paintedAfterLaunchHandoff(quiet.xterm) &&
+    settledInputLoopSnapshot(quiet)?.text === frame;
   return {
     observe,
     sessionStarted() {
@@ -36,12 +41,7 @@ export function createInputLoopWatch(rejudge: () => void) {
       started = true;
       if (terminal) observe(terminal);
     },
-    accepts(frame: string) {
-      if (!(quiet && signaled(quiet))) return false;
-      return (
-        paintedAfterLaunchHandoff(quiet.xterm) && settledInputLoopSnapshot(quiet)?.text === frame
-      );
-    },
+    accepts,
     stop() {
       stopped = true;
       quiet = undefined;
