@@ -34,14 +34,19 @@ type FinishedScreen = {
   readonly root: RootTurn;
   /** Any later Enter replaces this, and a failed one restores it. */
   readonly enter: symbol;
-  readonly timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout>;
   expired: boolean;
 };
+
+/** How often an expired wait tries again: as often as the rollout is read. */
+const retryMs = 500;
 
 export class CodexRenderedEnd {
   private readonly session: RenderedEndSession;
   private readonly turns: CodexNativeTurns;
   private waiting: FinishedScreen | undefined;
+  /** The screen is ending the turn now, even over an end record not yet confirmed. */
+  isStandingIn = false;
 
   constructor(session: RenderedEndSession, turns: CodexNativeTurns) {
     this.session = session;
@@ -58,7 +63,7 @@ export class CodexRenderedEnd {
     // A caller's message can still be canceled before its Enter.
     if (targetsRunning && kind !== "caller_submitted") this.drop();
     if (kind !== "rendered_turn_ended" || !owner) return undefined;
-    if (this.standsIn) return undefined;
+    if (this.isStandingIn) return undefined;
     const hasRollout = this.scan();
     if (!this.session.submissionLedger.owns(owner)) return "a newer Codex submission owns the turn";
     const root = this.turns.resolveCompletionRoot();
@@ -69,16 +74,6 @@ export class CodexRenderedEnd {
     if (!this.current()) this.wait(root);
     // A recorded end that is not settled yet has its own hold, with its own reason.
     return root.ending ? undefined : "waiting for Codex to record the turn's end";
-  }
-
-  /**
-   * The limit passed, so the screen decides, even over an end record not yet confirmed. A
-   * permission still holds a recorded end.
-   */
-  get standsIn(): boolean {
-    const screen = this.current();
-    if (screen?.root.ending && this.session.permissionAttention?.holdsInput) return false;
-    return screen?.expired === true;
   }
 
   /** The same bounded scan as Stop. False when no rollout is attached. */
@@ -124,13 +119,17 @@ export class CodexRenderedEnd {
     if (!screen) return;
     const { session } = this;
     const { root } = screen;
-    const standsIn = this.standsIn && session.status === "running" && !root.ended;
+    // A permission still holds a recorded end.
+    const isHeld = root.ending && session.permissionAttention?.holdsInput;
+    const standsIn = screen.expired && !isHeld && session.status === "running" && !root.ended;
     // A throwing listener must not skip a later step.
     runEach(
       () => {
+        this.isStandingIn = standsIn;
         if (standsIn) session.submitEvidence("rendered_turn_ended");
       },
       () => {
+        this.isStandingIn = false;
         if (standsIn && root.ended)
           session.emitWarnings([turnEndUnrecordedWarning(session.elwoodSessionId)]);
       },
@@ -142,11 +141,17 @@ export class CodexRenderedEnd {
     );
   }
 
-  /** The limit passed. One last look for the record comes first. */
+  /**
+   * The limit passed. One last look for the record comes first. Elwood may have stopped reading
+   * the rollout, so an end that a resize or a permission still holds is retried from here.
+   */
   private expire(): void {
     this.scan();
     const screen = this.current();
-    if (screen) screen.expired = true;
-    runContained(() => this.settle());
+    if (!screen) return;
+    const settle = () => runContained(() => this.settle());
+    screen.expired = true;
+    screen.timer = setInterval(settle, retryMs).unref();
+    settle();
   }
 }

@@ -61,6 +61,39 @@ test("C-TURN-02 the screen ends a turn with no record at the limit, with one war
   expect(h.warnings).toEqual(["turn_end_unrecorded"]);
 });
 
+test("C-TURN-02 the warning names the session and follows ready", async () => {
+  const h = await recordedTurn();
+  const seen: unknown[] = [];
+  h.session.on("warning", (warning) => seen.push([h.session.status, warning]));
+  await h.paint(idle);
+  await h.wait(limitMs);
+  const warning = {
+    elwoodSessionId: h.session.elwoodSessionId,
+    agent: "codex",
+    source: "terminal",
+    code: "turn_end_unrecorded",
+    severity: "warning",
+    message:
+      "Elwood could not confirm this turn's end from Codex's rollout within 5 seconds, so it ended the turn from the screen.",
+    raw: "turn_end_unrecorded",
+  };
+  expect(seen).toEqual([["ready", warning]]);
+});
+
+test("C-TURN-04 a start first read by the finished screen's own scan waits out the limit", async () => {
+  const h = await recordedTurn("submit_only");
+  await h.paint(working);
+  h.append(h.root.start);
+  await h.paint(idle);
+  const reported = h.session.statusDecisions().map(({ evidence }) => evidence);
+  expect(reported.slice(-2)).toEqual(["rollout_turn_started", "rendered_turn_ended"]);
+  await h.wait(limitMs - 500);
+  expect(h.events).toEqual(["running"]);
+  await h.wait(500);
+  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+});
+
 test("C-TURN-02 a record found by the scan at the limit still decides", async () => {
   const h = await recordedTurn();
   await h.paint(idle);
@@ -153,27 +186,4 @@ test("C-TURN-02 with no rollout attached the screen ends a turn at once", async 
   await paint(interrupted);
   expect(session.status).toBe("ready");
   expect(warnings).toEqual([]);
-});
-
-test("C-TURN-02 closing the session drops the wait", async () => {
-  const h = await recordedTurn();
-  await h.paint(idle);
-  const killed = h.session.kill();
-  await h.wait(1_000);
-  await killed;
-  expect(vi.getTimerCount()).toBe(0);
-  expect(h.events).not.toContain("ready");
-  expect(h.warnings).toEqual([]);
-});
-
-test("C-TURN-02 a throwing status listener cannot undo the fallback", async () => {
-  const h = await recordedTurn();
-  h.session.on("status", ({ status }) => {
-    if (status === "ready") throw new Error("listener");
-  });
-  await h.paint(idle);
-  await h.wait(limitMs);
-  expect(h.session.status).toBe("ready");
-  expect(h.warnings).toEqual(["turn_end_unrecorded"]);
-  expect(h.boundaries).toEqual(["rendered"]);
 });

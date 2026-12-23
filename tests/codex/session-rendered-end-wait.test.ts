@@ -138,10 +138,13 @@ test("C-TURN-02 a message sent into the same turn takes back a finished screen",
   expect(h.warnings).toEqual([]);
 });
 
-test("C-TURN-02 the next turn's finished screen gets its own five seconds", async () => {
+test.each([
+  ["during the first one's wait", 3_000, []],
+  ["after the screen ended the first one", limitMs, ["turn_end_unrecorded"]],
+])("C-TURN-02 a turn that starts %s gets its own five seconds", async (_, startsAfter, earlier) => {
   const h = await recordedTurn();
   await h.paint(idle);
-  await h.wait(3_000);
+  await h.wait(startsAfter);
   await h.session.sendKeys("next\r");
   await ptys[0]!.dispatchHook(h.session.elwoodSessionId, {
     hook_event_name: "UserPromptSubmit",
@@ -150,10 +153,34 @@ test("C-TURN-02 the next turn's finished screen gets its own five seconds", asyn
     prompt: "next",
     cwd: h.cwd,
   });
+  await h.paint(working);
   await h.paint(interrupted);
   await h.wait(limitMs - 1_000);
-  expect(h.events).toEqual(["running"]);
+  expect(h.session.status).toBe("running");
   await h.wait(1_000);
-  expect(h.events).toEqual(["running", "ready"]);
+  expect(h.session.status).toBe("ready");
+  expect(h.warnings).toEqual([...earlier, "turn_end_unrecorded"]);
+});
+
+test("C-TURN-02 closing the session drops the wait", async () => {
+  const h = await recordedTurn();
+  await h.paint(idle);
+  const killed = h.session.kill();
+  await h.wait(1_000);
+  await killed;
+  expect(vi.getTimerCount()).toBe(0);
+  expect(h.events).not.toContain("ready");
+  expect(h.warnings).toEqual([]);
+});
+
+test("C-TURN-02 a throwing status listener cannot undo the fallback", async () => {
+  const h = await recordedTurn();
+  h.session.on("status", ({ status }) => {
+    if (status === "ready") throw new Error("listener");
+  });
+  await h.paint(idle);
+  await h.wait(limitMs);
+  expect(h.session.status).toBe("ready");
   expect(h.warnings).toEqual(["turn_end_unrecorded"]);
+  expect(h.boundaries).toEqual(["rendered"]);
 });

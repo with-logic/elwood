@@ -175,7 +175,7 @@ export abstract class CodexPromptSession extends AgentSessionBase {
     const held = this.everReady && this.permissionAttention?.holdsInput;
     const context = readinessHoldContext(evidence, held);
     const hasPendingEnd = this.nativeTurns.resolveCompletionRoot()?.ending !== undefined;
-    if (context && hasPendingEnd && !this.renderedEnd.standsIn)
+    if (context && hasPendingEnd && !this.renderedEnd.isStandingIn)
       return this.statusEngine.submit(kind, context);
     const confirmation = this.inputConfirmation;
     if (kind === "rendered_turn_started") confirmation.observeWorking();
