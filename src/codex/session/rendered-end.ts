@@ -137,7 +137,7 @@ export class CodexRenderedEnd {
       () => {
         this.isStandingIn = false;
         if (standsIn && root.ended)
-          session.emitWarnings([turnEndUnrecordedWarning(session.elwoodSessionId)]);
+          session.emitWarnings([turnEndUnrecordedWarning("codex", session.elwoodSessionId)]);
       },
       () => {
         if (session.status !== "ready" || !renderIsSettled(session.terminal)) return;

@@ -5,6 +5,10 @@ import { boundedClaudePromptId } from "../../hooks/prompt-id.ts";
 
 const maxIds = 1_024;
 
+/** The caller handler's answer to one main `UserPromptSubmit`. Call it exactly once. True when
+ * that prompt starts a new turn. */
+export type SubmitAnswer = (blocked: boolean) => boolean;
+
 /** Keep the same object through acceptance so pending answers reach their own turn. */
 export class PromptGuidance {
   screening = 0;

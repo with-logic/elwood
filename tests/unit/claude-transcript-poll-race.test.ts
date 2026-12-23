@@ -66,7 +66,7 @@ describe("C-CLAUDE-15 transcript poll/finish race", () => {
     });
     // A short poll cadence via the seam + waitFor makes the timer-path assertion
     // deterministic, not a fixed sleep race (the pattern used in the recovery tests).
-    const { watcher } = createTranscriptWatcher("s9", emitter, () => sink, 5);
+    const { watcher } = createTranscriptWatcher("s9", emitter, () => sink, undefined, 5);
     const path = tmpFile();
     try {
       writeFileSync(path, "");

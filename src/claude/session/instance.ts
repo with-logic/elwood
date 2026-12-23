@@ -37,6 +37,7 @@ import type { ClaudeWorkspaceTrustEvents } from "../workspace-trust/events.ts";
 import { type ClaudeRuntimeParts, stopClaudeRuntime } from "./cleanup.ts";
 import { ClaudeGuidanceSession } from "./guidance/session.ts";
 import type { ClaudeSessionApi } from "./interface.ts";
+import { ClaudeRenderedEnd } from "./rendered-end.ts";
 export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSessionApi {
   protected override shouldCaptureApiPrompt(options?: SendOptions): boolean {
     return !isErgonomicSubmission(options);
@@ -49,6 +50,7 @@ export class ClaudeSessionImpl extends ClaudeGuidanceSession implements ClaudeSe
     return liveClaudeIdleComposer(() => this.terminal)(text);
   }
   private readonly runtimeParts: ClaudeRuntimeParts;
+  readonly renderedEnd = new ClaudeRenderedEnd(this, () => this.runtimeParts.transcript.scanNow());
   private readonly emitter: TypedEmitter<ClaudeEventMap>;
   private readonly dialogs: ClaudeWorkspaceTrustEvents;
   private requestedSize: TerminalSize;

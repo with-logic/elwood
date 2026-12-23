@@ -23,8 +23,8 @@ export function onNativeBoundary(session: object, observer: Observer): () => voi
 }
 
 /**
- * Stop follows an unblocked callback. Rendered completion comes from the turn watcher, and Codex
- * reports it again once a turn whose screen had to wait has ended (C-TURN-02).
+ * Stop follows an unblocked callback. Rendered completion comes from the turn watcher, and each
+ * adapter reports it again once a turn whose screen had to wait has ended (C-TURN-02).
  */
 export function confirmNativeBoundary(session: object, boundary: NativeBoundary): void {
   for (const observer of observers.get(session) ?? []) observer(boundary);

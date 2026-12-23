@@ -17,6 +17,7 @@ import type { ClaudeHookEvent } from "../../hooks/index.ts";
 import type { ClaudeHookEventName } from "../../hooks/names.ts";
 import { claudePromptId } from "../../hooks/prompt-id.ts";
 import { claudePromptStopBoundary } from "../prompt-activity.ts";
+import type { ClaudeRenderedEnd } from "../rendered-end.ts";
 import { ClaudeTurnEndSession } from "../turn-end-hold.ts";
 import {
   type ClaudeGuidanceLedger,
@@ -47,6 +48,8 @@ const toolEnds: ReadonlySet<ClaudeHookEventName> = new Set<ClaudeHookEventName>(
 export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   private ledger: ClaudeGuidanceLedger | undefined;
   private interruptOwner = Symbol();
+  /** A finished screen waits here for the turn's own end record (C-TURN-02). */
+  abstract readonly renderedEnd: ClaudeRenderedEnd;
   /** Claude can start another turn without a non-running status in between (C-API-38). */
   cancelInterruptRetry(): void {
     this.interruptOwner = Symbol();
@@ -68,7 +71,9 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
         // Polling queued input would advance picker clearance and turn-end warnings.
         !this.isInputBlocked("interrupt_retry") &&
         // A dropped Enter can leave an ordinary message staged after its writer has released it.
-        !this.composerInput.stagedFrame(),
+        !this.composerInput.stagedFrame() &&
+        // The composer is idle already, where a second Escape would do something else.
+        !this.renderedEnd.isWaiting,
     };
   }
 
@@ -99,11 +104,19 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     if (toolEnds.has(event.hook_event_name)) this.guidance.toolBoundary();
     if (event.hook_event_name !== "UserPromptSubmit" || event["agent_id"] !== undefined)
       return undefined;
-    return this.guidance.heard(claudePromptId(event["prompt_id"]));
+    const answer = this.guidance.heard(claudePromptId(event["prompt_id"]));
+    return (blocked: boolean) => {
+      if (answer?.(blocked)) this.renderedEnd.noteNewTurn();
+    };
   }
 
   captureEarlierStop(id: string | undefined) {
     return this.guidance.captureEarlierStop(id);
+  }
+
+  /** An ID that Elwood has not seen accepted is not known to be earlier. */
+  isEarlierPrompt(id: string | undefined): boolean {
+    return this.guidance.captureEarlierStop(id)();
   }
 
   ignoreEarlierStop(): void {
@@ -120,6 +133,7 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
   /** Earlier Stops are filtered out. A write or question change can still suppress
    * readiness while allowing this Stop to hold guidance. */
   submitStop(promptId: string | undefined, suppressReadiness: boolean): void {
+    this.renderedEnd.noteStop();
     const hold = this.guidance.holdStop(promptId);
     if (!suppressReadiness || hold !== undefined) this.cancelInterruptRetry();
     if (suppressReadiness) return;
@@ -132,9 +146,13 @@ export abstract class ClaudeGuidanceSession extends ClaudeTurnEndSession {
     workingVisible?: boolean,
     cause?: string,
   ): StatusDecision {
-    const hold = kind === "rendered_turn_ended" ? this.guidance.holdRenderedEnd() : undefined;
-    if (hold !== undefined)
-      return this.statusEngine.submit(kind, { holdReason: holdReasons[hold] });
+    let holdReason = this.renderedEnd.observe(kind, workingVisible, cause);
+    // Asking releases a held Stop once no guidance is undecided, so only an actual end asks.
+    if (holdReason === undefined && kind === "rendered_turn_ended") {
+      const hold = this.guidance.holdRenderedEnd();
+      if (hold !== undefined) holdReason = holdReasons[hold];
+    }
+    if (holdReason !== undefined) return this.statusEngine.submit(kind, { holdReason });
     return super.submitEvidence(kind, workingVisible, cause);
   }
 

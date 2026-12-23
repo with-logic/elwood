@@ -67,8 +67,7 @@ export function turnEvidence(
   const target = statusTarget(kind, { workingVisible });
   const targetsReady =
     (kind !== "blocking_prompt_cleared" || clearanceEvidence) && target === "ready";
-  const targetsRunning = target === "running";
-  return { ordinaryEnd, turnEndEvidence, clearanceEvidence, targetsReady, targetsRunning };
+  return { ordinaryEnd, turnEndEvidence, clearanceEvidence, targetsReady };
 }
 
 /** Only the owning rollout can retry its ending after a permission clears. */

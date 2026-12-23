@@ -6,6 +6,7 @@
 import type { PtyProcess } from "../../pty/types.ts";
 import { stopSessionRuntime } from "../../runtime/session/runtime-cleanup.ts";
 import type { ElwoodTerminal } from "../../terminal/headless.ts";
+import type { WiredTranscriptWatcher } from "./transcript.ts";
 
 export type HookBridge = {
   readonly start: () => Promise<void>;
@@ -15,8 +16,8 @@ export type HookBridge = {
 /** The runtime a Claude session owns beyond its PTY and terminal. */
 export type ClaudeRuntimeParts = {
   readonly bridge: HookBridge;
-  /** Flushes the transcript watcher behind its error boundary, then stops it for good. */
-  readonly finishTranscriptWatcher: () => void;
+  /** `finishSafely` flushes the watcher behind its error boundary, then stops it for good. */
+  readonly transcript: Pick<WiredTranscriptWatcher, "scanNow" | "finishSafely">;
 };
 
 export function stopClaudeRuntime(
@@ -24,9 +25,9 @@ export function stopClaudeRuntime(
   terminal: ElwoodTerminal,
   pty: Pick<PtyProcess, "onData">,
 ): Promise<void> {
-  const { bridge, finishTranscriptWatcher } = parts;
+  const { bridge, transcript } = parts;
   return stopSessionRuntime(
-    { stopBridge: () => bridge.stop(), finishTranscriptWatcher },
+    { stopBridge: () => bridge.stop(), finishTranscriptWatcher: transcript.finishSafely },
     terminal,
     pty,
   );

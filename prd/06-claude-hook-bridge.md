@@ -336,7 +336,8 @@ written input not yet heard. The hold ends when:
   session becomes ready at once, and that decision's reason names the cause.
 - Claude's idle composer ends the rendered turn (`rendered_turn_ended`) while no
   handler is screening and no written input is unheard. Until then that
-  evidence is ignored too.
+  evidence is ignored too, as it is while it waits for Claude's own end record
+  (C-TURN-02).
 - 120 s pass with none of these. Elwood releases the `Stop` with the
   `queued_turn_unconfirmed` warning (§5.7). The session becomes ready, and that
   decision's reason names the hang limit.

@@ -56,7 +56,8 @@ export async function buildClaudeSession(
     () => promptResponder.closing,
     (deliver) => wired.duringDelivery(deliver),
   );
-  const wired = createTranscriptWatcher(elwoodSessionId, emitter, () => warnGate);
+  const readRecord = (row: unknown, id?: string) => session?.renderedEnd.readRecord(row, id);
+  const wired = createTranscriptWatcher(elwoodSessionId, emitter, () => warnGate, readRecord);
   const autotrust = options.autotrust ?? false;
   const observers = buildClaudeObservers(elwoodSessionId, autotrust, emitter);
   const idleComposerClearance = liveClaudeIdleComposer(() => terminal);
@@ -152,7 +153,7 @@ export async function buildClaudeSession(
     runtime,
     pty,
     terminal,
-    { bridge, finishTranscriptWatcher: wired.finishSafely },
+    { bridge, transcript: wired },
     emitter,
     terminalReplay,
     requestedSize,
