@@ -19,6 +19,7 @@ test.each([
   ["claude", "claude-2.1.341/signals/permission.code-mode-off.jsonl"],
   ["claude", "claude-2.1.341/signals/permission.code-mode-on.jsonl"],
   ["codex", "codex-0.175.0/signals/approval.jsonl"],
+  ["codex", "codex-0.180.0/signals/approval.jsonl"],
 ] as const)("C-API-12 %s correlates captured Bash approval %s on the live session API", async (agent, fixture) => {
   const hooks = readFileSync(new URL(`../fixtures/${fixture}`, import.meta.url), "utf8")
     .trimEnd()
@@ -106,6 +107,28 @@ test.each([
   { ...request, tool_input: { command: "pwd", description: "new" } },
 ] as const satisfies readonly ClaudeHookEvent[])("separate main-session Bash ownership from %j", (event) => {
   expect(started().observe(event)).toBeUndefined();
+});
+
+test.each([
+  [
+    "fields it adds",
+    { command: "pwd", timeout: 1 },
+    { command: "pwd", timeout: 1, reason: "why", scope: { net: true } },
+    "a",
+  ],
+  ["a changed field", { command: "pwd", timeout: 1 }, { command: "pwd", timeout: 2 }, undefined],
+  ["a dropped field", { command: "pwd", timeout: 1 }, { command: "pwd", reason: "why" }, undefined],
+  ["nested call data", { command: "pwd", env: {} }, { command: "pwd", env: {} }, undefined],
+] as const)("C-API-12 a Codex request with %s", (_name, called, asked, id) => {
+  const turn = { cwd: "/tmp", session_id: "s", transcript_path: "/native", turn_id: "t" } as const;
+  const codexTurn = { ...turn, model: "m", permission_mode: "default" } as const;
+  const tool = { ...codexTurn, tool_name: "Bash" } as const;
+  const calls = new BashPermissionCalls("codex");
+  calls.observe({ ...codexTurn, hook_event_name: "UserPromptSubmit", prompt: "run" });
+  calls.observe({ ...tool, hook_event_name: "PreToolUse", tool_use_id: "a", tool_input: called });
+  expect(calls.observe({ ...tool, hook_event_name: "PermissionRequest", tool_input: asked })).toBe(
+    id,
+  );
 });
 
 test("the validated bridge rejects a missing command and leaves nested Bash input uncorrelated", () => {

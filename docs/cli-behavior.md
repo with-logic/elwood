@@ -5175,6 +5175,10 @@ survey waited. An Escape on an idle composer by itself is harmless: the next pro
 Elwood's screen rule. A blocking question fires `PreToolUse` for `request_user_input` and the
 rollout's `function_call`. While either waits, the title reads `[ ! ] Action Required | …`,
 alternating with `[ . ]` each second, and returns to the spinner once answered or cancelled.
+The `PermissionRequest` has no `tool_use_id`. Its input repeats the `PreToolUse` input and adds
+fields about the approval: `description` in 0.175.0, and `sandbox_permissions` too in 0.180.0
+(2026-12-23) when the command asks to leave the sandbox. Elwood therefore ignores added fields once
+the hook passes validation (§5.4). [0.180.0 hooks](../tests/fixtures/codex-0.180.0/signals/approval.jsonl)
 
 **Startup.** Bracketed paste turns on 2.2–2.6 s after launch and the boot spinner leaves the
 title 3.7–4.3 s after launch (3.9 s after a resume starts). A fresh launch reaches `ready` only
