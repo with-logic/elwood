@@ -14,7 +14,7 @@ back each entry are listed in `prd/14-conformance.md`.
 
 ## [0.9.26] - 2026-12-23
 
-- A Codex 0.180 session no longer stays `blocked` until the end of the turn after you approve a command that leaves the sandbox. It returns to `running` when that command finishes, and the approval's activity names its tool call again.
+- A Codex 0.180 session no longer stays `blocked` until the end of the turn after you approve a command that leaves the sandbox. When that command finishes, the session returns to `running` and Elwood sends any message that was waiting. The approval's activity has its `toolUseId` again.
 
 ## [0.9.25] - 2026-12-23
 

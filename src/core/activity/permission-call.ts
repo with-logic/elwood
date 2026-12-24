@@ -92,24 +92,24 @@ export class BashPermissionCalls {
     )
       return;
     for (const [candidateId, input] of this.calls) {
-      if (sameBashInput(input, event.tool_input, this.agent)) return candidateId;
+      if (requestMatchesCall(event.tool_input, input, this.agent)) return candidateId;
     }
     return;
   }
 }
 
-// Bash inputs in the observed CLIs are flat JSON. Unknown nested data stays uncorrelated.
-// Codex adds fields that describe the approval, and new versions add more. The call's own fields
-// identify it, so an added field cannot make the request belong to another call.
-function sameBashInput(pre: Input, request: Input, agent: ElwoodAgentKind): boolean {
-  const keys = Object.keys(pre);
+// Compares a request with the only call it could belong to. A call's input is flat JSON in the
+// observed CLIs, so one with nested data never matches. Codex adds fields that describe the
+// approval, and new versions add more, so fields that only the request has are ignored there.
+function requestMatchesCall(request: Input, call: Input, agent: ElwoodAgentKind): boolean {
+  const keys = Object.keys(call);
   return (
     (agent === "codex" || Object.keys(request).length === keys.length) &&
     keys.every(
       (key) =>
         Object.hasOwn(request, key) &&
-        (pre[key] === null || typeof pre[key] !== "object") &&
-        pre[key] === request[key],
+        (call[key] === null || typeof call[key] !== "object") &&
+        call[key] === request[key],
     )
   );
 }

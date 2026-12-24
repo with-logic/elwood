@@ -112,8 +112,8 @@ test.each([
 test.each([
   [
     "fields it adds",
-    { command: "pwd" },
-    { command: "pwd", reason: "why", scope: { net: true } },
+    { command: "pwd", timeout: 1 },
+    { command: "pwd", timeout: 1, reason: "why", scope: { net: true } },
     "a",
   ],
   ["a changed field", { command: "pwd", timeout: 1 }, { command: "pwd", timeout: 2 }, undefined],
